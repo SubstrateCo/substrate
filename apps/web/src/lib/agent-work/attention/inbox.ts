@@ -5,7 +5,12 @@ import type {
   AgentStatusView,
   AgentUncertainItemView,
 } from "@substrate/contracts/agent-work";
-import { needsYouItems } from "@substrate/contracts/agent-work/needs-you";
+import {
+  needsYouItems,
+  recoverySubject,
+  stoppedAgentSubject,
+  uncertainItemSubject,
+} from "@substrate/contracts/agent-work/needs-you";
 
 import { hiddenConversation } from "../hidden-records";
 import { workSubject } from "../work-console";
@@ -27,14 +32,6 @@ function requestSubject(request: AgentRequestView) {
   if (payload.type === "questions" && payload.questions.length === 1)
     return workSubject(payload.questions[0]!.question);
   return workSubject(payload.title);
-}
-
-function recoverySubject(reason: AgentAttentionTurnView["attentionReason"]) {
-  if (reason === "uncertain_input") return "Decide whether to resend a message";
-  if (reason === "unfinished_tool") return "Review an interrupted change";
-  if (reason === "resume_failed") return "Recover a session that could not resume";
-  if (reason === "failed") return "Review failed work";
-  return "Review stopped work";
 }
 
 export function attentionEntries(data: AgentNeedsYou | undefined): AttentionEntry[] {
@@ -63,7 +60,7 @@ export function attentionEntries(data: AgentNeedsYou | undefined): AttentionEntr
     ...items.map((item): AttentionEntry => ({
       id: `item:${item.id}`,
       kind: "item",
-      subject: "Decide whether to resend a message",
+      subject: uncertainItemSubject,
       group: "Recovery",
       createdAt: item.createdAt,
       item,
@@ -71,7 +68,7 @@ export function attentionEntries(data: AgentNeedsYou | undefined): AttentionEntr
     ...agents.map((status): AttentionEntry => ({
       id: `agent:${status.userAgentId}`,
       kind: "agent",
-      subject: "Review this agent’s stopped work",
+      subject: stoppedAgentSubject,
       group: "Recovery",
       createdAt: status.updatedAt,
       status,

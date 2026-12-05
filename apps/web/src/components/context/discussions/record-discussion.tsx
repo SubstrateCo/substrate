@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 
+import { RecordFollowAction } from "@/components/context/discussions/record-follow-action";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ConversationLinks } from "@/components/links/conversation-links";
 import { DiscussionPreview } from "@/components/messaging/messages/discussion-preview";
@@ -89,6 +90,13 @@ export function RecordDiscussion({
               onMessage={(messageId) =>
                 void navigate(messageLink(organizationId, conversationId, messageId))
               }
+            />
+          )}
+          {(conversationId || !archived) && (
+            <RecordFollowAction
+              organizationId={organizationId}
+              entityId={entityId}
+              visible={visible}
             />
           )}
         </div>

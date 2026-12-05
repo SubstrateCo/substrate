@@ -55,7 +55,10 @@ const publish = createCommittedPublisher({
     return refresh.publish(hints, stored);
   },
   sharingMail: { trigger: () => sharingMail.worker.trigger() },
-  push: { trigger: () => push?.worker.trigger() },
+  push: {
+    trigger: () => push?.worker.trigger(),
+    queueAgentWork: (userIds) => push?.queueAgentWork(userIds),
+  },
 });
 const sharingMail = createSharingMail({ db, mail, publish });
 const push = environment.push

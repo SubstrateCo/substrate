@@ -8,12 +8,12 @@ import { recordTypes } from "@substrate/contracts/records";
 
 import type { KeyboardEvent } from "react";
 
-import type { getTaskAttention } from "@/api/tasks/requests";
 import type { FilterValue } from "@/components/filters";
 import type { ActorIdentity } from "@/lib/actors/identity";
 import type { AttentionEntry } from "@/lib/agent-work/attention/inbox";
 import { formatDateOnly, parseDateOnly } from "@/lib/format/date";
 import { messageLink, recordLink, type RecordLink } from "@/lib/navigation/record-links";
+import type { Focus } from "@/queries/attention/options";
 import type { NotificationEvent, NotificationGroup } from "@/queries/context/notifications/groups";
 
 export type Notification = {
@@ -29,6 +29,8 @@ export type Notification = {
     private?: boolean;
   };
   excerpt: string | null;
+  /** How a record update changed the record. */
+  change?: NotificationGroup["change"];
   entityType: ContextTargetType | null;
   link: RecordLink;
   read: boolean;
@@ -39,20 +41,29 @@ export type Notification = {
   mixedKinds?: boolean;
 };
 
-export type FocusTask = Awaited<ReturnType<typeof getTaskAttention>>["items"][number];
+export type FocusWork = Focus["work"][number];
+export type FocusRoutine = Focus["routines"][number];
+export type FocusInvitation = Focus["invitations"][number];
+/** A Focus row with a detail pane. Messages for you open their source instead. */
 export type FocusItem =
   | { kind: "decision"; entry: AttentionEntry }
-  | { kind: "task"; task: FocusTask };
+  | { kind: "routine"; routine: FocusRoutine }
+  | { kind: "work"; work: FocusWork }
+  | { kind: "invitation"; invitation: FocusInvitation };
 
-export const focusItemId = (item: FocusItem) =>
-  item.kind === "decision" ? item.entry.id : `task:${item.task.entityId}`;
+export function focusItemId(item: FocusItem) {
+  if (item.kind === "decision") return item.entry.id;
+  if (item.kind === "routine") return `routine:${item.routine.id}`;
+  if (item.kind === "work") return `entity:${item.work.entityId}`;
+  return `${item.invitation.kind}:${item.invitation.id}`;
+}
 
 type NotificationFilterFieldId = "status" | "type";
 export type NotificationFilters = FilterValue<NotificationFilterFieldId>;
 
 export function notificationFilterInput(value: NotificationFilters): NotificationGroupFilters {
   const status = value.status?.values[0];
-  const kinds = ["assignment", "mention", "message", "reply"].filter((kind) =>
+  const kinds = ["assignment", "mention", "message", "reply", "update"].filter((kind) =>
     value.type?.values.includes(kind),
   );
   return {
@@ -99,13 +110,24 @@ const direct = new Set(["dm", "agent_dm"]);
 
 /** What happened in an update, as "<people> <action> <place>". Direct messages name no place. */
 export function updateSummary(
-  item: Pick<Notification, "kind" | "actorName" | "otherActorCount" | "source">,
+  item: Pick<Notification, "kind" | "actorName" | "otherActorCount" | "source" | "change">,
 ) {
   const actor = item.actorName ?? "Someone";
   const others = item.otherActorCount ?? 0;
   let people = actor;
   if (others === 1) people = `${actor} and 1 other`;
   else if (others > 1) people = `${actor} and ${others} others`;
+  if (item.source.kind === "record" && item.kind === "update") {
+    const action = {
+      completed: "completed",
+      canceled: "canceled",
+      won: "marked as won",
+      lost: "marked as lost",
+      reassigned: "reassigned",
+      updated: "updated",
+    }[item.change ?? "updated"];
+    return { people, action, place: true };
+  }
   if (item.source.kind === "record") return { people, action: "assigned you", place: true };
   if (direct.has(item.source.kind)) return { people, action: "sent you a message", place: false };
   const action = {
@@ -113,6 +135,7 @@ export function updateSummary(
     reply: "replied in a thread in",
     message: "posted in",
     assignment: "replied in a thread in",
+    update: "replied in a thread in",
   }[item.kind];
   return { people, action, place: true };
 }

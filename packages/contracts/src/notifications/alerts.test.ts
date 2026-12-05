@@ -1,8 +1,9 @@
-import { shouldAlert, withinSchedule } from "./alerts.ts";
+import { alertsAllowed, shouldAlert, withinSchedule } from "./alerts.ts";
 import {
   defaultAccountNotificationPreferences,
   defaultWorkspaceNotificationPreferences,
   notificationSchedule,
+  type WorkspaceNotificationPreferences,
 } from "./preferences.ts";
 import { describe, expect, test } from "bun:test";
 
@@ -21,6 +22,11 @@ function alert(input: Partial<Parameters<typeof shouldAlert>[0]> = {}) {
     ...input,
   });
 }
+
+test("record updates stay in the feed and never alert, even with assignments on", () => {
+  expect(alert({ kind: "assignment", conversationKind: null })).toBe(true);
+  expect(alert({ kind: "update", conversationKind: null })).toBe(false);
+});
 
 describe("conversation levels", () => {
   test("direct and group conversations alert for every message by default", () => {
@@ -93,6 +99,51 @@ describe("workspace and account rules", () => {
       schedule: { days: [1, 2, 3, 4, 5], start: 9 * 60, end: 11 * 60, timeZone: "UTC" },
     };
     expect(alert({ kind: "mention", account })).toBe(false);
+  });
+});
+
+describe("agent work alerts", () => {
+  const allowed = (input: Partial<Parameters<typeof alertsAllowed>[0]> = {}) =>
+    alertsAllowed({
+      workspace: defaultWorkspaceNotificationPreferences,
+      account: defaultAccountNotificationPreferences,
+      now,
+      ...input,
+    });
+  const account = defaultAccountNotificationPreferences;
+
+  test("alert by default, whatever the channel and assignment settings", () => {
+    expect(allowed()).toBe(true);
+    const quiet: WorkspaceNotificationPreferences = {
+      organizationId: "org",
+      ...defaultWorkspaceNotificationPreferences,
+      channels: "nothing",
+      assignments: false,
+    };
+    expect(allowed({ workspace: quiet })).toBe(true);
+  });
+
+  test("disabled alerts and an active pause silence them", () => {
+    expect(allowed({ account: { ...account, alertsEnabled: false } })).toBe(false);
+    expect(allowed({ account: { ...account, pausedUntil: later } })).toBe(false);
+    expect(allowed({ account: { ...account, pausedUntil: earlier } })).toBe(true);
+  });
+
+  test("the schedule decides when they alert", () => {
+    const schedule = { days: [3], start: 9 * 60, end: 11 * 60, timeZone: "UTC" };
+    expect(allowed({ account: { ...account, schedule } })).toBe(false);
+    expect(allowed({ account: { ...account, schedule: { ...schedule, end: 13 * 60 } } })).toBe(
+      true,
+    );
+  });
+
+  test("a workspace mute silences them until it ends", () => {
+    const muted = (mutedUntil: string) => ({
+      ...defaultWorkspaceNotificationPreferences,
+      mutedUntil,
+    });
+    expect(allowed({ workspace: muted(later) })).toBe(false);
+    expect(allowed({ workspace: muted(earlier) })).toBe(true);
   });
 });
 

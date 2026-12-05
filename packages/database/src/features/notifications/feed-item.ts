@@ -1,8 +1,11 @@
+import type { ActivityAction } from "@substrate/contracts/activity";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import type { ContextTargetType } from "@substrate/contracts/context/input";
+import type { DealOutcome } from "@substrate/contracts/crm/input";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import type { NotificationKind } from "@substrate/contracts/notifications/alerts";
 import { recordTypes } from "@substrate/contracts/records";
+import type { TaskStatus } from "@substrate/contracts/tasks";
 
 export interface FeedRow {
   id: string;
@@ -31,6 +34,27 @@ export interface FeedRow {
   actorAvatar: AgentAvatarCode | null;
   /** Whether the recipient's settings allow an operating system alert now. */
   alert: boolean;
+  /** The action of the change a record notice is about, when its activity event is known. */
+  activityAction: ActivityAction | null;
+  /** The record's current task status or deal outcome. */
+  recordState: TaskStatus | DealOutcome | null;
+}
+
+/**
+ * What a record update says changed. The event does not store the new value, so a closing change
+ * names how the record ended only while it is still in that state.
+ */
+function recordChange({ activityAction, recordState }: FeedRow) {
+  if (activityAction === "assignee_changed" || activityAction === "owner_changed")
+    return "reassigned" as const;
+  if (
+    activityAction === "status_changed" &&
+    (recordState === "completed" || recordState === "canceled")
+  )
+    return recordState;
+  if (activityAction === "stage_changed" && (recordState === "won" || recordState === "lost"))
+    return recordState;
+  return "updated" as const;
 }
 
 /** A feed row as the recipient sees it, or null when its target is no longer readable. */
@@ -58,6 +82,7 @@ export function toFeedItem(row: FeedRow) {
       threadId: null,
       source: { kind: "record" as const, name: recordTypes[row.work.entityType].label },
       excerpt: null,
+      change: row.kind === "update" ? recordChange(row) : null,
     };
   }
   if (!row.messageId || !row.conversationId || !row.conversation) return null;
@@ -66,10 +91,15 @@ export function toFeedItem(row: FeedRow) {
     message: "New message",
     reply: "New thread reply",
     assignment: "New thread reply",
+    update: "New thread reply",
   };
   return {
     ...base,
-    title: titles[row.kind],
+    // A record discussion's followers get its comments as replies.
+    title:
+      row.kind === "reply" && row.conversation.kind === "discussion"
+        ? "New comment"
+        : titles[row.kind],
     entityId: null,
     entityType: null,
     location: null,
@@ -82,5 +112,6 @@ export function toFeedItem(row: FeedRow) {
       private: row.conversation.private,
     },
     excerpt: row.conversation.excerpt,
+    change: null,
   };
 }

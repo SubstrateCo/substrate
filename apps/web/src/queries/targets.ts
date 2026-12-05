@@ -351,11 +351,17 @@ export function domainTargets(
 ): QueryTarget[] {
   switch (domain) {
     case "messaging":
-      if (scope === "read") return [{ queryKey: queryKeys.messageUnread(organizationId) }];
+      if (scope === "read")
+        return [
+          { queryKey: queryKeys.messageUnread(organizationId) },
+          { queryKey: queryKeys.threadFollowing(organizationId) },
+        ];
       if (scope === "reactions" && conversationId)
         return reactionTargets(organizationId, conversationId, detail);
       return [
         { queryKey: queryKeys.messageUnread(organizationId) },
+        // Writing in a thread, or a mention in it, makes the person follow it.
+        { queryKey: queryKeys.threadFollowing(organizationId) },
         ...(scope !== "messages" ? [{ queryKey: queryKeys.conversations(organizationId) }] : []),
         ...historyTargets(organizationId, conversationId, scope, detail),
         { queryKey: queryKeys.conversationLinks(organizationId, conversationId) },

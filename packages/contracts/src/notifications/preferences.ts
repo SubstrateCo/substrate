@@ -33,7 +33,10 @@ export const notificationSchedule = z
   .refine((schedule) => schedule.start !== schedule.end, "Start and end must differ.");
 export type NotificationSchedule = z.output<typeof notificationSchedule>;
 
-/** Settings that apply in every workspace of the account. */
+/**
+ * Settings that apply in every workspace of the account. `timeZone` is the account's local zone,
+ * which decides what is due today; null means UTC.
+ */
 export const accountNotificationPreferences = z.object({
   alertsEnabled: z.boolean(),
   pausedUntil: utcTimestamp.nullable(),
@@ -41,6 +44,7 @@ export const accountNotificationPreferences = z.object({
   preview: z.enum(notificationPreviews),
   sound: z.boolean(),
   flash: z.enum(notificationFlashModes),
+  timeZone: z.string().min(1).max(100).refine(knownTimeZone, "Unknown time zone.").nullable(),
 });
 export type AccountNotificationPreferences = z.output<typeof accountNotificationPreferences>;
 
@@ -51,6 +55,7 @@ export const defaultAccountNotificationPreferences: AccountNotificationPreferenc
   preview: "hidden",
   sound: true,
   flash: "idle",
+  timeZone: null,
 };
 
 export const updateAccountNotificationPreferences = accountNotificationPreferences

@@ -1,3 +1,4 @@
+import { agentAlert, type AgentAlert } from "@substrate/contracts/attention";
 import { contextTargetTypes } from "@substrate/contracts/context/input";
 import { notificationKinds } from "@substrate/contracts/notifications/alerts";
 import { accountNotificationPreferences } from "@substrate/contracts/notifications/preferences";
@@ -47,6 +48,16 @@ export async function readNotificationFeed(
   return feed
     .parse(await response.json())
     .data.map(({ source, ...row }) => ({ ...row, sourceName: source?.name ?? null }));
+}
+
+const agentAlerts = z.object({ success: z.literal(true), data: z.array(agentAlert) });
+
+/** The account's agent Needs you items and routines awaiting approval, in every workspace. */
+export async function readAgentAlerts(options: FeedOptions): Promise<AgentAlert[]> {
+  const url = new URL("/api/v1/attention/agent-alerts", options.backend);
+  const response = await options.fetchAPI(url.href, { method: "GET", redirect: "error" });
+  if (!response.ok) throw new Error("Agent alerts unavailable.");
+  return agentAlerts.parse(await response.json()).data;
 }
 
 const preferences = z.object({ success: z.literal(true), data: accountNotificationPreferences });

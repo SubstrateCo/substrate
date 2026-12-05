@@ -263,6 +263,25 @@ test("edits replace only derived references and do not redeliver notifications",
   expect((await f.messaging("alice").listMessages(channel.id))[0]!.body).toBe("revised");
 });
 
+test("an edit notifies only the people it newly mentions, never the editor", async () => {
+  await f.verifyEmails();
+  const chat = f.messaging("alice");
+  const channel = await chat.createConversation({
+    kind: "channel",
+    name: "edits",
+    emails: ["bob@example.com"],
+  });
+  const sent = await chat.sendMessage(channel.id, "hello");
+  const mentions = async () =>
+    (await notificationRows()).filter((row) => row.messageId === sent.id && row.kind === "mention");
+  await chat.editMessage(sent.id, `hello @[person:${f.bob}]`);
+  expect(await mentions()).toMatchObject([{ recipientActorEntityId: f.bob, readAt: null }]);
+  await chat.editMessage(sent.id, `hello again @[person:${f.bob}]`);
+  expect(await mentions()).toHaveLength(1);
+  await chat.editMessage(sent.id, `hello @[person:${f.bob}] @[person:${f.alice}]`);
+  expect((await mentions()).map((row) => row.recipientActorEntityId)).toEqual([f.bob]);
+});
+
 test("deleted roots and replies erase content, retain thread links and task provenance, and remove alerts", async () => {
   await f.verifyEmails();
   const project = await f.forActor(f.alice).projects.create({ name: "Plan" });

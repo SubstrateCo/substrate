@@ -1,6 +1,8 @@
 import { contextTargetTypes, type ContextTargetType } from "@substrate/contracts/context/input";
+import type { DealOutcome } from "@substrate/contracts/crm/input";
 import { shouldAlert } from "@substrate/contracts/notifications/alerts";
 import { realtimeKeys } from "@substrate/contracts/realtime";
+import type { TaskStatus } from "@substrate/contracts/tasks";
 
 import { joinedActorAvatar } from "../../core/actors/avatar";
 import {
@@ -19,6 +21,7 @@ import { workspaceContext } from "../../core/session/workspace";
 import { AccessDeniedError } from "../../errors";
 import { entityActivity } from "../activity/schema";
 import { messageExcerpts } from "../context/message-references/message-excerpt";
+import { crmDeals } from "../crm/schema";
 import { visibleConversations } from "../messaging/access";
 import { conversationDisplayName } from "../messaging/display-name";
 import {
@@ -26,6 +29,7 @@ import {
   messagingMessages,
   messagingParticipants,
 } from "../messaging/schema";
+import { tasks } from "../tasks/tasks.schema";
 import { toFeedItem } from "./feed-item";
 import { createNotificationGroups } from "./groups";
 import {
@@ -104,6 +108,17 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
           actorName: sql<string | null>`${joinedActorName(actor)}`,
           actorImage: joinedActorPicture(actor),
           actorAvatar: joinedActorAvatar(actor),
+          activityAction: entityActivity.action,
+          // How a record update ended is read from the record now; the event does not store it.
+          recordState: sql<
+            TaskStatus | DealOutcome | null
+          >`CASE WHEN ${notifications.kind} = 'update' THEN coalesce(
+            (SELECT ${tasks.status} FROM ${tasks}
+              WHERE ${tasks.organizationId} = ${notifications.organizationId}
+                AND ${tasks.entityId} = ${notifications.entityId}),
+            (SELECT ${crmDeals.outcome} FROM ${crmDeals}
+              WHERE ${crmDeals.organizationId} = ${notifications.organizationId}
+                AND ${crmDeals.entityId} = ${notifications.entityId})) END`,
           accountPreferences: accountColumns,
           workspacePreferences: workspaceColumns,
           conversationPreferences: {
@@ -140,7 +155,7 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
         .leftJoin(
           entityActivity,
           and(
-            eq(notifications.kind, "assignment"),
+            inArray(notifications.kind, ["assignment", "update"]),
             eq(entityActivity.organizationId, notifications.organizationId),
             eq(entityActivity.entityId, notifications.entityId),
             sql`${entityActivity.id}::text = ${notifications.eventKey}`,
@@ -241,6 +256,23 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
       if (result?.changed)
         effectsFor(db).hint({ audience: realtimeKeys.user(scope.userId), domain: "notifications" });
     },
+    /** Reads the caller's notifications about a record, as opening the record does. */
+    async markEntityRead(entityId: string) {
+      const updated = await db
+        .update(notifications)
+        .set({ readAt: sql`now()` })
+        .where(
+          and(
+            eq(notifications.organizationId, scope.organizationId),
+            eq(notifications.recipientActorEntityId, ctx.scope.actorEntityId),
+            eq(notifications.entityId, entityId),
+            isNull(notifications.readAt),
+          ),
+        )
+        .returning({ id: notifications.id });
+      if (updated.length)
+        effectsFor(db).hint({ audience: realtimeKeys.user(scope.userId), domain: "notifications" });
+    },
     async markRead(id: string) {
       const key = and(
         eq(notifications.id, id),
@@ -280,6 +312,8 @@ export function createFeedService(db: DatabaseExecutor, scope: SessionIdentity) 
     markAllRead: () => run((repo) => repo.markAllRead()),
     markRead: (...args: Parameters<Repository["markRead"]>) =>
       run((repo) => repo.markRead(...args)),
+    markEntityRead: (...args: Parameters<Repository["markEntityRead"]>) =>
+      run((repo) => repo.markEntityRead(...args)),
     groups: (...args: Parameters<Repository["groups"]>) => run((repo) => repo.groups(...args)),
     groupEvents: (...args: Parameters<Repository["groupEvents"]>) =>
       run((repo) => repo.groupEvents(...args)),

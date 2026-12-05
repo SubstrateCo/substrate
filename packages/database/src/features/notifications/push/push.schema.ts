@@ -1,7 +1,17 @@
 import { session, user } from "../../../core/authentication/schema";
 import { idColumn } from "../../../core/ids";
+import { member } from "../../../core/organizations/schema";
 import { sql } from "drizzle-orm";
-import { check, pgTable, text, timestamp, unique } from "drizzle-orm/pg-core";
+import {
+  check,
+  foreignKey,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+} from "drizzle-orm/pg-core";
 
 /**
  * One browser's Web Push subscription. It belongs to the session that created it, so signing out
@@ -27,5 +37,35 @@ export const pushSubscriptions = pgTable(
     check("push_subscriptions_endpoint_check", sql`length(${table.endpoint}) BETWEEN 1 AND 2048`),
     check("push_subscriptions_p256dh_check", sql`length(${table.p256dh}) BETWEEN 1 AND 200`),
     check("push_subscriptions_auth_check", sql`length(${table.auth}) BETWEEN 1 AND 100`),
+  ],
+);
+
+/**
+ * A Web Push for one of the owner's agent Needs you items or routines awaiting approval. The row
+ * stays while its item waits, so each key is pushed once. Leaving the workspace removes it.
+ */
+export const agentPushes = pgTable(
+  "agent_pushes",
+  {
+    id: idColumn(),
+    organizationId: text("organization_id").notNull(),
+    userId: text("user_id").notNull(),
+    /** The item's Focus key, such as `request:<id>`. */
+    key: text("key").notNull(),
+    /** When Web Push should next try this row. Null when no push is pending. */
+    pushDueAt: timestamp("push_due_at", { withTimezone: true }),
+    pushAttempts: integer("push_attempts").default(0).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.organizationId, table.userId],
+      foreignColumns: [member.organizationId, member.userId],
+    }).onDelete("cascade"),
+    unique("agent_pushes_user_key_unique").on(table.userId, table.key),
+    check("agent_pushes_key_check", sql`length(${table.key}) BETWEEN 1 AND 200`),
+    index("agent_push_due_idx")
+      .on(table.pushDueAt)
+      .where(sql`${table.pushDueAt} IS NOT NULL`),
   ],
 );

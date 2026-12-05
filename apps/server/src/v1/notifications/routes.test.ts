@@ -63,6 +63,7 @@ test("account settings reject unknown fields and invalid schedules before the se
     { userId: "someone-else" },
     { schedule: { days: [1], start: 60, end: 60, timeZone: "UTC" } },
     { schedule: { days: [1], start: 60, end: 120, timeZone: "Mars/Base" } },
+    { timeZone: "Mars/Base" },
     { preview: "everything" },
   ]) {
     const response = await app.request(

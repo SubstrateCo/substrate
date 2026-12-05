@@ -19,11 +19,13 @@ import {
 import type { ScreenNotifications } from "../notifications/screen-notifications.ts";
 import { DesktopSessionAuthority } from "../session/desktop-session-authority.ts";
 import { readCalendarFeed } from "../transport/calendar-feed.ts";
+import { createAgentNotifications } from "../transport/notices/agent-notifications.ts";
 import {
   createMessageNotifications,
   type NativeAlert,
 } from "../transport/notices/message-notifications.ts";
 import {
+  readAgentAlerts,
   readAlertPreferences,
   readNotificationFeed,
 } from "../transport/notices/notification-feed.ts";
@@ -107,6 +109,13 @@ export function composeDesktop(options: {
     show: options.showNotification ?? (() => () => {}),
     open: options.openNotification ?? (() => {}),
   });
+  const agentNotifications = createAgentNotifications({
+    read: () => readAgentAlerts(options),
+    readPreferences: () => readAlertPreferences(options),
+    sessionKey: () => options.getCookie(),
+    show: options.showNotification ?? (() => () => {}),
+    open: options.openNotification ?? (() => {}),
+  });
   const screen = options.screenNotifications;
   const meetingReminders =
     screen &&
@@ -126,6 +135,9 @@ export function composeDesktop(options: {
       options.emit(realtimeEventChannel, event);
       agentWork.onRealtime(event);
       void meetingReminders?.receive(event);
+      // A ready socket may have missed agent-work hints; the first read only seeds.
+      if (event.type === "ready") void agentNotifications.reconcile();
+      else void agentNotifications.receive(event);
       if (event.type === "ready") void notifications.connect(notificationOrganization);
       else if (event.type === "status" && event.status !== "connected") notifications.disconnect();
       else void notifications.receive(event);
@@ -146,6 +158,7 @@ export function composeDesktop(options: {
       clearInterval(notificationRecovery);
       notificationRecovery = setInterval(() => {
         void notifications.reconcile();
+        void agentNotifications.reconcile();
       }, 30_000);
       notificationRecovery.unref();
     },
@@ -154,6 +167,7 @@ export function composeDesktop(options: {
       stopPresence?.();
       stopPresence = undefined;
       notifications.disconnect();
+      agentNotifications.disconnect();
       clearInterval(notificationRecovery);
       notificationRecovery = undefined;
       socket.disconnect();

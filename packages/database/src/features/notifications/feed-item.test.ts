@@ -16,6 +16,8 @@ const base: FeedRow = {
   actorImage: null,
   actorAvatar: null,
   alert: true,
+  activityAction: null,
+  recordState: null,
 };
 
 test("work notices take the current work title and project, and hide unreadable work", () => {
@@ -38,8 +40,29 @@ test("work notices take the current work title and project, and hide unreadable 
     threadId: null,
     source: { kind: "record", name: "Task" },
     excerpt: null,
+    change: null,
   });
   expect(toFeedItem({ ...base, entityId: "t1" })).toBeNull();
+});
+
+test("record updates say what changed, from the change and the record's current state", () => {
+  const task = { title: "Ship", entityType: "task" as const, location: "p1" };
+  const deal = { title: "Renewal", entityType: "deal" as const, location: null };
+  const change = (row: Partial<FeedRow>) =>
+    toFeedItem({ ...base, kind: "update", entityId: "r1", work: task, ...row })?.change;
+  expect(change({ activityAction: "status_changed", recordState: "completed" })).toBe("completed");
+  expect(change({ activityAction: "status_changed", recordState: "canceled" })).toBe("canceled");
+  // Reopened since: the stored change no longer says how it ended.
+  expect(change({ activityAction: "status_changed", recordState: "in_progress" })).toBe("updated");
+  expect(change({ work: deal, activityAction: "stage_changed", recordState: "won" })).toBe("won");
+  expect(change({ work: deal, activityAction: "stage_changed", recordState: "lost" })).toBe("lost");
+  expect(change({ work: deal, activityAction: "stage_changed", recordState: "open" })).toBe(
+    "updated",
+  );
+  expect(change({ activityAction: "assignee_changed" })).toBe("reassigned");
+  expect(change({ work: deal, activityAction: "owner_changed" })).toBe("reassigned");
+  expect(change({ activityAction: null })).toBe("updated");
+  expect(change({ kind: "assignment", activityAction: "assignee_changed" })).toBeNull();
 });
 
 test("assignment notices render records outside tasks", () => {
@@ -73,6 +96,13 @@ test("message notices are titled by kind, carry their place and excerpt, and hid
     excerpt: "Ready?",
   });
   expect(toFeedItem({ ...message, kind: "reply" })?.title).toBe("New thread reply");
+  expect(
+    toFeedItem({
+      ...message,
+      kind: "reply",
+      conversation: { ...conversation, kind: "discussion", name: "Ship" },
+    }),
+  ).toMatchObject({ title: "New comment", source: { kind: "discussion", name: "Ship" } });
   expect(toFeedItem({ ...message, conversationId: null })).toBeNull();
   expect(toFeedItem({ ...message, conversation: null })).toBeNull();
 });

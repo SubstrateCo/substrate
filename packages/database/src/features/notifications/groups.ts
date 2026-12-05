@@ -11,7 +11,12 @@ import type { SessionIdentity } from "../../core/session/identity";
 import { AccessDeniedError } from "../../errors";
 import { entityActivity } from "../activity/schema";
 import { visibleConversations } from "../messaging/access";
-import { messagingConversations, messagingMessages } from "../messaging/schema";
+import { advanceReadPosition } from "../messaging/read-state/read-position";
+import {
+  messagingConversations,
+  messagingMessages,
+  messagingParticipants,
+} from "../messaging/schema";
 import type { toFeedItem } from "./feed-item";
 import { visibleRecordTarget } from "./record-target";
 import { notifications } from "./schema";
@@ -20,13 +25,31 @@ import { sql } from "drizzle-orm";
 type FeedItem = NonNullable<ReturnType<typeof toFeedItem>>;
 type Page = { after?: string; limit: number };
 
-function eligible(db: DatabaseExecutor, ctx: RepositoryContext, scope: SessionIdentity) {
+/**
+ * Notifications addressed to the recipient: mentions, assignments, replies, and messages in
+ * direct and group conversations. Replies and messages in a conversation the recipient muted or
+ * set to nothing are not; mentions always are. Channel messages and record updates never are.
+ */
+function directNotification() {
+  return sql`(${notifications.kind} IN ('mention', 'assignment')
+    OR (${notifications.kind} IN ('reply', 'message')
+      AND (${notifications.kind} = 'reply' OR ${messagingConversations.kind} IN ('dm', 'agent_dm', 'group'))
+      AND NOT EXISTS (SELECT 1 FROM ${messagingParticipants} muted
+        WHERE muted.conversation_id = ${messagingConversations.id}
+          AND muted.actor_entity_id = ${notifications.recipientActorEntityId}
+          AND muted.left_at IS NULL
+          AND (muted.notification_level = 'nothing' OR muted.notifications_muted_until > now()))))`;
+}
+
+function eligible(
+  db: DatabaseExecutor,
+  ctx: RepositoryContext,
+  scope: SessionIdentity,
+  direct = false,
+) {
   return sql`
     SELECT ${notifications.id} AS id, ${notifications.createdAt} AS created_at,
       ${notifications.readAt} AS read_at, ${notifications.kind} AS kind,
-      CASE WHEN ${notifications.entityId} IS NULL
-        THEN 'message:' || ${notifications.messageId}::text
-        ELSE 'notification:' || ${notifications.id}::text END AS attention_key,
       ${notifications.eventKey} AS event_key, ${notifications.entityId} AS entity_id,
       ${messagingMessages.authorActorEntityId} AS message_actor,
       CASE WHEN ${notifications.entityId} IS NOT NULL
@@ -43,12 +66,14 @@ function eligible(db: DatabaseExecutor, ctx: RepositoryContext, scope: SessionId
          OR (${notifications.entityId} IS NULL AND ${messagingConversations.id} IS NOT NULL
            AND ${messagingMessages.deletedAt} IS NULL
           AND ${visibleConversations(db, scope)})
-      )`;
+      )
+      ${direct ? sql`AND ${directNotification()}` : sql``}`;
 }
 
-export function notificationAttentionKeys(ctx: RepositoryContext, scope: SessionIdentity) {
+/** The Inbox groups with an unread direct notification: what Focus counts as messages for you. */
+export function directUnreadGroupKeys(ctx: RepositoryContext, scope: SessionIdentity) {
   return sql`
-    SELECT attention_key AS key FROM (${eligible(ctx.db, ctx, scope)}) eligible
+    SELECT DISTINCT group_key AS key FROM (${eligible(ctx.db, ctx, scope, true)}) eligible
     WHERE read_at IS NULL
   `;
 }
@@ -79,10 +104,17 @@ export function createNotificationGroups(
   const { db } = ctx;
   return {
     async attentionKeys() {
-      const rows = await db.execute<{ key: string }>(notificationAttentionKeys(ctx, scope));
+      const rows = await db.execute<{ key: string }>(directUnreadGroupKeys(ctx, scope));
       return rows.map((row) => row.key);
     },
-    async groups({ after, limit, filter, kinds }: Page & NotificationGroupFilters) {
+    /** `direct` keeps only the notifications Focus lists; groups and counts use only those. */
+    async groups({
+      after,
+      limit,
+      filter,
+      kinds,
+      direct = false,
+    }: Page & NotificationGroupFilters & { direct?: boolean }) {
       const readCondition = {
         all: sql`true`,
         unread: sql`unread_count > 0`,
@@ -97,13 +129,13 @@ export function createNotificationGroups(
         otherActorCount: number;
         mixedKinds: boolean;
       }>(sql`
-        WITH eligible AS (${eligible(db, ctx, scope)}),
+        WITH eligible AS (${eligible(db, ctx, scope, direct)}),
         events AS (
           SELECT eligible.*, coalesce(
             message_actor, ${entityActivity.actorEntityId}
           ) AS actor_id
           FROM eligible LEFT JOIN ${entityActivity}
-            ON eligible.kind = 'assignment'
+            ON eligible.kind IN ('assignment', 'update')
             AND ${entityActivity.organizationId} = ${scope.organizationId}
             AND ${entityActivity.entityId} = eligible.entity_id
             AND ${entityActivity.id}::text = eligible.event_key
@@ -188,21 +220,52 @@ export function createNotificationGroups(
       read?: boolean;
     }) {
       const { at, id } = notificationPosition(through);
-      const [result] = await db.execute<{ allowed: boolean; changed: boolean }>(sql`
+      const [result] = await db.execute<{
+        allowed: boolean;
+        changed: boolean;
+        conversationId: string | null;
+        messageId: string | null;
+      }>(sql`
         WITH eligible AS (${eligible(db, ctx, scope)}), updated AS (
           UPDATE ${notifications} SET read_at = ${read ? sql`now()` : sql`NULL`}
           WHERE ${notifications.id} IN (
             SELECT id FROM eligible WHERE group_key = ${groupKey}
               AND ${read ? sql`read_at IS NULL` : sql`read_at IS NOT NULL`}
               AND (created_at, id) <= (${at}::timestamptz, ${id}::uuid)
-          ) RETURNING ${notifications.id}
+          ) RETURNING ${notifications.id}, ${notifications.messageId}
+        ), newest AS (
+          SELECT ${messagingMessages.conversationId} AS conversation_id, ${messagingMessages.id} AS id
+          FROM ${messagingMessages}
+          WHERE ${messagingMessages.id} IN (SELECT message_id FROM updated)
+          ORDER BY ${messagingMessages.createdAt} DESC, ${messagingMessages.id} DESC LIMIT 1
         )
         SELECT EXISTS (SELECT 1 FROM eligible WHERE group_key = ${groupKey}) AS allowed,
-          EXISTS (SELECT 1 FROM updated) AS changed
+          EXISTS (SELECT 1 FROM updated) AS changed,
+          (SELECT conversation_id FROM newest) AS "conversationId",
+          (SELECT id FROM newest) AS "messageId"
       `);
       if (!result?.allowed) throw new AccessDeniedError();
       if (result.changed)
         effectsFor(db).hint({ audience: realtimeKeys.user(scope.userId), domain: "notifications" });
+      // Reading a thread's alerts reads the thread, through the newest message just marked.
+      // The timeline is not read: reading it through would also read older, unrelated messages.
+      const threadId =
+        read && groupKey.startsWith("thread:") ? groupKey.slice("thread:".length) : null;
+      if (!threadId || !result.conversationId || !result.messageId) return;
+      const position = await advanceReadPosition(
+        db,
+        scope,
+        ctx.scope.actorEntityId,
+        result.conversationId,
+        result.messageId,
+        { threadId },
+      );
+      if (position?.moved)
+        effectsFor(db).hint({
+          audience: realtimeKeys.actor(scope.organizationId, ctx.scope.actorEntityId),
+          domain: "messaging",
+          scope: "read",
+        });
     },
   };
 }

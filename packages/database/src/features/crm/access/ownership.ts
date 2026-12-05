@@ -5,6 +5,7 @@ import { requireUnarchived } from "../../../core/entities/archive";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { recordActivity } from "../../activity/activity";
+import { notifyRecordUpdate, readAssignmentAlerts } from "../../notifications/effects";
 import { crmDeals } from "../schema";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -57,11 +58,16 @@ export async function assignOwner(context: RepositoryContext, id: string, input:
       .returning({ entityId: crmDeals.entityId });
     if (!row) throw new ConflictError("The deal changed. Supply its current version.");
     await ctx.updateHeader(id, { responsibleActorEntityId: ownerActorEntityId });
-    await recordActivity(
+    const event = await recordActivity(
       ctx,
       { entityId: id, action: "owner_changed", changedFields: ["owner"] },
       access,
     );
+    if (entity.responsibleActorEntityId) {
+      await readAssignmentAlerts(ctx, id, entity.responsibleActorEntityId);
+      // The previous owner hears that the deal left them.
+      await notifyRecordUpdate(ctx, id, event.id, [entity.responsibleActorEntityId]);
+    }
     return { entityId: id, ownerActorEntityId };
   });
 }

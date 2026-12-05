@@ -12,17 +12,19 @@ import {
   liveApprovedParticipant,
   mentionablePerson,
 } from "../../messaging/access";
+import { recordFollowed } from "../../messaging/record-following";
 import {
   messagingConversations,
   messagingMessages,
   messagingParticipants,
 } from "../../messaging/schema";
+import { threadFollowed } from "../../messaging/threads/following";
 import { notify } from "../../notifications/effects";
 import { notificationWorkspacePreferences } from "../../notifications/preferences/preferences.schema";
 import { messageEntityReferences } from "../schema";
 import { contextTargetsOf } from "../target-page";
 import { checkMessagingReferences } from "./messaging-references";
-import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 type ReferencedRecord = { entityId: string; entityType: ContextTargetType; accessEntityId: string };
 
@@ -30,7 +32,10 @@ export async function applyMessageEffects(
   ctx: RepositoryContext,
   scope: SessionIdentity,
   message: typeof messagingMessages.$inferSelect,
-  conversation: Pick<typeof messagingConversations.$inferSelect, "organizationId" | "kind">,
+  conversation: Pick<
+    typeof messagingConversations.$inferSelect,
+    "organizationId" | "kind" | "subjectEntityId"
+  >,
   options: { delivery?: boolean; seenBy?: string[] } = {},
 ): Promise<{
   referenced: boolean;
@@ -126,37 +131,56 @@ export async function applyMessageEffects(
     referenced = true;
   }
   if (options.delivery === false) return { referenced, work, notified: [] };
-  // A record discussion notifies only the people its messages mention.
   const discussion = conversation.kind === "discussion";
-  if (message.threadId && !discussion) {
-    const authors = await db
-      .selectDistinct({ userId: actors.userId })
-      .from(messagingMessages)
-      .innerJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
-      .innerJoin(
-        messagingParticipants,
-        and(
-          eq(messagingParticipants.conversationId, messagingMessages.conversationId),
-          eq(messagingParticipants.actorEntityId, messagingMessages.authorActorEntityId),
-        ),
-      )
+  if (discussion && conversation.subjectEntityId) {
+    // A record discussion notifies the record's followers. notify() keeps only the people who
+    // can read the record.
+    const followers = await db
+      .select({ userId: actors.userId })
+      .from(actors)
       .where(
         and(
-          eq(messagingMessages.conversationId, message.conversationId),
-          isNull(messagingMessages.deletedAt),
-          or(
-            eq(messagingMessages.id, message.threadId),
-            eq(messagingMessages.threadId, message.threadId),
+          eq(actors.organizationId, conversationOrganizationId),
+          eq(actors.type, "human"),
+          recordFollowed(
+            db,
+            { entityId: conversation.subjectEntityId, conversationId: message.conversationId },
+            actors.entityId,
           ),
-          isNull(messagingParticipants.leftAt),
         ),
       );
-    for (const author of authors)
-      if (author.userId && !recipients.has(author.userId)) recipients.set(author.userId, "reply");
+    for (const person of followers)
+      if (person.userId && !recipients.has(person.userId)) recipients.set(person.userId, "reply");
+  }
+  if (message.threadId && !discussion) {
+    // Live members who follow the thread get its replies, by the rule unread counts use.
+    const followers = await db
+      .selectDistinct({ userId: actors.userId })
+      .from(messagingParticipants)
+      .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
+      .where(
+        and(
+          eq(messagingParticipants.conversationId, message.conversationId),
+          isNull(messagingParticipants.leftAt),
+          threadFollowed(
+            db,
+            {
+              conversationId: message.conversationId,
+              threadId: message.threadId,
+              kind: conversation.kind,
+            },
+            messagingParticipants.actorEntityId,
+          ),
+        ),
+      );
+    for (const follower of followers)
+      if (follower.userId && !recipients.has(follower.userId))
+        recipients.set(follower.userId, "reply");
   }
   const channel = conversation.kind === "channel";
+  // Thread replies reach only the thread's followers.
   const ordinaryRecipients =
-    discussion || (message.threadId && (channel || conversation.kind === "group"))
+    discussion || message.threadId
       ? []
       : await db
           .selectDistinct({ userId: actors.userId })

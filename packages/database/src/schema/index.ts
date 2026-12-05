@@ -39,6 +39,7 @@ export * from "../features/agent-work/routines/routines.schema";
 export * from "../features/agent-work/subscriptions/subscriptions.schema";
 export * from "../features/agent-work/requests/requests.schema";
 export * from "../features/messaging/read-state/read-state.schema";
+export * from "../features/messaging/threads/following.schema";
 export * from "../features/crm/schema";
 export * from "../features/crm/settings/settings.schema";
 export * from "../features/calendar/schema";

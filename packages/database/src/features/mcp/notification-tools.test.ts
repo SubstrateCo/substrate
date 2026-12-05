@@ -64,6 +64,21 @@ test("the agent never sees the notifications sent to its own actor as its owner'
   expect((await list({ unreadOnly: false })).items).toEqual([]);
 });
 
+test("record updates, which the tool does not name, stay out of the owner's notifications", async () => {
+  const { list } = await tools();
+  const alice = f.forActor(f.alice);
+  const project = await alice.projects.create({ name: "Launch" });
+  const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Ship" });
+  await f.db.insert(notifications).values({
+    organizationId: f.orgA,
+    recipientActorEntityId: f.alice,
+    kind: "update",
+    eventKey: crypto.randomUUID(),
+    entityId: task.entityId,
+  });
+  expect((await list({ unreadOnly: false })).items).toEqual([]);
+});
+
 test("a cursor that is not a nextCursor is refused with what to pass instead", async () => {
   const { list } = await tools();
   const error = await rejection(list({ cursor: "page-2" }));

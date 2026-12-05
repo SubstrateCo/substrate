@@ -4,9 +4,13 @@ import { ensureHumanActor } from "../../core/actors/provisioning/provisioning";
 import {
   actors,
   agentRequests,
+  agentRoutines,
   agentTurns,
   agentWorkItems,
+  connectionInvitations,
+  invitation,
   member,
+  notifications,
   organization,
   organizationApps,
   userAgents,
@@ -22,6 +26,7 @@ export type AttentionAgent = Awaited<ReturnType<typeof ownedAgent>>;
 
 export const orgC = "org-c";
 export const orgD = "org-d";
+export const orgE = "org-e";
 
 const approval = {
   type: "approval" as const,
@@ -73,10 +78,12 @@ export async function needsAttentionTurns(
     folderKey: `test:${crypto.randomUUID()}`,
   }));
   if (rest.length) await f.db.insert(agentTurns).values(rest);
+  // The first turn comes first: its time-ordered ID is the lowest, so it is the last one listed.
   return f.db
     .select({ id: agentTurns.id, sessionId: agentTurns.sessionId })
     .from(agentTurns)
-    .where(eq(agentTurns.sessionId, first.sessionId));
+    .where(eq(agentTurns.sessionId, first.sessionId))
+    .orderBy(sql`${agentTurns.id} = ${first.id} DESC`);
 }
 
 export async function uncertainItems(
@@ -107,8 +114,9 @@ export async function uncertainItems(
 }
 
 /**
- * Alice in four workspaces, with agent work, unread messages and notifications that test every
- * attention rule. `summary-organizations.test.ts` lists what each workspace counts.
+ * Alice in four workspaces, with agent work, unread messages, notifications, due work, a routine
+ * and invitations that test every attention rule. `summary-organizations.test.ts` lists what
+ * each workspace counts.
  */
 export async function attentionScenario(f: Fixture) {
   const fixture = await agentWorkFixture(f);
@@ -201,10 +209,59 @@ export async function attentionScenario(f: Fixture) {
     actorEntityId: aliceActor,
     level: "edit",
   });
-  await bobRecords.tasks.create({
+  // Newly assigned and overdue: one Focus row.
+  const review = await bobRecords.tasks.create({
     projectEntityId: project.entityId,
     title: "Review",
     assigneeActorEntityId: aliceActor,
+    dueDate: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10),
+  });
+  // A record update in the same group, which Focus does not count on its own.
+  await f.db.insert(notifications).values({
+    organizationId: f.orgA,
+    recipientActorEntityId: aliceActor,
+    kind: "update",
+    entityId: review.entityId,
+    eventKey: "review-update",
+  });
+
+  // Workspace A, Alice's overdue deal, a routine her agent changed, and a sharing request.
+  const aliceRecords = f.forActor(aliceActor);
+  const stages = await aliceRecords.crm.ensurePipeline();
+  const company = await aliceRecords.companies.createCompany({ name: "Acme" });
+  await aliceRecords.crm.createDeal({
+    title: "Renewal",
+    companyEntityId: company.entityId,
+    stageId: stages[0]!.id,
+    expectedCloseDate: new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10),
+  });
+  await f.db.insert(agentRoutines).values({
+    organizationId: f.orgA,
+    userAgentId: agent.agentId,
+    agentActorEntityId: agent.actorId,
+    ownerUserId: "alice",
+    name: "Digest",
+    prompt: "Summarize the day.",
+    cron: "0 9 * * *",
+    timezone: "UTC",
+    destinationConversationId: fixture.dm.id,
+  });
+  await f.db.insert(connectionInvitations).values({
+    organizationId: f.orgB,
+    inviterId: "outsider",
+    email: "partner@example.com",
+    targetOrganizationId: f.orgA,
+    expiresAt: new Date(Date.now() + 86_400_000),
+  });
+  // An invitation to a workspace Alice has not joined belongs to her account.
+  await f.db.insert(organization).values({ id: orgE, name: "E", slug: "e" });
+  await f.db.insert(invitation).values({
+    id: "alice-to-e",
+    organizationId: orgE,
+    email: "alice@example.com",
+    inviterId: "outsider",
+    status: "pending",
+    expiresAt: new Date(Date.now() + 86_400_000),
   });
 
   // Workspace B: Alice's agent there waits too; a task arrives in a disabled app.

@@ -8,11 +8,11 @@ import { AccessDeniedError } from "../../../errors";
 import { accountNotificationRepository } from "../preferences/preferences";
 import { notifications } from "../schema";
 import { createFeedService } from "../service";
-import { pushSubscriptions } from "./push.schema";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { loadAgentPushDelivery } from "./agent-pushes";
+import { liveSubscriptions, pushLifetimeMs } from "./delivery";
+import { agentPushes, pushSubscriptions } from "./push.schema";
+import { and, eq, sql } from "drizzle-orm";
 
-/** A push older than this is no longer news, so it is dropped. */
-const pushLifetimeMs = 15 * 60_000;
 export const pushAttemptLimit = 5;
 
 /** The account's subscriptions. Each one belongs to the session that saved it. */
@@ -47,15 +47,32 @@ export function pushSubscriptionRepository(db: DatabaseExecutor, userId: string)
   };
 }
 
-export type ClaimedPush = {
-  id: string;
-  attempt: number;
-  organizationId: string;
-  userId: string | null;
-};
+/** A notification's push, or a push for an agent item queued in `agent_pushes`. */
+export type ClaimedPush =
+  | {
+      kind: "notification";
+      id: string;
+      attempt: number;
+      organizationId: string;
+      userId: string | null;
+    }
+  | {
+      kind: "agent";
+      id: string;
+      attempt: number;
+      organizationId: string;
+      userId: string;
+      key: string;
+    };
 
 /** Claims due pushes for one send attempt. Stale, read and spent rows stop waiting first. */
 export async function claimPushes(db: DatabaseExecutor, limit = 30): Promise<ClaimedPush[]> {
+  const claimed = await claimNotificationPushes(db, limit);
+  if (claimed.length >= limit) return claimed;
+  return [...claimed, ...(await claimAgentPushes(db, limit - claimed.length))];
+}
+
+async function claimNotificationPushes(db: DatabaseExecutor, limit: number) {
   await db
     .update(notifications)
     .set({ pushDueAt: null })
@@ -67,7 +84,7 @@ export async function claimPushes(db: DatabaseExecutor, limit = 30): Promise<Cla
           OR ${notifications.pushAttempts} >= ${pushAttemptLimit})`,
       ),
     );
-  const claimed = await db.execute<ClaimedPush>(sql`
+  const claimed = await db.execute<Extract<ClaimedPush, { kind: "notification" }>>(sql`
     WITH candidate AS (
       SELECT ${notifications.id} AS id FROM ${notifications}
       WHERE ${notifications.pushDueAt} <= now()
@@ -78,11 +95,42 @@ export async function claimPushes(db: DatabaseExecutor, limit = 30): Promise<Cla
     SET push_attempts = ${notifications.pushAttempts} + 1,
       push_due_at = now() + interval '5 minutes'
     FROM candidate WHERE ${notifications.id} = candidate.id
-    RETURNING ${notifications.id} AS id, ${notifications.pushAttempts} AS attempt,
+    RETURNING 'notification' AS kind, ${notifications.id} AS id,
+      ${notifications.pushAttempts} AS attempt,
       ${notifications.organizationId} AS "organizationId",
       (SELECT ${actors.userId} FROM ${actors}
         WHERE ${actors.organizationId} = ${notifications.organizationId}
           AND ${actors.entityId} = ${notifications.recipientActorEntityId}) AS "userId"
+  `);
+  return [...claimed];
+}
+
+/** Claims due agent pushes the same way: stale and spent rows stop waiting first. */
+async function claimAgentPushes(db: DatabaseExecutor, limit: number) {
+  await db
+    .update(agentPushes)
+    .set({ pushDueAt: null })
+    .where(
+      and(
+        sql`${agentPushes.pushDueAt} IS NOT NULL`,
+        sql`(${agentPushes.createdAt} < now() - ${`${pushLifetimeMs} milliseconds`}::interval
+          OR ${agentPushes.pushAttempts} >= ${pushAttemptLimit})`,
+      ),
+    );
+  const claimed = await db.execute<Extract<ClaimedPush, { kind: "agent" }>>(sql`
+    WITH candidate AS (
+      SELECT ${agentPushes.id} AS id FROM ${agentPushes}
+      WHERE ${agentPushes.pushDueAt} <= now()
+      ORDER BY ${agentPushes.pushDueAt}
+      FOR UPDATE SKIP LOCKED LIMIT ${limit}
+    )
+    UPDATE ${agentPushes}
+    SET push_attempts = ${agentPushes.pushAttempts} + 1,
+      push_due_at = now() + interval '5 minutes'
+    FROM candidate WHERE ${agentPushes.id} = candidate.id
+    RETURNING 'agent' AS kind, ${agentPushes.id} AS id, ${agentPushes.pushAttempts} AS attempt,
+      ${agentPushes.organizationId} AS "organizationId", ${agentPushes.userId} AS "userId",
+      ${agentPushes.key} AS key
   `);
   return [...claimed];
 }
@@ -104,6 +152,7 @@ export async function loadPushDelivery(
   claimed: ClaimedPush,
   webURL: string,
 ): Promise<PushDelivery | null> {
+  if (claimed.kind === "agent") return loadAgentPushDelivery(db, claimed, webURL);
   const { userId, organizationId } = claimed;
   if (!userId) return null;
   let item;
@@ -121,15 +170,7 @@ export async function loadPushDelivery(
   const row = { ...item, sourceName: item.source.name };
   const target = noticeTarget(row, organizationId);
   if (!target) return null;
-  const subscriptions = await db
-    .select({
-      endpoint: pushSubscriptions.endpoint,
-      p256dh: pushSubscriptions.p256dh,
-      auth: pushSubscriptions.auth,
-    })
-    .from(pushSubscriptions)
-    .innerJoin(session, eq(session.id, pushSubscriptions.sessionId))
-    .where(and(eq(pushSubscriptions.userId, userId), gt(session.expiresAt, sql`now()`)));
+  const subscriptions = await liveSubscriptions(db, userId);
   if (!subscriptions.length) return null;
   const { preview } = await accountNotificationRepository(db, userId).get();
   return {
@@ -146,18 +187,25 @@ export async function loadPushDelivery(
 /** Ends a claimed attempt. A retry waits longer after each failure, up to the attempt limit. */
 export async function finishPush(
   db: DatabaseExecutor,
-  claimed: Pick<ClaimedPush, "id" | "attempt">,
+  claimed: Pick<ClaimedPush, "kind" | "id" | "attempt">,
   retry: boolean,
 ) {
-  await db
-    .update(notifications)
-    .set({
-      pushDueAt:
-        retry && claimed.attempt < pushAttemptLimit
-          ? new Date(Date.now() + 2 ** claimed.attempt * 30_000)
-          : null,
-    })
-    .where(and(eq(notifications.id, claimed.id), eq(notifications.pushAttempts, claimed.attempt)));
+  const pushDueAt =
+    retry && claimed.attempt < pushAttemptLimit
+      ? new Date(Date.now() + 2 ** claimed.attempt * 30_000)
+      : null;
+  if (claimed.kind === "agent")
+    await db
+      .update(agentPushes)
+      .set({ pushDueAt })
+      .where(and(eq(agentPushes.id, claimed.id), eq(agentPushes.pushAttempts, claimed.attempt)));
+  else
+    await db
+      .update(notifications)
+      .set({ pushDueAt })
+      .where(
+        and(eq(notifications.id, claimed.id), eq(notifications.pushAttempts, claimed.attempt)),
+      );
 }
 
 /** Removes a subscription that its push service reports as gone. */

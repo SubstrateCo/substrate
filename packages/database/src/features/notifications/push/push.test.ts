@@ -99,7 +99,7 @@ test("a failed attempt retries later until the attempt limit, and a stale finish
   await finishPush(f.db, first!, false);
   expect((await f.db.select().from(notifications))[0]!.pushDueAt).not.toBeNull();
   await f.db.update(notifications).set({ pushAttempts: pushAttemptLimit });
-  await finishPush(f.db, { id: second!.id, attempt: pushAttemptLimit }, true);
+  await finishPush(f.db, { ...second!, attempt: pushAttemptLimit }, true);
   expect((await f.db.select().from(notifications))[0]!.pushDueAt).toBeNull();
 });
 

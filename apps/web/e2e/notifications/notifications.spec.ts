@@ -24,11 +24,14 @@ test("groups replies, preserves unread state while expanding, and opening the so
   const user = await client(account);
   await visit(user, undefined, "/notifications");
   const updatesTab = user.page.getByRole("tab", { name: "Updates", exact: true });
-  await expect(user.page.getByRole("tab", { name: "Focus", exact: true })).toHaveAttribute(
+  // Replies in a thread the person follows are for them: Focus counts and shows the thread once.
+  await expect(user.page.getByRole("tab", { name: "Focus 1", exact: true })).toHaveAttribute(
     "aria-selected",
     "true",
   );
-  await expect(user.page.getByText("Nothing needs your action", { exact: true })).toBeVisible();
+  await expect(
+    user.page.getByRole("list", { name: "Messages for you" }).getByRole("listitem"),
+  ).toHaveCount(1);
   await expect(updatesTab.getByRole("img", { name: "Unread updates" })).toBeVisible();
   await user.page.getByRole("tab", { name: "Updates", exact: true }).click();
   const list = user.page.getByRole("region", { name: "Notification activity" });

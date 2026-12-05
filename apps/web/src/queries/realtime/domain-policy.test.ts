@@ -42,14 +42,21 @@ async function refreshesAttention(event: Change) {
   }
 }
 
-test("every workspace change refreshes attention except preferences, records and meetings", async () => {
+test("every workspace change refreshes attention except presence, records and meetings", async () => {
   const refreshed: string[] = [];
   for (const domain of realtimeDomain.options)
     if (await refreshesAttention(change(domain, "org"))) refreshed.push(domain);
-  const quiet = ["presence-preferences", "notification-preferences", "records", "meetings"];
+  const quiet = ["presence-preferences", "records", "meetings"];
   expect(refreshed.toSorted()).toEqual(
     realtimeDomain.options.filter((domain) => !quiet.includes(domain)).toSorted(),
   );
+});
+
+test("only deal record changes refresh attention, since a deal can become overdue", async () => {
+  const record = (entityType: "deal" | "task") =>
+    change("records", "org", { entityType, entityId: "record", aspects: ["detail"] });
+  expect(await refreshesAttention(record("deal"))).toBe(true);
+  expect(await refreshesAttention(record("task"))).toBe(false);
 });
 
 test("agent activity and reactions do not refresh attention", async () => {

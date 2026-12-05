@@ -3,10 +3,12 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { SessionIdentity } from "../../../../core/session/identity";
 import type { MessagingSessionResolver } from "../../../../core/session/messaging";
+import { messageReferences } from "../../../../core/text/references";
 import { AccessDeniedError } from "../../../../errors";
 import { applyMessageEffects } from "../../../context/message-references/message-effects";
 import { messageAttachmentMetadata } from "../../../files/metadata";
 import { requireMutableMeetingMessages } from "../../../meetings/messages";
+import { notify } from "../../../notifications/effects";
 import { referenceChangeHints } from "../../../realtime/routing";
 import { loadConversation } from "../../access";
 import { requireDiscussionPost, hintDiscussionChange } from "../../discussions";
@@ -15,6 +17,11 @@ import { messagingMessages } from "../../schema";
 import { clearMessageMentions, releaseDeletedMessages } from "./message-release";
 import { setMessageSettled } from "./message-settlement";
 import { and, eq, isNull } from "drizzle-orm";
+
+const mentionedPeople = (body: string) =>
+  messageReferences(body).flatMap((reference) =>
+    reference.kind === "person" ? [reference.id] : [],
+  );
 
 export function messageMutationOperations(
   db: DatabaseExecutor,
@@ -77,6 +84,23 @@ export function messageMutationOperations(
           delivery: false,
         });
         referenced.push(...work);
+        // An edit alerts only the people it newly mentions. Its own event key keeps the alert
+        // when they already have one for this message.
+        const before = new Set(mentionedPeople(message.body));
+        const added = mentionedPeople(updated.body).filter(
+          (id) => !before.has(id) && id !== actor.entityId,
+        );
+        if (added.length)
+          await notify(
+            context,
+            [{ kind: "mention", recipients: added.map((actorEntityId) => ({ actorEntityId })) }],
+            {
+              messageId,
+              conversationId: conversation.id,
+              conversationOrganizationId: conversation.organizationId,
+              eventKey: `${messageId}:mention`,
+            },
+          );
       }
       for (const changedMessage of changed)
         context.effects.hint({

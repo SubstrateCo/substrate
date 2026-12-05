@@ -32,6 +32,7 @@ import { RelatedPanel } from "@/components/records/related/related-panel";
 import { Timestamp } from "@/components/time/timestamp";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { resourceState } from "@/lib/resource-state";
+import { useReadRecordNotifications } from "@/queries/context/notifications/mutations";
 import { crmTimelineOptions, dealOptions } from "@/queries/crm/options";
 import { useActiveStages } from "@/queries/crm/stages";
 import { useRecordSectionsPending } from "@/queries/records/detail-readiness";
@@ -63,6 +64,7 @@ export function CrmRecordSheet({
 export function DealDetail({ entityId }: { entityId: string }) {
   const { organizationId } = useWorkspaceScope();
   const query = useQuery(dealOptions(organizationId, entityId));
+  useReadRecordNotifications(organizationId, entityId, !!query.data);
   const sectionsPending = useRecordSectionsPending(organizationId, entityId);
   const timeline = useQuery({
     ...crmTimelineOptions(organizationId, entityId, "linked", null),

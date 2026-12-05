@@ -3,6 +3,7 @@ import type {
   contextWorkspace,
   contextResponsible,
   contextEntity,
+  contextFollow,
   contextRelated,
   contextMessage,
   contextMessagePage,
@@ -69,6 +70,14 @@ export function createContextService({
       return serviceResult(async () => ({
         conversationId: await publish(await scope.repositories.context.discussion(input.entityId)),
       }));
+    },
+    getRecordFollowing(this: void, scope: WorkspaceScope, input: z.output<typeof contextEntity>) {
+      return serviceResult(() => scope.repositories.context.recordFollowing(input.entityId));
+    },
+    followRecord(this: void, scope: WorkspaceScope, input: z.output<typeof contextFollow>) {
+      return serviceResult(async () =>
+        publish(await scope.repositories.context.followRecord(input.entityId, input.following)),
+      );
     },
     getMessageTarget(this: void, scope: WorkspaceScope, input: z.output<typeof contextTarget>) {
       return serviceResult(() =>
@@ -190,6 +199,12 @@ export function createContextService({
     markRead(this: void, scope: WorkspaceScope, input: z.output<typeof contextNotification>) {
       return serviceResult(async () => {
         await publish(await scope.repositories.feed.markRead(input.id));
+        return null;
+      });
+    },
+    markEntityRead(this: void, scope: WorkspaceScope, input: z.output<typeof contextEntity>) {
+      return serviceResult(async () => {
+        await publish(await scope.repositories.feed.markEntityRead(input.entityId));
         return null;
       });
     },

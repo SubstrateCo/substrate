@@ -1,18 +1,31 @@
 import type { AttentionSummary } from "@substrate/contracts/attention";
 
+import { incomingConnectionRequests } from "../../core/connections/invitations";
+import { connectionInvitations } from "../../core/connections/schema";
 import type { DatabaseExecutor } from "../../core/executor";
-import { member } from "../../core/organizations/schema";
-import { humanWorkspaceContexts, workspaceContext } from "../../core/session/workspace";
+import { invitation, member } from "../../core/organizations/schema";
+import { pendingWorkspaceInvitations } from "../../core/organizations/user-invitations";
+import {
+  humanWorkspaceContexts,
+  workspaceContext,
+  type ResolvedWorkspace,
+} from "../../core/session/workspace";
 import { AccessDeniedError } from "../../errors";
+import { routinesAwaitingApproval } from "../agent-work/routines/awaiting-approval";
+import { agentRoutines } from "../agent-work/routines/routines.schema";
 import { needsYouKeys } from "../agent-work/status/needs-you";
-import { createMessagingRepository } from "../messaging/service";
-import { notificationAttentionKeys } from "../notifications/groups";
-import { eq, sql, type SQL } from "drizzle-orm";
+import { overdueDeals } from "../crm/deals/owned";
+import { crmDeals } from "../crm/schema";
+import { directUnreadGroupKeys } from "../notifications/groups";
+import { localToday } from "../notifications/preferences/preferences";
+import { dueTasks } from "../tasks/queries/attention";
+import { tasks } from "../tasks/tasks.schema";
+import { eq, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 
-export async function accountAttention(
-  db: DatabaseExecutor,
-  userId: string,
-): Promise<AttentionSummary> {
+const key = (prefix: string, id: SQLWrapper) => sql<string>`${prefix} || ${id}::text`.as("key");
+
+/** The workspaces whose Focus the account sees, in membership order. */
+export async function attentionWorkspaces(db: DatabaseExecutor, userId: string) {
   const [memberships, workspaces] = await Promise.all([
     db
       .select({ organizationId: member.organizationId })
@@ -20,43 +33,96 @@ export async function accountAttention(
       .where(eq(member.userId, userId)),
     humanWorkspaceContexts(db, userId),
   ]);
-  const sets: SQL[] = [];
-  const organizationIds: string[] = [];
+  const resolved: (ResolvedWorkspace & { organizationId: string })[] = [];
   for (const { organizationId } of memberships) {
-    const identity = { userId, organizationId };
     const workspace = workspaces.get(organizationId);
     if (workspace === undefined) continue;
-    const resolved =
+    const found =
       workspace ??
-      (await workspaceContext(db, identity).catch((error: Error) => {
+      (await workspaceContext(db, { userId, organizationId }).catch((error: Error) => {
         if (error instanceof AccessDeniedError) return null;
         throw error;
       }));
-    if (!resolved) continue;
-    const messages = await createMessagingRepository(db, identity, resolved).unreadMessageQuery();
+    if (found) resolved.push({ ...found, organizationId });
+  }
+  return resolved;
+}
+
+/**
+ * Every Focus key of the account, as `(organization_id, key)` rows. A key names one row a person
+ * sees in Focus: an agent's Needs you entry, a routine awaiting approval, an Inbox group with an
+ * unread direct notification, a record due or overdue, or an invitation. A record that is both
+ * newly assigned and due is one `entity:` key. Workspace invitations belong to the account and
+ * have no organization. The statements are the same for any amount of work.
+ */
+async function focusKeyRows(db: DatabaseExecutor, userId: string) {
+  const today = localToday(userId);
+  const sets: SQL[] = [];
+  const organizationIds: string[] = [];
+  for (const resolved of await attentionWorkspaces(db, userId)) {
+    const { context, organizationId } = resolved;
+    const identity = { userId, organizationId };
+    const keys = [
+      directUnreadGroupKeys(context, identity),
+      sql`SELECT key FROM ${dueTasks(context, today, { key: key("entity:", tasks.entityId) })} due`,
+      sql`SELECT key FROM ${overdueDeals(context, today, { key: key("entity:", crmDeals.entityId) })} overdue`,
+    ];
+    if (resolved.admin)
+      keys.push(
+        sql`SELECT key FROM ${incomingConnectionRequests(db, identity, {
+          key: key("sharing:", connectionInvitations.id),
+        })} sharing`,
+      );
     sets.push(sql`SELECT ${organizationId}::text AS organization_id, key
-      FROM (${sql.join(
-        [
-          sql`SELECT 'message:' || id::text AS key FROM (${messages}) unread`,
-          notificationAttentionKeys(resolved.context, identity),
-        ],
-        sql` UNION ALL `,
-      )}) attention`);
+      FROM (${sql.join(keys, sql` UNION ALL `)}) focus`);
     organizationIds.push(organizationId);
   }
-  if (!sets.length) return { count: 0, organizations: [] };
-  // Each organization's agent work is the owner's own, read for all organizations at once.
+  if (organizationIds.length)
+    // Each organization's agent work is the owner's own, read for all organizations at once.
+    sets.push(
+      sql`SELECT organization_id, key FROM (${needsYouKeys(userId, organizationIds)}) needs_you`,
+      sql`SELECT organization_id, key FROM ${routinesAwaitingApproval(db, userId, organizationIds, {
+        organizationId: sql<string>`${agentRoutines.organizationId}`.as("organization_id"),
+        key: key("routine:", agentRoutines.id),
+      })} routines`,
+    );
   sets.push(
-    sql`SELECT organization_id, key FROM (${needsYouKeys(userId, organizationIds)}) needs_you`,
+    sql`SELECT NULL::text AS organization_id, key FROM ${pendingWorkspaceInvitations(db, userId, {
+      key: key("invitation:", invitation.id),
+    })} invitations`,
   );
-  const counts = await db.execute<{ organizationId: string | null; count: number }>(sql`
-    WITH attention AS (${sql.join(sets, sql` UNION ALL `)})
-    SELECT organization_id AS "organizationId", count(DISTINCT key)::int AS count
-    FROM attention GROUP BY GROUPING SETS ((organization_id), ())
+  return { rows: sql.join(sets, sql` UNION ALL `), organizationIds };
+}
+
+/** The account's Focus keys, for tests that compare them with the Focus lists. */
+export async function accountAttentionKeys(db: DatabaseExecutor, userId: string) {
+  const { rows } = await focusKeyRows(db, userId);
+  return db.execute<{ organizationId: string | null; key: string }>(sql`
+    SELECT DISTINCT organization_id AS "organizationId", key FROM (${rows}) attention
   `);
-  const byOrganization = new Map(counts.map((row) => [row.organizationId, row.count]));
+}
+
+/** How many Focus rows need the person: in each workspace, and in the account as a whole. */
+export async function accountAttention(
+  db: DatabaseExecutor,
+  userId: string,
+): Promise<AttentionSummary> {
+  const { rows, organizationIds } = await focusKeyRows(db, userId);
+  const counts = await db.execute<{ organizationId: string | null; total: boolean; count: number }>(
+    sql`
+    WITH attention AS (${rows})
+    SELECT organization_id AS "organizationId", GROUPING(organization_id) = 1 AS total,
+      count(DISTINCT key)::int AS count
+    FROM attention GROUP BY GROUPING SETS ((organization_id), ())
+  `,
+  );
+  const byOrganization = new Map(
+    counts.flatMap((row) =>
+      !row.total && row.organizationId ? [[row.organizationId, row.count] as const] : [],
+    ),
+  );
   return {
-    count: byOrganization.get(null) ?? 0,
+    count: counts.find((row) => row.total)?.count ?? 0,
     organizations: organizationIds.map((organizationId) => ({
       organizationId,
       count: byOrganization.get(organizationId) ?? 0,

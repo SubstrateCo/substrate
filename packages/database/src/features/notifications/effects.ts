@@ -1,3 +1,5 @@
+import { realtimeKeys } from "@substrate/contracts/realtime";
+
 import { activeActorCondition } from "../../core/actors/access";
 import { actors } from "../../core/actors/schema";
 import { user } from "../../core/authentication/schema";
@@ -5,6 +7,7 @@ import { entities } from "../../core/entities/schema";
 import { readableCondition } from "../../core/permissions/visibility";
 import type { RepositoryContext } from "../../core/repository-context";
 import { visibleConversations } from "../messaging/access";
+import { recordFollowers } from "../messaging/record-following";
 import { messagingConversations, messagingParticipants } from "../messaging/schema";
 import { notifications } from "./schema";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
@@ -19,6 +22,63 @@ type Target =
       conversationOrganizationId: string;
       eventKey: string;
     };
+
+/**
+ * Reads the unread assignment alerts about a record: everyone's when its work ends, or only
+ * `recipientActorEntityId`'s when that person stops being responsible for it.
+ */
+export async function readAssignmentAlerts(
+  ctx: RepositoryContext,
+  entityId: string,
+  recipientActorEntityId?: string,
+) {
+  const read = await ctx.db
+    .update(notifications)
+    .set({ readAt: sql`now()` })
+    .where(
+      and(
+        eq(notifications.organizationId, ctx.scope.organizationId),
+        eq(notifications.entityId, entityId),
+        eq(notifications.kind, "assignment"),
+        isNull(notifications.readAt),
+        recipientActorEntityId
+          ? eq(notifications.recipientActorEntityId, recipientActorEntityId)
+          : undefined,
+      ),
+    )
+    .returning({
+      organizationId: notifications.organizationId,
+      actorId: notifications.recipientActorEntityId,
+    });
+  for (const row of read)
+    ctx.effects.hint({
+      audience: realtimeKeys.actor(row.organizationId, row.actorId),
+      domain: "notifications",
+    });
+}
+
+/**
+ * Tells people in the feed, without an alert, that a record closed or was taken from them:
+ * `recipients` when given, else the record's followers. The actor is never told, and notify()
+ * keeps only the people who can read the record. `activityId` is the change's activity event,
+ * which names its actor.
+ */
+export async function notifyRecordUpdate(
+  ctx: RepositoryContext,
+  entityId: string,
+  activityId: string,
+  recipients?: string[],
+) {
+  const people = (recipients ?? (await recordFollowers(ctx, entityId))).filter(
+    (actorEntityId) => actorEntityId !== ctx.scope.actorEntityId,
+  );
+  if (!people.length) return;
+  await notify(
+    ctx,
+    [{ kind: "update", recipients: people.map((actorEntityId) => ({ actorEntityId })) }],
+    { entityId, eventKey: activityId },
+  );
+}
 
 export async function notify(
   ctx: RepositoryContext,
@@ -48,10 +108,13 @@ export async function notify(
   const kind = matches.length ? sql<Kind>`CASE ${sql.join(matches, sql` `)} END` : sql<Kind>`NULL`;
   // Insert-select lists every column in table order. The id, creation time and push attempts
   // repeat the column defaults. The joins use unique keys, so each actor is one row; the unique
-  // event key keeps one alert per recipient. Only unread rows wait for Web Push.
+  // event key keeps one alert per recipient. Only unread rows wait for Web Push, and record
+  // updates never alert, so they never wait.
   const readAt = seenBy.length
     ? sql<Date | null>`CASE WHEN ${inArray(actors.entityId, seenBy)} THEN now() END`
     : sql<Date | null>`NULL::timestamptz`;
+  const pushDueAt = sql<Date | null>`CASE WHEN ${readAt} IS NULL
+    AND (${kind}) IS DISTINCT FROM 'update' THEN now() END`;
   const candidates = ctx.db
     .select({
       id: sql<string>`uuidv7()`.as("id"),
@@ -67,7 +130,7 @@ export async function notify(
       ),
       readAt: readAt.as("read_at"),
       createdAt: sql<Date>`now()`.as("created_at"),
-      pushDueAt: sql<Date | null>`CASE WHEN ${readAt} IS NULL THEN now() END`.as("push_due_at"),
+      pushDueAt: pushDueAt.as("push_due_at"),
       pushAttempts: sql<number>`0`.as("push_attempts"),
     })
     .from(actors)

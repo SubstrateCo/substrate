@@ -1,5 +1,6 @@
 import type {
   contextEntity,
+  contextFollow,
   contextRelated,
   contextMessagePage,
   contextTargets,
@@ -39,6 +40,12 @@ export const getRecordDiscussion = ({ data, signal }: ApiInput<z.input<typeof co
 /** Opens the record's own discussion, creating it on first use. */
 export const openRecordDiscussion = ({ data, signal }: ApiInput<z.input<typeof contextEntity>>) =>
   readResult(api.context.discussion.$post({ json: data }, { init: { signal } }));
+/** Whether the person follows the record's discussion, and whether by their own choice. */
+export const getRecordFollowing = ({ data, signal }: ApiInput<z.input<typeof contextEntity>>) =>
+  readResult(api.context.following.$get({ query: data }, { init: { signal } }));
+/** Follows or unfollows the record's discussion, opening it on first use. */
+export const followRecord = ({ data, signal }: ApiInput<z.input<typeof contextFollow>>) =>
+  readResult(api.context.follow.$post({ json: data }, { init: { signal } }));
 export const attachWork = ({ data, signal }: ApiInput<z.input<typeof contextLink>>) =>
   readResult(api.context.links.$post({ json: data }, { init: { signal } }));
 export const changeRecordLink = ({ data, signal }: ApiInput<RecordLinkInput>, remove: boolean) =>

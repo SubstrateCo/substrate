@@ -23,6 +23,8 @@ import { renewLeases } from "./features/agent-work/host/leases/lease";
 import { createHostRepository } from "./features/agent-work/host/repository";
 import { createAgentWorkReadRepository } from "./features/agent-work/read-repository";
 import { createAgentRepository } from "./features/agents/repository";
+import { agentWorkAlerts } from "./features/attention/agent-alerts";
+import { createFocusRepository } from "./features/attention/focus";
 import { accountAttention } from "./features/attention/summary";
 import { calendarRepository } from "./features/calendar/repository";
 import { companiesRepository } from "./features/contacts/companies";
@@ -133,6 +135,7 @@ class WorkspaceRepositories extends ActorRepositories {
   readonly context;
   readonly sharing;
   readonly feed;
+  readonly focus;
   readonly notificationPreferences;
   readonly files;
   readonly agentWork;
@@ -157,6 +160,7 @@ class WorkspaceRepositories extends ActorRepositories {
     this.context = createContextRepository(context, identity);
     this.sharing = createSharingRepository(context.db, identity, resolved);
     this.feed = createFeedRepository(context, identity);
+    this.focus = createFocusRepository(context, identity, resolved.admin);
     this.notificationPreferences = notificationPreferencesRepository(context, identity);
     this.files = createAttachmentRepository(context);
     this.agentWork = createAgentWorkReadRepository(context, identity);
@@ -288,6 +292,7 @@ function standalone(
     messaging: domain("messaging", [
       "listConversations",
       "unreadCounts",
+      "threadFollowing",
       "deleteImpact",
       "listManagedConversations",
       "listMessages",
@@ -302,6 +307,7 @@ function standalone(
       "messagePeople",
       "related",
       "findDiscussion",
+      "recordFollowing",
       "messageTarget",
       "messageTargets",
       "search",
@@ -309,6 +315,7 @@ function standalone(
     ]),
     sharing: domain("sharing", ["list", "listConversations"]),
     feed: domain("feed", ["list", "groups", "groupEvents", "hasUnread"]),
+    focus: domain("focus", ["list"]),
     activity: domain("activity", ["list"]),
     notificationPreferences: domain("notificationPreferences", ["workspace", "conversation"]),
     files: domain("files", ["list", "listTaskSource", "content", "messageContent"]),
@@ -373,6 +380,7 @@ export function createRepositories(
       });
       return {
         attention: () => accountAttention(db, owner.userId),
+        agentAlerts: () => agentWorkAlerts(db, owner.userId),
         notifications: domain(
           (db: DatabaseExecutor) => accountNotificationRepository(db, owner.userId),
           ["get"],

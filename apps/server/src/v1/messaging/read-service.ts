@@ -1,4 +1,8 @@
-import type { conversationReadInput } from "@substrate/contracts/messaging/read-state";
+import type {
+  conversationReadInput,
+  threadFollowInput,
+  threadFollowingInput,
+} from "@substrate/contracts/messaging/read-state";
 
 import type { createCommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
@@ -17,6 +21,22 @@ export function createReadService(publish: ReturnType<typeof createCommittedPubl
             threadId: input.threadId,
             viewing: input.viewing,
           }),
+        ),
+      );
+    },
+    threadFollowing(scope: WorkspaceScope, input: z.output<typeof threadFollowingInput>) {
+      return serviceResult(() =>
+        scope.repositories.messaging.threadFollowing(input.conversationId, input.threadId),
+      );
+    },
+    followThread(scope: WorkspaceScope, input: z.output<typeof threadFollowInput>) {
+      return serviceResult(async () =>
+        publish(
+          await scope.repositories.messaging.setThreadFollowing(
+            input.conversationId,
+            input.threadId,
+            input.following,
+          ),
         ),
       );
     },

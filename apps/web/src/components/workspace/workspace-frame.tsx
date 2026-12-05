@@ -3,16 +3,15 @@ import { isOptionalApp } from "@substrate/contracts/apps";
 import type { ShortcutId } from "@substrate/contracts/desktop/shortcuts";
 
 import { useHotkeys } from "@tanstack/react-hotkeys";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, type LinkProps } from "@tanstack/react-router";
 
-import { useContext, useEffect, type ReactNode } from "react";
+import { useContext, useEffect, useRef, type ReactNode } from "react";
 
 import { ErrorState } from "../feedback/states/error-state";
 import { notificationsApp, workspaceApps, type WorkspaceAppId } from "./apps/workspace-apps";
 import { MobileWorkspaceNav, type AppBadge } from "./mobile-workspace-nav";
 import { isAccessFailure } from "@/api/access-failure";
-import { getAttention } from "@/api/attention";
 import {
   WorkspaceSearchProvider,
   WorkspaceTools,
@@ -34,12 +33,17 @@ import { useOrganizationApps } from "@/components/workspace/apps/organization-ap
 import { UserMenu } from "@/components/workspace/user-menu";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { attentionBridge, desktopPlatform } from "@/lib/desktop/bridges";
+import { localTimeZone } from "@/lib/format/date";
 import { applyAppBadge } from "@/lib/push/app-badge";
 import { useAgentWorkBridgeSync } from "@/queries/agent-work/bridge/sync";
 import { needsYouOptions } from "@/queries/agent-work/server";
-import { notificationUnreadOptions } from "@/queries/context/notifications/groups";
+import { attentionOptions } from "@/queries/attention/options";
 import { queryKeys } from "@/queries/keys";
 import { unreadCountsOptions } from "@/queries/messaging/unread/read-state";
+import {
+  accountNotificationPreferencesOptions,
+  useUpdateAccountNotificationPreferences,
+} from "@/queries/notifications/preferences";
 import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
 import { cn } from "cn";
 import type { LucideIcon } from "lucide-react";
@@ -60,12 +64,12 @@ export function WorkspaceFrame({
   const organization = useQuery(currentOrganizationQueryOptions(organizationId));
   const actorId = organization.data?.actorId;
   const presence = useActorPresence(actorId ? [actorId] : [], "self");
-  const notifications = useQuery(notificationUnreadOptions(organizationId));
   const unreadMessages = useQuery(unreadCountsOptions(organizationId));
   const needsYou = useQuery(needsYouOptions(userId, organizationId));
   useAgentWorkBridgeSync(userId, organizationId);
   useAppShortcuts();
   const attention = useDesktopAttention(userId);
+  useAccountTimeZone(userId);
   const showSearch = !!organizationId && !isAccessFailure(organization.error);
   const realtimeContainerRef = useContext(RealtimeContainerContext);
   const apps = useOrganizationApps();
@@ -79,9 +83,12 @@ export function WorkspaceFrame({
     agents: { unread: agentsNeedYou, unreadLabel: "needs you", dotTone: "warning" },
   };
   const visibleApps = workspaceApps.filter(({ id }) => !isOptionalApp(id) || apps.enabled(id));
+  // The Inbox dot is the workspace's Focus count; agent work in it shows the warning tone.
+  const focusCount =
+    attention?.organizations.find((row) => row.organizationId === organizationId)?.count ?? 0;
   const inboxBadge = {
-    unread: (!notifications.error && !!notifications.data?.unread) || agentsNeedYou,
-    unreadLabel: agentsNeedYou ? "needs your action" : "unread updates",
+    unread: focusCount > 0,
+    unreadLabel: agentsNeedYou ? "needs your action" : "needs your attention",
     dotTone: agentsNeedYou ? ("warning" as const) : ("primary" as const),
   };
   const switcher = organizationId ? (
@@ -248,13 +255,7 @@ function useAppShortcuts() {
 
 function useDesktopAttention(userId: string) {
   const bridge = attentionBridge();
-  const summary = useQuery({
-    queryKey: queryKeys.attention(userId),
-    queryFn: ({ signal }) => getAttention(signal),
-    refetchInterval: 60_000,
-    refetchIntervalInBackground: true,
-    retry: false,
-  });
+  const summary = useQuery(attentionOptions(userId));
   const count = isAccessFailure(summary.error) ? 0 : summary.data?.count;
   useEffect(() => {
     if (count === undefined) return;
@@ -270,4 +271,24 @@ function useDesktopAttention(userId: string) {
     [bridge, userId],
   );
   return isAccessFailure(summary.error) ? undefined : summary.data;
+}
+
+/**
+ * Stores this device's time zone on the account once it differs, so attention counts what is due
+ * today on the person's own day.
+ */
+function useAccountTimeZone(userId: string) {
+  const client = useQueryClient();
+  const stored = useQuery(accountNotificationPreferencesOptions(userId)).data?.timeZone;
+  const { mutate } = useUpdateAccountNotificationPreferences(userId);
+  const sent = useRef<string>(undefined);
+  useEffect(() => {
+    const timeZone = localTimeZone();
+    if (stored === undefined || stored === timeZone || sent.current === timeZone) return;
+    sent.current = timeZone;
+    mutate(
+      { timeZone },
+      { onSuccess: () => void client.invalidateQueries({ queryKey: queryKeys.attention(userId) }) },
+    );
+  }, [client, mutate, stored, userId]);
 }

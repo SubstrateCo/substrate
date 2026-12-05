@@ -1,3 +1,4 @@
+import type { AgentAlert } from "../attention.ts";
 import type { ContextTargetType } from "../context/input.ts";
 import { recordTypes } from "../records/registry.ts";
 import type { NotificationKind } from "./alerts.ts";
@@ -97,6 +98,24 @@ function alertTitle(row: NoticeRow, count: number, hidden: boolean) {
       : `${row.entityType ? recordTypes[row.entityType].label : "Record"} assigned: ${row.title}`;
   if (hidden || !row.sourceName) return row.title;
   return `${row.title} in ${row.sourceName}`;
+}
+
+const hiddenAgentTitles: Record<AgentAlert["kind"], string> = {
+  question: "An agent has a question",
+  approval: "An agent needs your approval",
+  recovery: "An agent needs you",
+  routine: "A routine needs your approval",
+};
+
+/** An agent alert's title and body. The preview setting decides how much the alert shows. */
+export function agentAlertText(
+  row: Pick<AgentAlert, "kind" | "title" | "body">,
+  preview: NotificationPreview,
+) {
+  if (preview === "hidden")
+    return { title: hiddenAgentTitles[row.kind], body: "Open Substrate to see it." };
+  if (preview === "sender") return { title: row.title, body: "Open Substrate to see it." };
+  return { title: row.title, body: row.body };
 }
 
 /** The alert's title and body. The preview setting decides how much the alert shows. */

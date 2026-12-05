@@ -16,6 +16,7 @@ import { AccessDeniedError, ConflictError, ValidationError } from "../../errors"
 import { recordActivities, recordActivity } from "../activity/activity";
 import { insertRecordAttachments } from "../files/metadata";
 import { publishFiles } from "../files/publication";
+import { notifyRecordUpdate, readAssignmentAlerts } from "../notifications/effects";
 import { archivedProjectMessage, inArchivedProject, requireUnarchived } from "../projects/archive";
 import { archivedTaskMessage, claimProjectChange } from "./access";
 import type { CreateTaskInput, TaskFields } from "./contracts";
@@ -199,11 +200,26 @@ export function taskRepository(context: RepositoryContext) {
               ? task.assigneeActorEntityId
               : input.assigneeActorEntityId,
         };
-        await recordActivities(
+        const events = await recordActivities(
           ctx,
           changes.map((action) => ({ entityId, action })),
           [{ entityId, entityType: "task", accessEntityId: task.projectEntityId }],
         );
+        const eventOf = (action: string) => events.find((event) => event.action === action)!.id;
+        const closed =
+          updated.status !== task.status &&
+          (updated.status === "completed" || updated.status === "canceled");
+        const unassigned =
+          task.assigneeActorEntityId && updated.assigneeActorEntityId !== task.assigneeActorEntityId
+            ? task.assigneeActorEntityId
+            : null;
+        // Assignment alerts end with the work, or with the person's responsibility for it.
+        if (closed) await readAssignmentAlerts(ctx, entityId);
+        else if (unassigned) await readAssignmentAlerts(ctx, entityId, unassigned);
+        // The record's followers hear that the work ended; the previous assignee, that it left them.
+        if (closed) await notifyRecordUpdate(ctx, entityId, eventOf("status_changed"));
+        if (unassigned)
+          await notifyRecordUpdate(ctx, entityId, eventOf("assignee_changed"), [unassigned]);
         return updated;
       });
     },

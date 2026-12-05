@@ -3,6 +3,7 @@ import {
   contextWorkspace,
   contextResponsible,
   contextEntity,
+  contextFollow,
   contextRelated,
   contextMessage,
   contextMessagePage,
@@ -55,6 +56,12 @@ export function createContextRoutes(services: ContextService, scopes: Scopes) {
     )
     .post("/discussion", v("json", contextEntity), scopes.workspace("json"), async (c) =>
       respond(c, await services.openDiscussion(c.var.scope, c.req.valid("json"))),
+    )
+    .get("/following", v("query", contextEntity), scopes.workspace("query"), async (c) =>
+      respond(c, await services.getRecordFollowing(c.var.scope, c.req.valid("query"))),
+    )
+    .post("/follow", v("json", contextFollow), scopes.workspace("json"), async (c) =>
+      respond(c, await services.followRecord(c.var.scope, c.req.valid("json"))),
     )
     .get("/message-target", v("query", contextTarget), scopes.workspace("query"), async (c) =>
       respond(c, await services.getMessageTarget(c.var.scope, c.req.valid("query"))),
@@ -131,5 +138,11 @@ export function createContextRoutes(services: ContextService, scopes: Scopes) {
       v("json", contextNotification),
       scopes.workspace("json"),
       async (c) => respond(c, await services.markRead(c.var.scope, c.req.valid("json"))),
+    )
+    .post(
+      "/notifications/read-entity",
+      v("json", contextEntity),
+      scopes.workspace("json"),
+      async (c) => respond(c, await services.markEntityRead(c.var.scope, c.req.valid("json"))),
     );
 }

@@ -33,3 +33,28 @@ test("committed publishing preserves the result and only triggers requested mail
   await publish({ result: null, hints: [], push: true });
   expect(pushes).toBe(1);
 });
+
+test("agent-work hints queue agent pushes for their users, but turn progress does not", async () => {
+  const queued: string[][] = [];
+  const publish = createCommittedPublisher({
+    publish: async () => {},
+    sharingMail: { trigger: () => {} },
+    push: { trigger: () => {}, queueAgentWork: (userIds) => queued.push(userIds) },
+  });
+  await publish({
+    result: null,
+    hints: [
+      { audience: ["user", "alice"], domain: "agent-work" },
+      { audience: ["user", "alice"], domain: "agent-work", scope: "activity" },
+      { audience: ["user", "bob"], domain: "agent-work", scope: "activity" },
+      { audience: ["user", "carol"], domain: "notifications" },
+      { audience: ["organization", "org"], domain: "agent-work" },
+    ],
+  });
+  expect(queued).toEqual([["alice"]]);
+  await publish({
+    result: null,
+    hints: [{ audience: ["user", "bob"], domain: "agent-work", scope: "activity" }],
+  });
+  expect(queued).toEqual([["alice"]]);
+});

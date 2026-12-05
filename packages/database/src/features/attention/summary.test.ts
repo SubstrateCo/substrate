@@ -1,5 +1,12 @@
 import { ensureHumanActor } from "../../core/actors/provisioning/provisioning";
-import { member } from "../../schema";
+import {
+  agentRoutines,
+  connectionInvitations,
+  invitation,
+  member,
+  notificationPreferences,
+  notifications,
+} from "../../schema";
 import {
   agentWorkFixture,
   deviceAgentWork,
@@ -9,42 +16,108 @@ import { dmTurn } from "../../testing/agent-work/turns";
 import { setupDatabase } from "../../testing/database/database";
 import { messagingParticipants } from "../messaging/schema";
 import { messagingConnections } from "../messaging/sharing.schema";
+import { notificationWorkspacePreferences } from "../notifications/preferences/preferences.schema";
 import { createFeedService } from "../notifications/service";
 import { accountAttention } from "./summary";
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 const f = setupDatabase();
+const day = 86_400_000;
+const dateIn = (timeZone: string, offsetDays = 0) =>
+  new Date(Date.now() + offsetDays * day).toLocaleDateString("en-CA", { timeZone });
+const inA = (count: number) => ({ count, organizations: [{ organizationId: f.orgA, count }] });
 
 test("an account without workspace memberships has no attention", async () => {
   expect(await accountAttention(f.db, "missing")).toEqual({ count: 0, organizations: [] });
 });
 
-test("a mentioned message and its notification count once until both are read", async () => {
+test("a mention in a channel counts until its Inbox group is read", async () => {
   await f.verifyEmails();
   const chat = f.messaging("alice");
   const channel = await chat.createConversation({ kind: "channel", name: "Launch" });
   await chat.addMembers(channel.id, ["bob@example.com"]);
-  const message = await chat.sendMessage(channel.id, `@[person:${f.bob}] Please review`);
-  expect(await accountAttention(f.db, "bob")).toEqual({
-    count: 1,
-    organizations: [{ organizationId: f.orgA, count: 1 }],
-  });
+  await chat.sendMessage(channel.id, `@[person:${f.bob}] Please review`);
+  expect(await accountAttention(f.db, "bob")).toEqual(inA(1));
+  expect(await accountAttention(f.db, "alice")).toEqual(inA(0));
   await createFeedService(f.db, { userId: "bob", organizationId: f.orgA }).markAllRead();
-  expect(await accountAttention(f.db, "bob")).toMatchObject({ count: 1 });
-  await f.messaging("bob").markRead(channel.id, message.id);
-  expect(await accountAttention(f.db, "bob")).toEqual({
-    count: 0,
-    organizations: [{ organizationId: f.orgA, count: 0 }],
-  });
+  expect(await accountAttention(f.db, "bob")).toEqual(inA(0));
 });
+
+test("a direct message counts through its notification until the conversation is read", async () => {
+  await f.verifyEmails();
+  const dm = await f.messaging("alice").createConversation({
+    kind: "dm",
+    emails: ["bob@example.com"],
+  });
+  const message = await f.messaging("alice").sendMessage(dm.id, "Hello Bob");
+  expect(await accountAttention(f.db, "bob")).toEqual(inA(1));
+  await f.messaging("bob").markRead(dm.id, message.id);
+  expect(await accountAttention(f.db, "bob")).toEqual(inA(0));
+});
+
+test("channel messages at level all and record updates do not count", async () => {
+  await f.verifyEmails();
+  await f.db
+    .insert(notificationWorkspacePreferences)
+    .values({ organizationId: f.orgA, userId: "bob", channels: "all" });
+  const chat = f.messaging("alice");
+  const channel = await chat.createConversation({ kind: "channel", name: "Launch" });
+  await chat.addMembers(channel.id, ["bob@example.com"]);
+  await chat.sendMessage(channel.id, "Everyone, the release is out");
+  const alice = f.forActor(f.alice);
+  const project = await alice.projects.create({ name: "Shared work" });
+  await alice.permissions.grant({
+    entityId: project.entityId,
+    actorEntityId: f.bob,
+    level: "edit",
+  });
+  const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Followed" });
+  await f.db.insert(notifications).values({
+    organizationId: f.orgA,
+    recipientActorEntityId: f.bob,
+    kind: "update",
+    entityId: task.entityId,
+    eventKey: "update",
+  });
+  const kinds = (await f.db.select().from(notifications))
+    .filter((row) => row.recipientActorEntityId === f.bob && !row.readAt)
+    .map((row) => row.kind)
+    .toSorted();
+  expect(kinds).toEqual(["message", "update"]);
+  expect(await accountAttention(f.db, "bob")).toEqual(inA(0));
+});
+
+for (const mute of ["level", "until"] as const)
+  test(`a muted direct message does not count, but a mention there does (${mute})`, async () => {
+    await f.verifyEmails();
+    const alice = f.messaging("alice");
+    const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
+    await f.db
+      .update(messagingParticipants)
+      .set(
+        mute === "level"
+          ? { notificationLevel: "nothing" }
+          : { notificationsMutedUntil: new Date(Date.now() + day) },
+      )
+      .where(
+        and(
+          eq(messagingParticipants.conversationId, dm.id),
+          eq(messagingParticipants.actorEntityId, f.bob),
+        ),
+      );
+    await alice.sendMessage(dm.id, "Quiet message");
+    expect(await accountAttention(f.db, "bob")).toEqual(inA(0));
+    await alice.sendMessage(dm.id, `@[person:${f.bob}] Need you`);
+    expect(await accountAttention(f.db, "bob")).toEqual(inA(1));
+  });
 
 test("totals include other memberships but not private messages or former workspaces", async () => {
   await f.verifyEmails();
   const first = f.messaging("alice");
   const a = await first.createConversation({ kind: "channel", name: "First" });
   await first.addMembers(a.id, ["bob@example.com"]);
-  await first.sendMessage(a.id, "First workspace");
+  await first.sendMessage(a.id, `@[person:${f.bob}] First workspace`);
   const privateChannel = await first.createConversation({
     kind: "channel",
     name: "Private",
@@ -57,10 +130,11 @@ test("totals include other memberships but not private messages or former worksp
     organizationId: f.orgB,
     role: "member",
   });
+  const bobInB = await ensureHumanActor(f.db, { userId: "bob", organizationId: f.orgB });
   const second = f.messaging("outsider", f.orgB);
   const b = await second.createConversation({ kind: "channel", name: "Second" });
   await second.addMembers(b.id, ["bob@example.com"]);
-  await second.sendMessage(b.id, "Second workspace");
+  await second.sendMessage(b.id, `@[person:${bobInB.entityId}] Second workspace`);
   const summary = await accountAttention(f.db, "bob");
   expect(summary.count).toBe(2);
   expect(summary.organizations).toEqual(
@@ -71,10 +145,7 @@ test("totals include other memberships but not private messages or former worksp
   );
   expect(summary.organizations).toHaveLength(2);
   await f.db.delete(member).where(eq(member.id, "bob-b"));
-  expect(await accountAttention(f.db, "bob")).toEqual({
-    count: 1,
-    organizations: [{ organizationId: f.orgA, count: 1 }],
-  });
+  expect(await accountAttention(f.db, "bob")).toEqual(inA(1));
 });
 
 test("deleted message notifications and another recipient's notifications do not count", async () => {
@@ -89,7 +160,7 @@ test("deleted message notifications and another recipient's notifications do not
   expect(await accountAttention(f.db, "bob")).toMatchObject({ count: 0 });
 });
 
-test("record notifications count separately and disappear after access is revoked", async () => {
+test("assignments count per record and disappear after access is revoked", async () => {
   await f.verifyEmails();
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Shared work" });
@@ -104,15 +175,169 @@ test("record notifications count separately and disappear after access is revoke
       title,
       assigneeActorEntityId: f.bob,
     });
-  expect(await accountAttention(f.db, "bob")).toEqual({
-    count: 2,
-    organizations: [{ organizationId: f.orgA, count: 2 }],
-  });
+  expect(await accountAttention(f.db, "bob")).toEqual(inA(2));
   await alice.permissions.revoke({ entityId: project.entityId, actorEntityId: f.bob });
+  expect(await accountAttention(f.db, "bob")).toEqual(inA(0));
+});
+
+test("an overdue task counts once with its assignment and stops when completed or reassigned", async () => {
+  await f.verifyEmails();
+  const alice = f.forActor(f.alice);
+  const project = await alice.projects.create({ name: "Shared work" });
+  await alice.permissions.grant({
+    entityId: project.entityId,
+    actorEntityId: f.bob,
+    level: "edit",
+  });
+  const yesterday = dateIn("UTC", -1);
+  const [done, moved] = await Promise.all(
+    [yesterday, yesterday, dateIn("UTC", 2)].map((dueDate, index) =>
+      alice.tasks.create({
+        projectEntityId: project.entityId,
+        title: `Task ${index}`,
+        assigneeActorEntityId: f.bob,
+        dueDate,
+      }),
+    ),
+  );
+  await createFeedService(f.db, { userId: "bob", organizationId: f.orgA }).markAllRead();
+  // The two overdue tasks, not the one due later.
+  expect(await accountAttention(f.db, "bob")).toEqual(inA(2));
+  await alice.tasks.create({
+    projectEntityId: project.entityId,
+    title: "Newly assigned and overdue",
+    assigneeActorEntityId: f.bob,
+    dueDate: yesterday,
+  });
+  expect(await accountAttention(f.db, "bob")).toEqual(inA(3));
+  await alice.tasks.update(done!.entityId, { status: "completed" });
+  await alice.tasks.update(moved!.entityId, { assigneeActorEntityId: f.alice });
+  expect(await accountAttention(f.db, "bob")).toEqual(inA(1));
+  expect(await accountAttention(f.db, "alice")).toEqual(inA(1));
+});
+
+test("a task due today counts in the account's own time zone", async () => {
+  await f.verifyEmails();
+  const bob = f.forActor(f.bob);
+  const project = await bob.projects.create({ name: "Mine" });
+  // Kiritimati is always one calendar day ahead of Honolulu.
+  await bob.tasks.create({
+    projectEntityId: project.entityId,
+    title: "Due in Kiritimati today",
+    assigneeActorEntityId: f.bob,
+    dueDate: dateIn("Pacific/Kiritimati"),
+  });
+  const zone = (timeZone: string) =>
+    f.db
+      .insert(notificationPreferences)
+      .values({ userId: "bob", timeZone })
+      .onConflictDoUpdate({ target: notificationPreferences.userId, set: { timeZone } });
+  await zone("Pacific/Kiritimati");
+  expect(await accountAttention(f.db, "bob")).toEqual(inA(1));
+  await zone("Pacific/Honolulu");
+  expect(await accountAttention(f.db, "bob")).toEqual(inA(0));
+});
+
+test("an overdue open deal counts and a won deal does not", async () => {
+  await f.verifyEmails();
+  const alice = f.forActor(f.alice);
+  const stages = await alice.crm.ensurePipeline();
+  const company = await alice.companies.createCompany({ name: "Acme" });
+  const deal = (title: string, expectedCloseDate: string) =>
+    alice.crm.createDeal({
+      title,
+      companyEntityId: company.entityId,
+      stageId: stages[0]!.id,
+      expectedCloseDate,
+    });
+  await deal("Late", dateIn("UTC", -2));
+  await deal("Closes today", dateIn("UTC"));
+  const won = await deal("Won", dateIn("UTC", -2));
+  expect(await accountAttention(f.db, "alice")).toEqual(inA(2));
+  await alice.crm.transitionDeal(won.entityId, {
+    expectedVersion: won.version,
+    requestId: crypto.randomUUID(),
+    stageId: won.stageId,
+    outcome: "won",
+    lostReason: null,
+  });
+  expect(await accountAttention(f.db, "alice")).toEqual(inA(1));
+  expect(await accountAttention(f.db, "bob")).toEqual(inA(0));
+});
+
+test("a routine awaiting approval counts until it is approved or ends", async () => {
+  const fixture = await agentWorkFixture(f);
+  const { agent } = fixture;
+  const routine = (values: Partial<typeof agentRoutines.$inferInsert> = {}) =>
+    f.db
+      .insert(agentRoutines)
+      .values({
+        organizationId: agent.identity.organizationId,
+        userAgentId: agent.agentId,
+        agentActorEntityId: agent.actorId,
+        ownerUserId: agent.identity.userId,
+        name: "Digest",
+        prompt: "Summarize the day.",
+        cron: "0 9 * * *",
+        timezone: "UTC",
+        destinationConversationId: fixture.dm.id,
+        ...values,
+      })
+      .returning();
+  const [waiting] = await routine();
+  await routine({ revision: 2, approvedRevision: 1, expiresAt: new Date(Date.now() - 1000) });
+  await routine({ approvedRevision: null, maxRuns: 1, runsStarted: 1 });
+  await routine({ approvedRevision: 1 });
+  expect(await accountAttention(f.db, "alice")).toEqual(inA(1));
+  expect(await accountAttention(f.db, "bob")).toEqual(inA(0));
+  await f.db
+    .update(agentRoutines)
+    .set({ approvedRevision: 1 })
+    .where(eq(agentRoutines.id, waiting!.id));
+  expect(await accountAttention(f.db, "alice")).toEqual(inA(0));
+});
+
+test("a sharing request counts for the workspace's admins only", async () => {
+  await f.verifyEmails();
+  const request = (values: Partial<typeof connectionInvitations.$inferInsert>) =>
+    f.db.insert(connectionInvitations).values({
+      organizationId: f.orgB,
+      inviterId: "outsider",
+      email: "someone@example.com",
+      expiresAt: new Date(Date.now() + day),
+      ...values,
+    });
+  await request({ targetOrganizationId: f.orgA });
+  await request({ targetOrganizationId: f.orgA, expiresAt: new Date(Date.now() - 1000) });
+  await request({ targetOrganizationId: f.orgA, status: "declined" });
+  // Alice owns A; Bob is a member there.
+  expect(await accountAttention(f.db, "alice")).toEqual(inA(1));
+  expect(await accountAttention(f.db, "bob")).toEqual(inA(0));
+  expect(await accountAttention(f.db, "outsider")).toMatchObject({ count: 0 });
+});
+
+test("a workspace invitation counts in the account total only", async () => {
+  await f.verifyEmails();
+  const invite = (id: string, values: Partial<typeof invitation.$inferInsert> = {}) =>
+    f.db.insert(invitation).values({
+      id,
+      organizationId: f.orgB,
+      email: "bob@example.com",
+      inviterId: "outsider",
+      status: "pending",
+      expiresAt: new Date(Date.now() + day),
+      ...values,
+    });
+  await invite("pending");
+  await invite("expired", { expiresAt: new Date(Date.now() - 1000) });
+  await invite("accepted", { status: "accepted" });
+  await invite("someone-else", { email: "alice@example.com", organizationId: f.orgA });
   expect(await accountAttention(f.db, "bob")).toEqual({
-    count: 0,
+    count: 1,
     organizations: [{ organizationId: f.orgA, count: 0 }],
   });
+  // Alice is already a member of A.
+  expect(await accountAttention(f.db, "alice")).toEqual(inA(0));
 });
 
 test("shared messages deduplicate across workspaces while retaining each workspace's visibility", async () => {

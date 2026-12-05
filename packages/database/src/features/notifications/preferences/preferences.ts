@@ -19,7 +19,7 @@ import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { messagingParticipants } from "../../messaging/schema";
 import { notificationPreferences, notificationWorkspacePreferences } from "./preferences.schema";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 
 const iso = (value: Date | null) => value?.toISOString() ?? null;
@@ -47,6 +47,7 @@ export const accountColumns = {
   preview: notificationPreferences.preview,
   sound: notificationPreferences.sound,
   flash: notificationPreferences.flash,
+  timeZone: notificationPreferences.timeZone,
 };
 
 /** Workspace columns for a select, read back with `toWorkspace`. */
@@ -80,7 +81,15 @@ export function toAccount(
     preview: row.preview,
     sound: row.sound,
     flash: row.flash,
+    timeZone: row.timeZone,
   };
+}
+
+/** The account's local date now, in its stored zone or UTC. */
+export function localToday(userId: string) {
+  return sql`(now() AT TIME ZONE coalesce(
+    (SELECT ${notificationPreferences.timeZone} FROM ${notificationPreferences}
+      WHERE ${notificationPreferences.userId} = ${userId}), 'UTC'))::date`;
 }
 
 /** Reads selected workspace columns. A missing row means the defaults. */
@@ -145,6 +154,13 @@ export function accountNotificationRepository(db: DatabaseExecutor, userId: stri
       const parsed = updateAccountNotificationPreferences.safeParse(input);
       if (!parsed.success) throw new ValidationError("Invalid notification settings.");
       const { schedule, pausedUntil, ...rest } = parsed.data;
+      // Attention computes today in this zone, so PostgreSQL must know it too.
+      if (rest.timeZone) {
+        const [zone] = await db.execute<{ known: boolean }>(
+          sql`SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = ${rest.timeZone}) AS known`,
+        );
+        if (!zone?.known) throw new ValidationError("Unknown time zone.");
+      }
       const values: Partial<typeof notificationPreferences.$inferInsert> = { ...rest };
       if (pausedUntil !== undefined) values.pausedUntil = date(pausedUntil);
       if (schedule !== undefined) Object.assign(values, scheduleColumns(schedule));

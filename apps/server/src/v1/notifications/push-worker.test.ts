@@ -3,7 +3,13 @@ import type { ClaimedPush, PushDelivery } from "@substrate/database/trusted";
 import { PushWorker } from "./push-worker";
 import { expect, test } from "bun:test";
 
-const claimed: ClaimedPush = { id: "n1", attempt: 1, organizationId: "org", userId: "bob" };
+const claimed: ClaimedPush = {
+  kind: "notification",
+  id: "n1",
+  attempt: 1,
+  organizationId: "org",
+  userId: "bob",
+};
 const subscription = (endpoint: string) => ({ endpoint, p256dh: "key", auth: "auth" });
 const delivery = (...endpoints: string[]): PushDelivery => ({
   payload: { title: "New message", body: "Open Substrate to see it.", url: "/", tag: "t" },

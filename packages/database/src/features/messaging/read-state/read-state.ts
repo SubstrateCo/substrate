@@ -9,12 +9,12 @@ import { AccessDeniedError } from "../../../errors";
 import { notifications } from "../../notifications/schema";
 import { denyDeletedConversation, liveApprovedParticipant, visibleConversations } from "../access";
 import { messagingConversations, messagingMessages, messagingParticipants } from "../schema";
+import { threadFollowed } from "../threads/following";
 import { advanceReadPosition } from "./read-position";
 import { messagingReadPositions, messagingThreadReadPositions } from "./read-state.schema";
 import {
   and,
   eq,
-  exists,
   gt,
   inArray,
   is,
@@ -26,7 +26,7 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
-import { alias, PgTransaction, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { PgTransaction, type AnyPgColumn } from "drizzle-orm/pg-core";
 
 type UnreadCount = {
   conversationId: string;
@@ -81,24 +81,17 @@ export function readOperations(
             (${messagingMessages.createdAt}, ${messagingMessages.id}) >
             (${messagingReadPositions.messageCreatedAt}, ${messagingReadPositions.messageId}))`,
     );
-    const inThread = alias(messagingMessages, "in_thread");
+    // A reply that mentions the reader counts even in a thread they unfollowed.
     const followed = or(
-      inArray(messagingConversations.kind, ["dm", "agent_dm"]),
-      exists(
-        db
-          .select({ one: sql`1` })
-          .from(inThread)
-          .where(
-            and(
-              eq(inThread.conversationId, messagingMessages.conversationId),
-              or(
-                eq(inThread.id, messagingMessages.threadId),
-                eq(inThread.threadId, messagingMessages.threadId),
-              ),
-              isNull(inThread.deletedAt),
-              or(eq(inThread.authorActorEntityId, actor.entityId), mentions(inThread.body)),
-            ),
-          ),
+      mentions(messagingMessages.body),
+      threadFollowed(
+        db,
+        {
+          conversationId: messagingMessages.conversationId,
+          threadId: messagingMessages.threadId,
+          kind: messagingConversations.kind,
+        },
+        actor.entityId,
       ),
     );
     const replyPosition = and(

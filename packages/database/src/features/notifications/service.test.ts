@@ -1,3 +1,5 @@
+import { realtimeKeys } from "@substrate/contracts/realtime";
+
 import { ensureHumanActor } from "../../core/actors/provisioning/provisioning";
 import { user } from "../../core/authentication/schema";
 import { commit } from "../../core/effects";
@@ -184,6 +186,41 @@ test("group pages count complete threads, page groups, and keep concurrent arriv
       service.markGroupRead({ groupKey: group.groupKey, through: group.newestCursor }),
     ),
   ).toBeInstanceOf(AccessDeniedError);
+});
+
+test("marking a thread group read reads the thread through its newest marked reply, never the timeline", async () => {
+  const { chat, channel } = await setup();
+  await chat.addMembers(channel.id, ["bob@example.com"]);
+  const bob = createAcceptedMessagingService(f.db, { userId: "bob", organizationId: f.orgA });
+  const root = await bob.sendMessage(channel.id, "Thread");
+  await chat.sendMessage(channel.id, "Timeline message");
+  await chat.sendMessage(channel.id, "Reply 1", root.id);
+  await chat.sendMessage(channel.id, "Reply 2", root.id);
+  const counts = async () =>
+    (await bob.unreadCounts()).find((row) => row.conversationId === channel.id);
+  const before = await counts();
+  expect(before?.unreadReplyThreadIds).toEqual([root.id, root.id]);
+  const group = (await feed("bob").groups({ limit: 20, filter: "unread" })).items.find(
+    (item) => item.groupKey === `thread:${root.id}`,
+  )!;
+  await chat.sendMessage(channel.id, "Concurrent arrival", root.id);
+  const marked = await commit(f.db, (tx) =>
+    createFeedService(tx, { userId: "bob", organizationId: f.orgA }).markGroupRead({
+      groupKey: group.groupKey,
+      through: group.newestCursor,
+    }),
+  );
+  expect(marked.hints).toContainEqual({
+    audience: realtimeKeys.actor(f.orgA, f.bob),
+    domain: "messaging",
+    scope: "read",
+  });
+  const after = await counts();
+  expect(after).toMatchObject({
+    unreadReplyThreadIds: [root.id],
+    unreadCount: before!.unreadCount - 1,
+    firstUnreadMessageId: before!.firstUnreadMessageId,
+  });
 });
 
 test("work groups use entity identity, page tied timestamps after a deleted anchor, and check current access", async () => {
@@ -793,6 +830,60 @@ test("mark all read covers more than one page, preserves read timestamps, and is
     rows.filter((row) => row.recipientActorEntityId !== f.bob).map((row) => row.readAt),
   ).toEqual([null, null]);
   expect(await rejection(feed("outsider").markAllRead())).toBeInstanceOf(AccessDeniedError);
+});
+
+test("marking a record read reads only the caller's notifications for that record in this workspace", async () => {
+  const { alice, project } = await setup();
+  const [task, other] = await Promise.all(
+    ["Opened", "Other"].map((title) =>
+      alice.tasks.create({ projectEntityId: project.entityId, title }),
+    ),
+  );
+  const outside = f.forActor(f.outsider, f.orgB);
+  const outsideProject = await outside.projects.create({ name: "Other workspace" });
+  const outsideTask = await outside.tasks.create({
+    projectEntityId: outsideProject.entityId,
+    title: "Private",
+  });
+  const notice = (organizationId: string, recipient: string, entityId: string, key: string) => ({
+    organizationId,
+    recipientActorEntityId: recipient,
+    kind: "assignment" as const,
+    entityId,
+    eventKey: key,
+  });
+  await f.db
+    .insert(notifications)
+    .values([
+      notice(f.orgA, f.bob, task!.entityId, "mine"),
+      notice(f.orgA, f.bob, other!.entityId, "other-record"),
+      notice(f.orgA, f.alice, task!.entityId, "other-recipient"),
+      notice(f.orgB, f.outsider, outsideTask.entityId, "other-workspace"),
+    ]);
+  const mark = () =>
+    commit(f.db, (tx) =>
+      createFeedService(tx, { userId: "bob", organizationId: f.orgA }).markEntityRead(
+        task!.entityId,
+      ),
+    );
+  expect((await mark()).hints).toEqual([
+    { audience: realtimeKeys.user("bob"), domain: "notifications" },
+  ]);
+  const unread = (await f.db.select().from(notifications))
+    .filter((row) => row.readAt === null)
+    .map((row) => row.eventKey)
+    .sort();
+  expect(unread).toEqual(["other-recipient", "other-record", "other-workspace"]);
+  expect((await mark()).hints).toEqual([]);
+  await commit(f.db, (tx) =>
+    createFeedService(tx, { userId: "bob", organizationId: f.orgA }).markEntityRead(
+      outsideTask.entityId,
+    ),
+  );
+  expect(
+    (await f.db.select().from(notifications)).find((row) => row.eventKey === "other-workspace")
+      ?.readAt,
+  ).toBeNull();
 });
 
 test("notification and activity writes roll back with the task transaction", async () => {

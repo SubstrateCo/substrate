@@ -33,6 +33,7 @@ function group(groupKey: string, newestCursor = earlier): NotificationGroup {
     threadId: "root",
     source: { kind: "channel", name: "Launch", private: true },
     excerpt: "Ready to go",
+    change: null,
     groupKey,
     count: 5,
     unreadCount: 3,

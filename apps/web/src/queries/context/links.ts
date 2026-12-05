@@ -5,6 +5,7 @@ import { queryKeys } from "../keys";
 import {
   getMessagePage,
   getRecordDiscussion,
+  getRecordFollowing,
   getRecordLabels,
   getRelatedContext,
   type MessagePageContext,
@@ -110,6 +111,13 @@ export const recordDiscussionOptions = (organizationId: string, entityId: string
   queryOptions({
     queryKey: queryKeys.recordDiscussion(organizationId, entityId),
     queryFn: ({ signal }) => getRecordDiscussion({ data: { organizationId, entityId }, signal }),
+    retry: false,
+  });
+/** Whether the person follows the record's discussion, and whether by their own choice. */
+export const recordFollowingOptions = (organizationId: string, entityId: string) =>
+  queryOptions({
+    queryKey: queryKeys.recordFollowing(organizationId, entityId),
+    queryFn: ({ signal }) => getRecordFollowing({ data: { organizationId, entityId }, signal }),
     retry: false,
   });
 export const messageTargetOptions = (

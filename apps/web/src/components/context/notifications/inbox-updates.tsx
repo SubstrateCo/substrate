@@ -166,7 +166,7 @@ function UpdateDay({
   );
 }
 
-function InboxUpdateRow({
+export function InboxUpdateRow({
   item,
   onOpen,
   onRead,

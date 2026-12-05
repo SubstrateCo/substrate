@@ -1,11 +1,22 @@
-import { respond } from "../../shared/http";
+import { focusInput } from "@substrate/contracts/attention";
+
+import { respond, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
 import type { UserScope } from "../../shared/scope/types";
 import type { AttentionService } from "./service";
 import { Hono } from "hono";
 
 export function createAttentionRoutes(service: AttentionService, scopes: Scopes) {
-  return new Hono<ScopeEnv<UserScope>>().get("/", scopes.user(), async (c) =>
-    respond(c, await service.summary(c.var.scope)),
+  const account = new Hono<ScopeEnv<UserScope>>()
+    .get("/", scopes.user(), async (c) => respond(c, await service.summary(c.var.scope)))
+    .get("/agent-alerts", scopes.user(), async (c) =>
+      respond(c, await service.agentAlerts(c.var.scope)),
+    );
+  const workspace = new Hono<ScopeEnv>().get(
+    "/focus",
+    v("query", focusInput),
+    scopes.workspace("query"),
+    async (c) => respond(c, await service.focus(c.var.scope)),
   );
+  return new Hono().route("/", account).route("/", workspace);
 }

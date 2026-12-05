@@ -11,7 +11,8 @@ import type { SessionIdentity } from "../session/identity";
 import { workspaceContext } from "../session/workspace";
 import { organizationPair, requireConnectionAdmin } from "./access";
 import { connectionInvitations, organizationConnections } from "./schema";
-import { and, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, ne, or, sql } from "drizzle-orm";
+import type { SelectedFields } from "drizzle-orm/pg-core";
 
 export async function connectionInvitationHints(
   db: DatabaseExecutor,
@@ -219,6 +220,27 @@ export async function declineConnectionInvitation(
     await connectionInvitationHints(tx, declined);
     return { declined: true };
   });
+}
+
+/**
+ * Requests from other workspaces to connect with the scope's workspace, as its connection list
+ * shows them. Only the workspace's admins can act on them, so callers check that first.
+ */
+export function incomingConnectionRequests<T extends SelectedFields>(
+  db: DatabaseExecutor,
+  scope: SessionIdentity,
+  fields: T,
+) {
+  return db
+    .select({ ...fields, id: connectionInvitations.id })
+    .from(connectionInvitations)
+    .innerJoin(organization, eq(organization.id, connectionInvitations.organizationId))
+    .where(
+      and(
+        ne(connectionInvitations.organizationId, scope.organizationId),
+        connectionInboxCondition(scope),
+      ),
+    );
 }
 
 export function connectionInboxCondition(scope: SessionIdentity) {

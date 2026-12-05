@@ -1,4 +1,5 @@
 import type { DatabaseExecutor } from "./core/executor";
+import { deleteSettledAgentPushes } from "./features/notifications/push/agent-pushes";
 import {
   deleteNotificationsOfDeletedEntities,
   deleteReadNotifications,
@@ -26,5 +27,6 @@ export async function pruneRecords(
     deletedTargetNotifications: await drain((limit) =>
       deleteNotificationsOfDeletedEntities(db, limit),
     ),
+    settledAgentPushes: await deleteSettledAgentPushes(db),
   };
 }

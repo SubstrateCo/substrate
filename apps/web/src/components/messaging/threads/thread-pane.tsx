@@ -7,6 +7,7 @@ import { Composer } from "../composer/composer";
 import { MessageItem } from "../messages/item/message-item";
 import { MessageList } from "../messages/list/message-list";
 import { useMessageHistory } from "../messages/use-message-history";
+import { ThreadFollowAction } from "./thread-follow-action";
 import type { MessageTarget } from "@/api/context/links";
 import type { Message } from "@/api/messaging/requests";
 import {
@@ -262,6 +263,13 @@ function ThreadAside({
                   {...threadMeetingTarget(thread.root)}
                 />
               )}
+            {activeThreadId && conversation.joined && conversation.kind !== "discussion" && (
+              <ThreadFollowAction
+                organizationId={organizationId}
+                conversationId={conversation.id}
+                threadId={activeThreadId}
+              />
+            )}
             <IconAction label="Close thread" ref={close} onClick={onClose}>
               <X />
             </IconAction>

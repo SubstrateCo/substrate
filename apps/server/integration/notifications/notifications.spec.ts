@@ -1,4 +1,4 @@
-import { concurrently } from "../test-support/api";
+import { concurrently, result, tasks } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { test, type Actor } from "../test-support/fixtures";
 import { connectOrganizations, sharePartnerChannel } from "../test-support/sharing";
@@ -166,6 +166,169 @@ test("grouped notifications enforce recipient, workspace, current access, authen
       ).toBe(404),
   );
 });
+test("opening a record reads only the caller's alerts about it, from trusted origins", async ({
+  actors,
+  workspace,
+  request,
+}) => {
+  const [owner, member] = await workspace(actors.owner, actors.member);
+  const projectEntityId = await tasks.create(owner, { action: "createProject", name: "Launch" });
+  const project = await result<{ actors: { entityId: string; name: string }[] }>(
+    await tasks.project(owner, projectEntityId),
+  );
+  const memberId = project.actors.find((actor) => actor.name === member.name)!.entityId;
+  await result(
+    await tasks.write(owner, {
+      action: "share",
+      projectEntityId,
+      actorEntityId: memberId,
+      level: "edit",
+    }),
+  );
+  const taskEntityId = await tasks.create(owner, {
+    action: "createTask",
+    projectEntityId,
+    title: "Review release",
+    assigneeActorEntityId: memberId,
+  });
+  const query = { organizationId: member.organizationId };
+  const unread = async () =>
+    (
+      await result<{ unread: boolean }>(
+        await member.request.get("/api/v1/context/notifications/unread", { params: query }),
+      )
+    ).unread;
+  expect(await unread()).toBe(true);
+  const data = { ...query, entityId: taskEntityId };
+  await concurrently(
+    async () =>
+      expect(
+        (
+          await request.post("/api/v1/context/notifications/read-entity", {
+            headers: { origin },
+            data,
+          })
+        ).status(),
+      ).toBe(401),
+    async () =>
+      expect(
+        (
+          await member.request.post("/api/v1/context/notifications/read-entity", {
+            headers: { origin: "https://untrusted.example" },
+            data,
+          })
+        ).status(),
+      ).toBe(403),
+    async () =>
+      expect(
+        (
+          await member.request.post("/api/v1/context/notifications/read-entity", {
+            headers: { origin },
+            data: { ...data, entityId: "not-a-uuid" },
+          })
+        ).status(),
+      ).toBe(400),
+  );
+  // Another person opening the record leaves the assignee's alert unread.
+  await result(
+    await owner.request.post("/api/v1/context/notifications/read-entity", {
+      headers: { origin },
+      data: { organizationId: owner.organizationId, entityId: taskEntityId },
+    }),
+  );
+  expect(await unread()).toBe(true);
+  await result(
+    await member.request.post("/api/v1/context/notifications/read-entity", {
+      headers: { origin },
+      data,
+    }),
+  );
+  expect(await unread()).toBe(false);
+});
+test("following a record is the caller's own choice, needs view access, and comes from trusted origins", async ({
+  actors,
+  workspace,
+  request,
+}) => {
+  const [owner, member] = await workspace(actors.owner, actors.member);
+  const projectEntityId = await tasks.create(owner, { action: "createProject", name: "Launch" });
+  const hiddenProject = await tasks.create(owner, { action: "createProject", name: "Private" });
+  const project = await result<{ actors: { entityId: string; name: string }[] }>(
+    await tasks.project(owner, projectEntityId),
+  );
+  const memberId = project.actors.find((actor) => actor.name === member.name)!.entityId;
+  await result(
+    await tasks.write(owner, {
+      action: "share",
+      projectEntityId,
+      actorEntityId: memberId,
+      level: "view",
+    }),
+  );
+  const taskEntityId = await tasks.create(owner, {
+    action: "createTask",
+    projectEntityId,
+    title: "Review release",
+  });
+  const hiddenTask = await tasks.create(owner, {
+    action: "createTask",
+    projectEntityId: hiddenProject,
+    title: "Secret",
+  });
+  const query = { organizationId: member.organizationId, entityId: taskEntityId };
+  const state = async (actor: Actor) =>
+    result<{ following: boolean; explicit: boolean }>(
+      await actor.request.get("/api/v1/context/following", {
+        params: { organizationId: actor.organizationId, entityId: taskEntityId },
+      }),
+    );
+  expect(await state(member)).toEqual({ following: false, explicit: false });
+  expect(await state(owner)).toEqual({ following: true, explicit: false });
+  const follow = (actor: Actor, data: z.input<typeof contextFollow>, headers = { origin }) =>
+    actor.request.post("/api/v1/context/follow", { headers, data });
+  await concurrently(
+    async () =>
+      expect((await request.get("/api/v1/context/following", { params: query })).status()).toBe(
+        401,
+      ),
+    async () =>
+      expect(
+        (
+          await follow(
+            member,
+            { ...query, following: true },
+            { origin: "https://untrusted.example" },
+          )
+        ).status(),
+      ).toBe(403),
+    async () =>
+      expect(
+        (
+          await member.request.post("/api/v1/context/follow", {
+            headers: { origin },
+            data: { ...query, following: "yes" },
+          })
+        ).status(),
+      ).toBe(400),
+    async () =>
+      expect(
+        (await follow(member, { ...query, entityId: hiddenTask, following: true })).status(),
+      ).toBe(404),
+    async () =>
+      expect(
+        (
+          await actors.outsider.request.get("/api/v1/context/following", { params: query })
+        ).status(),
+      ).toBe(403),
+  );
+  expect(await result(await follow(member, { ...query, following: true }))).toEqual({
+    following: true,
+    explicit: true,
+  });
+  expect(await state(member)).toEqual({ following: true, explicit: true });
+  expect(await state(owner)).toEqual({ following: true, explicit: false });
+});
+import type { contextFollow } from "@substrate/contracts/context/input";
 import type { notificationGroupReadInput } from "@substrate/contracts/context/notification-groups";
 import type {
   conversationInput,

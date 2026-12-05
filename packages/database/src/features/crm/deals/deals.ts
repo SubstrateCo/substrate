@@ -17,6 +17,7 @@ import { RepositoryContext, pageSize } from "../../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../../core/requests/once";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { recordActivity } from "../../activity/activity";
+import { notifyRecordUpdate, readAssignmentAlerts } from "../../notifications/effects";
 import { crmRecordAccess, type ListOptions } from "../access/record-access";
 import { crmStages, crmDeals, crmDealContacts } from "../schema";
 import { createOnce } from "./creation";
@@ -285,12 +286,18 @@ export function crmDealsRepository(context: RepositoryContext) {
         if (previous.stageId !== input.stageId) changedFields.push("stage");
         if (previous.outcome !== input.outcome) changedFields.push("outcome");
         if (previous.lostReason !== row.lostReason) changedFields.push("lostReason");
-        if (changedFields.length)
-          await recordActivity(
-            ctx,
-            { entityId: id, action: "stage_changed", changedFields },
-            access,
-          );
+        const event = changedFields.length
+          ? await recordActivity(
+              ctx,
+              { entityId: id, action: "stage_changed", changedFields },
+              access,
+            )
+          : null;
+        // Assignment alerts end with the work, and the deal's followers hear that it closed.
+        if (previous.outcome !== input.outcome && input.outcome !== "open") {
+          await readAssignmentAlerts(ctx, id);
+          await notifyRecordUpdate(ctx, id, event!.id);
+        }
         return presentDeal(ctx, { ...previous, ...row });
       });
     },

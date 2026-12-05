@@ -14,6 +14,7 @@ import { linkOperations } from "./messages/links";
 import { messageOperations } from "./messages/messages";
 import { reactionOperations } from "./messages/reactions";
 import { readOperations } from "./read-state/read-state";
+import { threadFollowingOperations } from "./threads/following";
 
 function messagingOperations(
   db: DatabaseExecutor,
@@ -34,6 +35,7 @@ function messagingOperations(
     ...messageMutationOperations(db, scope, authenticate),
     ...reactionOperations(db, scope, authenticate, read),
     ...readOperations(db, scope, authenticate),
+    ...threadFollowingOperations(db, scope, authenticate),
   };
 }
 

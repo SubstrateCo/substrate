@@ -58,6 +58,7 @@ import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { messageLink, workLink } from "@/lib/navigation/record-links";
 import { hiddenTask, isArchivedTask, isClosedTask } from "@/lib/tasks/task-status";
+import { useReadRecordNotifications } from "@/queries/context/notifications/mutations";
 import { taskSourceAttachmentsOptions } from "@/queries/files/attachments";
 import { useRecordSectionsPending } from "@/queries/records/detail-readiness";
 import { useTaskUpdate } from "@/queries/tasks/mutations";
@@ -116,6 +117,7 @@ export function TaskDetail({
     false,
     visible && !!task,
   );
+  useReadRecordNotifications(organizationId, taskId, visible && !!task);
   const update = useTaskUpdate(organizationId, projectEntityId);
   const [editDirty, setEditDirty] = useState(false);
   const active = useContext(TaskInspectorActive);

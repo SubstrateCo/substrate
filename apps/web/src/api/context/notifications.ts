@@ -1,4 +1,4 @@
-import type { contextWorkspace } from "@substrate/contracts/context/input";
+import type { contextEntity, contextWorkspace } from "@substrate/contracts/context/input";
 import type {
   notificationGroupsInput,
   notificationGroupEventsInput,
@@ -42,3 +42,6 @@ export const markGroupRead = ({
 
 export const markAllRead = ({ data, signal }: ApiInput<z.input<typeof contextWorkspace>>) =>
   readResult(api.context.notifications["read-all"].$post({ json: data }, { init: { signal } }));
+
+export const markEntityRead = ({ data, signal }: ApiInput<z.input<typeof contextEntity>>) =>
+  readResult(api.context.notifications["read-entity"].$post({ json: data }, { init: { signal } }));

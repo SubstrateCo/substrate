@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useState } from "react";
 
@@ -9,6 +9,7 @@ import {
   notificationFilterInput,
   notificationPresentation,
   showsNotification,
+  type FocusItem,
   type NotificationFilters,
 } from "./inbox-model";
 import { InboxUpdates } from "./inbox-updates";
@@ -26,6 +27,7 @@ import { useNow } from "@/hooks/timing/use-now";
 import { attentionEntries } from "@/lib/agent-work/attention/inbox";
 import { resourceState } from "@/lib/resource-state";
 import { needsYouOptions } from "@/queries/agent-work/server";
+import { attentionOptions, focusOptions } from "@/queries/attention/options";
 import {
   notificationGroupsOptions,
   notificationUnreadOptions,
@@ -35,8 +37,9 @@ import {
   useReadNotifications,
   useSetNotificationRead,
 } from "@/queries/context/notifications/mutations";
+import { queryKeys } from "@/queries/keys";
 import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
-import { taskAttentionOptions } from "@/queries/tasks/options";
+import { useTaskUpdate } from "@/queries/tasks/mutations";
 import { CheckCheck, X } from "lucide-react";
 import { toast } from "sonner";
 
@@ -53,6 +56,7 @@ const types = [
   { value: "mention", label: "Mentions" },
   { value: "reply", label: "Replies" },
   { value: "assignment", label: "Assignments" },
+  { value: "update", label: "Record updates" },
   { value: "message", label: "Messages" },
 ] as const;
 
@@ -61,7 +65,7 @@ type InboxSection = "focus" | "updates" | "assigned";
 export function NotificationList({ onClose }: { onClose?: () => void }) {
   const { userId, organizationId } = useWorkspaceScope();
   const apps = useOrganizationApps();
-  const tasksEnabled = apps.enabled("tasks");
+  const client = useQueryClient();
   const [section, setSection] = useState<InboxSection>("focus");
   const [selectedId, setSelectedId] = useState<string>();
   const [filters, setFilters] = useState<NotificationFilters>(unreadFilters);
@@ -71,39 +75,54 @@ export function NotificationList({ onClose }: { onClose?: () => void }) {
   useFirstPageOnLeave(options.queryKey);
   const unread = useQuery(notificationUnreadOptions(organizationId));
   const needsYou = useQuery(needsYouOptions(userId, organizationId));
+  const focus = useQuery(focusOptions(userId, organizationId));
+  const attention = useQuery(attentionOptions(userId));
   const now = new Date(useNow(true, 60_000));
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const due = useQuery({
-    ...taskAttentionOptions(organizationId, today),
-    enabled: tasksEnabled,
-  });
   const feedState = resourceState(feed);
   const needsState = resourceState(needsYou);
-  const dueState = resourceState(due);
+  const focusState = resourceState(focus);
   const entries = attentionEntries(needsState.data);
-  const tasks = tasksEnabled ? (dueState.data?.items ?? []) : [];
-  const groups = new Map<string, NotificationGroup>();
-  for (const page of feedState.data?.pages ?? [])
-    for (const item of page.items)
-      if (!groups.has(item.groupKey) && showsNotification(item, apps.enabled))
-        groups.set(item.groupKey, item);
-  const items = [...groups.values()].map((item) => ({
-    ...notificationPresentation(organizationId, item),
-    id: item.groupKey,
-  }));
-  const focusItems = [
+  const presented = (list: readonly NotificationGroup[]) => {
+    const shown = new Map<string, NotificationGroup>();
+    for (const item of list)
+      if (!shown.has(item.groupKey) && showsNotification(item, apps.enabled))
+        shown.set(item.groupKey, item);
+    return shown;
+  };
+  const groups = presented((feedState.data?.pages ?? []).flatMap((page) => page.items));
+  const focusGroups = presented(focusState.data?.updates ?? []);
+  const present = (shown: Map<string, NotificationGroup>) =>
+    [...shown.values()].map((item) => ({
+      ...notificationPresentation(organizationId, item),
+      id: item.groupKey,
+    }));
+  const items = present(groups);
+  const focusItems: FocusItem[] = [
     ...entries.map((entry) => ({ kind: "decision" as const, entry })),
-    ...tasks.map((task) => ({ kind: "task" as const, task })),
+    ...(focusState.data?.routines ?? []).map((routine) => ({ kind: "routine" as const, routine })),
+    ...(focusState.data?.work ?? []).map((work) => ({ kind: "work" as const, work })),
+    ...(focusState.data?.invitations ?? []).map((invitation) => ({
+      kind: "invitation" as const,
+      invitation,
+    })),
   ];
   const focused = focusItems.find((item) => focusItemId(item) === selectedId);
   const change = useSetNotificationRead(organizationId);
   const readAll = useReadNotifications(organizationId);
+  // Reading an update can clear a Focus row, so the count and the list refresh with it.
+  const refreshFocus = () => client.invalidateQueries({ queryKey: queryKeys.attention(userId) });
+  const complete = useTaskUpdate(
+    organizationId,
+    focused?.kind === "work" ? (focused.work.location ?? "") : "",
+  );
   const mark = (id: string, read: boolean, quiet = false) => {
-    const group = groups.get(id);
+    const group = groups.get(id) ?? focusGroups.get(id);
     if (!group || change.isPending) return;
     const target = { groupKey: id, through: group.newestCursor, read };
     change.mutate(target, {
       onSuccess: () => {
+        void refreshFocus();
         if (quiet) return;
         toast.success(read ? "Marked as read" : "Marked as unread", {
           action: {
@@ -112,6 +131,7 @@ export function NotificationList({ onClose }: { onClose?: () => void }) {
               change.mutate(
                 { ...target, read: !read },
                 {
+                  onSuccess: () => void refreshFocus(),
                   onError: (error) =>
                     toast.error(actionErrorMessage(error, "Couldn’t undo. Try again.")),
                 },
@@ -124,6 +144,10 @@ export function NotificationList({ onClose }: { onClose?: () => void }) {
     });
   };
   const back = () => setSelectedId(undefined);
+  // Opening the source reads the update; the undo toast is only for explicit triage.
+  const open = (id: string) => {
+    if ((groups.get(id) ?? focusGroups.get(id))?.unreadCount) mark(id, true, true);
+  };
   const updates = (
     <InboxUpdates
       items={items}
@@ -131,10 +155,7 @@ export function NotificationList({ onClose }: { onClose?: () => void }) {
       unreadOnly={filter === "unread" && !kinds}
       filtered={filter !== "all" || !!kinds}
       pending={change.isPending}
-      onOpen={(id) => {
-        // Opening the source reads the update; the undo toast is only for explicit triage.
-        if (groups.get(id)?.unreadCount) mark(id, true, true);
-      }}
+      onOpen={open}
       onRead={mark}
       onShowAll={() => setFilters({})}
       onRetry={() => void feed.refetch()}
@@ -152,23 +173,29 @@ export function NotificationList({ onClose }: { onClose?: () => void }) {
     list = (
       <InboxFocus
         entries={entries}
-        tasks={tasks}
+        routines={focusState.data?.routines ?? []}
+        messages={present(focusGroups)}
+        work={focusState.data?.work ?? []}
+        invitations={focusState.data?.invitations ?? []}
         today={today}
         selectedId={selectedId}
         onSelect={(item) => setSelectedId(focusItemId(item))}
-        loading={needsYou.isPending || (tasksEnabled && due.isPending)}
-        error={needsYou.isError || (tasksEnabled && due.isError)}
-        hasMore={dueState.data?.hasMore ?? false}
+        messagePending={change.isPending}
+        onOpenMessage={open}
+        onReadMessage={mark}
+        loading={needsYou.isPending || focus.isPending}
+        error={needsYou.isError || focus.isError}
         organizationId={organizationId}
         onRetry={() => {
           void needsYou.refetch();
-          if (tasksEnabled) void due.refetch();
+          void focus.refetch();
         }}
       />
     );
   if (section === "assigned") list = <AssignedWork today={today} />;
-  const count = entries.length + tasks.length;
-  const truncated = tasksEnabled && (dueState.data?.hasMore ?? false);
+  // The tab counts what the Inbox dot and the dock badge count for this workspace.
+  const count =
+    attention.data?.organizations.find((row) => row.organizationId === organizationId)?.count ?? 0;
   const onFilters = (next: NotificationFilters) => {
     setFilters(next);
     back();
@@ -204,13 +231,7 @@ export function NotificationList({ onClose }: { onClose?: () => void }) {
                 >
                   <TabsList variant="line" aria-label="Inbox views">
                     <TabsTrigger value="focus">
-                      Focus{" "}
-                      {count > 0 && (
-                        <span className="tabular-nums">
-                          {count}
-                          {truncated && "+"}
-                        </span>
-                      )}
+                      Focus {count > 0 && <span className="tabular-nums">{count}</span>}
                     </TabsTrigger>
                     <TabsTrigger value="updates" aria-label="Updates">
                       Updates
@@ -283,6 +304,20 @@ export function NotificationList({ onClose }: { onClose?: () => void }) {
                 key={focusItemId(focused)}
                 item={focused}
                 organizationId={organizationId}
+                completing={complete.isPending}
+                onComplete={(work) =>
+                  complete.mutate(
+                    { taskEntityId: work.entityId, status: "completed" },
+                    {
+                      onSuccess: () => {
+                        back();
+                        void refreshFocus();
+                      },
+                      onError: (error) =>
+                        toast.error(actionErrorMessage(error, "Couldn’t complete the task.")),
+                    },
+                  )
+                }
                 onBack={back}
               />
             )

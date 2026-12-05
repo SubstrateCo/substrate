@@ -5,6 +5,8 @@ import { z } from "zod";
 
 export const contextWorkspace = z.object({ organizationId });
 export const contextEntity = contextWorkspace.extend({ entityId: z.uuid() });
+/** Follows (true) or unfollows (false) a record's discussion until the person changes it again. */
+export const contextFollow = contextEntity.extend({ following: z.boolean() });
 export const contextResponsible = contextWorkspace
   .extend({
     entityType: z.enum(entityTypes).optional(),

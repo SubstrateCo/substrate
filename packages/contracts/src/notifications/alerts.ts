@@ -7,7 +7,7 @@ import type {
   WorkspaceNotificationPreferences,
 } from "./preferences.ts";
 
-export const notificationKinds = ["assignment", "mention", "reply", "message"] as const;
+export const notificationKinds = ["assignment", "mention", "reply", "message", "update"] as const;
 export type NotificationKind = (typeof notificationKinds)[number];
 
 /** A mute that lasts until the user turns it off. */
@@ -53,6 +53,21 @@ export function conversationLevel(
 }
 
 /**
+ * Whether the account and workspace settings allow any alert now. An agent's Needs you item or a
+ * routine awaiting approval alerts whenever this allows it.
+ */
+export function alertsAllowed(input: {
+  workspace: Pick<WorkspaceNotificationPreferences, "mutedUntil">;
+  account: Pick<AccountNotificationPreferences, "alertsEnabled" | "pausedUntil" | "schedule">;
+  now: Date;
+}) {
+  const { account, workspace, now } = input;
+  if (!account.alertsEnabled || active(account.pausedUntil, now)) return false;
+  if (account.schedule && !withinSchedule(account.schedule, now)) return false;
+  return !active(workspace.mutedUntil, now);
+}
+
+/**
  * Whether a notification may show an operating system alert now. The notification stays in the
  * feed either way. `conversation` is null for task targets and for conversations the recipient
  * is not a member of.
@@ -65,10 +80,10 @@ export function shouldAlert(input: {
   account: AccountNotificationPreferences;
   now: Date;
 }) {
-  const { account, workspace, conversation, now } = input;
-  if (!account.alertsEnabled || active(account.pausedUntil, now)) return false;
-  if (account.schedule && !withinSchedule(account.schedule, now)) return false;
-  if (active(workspace.mutedUntil, now)) return false;
+  const { workspace, conversation, now } = input;
+  // A followed record's update is for the feed only.
+  if (input.kind === "update") return false;
+  if (!alertsAllowed(input)) return false;
   if (input.kind === "assignment") return workspace.assignments;
   if (!input.conversationKind) return false;
   if (conversation && active(conversation.mutedUntil, now)) return false;

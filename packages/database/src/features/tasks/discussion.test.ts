@@ -1,17 +1,24 @@
+import type { NotificationLevel } from "@substrate/contracts/notifications/preferences";
+
+import { ensureHumanActor } from "../../core/actors/provisioning/provisioning";
+import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError } from "../../errors";
 import { ActorRepositories } from "../../repositories";
-import { entityGrants, member, storedFiles } from "../../schema";
+import { entityGrants, member, storedFiles, user } from "../../schema";
 import { ownedAgent } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
+import { assignResponsible, recordFixtures } from "../../testing/records";
 import { rejection } from "../../testing/rejection";
 import { agentWorkItems } from "../agent-work/queue/work-items.schema";
+import { ensureDiscussion } from "../messaging/discussions";
 import { messagingConversations } from "../messaging/schema";
 import { messagingMessages, messagingParticipants } from "../messaging/schema";
 import { createSharingService } from "../messaging/sharing/service";
 import { notifications } from "../notifications/schema";
 import { audienceRecipients, resolveReceiver } from "../realtime/audience";
+import { taskRepository } from "./repository";
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -196,7 +203,7 @@ test("parsed references and edits never remove the task's structural discussion 
   ]);
 });
 
-test("task readers may be mentioned without joining; discussions send mentions only", async () => {
+test("task readers may be mentioned without joining; discussion replies notify followers", async () => {
   await f.verifyEmails();
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Shared" });
@@ -215,8 +222,10 @@ test("task readers may be mentioned without joining; discussions send mentions o
   expect(await f.db.select().from(notifications)).toMatchObject([
     { kind: "mention", messageId: sent.id },
   ]);
-  await f.messaging("bob").sendMessage(id, "Reply", sent.id);
-  expect(await f.db.select().from(notifications)).toHaveLength(1);
+  const reply = await f.messaging("bob").sendMessage(id, "Reply", sent.id);
+  expect(
+    await f.db.select().from(notifications).where(eq(notifications.messageId, reply.id)),
+  ).toMatchObject([{ recipientActorEntityId: f.alice, kind: "reply" }]);
   expect(await f.db.select().from(agentWorkItems)).toEqual([]);
   expect(
     await rejection(
@@ -234,6 +243,91 @@ test("task readers may be mentioned without joining; discussions send mentions o
   );
   expect(await f.messaging("bob").listManagedConversations()).toEqual([]);
 });
+
+async function addCarol() {
+  await f.db.insert(user).values({ id: "carol", name: "Carol", email: "carol@example.com" });
+  await f.db.insert(member).values({ id: "carol-a", userId: "carol", organizationId: f.orgA });
+  await f.verifyEmails();
+  return (await ensureHumanActor(f.db, { userId: "carol", organizationId: f.orgA })).entityId;
+}
+
+const noticesOf = async (messageId: string) =>
+  (await f.db.select().from(notifications).where(eq(notifications.messageId, messageId)))
+    .map((row) => `${row.recipientActorEntityId}:${row.kind}`)
+    .sort();
+
+const setLevel = (conversationId: string, actorEntityId: string, level: NotificationLevel) =>
+  f.db
+    .update(messagingParticipants)
+    .set({ notificationLevel: level })
+    .where(
+      and(
+        eq(messagingParticipants.conversationId, conversationId),
+        eq(messagingParticipants.actorEntityId, actorEntityId),
+      ),
+    );
+
+test("a task comment notifies its assignee and readers who posted, but not the sender or people who lost access", async () => {
+  const carol = await addCarol();
+  const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
+  const task = await recordFixtures.task(ctx);
+  await assignResponsible.task(ctx, task.entityId, f.bob);
+  const id = await ensureDiscussion(ctx, task.entityId);
+  const first = await f.messaging("alice").sendMessage(id, "First");
+  expect(await noticesOf(first.id)).toEqual([`${f.bob}:reply`]);
+  const project = (await taskRepository(ctx).get(task.entityId)).projectEntityId;
+  await f.forActor(f.alice).permissions.grant({
+    entityId: project,
+    actorEntityId: carol,
+    level: "comment",
+  });
+  const fromCarol = await f.messaging("carol").sendMessage(id, "Joining");
+  expect(await noticesOf(fromCarol.id)).toEqual([`${f.alice}:reply`, `${f.bob}:reply`].sort());
+  await f.db.delete(entityGrants).where(eq(entityGrants.actorEntityId, carol));
+  const after = await f.messaging("alice").sendMessage(id, "After access ends");
+  expect(await noticesOf(after.id)).toEqual([`${f.bob}:reply`]);
+});
+
+test("a deal comment notifies the deal owner", async () => {
+  const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
+  await f.verifyEmails();
+  const deal = await recordFixtures.deal(ctx);
+  await f.forActor(f.alice).permissions.grant({
+    entityId: deal.entityId,
+    actorEntityId: f.bob,
+    level: "view",
+  });
+  await assignResponsible.deal(ctx, deal.entityId, f.bob);
+  const id = await ensureDiscussion(ctx, deal.entityId);
+  const comment = await f.messaging("alice").sendMessage(id, "Price agreed");
+  expect(await noticesOf(comment.id)).toEqual([`${f.bob}:reply`]);
+});
+
+test("a contact comment notifies its creator, earlier commenters and people mentioned earlier", async () => {
+  const carol = await addCarol();
+  const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
+  const contact = await recordFixtures.contact(ctx);
+  const id = await ensureDiscussion(ctx, contact.entityId);
+  const fromBob = await f.messaging("bob").sendMessage(id, `@[person:${carol}] met them`);
+  expect(await noticesOf(fromBob.id)).toEqual([`${f.alice}:reply`, `${carol}:mention`].sort());
+  const fromAlice = await f.messaging("alice").sendMessage(id, "Noted");
+  expect(await noticesOf(fromAlice.id)).toEqual([`${f.bob}:reply`, `${carol}:reply`].sort());
+});
+
+for (const level of ["mentions", "nothing"] as const)
+  test(`a discussion member at level ${level} gets mentions but no replies`, async () => {
+    await f.verifyEmails();
+    const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
+    const task = await recordFixtures.task(ctx);
+    await assignResponsible.task(ctx, task.entityId, f.bob);
+    const id = await ensureDiscussion(ctx, task.entityId);
+    await f.messaging("bob").sendMessage(id, "On it");
+    await setLevel(id, f.bob, level);
+    const plain = await f.messaging("alice").sendMessage(id, "Status?");
+    expect(await noticesOf(plain.id)).toEqual([]);
+    const mention = await f.messaging("alice").sendMessage(id, `@[person:${f.bob}] status?`);
+    expect(await noticesOf(mention.id)).toEqual([`${f.bob}:mention`]);
+  });
 
 test("an enabled owner agent gets work for mentions in channels and task discussions", async () => {
   const agent = await ownedAgent(f);

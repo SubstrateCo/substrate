@@ -26,6 +26,7 @@ test("account settings start at the defaults, keep unchanged fields and reach ev
     preview: "hidden",
     sound: true,
     flash: "idle",
+    timeZone: null,
   });
   const schedule = { days: [1, 2, 3, 4, 5], start: 540, end: 1020, timeZone: "Europe/Berlin" };
   const saved = await settings.update({ schedule, sound: false });
@@ -44,6 +45,22 @@ test("account settings start at the defaults, keep unchanged fields and reach ev
   expect(await rejection(settings.update({ preview: "everything" } as never))).toBeInstanceOf(
     ValidationError,
   );
+});
+
+test("the account time zone keeps the schedule and accepts only zones the database knows", async () => {
+  await f.verifyEmails();
+  const settings = await account("bob");
+  const schedule = { days: [1], start: 540, end: 1020, timeZone: "Europe/Berlin" };
+  await settings.update({ schedule });
+  expect((await settings.update({ timeZone: "Asia/Tokyo" })).result).toMatchObject({
+    schedule,
+    timeZone: "Asia/Tokyo",
+  });
+  expect(await rejection(settings.update({ timeZone: "Mars/Olympus" }))).toBeInstanceOf(
+    ValidationError,
+  );
+  expect((await settings.update({ timeZone: null })).result.timeZone).toBeNull();
+  expect((await settings.get()).schedule).toEqual(schedule);
 });
 
 test("workspace settings belong to one membership", async () => {

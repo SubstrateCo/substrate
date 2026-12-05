@@ -43,6 +43,12 @@ export const queryKeys = {
     [...queryKeys.organization(organizationId), "apps", ...(userId ? [userId] : [])] as const,
   messageUnread: (organizationId: string) =>
     [...queryKeys.messaging(organizationId), "unread"] as const,
+  threadFollowing: (organizationId: string, conversationId?: string, threadId?: string) =>
+    [
+      ...queryKeys.messaging(organizationId),
+      "thread-following",
+      ...(conversationId && threadId ? [conversationId, threadId] : []),
+    ] as const,
   desktopRelease: ["desktop", "release"] as const,
   desktopSettings: ["desktop", "settings"] as const,
   desktopDictation: ["desktop", "dictation"] as const,
@@ -51,6 +57,9 @@ export const queryKeys = {
   session: ["auth", "session"] as const,
   user: (userId: string) => ["users", userId] as const,
   attention: (userId: string) => [...queryKeys.user(userId), "attention"] as const,
+  /** Under attention, so every change that refreshes the count refreshes the list. */
+  attentionFocus: (userId: string, organizationId: string) =>
+    [...queryKeys.attention(userId), "focus", organizationId] as const,
   mail: (userId: string, organizationId: string) =>
     [...queryKeys.user(userId), "mail", organizationId] as const,
   agents: (userId: string) => [...queryKeys.user(userId), "agents"] as const,
@@ -169,6 +178,9 @@ export const queryKeys = {
   relatedEntityId: (queryKey: readonly unknown[]) => queryKey[queryKeys.related("").length],
   recordDiscussion: (organizationId: string, entityId?: string) =>
     [...queryKeys.context(organizationId), "discussion", ...(entityId ? [entityId] : [])] as const,
+  // Under the discussion, so the record's discussion changes also reread whether it is followed.
+  recordFollowing: (organizationId: string, entityId: string) =>
+    [...queryKeys.recordDiscussion(organizationId, entityId), "following"] as const,
   activity: (organizationId: string, entityId?: string) =>
     [...queryKeys.context(organizationId), "activity", ...(entityId ? [entityId] : [])] as const,
   messagePages: (organizationId: string, conversationId?: string) =>

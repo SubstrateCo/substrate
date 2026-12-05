@@ -3,6 +3,7 @@ import {
   finishPush,
   forgetPushSubscription,
   loadPushDelivery,
+  queueAgentPushes,
   type Database,
 } from "@substrate/database/trusted";
 
@@ -56,6 +57,15 @@ export function createPush(deps: { db: Database; config: PushConfig; webURL: str
     reportFailure: (message) => console.warn(message),
   });
 
+  /** Queues pushes for the owners' new agent items after their agent work changed. */
+  function queueAgentWork(userIds: string[]) {
+    void queueAgentPushes(db, userIds)
+      .then((queued) => {
+        if (queued) worker.trigger();
+      })
+      .catch(() => console.warn("Agent Web Push alerts could not be queued."));
+  }
+
   function start() {
     worker.trigger();
     const timer = setInterval(() => worker.trigger(), 30_000);
@@ -65,5 +75,5 @@ export function createPush(deps: { db: Database; config: PushConfig; webURL: str
       await worker.idle();
     };
   }
-  return { worker, start };
+  return { worker, start, queueAgentWork };
 }

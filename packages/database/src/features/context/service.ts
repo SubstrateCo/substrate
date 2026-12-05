@@ -12,6 +12,7 @@ import { recordActivity } from "../activity/activity";
 import { requireMessage, visibleConversations } from "../messaging/access";
 import { discussionOf, ensureDiscussion } from "../messaging/discussions";
 import { messageViews, selectMessages } from "../messaging/messages/messages";
+import { recordFollowing, setRecordFollowing } from "../messaging/record-following";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
 import { referenceChangeHints } from "../realtime/routing";
 import type { CreateTaskInput } from "../tasks/contracts";
@@ -271,6 +272,11 @@ export function createContextRepository(context: RepositoryContext, scope: Sessi
       await context.requireAccess(entityId, "view", { type: discussionTypes });
       return { conversationId: await discussionOf(context, entityId) };
     },
+    /** Whether the person follows the record's discussion, and whether by their own choice. */
+    recordFollowing: (entityId: string) => recordFollowing(context, scope, entityId),
+    /** Follows or unfollows the record's discussion, which opens on first use. */
+    followRecord: (entityId: string, following: boolean) =>
+      setRecordFollowing(context, scope, entityId, following),
     messageTargets,
     async messageTarget(conversationId: string, messageId: string) {
       const [target] = await messageTargets([{ conversationId, messageId }]);

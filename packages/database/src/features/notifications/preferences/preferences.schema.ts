@@ -33,8 +33,14 @@ export const notificationPreferences = pgTable(
     preview: text("preview").$type<NotificationPreview>().default("hidden").notNull(),
     sound: boolean("sound").default(true).notNull(),
     flash: text("flash").$type<NotificationFlashMode>().default("idle").notNull(),
+    /** The account's local zone, which decides what is due today. Null means UTC. */
+    timeZone: text("time_zone"),
   },
   (table) => [
+    check(
+      "notification_time_zone_check",
+      sql`${table.timeZone} IS NULL OR length(${table.timeZone}) BETWEEN 1 AND 100`,
+    ),
     check(
       "notification_schedule_check",
       sql`(${table.scheduleDays} IS NULL AND ${table.scheduleStart} IS NULL AND ${table.scheduleEnd} IS NULL AND ${table.scheduleTimeZone} IS NULL)

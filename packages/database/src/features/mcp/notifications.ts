@@ -10,6 +10,13 @@ import { messagingConversations } from "../messaging/schema";
 import { createFeedService } from "../notifications/service";
 import { and, eq, inArray } from "drizzle-orm";
 
+const toolKinds: NonNullable<McpInput<"list_notifications">["kinds"]> = [
+  "mention",
+  "reply",
+  "message",
+  "assignment",
+];
+
 const badCursor = "Pass nextCursor from the previous result as cursor, or leave cursor out.";
 
 /**
@@ -61,31 +68,38 @@ export function mcpNotificationTools(ctx: RepositoryContext, identity: SessionId
         after: input.cursor,
         limit: input.limit,
         filter: input.unreadOnly ? "unread" : "all",
-        kinds: input.kinds?.join(","),
+        // The tool names only these kinds; record updates stay out of it.
+        kinds: (input.kinds ?? toolKinds).join(","),
       });
       const open = await openable(
         page.items.flatMap((item) => (item.entityId ? [item.entityId] : [])),
         page.items.flatMap((item) => (item.conversationId ? [item.conversationId] : [])),
       );
       return {
-        items: page.items.map((item) => ({
-          kind: item.kind,
-          title: item.title,
-          createdAt: item.createdAt.toISOString(),
-          read: item.readAt !== null,
-          count: item.count,
-          unreadCount: item.unreadCount,
-          actorName: item.actorName,
-          excerpt: item.excerpt,
-          source: item.source,
-          conversationId: item.conversationId,
-          messageId: item.messageId,
-          threadId: item.threadId,
-          entityId: item.entityId,
-          entityType: item.entityType,
-          location: item.location,
-          agentCanOpen: open.has(item.entityId ?? item.conversationId),
-        })),
+        items: page.items.flatMap(({ kind, ...item }) =>
+          kind === "update"
+            ? []
+            : [
+                {
+                  kind,
+                  title: item.title,
+                  createdAt: item.createdAt.toISOString(),
+                  read: item.readAt !== null,
+                  count: item.count,
+                  unreadCount: item.unreadCount,
+                  actorName: item.actorName,
+                  excerpt: item.excerpt,
+                  source: item.source,
+                  conversationId: item.conversationId,
+                  messageId: item.messageId,
+                  threadId: item.threadId,
+                  entityId: item.entityId,
+                  entityType: item.entityType,
+                  location: item.location,
+                  agentCanOpen: open.has(item.entityId ?? item.conversationId),
+                },
+              ],
+        ),
         nextCursor: page.nextCursor,
       };
     },

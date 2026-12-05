@@ -6,6 +6,7 @@ import { dmTurn } from "../../testing/agent-work/turns";
 import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { messagingMessages } from "../messaging/schema";
+import { notifications } from "../notifications/schema";
 import { accountAttention } from "./summary";
 import { expect, test } from "bun:test";
 
@@ -16,20 +17,33 @@ test("account attention counts a large unread backlog without transferring its k
   const alice = f.messaging("alice");
   const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   const root = await alice.sendMessage(dm.id, `@[person:${f.bob}] Review`);
-  await f.db.insert(messagingMessages).values(
-    Array.from({ length: 4096 }, (_, index) => ({
-      authorOrganizationId: f.orgA,
-      conversationId: dm.id,
-      authorActorEntityId: f.alice,
-      body: `Backlog ${index}`,
-      threadId: index % 2 ? root.id : null,
+  const backlog = await f.db
+    .insert(messagingMessages)
+    .values(
+      Array.from({ length: 4096 }, (_, index) => ({
+        authorOrganizationId: f.orgA,
+        conversationId: dm.id,
+        authorActorEntityId: f.alice,
+        body: `Backlog ${index}`,
+        threadId: index % 2 ? root.id : null,
+      })),
+    )
+    .returning({ id: messagingMessages.id, threadId: messagingMessages.threadId });
+  await f.db.insert(notifications).values(
+    backlog.map((message) => ({
+      organizationId: f.orgA,
+      recipientActorEntityId: f.bob,
+      kind: message.threadId ? ("reply" as const) : ("message" as const),
+      eventKey: message.id,
+      messageId: message.id,
     })),
   );
   const recorded = recordQueries();
   const measured = await measureDatabaseWork(() => accountAttention(recorded.db, "bob"));
+  // The root's thread, with its 2048 replies, and 2048 top-level messages.
   expect(measured.result).toEqual({
-    count: 4097,
-    organizations: [{ organizationId: f.orgA, count: 4097 }],
+    count: 2049,
+    organizations: [{ organizationId: f.orgA, count: 2049 }],
   });
   let rows = 0;
   // Replay the exact read statements outside the measurement to count transferred rows.

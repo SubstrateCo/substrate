@@ -71,8 +71,8 @@ const domainPolicy = {
   },
   "notification-preferences": {
     targets: (_, userId) => [{ queryKey: queryKeys.notificationPreferences(userId) }],
-    // Attention counts unread items whatever the preferences say.
-    attention: quiet,
+    // The account time zone decides what is due today, and muting decides what is for you.
+    attention: notActivity,
     route: false,
     lane: batched,
   },
@@ -177,7 +177,8 @@ const domainPolicy = {
             aspects,
           })
         : [],
-    attention: quiet,
+    // A deal's owner, expected close and outcome decide whether it is overdue for its owner.
+    attention: (event) => event.entityType === "deal",
     route: false,
     lane: batched,
   },

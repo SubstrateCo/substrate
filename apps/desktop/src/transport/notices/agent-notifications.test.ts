@@ -1,0 +1,194 @@
+import type { AgentAlert } from "@substrate/contracts/attention";
+import type { NoticeTarget } from "@substrate/contracts/notifications/notice";
+
+import { createAgentNotifications } from "./agent-notifications.ts";
+import type { AlertPreferences, NativeAlert } from "./message-notifications.ts";
+import { expect, jest, test } from "bun:test";
+
+const item = (key: string, overrides: Partial<AgentAlert> = {}): AgentAlert => ({
+  key,
+  organizationId: "org",
+  kind: "question",
+  agentName: "Research",
+  title: "Research has a question",
+  body: "Which week?",
+  createdAt: "2026-01-01T00:00:00.000Z",
+  alert: true,
+  ...overrides,
+});
+const hint = {
+  version: 1,
+  type: "change",
+  domain: "agent-work",
+  organizationId: "org",
+  id: "event",
+} as const;
+
+function harness(
+  initial: AgentAlert[],
+  preferences: AlertPreferences = { preview: "full", sound: true, flash: "idle" },
+) {
+  const shown: { alert: NativeAlert; click: () => Promise<void>; open: boolean }[] = [];
+  const opened: NoticeTarget[] = [];
+  const state = { rows: initial, preferences, cookie: "account", reads: 0, shown, opened };
+  const notifications = createAgentNotifications({
+    read: async () => {
+      state.reads++;
+      return state.rows;
+    },
+    readPreferences: async () => state.preferences,
+    sessionKey: () => state.cookie,
+    show: (alert, click) => {
+      const entry = { alert, click, open: true };
+      state.shown.push(entry);
+      return () => {
+        entry.open = false;
+      };
+    },
+    open: (target) => {
+      state.opened.push(target);
+    },
+    now: () => 0,
+  });
+  const open = () => state.shown.filter((entry) => entry.open);
+  return { state, notifications, open };
+}
+
+test("the first read only seeds, and a new item alerts once per session", async () => {
+  const { state, notifications } = harness([item("request:old")]);
+  await notifications.reconcile();
+  expect(state.shown).toEqual([]);
+  state.rows = [item("request:new"), item("request:old")];
+  await notifications.reconcile();
+  await notifications.reconcile();
+  expect(state.shown.map((entry) => entry.alert)).toEqual([
+    { title: "Research has a question", body: "Which week?", silent: false, flash: "idle" },
+  ]);
+  // An item that leaves Needs you and comes back does not alert again.
+  state.rows = [];
+  await notifications.reconcile();
+  state.rows = [item("request:new")];
+  await notifications.reconcile();
+  expect(state.shown).toHaveLength(1);
+});
+
+test("items the settings silence never alert, even after the silence ends", async () => {
+  const { state, notifications } = harness([]);
+  await notifications.reconcile();
+  state.rows = [item("turn:muted", { alert: false })];
+  await notifications.reconcile();
+  state.rows = [item("turn:muted")];
+  await notifications.reconcile();
+  expect(state.shown).toEqual([]);
+});
+
+test("a click opens the Inbox of the item's workspace", async () => {
+  const { state, notifications } = harness([]);
+  await notifications.reconcile();
+  state.rows = [item("routine:r", { organizationId: "org-b", kind: "routine" })];
+  await notifications.reconcile();
+  await state.shown[0]!.click();
+  expect(state.opened).toEqual([{ kind: "feed", organizationId: "org-b" }]);
+});
+
+test("several new items collapse into one summary that replaces open alerts", async () => {
+  const { state, notifications, open } = harness([]);
+  await notifications.reconcile();
+  state.rows = [item("request:a")];
+  await notifications.reconcile();
+  state.rows = [
+    item("request:a"),
+    item("turn:b", { organizationId: "org-b", createdAt: "2026-01-01T00:00:02.000Z" }),
+    item("item:c", { createdAt: "2026-01-01T00:00:01.000Z" }),
+  ];
+  await notifications.reconcile();
+  expect(open().map((entry) => entry.alert.title)).toEqual(["3 agent items need you"]);
+  await open()[0]!.click();
+  expect(state.opened).toEqual([{ kind: "feed", organizationId: "org-b" }]);
+});
+
+test("an alert closes once its item no longer needs the owner", async () => {
+  const { state, notifications, open } = harness([]);
+  await notifications.reconcile();
+  state.rows = [item("request:a")];
+  await notifications.reconcile();
+  expect(open()).toHaveLength(1);
+  state.rows = [];
+  await notifications.reconcile();
+  expect(open()).toEqual([]);
+});
+
+test("a hidden preview shows neither the agent nor the text", async () => {
+  const { state, notifications } = harness([], { preview: "hidden", sound: false, flash: "never" });
+  await notifications.reconcile();
+  state.rows = [item("request:a", { kind: "approval" })];
+  await notifications.reconcile();
+  expect(state.shown[0]!.alert).toEqual({
+    title: "An agent needs your approval",
+    body: "Open Substrate to see it.",
+    silent: true,
+    flash: "never",
+  });
+});
+
+test("a workspace switch keeps the session; sign-out and another account clear it", async () => {
+  const { state, notifications, open } = harness([]);
+  await notifications.reconcile();
+  // The renderer disconnects for a workspace switch; the same account keeps its alerts.
+  notifications.disconnect();
+  state.rows = [item("request:a")];
+  await notifications.reconcile();
+  expect(open()).toHaveLength(1);
+
+  const click = state.shown[0]!.click;
+  state.cookie = "";
+  notifications.disconnect();
+  expect(open()).toEqual([]);
+  await click();
+  expect(state.opened).toEqual([]);
+
+  // Another account's first read seeds again, so its waiting work does not alert.
+  state.cookie = "another";
+  state.rows = [item("request:a"), item("request:other")];
+  await notifications.reconcile();
+  expect(state.shown).toHaveLength(1);
+  state.rows = [...state.rows, item("request:next")];
+  await notifications.reconcile();
+  expect(state.shown).toHaveLength(2);
+});
+
+test("agent-work hints share one debounced read; other hints do not read", async () => {
+  jest.useFakeTimers();
+  try {
+    const { state, notifications } = harness([]);
+    await notifications.reconcile();
+    state.rows = [item("request:a")];
+    const first = notifications.receive(hint);
+    const second = notifications.receive({ ...hint, organizationId: "org-b" });
+    jest.advanceTimersByTime(999);
+    await Promise.resolve();
+    expect(state.reads).toBe(1);
+    jest.advanceTimersByTime(1);
+    await Promise.all([first, second]);
+    expect(state.reads).toBe(2);
+    expect(state.shown).toHaveLength(1);
+
+    // Turn progress and other domains never read.
+    const ignored = [
+      notifications.receive({ ...hint, scope: "activity" }),
+      notifications.receive({ ...hint, domain: "notifications" }),
+    ];
+    jest.advanceTimersByTime(1_000);
+    await Promise.all(ignored);
+    expect(state.reads).toBe(2);
+
+    const pending = notifications.receive(hint);
+    state.cookie = "";
+    notifications.disconnect();
+    jest.advanceTimersByTime(1_000);
+    await pending;
+    expect(state.reads).toBe(2);
+  } finally {
+    jest.useRealTimers();
+  }
+});
