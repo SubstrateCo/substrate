@@ -1,5 +1,6 @@
+import * as pageRequest from "./page-request";
 import { createLinkMetadataService } from "./service";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 
 test("deduplicates public title requests and keeps cached data scoped to the workspace", async () => {
   let requests = 0;
@@ -25,6 +26,43 @@ test("deduplicates public title requests and keeps cached data scoped to the wor
   expect(requests).toBe(2);
 });
 
+test("with title fetching on, the default reader refuses private and loopback addresses without a request", async () => {
+  const request = spyOn(pageRequest, "requestPage").mockImplementation(async () => ({
+    status: 200,
+    html: "<title>Private page</title>",
+  }));
+  try {
+    const service = createLinkMetadataService({ fetchTitles: true });
+    const scope = { userId: "owner", organizationId: "workspace" };
+    for (const href of ["http://127.0.0.1/secret", "http://10.0.0.1/admin", "http://[::1]/"])
+      expect(await service.metadata(scope, { href })).toEqual({
+        success: true,
+        data: { title: null },
+      });
+    expect(request).not.toHaveBeenCalled();
+  } finally {
+    request.mockRestore();
+  }
+});
+
+test("with title fetching off, every link has no title and no page is looked up or fetched", async () => {
+  let reads = 0;
+  const service = createLinkMetadataService({
+    fetchTitles: false,
+    read: async () => {
+      reads++;
+      return "Release notes";
+    },
+  });
+  const scope = { userId: "owner", organizationId: "workspace" };
+  for (const href of ["https://example.com/page", "https://example.com/page", "http://example.org"])
+    expect(await service.metadata(scope, { href })).toEqual({
+      success: true,
+      data: { title: null },
+    });
+  expect(reads).toBe(0);
+});
+
 test("negative results expire, and network failures keep the fallback usable", async () => {
   let time = 0,
     requests = 0;
@@ -43,6 +81,54 @@ test("negative results expire, and network failures keep the fallback usable", a
   time = 6 * 60_000;
   await service.metadata(scope, input);
   expect(requests).toBe(2);
+});
+
+test("section links share in-flight and cached titles, but query strings stay distinct", async () => {
+  const hrefs: string[] = [];
+  const service = createLinkMetadataService({
+    read: async (href) => {
+      hrefs.push(href);
+      return "Guide";
+    },
+  });
+  const scope = { userId: "owner", organizationId: "workspace" };
+  const results = await Promise.all(
+    ["intro", "setup"].map((section) =>
+      service.metadata(scope, { href: `https://example.com/guide#${section}` }),
+    ),
+  );
+  expect(results).toEqual([
+    { success: true, data: { title: "Guide" } },
+    { success: true, data: { title: "Guide" } },
+  ]);
+  await service.metadata(scope, { href: "https://example.com/guide#other" });
+  expect(hrefs).toEqual(["https://example.com/guide"]);
+  await service.metadata(scope, { href: "https://example.com/guide?version=2#intro" });
+  expect(hrefs).toEqual(["https://example.com/guide", "https://example.com/guide?version=2"]);
+});
+
+test("expired entries do not evict a still-fresh title when the cache is full", async () => {
+  let time = 0;
+  const hrefs: string[] = [];
+  const service = createLinkMetadataService({
+    now: () => time,
+    read: async (href) => {
+      hrefs.push(href);
+      return href.endsWith("/guide") ? "Guide" : null;
+    },
+  });
+  const scope = { userId: "owner", organizationId: "workspace" };
+  await service.metadata(scope, { href: "https://example.com/guide" });
+  for (let index = 0; index < 999; index++) {
+    time += 1000;
+    await service.metadata(scope, { href: `https://example.com/missing/${index}` });
+  }
+  await service.metadata(scope, { href: "https://example.com/new" });
+  expect(await service.metadata(scope, { href: "https://example.com/guide" })).toEqual({
+    success: true,
+    data: { title: "Guide" },
+  });
+  expect(hrefs.filter((href) => href.endsWith("/guide"))).toHaveLength(1);
 });
 
 test("limits uncached title requests per user and resets the quota after a minute", async () => {

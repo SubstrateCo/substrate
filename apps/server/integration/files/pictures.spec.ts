@@ -1,4 +1,4 @@
-import { rejected, result } from "../test-support/api";
+import { concurrently, rejected, result } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { image, uploadPicture, type APIClient } from "../test-support/files";
 import { test } from "../test-support/fixtures";
@@ -6,12 +6,13 @@ import { expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 
 const origin = appOrigin;
+test.use({ restoresOwnerPictures: true });
+
 test("another user cannot attach or read a personal avatar", async ({
   actors: { outsider: a, owner: b },
   request: anonymous,
 }) => {
-  const beforeA = await image(a);
-  const beforeB = await image(b);
+  const [beforeA, beforeB] = await Promise.all([image(a), image(b)]);
   const { url } = await result<{ url: string }>(await uploadPicture(b, "avatar"));
   await rejected(
     await a.request.post("/api/auth/update-user", {
@@ -62,9 +63,11 @@ test("workspace pictures are readable by members but cannot be managed by member
     expect(response.ok()).toBe(true);
     return response.json();
   };
-  const organization = await getOrganization(owner);
-  const logo = await result<{ url: string }>(await uploadPicture(owner, "organization-logo"));
-  const avatar = await result<{ url: string }>(await uploadPicture(owner, "avatar"));
+  const [organization, logo, avatar] = await Promise.all([
+    getOrganization(owner),
+    (async () => result<{ url: string }>(await uploadPicture(owner, "organization-logo")))(),
+    (async () => result<{ url: string }>(await uploadPicture(owner, "avatar")))(),
+  ]);
   expect(
     (
       await owner.request.post("/api/auth/organization/update", {
@@ -85,31 +88,35 @@ test("workspace pictures are readable by members but cannot be managed by member
   const attachedAvatar = await image(owner);
   expect(attachedLogo).toBeTruthy();
   expect(attachedAvatar).toBeTruthy();
-  for (const file of [logo, avatar]) {
-    const content = await member.request.get(file.url);
-    expect(content.ok(), "Coworkers can read attached workspace pictures").toBe(true);
-    expect(content.headers()["content-type"]).toMatch(/^image\//);
-    expect((await content.body()).length).toBeGreaterThan(0);
-  }
-
-  await rejected(await uploadPicture(member, "organization-logo"));
-  await rejected(
-    await member.request.post("/api/auth/organization/update", {
-      headers: { origin },
-      data: { organizationId: organization.id, data: { logo: logo.url } },
+  await concurrently(
+    ...[logo, avatar].map((file) => async () => {
+      const content = await member.request.get(file.url);
+      expect(content.ok(), "Coworkers can read attached workspace pictures").toBe(true);
+      expect(content.headers()["content-type"]).toMatch(/^image\//);
+      expect((await content.body()).length).toBeGreaterThan(0);
     }),
-  );
-  await rejected(
-    await member.request.post("/api/auth/organization/update", {
-      headers: { origin },
-      data: { organizationId: organization.id, data: { logo: null } },
-    }),
-  );
-  await rejected(
-    await member.request.post("/api/auth/update-user", {
-      headers: { origin },
-      data: { image: avatar.url },
-    }),
+    async () => rejected(await uploadPicture(member, "organization-logo")),
+    async () =>
+      rejected(
+        await member.request.post("/api/auth/organization/update", {
+          headers: { origin },
+          data: { organizationId: organization.id, data: { logo: logo.url } },
+        }),
+      ),
+    async () =>
+      rejected(
+        await member.request.post("/api/auth/organization/update", {
+          headers: { origin },
+          data: { organizationId: organization.id, data: { logo: null } },
+        }),
+      ),
+    async () =>
+      rejected(
+        await member.request.post("/api/auth/update-user", {
+          headers: { origin },
+          data: { image: avatar.url },
+        }),
+      ),
   );
   expect(
     (await getOrganization(owner)).logo,
@@ -120,9 +127,11 @@ test("workspace pictures are readable by members but cannot be managed by member
   );
 
   await workspace(member);
-  for (const file of [logo, avatar]) {
-    await rejected(await member.request.get(file.url, { maxRedirects: 0 }));
-  }
+  await concurrently(
+    ...[logo, avatar].map(
+      (file) => async () => rejected(await member.request.get(file.url, { maxRedirects: 0 })),
+    ),
+  );
 });
 
 for (const purpose of ["avatar", "organization-logo"] as const) {

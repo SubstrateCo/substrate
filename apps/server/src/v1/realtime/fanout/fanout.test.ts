@@ -8,6 +8,63 @@ import { createRealtimeSubscription } from "./subscription";
 import { RedisClient } from "bun";
 import { expect, test } from "bun:test";
 
+test("a change another instance publishes through Valkey is replayed to a later connection here", async () => {
+  const url = process.env.TEST_VALKEY_URL;
+  if (!url) throw new Error("TEST_VALKEY_URL is required for the Valkey fan-out test.");
+  const topic = `substrate:realtime:test:${crypto.randomUUID()}`;
+  const publisher = new RedisClient(url, { autoReconnect: false, enableOfflineQueue: false });
+  const hub = createRealtimeHub({
+    authenticate: async () => testReceiver({ userId: "user", organizationId: "org", actorId: "a" }),
+    recipients: async () => () => true,
+    reportFailure: () => {
+      throw new Error("Unexpected delivery failure");
+    },
+  });
+  const subscription = createRealtimeSubscription({
+    url,
+    topic,
+    receive: (changes) => hub.publish(...changes),
+    setAvailable: (available) => hub.setAvailable(available),
+  });
+  async function connect(onEvent: (event: RealtimeEvent) => void) {
+    const connection = await hub.reserve(new Headers(), "org");
+    if (!connection) throw new Error("Missing connection");
+    await hub.open(connection, {
+      send: (data) => {
+        onEvent(JSON.parse(data));
+        return data.length;
+      },
+      close: () => {},
+      terminate: () => {},
+      ping: () => {},
+      bufferedAmount: () => 0,
+    });
+  }
+  try {
+    await publisher.connect();
+    await subscription.start();
+    const delivered = Promise.withResolvers<void>();
+    await connect((event) => {
+      if (event.type === "change") delivered.resolve();
+    });
+    const id = crypto.randomUUID();
+    await publisher.publish(
+      topic,
+      JSON.stringify([{ id, audience: realtimeKeys.organization("org"), domain: "tasks" }]),
+    );
+    await delivered.promise;
+    const later: RealtimeEvent[] = [];
+    await connect((event) => later.push(event));
+    expect(later).toMatchObject([
+      { type: "ready", replay: { changes: [{ id, domain: "tasks", organizationId: "org" }] } },
+    ]);
+  } finally {
+    publisher.close();
+    subscription.stop();
+    hub.stop();
+  }
+});
+
 test("Valkey fan-out reaches both hubs, with local permission checks and recovery after a gap", async () => {
   const url = process.env.TEST_VALKEY_URL;
   if (!url) throw new Error("TEST_VALKEY_URL is required for the Valkey fan-out test.");

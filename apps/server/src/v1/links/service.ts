@@ -5,8 +5,14 @@ import { readPublicPageTitle } from "./page-title";
 import { createHash } from "node:crypto";
 
 export function createLinkMetadataService(
-  options: { read?: (href: string) => Promise<string | null>; now?: () => number } = {},
+  options: {
+    /** Off in test stacks: every link then has no title, as for a page without one. */
+    fetchTitles?: boolean;
+    read?: (href: string) => Promise<string | null>;
+    now?: () => number;
+  } = {},
 ) {
+  const fetchTitles = options.fetchTitles ?? true;
   const read = options.read ?? readPublicPageTitle;
   const now = options.now ?? Date.now;
   const cache = new Map<string, { expires: number; title: string | null }>();
@@ -17,10 +23,11 @@ export function createLinkMetadataService(
       scope: Pick<WorkspaceScope, "userId" | "organizationId">,
       input: { href: string },
     ) {
+      if (!fetchTitles) return success({ title: null });
       const time = now();
-      const key = createHash("sha256")
-        .update(`${scope.organizationId}\0${input.href}`)
-        .digest("hex");
+      // Fragments are not sent to the website and cannot change its HTML title.
+      const href = input.href.split("#", 1)[0]!;
+      const key = createHash("sha256").update(`${scope.organizationId}\0${href}`).digest("hex");
       const cached = cache.get(key);
       if (cached && cached.expires > time) return success({ title: cached.title });
       for (const [id, state] of users) if (time - state.start >= 60_000) users.delete(id);
@@ -36,11 +43,14 @@ export function createLinkMetadataService(
       user.count++;
       let work = pending.get(key);
       if (!work) {
-        work = read(input.href)
+        work = read(href)
           .catch(() => null)
           .then((title) => {
+            const completed = now();
+            if (cache.size >= 1000)
+              for (const [id, entry] of cache) if (entry.expires <= completed) cache.delete(id);
             if (cache.size >= 1000) cache.delete(cache.keys().next().value!);
-            cache.set(key, { title, expires: now() + (title ? 60 : 5) * 60_000 });
+            cache.set(key, { title, expires: completed + (title ? 60 : 5) * 60_000 });
             return title;
           });
         pending.set(key, work);

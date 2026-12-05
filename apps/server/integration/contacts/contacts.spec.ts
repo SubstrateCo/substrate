@@ -1,4 +1,4 @@
-import { rejected, result } from "../test-support/api";
+import { concurrently, rejected, result } from "../test-support/api";
 import { createCrm, readCrm, writeCrm } from "../test-support/crm";
 import { appOrigin } from "../test-support/environment";
 import { test } from "../test-support/fixtures";
@@ -21,15 +21,20 @@ test("Contacts owns profiles and Context owns interactions, shared with members 
     occurredAt: "2026-11-12T12:00:00.000Z",
     summary: "Private call summary",
   });
-  expect(
-    await result(await readCrm(owner, "contact", { entityId: contact.entityId })),
-  ).toMatchObject({ profile: { entityId: contact.entityId, displayName: "Private contact" } });
-  expect(
-    await result(await readCrm(owner, "interactions", { contactEntityId: contact.entityId })),
-  ).toMatchObject([{ entityId: interaction.entityId, summary: "Private call summary" }]);
-  expect(
-    await result(await readCrm(member, "contact", { entityId: contact.entityId })),
-  ).toMatchObject({ profile: { displayName: "Private contact" }, level: "edit" });
+  await concurrently(
+    async () =>
+      expect(
+        await result(await readCrm(owner, "contact", { entityId: contact.entityId })),
+      ).toMatchObject({ profile: { entityId: contact.entityId, displayName: "Private contact" } }),
+    async () =>
+      expect(
+        await result(await readCrm(owner, "interactions", { contactEntityId: contact.entityId })),
+      ).toMatchObject([{ entityId: interaction.entityId, summary: "Private call summary" }]),
+    async () =>
+      expect(
+        await result(await readCrm(member, "contact", { entityId: contact.entityId })),
+      ).toMatchObject({ profile: { displayName: "Private contact" }, level: "edit" }),
+  );
   await result(
     await writeCrm(member, {
       action: "updateInteraction",
@@ -37,44 +42,53 @@ test("Contacts owns profiles and Context owns interactions, shared with members 
       summary: "Corrected call summary",
     }),
   );
-  expect(
-    await result(await readCrm(owner, "interactions", { contactEntityId: contact.entityId })),
-  ).toMatchObject([{ entityId: interaction.entityId, summary: "Corrected call summary" }]);
-  await rejected(await readCrm(outsider, "contact", { entityId: contact.entityId }), [
-    "Private contact",
-  ]);
-  await rejected(await readCrm(outsider, "interactions", { contactEntityId: contact.entityId }), [
-    "Corrected call summary",
-  ]);
-  await rejected(
-    await writeCrm(outsider, {
-      action: "updateInteraction",
-      entityId: interaction.entityId,
-      summary: "Changed",
-    }),
+  await concurrently(
+    async () =>
+      expect(
+        await result(await readCrm(owner, "interactions", { contactEntityId: contact.entityId })),
+      ).toMatchObject([{ entityId: interaction.entityId, summary: "Corrected call summary" }]),
+    async () =>
+      rejected(await readCrm(outsider, "contact", { entityId: contact.entityId }), [
+        "Private contact",
+      ]),
+    async () =>
+      rejected(await readCrm(outsider, "interactions", { contactEntityId: contact.entityId }), [
+        "Corrected call summary",
+      ]),
+    async () =>
+      expect(
+        (
+          await anonymous.get("/api/v1/contacts/record", {
+            params: { organizationId: owner.organizationId, entityId: contact.entityId },
+          })
+        ).status(),
+      ).toBe(401),
+    async () =>
+      rejected(
+        await outsider.request.get("/api/v1/contacts/record", {
+          params: { organizationId: owner.organizationId, entityId: contact.entityId },
+        }),
+        ["Private contact"],
+      ),
+    async () =>
+      rejected(
+        await writeCrm(outsider, {
+          action: "updateInteraction",
+          entityId: interaction.entityId,
+          summary: "Changed",
+        }),
+      ),
+    async () =>
+      expect(
+        (
+          await writeCrm(
+            owner,
+            { action: "updateContact", entityId: contact.entityId, notes: "Changed" },
+            "https://untrusted.example.test",
+          )
+        ).status(),
+      ).toBe(403),
   );
-  expect(
-    (
-      await anonymous.get("/api/v1/contacts/record", {
-        params: { organizationId: owner.organizationId, entityId: contact.entityId },
-      })
-    ).status(),
-  ).toBe(401);
-  await rejected(
-    await outsider.request.get("/api/v1/contacts/record", {
-      params: { organizationId: owner.organizationId, entityId: contact.entityId },
-    }),
-    ["Private contact"],
-  );
-  expect(
-    (
-      await writeCrm(
-        owner,
-        { action: "updateContact", entityId: contact.entityId, notes: "Changed" },
-        "https://untrusted.example.test",
-      )
-    ).status(),
-  ).toBe(403);
   await result(
     await owner.request.post("/api/v1/contacts/mutations", {
       headers: { origin: appOrigin },
@@ -86,17 +100,21 @@ test("Contacts owns profiles and Context owns interactions, shared with members 
       },
     }),
   );
-  expect(await result(await readCrm(owner, "contacts"))).toEqual([]);
-  expect(await result(await readCrm(owner, "contacts", { archived: "archived" }))).toMatchObject([
-    { contact: { entityId: contact.entityId } },
-  ]);
-  for (const path of ["contact", "contacts", "interactions", "candidates"]) {
-    expect(
-      (
-        await owner.request.get(`/api/v1/crm/${path}`, {
-          params: { organizationId: owner.organizationId },
-        })
-      ).status(),
-    ).toBe(404);
-  }
+  await concurrently(
+    async () => expect(await result(await readCrm(owner, "contacts"))).toEqual([]),
+    async () =>
+      expect(
+        await result(await readCrm(owner, "contacts", { archived: "archived" })),
+      ).toMatchObject([{ contact: { entityId: contact.entityId } }]),
+    ...["contact", "contacts", "interactions", "candidates"].map(
+      (path) => async () =>
+        expect(
+          (
+            await owner.request.get(`/api/v1/crm/${path}`, {
+              params: { organizationId: owner.organizationId },
+            })
+          ).status(),
+        ).toBe(404),
+    ),
+  );
 });

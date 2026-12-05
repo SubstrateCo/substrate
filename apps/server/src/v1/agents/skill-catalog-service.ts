@@ -20,12 +20,12 @@ export function retryDelay(headers: Headers, now: number) {
   return 60;
 }
 
-export function createSkillCatalogService(
-  options: {
-    fetch?: (input: URL, init: RequestInit) => Promise<Response>;
-    now?: () => number;
-  } = {},
-) {
+export function createSkillCatalogService(options: {
+  /** Catalog origin, such as https://skills.sh. */
+  origin: string;
+  fetch?: (input: URL, init: RequestInit) => Promise<Response>;
+  now?: () => number;
+}) {
   const request = options.fetch ?? fetch;
   const now = options.now ?? Date.now;
   const users = new Map<string, { start: number; count: number; busy: boolean }>();
@@ -45,7 +45,7 @@ export function createSkillCatalogService(
   async function searchUpstream(query: string): Promise<SearchReply> {
     try {
       // Same unauthenticated endpoint as `skills find`; no search telemetry call.
-      const url = new URL("https://skills.sh/api/search");
+      const url = new URL("/api/search", options.origin);
       url.searchParams.set("q", query);
       url.searchParams.set("limit", "25");
       const response = await request(url, {

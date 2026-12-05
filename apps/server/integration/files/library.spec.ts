@@ -1,6 +1,6 @@
 import type { LibraryRecord } from "@substrate/contracts/files/library";
 
-import { result, rejected } from "../test-support/api";
+import { concurrently, result, rejected } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { createUpload, putBytes, complete } from "../test-support/files";
 import { test, type Actor } from "../test-support/fixtures";
@@ -46,18 +46,27 @@ test("saved files inherit folder access, retain upload privacy, and download und
   );
   expect(replay.entityId).toBe(saved.entityId);
   const params = { organizationId: owner.organizationId, recordId: saved.entityId };
-  for (const path of ["record", "preview", "download"]) {
-    await rejected(await member.request.get(`${root}/${path}`, { params, maxRedirects: 0 }), [
-      "transcript.txt",
-      bytes.toString(),
-    ]);
-    expect((await request.get(`${root}/${path}`, { params, maxRedirects: 0 })).status()).toBe(401);
-  }
-  const access = await result<{ people: { entityId: string; name: string }[] }>(
-    await owner.request.get(`${root}/access`, {
-      params: { organizationId: owner.organizationId, recordId: directory.entityId },
-    }),
-  );
+  const [access] = await Promise.all([
+    (async () =>
+      result<{ people: { entityId: string; name: string }[] }>(
+        await owner.request.get(`${root}/access`, {
+          params: { organizationId: owner.organizationId, recordId: directory.entityId },
+        }),
+      ))(),
+    concurrently(
+      ...["record", "preview", "download"].flatMap((path) => [
+        async () =>
+          rejected(await member.request.get(`${root}/${path}`, { params, maxRedirects: 0 }), [
+            "transcript.txt",
+            bytes.toString(),
+          ]),
+        async () =>
+          expect((await request.get(`${root}/${path}`, { params, maxRedirects: 0 })).status()).toBe(
+            401,
+          ),
+      ]),
+    ),
+  ]);
   const person = access.people.find((person) => person.name === "member")!;
   await result(
     await owner.request.post(`${root}/share`, {
@@ -107,27 +116,33 @@ test("writes reject hostile origins and foreign parents without leaving partial 
   actors,
   workspace,
 }) => {
-  const [owner] = await workspace(actors.owner);
-  const foreign = await folder(actors.outsider, "Foreign private folder");
+  const [[owner], foreign] = await Promise.all([
+    workspace(actors.owner),
+    folder(actors.outsider, "Foreign private folder"),
+  ]);
   const input = {
     organizationId: owner.organizationId,
     requestId: crypto.randomUUID(),
     name: "Should not exist",
   };
-  expect(
-    (
-      await owner.request.post(`${root}/folders`, {
-        headers: { origin: "https://evil.example" },
-        data: input,
-      })
-    ).status(),
-  ).toBe(403);
-  await rejected(
-    await owner.request.post(`${root}/folders`, {
-      headers: { origin: appOrigin },
-      data: { ...input, requestId: crypto.randomUUID(), parentFolderId: foreign.entityId },
-    }),
-    [foreign.name],
+  await concurrently(
+    async () =>
+      expect(
+        (
+          await owner.request.post(`${root}/folders`, {
+            headers: { origin: "https://evil.example" },
+            data: input,
+          })
+        ).status(),
+      ).toBe(403),
+    async () =>
+      rejected(
+        await owner.request.post(`${root}/folders`, {
+          headers: { origin: appOrigin },
+          data: { ...input, requestId: crypto.randomUUID(), parentFolderId: foreign.entityId },
+        }),
+        [foreign.name],
+      ),
   );
   const page = await result<{ items: LibraryRecord[] }>(
     await owner.request.get(root, {

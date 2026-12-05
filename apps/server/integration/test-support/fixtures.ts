@@ -46,19 +46,33 @@ async function join(owner: Actor, member: Actor, organizationId: string) {
 
 export const test = base.extend<
   {
+    /** Set with `test.use` in specs that change the owner's avatar or the shared workspace logo. */
+    restoresOwnerPictures: boolean;
     actors: Actors;
     workspace: {
       (owner: Actor): Promise<[Actor]>;
       (owner: Actor, member: Actor): Promise<[Actor, Actor]>;
     };
   },
-  { workerActors: Actors }
+  { apiURL: string; workerActors: Actors }
 >({
+  // The integration start script runs several API servers and lists them here; otherwise every
+  // worker uses the configured base URL.
+  apiURL: [
+    // oxlint-disable-next-line no-empty-pattern -- Playwright requires an object pattern for the fixtures argument, and this fixture depends on none.
+    async ({}, use, workerInfo) => {
+      const servers = process.env.INTEGRATION_API_URLS?.split(",") ?? [origin];
+      await use(servers[workerInfo.parallelIndex % servers.length]!);
+    },
+    { scope: "worker" },
+  ],
+  baseURL: async ({ apiURL }, use) => use(apiURL),
+
   workerActors: [
-    async ({ playwright }, use) => {
+    async ({ playwright, apiURL }, use) => {
       const contexts: APIRequestContext[] = [];
       const account = async (name: string, ownsWorkspace: boolean): Promise<Actor> => {
-        const request = await playwright.request.newContext({ baseURL: origin });
+        const request = await playwright.request.newContext({ baseURL: apiURL });
         contexts.push(request);
         const suffix = randomUUID();
         const email = `${name}-${suffix}@example.test`;
@@ -89,18 +103,23 @@ export const test = base.extend<
     { scope: "worker", timeout: 60_000 },
   ],
 
-  actors: async ({ workerActors }, use) => {
+  restoresOwnerPictures: [false, { option: true }],
+
+  actors: async ({ workerActors, restoresOwnerPictures }, use) => {
+    if (!restoresOwnerPictures) return use(workerActors);
     const { owner } = workerActors;
-    const before = { image: await image(owner), logo: await logo(owner) };
+    const [beforeImage, beforeLogo] = await Promise.all([image(owner), logo(owner)]);
+    const before = { image: beforeImage, logo: beforeLogo };
     await use(workerActors);
-    if ((await image(owner)) !== before.image) {
+    const [afterImage, afterLogo] = await Promise.all([image(owner), logo(owner)]);
+    if (afterImage !== before.image) {
       const restored = await owner.request.post("/api/auth/update-user", {
         headers: { origin },
         data: { image: before.image },
       });
       expect(restored.ok(), "The owner's avatar is restored").toBe(true);
     }
-    if ((await logo(owner)) !== before.logo) {
+    if (afterLogo !== before.logo) {
       const restored = await owner.request.post("/api/auth/organization/update", {
         headers: { origin },
         data: { organizationId: owner.organizationId, data: { logo: before.logo } },
@@ -109,13 +128,16 @@ export const test = base.extend<
     }
   },
 
-  workspace: async ({ actors: _actors }, use) => {
+  workspace: async ({ actors }, use) => {
+    // Restore each signed-in account to its worker workspace. A scoped actor from an earlier
+    // call carries the temporary workspace id, so it cannot name the one to restore.
+    const home = new Map(Object.values(actors).map((actor) => [actor.request, actor]));
     const switched = new Set<Actor>();
     function create(owner: Actor): Promise<[Actor]>;
     function create(owner: Actor, member: Actor): Promise<[Actor, Actor]>;
     async function create(owner: Actor, member?: Actor): Promise<[Actor] | [Actor, Actor]> {
       const suffix = randomUUID();
-      switched.add(owner);
+      switched.add(home.get(owner.request) ?? owner);
       const { id } = await provisionWorkspaceSession(
         owner.request,
         `Workspace ${suffix}`,
@@ -123,14 +145,14 @@ export const test = base.extend<
       );
       const scopedOwner = { ...owner, organizationId: id };
       if (!member) return [scopedOwner];
-      switched.add(member);
+      switched.add(home.get(member.request) ?? member);
       await join(owner, member, id);
       return [scopedOwner, { ...member, organizationId: id }];
     }
     try {
       await use(create);
     } finally {
-      for (const actor of switched) await activate(actor, actor.organizationId);
+      await Promise.all([...switched].map((actor) => activate(actor, actor.organizationId)));
     }
   },
 });

@@ -1,0 +1,116 @@
+import { meetingConnections } from "../../../../../packages/database/src/schema";
+import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
+import { meetingFixture, offer, value } from "./test-support";
+import { expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
+
+const f = setupDatabase();
+const fixture = (options?: Parameters<typeof meetingFixture>[1]) => meetingFixture(f, options);
+
+for (const action of ["leave", "end", "remove"] as const) {
+  test(`${action} closes the participant's SFU media before returning`, async () => {
+    const state = await fixture();
+    let participantId = state.a.participantId;
+    if (action === "remove") {
+      participantId = state.b.participantId;
+      value(
+        await state.service.heartbeat(state.alice, {
+          ...state.a,
+          receiveAudio: true,
+          receiveVideo: false,
+          receiveScreen: false,
+          demands: [{ participantId, kind: "audio" }],
+        }),
+      );
+      const sender = value(
+        await state.service.session(state.bob, { ...state.b, direction: "send" }),
+      );
+      value(
+        await state.service.publish(state.bob, {
+          ...state.b,
+          connectionId: sender.connectionId,
+          sessionDescription: offer(),
+          tracks: [{ kind: "audio", mid: "0" }],
+        }),
+      );
+    } else value(await state.publish());
+    // Scoped cleanup must not wait for a previously scheduled retry.
+    await f.db.update(meetingConnections).set({ cleanupAt: new Date(Date.now() + 60_000) });
+    if (action === "leave") value(await state.service.leave(state.alice, state.a));
+    else if (action === "end") value(await state.service.end(state.alice, state.a));
+    else {
+      value(await state.service.remove(state.alice, state.b));
+    }
+    const connections = await f.db
+      .select()
+      .from(meetingConnections)
+      .where(eq(meetingConnections.endpointId, participantId));
+    expect(connections.every((connection) => connection.providerSessionId === null)).toBe(true);
+    expect([...state.sessions.values()].flat().every((track) => track.status === "inactive")).toBe(
+      true,
+    );
+  });
+}
+
+test("cleanup drains multiple batches and inspects uncertain sessions only once per pass", async () => {
+  const state = await fixture();
+  await f.db.insert(meetingConnections).values(
+    Array.from({ length: 120 }, (_, index) => ({
+      organizationId: f.orgA,
+      endpointId: state.a.participantId,
+      direction: "send" as const,
+      retiredAt: new Date(),
+      cleanupAt: new Date(0),
+      providerSessionId: `retired-${index}`,
+      operationId: index === 0 ? crypto.randomUUID() : null,
+      operationUntil: index === 0 ? new Date(Date.now() + 60_000) : null,
+    })),
+  );
+  await state.service.cleanup();
+  const retired = (await f.db.select().from(meetingConnections)).filter(
+    (connection) => connection.retiredAt,
+  );
+  expect(retired).toHaveLength(120);
+  expect(retired.filter((connection) => connection.providerSessionId)).toHaveLength(1);
+  expect(state.inspections.get("retired-0")).toBe(1);
+  expect(state.inspections.size).toBe(120);
+});
+
+test("ending a large call drains scoped cleanup even when retries are scheduled in the future", async () => {
+  const state = await fixture();
+  await f.db.insert(meetingConnections).values(
+    Array.from({ length: 120 }, (_, index) => ({
+      organizationId: f.orgA,
+      endpointId: state.b.participantId,
+      direction: "send" as const,
+      retiredAt: new Date(),
+      cleanupAt: new Date(Date.now() + 60_000),
+      providerSessionId: `retired-${index}`,
+    })),
+  );
+  value(await state.service.end(state.alice, state.a));
+  const connections = await f.db.select().from(meetingConnections);
+  expect(connections).toHaveLength(122);
+  expect(connections.every((connection) => !connection.providerSessionId)).toBe(true);
+});
+
+test("leave still succeeds during a provider outage and retains durable cleanup work", async () => {
+  const state = await fixture();
+  value(await state.publish());
+  state.failClosure(true);
+  value(await state.service.leave(state.alice, state.a));
+  const [pending] = await f.db
+    .select()
+    .from(meetingConnections)
+    .where(eq(meetingConnections.id, state.sender.connectionId));
+  expect(pending.retiredAt).toBeInstanceOf(Date);
+  expect(pending.providerSessionId).toBeTruthy();
+  state.failClosure(false);
+  await f.db.update(meetingConnections).set({ cleanupAt: new Date(0) });
+  await state.service.cleanup();
+  const [finished] = await f.db
+    .select()
+    .from(meetingConnections)
+    .where(eq(meetingConnections.id, state.sender.connectionId));
+  expect(finished.providerSessionId).toBeNull();
+});

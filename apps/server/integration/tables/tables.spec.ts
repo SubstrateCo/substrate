@@ -1,6 +1,6 @@
 import type { TablesWrite } from "@substrate/contracts/tables/input";
 
-import { rejected, result } from "../test-support/api";
+import { concurrently, rejected, result } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { test, type Actor } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
@@ -52,11 +52,16 @@ test("Tables enforces app, origin, inherited access and versioned HTTP mutations
       ],
     }),
   );
-  await rejected(await read(member, created.entityId), ["Private budget"]);
-  await rejected(await read(outsider, created.entityId), ["Private budget"]);
-  const detail = await result<{ actors: { entityId: string; name: string }[] }>(
-    await read(owner, created.entityId),
-  );
+  const [detail] = await Promise.all([
+    (async () =>
+      result<{ actors: { entityId: string; name: string }[] }>(
+        await read(owner, created.entityId),
+      ))(),
+    concurrently(
+      async () => rejected(await read(member, created.entityId), ["Private budget"]),
+      async () => rejected(await read(outsider, created.entityId), ["Private budget"]),
+    ),
+  ]);
   const person = detail.actors.find((actor) => actor.name === member.name)!;
   await result(
     await write(owner, {
@@ -75,16 +80,20 @@ test("Tables enforces app, origin, inherited access and versioned HTTP mutations
     expectedSchemaVersion: 1,
     mutations: [{ action: "create" as const, values: { [number]: 12.345 } }],
   };
-  await rejected(await write(member, add));
-  expect((await write(owner, add, "https://untrusted.example.test")).status()).toBe(403);
-  expect(
-    (
-      await anonymous.post("/api/v1/tables/mutations", {
-        headers: { origin: appOrigin },
-        data: { ...add, organizationId: owner.organizationId },
-      })
-    ).status(),
-  ).toBe(401);
+  await concurrently(
+    async () => rejected(await write(member, add)),
+    async () =>
+      expect((await write(owner, add, "https://untrusted.example.test")).status()).toBe(403),
+    async () =>
+      expect(
+        (
+          await anonymous.post("/api/v1/tables/mutations", {
+            headers: { origin: appOrigin },
+            data: { ...add, organizationId: owner.organizationId },
+          })
+        ).status(),
+      ).toBe(401),
+  );
   const first = await result<{
     rows: { entityId: string; version: number; values: Record<string, number> }[];
   }>(await write(owner, add));
@@ -126,6 +135,8 @@ test("Tables enforces app, origin, inherited access and versioned HTTP mutations
   });
   expect((await result<typeof first>(query)).rows[0]!.values[number]).toBe(100.125);
   await result(await apps(false));
-  await rejected(await read(owner, created.entityId), ["Private budget"]);
-  await rejected(await write(owner, add));
+  await concurrently(
+    async () => rejected(await read(owner, created.entityId), ["Private budget"]),
+    async () => rejected(await write(owner, add)),
+  );
 });

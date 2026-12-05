@@ -76,6 +76,10 @@ export function createTestServices() {
       },
       start: async () => null,
     },
+    // Unroutable: a test that searches without its own fake can never reach skills.sh.
+    skillCatalogURL: "http://skills-catalog.invalid",
+    // Unit tests never look up or fetch a linked page.
+    fetchLinkTitles: false,
   });
 }
 

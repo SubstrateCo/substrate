@@ -1,4 +1,4 @@
-import { rejected, result, tasks } from "../test-support/api";
+import { concurrently, rejected, result, tasks } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { test, type Actor } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
@@ -12,19 +12,23 @@ type Detail = {
 const { write, create: created, project } = tasks;
 
 async function setup(owner: Actor, member: Actor) {
-  const open = await created(owner, { action: "createProject", name: "Open work" });
-  const closed = await created(owner, { action: "createProject", name: "Closed work" });
-  const visible = await created(owner, {
-    action: "createTask",
-    projectEntityId: open,
-    title: "Visible task",
-  });
-  const secret = await created(owner, {
-    action: "createTask",
-    projectEntityId: closed,
-    title: "Undisclosed acquisition",
-  });
-  const detail = await result<Detail>(await project(owner, open));
+  const [open, closed] = await Promise.all([
+    created(owner, { action: "createProject", name: "Open work" }),
+    created(owner, { action: "createProject", name: "Closed work" }),
+  ]);
+  const [visible, secret, detail] = await Promise.all([
+    created(owner, {
+      action: "createTask",
+      projectEntityId: open,
+      title: "Visible task",
+    }),
+    created(owner, {
+      action: "createTask",
+      projectEntityId: closed,
+      title: "Undisclosed acquisition",
+    }),
+    (async () => result<Detail>(await project(owner, open)))(),
+  ]);
   const memberActor = detail.actors.find((actor) => actor.name === member.name)!.entityId;
   await result(
     await write(owner, {
@@ -50,10 +54,14 @@ test("task links enforce access, origin, and workspace, and redact a task the re
     relation: "blocked_by" as const,
     otherTaskEntityId: secret,
   };
-  expect((await write(owner, link, "https://untrusted.example.test")).status()).toBe(403);
-  await rejected(await write(member, link), ["Undisclosed acquisition"]);
-  await rejected(
-    await write(outsider, { ...link, relation: "related_to", otherTaskEntityId: visible }),
+  await concurrently(
+    async () =>
+      expect((await write(owner, link, "https://untrusted.example.test")).status()).toBe(403),
+    async () => rejected(await write(member, link), ["Undisclosed acquisition"]),
+    async () =>
+      rejected(
+        await write(outsider, { ...link, relation: "related_to", otherTaskEntityId: visible }),
+      ),
   );
   await result(await write(owner, link));
   expect((await write(owner, link)).status()).toBe(400);
@@ -96,20 +104,24 @@ test("task discussions use shared messages, references and task access", async (
       data: { organizationId: actor.organizationId, entityId },
     });
   const { conversationId } = await result<{ conversationId: string }>(await resolve(member));
-  expect(await result(await resolve(owner))).toEqual({ conversationId });
-  expect((await resolve(owner, second, "https://untrusted.example.test")).status()).toBe(403);
-  await rejected(await resolve(member, secret), ["Undisclosed acquisition"]);
-  // A project is a container: its tasks have discussions, it has none.
-  await rejected(await resolve(owner, open));
-  await rejected(await resolve(outsider));
-  expect(
-    (
-      await anonymous.post("/api/v1/context/discussion", {
-        headers: { origin: appOrigin },
-        data: { organizationId: owner.organizationId, entityId: second },
-      })
-    ).status(),
-  ).toBe(401);
+  await concurrently(
+    async () => expect(await result(await resolve(owner))).toEqual({ conversationId }),
+    async () =>
+      expect((await resolve(owner, second, "https://untrusted.example.test")).status()).toBe(403),
+    async () => rejected(await resolve(member, secret), ["Undisclosed acquisition"]),
+    // A project is a container: its tasks have discussions, it has none.
+    async () => rejected(await resolve(owner, open)),
+    async () => rejected(await resolve(outsider)),
+    async () =>
+      expect(
+        (
+          await anonymous.post("/api/v1/context/discussion", {
+            headers: { origin: appOrigin },
+            data: { organizationId: owner.organizationId, entityId: second },
+          })
+        ).status(),
+      ).toBe(401),
+  );
 
   const send = (actor: Actor, body: string, target = conversationId) =>
     actor.request.post("/api/v1/messaging/messages", {
@@ -124,29 +136,42 @@ test("task discussions use shared messages, references and task access", async (
   const sent = await result<{ id: string }>(
     await send(owner, `@[person:${memberActor}] see @[task:${visible}] and @[task:${secret}]`),
   );
-  expect(await result<{ id: string }[]>(await messages(member))).toMatchObject([{ id: sent.id }]);
-  const page = await member.request.post("/api/v1/context/message-page", {
-    headers: { origin: appOrigin },
-    data: { organizationId: member.organizationId, messageIds: [sent.id] },
-  });
-  expect(await page.text()).not.toContain("Undisclosed acquisition");
-  const [context] = await result<{ links: { entityId: string }[] }[]>(page);
-  expect(context!.links).toEqual(
-    expect.arrayContaining([expect.objectContaining({ entityId: visible })]),
-  );
-  expect(context!.links.some((link) => link.entityId === secret)).toBe(false);
-  const related = await member.request.get("/api/v1/context/related", {
-    params: { organizationId: member.organizationId, entityId: visible },
-  });
-  expect(
-    (await result<{ messages: { items: { messageId: string }[] } }>(related)).messages.items,
-  ).toEqual(expect.arrayContaining([expect.objectContaining({ messageId: sent.id })]));
-  const feed = await member.request.get("/api/v1/context/notifications/groups", {
-    params: { organizationId: member.organizationId },
-  });
-  const { items } = await result<{ items: { kind: string; actorName: string | null }[] }>(feed);
-  expect(items).toEqual(
-    expect.arrayContaining([expect.objectContaining({ kind: "mention", actorName: owner.name })]),
+  await concurrently(
+    async () =>
+      expect(await result<{ id: string }[]>(await messages(member))).toMatchObject([
+        { id: sent.id },
+      ]),
+    async () => {
+      const page = await member.request.post("/api/v1/context/message-page", {
+        headers: { origin: appOrigin },
+        data: { organizationId: member.organizationId, messageIds: [sent.id] },
+      });
+      expect(await page.text()).not.toContain("Undisclosed acquisition");
+      const [context] = await result<{ links: { entityId: string }[] }[]>(page);
+      expect(context!.links).toEqual(
+        expect.arrayContaining([expect.objectContaining({ entityId: visible })]),
+      );
+      expect(context!.links.some((link) => link.entityId === secret)).toBe(false);
+    },
+    async () => {
+      const related = await member.request.get("/api/v1/context/related", {
+        params: { organizationId: member.organizationId, entityId: visible },
+      });
+      expect(
+        (await result<{ messages: { items: { messageId: string }[] } }>(related)).messages.items,
+      ).toEqual(expect.arrayContaining([expect.objectContaining({ messageId: sent.id })]));
+    },
+    async () => {
+      const feed = await member.request.get("/api/v1/context/notifications/groups", {
+        params: { organizationId: member.organizationId },
+      });
+      const { items } = await result<{ items: { kind: string; actorName: string | null }[] }>(feed);
+      expect(items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ kind: "mention", actorName: owner.name }),
+        ]),
+      );
+    },
   );
 
   const derived = await result<{ entityId: string }>(
@@ -181,18 +206,28 @@ test("task discussions use shared messages, references and task access", async (
       level: "view",
     }),
   );
-  expect(await result(await resolve(member))).toEqual({ conversationId });
-  expect(await result<{ id: string }[]>(await messages(member))).toMatchObject([{ id: sent.id }]);
-  await rejected(await send(member, "Read-only viewer"));
-  const conversations = await result<{ id: string; canPost: boolean; subject: unknown }[]>(
-    await member.request.get("/api/v1/messaging/conversations", {
-      params: { organizationId: member.organizationId, conversationId },
-    }),
+  await concurrently(
+    async () => expect(await result(await resolve(member))).toEqual({ conversationId }),
+    async () => {
+      expect(await result<{ id: string }[]>(await messages(member))).toMatchObject([
+        { id: sent.id },
+      ]);
+      await rejected(await send(member, "Read-only viewer"));
+    },
+    async () => {
+      const conversations = await result<{ id: string; canPost: boolean; subject: unknown }[]>(
+        await member.request.get("/api/v1/messaging/conversations", {
+          params: { organizationId: member.organizationId, conversationId },
+        }),
+      );
+      expect(
+        conversations.find((conversation) => conversation.id === conversationId),
+      ).toMatchObject({
+        canPost: false,
+        subject: { entityType: "task", entityId: second, location: open, title: "Second task" },
+      });
+    },
   );
-  expect(conversations.find((conversation) => conversation.id === conversationId)).toMatchObject({
-    canPost: false,
-    subject: { entityType: "task", entityId: second, location: open, title: "Second task" },
-  });
   await result(
     await write(owner, {
       action: "share",
@@ -202,24 +237,30 @@ test("task discussions use shared messages, references and task access", async (
     }),
   );
   await result(await send(member, "Comment access can reply"));
-  await rejected(
-    await owner.request.post("/api/v1/messaging/members", {
-      headers: { origin: appOrigin },
-      data: { organizationId: owner.organizationId, conversationId, emails: [outsider.email] },
-    }),
+  await concurrently(
+    async () =>
+      rejected(
+        await owner.request.post("/api/v1/messaging/members", {
+          headers: { origin: appOrigin },
+          data: { organizationId: owner.organizationId, conversationId, emails: [outsider.email] },
+        }),
+      ),
+    ...["join", "leave", "delete"].map(
+      (action) => async () =>
+        rejected(
+          await owner.request.post(`/api/v1/messaging/conversations/${action}`, {
+            headers: { origin: appOrigin },
+            data: { organizationId: owner.organizationId, conversationId },
+          }),
+        ),
+    ),
   );
-  for (const action of ["join", "leave", "delete"]) {
-    await rejected(
-      await owner.request.post(`/api/v1/messaging/conversations/${action}`, {
-        headers: { origin: appOrigin },
-        data: { organizationId: owner.organizationId, conversationId },
-      }),
-    );
-  }
   await result(
     await write(owner, { action: "revoke", projectEntityId: open, actorEntityId: memberActor }),
   );
-  await rejected(await messages(member));
-  await rejected(await resolve(member));
-  await rejected(await send(member, "Revoked"));
+  await concurrently(
+    async () => rejected(await messages(member)),
+    async () => rejected(await resolve(member)),
+    async () => rejected(await send(member, "Revoked")),
+  );
 });

@@ -37,6 +37,30 @@ describe("server environment", () => {
       parse({ ...production, CLOUDFLARE_SFU_API_URL: "http://localhost:8788/v1" }),
     ).toThrow("SFU API overrides");
   });
+  test("the skill catalog defaults to skills.sh and only development and tests may replace it", () => {
+    expect(parse({}).skillCatalogURL).toBe("https://skills.sh");
+    expect(parse(production).skillCatalogURL).toBe("https://skills.sh");
+    expect(parse({ SKILLS_CATALOG_URL: "http://127.0.0.1:4000" }).skillCatalogURL).toBe(
+      "http://127.0.0.1:4000",
+    );
+    expect(() => parse({ SKILLS_CATALOG_URL: "http://127.0.0.1:4000/api" })).toThrow(
+      "SKILLS_CATALOG_URL",
+    );
+    expect(() =>
+      parse({ ...production, SKILLS_CATALOG_URL: "https://catalog.example.com" }),
+    ).toThrow("Skill catalog overrides");
+  });
+  test("link titles are fetched by default and only development and tests may turn them off", () => {
+    expect(parse({}).fetchLinkTitles).toBe(true);
+    expect(parse(production).fetchLinkTitles).toBe(true);
+    expect(parse({ SUBSTRATE_FETCH_LINK_TITLES: "0" }).fetchLinkTitles).toBe(false);
+    expect(() => parse({ SUBSTRATE_FETCH_LINK_TITLES: "false" })).toThrow(
+      "SUBSTRATE_FETCH_LINK_TITLES",
+    );
+    expect(() => parse({ ...production, SUBSTRATE_FETCH_LINK_TITLES: "0" })).toThrow(
+      "Link titles can only be turned off",
+    );
+  });
   test("work measurement is opt-in and rejects ambiguous flags", () => {
     expect(parse({}).measureWork).toBe(false);
     expect(parse({ SUBSTRATE_MEASURE_WORK: "0" }).measureWork).toBe(false);

@@ -90,6 +90,8 @@ const services = createServices({
   },
   googleLink: createGoogleLinkTickets(auth, { apiURL: environment.apiURL }),
   pushPublicKey: environment.push?.publicKey,
+  skillCatalogURL: environment.skillCatalogURL,
+  fetchLinkTitles: environment.fetchLinkTitles,
   meetingSfu: environment.meetingSfu ? createCloudflareSfu(environment.meetingSfu) : undefined,
   meetingIce: createMeetingIce(
     environment.meetingTurn,

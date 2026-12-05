@@ -1,4 +1,4 @@
-import { rejected, result, tasks, type WorkspaceClient } from "../test-support/api";
+import { concurrently, rejected, result, tasks, type WorkspaceClient } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { test, type Actor } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
@@ -67,19 +67,22 @@ test("project owners use resource access; organization admins clean up only thro
       level: "edit",
     }),
   );
-  for (const action of ["archiveProject", "restoreProject", "deleteProject"] as const) {
-    await rejected(await write(member, { action, projectEntityId: shared }));
-    await rejected(await write(actors.outsider, { action, projectEntityId: shared }));
-  }
-  expect(
-    (
-      await write(
-        owner,
-        { action: "archiveProject", projectEntityId: shared },
-        "https://untrusted.example.test",
-      )
-    ).status(),
-  ).toBe(403);
+  await concurrently(
+    ...(["archiveProject", "restoreProject", "deleteProject"] as const).flatMap((action) => [
+      async () => rejected(await write(member, { action, projectEntityId: shared })),
+      async () => rejected(await write(actors.outsider, { action, projectEntityId: shared })),
+    ]),
+    async () =>
+      expect(
+        (
+          await write(
+            owner,
+            { action: "archiveProject", projectEntityId: shared },
+            "https://untrusted.example.test",
+          )
+        ).status(),
+      ).toBe(403),
+  );
   await result(await write(owner, { action: "archiveProject", projectEntityId: shared }));
   await rejected(await write(member, { action: "restoreProject", projectEntityId: shared }));
 
@@ -88,11 +91,11 @@ test("project owners use resource access; organization admins clean up only thro
     await write(member, { action: "archiveProject", projectEntityId: privateProject }),
   );
   await setRole(owner, member, "admin");
-  await rejected(
-    await write(member, { action: "archiveProject", projectEntityId: privateProject }),
-  );
-  await rejected(
-    await write(member, { action: "restoreProject", projectEntityId: privateProject }),
+  await concurrently(
+    async () =>
+      rejected(await write(member, { action: "archiveProject", projectEntityId: privateProject })),
+    async () =>
+      rejected(await write(member, { action: "restoreProject", projectEntityId: privateProject })),
   );
   for (const action of ["archive", "restore"]) {
     await result(
@@ -137,24 +140,30 @@ test("only archived projects are deleted, and archived work rejects writes", asy
     { action: "updateTask" as const, projectEntityId, taskEntityId, status: "completed" as const },
     { action: "deleteTask" as const, projectEntityId, taskEntityId },
   ];
-  for (const input of writes) {
-    const response = await write(owner, input);
-    expect(response.status()).toBe(400);
-    expect(await response.json()).toMatchObject({
-      success: false,
-      error: { message: archivedMessage },
-    });
-    await rejected(await write(member, input), [archivedMessage, "Wrapped up"]);
-  }
-  const comment = await owner.request.post("/api/v1/messaging/messages", {
-    headers: { origin },
-    data: {
-      organizationId: owner.organizationId,
-      conversationId: discussion.conversationId,
-      body: "After archive",
+  await concurrently(
+    ...writes.flatMap((input) => [
+      async () => {
+        const response = await write(owner, input);
+        expect(response.status()).toBe(400);
+        expect(await response.json()).toMatchObject({
+          success: false,
+          error: { message: archivedMessage },
+        });
+      },
+      async () => rejected(await write(member, input), [archivedMessage, "Wrapped up"]),
+    ]),
+    async () => {
+      const comment = await owner.request.post("/api/v1/messaging/messages", {
+        headers: { origin },
+        data: {
+          organizationId: owner.organizationId,
+          conversationId: discussion.conversationId,
+          body: "After archive",
+        },
+      });
+      expect(comment.status()).toBe(400);
     },
-  });
-  expect(comment.status()).toBe(400);
+  );
 
   const detail = await result<{ project: { archivedAt: string | null }; tasks: unknown[] }>(
     await project(owner, projectEntityId),
@@ -182,21 +191,31 @@ test("archived projects and their metadata stay hidden from people without acces
       level: "view",
     }),
   );
-  await result(await write(owner, { action: "archiveProject", projectEntityId: hidden }));
-  await result(await write(owner, { action: "archiveProject", projectEntityId: visible }));
-
-  expect((await archivedList(owner)).map((row) => row.name).sort()).toEqual([
-    "Hidden archive",
-    "Visible archive",
+  await Promise.all([
+    (async () =>
+      result(await write(owner, { action: "archiveProject", projectEntityId: hidden })))(),
+    (async () =>
+      result(await write(owner, { action: "archiveProject", projectEntityId: visible })))(),
   ]);
-  expect(await archivedList(member)).toMatchObject([{ entityId: visible, level: "view" }]);
-  expect(await archivedList(actors.outsider)).toEqual([]);
-  const active = await result<{ entityId: string }[]>(
-    await owner.request.get("/api/v1/tasks/projects", {
-      params: { organizationId: owner.organizationId },
-    }),
+
+  await concurrently(
+    async () =>
+      expect((await archivedList(owner)).map((row) => row.name).sort()).toEqual([
+        "Hidden archive",
+        "Visible archive",
+      ]),
+    async () =>
+      expect(await archivedList(member)).toMatchObject([{ entityId: visible, level: "view" }]),
+    async () => expect(await archivedList(actors.outsider)).toEqual([]),
+    async () => {
+      const active = await result<{ entityId: string }[]>(
+        await owner.request.get("/api/v1/tasks/projects", {
+          params: { organizationId: owner.organizationId },
+        }),
+      );
+      expect(active.map((row) => row.entityId)).not.toContain(hidden);
+    },
+    async () => rejected(await project(member, hidden), ["Hidden archive"]),
+    async () => rejected(await project(actors.outsider, hidden), ["Hidden archive"]),
   );
-  expect(active.map((row) => row.entityId)).not.toContain(hidden);
-  await rejected(await project(member, hidden), ["Hidden archive"]);
-  await rejected(await project(actors.outsider, hidden), ["Hidden archive"]);
 });

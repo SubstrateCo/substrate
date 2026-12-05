@@ -1,4 +1,5 @@
 import { claimOne, host, registerDevice } from "../test-support/agent-work";
+import { concurrently } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { test } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
@@ -40,48 +41,65 @@ test("MCP calls require a verified owner, active workspace, trusted origin and s
   const data = { organizationId: workspace.id, agentId, tool: "list_projects", input: {}, turn };
   const headers = { origin, "x-substrate-installation": installationId };
   const { turn: _turn, ...withoutTurn } = data;
-  expect((await owner.post("/api/v1/mcp/call", { headers, data: withoutTurn })).status()).toBe(400);
-  const valid = await owner.post("/api/v1/mcp/call", { headers, data });
-  expect(valid.ok()).toBe(true);
-  expect(await valid.json()).toEqual({ success: true, data: { items: [], nextCursor: null } });
-  expect((await anonymous.post("/api/v1/mcp/call", { headers: { origin }, data })).status()).toBe(
-    401,
+  // list_projects only reads, so every call runs together.
+  await concurrently(
+    async () =>
+      expect((await owner.post("/api/v1/mcp/call", { headers, data: withoutTurn })).status()).toBe(
+        400,
+      ),
+    async () => {
+      const valid = await owner.post("/api/v1/mcp/call", { headers, data });
+      expect(valid.ok()).toBe(true);
+      expect(await valid.json()).toEqual({ success: true, data: { items: [], nextCursor: null } });
+    },
+    async () =>
+      expect(
+        (await anonymous.post("/api/v1/mcp/call", { headers: { origin }, data })).status(),
+      ).toBe(401),
+    async () =>
+      expect(
+        (
+          await owner.post("/api/v1/mcp/call", {
+            headers: { origin: "https://evil.example" },
+            data,
+          })
+        ).status(),
+      ).toBe(403),
+    async () =>
+      expect(
+        (
+          await other.post("/api/v1/mcp/call", {
+            headers: { origin },
+            data: { ...data, organizationId: otherWorkspace.id },
+          })
+        ).status(),
+      ).toBe(404),
+    async () =>
+      expect(
+        (
+          await owner.post("/api/v1/mcp/call", {
+            headers,
+            data: { ...data, organizationId: otherWorkspace.id },
+          })
+        ).status(),
+      ).toBe(403),
+    async () =>
+      expect(
+        (
+          await owner.post("/api/v1/mcp/call", {
+            headers,
+            data: { ...data, input: { actorEntityId: crypto.randomUUID() } },
+          })
+        ).status(),
+      ).toBe(400),
+    async () =>
+      expect(
+        (
+          await owner.post("/api/v1/mcp/call", {
+            headers,
+            data: { ...data, tool: "request_http" },
+          })
+        ).status(),
+      ).toBe(400),
   );
-  expect(
-    (
-      await owner.post("/api/v1/mcp/call", { headers: { origin: "https://evil.example" }, data })
-    ).status(),
-  ).toBe(403);
-  expect(
-    (
-      await other.post("/api/v1/mcp/call", {
-        headers: { origin },
-        data: { ...data, organizationId: otherWorkspace.id },
-      })
-    ).status(),
-  ).toBe(404);
-  expect(
-    (
-      await owner.post("/api/v1/mcp/call", {
-        headers,
-        data: { ...data, organizationId: otherWorkspace.id },
-      })
-    ).status(),
-  ).toBe(403);
-  expect(
-    (
-      await owner.post("/api/v1/mcp/call", {
-        headers,
-        data: { ...data, input: { actorEntityId: crypto.randomUUID() } },
-      })
-    ).status(),
-  ).toBe(400);
-  expect(
-    (
-      await owner.post("/api/v1/mcp/call", {
-        headers,
-        data: { ...data, tool: "request_http" },
-      })
-    ).status(),
-  ).toBe(400);
 });

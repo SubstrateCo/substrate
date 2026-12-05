@@ -1,3 +1,4 @@
+import { concurrently } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { test, type Actor } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
@@ -58,58 +59,73 @@ test("grouped notifications enforce recipient, workspace, current access, authen
     body: "Second reply",
   });
   const query = { organizationId: recipient.organizationId };
-  for (const [key, value] of [
-    ["kinds", "mention,unknown"],
-    ["kinds", ""],
-    ["filter", "archived"],
-  ] as const) {
-    const invalid = await recipient.request.get("/api/v1/context/notifications/groups", {
-      params: { ...query, [key]: value },
-    });
-    expect(invalid.status()).toBe(400);
-  }
-  const replies = await recipient.request.get("/api/v1/context/notifications/groups", {
-    params: { ...query, kinds: "reply", filter: "unread" },
-  });
-  expect(replies.ok()).toBe(true);
-  expect((await replies.json()).data.items).toHaveLength(1);
-  const page = await recipient.request.get("/api/v1/context/notifications/groups", {
-    params: query,
-  });
+  const [page] = await Promise.all([
+    recipient.request.get("/api/v1/context/notifications/groups", { params: query }),
+    concurrently(
+      ...(
+        [
+          ["kinds", "mention,unknown"],
+          ["kinds", ""],
+          ["filter", "archived"],
+        ] as const
+      ).map(([key, value]) => async () => {
+        const invalid = await recipient.request.get("/api/v1/context/notifications/groups", {
+          params: { ...query, [key]: value },
+        });
+        expect(invalid.status()).toBe(400);
+      }),
+      async () => {
+        const replies = await recipient.request.get("/api/v1/context/notifications/groups", {
+          params: { ...query, kinds: "reply", filter: "unread" },
+        });
+        expect(replies.ok()).toBe(true);
+        expect((await replies.json()).data.items).toHaveLength(1);
+      },
+    ),
+  ]);
   expect(page.ok()).toBe(true);
   const group = (await page.json()).data.items[0];
   expect(group).toMatchObject({ count: 2, unreadCount: 2, groupKey: `thread:${root.id}` });
   const read = { ...query, groupKey: group.groupKey, through: group.newestCursor };
-  expect(
-    (await request.get("/api/v1/context/notifications/groups", { params: query })).status(),
-  ).toBe(401);
-  expect(
-    (
-      await recipient.request.get("/api/v1/context/notifications/groups", {
-        params: { organizationId: owner.organizationId },
-      })
-    ).status(),
-  ).toBe(403);
-  const foreign = await owner.request.get("/api/v1/context/notifications/events", {
-    params: { organizationId: owner.organizationId, groupKey: group.groupKey },
-  });
-  expect((await foreign.json()).data.items).toEqual([]);
-  expect(
-    (
-      await owner.request.post("/api/v1/context/notifications/read-group", {
-        headers: { origin },
-        data: { ...read, organizationId: owner.organizationId },
-      })
-    ).status(),
-  ).toBe(404);
-  expect(
-    (
-      await recipient.request.post("/api/v1/context/notifications/read-group", {
-        headers: { origin: "https://untrusted.example" },
-        data: read,
-      })
-    ).status(),
-  ).toBe(403);
+  await concurrently(
+    async () =>
+      expect(
+        (await request.get("/api/v1/context/notifications/groups", { params: query })).status(),
+      ).toBe(401),
+    async () =>
+      expect(
+        (
+          await recipient.request.get("/api/v1/context/notifications/groups", {
+            params: { organizationId: owner.organizationId },
+          })
+        ).status(),
+      ).toBe(403),
+    async () => {
+      const foreign = await owner.request.get("/api/v1/context/notifications/events", {
+        params: { organizationId: owner.organizationId, groupKey: group.groupKey },
+      });
+      expect((await foreign.json()).data.items).toEqual([]);
+    },
+    async () =>
+      expect(
+        (
+          await owner.request.post("/api/v1/context/notifications/read-group", {
+            headers: { origin },
+            data: { ...read, organizationId: owner.organizationId },
+          })
+        ).status(),
+      ).toBe(404),
+    async () =>
+      expect(
+        (
+          await recipient.request.post("/api/v1/context/notifications/read-group", {
+            headers: { origin: "https://untrusted.example" },
+            data: read,
+          })
+        ).status(),
+      ).toBe(403),
+  );
+  // Read after the rejected writes, so a write that slipped through would show here.
   const status = await recipient.request.get("/api/v1/context/notifications/unread", {
     params: query,
   });
@@ -147,21 +163,24 @@ test("grouped notifications enforce recipient, workspace, current access, authen
     ).status(),
   ).toBe(404);
   await post(recipient, "messaging/conversations/leave", { conversationId: channel.id });
-  for (const path of ["groups", "events"]) {
-    const response = await recipient.request.get(`/api/v1/context/notifications/${path}`, {
-      params: { ...query, groupKey: group.groupKey },
-    });
-    expect(response.ok()).toBe(true);
-    expect((await response.json()).data.items).toEqual([]);
-  }
-  expect(
-    (
-      await recipient.request.post("/api/v1/context/notifications/read-group", {
-        headers: { origin },
-        data: read,
-      })
-    ).status(),
-  ).toBe(404);
+  await concurrently(
+    ...["groups", "events"].map((path) => async () => {
+      const response = await recipient.request.get(`/api/v1/context/notifications/${path}`, {
+        params: { ...query, groupKey: group.groupKey },
+      });
+      expect(response.ok()).toBe(true);
+      expect((await response.json()).data.items).toEqual([]);
+    }),
+    async () =>
+      expect(
+        (
+          await recipient.request.post("/api/v1/context/notifications/read-group", {
+            headers: { origin },
+            data: read,
+          })
+        ).status(),
+      ).toBe(404),
+  );
 });
 import type { notificationGroupReadInput } from "@substrate/contracts/context/notification-groups";
 import type {

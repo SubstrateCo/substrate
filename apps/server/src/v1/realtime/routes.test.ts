@@ -130,7 +130,7 @@ test.each(["/api/v1", "/api/mobile"])(
   async (prefix) => {
     const f = fixture();
     const first = f.connect("?organizationId=org", prefix);
-    expect(await first.next()).toEqual({ version: 1, type: "ready" });
+    expect(await first.next()).toMatchObject({ version: 1, type: "ready" });
     const denied: Change = {
       id: crypto.randomUUID(),
       domain: "messaging",
@@ -154,7 +154,7 @@ test.each(["/api/v1", "/api/mobile"])(
     first.socket.close();
     await first.closed;
     const second = f.connect("", prefix);
-    expect(await second.next()).toEqual({ version: 1, type: "ready" });
+    expect(await second.next()).toMatchObject({ version: 1, type: "ready" });
     const profile: Change = {
       id: crypto.randomUUID(),
       domain: "profile",
@@ -240,7 +240,7 @@ test("connection capacity rejects transiently, not as revoked access, and recove
   first.socket.close();
   await first.closed;
   const recovered = f.connect();
-  expect(await recovered.next()).toEqual({ version: 1, type: "ready" });
+  expect(await recovered.next()).toMatchObject({ version: 1, type: "ready" });
 });
 
 test("raw Bun pong callbacks keep a live peer eligible for the next heartbeat", async () => {

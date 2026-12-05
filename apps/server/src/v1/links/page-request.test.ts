@@ -28,6 +28,7 @@ test("metadata transport pins the checked address, sends no credentials, and bou
     expect(headers.cookie).toBeUndefined();
     expect(headers.authorization).toBeUndefined();
     expect(headers["accept-encoding"]).toBe("identity");
+    expect(headers.range).toBe("bytes=0-262143");
   } finally {
     await new Promise<void>((resolve, reject) =>
       server.close((error) => (error ? reject(error) : resolve())),

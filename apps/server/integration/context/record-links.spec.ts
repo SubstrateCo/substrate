@@ -1,4 +1,4 @@
-import { rejected, result, tasks } from "../test-support/api";
+import { concurrently, rejected, result, tasks } from "../test-support/api";
 import { createCrm, readCrm, writeCrm } from "../test-support/crm";
 import { appOrigin } from "../test-support/environment";
 import { test } from "../test-support/fixtures";
@@ -20,17 +20,19 @@ test("record links require edit on the source and read on the target, filter bac
       contactEntityIds: [buyer.entityId],
       stageId: stages[0]!.id,
     });
-  const source = await deal("Link source");
-  const target = await deal("Secret target");
-  const foreign = await createCrm(outsider, { action: "createCompany", name: "Foreign target" });
-  const people = await result<{ entityId: string; userId: string }[]>(
-    await owner.request.get("/api/v1/crm/people", {
-      params: { organizationId: owner.organizationId },
-    }),
-  );
-  const session: { user: { id: string } } = await (
-    await member.request.get("/api/auth/get-session")
-  ).json();
+  const [source, target, foreign, people, session] = await Promise.all([
+    deal("Link source"),
+    deal("Secret target"),
+    createCrm(outsider, { action: "createCompany", name: "Foreign target" }),
+    (async () =>
+      result<{ entityId: string; userId: string }[]>(
+        await owner.request.get("/api/v1/crm/people", {
+          params: { organizationId: owner.organizationId },
+        }),
+      ))(),
+    (async (): Promise<{ user: { id: string } }> =>
+      (await member.request.get("/api/auth/get-session")).json())(),
+  ]);
   const person = people.find((row) => row.userId === session.user.id);
   expect(person).toBeDefined();
   const data = {
@@ -46,37 +48,43 @@ test("record links require edit on the source and read on the target, filter bac
     (await result<{ links: { items: unknown[] } }>(await related(actor, entityId))).links.items;
   const write = (actor: typeof owner, origin = appOrigin) =>
     actor.request.post("/api/v1/context/record-links", { headers: { origin }, data });
-  expect(
-    (
-      await anonymous.post("/api/v1/context/record-links", {
-        headers: { origin: appOrigin },
-        data,
-      })
-    ).status(),
-  ).toBe(401);
-  expect(
-    (
-      await anonymous.delete("/api/v1/context/record-links", {
-        headers: { origin: appOrigin },
-        data,
-      })
-    ).status(),
-  ).toBe(401);
-  expect(
-    (
-      await anonymous.get("/api/v1/context/related", { params: { ...data, group: "links" } })
-    ).status(),
-  ).toBe(401);
-  expect((await write(owner, "https://untrusted.example.test")).status()).toBe(403);
-  expect(
-    (
-      await owner.request.delete("/api/v1/context/record-links", {
-        headers: { origin: "https://untrusted.example.test" },
-        data,
-      })
-    ).status(),
-  ).toBe(403);
-  await rejected(await write(member), ["Secret target"]);
+  await concurrently(
+    async () =>
+      expect(
+        (
+          await anonymous.post("/api/v1/context/record-links", {
+            headers: { origin: appOrigin },
+            data,
+          })
+        ).status(),
+      ).toBe(401),
+    async () =>
+      expect(
+        (
+          await anonymous.delete("/api/v1/context/record-links", {
+            headers: { origin: appOrigin },
+            data,
+          })
+        ).status(),
+      ).toBe(401),
+    async () =>
+      expect(
+        (
+          await anonymous.get("/api/v1/context/related", { params: { ...data, group: "links" } })
+        ).status(),
+      ).toBe(401),
+    async () => expect((await write(owner, "https://untrusted.example.test")).status()).toBe(403),
+    async () =>
+      expect(
+        (
+          await owner.request.delete("/api/v1/context/record-links", {
+            headers: { origin: "https://untrusted.example.test" },
+            data,
+          })
+        ).status(),
+      ).toBe(403),
+    async () => rejected(await write(member), ["Secret target"]),
+  );
   await result(
     await writeCrm(owner, {
       action: "share",
@@ -104,35 +112,43 @@ test("record links require edit on the source and read on the target, filter bac
       level: "view",
     }),
   );
-  expect(await list(member)).toMatchObject([
-    { entityId: target.entityId, title: "Secret target", relation: "related_to" },
-  ]);
-  expect(await list(member, target.entityId)).toMatchObject([{ entityId: source.entityId }]);
-  await rejected(
-    await member.request.post("/api/v1/context/record-links", {
-      headers: { origin: appOrigin },
-      data: { ...data, entityId: target.entityId, otherEntityId: source.entityId },
-    }),
-  );
-  await rejected(
-    await member.request.delete("/api/v1/context/record-links", {
-      headers: { origin: appOrigin },
-      data: { ...data, entityId: target.entityId, otherEntityId: source.entityId },
-    }),
-  );
-  await rejected(
-    await owner.request.post("/api/v1/context/record-links", {
-      headers: { origin: appOrigin },
-      data: { ...data, otherEntityId: foreign.entityId },
-    }),
-    ["Foreign target"],
-  );
-  await rejected(
-    await owner.request.delete("/api/v1/context/record-links", {
-      headers: { origin: appOrigin },
-      data: { ...data, otherEntityId: foreign.entityId },
-    }),
-    ["Foreign target"],
+  await concurrently(
+    async () =>
+      expect(await list(member)).toMatchObject([
+        { entityId: target.entityId, title: "Secret target", relation: "related_to" },
+      ]),
+    async () =>
+      expect(await list(member, target.entityId)).toMatchObject([{ entityId: source.entityId }]),
+    async () =>
+      rejected(
+        await member.request.post("/api/v1/context/record-links", {
+          headers: { origin: appOrigin },
+          data: { ...data, entityId: target.entityId, otherEntityId: source.entityId },
+        }),
+      ),
+    async () =>
+      rejected(
+        await member.request.delete("/api/v1/context/record-links", {
+          headers: { origin: appOrigin },
+          data: { ...data, entityId: target.entityId, otherEntityId: source.entityId },
+        }),
+      ),
+    async () =>
+      rejected(
+        await owner.request.post("/api/v1/context/record-links", {
+          headers: { origin: appOrigin },
+          data: { ...data, otherEntityId: foreign.entityId },
+        }),
+        ["Foreign target"],
+      ),
+    async () =>
+      rejected(
+        await owner.request.delete("/api/v1/context/record-links", {
+          headers: { origin: appOrigin },
+          data: { ...data, otherEntityId: foreign.entityId },
+        }),
+        ["Foreign target"],
+      ),
   );
   await result(
     await member.request.delete("/api/v1/context/record-links", {
@@ -180,14 +196,18 @@ test("task context links use the same route as directory records and keep both b
         }),
       )
     ).links.items;
-  expect(await links(task)).toMatchObject([{ entityId: company.entityId }]);
-  expect(await links(company.entityId)).toMatchObject([{ entityId: task }]);
+  await concurrently(
+    async () => expect(await links(task)).toMatchObject([{ entityId: company.entityId }]),
+    async () => expect(await links(company.entityId)).toMatchObject([{ entityId: task }]),
+  );
   await result(
     await owner.request.delete("/api/v1/context/record-links", {
       headers: { origin: appOrigin },
       data: { ...data, entityId: company.entityId, otherEntityId: task },
     }),
   );
-  expect(await links(task)).toEqual([]);
-  expect(await links(company.entityId)).toEqual([]);
+  await concurrently(
+    async () => expect(await links(task)).toEqual([]),
+    async () => expect(await links(company.entityId)).toEqual([]),
+  );
 });

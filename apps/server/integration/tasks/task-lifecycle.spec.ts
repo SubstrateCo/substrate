@@ -1,5 +1,4 @@
-import { rejected, result, tasks } from "../test-support/api";
-import { appOrigin } from "../test-support/environment";
+import { concurrently, rejected, result, tasks } from "../test-support/api";
 import { test } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
 
@@ -8,11 +7,13 @@ const { write, create } = tasks;
 test("deletion, partial updates, moves, and task-location reads enforce live access and trusted origins", async ({
   actors,
   workspace,
-  playwright,
+  request: anonymous,
 }) => {
   const [owner, member] = await workspace(actors.owner, actors.member);
-  const source = await create(owner, { action: "createProject", name: "Source" });
-  const destination = await create(owner, { action: "createProject", name: "Destination" });
+  const [source, destination] = await Promise.all([
+    create(owner, { action: "createProject", name: "Source" }),
+    create(owner, { action: "createProject", name: "Destination" }),
+  ]);
   const task = await create(owner, {
     action: "createTask",
     projectEntityId: source,
@@ -45,16 +46,16 @@ test("deletion, partial updates, moves, and task-location reads enforce live acc
     taskEntityId: task,
     status: "completed" as const,
   };
-  for (const input of [
-    remove,
-    move,
-    patch,
-    { action: "deleteProject" as const, projectEntityId: source },
-  ]) {
-    await rejected(await write(member, input));
-    await rejected(await write(actors.outsider, input));
-    expect((await write(owner, input, "https://untrusted.example.test")).status()).toBe(403);
-  }
+  await concurrently(
+    ...[remove, move, patch, { action: "deleteProject" as const, projectEntityId: source }].flatMap(
+      (input) => [
+        async () => rejected(await write(member, input)),
+        async () => rejected(await write(actors.outsider, input)),
+        async () =>
+          expect((await write(owner, input, "https://untrusted.example.test")).status()).toBe(403),
+      ],
+    ),
+  );
   await result(await write(owner, patch));
   await result(
     await write(owner, {
@@ -78,12 +79,7 @@ test("deletion, partial updates, moves, and task-location reads enforce live acc
     projectEntityId: destination,
   });
   await rejected(await member.request.get("/api/v1/tasks/task-location", { params }));
-  const anonymous = await playwright.request.newContext({ baseURL: appOrigin });
-  try {
-    await rejected(await anonymous.get("/api/v1/tasks/task-location", { params }));
-  } finally {
-    await anonymous.dispose();
-  }
+  await rejected(await anonymous.get("/api/v1/tasks/task-location", { params }));
   const moved = await result<{ tasks: { entityId: string; title: string; status: string }[] }>(
     await owner.request.get("/api/v1/tasks/project", {
       params: { organizationId: owner.organizationId, projectEntityId: destination },

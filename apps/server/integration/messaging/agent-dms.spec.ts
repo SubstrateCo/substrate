@@ -1,4 +1,5 @@
 import { registerDevice } from "../test-support/agent-work";
+import { concurrently } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { test } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
@@ -33,14 +34,16 @@ test("agent DMs stay private to the agent owner and cannot be shared or expanded
       data: { organizationId: owner.organizationId, ...input },
     });
   const input = { kind: "agent_dm", agentIds: [agentId] };
-  for (const invalid of [
-    { ...input, agentIds: [] },
-    { ...input, emails: [admin.email] },
-    { ...input, emails: [actors.outsider.email], shareHistory: true },
-    { kind: "dm", agentIds: [agentId] },
-  ]) {
-    expect((await post("conversations", invalid)).status()).toBe(400);
-  }
+  await concurrently(
+    ...[
+      { ...input, agentIds: [] },
+      { ...input, emails: [admin.email] },
+      { ...input, emails: [actors.outsider.email], shareHistory: true },
+      { kind: "dm", agentIds: [agentId] },
+    ].map(
+      (invalid) => async () => expect((await post("conversations", invalid)).status()).toBe(400),
+    ),
+  );
   const created = await post("conversations", input);
   expect(created.ok()).toBe(true);
   const dm: { id: string } = (await created.json()).data;
@@ -52,28 +55,47 @@ test("agent DMs stay private to the agent owner and cannot be shared or expanded
     true,
   );
 
-  for (const [endpoint, fields] of [
-    ["members", { emails: [admin.email] }],
-    ["agents/add", { agentId }],
-    ["conversations/join", {}],
-    ["conversations/leave", {}],
-    ["sharing/invite", { email: actors.outsider.email, shareHistory: true }],
-  ] as const) {
-    expect((await post(endpoint, { conversationId: dm.id, ...fields })).status()).toBe(404);
-  }
-  for (const reader of [admin, actors.outsider]) {
-    const params = { organizationId: reader.organizationId, conversationId: dm.id };
-    expect((await reader.request.get("/api/v1/messaging/messages", { params })).status()).toBe(404);
-    const listed = await reader.request.get("/api/v1/messaging/conversations", {
-      params: { organizationId: reader.organizationId },
-    });
-    expect((await listed.json()).data.map((item: { id: string }) => item.id)).not.toContain(dm.id);
-  }
-  for (const endpoint of ["conversations/managed", "sharing/conversations"]) {
-    const listed = await admin.request.get(`/api/v1/messaging/${endpoint}`, {
-      params: { organizationId: admin.organizationId },
-    });
-    expect(listed.ok()).toBe(true);
-    expect((await listed.json()).data.map((item: { id: string }) => item.id)).not.toContain(dm.id);
-  }
+  await concurrently(
+    ...(
+      [
+        ["members", { emails: [admin.email] }],
+        ["agents/add", { agentId }],
+        ["conversations/join", {}],
+        ["conversations/leave", {}],
+        ["sharing/invite", { email: actors.outsider.email, shareHistory: true }],
+      ] as const
+    ).map(
+      ([endpoint, fields]) =>
+        async () =>
+          expect((await post(endpoint, { conversationId: dm.id, ...fields })).status()).toBe(404),
+    ),
+  );
+  // Read after the rejected writes, so a write that slipped through would show here.
+  await concurrently(
+    ...[admin, actors.outsider].flatMap((reader) => [
+      async () => {
+        const params = { organizationId: reader.organizationId, conversationId: dm.id };
+        expect((await reader.request.get("/api/v1/messaging/messages", { params })).status()).toBe(
+          404,
+        );
+      },
+      async () => {
+        const listed = await reader.request.get("/api/v1/messaging/conversations", {
+          params: { organizationId: reader.organizationId },
+        });
+        expect((await listed.json()).data.map((item: { id: string }) => item.id)).not.toContain(
+          dm.id,
+        );
+      },
+    ]),
+    ...["conversations/managed", "sharing/conversations"].map((endpoint) => async () => {
+      const listed = await admin.request.get(`/api/v1/messaging/${endpoint}`, {
+        params: { organizationId: admin.organizationId },
+      });
+      expect(listed.ok()).toBe(true);
+      expect((await listed.json()).data.map((item: { id: string }) => item.id)).not.toContain(
+        dm.id,
+      );
+    }),
+  );
 });

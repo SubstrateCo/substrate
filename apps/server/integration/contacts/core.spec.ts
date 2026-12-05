@@ -1,4 +1,4 @@
-import { rejected, result } from "../test-support/api";
+import { concurrently, rejected, result } from "../test-support/api";
 import { createCrm, readCrm } from "../test-support/crm";
 import { appOrigin } from "../test-support/environment";
 import { test } from "../test-support/fixtures";
@@ -50,35 +50,44 @@ test("a new organization uses contacts and interactions with no optional app ena
       summary: "Intro call",
     });
 
-    expect(
-      await result(await readCrm(owner, "contact", { entityId: contact.entityId })),
-    ).toMatchObject({ profile: { displayName: "Ada Park", notes: "Prefers email" } });
-    expect(await result(await readCrm(owner, "contacts"))).toMatchObject([
-      { contact: { entityId: contact.entityId } },
-    ]);
-    expect(
-      await result(
-        await owner.request.get("/api/v1/contacts/candidates", {
-          params: { organizationId, type: "email", value: "ada@example.com" },
-        }),
-      ),
-    ).toMatchObject([{ entityId: contact.entityId }]);
-    const activity = await result<{ items: { action: string }[] }>(
-      await owner.request.get("/api/v1/context/activity", {
-        params: { organizationId, entityId: contact.entityId },
-      }),
+    await concurrently(
+      async () =>
+        expect(
+          await result(await readCrm(owner, "contact", { entityId: contact.entityId })),
+        ).toMatchObject({ profile: { displayName: "Ada Park", notes: "Prefers email" } }),
+      async () =>
+        expect(await result(await readCrm(owner, "contacts"))).toMatchObject([
+          { contact: { entityId: contact.entityId } },
+        ]),
+      async () =>
+        expect(
+          await result(
+            await owner.request.get("/api/v1/contacts/candidates", {
+              params: { organizationId, type: "email", value: "ada@example.com" },
+            }),
+          ),
+        ).toMatchObject([{ entityId: contact.entityId }]),
+      async () => {
+        const activity = await result<{ items: { action: string }[] }>(
+          await owner.request.get("/api/v1/context/activity", {
+            params: { organizationId, entityId: contact.entityId },
+          }),
+        );
+        expect(activity.items.map((item) => item.action)).toContain("created");
+      },
+      async () =>
+        expect(
+          await result(await readCrm(owner, "interactions", { contactEntityId: contact.entityId })),
+        ).toMatchObject([{ entityId: interaction.entityId, summary: "Intro call" }]),
+      async () =>
+        expect(
+          (
+            await owner.request.get("/api/v1/context/interactions/record", {
+              params: { organizationId, entityId: interaction.entityId },
+            })
+          ).ok(),
+        ).toBe(true),
     );
-    expect(activity.items.map((item) => item.action)).toContain("created");
-    expect(
-      await result(await readCrm(owner, "interactions", { contactEntityId: contact.entityId })),
-    ).toMatchObject([{ entityId: interaction.entityId, summary: "Intro call" }]);
-    expect(
-      (
-        await owner.request.get("/api/v1/context/interactions/record", {
-          params: { organizationId, entityId: interaction.entityId },
-        })
-      ).ok(),
-    ).toBe(true);
 
     const channel = await result<{ id: string }>(
       await post("/api/v1/messaging/conversations", { kind: "channel", name: "Leads" }),

@@ -1,6 +1,7 @@
 import type { conversationInput, messageInput } from "@substrate/contracts/messaging/input";
 import type { ServiceResult } from "@substrate/contracts/result";
 
+import { concurrently } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { test, type Actor } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
@@ -60,13 +61,15 @@ test("reaction lookup lists reactors only to participants of a private conversat
     success: true,
     data: { items: [{ name: "member", self: true, emojis: ["👍"] }], nextCursor: null },
   });
-  for (const actor of [owner, outsider]) {
-    const denied = await actor.request.get("/api/v1/messaging/reactions", {
-      params: { ...query, organizationId: actor.organizationId },
-    });
-    expect(denied.status()).toBe(404);
-    expect(await denied.json()).toMatchObject({ success: false, error: { code: "NOT_FOUND" } });
-  }
+  await concurrently(
+    ...[owner, outsider].map((actor) => async () => {
+      const denied = await actor.request.get("/api/v1/messaging/reactions", {
+        params: { ...query, organizationId: actor.organizationId },
+      });
+      expect(denied.status()).toBe(404);
+      expect(await denied.json()).toMatchObject({ success: false, error: { code: "NOT_FOUND" } });
+    }),
+  );
 });
 
 test("channel and thread references enforce target access through search, send and resolution", async ({
@@ -95,53 +98,69 @@ test("channel and thread references enforce target access through search, send a
   });
   const body = `See @[channel:${target.id}] and @[thread:${root.id}]`;
   const sent = await post<{ id: string }>(owner, "messages", { conversationId: source.id, body });
-  for (const [actor, expectedIds] of [
-    [owner, [target.id]],
-    [member, []],
-    [outsider, []],
-  ] as const) {
-    const search = await actor.request.post("/api/v1/context/search", {
-      headers: { origin },
-      data: {
-        organizationId: actor.organizationId,
-        kind: "channel",
-        query: targetName,
+  await concurrently(
+    ...(
+      [
+        [owner, [target.id]],
+        [member, []],
+        [outsider, []],
+      ] as const
+    ).flatMap(([actor, expectedIds]) => [
+      async () => {
+        const search = await actor.request.post("/api/v1/context/search", {
+          headers: { origin },
+          data: {
+            organizationId: actor.organizationId,
+            kind: "channel",
+            query: targetName,
+          },
+        });
+        expect(search.ok()).toBe(true);
+        expect((await search.json()).data.map((item: { id: string }) => item.id)).toEqual(
+          expectedIds,
+        );
       },
-    });
-    expect(search.ok()).toBe(true);
-    expect((await search.json()).data.map((item: { id: string }) => item.id)).toEqual(expectedIds);
-    const threads = await actor.request.post("/api/v1/context/search", {
-      headers: { origin },
-      data: { organizationId: actor.organizationId, kind: "thread", query: reply },
-    });
-    expect(threads.ok()).toBe(true);
-    expect((await threads.json()).data.map((item: { id: string }) => item.id)).toEqual(
-      actor === owner ? [root.id] : [],
-    );
-  }
-  for (const actor of [owner, member]) {
-    const page = await actor.request.post("/api/v1/context/message-page", {
-      headers: { origin },
-      data: { organizationId: actor.organizationId, messageIds: [sent.id] },
-    });
-    expect(page.ok()).toBe(true);
-    const references = (await page.json()).data[0].messaging;
-    expect(references.map((item: { id: string }) => item.id).sort()).toEqual(
-      actor === owner ? [target.id, root.id].sort() : [],
-    );
-  }
-  for (const forbiddenBody of [body, `@[channel:${source.id}] @[thread:${crypto.randomUUID()}]`]) {
-    const rejected = await member.request.post("/api/v1/messaging/messages", {
-      headers: { origin },
-      data: {
-        organizationId: member.organizationId,
-        conversationId: source.id,
-        body: forbiddenBody,
+      async () => {
+        const threads = await actor.request.post("/api/v1/context/search", {
+          headers: { origin },
+          data: { organizationId: actor.organizationId, kind: "thread", query: reply },
+        });
+        expect(threads.ok()).toBe(true);
+        expect((await threads.json()).data.map((item: { id: string }) => item.id)).toEqual(
+          actor === owner ? [root.id] : [],
+        );
       },
-    });
-    expect(rejected.status()).toBe(404);
-    expect(await rejected.json()).toMatchObject({ success: false, error: { code: "NOT_FOUND" } });
-  }
+    ]),
+    ...[owner, member].map((actor) => async () => {
+      const page = await actor.request.post("/api/v1/context/message-page", {
+        headers: { origin },
+        data: { organizationId: actor.organizationId, messageIds: [sent.id] },
+      });
+      expect(page.ok()).toBe(true);
+      const references = (await page.json()).data[0].messaging;
+      expect(references.map((item: { id: string }) => item.id).sort()).toEqual(
+        actor === owner ? [target.id, root.id].sort() : [],
+      );
+    }),
+    // Rejected sends persist nothing; the message list below proves it.
+    ...[body, `@[channel:${source.id}] @[thread:${crypto.randomUUID()}]`].map(
+      (forbiddenBody) => async () => {
+        const rejected = await member.request.post("/api/v1/messaging/messages", {
+          headers: { origin },
+          data: {
+            organizationId: member.organizationId,
+            conversationId: source.id,
+            body: forbiddenBody,
+          },
+        });
+        expect(rejected.status()).toBe(404);
+        expect(await rejected.json()).toMatchObject({
+          success: false,
+          error: { code: "NOT_FOUND" },
+        });
+      },
+    ),
+  );
   const messages = await owner.request.get("/api/v1/messaging/messages", {
     params: { organizationId: owner.organizationId, conversationId: source.id },
   });
@@ -157,29 +176,42 @@ test("messaging writes reject missing, foreign and opaque origins without persis
     kind: "channel",
     name: "origin-boundary",
   });
-  for (const rejectedOrigin of [undefined, "https://foreign.example.test", "null"]) {
-    for (const [endpoint, input] of [
-      ["conversations", { kind: "channel", name: "rejected-origin" }],
-      ["messages", { conversationId: conversation.id, body: "Rejected origin message" }],
-    ] as const) {
-      const response = await owner.request.post(`/api/v1/messaging/${endpoint}`, {
-        headers: rejectedOrigin === undefined ? {} : { origin: rejectedOrigin },
-        data: { organizationId: owner.organizationId, ...input },
+  await concurrently(
+    ...[undefined, "https://foreign.example.test", "null"].flatMap((rejectedOrigin) =>
+      (
+        [
+          ["conversations", { kind: "channel", name: "rejected-origin" }],
+          ["messages", { conversationId: conversation.id, body: "Rejected origin message" }],
+        ] as const
+      ).map(([endpoint, input]) => async () => {
+        const response = await owner.request.post(`/api/v1/messaging/${endpoint}`, {
+          headers: rejectedOrigin === undefined ? {} : { origin: rejectedOrigin },
+          data: { organizationId: owner.organizationId, ...input },
+        });
+        expect(response.status()).toBe(403);
+        expect(await response.json()).toMatchObject({
+          success: false,
+          error: { code: "FORBIDDEN" },
+        });
+      }),
+    ),
+  );
+  await concurrently(
+    async () => {
+      const conversations = await owner.request.get("/api/v1/messaging/conversations", {
+        params: { organizationId: owner.organizationId },
       });
-      expect(response.status()).toBe(403);
-      expect(await response.json()).toMatchObject({ success: false, error: { code: "FORBIDDEN" } });
-    }
-  }
-  const conversations = await owner.request.get("/api/v1/messaging/conversations", {
-    params: { organizationId: owner.organizationId },
-  });
-  expect((await conversations.json()).data.map((item: { name: string }) => item.name)).toEqual([
-    "origin-boundary",
-  ]);
-  const messages = await owner.request.get("/api/v1/messaging/messages", {
-    params: { organizationId: owner.organizationId, conversationId: conversation.id },
-  });
-  expect((await messages.json()).data).toEqual([]);
+      expect((await conversations.json()).data.map((item: { name: string }) => item.name)).toEqual([
+        "origin-boundary",
+      ]);
+    },
+    async () => {
+      const messages = await owner.request.get("/api/v1/messaging/messages", {
+        params: { organizationId: owner.organizationId, conversationId: conversation.id },
+      });
+      expect((await messages.json()).data).toEqual([]);
+    },
+  );
 });
 
 test("conversation management checks origin, ownership, and the owning organization's admins", async ({
@@ -208,29 +240,43 @@ test("conversation management checks origin, ownership, and the owning organizat
   });
   await post(member, "messages", { conversationId: secret.id, body: "Private words" });
 
-  for (const action of ["delete", "leave"] as const) {
-    const response = await manage(member, action, own.id, {});
-    expect(response.status()).toBe(403);
-  }
-  const notOwner = await manage(member, "delete", own.id);
-  expect(notOwner.status()).toBe(404);
-  const foreign = await manage(outsider, "delete", secret.id);
-  expect(foreign.status()).toBe(404);
-  const memberManaged = await member.request.get("/api/v1/messaging/conversations/managed", {
-    params: { organizationId: member.organizationId },
-  });
-  expect(memberManaged.status()).toBe(404);
-
-  const managed = await owner.request.get("/api/v1/messaging/conversations/managed", {
-    params: { organizationId: owner.organizationId },
-  });
-  expect((await managed.json()).data.map((item: { id: string }) => item.id).sort()).toEqual(
-    [own.id, secret.id].sort(),
+  await concurrently(
+    ...(["delete", "leave"] as const).map((action) => async () => {
+      const response = await manage(member, action, own.id, {});
+      expect(response.status()).toBe(403);
+    }),
+    async () => {
+      const notOwner = await manage(member, "delete", own.id);
+      expect(notOwner.status()).toBe(404);
+    },
+    async () => {
+      const foreign = await manage(outsider, "delete", secret.id);
+      expect(foreign.status()).toBe(404);
+    },
+    async () => {
+      const memberManaged = await member.request.get("/api/v1/messaging/conversations/managed", {
+        params: { organizationId: member.organizationId },
+      });
+      expect(memberManaged.status()).toBe(404);
+    },
   );
-  const read = await owner.request.get("/api/v1/messaging/messages", {
-    params: { organizationId: owner.organizationId, conversationId: secret.id },
-  });
-  expect(read.status()).toBe(404);
+
+  await concurrently(
+    async () => {
+      const managed = await owner.request.get("/api/v1/messaging/conversations/managed", {
+        params: { organizationId: owner.organizationId },
+      });
+      expect((await managed.json()).data.map((item: { id: string }) => item.id).sort()).toEqual(
+        [own.id, secret.id].sort(),
+      );
+    },
+    async () => {
+      const read = await owner.request.get("/api/v1/messaging/messages", {
+        params: { organizationId: owner.organizationId, conversationId: secret.id },
+      });
+      expect(read.status()).toBe(404);
+    },
+  );
   const deleted = await manage(owner, "delete", secret.id);
   expect(await deleted.json()).toEqual({ success: true, data: { deleted: true } });
   const listed = await member.request.get("/api/v1/messaging/conversations", {
@@ -280,19 +326,19 @@ for (const kind of ["channel", "dm", "group"] as const) {
       body: "Private root",
     });
     const deniedActors = kind === "channel" ? [member, outsider] : [outsider];
-    for (const actor of deniedActors) {
-      const params = { organizationId: actor.organizationId, conversationId: conversation.id };
-      const responses = [
-        await actor.request.post("/api/v1/context/message-page", {
-          headers: { origin },
-          data: { organizationId: actor.organizationId, messageIds: [root.id] },
-        }),
-        await actor.request.get("/api/v1/messaging/messages", { params }),
-        await actor.request.get("/api/v1/messaging/messages", {
-          params: { ...params, threadId: root.id },
-        }),
-        ...(await Promise.all(
-          (
+    await concurrently(
+      ...deniedActors.map((actor) => async () => {
+        const params = { organizationId: actor.organizationId, conversationId: conversation.id };
+        const responses = await Promise.all([
+          actor.request.post("/api/v1/context/message-page", {
+            headers: { origin },
+            data: { organizationId: actor.organizationId, messageIds: [root.id] },
+          }),
+          actor.request.get("/api/v1/messaging/messages", { params }),
+          actor.request.get("/api/v1/messaging/messages", {
+            params: { ...params, threadId: root.id },
+          }),
+          ...(
             [
               ["messages", { conversationId: conversation.id, body: "Unauthorized root" }],
               [
@@ -308,36 +354,42 @@ for (const kind of ["channel", "dm", "group"] as const) {
               data: { organizationId: actor.organizationId, ...input },
             }),
           ),
-        )),
-      ];
-      for (const response of responses) {
-        expect(response.status()).toBe(404);
-        const result = await response.json();
-        expect(result).toMatchObject({ success: false, error: { code: "NOT_FOUND" } });
-        expect(result.data).toBeUndefined();
-      }
-      const listed = await actor.request.get("/api/v1/messaging/conversations", {
-        params: { organizationId: actor.organizationId },
-      });
-      expect((await listed.json()).data.map((item: { id: string }) => item.id)).not.toContain(
-        conversation.id,
-      );
-    }
-    const persisted = await owner.request.get("/api/v1/messaging/messages", {
-      params: { organizationId: owner.organizationId, conversationId: conversation.id },
-    });
-    expect((await persisted.json()).data.map((item: { body: string }) => item.body)).toEqual([
-      "Private root",
-    ]);
-    const context = await owner.request.post("/api/v1/context/message-page", {
-      headers: { origin },
-      data: { organizationId: owner.organizationId, messageIds: [root.id] },
-    });
-    expect(context.status()).toBe(200);
-    expect(await context.json()).toEqual({
-      success: true,
-      data: [{ messageId: root.id, links: [], people: [], messaging: [], agents: [] }],
-    });
+        ]);
+        for (const response of responses) {
+          expect(response.status()).toBe(404);
+          const result = await response.json();
+          expect(result).toMatchObject({ success: false, error: { code: "NOT_FOUND" } });
+          expect(result.data).toBeUndefined();
+        }
+        const listed = await actor.request.get("/api/v1/messaging/conversations", {
+          params: { organizationId: actor.organizationId },
+        });
+        expect((await listed.json()).data.map((item: { id: string }) => item.id)).not.toContain(
+          conversation.id,
+        );
+      }),
+    );
+    await concurrently(
+      async () => {
+        const persisted = await owner.request.get("/api/v1/messaging/messages", {
+          params: { organizationId: owner.organizationId, conversationId: conversation.id },
+        });
+        expect((await persisted.json()).data.map((item: { body: string }) => item.body)).toEqual([
+          "Private root",
+        ]);
+      },
+      async () => {
+        const context = await owner.request.post("/api/v1/context/message-page", {
+          headers: { origin },
+          data: { organizationId: owner.organizationId, messageIds: [root.id] },
+        });
+        expect(context.status()).toBe(200);
+        expect(await context.json()).toEqual({
+          success: true,
+          data: [{ messageId: root.id, links: [], people: [], messaging: [], agents: [] }],
+        });
+      },
+    );
   });
 }
 
@@ -389,12 +441,12 @@ test("profiles resolve only through visible conversations and keep contact detai
     },
   });
 
-  for (const response of [
-    await profile(member, hidden.id, ownerActorId),
-    await profile(outsider, channel.id, ownerActorId),
-    await profile(outsider, channel.id, ownerActorId, owner.organizationId),
-    await profile(member, channel.id, randomUUID()),
-  ]) {
+  for (const response of await Promise.all([
+    profile(member, hidden.id, ownerActorId),
+    profile(outsider, channel.id, ownerActorId),
+    profile(outsider, channel.id, ownerActorId, owner.organizationId),
+    profile(member, channel.id, randomUUID()),
+  ])) {
     expect(response.ok()).toBe(false);
     const result = await response.json();
     expect(result.success).toBe(false);

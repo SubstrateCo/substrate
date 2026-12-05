@@ -27,6 +27,11 @@ export async function rejected(response: APIResponse, privateValues: readonly st
   }
 }
 
+/** Runs independent checks at the same time. Use it only for requests that change no state. */
+export async function concurrently(...checks: (() => Promise<void>)[]): Promise<void> {
+  await Promise.all(checks.map((check) => check()));
+}
+
 export type TaskWrite<T = TasksWrite> = T extends TasksWrite ? Omit<T, "organizationId"> : never;
 export type WorkspaceClient = { request: APIRequestContext; organizationId: string };
 const write = (actor: WorkspaceClient, data: TaskWrite, origin = appOrigin) =>

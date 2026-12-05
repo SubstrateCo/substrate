@@ -1,3 +1,4 @@
+import { concurrently } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { test } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
@@ -10,34 +11,42 @@ test("global connections enforce admin, origin, membership, and channel-sharing 
   const [host, member] = await workspace(actors.owner, actors.member);
   const partner = actors.recipient;
   const data = { organizationId: host.organizationId, email: partner.email };
-  expect(
-    (
-      await request.get("/api/v1/connections", { params: { organizationId: host.organizationId } })
-    ).status(),
-  ).toBe(401);
-  expect(
-    (
-      await member.request.post("/api/v1/connections/invite", {
-        headers: { origin: appOrigin },
-        data,
-      })
-    ).status(),
-  ).toBe(404);
-  expect(
-    (
-      await partner.request.get("/api/v1/connections", {
-        params: { organizationId: host.organizationId },
-      })
-    ).status(),
-  ).toBe(403);
-  expect(
-    (
-      await host.request.post("/api/v1/connections/invite", {
-        headers: { origin: "https://evil.example" },
-        data,
-      })
-    ).status(),
-  ).toBe(403);
+  await concurrently(
+    async () =>
+      expect(
+        (
+          await request.get("/api/v1/connections", {
+            params: { organizationId: host.organizationId },
+          })
+        ).status(),
+      ).toBe(401),
+    async () =>
+      expect(
+        (
+          await member.request.post("/api/v1/connections/invite", {
+            headers: { origin: appOrigin },
+            data,
+          })
+        ).status(),
+      ).toBe(404),
+    async () =>
+      expect(
+        (
+          await partner.request.get("/api/v1/connections", {
+            params: { organizationId: host.organizationId },
+          })
+        ).status(),
+      ).toBe(403),
+    async () =>
+      expect(
+        (
+          await host.request.post("/api/v1/connections/invite", {
+            headers: { origin: "https://evil.example" },
+            data,
+          })
+        ).status(),
+      ).toBe(403),
+  );
   const sent = await host.request.post("/api/v1/connections/invite", {
     headers: { origin: appOrigin },
     data,

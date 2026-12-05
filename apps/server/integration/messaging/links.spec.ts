@@ -71,8 +71,11 @@ test("link discovery reads past messages without links instead of returning an e
     conversationId: channel.id,
     body: "https://github.com/acme/app/issues/1",
   });
-  for (let index = 0; index < 51; index++)
-    await create(owner, "messages", { conversationId: channel.id, body: `No link ${index}` });
+  await Promise.all(
+    Array.from({ length: 51 }, (_, index) =>
+      create(owner, "messages", { conversationId: channel.id, body: `No link ${index}` }),
+    ),
+  );
   const response = await owner.request.get("/api/v1/messaging/links", {
     params: { organizationId: owner.organizationId, conversationId: channel.id },
   });

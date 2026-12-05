@@ -1,7 +1,7 @@
 import type { Attachment } from "@substrate/contracts/files/attachments";
 import type { CompletedUpload } from "@substrate/contracts/files/input";
 
-import { rejected, result, tasks } from "../test-support/api";
+import { concurrently, rejected, result, tasks } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { complete, createUpload, putBytes, root } from "../test-support/files";
 import { test } from "../test-support/fixtures";
@@ -51,37 +51,48 @@ test("record attachments enforce workspace, record, origin and download boundari
   );
   expect(attachment!.filename).toBe("private-task.txt");
   const params = { ...target, attachmentId: attachment!.id };
-  const download = await b.request.get(`${record()}/content`, {
-    params,
-    maxRedirects: 0,
-  });
-  expect(download.status()).toBe(200);
-  expect(download.headers()["cache-control"]).toContain("no-store");
-  expect(await download.body()).toEqual(bytes);
-  expect(download.headers()["content-disposition"]).toContain("attachment;");
-  expect(download.headers()["content-type"]).toBe("application/octet-stream");
-  expect((await b.request.get(`${root}/${fileId}/content`, { maxRedirects: 0 })).status()).toBe(
-    404,
-  );
-  expect((await b.request.delete(`${root}/${fileId}`, { headers: { origin } })).status()).toBe(409);
-  expect(
-    (
-      await a.request.get(record(), {
-        params: { ...target, organizationId: foreign.id },
-      })
-    ).status(),
-  ).toBe(404);
-  expect((await anonymous.get(`${record()}/content`, { params, maxRedirects: 0 })).status()).toBe(
-    401,
-  );
-  expect(
-    (
-      await b.request.get(`${record(randomUUID())}/content`, {
+  await concurrently(
+    async () => {
+      const download = await b.request.get(`${record()}/content`, {
         params,
         maxRedirects: 0,
-      })
-    ).status(),
-  ).toBe(404);
+      });
+      expect(download.status()).toBe(200);
+      expect(download.headers()["cache-control"]).toContain("no-store");
+      expect(await download.body()).toEqual(bytes);
+      expect(download.headers()["content-disposition"]).toContain("attachment;");
+      expect(download.headers()["content-type"]).toBe("application/octet-stream");
+    },
+    async () =>
+      expect((await b.request.get(`${root}/${fileId}/content`, { maxRedirects: 0 })).status()).toBe(
+        404,
+      ),
+    async () =>
+      expect((await b.request.delete(`${root}/${fileId}`, { headers: { origin } })).status()).toBe(
+        409,
+      ),
+    async () =>
+      expect(
+        (
+          await a.request.get(record(), {
+            params: { ...target, organizationId: foreign.id },
+          })
+        ).status(),
+      ).toBe(404),
+    async () =>
+      expect(
+        (await anonymous.get(`${record()}/content`, { params, maxRedirects: 0 })).status(),
+      ).toBe(401),
+    async () =>
+      expect(
+        (
+          await b.request.get(`${record(randomUUID())}/content`, {
+            params,
+            maxRedirects: 0,
+          })
+        ).status(),
+      ).toBe(404),
+  );
   await result(await b.request.delete(record(), { headers: { origin }, data: params }));
   expect((await b.request.get(`${record()}/content`, { params, maxRedirects: 0 })).status()).toBe(
     404,

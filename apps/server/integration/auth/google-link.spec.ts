@@ -1,6 +1,6 @@
 import { googleProductScopes } from "@substrate/contracts/integrations/google";
 
-import { rejected, result } from "../test-support/api";
+import { concurrently, rejected, result } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { test } from "../test-support/fixtures";
 import { expect, type APIRequestContext } from "@playwright/test";
@@ -14,27 +14,33 @@ test("link tickets need a verified session, a trusted origin and a known product
   actors: { owner },
   request: anonymous,
 }) => {
-  expect(
-    (
-      await anonymous.post(tickets, { headers: { origin }, data: { product: "calendar" } })
-    ).status(),
-  ).toBe(401);
-  expect(
-    (
-      await owner.request.post(tickets, {
-        headers: { origin: "https://untrusted.example.test" },
-        data: { product: "calendar" },
-      })
-    ).status(),
-  ).toBe(403);
-  await rejected(
-    await owner.request.post(tickets, { headers: { origin }, data: { product: "mail" } }),
+  await concurrently(
+    async () =>
+      expect(
+        (
+          await anonymous.post(tickets, { headers: { origin }, data: { product: "calendar" } })
+        ).status(),
+      ).toBe(401),
+    async () =>
+      expect(
+        (
+          await owner.request.post(tickets, {
+            headers: { origin: "https://untrusted.example.test" },
+            data: { product: "calendar" },
+          })
+        ).status(),
+      ).toBe(403),
+    async () =>
+      rejected(
+        await owner.request.post(tickets, { headers: { origin }, data: { product: "mail" } }),
+      ),
+    async () => {
+      const unknown = await start(anonymous, "A".repeat(43));
+      expect(unknown.status()).toBe(400);
+      expect(unknown.headers()["content-type"]).toContain("text/html");
+      expect(unknown.headers()["set-cookie"]).toBeUndefined();
+    },
   );
-
-  const unknown = await start(anonymous, "A".repeat(43));
-  expect(unknown.status()).toBe(400);
-  expect(unknown.headers()["content-type"]).toContain("text/html");
-  expect(unknown.headers()["set-cookie"]).toBeUndefined();
 });
 
 test("a ticket opens Google's consent screen once, in a browser without a Substrate session", async ({
@@ -84,25 +90,29 @@ test("the Calendar connection accepts a product, not desktop client files, Gmail
     client_id: "local-fixture.apps.googleusercontent.com",
     client_secret: "synthetic-desktop-only",
   };
-  const invalidTicket = await owner.request.post(tickets, {
-    headers: { origin },
-    data: { product: "calendar", installed },
-  });
-  expect(invalidTicket.status()).toBe(400);
-  for (const input of [
-    { scopes: ["https://www.googleapis.com/auth/gmail.readonly"] },
-    { scopes: ["https://www.googleapis.com/auth/gmail.modify"] },
-    { idToken: { token: "synthetic-imported-id", refreshToken: "synthetic-desktop-refresh" } },
-    { additionalData: { installed } },
-  ]) {
-    const denied = await owner.request.post("/api/auth/link-social", {
-      headers: { origin },
-      data: { provider: "google", callbackURL: "/", disableRedirect: true, ...input },
-    });
-    expect(denied.status()).toBe(400);
-    expect(await denied.json()).toMatchObject({
-      message: "Link a Google calendar using its supported permissions.",
-    });
-  }
+  await concurrently(
+    async () => {
+      const invalidTicket = await owner.request.post(tickets, {
+        headers: { origin },
+        data: { product: "calendar", installed },
+      });
+      expect(invalidTicket.status()).toBe(400);
+    },
+    ...[
+      { scopes: ["https://www.googleapis.com/auth/gmail.readonly"] },
+      { scopes: ["https://www.googleapis.com/auth/gmail.modify"] },
+      { idToken: { token: "synthetic-imported-id", refreshToken: "synthetic-desktop-refresh" } },
+      { additionalData: { installed } },
+    ].map((input) => async () => {
+      const denied = await owner.request.post("/api/auth/link-social", {
+        headers: { origin },
+        data: { provider: "google", callbackURL: "/", disableRedirect: true, ...input },
+      });
+      expect(denied.status()).toBe(400);
+      expect(await denied.json()).toMatchObject({
+        message: "Link a Google calendar using its supported permissions.",
+      });
+    }),
+  );
   expect(await getAccounts()).toEqual(before);
 });

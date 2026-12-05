@@ -1,3 +1,4 @@
+import { concurrently } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { test } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
@@ -66,22 +67,29 @@ test("conversation read positions are persistent, monotonic, and scoped to the r
       unreadReplyThreadIds: [],
     },
   ]);
-  expect(
-    (await request.get("/api/v1/messaging/unread", { params: { organizationId } })).status(),
-  ).toBe(401);
-  expect(
-    (
-      await actors.outsider.request.get("/api/v1/messaging/unread", { params: { organizationId } })
-    ).status(),
-  ).toBe(403);
-  expect(
-    (
-      await member.request.post("/api/v1/messaging/read", {
-        headers: { origin: "https://untrusted.example" },
-        data: { organizationId, conversationId, messageId: last },
-      })
-    ).status(),
-  ).toBe(403);
+  await concurrently(
+    async () =>
+      expect(
+        (await request.get("/api/v1/messaging/unread", { params: { organizationId } })).status(),
+      ).toBe(401),
+    async () =>
+      expect(
+        (
+          await actors.outsider.request.get("/api/v1/messaging/unread", {
+            params: { organizationId },
+          })
+        ).status(),
+      ).toBe(403),
+    async () =>
+      expect(
+        (
+          await member.request.post("/api/v1/messaging/read", {
+            headers: { origin: "https://untrusted.example" },
+            data: { organizationId, conversationId, messageId: last },
+          })
+        ).status(),
+      ).toBe(403),
+  );
   const left = await member.request.post("/api/v1/messaging/conversations/leave", {
     headers: { origin: appOrigin },
     data: { organizationId, conversationId },

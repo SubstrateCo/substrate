@@ -1,4 +1,4 @@
-import { rejected, result } from "../test-support/api";
+import { concurrently, rejected, result } from "../test-support/api";
 import { createCrm, readCrm, writeCrm } from "../test-support/crm";
 import { test } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
@@ -10,22 +10,31 @@ test("companies are shared with the workspace, deals keep record access, and mut
 }) => {
   const [owner, member] = await workspace(sharedOwner, sharedMember);
   const name = "Confidential acquisition company";
-  const account = await createCrm(owner, { action: "createCompany", name });
-  expect(
-    (
-      await writeCrm(owner, { action: "createCompany", name }, "https://untrusted.example.test")
-    ).status(),
-  ).toBe(403);
-  expect(
-    (
-      await anonymous.get("/api/v1/contacts/company", {
-        params: { organizationId: owner.organizationId, entityId: account.entityId },
-      })
-    ).status(),
-  ).toBe(401);
-  expect(
-    await result(await readCrm(member, "company", { entityId: account.entityId })),
-  ).toMatchObject({ company: { entityId: account.entityId, name } });
+  const [account, stages] = await Promise.all([
+    createCrm(owner, { action: "createCompany", name }),
+    readCrm(owner, "pipeline").then(result<{ id: string }[]>),
+  ]);
+  await concurrently(
+    async () =>
+      expect(
+        (
+          await writeCrm(owner, { action: "createCompany", name }, "https://untrusted.example.test")
+        ).status(),
+      ).toBe(403),
+    async () =>
+      expect(
+        (
+          await anonymous.get("/api/v1/contacts/company", {
+            params: { organizationId: owner.organizationId, entityId: account.entityId },
+          })
+        ).status(),
+      ).toBe(401),
+    async () =>
+      expect(
+        await result(await readCrm(member, "company", { entityId: account.entityId })),
+      ).toMatchObject({ company: { entityId: account.entityId, name } }),
+  );
+  // The rejected creation above left the company list with one match.
   expect(await result(await readCrm(member, "companies", { search: name }))).toMatchObject([
     { entityId: account.entityId },
   ]);
@@ -36,15 +45,19 @@ test("companies are shared with the workspace, deals keep record access, and mut
       name: "Renamed",
     }),
   );
-  await rejected(await readCrm(outsider, "company", { entityId: account.entityId }), [name]);
-  expect(await result(await readCrm(outsider, "companies", { search: "Renamed" }))).toEqual([]);
-  await rejected(
-    await outsider.request.get("/api/v1/contacts/company", {
-      params: { organizationId: owner.organizationId, entityId: account.entityId },
-    }),
-    ["Renamed"],
+  await concurrently(
+    async () =>
+      rejected(await readCrm(outsider, "company", { entityId: account.entityId }), [name]),
+    async () =>
+      expect(await result(await readCrm(outsider, "companies", { search: "Renamed" }))).toEqual([]),
+    async () =>
+      rejected(
+        await outsider.request.get("/api/v1/contacts/company", {
+          params: { organizationId: owner.organizationId, entityId: account.entityId },
+        }),
+        ["Renamed"],
+      ),
   );
-  const stages = await result<{ id: string }[]>(await readCrm(owner, "pipeline"));
   const dealTitle = "Confidential acquisition deal";
   const deal = await createCrm(owner, {
     action: "createDeal",
@@ -52,10 +65,13 @@ test("companies are shared with the workspace, deals keep record access, and mut
     companyEntityId: account.entityId,
     stageId: stages[0]!.id,
   });
-  for (const actor of [member, outsider]) {
-    await rejected(await readCrm(actor, "deal", { entityId: deal.entityId }), [dealTitle]);
-    expect(await result(await readCrm(actor, "deals", { search: dealTitle }))).toEqual([]);
-  }
+  await concurrently(
+    ...[member, outsider].flatMap((actor) => [
+      async () => rejected(await readCrm(actor, "deal", { entityId: deal.entityId }), [dealTitle]),
+      async () =>
+        expect(await result(await readCrm(actor, "deals", { search: dealTitle }))).toEqual([]),
+    ]),
+  );
 });
 
 test("CRM rejects foreign customer links and stale deal transitions without changing the deal", async ({
@@ -109,12 +125,15 @@ test("CRM currency defaults require organization management and do not rewrite e
   workspace,
 }) => {
   const [owner, member] = await workspace(sharedOwner, sharedMember);
-  expect(await result(await readCrm(owner, "settings"))).toMatchObject({ defaultCurrency: null });
-  const account = await createCrm(owner, {
-    action: "createCompany",
-    name: "Existing USD customer",
-  });
-  const stages = await result<{ id: string }[]>(await readCrm(owner, "pipeline"));
+  const [settings, account, stages] = await Promise.all([
+    readCrm(owner, "settings").then(result),
+    createCrm(owner, {
+      action: "createCompany",
+      name: "Existing USD customer",
+    }),
+    readCrm(owner, "pipeline").then(result<{ id: string }[]>),
+  ]);
+  expect(settings).toMatchObject({ defaultCurrency: null });
   const deal = await createCrm(owner, {
     action: "createDeal",
     title: "Existing USD contract",
@@ -124,22 +143,37 @@ test("CRM currency defaults require organization management and do not rewrite e
     currency: "USD",
   });
   await result(await writeCrm(owner, { action: "updateSettings", defaultCurrency: "EUR" }));
-  expect(
-    (await writeCrm(member, { action: "updateSettings", defaultCurrency: "GBP" })).status(),
-  ).toBe(404);
   const foreign = { ...outsider, organizationId: owner.organizationId };
-  await rejected(await writeCrm(foreign, { action: "updateSettings", defaultCurrency: "GBP" }));
-  await rejected(await readCrm(foreign, "settings"));
-  expect(await result(await readCrm(member, "settings"))).toMatchObject({ defaultCurrency: "EUR" });
-  expect(await result(await readCrm(owner, "deal", { entityId: deal.entityId }))).toMatchObject({
-    deal: { currency: "USD", version: 1 },
-  });
-  expect(await result(await readCrm(outsider, "settings"))).toMatchObject({
-    defaultCurrency: null,
-  });
-  expect(
-    (await writeCrm(owner, { action: "updateSettings", defaultCurrency: "ZZZ" })).status(),
-  ).toBe(400);
+  await concurrently(
+    async () =>
+      expect(
+        (await writeCrm(member, { action: "updateSettings", defaultCurrency: "GBP" })).status(),
+      ).toBe(404),
+    async () =>
+      rejected(await writeCrm(foreign, { action: "updateSettings", defaultCurrency: "GBP" })),
+    async () => rejected(await readCrm(foreign, "settings")),
+    async () =>
+      expect(
+        (await writeCrm(owner, { action: "updateSettings", defaultCurrency: "ZZZ" })).status(),
+      ).toBe(400),
+  );
+  // Read after the rejected writes, so a write that slipped through would show here.
+  await concurrently(
+    async () =>
+      expect(await result(await readCrm(member, "settings"))).toMatchObject({
+        defaultCurrency: "EUR",
+      }),
+    async () =>
+      expect(await result(await readCrm(owner, "deal", { entityId: deal.entityId }))).toMatchObject(
+        {
+          deal: { currency: "USD", version: 1 },
+        },
+      ),
+    async () =>
+      expect(await result(await readCrm(outsider, "settings"))).toMatchObject({
+        defaultCurrency: null,
+      }),
+  );
   expect(await result(await readCrm(owner, "settings"))).toMatchObject({ defaultCurrency: "EUR" });
   await result(await writeCrm(owner, { action: "updateSettings", defaultCurrency: null }));
   expect(await result(await readCrm(owner, "settings"))).toMatchObject({ defaultCurrency: null });

@@ -135,7 +135,7 @@ test("presence is opt-in: legacy clients receive no new preference domain or pre
   });
   expect(opened).toEqual([connection.id]);
   await f.publish(realtimeKeys.user("user"), "presence-preferences");
-  expect(legacy.events).toEqual([{ version: 1, type: "ready" }]);
+  expect(legacy.events).toMatchObject([{ version: 1, type: "ready" }]);
   expect(events.at(-1)).toMatchObject({ type: "change", domain: "presence-preferences" });
   const message: PresenceClientMessage = { type: "presence.activity", activity: "active" };
   f.hub.message(connection, message);
@@ -170,7 +170,7 @@ test("routes server-owned audiences and authorizes each viewer in their own work
     { domain: "messaging", organizationId: "org-b", conversationId: "shared" },
     { domain: "profile", organizationId: "org-b" },
   ]);
-  expect(denied.events).toEqual([{ version: 1, type: "ready" }]);
+  expect(denied.events).toMatchObject([{ version: 1, type: "ready" }]);
   expect(account.events.slice(1)).toMatchObject([{ domain: "profile", organizationId: null }]);
   f.hub.stop();
 });
@@ -206,7 +206,7 @@ test("changes forward their record identifiers, which the client contract accept
     projectId: "project",
     taskIds: ["task"],
   });
-  expect(elsewhere.events).toEqual([{ version: 1, type: "ready" }]);
+  expect(elsewhere.events).toMatchObject([{ version: 1, type: "ready" }]);
   await f.hub.publish({
     id: crypto.randomUUID(),
     audience: realtimeKeys.entity("org", "deal"),
@@ -223,7 +223,7 @@ test("changes forward their record identifiers, which the client contract accept
     location: null,
     aspects: ["related", "activity"],
   });
-  expect(elsewhere.events).toEqual([{ version: 1, type: "ready" }]);
+  expect(elsewhere.events).toMatchObject([{ version: 1, type: "ready" }]);
   f.hub.stop();
 });
 
@@ -273,7 +273,7 @@ for (const domain of ["session", "access"] as const) {
     drift(f, peers);
     await f.publish(realtimeKeys.organization("org"), domain);
     for (const peer of peers) {
-      expect(peer.events).toEqual([{ version: 1, type: "ready" }]);
+      expect(peer.events).toMatchObject([{ version: 1, type: "ready" }]);
       expect(peer.closed).toEqual([1008]);
     }
     expect(live.events.slice(1)).toMatchObject([{ domain }]);
@@ -465,7 +465,7 @@ test("disconnects slow peers and rejects client subscriptions without retaining 
   slow.backlog(17);
   f.hub.unexpectedMessage(client.connection);
   await f.publish(realtimeKeys.organization("org"));
-  expect(slow.events).toEqual([{ version: 1, type: "ready" }]);
+  expect(slow.events).toMatchObject([{ version: 1, type: "ready" }]);
   expect(slow.closed).toEqual([1013]);
   expect(client.closed).toEqual([1008]);
   expect(f.hub.size).toBe(0);
@@ -494,7 +494,7 @@ test("subscription loss disconnects clients and blocks upgrades until fan-out re
   });
   f.hub.setAvailable(true);
   const replacement = await f.connect();
-  expect(replacement.events).toEqual([{ version: 1, type: "ready" }]);
+  expect(replacement.events).toMatchObject([{ version: 1, type: "ready" }]);
   f.hub.stop();
 });
 
@@ -512,7 +512,7 @@ test("shutdown while authorization is pending prevents a late delivery", async (
   f.hub.stop();
   gate.resolve(true);
   await pending;
-  expect(viewer.events).toEqual([{ version: 1, type: "ready" }]);
+  expect(viewer.events).toMatchObject([{ version: 1, type: "ready" }]);
   expect(viewer.terminated).toBe(true);
   await rejects(f.hub.reserve(new Headers({ cookie: viewer.cookie }), "org"), {
     message: "Realtime capacity reached",

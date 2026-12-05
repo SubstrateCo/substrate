@@ -104,18 +104,40 @@ export type RealtimeHint =
       scope?: never;
     });
 
+const changeEvent = z.object({
+  version: z.literal(1),
+  type: z.literal("change"),
+  id: z.uuid(),
+  organizationId: identifier.nullable(),
+  domain: realtimeDomain,
+  conversationId: identifier.optional(),
+  ...realtimeDetail,
+});
+
+const duration = z.number().int().min(0);
+
+/**
+ * What the server delivered before `ready`, so reads sent before it need not be repeated. Every
+ * change that committed less than `coveredMs` before the server sent `ready` is either in
+ * `changes` or arrives after `ready`. `ageMs` is how long before `ready` the server received each
+ * change. Both are durations on the server's clock, so the client compares them only with its
+ * own clock: a read it sent at or after `receivedReady - ageMs` already shows that change. Clients
+ * that predate the field ignore it.
+ */
+export const realtimeReplay = z.object({
+  coveredMs: duration,
+  changes: z.array(changeEvent.extend({ ageMs: duration })).max(1_000),
+});
+export type RealtimeReplay = z.infer<typeof realtimeReplay>;
+
 export const realtimeEvent = z.discriminatedUnion("type", [
   presenceEvent,
-  z.object({ version: z.literal(1), type: z.literal("ready") }),
   z.object({
     version: z.literal(1),
-    type: z.literal("change"),
-    id: z.uuid(),
-    organizationId: identifier.nullable(),
-    domain: realtimeDomain,
-    conversationId: identifier.optional(),
-    ...realtimeDetail,
+    type: z.literal("ready"),
+    replay: realtimeReplay.optional(),
   }),
+  changeEvent,
 ]);
 export type RealtimeEvent = z.infer<typeof realtimeEvent>;
 

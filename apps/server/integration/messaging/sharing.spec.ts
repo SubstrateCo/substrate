@@ -1,3 +1,4 @@
+import { concurrently } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { test, type Actor } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
@@ -40,14 +41,19 @@ test("sharing invitation metadata is authenticated, email-bound, and cannot choo
   const channel = await createChannel(host);
   const invitation = await invite(host, partner, channel.id);
   const params = { invitationId: invitation.id };
-  expect((await request.get("/api/v1/messaging/sharing/invitation", { params })).status()).toBe(
-    401,
-  );
-  expect(
-    (await stranger.request.get("/api/v1/messaging/sharing/invitation", { params })).status(),
-  ).toBe(404);
-  expect((await partner.request.get("/api/v1/messaging/sharing/invitation", { params })).ok()).toBe(
-    true,
+  await concurrently(
+    async () =>
+      expect((await request.get("/api/v1/messaging/sharing/invitation", { params })).status()).toBe(
+        401,
+      ),
+    async () =>
+      expect(
+        (await stranger.request.get("/api/v1/messaging/sharing/invitation", { params })).status(),
+      ).toBe(404),
+    async () =>
+      expect(
+        (await partner.request.get("/api/v1/messaging/sharing/invitation", { params })).ok(),
+      ).toBe(true),
   );
   const forged = await partner.request.post("/api/v1/messaging/sharing/accept", {
     headers: { origin },
@@ -118,18 +124,22 @@ test("sharing writes require trusted origins and full-history confirmation", asy
     email: partner.email,
     shareHistory: true,
   };
-  for (const untrusted of [undefined, "https://evil.example"]) {
-    const response = await host.request.post("/api/v1/messaging/sharing/invite", {
-      headers: untrusted ? { origin: untrusted } : {},
-      data,
-    });
-    expect(response.status()).toBe(403);
-  }
-  const noWarning = await host.request.post("/api/v1/messaging/sharing/invite", {
-    headers: { origin },
-    data: { ...data, shareHistory: false },
-  });
-  expect(noWarning.status()).toBe(400);
+  await concurrently(
+    ...[undefined, "https://evil.example"].map((untrusted) => async () => {
+      const response = await host.request.post("/api/v1/messaging/sharing/invite", {
+        headers: untrusted ? { origin: untrusted } : {},
+        data,
+      });
+      expect(response.status()).toBe(403);
+    }),
+    async () => {
+      const noWarning = await host.request.post("/api/v1/messaging/sharing/invite", {
+        headers: { origin },
+        data: { ...data, shareHistory: false },
+      });
+      expect(noWarning.status()).toBe(400);
+    },
+  );
   const details = await host.request.get("/api/v1/messaging/sharing/details", {
     params: { organizationId: host.organizationId, conversationId: channel.id },
   });
@@ -176,37 +186,50 @@ test("accepted access is scoped to the recipient org and disconnect revokes read
     },
   });
   expect(removed.ok()).toBe(true);
-  expect(
-    (
-      await partner.request.get("/api/v1/messaging/messages", {
-        params: { organizationId: partner.organizationId, conversationId: channel.id },
-      })
-    ).status(),
-  ).toBe(404);
-  expect(
-    (
-      await partner.request.post("/api/v1/messaging/messages", {
-        headers: { origin },
-        data: {
-          organizationId: partner.organizationId,
-          conversationId: channel.id,
-          body: "blocked",
-        },
-      })
-    ).status(),
-  ).toBe(404);
-  expect(
-    (
-      await partner.request.post("/api/v1/messaging/sharing/accept", { headers: { origin }, data })
-    ).status(),
-  ).toBe(400);
-  expect((await (await search()).json()).data).toEqual([]);
-  const conversations = await partner.request.get("/api/v1/messaging/conversations", {
-    params: { organizationId: partner.organizationId },
-  });
-  expect(
-    (await conversations.json()).data.some((item: { id: string }) => item.id === channel.id),
-  ).toBe(false);
+  await concurrently(
+    async () =>
+      expect(
+        (
+          await partner.request.get("/api/v1/messaging/messages", {
+            params: { organizationId: partner.organizationId, conversationId: channel.id },
+          })
+        ).status(),
+      ).toBe(404),
+    async () =>
+      expect(
+        (
+          await partner.request.post("/api/v1/messaging/messages", {
+            headers: { origin },
+            data: {
+              organizationId: partner.organizationId,
+              conversationId: channel.id,
+              body: "blocked",
+            },
+          })
+        ).status(),
+      ).toBe(404),
+    async () =>
+      expect(
+        (
+          await partner.request.post("/api/v1/messaging/sharing/accept", {
+            headers: { origin },
+            data,
+          })
+        ).status(),
+      ).toBe(400),
+  );
+  // Read after the rejected writes, so a write that slipped through would show here.
+  await concurrently(
+    async () => expect((await (await search()).json()).data).toEqual([]),
+    async () => {
+      const conversations = await partner.request.get("/api/v1/messaging/conversations", {
+        params: { organizationId: partner.organizationId },
+      });
+      expect(
+        (await conversations.json()).data.some((item: { id: string }) => item.id === channel.id),
+      ).toBe(false);
+    },
+  );
 });
 
 type SharedConversationRow = {
@@ -236,11 +259,20 @@ async function accept(partner: Actor, invitationId: string) {
 test("the shared conversation list shows partner organizations and statuses to admins of each side only", async ({
   actors: { owner: host, member, recipient: partner, outsider: stranger },
 }) => {
-  const connected = await createChannel(host);
-  await accept(partner, (await invite(host, partner, connected.id)).id);
-  const invited = await createChannel(host);
-  await invite(host, stranger, invited.id);
-  const hostRows = await sharedConversations(host);
+  const [connected, invited] = await Promise.all([createChannel(host), createChannel(host)]);
+  await Promise.all([
+    (async () => accept(partner, (await invite(host, partner, connected.id)).id))(),
+    invite(host, stranger, invited.id),
+  ]);
+  const [hostRows, partnerRows, memberRows, strangerRows, forged] = await Promise.all([
+    sharedConversations(host),
+    sharedConversations(partner),
+    sharedConversations(member),
+    sharedConversations(stranger),
+    partner.request.get("/api/v1/messaging/sharing/conversations", {
+      params: { organizationId: host.organizationId },
+    }),
+  ]);
   expect(hostRows.get(connected.id)).toMatchObject({
     partnerOrganizationName: partner.name,
     status: "connected",
@@ -249,19 +281,13 @@ test("the shared conversation list shows partner organizations and statuses to a
     partnerOrganizationName: null,
     status: "invited",
   });
-  const partnerRows = await sharedConversations(partner);
   expect(partnerRows.get(connected.id)).toMatchObject({
     partnerOrganizationName: host.name,
     status: "connected",
   });
   expect(partnerRows.has(invited.id), "Partners see only connected channels").toBe(false);
-  const memberRows = await sharedConversations(member);
   expect([memberRows.has(connected.id), memberRows.has(invited.id)]).toEqual([false, false]);
-  const strangerRows = await sharedConversations(stranger);
   expect([strangerRows.has(connected.id), strangerRows.has(invited.id)]).toEqual([false, false]);
-  const forged = await partner.request.get("/api/v1/messaging/sharing/conversations", {
-    params: { organizationId: host.organizationId },
-  });
   expect(forged.status()).toBe(403);
 });
 

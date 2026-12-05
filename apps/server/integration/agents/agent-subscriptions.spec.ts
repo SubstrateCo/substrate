@@ -1,4 +1,5 @@
 import { registerDevice } from "../test-support/agent-work";
+import { concurrently } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { test } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
@@ -35,8 +36,10 @@ test("only the agent's owner lists, creates, changes, reviews and deletes its su
         instructions: "Tell me when a task is blocked.",
       },
     });
-  expect((await create(anonymous)).status()).toBe(401);
-  expect((await create(member)).status()).toBe(404);
+  await concurrently(
+    async () => expect((await create(anonymous)).status()).toBe(401),
+    async () => expect((await create(member)).status()).toBe(404),
+  );
   const created = await create(owner);
   expect(created.ok()).toBe(true);
   const subscription = (await created.json()).data;
@@ -50,21 +53,27 @@ test("only the agent's owner lists, creates, changes, reviews and deletes its su
   });
   const subscriptionPath = `/api/v1/agent-work/subscriptions/${subscription.id}`;
 
-  expect((await anonymous.get(listPath)).status()).toBe(401);
-  expect((await member.get(listPath)).status()).toBe(404);
-  const listed = await owner.get(listPath);
-  expect(listed.ok()).toBe(true);
-  expect((await listed.json()).data.map((row: { id: string }) => row.id)).toEqual([
-    subscription.id,
-  ]);
+  await concurrently(
+    async () => expect((await anonymous.get(listPath)).status()).toBe(401),
+    async () => expect((await member.get(listPath)).status()).toBe(404),
+    async () => {
+      const listed = await owner.get(listPath);
+      expect(listed.ok()).toBe(true);
+      expect((await listed.json()).data.map((row: { id: string }) => row.id)).toEqual([
+        subscription.id,
+      ]);
+    },
+  );
 
   const update = (request: typeof owner) =>
     request.patch(subscriptionPath, {
       headers: { origin },
       data: { organizationId, changes: { level: "act", paused: true } },
     });
-  expect((await update(anonymous)).status()).toBe(401);
-  expect((await update(member)).status()).toBe(404);
+  await concurrently(
+    async () => expect((await update(anonymous)).status()).toBe(401),
+    async () => expect((await update(member)).status()).toBe(404),
+  );
   const updated = await update(owner);
   expect(updated.ok()).toBe(true);
   expect((await updated.json()).data).toMatchObject({
@@ -78,16 +87,20 @@ test("only the agent's owner lists, creates, changes, reviews and deletes its su
       headers: { origin },
       data: { organizationId, userAgentId },
     });
-  expect((await review(anonymous)).status()).toBe(401);
-  expect((await review(member)).status()).toBe(404);
+  await concurrently(
+    async () => expect((await review(anonymous)).status()).toBe(401),
+    async () => expect((await review(member)).status()).toBe(404),
+  );
   expect((await review(owner)).ok()).toBe(true);
 
   const remove = (request: typeof owner) =>
     request.delete(`${subscriptionPath}?organizationId=${organizationId}`, {
       headers: { origin },
     });
-  expect((await remove(anonymous)).status()).toBe(401);
-  expect((await remove(member)).status()).toBe(404);
+  await concurrently(
+    async () => expect((await remove(anonymous)).status()).toBe(401),
+    async () => expect((await remove(member)).status()).toBe(404),
+  );
   expect((await remove(owner)).ok()).toBe(true);
   expect((await (await owner.get(listPath)).json()).data).toEqual([]);
 });

@@ -58,6 +58,8 @@ export function createServices(deps: {
   pushPublicKey?: string;
   meetingSfu?: MeetingSfu;
   meetingIce?: MeetingIce;
+  skillCatalogURL: string;
+  fetchLinkTitles: boolean;
 }) {
   const repository = createStorageRepository(deps.db);
   return {
@@ -65,7 +67,7 @@ export function createServices(deps: {
     presence: createPresenceService(deps),
     tables: createTablesService(deps),
     interfaces: createInterfacesService(deps),
-    linkMetadata: createLinkMetadataService(),
+    linkMetadata: createLinkMetadataService({ fetchTitles: deps.fetchLinkTitles }),
     desktop: createDesktopService(deps.desktop),
     calendar: createCalendarService({ ...deps.calendar, publish: deps.publish }),
     integrations: createIntegrationService({
@@ -104,7 +106,7 @@ export function createServices(deps: {
     }),
     context: createContextService(deps),
     agents: createAgentService(deps),
-    skillCatalog: createSkillCatalogService(),
+    skillCatalog: createSkillCatalogService({ origin: deps.skillCatalogURL }),
     agentWork: createAgentWorkService(deps),
     devices: createDeviceService(deps),
     host: createHostService(deps),

@@ -3,11 +3,26 @@ import { expect, test } from "bun:test";
 
 const entry = { name: "web-design-guidelines", source: "vercel-labs/agent-skills", installs: 100 };
 const result = () => Response.json({ skills: [entry] });
+const origin = "http://catalog.example.test:4000";
+
+test("search asks the configured catalog origin", async () => {
+  const requested: string[] = [];
+  const service = createSkillCatalogService({
+    origin,
+    fetch: async (url) => {
+      requested.push(url.href);
+      return result();
+    },
+  });
+  expect((await service.search("owner", " Design ")).result.success).toBe(true);
+  expect(requested).toEqual([`${origin}/api/search?q=design&limit=25`]);
+});
 
 test("search caches public results but limits each user independently", async () => {
   let calls = 0;
   let now = 1000;
   const service = createSkillCatalogService({
+    origin,
     now: () => now,
     fetch: async () => {
       calls++;
@@ -31,6 +46,7 @@ test("a provider 429 pauses all users without retrying upstream", async () => {
   let calls = 0;
   let now = 1000;
   const service = createSkillCatalogService({
+    origin,
     now: () => now,
     fetch: async () => {
       calls++;
@@ -50,6 +66,7 @@ test("a provider 429 pauses all users without retrying upstream", async () => {
 test("exhausted quota on a successful response pauses the next uncached search", async () => {
   let calls = 0;
   const service = createSkillCatalogService({
+    origin,
     now: () => 1000,
     fetch: async () => {
       calls++;
@@ -69,7 +86,7 @@ test("exhausted quota on a successful response pauses the next uncached search",
 
 test("one user's in-flight search cannot create a second upstream request", async () => {
   const pending = Promise.withResolvers<Response>();
-  const service = createSkillCatalogService({ fetch: () => pending.promise });
+  const service = createSkillCatalogService({ origin, fetch: () => pending.promise });
   const first = service.search("owner", "design");
   expect(await service.search("owner", "testing")).toMatchObject({ retryAfterSeconds: 60 });
   pending.resolve(result());
@@ -78,6 +95,7 @@ test("one user's in-flight search cannot create a second upstream request", asyn
 
 test("unsafe result sources are excluded rather than offered for installation", async () => {
   const service = createSkillCatalogService({
+    origin,
     fetch: async () => Response.json({ skills: [entry, { ...entry, source: "../../private" }] }),
   });
   expect((await service.search("owner", "design")).result).toEqual({

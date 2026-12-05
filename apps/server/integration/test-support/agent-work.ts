@@ -13,13 +13,14 @@ export function host(request: APIRequestContext, organizationId: string, install
 }
 
 export async function claimOne(call: ReturnType<typeof host>): Promise<HostTurn> {
-  for (let attempt = 0; attempt < 20; attempt++) {
+  const deadline = Date.now() + 5_000;
+  while (Date.now() < deadline) {
     const claimed = await call("host/reconcile");
     expect(claimed.ok()).toBe(true);
     const turns: HostTurn[] = (await claimed.json()).data.turns;
     const turn = turns.at(0);
     if (turn) return turn;
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await new Promise((resolve) => setTimeout(resolve, 25));
   }
   throw new Error("No turn was claimed.");
 }

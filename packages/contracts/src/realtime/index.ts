@@ -21,6 +21,7 @@ export type {
   RealtimeHint,
   RealtimeScope,
   RealtimeEvent,
+  RealtimeReplay,
   RealtimeStatus,
   RealtimeUpdate,
   RealtimeAPI,

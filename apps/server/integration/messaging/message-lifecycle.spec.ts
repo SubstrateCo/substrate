@@ -7,6 +7,7 @@ import type {
 } from "@substrate/contracts/messaging/input";
 import type { ServiceResult } from "@substrate/contracts/result";
 
+import { concurrently } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { test, type Actor } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
@@ -51,23 +52,29 @@ test("edit/delete enforce author and organization boundaries, and tombstones pre
     body: "Reply remains",
     threadId: root.id,
   });
-  for (const actor of [owner, outsider]) {
-    expect(
-      (await write(actor, "messages/edit", { messageId: root.id, body: "forbidden" })).status(),
-    ).toBe(404);
-    expect((await write(actor, "messages/delete", { messageId: root.id })).status()).toBe(404);
-  }
-  for (const endpoint of ["messages/edit", "messages/delete"])
-    expect(
-      (
-        await write(
-          member,
-          endpoint,
-          { messageId: root.id, body: "no origin bypass" },
-          "https://foreign.example.test",
-        )
-      ).status(),
-    ).toBe(403);
+  await concurrently(
+    ...[owner, outsider].flatMap((actor) => [
+      async () =>
+        expect(
+          (await write(actor, "messages/edit", { messageId: root.id, body: "forbidden" })).status(),
+        ).toBe(404),
+      async () =>
+        expect((await write(actor, "messages/delete", { messageId: root.id })).status()).toBe(404),
+    ]),
+    ...["messages/edit", "messages/delete"].map(
+      (endpoint) => async () =>
+        expect(
+          (
+            await write(
+              member,
+              endpoint,
+              { messageId: root.id, body: "no origin bypass" },
+              "https://foreign.example.test",
+            )
+          ).status(),
+        ).toBe(403),
+    ),
+  );
   expect(
     (await write(member, "messages/edit", { messageId: root.id, body: "Revised draft" })).ok(),
   ).toBe(true);
@@ -115,62 +122,76 @@ test("edit/delete enforce author and organization boundaries, and tombstones pre
 test("internal member removal revokes private access but not public read access", async ({
   actors: { owner, member, outsider },
 }) => {
-  for (const privateChannel of [true, false]) {
-    const channel = await create(owner, "conversations", {
-      kind: "channel",
-      private: privateChannel,
-      name: `removal-${crypto.randomUUID()}`,
-      emails: [member.email],
-    });
-    const sent = await create(member, "messages", {
-      conversationId: channel.id,
-      body: "Member history remains",
-    });
-    const conversations = await owner.request.get("/api/v1/messaging/conversations", {
-      params: { organizationId: owner.organizationId },
-    });
-    const listed = (await conversations.json()).data.find(
-      (item: { id: string }) => item.id === channel.id,
-    );
-    const target = listed.members.find((item: { name: string }) => item.name === member.name);
-    const host = listed.members.find((item: { name: string }) => item.name === owner.name);
-    expect(
-      (
-        await write(member, "members/remove", { conversationId: channel.id, actorId: host.actorId })
-      ).status(),
-    ).toBe(404);
-    expect(
-      (
-        await write(owner, "members/remove", { conversationId: channel.id, actorId: host.actorId })
-      ).status(),
-    ).toBe(404);
-    expect(
-      (
-        await write(outsider, "members/remove", {
-          conversationId: channel.id,
-          actorId: target.actorId,
-        })
-      ).status(),
-    ).toBe(404);
-    const removed = await write(owner, "members/remove", {
-      conversationId: channel.id,
-      actorId: target.actorId,
-    });
-    expect(removed.ok()).toBe(true);
-    expect((await removed.json()).data).toEqual({ removed: true, accessRevoked: privateChannel });
-    const messages = await member.request.get("/api/v1/messaging/messages", {
-      params: { organizationId: member.organizationId, conversationId: channel.id },
-    });
-    expect(messages.status()).toBe(privateChannel ? 404 : 200);
-    if (privateChannel) {
-      expect(
-        (
-          await write(member, "messages/edit", { messageId: sent.id, body: "lost access" })
-        ).status(),
-      ).toBe(404);
-      expect((await write(member, "messages/delete", { messageId: sent.id })).status()).toBe(404);
-    } else {
-      expect((await messages.json()).data[0].body).toBe("Member history remains");
-    }
-  }
+  // The private and public channels are independent, so both cases run together.
+  await concurrently(
+    ...[true, false].map((privateChannel) => async () => {
+      const channel = await create(owner, "conversations", {
+        kind: "channel",
+        private: privateChannel,
+        name: `removal-${crypto.randomUUID()}`,
+        emails: [member.email],
+      });
+      const sent = await create(member, "messages", {
+        conversationId: channel.id,
+        body: "Member history remains",
+      });
+      const conversations = await owner.request.get("/api/v1/messaging/conversations", {
+        params: { organizationId: owner.organizationId },
+      });
+      const listed = (await conversations.json()).data.find(
+        (item: { id: string }) => item.id === channel.id,
+      );
+      const target = listed.members.find((item: { name: string }) => item.name === member.name);
+      const host = listed.members.find((item: { name: string }) => item.name === owner.name);
+      await concurrently(
+        async () =>
+          expect(
+            (
+              await write(member, "members/remove", {
+                conversationId: channel.id,
+                actorId: host.actorId,
+              })
+            ).status(),
+          ).toBe(404),
+        async () =>
+          expect(
+            (
+              await write(owner, "members/remove", {
+                conversationId: channel.id,
+                actorId: host.actorId,
+              })
+            ).status(),
+          ).toBe(404),
+        async () =>
+          expect(
+            (
+              await write(outsider, "members/remove", {
+                conversationId: channel.id,
+                actorId: target.actorId,
+              })
+            ).status(),
+          ).toBe(404),
+      );
+      const removed = await write(owner, "members/remove", {
+        conversationId: channel.id,
+        actorId: target.actorId,
+      });
+      expect(removed.ok()).toBe(true);
+      expect((await removed.json()).data).toEqual({ removed: true, accessRevoked: privateChannel });
+      const messages = await member.request.get("/api/v1/messaging/messages", {
+        params: { organizationId: member.organizationId, conversationId: channel.id },
+      });
+      expect(messages.status()).toBe(privateChannel ? 404 : 200);
+      if (privateChannel) {
+        expect(
+          (
+            await write(member, "messages/edit", { messageId: sent.id, body: "lost access" })
+          ).status(),
+        ).toBe(404);
+        expect((await write(member, "messages/delete", { messageId: sent.id })).status()).toBe(404);
+      } else {
+        expect((await messages.json()).data[0].body).toBe("Member history remains");
+      }
+    }),
+  );
 });

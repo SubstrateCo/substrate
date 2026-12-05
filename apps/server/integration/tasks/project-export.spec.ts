@@ -22,10 +22,9 @@ test("project exports enforce access and tenant boundaries and include all task 
     projectEntityId: otherProject,
     title: "Hidden task",
   });
-  const ids: string[] = [];
-  for (let i = 0; i < 101; i++) {
-    ids.push(
-      await tasks.create(owner, {
+  const ids = await Promise.all(
+    Array.from({ length: 101 }, (_, i) =>
+      tasks.create(owner, {
         action: "createTask",
         projectEntityId,
         title: `Export task ${i}`,
@@ -33,8 +32,8 @@ test("project exports enforce access and tenant boundaries and include all task 
         priority: "high",
         dueDate: "2026-12-01",
       }),
-    );
-  }
+    ),
+  );
   const params = { organizationId: owner.organizationId, projectEntityId, format: "json" };
   for (const [client, status] of [
     [anonymous, 401],

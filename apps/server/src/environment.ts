@@ -84,6 +84,10 @@ const variables = z
       .enum(["0", "1"])
       .default("0")
       .transform((value) => value === "1"),
+    SUBSTRATE_FETCH_LINK_TITLES: z
+      .enum(["0", "1"])
+      .default("1")
+      .transform((value) => value === "1"),
     SMTP_HOST: required(),
     SMTP_PORT: port.default(587),
     SMTP_SECURE: z
@@ -119,6 +123,7 @@ const variables = z
         );
       }, "Use an HTTP(S) SFU API base URL without credentials, query, fragment or trailing slash.")
       .default("https://rtc.live.cloudflare.com/v1"),
+    SKILLS_CATALOG_URL: origin.default("https://skills.sh"),
     CLOUDFLARE_TURN_KEY_ID: z.string().min(1).optional(),
     CLOUDFLARE_TURN_KEY_API_TOKEN: z.string().min(1).optional(),
     GOOGLE_CLIENT_SECRET: z.string().optional(),
@@ -167,6 +172,18 @@ const variables = z
           path: ["CLOUDFLARE_SFU_API_URL"],
           message: "SFU API overrides are only allowed in development and tests.",
         });
+      if (env.SKILLS_CATALOG_URL !== "https://skills.sh")
+        ctx.addIssue({
+          code: "custom",
+          path: ["SKILLS_CATALOG_URL"],
+          message: "Skill catalog overrides are only allowed in development and tests.",
+        });
+      if (!env.SUBSTRATE_FETCH_LINK_TITLES)
+        ctx.addIssue({
+          code: "custom",
+          path: ["SUBSTRATE_FETCH_LINK_TITLES"],
+          message: "Link titles can only be turned off in development and tests.",
+        });
       for (const key of ["SUBSTRATE_API_URL", "SUBSTRATE_WEB_URL"] as const)
         if (!productionOrigin(env[key]))
           ctx.addIssue({
@@ -203,6 +220,7 @@ const variables = z
       databaseURL: env.DATABASE_URL,
       databasePoolSize: env.DATABASE_POOL_SIZE,
       measureWork: env.SUBSTRATE_MEASURE_WORK,
+      fetchLinkTitles: env.SUBSTRATE_FETCH_LINK_TITLES,
       smtp: {
         host: env.SMTP_HOST,
         port: env.SMTP_PORT,
@@ -234,6 +252,7 @@ const variables = z
         env.CLOUDFLARE_TURN_KEY_ID && env.CLOUDFLARE_TURN_KEY_API_TOKEN
           ? { keyId: env.CLOUDFLARE_TURN_KEY_ID, apiToken: env.CLOUDFLARE_TURN_KEY_API_TOKEN }
           : undefined,
+      skillCatalogURL: env.SKILLS_CATALOG_URL,
       windowsDownloadURL: env.SUBSTRATE_WINDOWS_DOWNLOAD_URL,
       macDownloadURL: env.SUBSTRATE_MAC_DOWNLOAD_URL,
       push:

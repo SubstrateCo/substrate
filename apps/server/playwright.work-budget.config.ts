@@ -5,10 +5,12 @@ import { defineConfig } from "@playwright/test";
 const appOrigin = new URL(process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3201").origin;
 process.env.PLAYWRIGHT_BASE_URL = appOrigin;
 
-export default defineConfig(base, {
+// Spread, not defineConfig(base, …): that form appends this server to the base suite's servers.
+export default defineConfig({
+  ...base,
   testMatch: "**/*work-budget.spec.ts",
   testIgnore: [],
-  use: { baseURL: appOrigin },
+  use: { ...base.use, baseURL: appOrigin },
   webServer: {
     command: "bun scripts/start-e2e.ts",
     url: `${appOrigin}/api/auth/ok`,
