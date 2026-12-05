@@ -20,8 +20,7 @@ test("a claim batches the session's owner messages into one interactive turn lea
   const x = await hostFixture(f);
   const first = await x.alice.sendMessage(x.dm.id, "Summarize the week");
   const second = await x.alice.sendMessage(x.dm.id, "Include risks");
-  expect(await x.claim({}, new Date())).toEqual([]);
-  const now = soon();
+  const now = new Date();
   const [claimed, ...rest] = await x.claim({}, now);
   expect(rest).toEqual([]);
   expect(claimed!.turn).toMatchObject({

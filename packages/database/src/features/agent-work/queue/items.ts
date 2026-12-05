@@ -225,26 +225,6 @@ export async function enqueue(db: DatabaseExecutor, item: NewWorkItem, now: Date
     deadlineAt = later(now, ownerBatchWindowMs);
   } else if (ref.source === "subscription_event")
     ({ availableAt, deadlineAt } = subscriptionTimes(now, now, item.batch));
-  const debounced = item.source === "owner_message";
-  let open: ItemRow[] = [];
-  if (debounced) {
-    const batch = await db
-      .select()
-      .from(agentWorkItems)
-      .where(
-        and(
-          eq(agentWorkItems.sessionId, item.session.id),
-          eq(agentWorkItems.source, item.source),
-          eq(agentWorkItems.status, "pending"),
-          isNull(agentWorkItems.turnId),
-        ),
-      );
-    open = batch.filter((row) => row.availableAt > now);
-    deadlineAt = open.length
-      ? earliest(...open.map((row) => row.deadlineAt))
-      : later(now, ownerBatchWindowMs);
-    availableAt = earliest(later(now, ownerMessageDebounceMs), deadlineAt);
-  }
   const [row] = await db
     .insert(agentWorkItems)
     .values({
@@ -262,18 +242,5 @@ export async function enqueue(db: DatabaseExecutor, item: NewWorkItem, now: Date
     })
     .onConflictDoNothing()
     .returning();
-  if (row && open.length)
-    await db
-      .update(agentWorkItems)
-      .set({ availableAt })
-      .where(
-        and(
-          inArray(
-            agentWorkItems.id,
-            open.map((entry) => entry.id),
-          ),
-          eq(agentWorkItems.status, "pending"),
-        ),
-      );
   return row;
 }

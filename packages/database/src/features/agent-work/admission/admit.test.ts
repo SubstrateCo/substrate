@@ -5,25 +5,17 @@ import { hostWork } from "../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../testing/agent-work/host";
 import { setupDatabase } from "../../../testing/database/database";
 import { createMessagingService } from "../../messaging/service";
-import { ownerBatchWindowMs, ownerMessageDebounceMs } from "../queue/items";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
 
-test("owner messages debounce: each moves the open batch out, up to the batch window", async () => {
+test("an owner message starts a turn on the first claim after it is sent", async () => {
   const x = await hostFixture(f);
-  await x.alice.sendMessage(x.dm.id, "One");
-  const [first] = await x.items();
-  expect(first!.availableAt.getTime() - first!.createdAt.getTime()).toBe(ownerMessageDebounceMs);
-  expect(first!.deadlineAt.getTime() - first!.createdAt.getTime()).toBe(ownerBatchWindowMs);
-  await x.alice.sendMessage(x.dm.id, "Two");
-  const [moved, second] = await x.items();
-  expect(moved!.availableAt).toEqual(second!.availableAt);
-  expect(second!.availableAt.getTime() - second!.createdAt.getTime()).toBeLessThanOrEqual(
-    ownerMessageDebounceMs,
-  );
-  expect(second!.deadlineAt).toEqual(first!.deadlineAt);
-  expect((await x.claim())[0]!.items).toHaveLength(2);
+  const message = await x.alice.sendMessage(x.dm.id, "One");
+  const [claimed] = await x.claim({}, new Date());
+  expect(claimed!.items.map((item) => item.sourceRef)).toEqual([
+    expect.objectContaining({ source: "owner_message", messageId: message.id }),
+  ]);
 });
 
 async function liveThreadTurn() {
