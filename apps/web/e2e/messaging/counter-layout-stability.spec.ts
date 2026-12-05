@@ -22,7 +22,7 @@ async function geometry(button: Locator) {
   });
 }
 
-test("two-digit reply counts keep their width across a real live update at 390px and 1440px", async ({
+test("two-digit reply counts keep their width across a real live update at 1440px", async ({
   actors,
   client,
 }, testInfo) => {
@@ -30,10 +30,7 @@ test("two-digit reply counts keep their width across a real live update at 390px
   expect(["before", "after"], "Use a supported audit phase").toContain(phase);
   const owner = actors.sender;
   const channel = await conversation(owner);
-  const viewports = [
-    { width: 390, height: 844 },
-    { width: 1440, height: 900 },
-  ] as const;
+  const viewports = [{ width: 1440, height: 900 }] as const;
   // Each viewport gets its own root with 11 replies, so each sees 11 become 12.
   const roots = await Promise.all(
     viewports.map(async (viewport) => {

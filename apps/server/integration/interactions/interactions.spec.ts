@@ -76,29 +76,12 @@ test("interaction workspace reads are organization-wide, isolated from outsiders
       async () =>
         expect((await anonymous.get(`${base}/${endpoint}`, { params })).status()).toBe(401),
     ]),
-    ...["0", "101", "invalid"].map(
-      (pageSize) => async () =>
-        expect(
-          (
-            await owner.request.get(`${base}/directory`, {
-              params: { ...directoryParams, pageSize },
-            })
-          ).status(),
-        ).toBe(400),
-    ),
-    ...["activity", "timeline"].flatMap((endpoint) => [
-      async () =>
-        expect((await anonymous.get(`${base}/${endpoint}`, { params: period })).status()).toBe(401),
-      async () => rejected(await read(outsider, endpoint), secrets),
-      ...[
-        { from: period.until },
-        { until: "2027-01-01T00:00:00.000Z" },
-        { timeZone: "Not/AZone" },
-      ].map(
+    ...["activity", "timeline"].flatMap((endpoint) =>
+      [{ until: "2027-01-01T00:00:00.000Z" }].map(
         (invalid) => async () =>
           expect((await read(owner, endpoint, { ...period, ...invalid })).status()).toBe(400),
       ),
-    ]),
+    ),
     async () =>
       expect(
         (

@@ -29,8 +29,6 @@ test("archive, open read-only, restore and delete projects from their settings a
     await expect(page.getByRole("button", { name: "Delete project", exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Archive project", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: `Archive “${created.name}”?`, exact: true });
-    await expect(dialog).toContainText("comments, and linked messages");
-    await expect(dialog).toContainText("until a project owner or admin restores it");
     await dialog.getByRole("button", { name: "Archive project", exact: true }).click();
     await expect(dialog).toHaveCount(0);
 

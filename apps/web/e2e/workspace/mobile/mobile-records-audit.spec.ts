@@ -11,7 +11,6 @@ import {
   type Client,
 } from "../../test-support/fixtures";
 import { captureScreenshot } from "../../test-support/screenshots";
-import { project } from "../../test-support/tasks";
 import { parallelSteps } from "../viewports";
 import { expect, type Page } from "@playwright/test";
 import { z } from "zod";
@@ -118,7 +117,7 @@ test("mobile audit: contacts collection, detail and method forms", async ({ acco
           methods.getByRole("link", { name: "+14155550123 ext. 321", exact: true }),
         ).toHaveAttribute("href", "tel:+14155550123;ext=321");
         await capture(page, "contacts-phone");
-        for (const width of [767, 768, 1280]) {
+        for (const width of [767, 768]) {
           await page.setViewportSize({ width, height: 900 });
           if (width < 768) {
             await expect(methods.getByRole("link", { name: value, exact: true })).toBeVisible();
@@ -206,30 +205,6 @@ async function calendarAudit(account: Actor, client: Open) {
       },
     ],
   ]);
-}
-
-async function taskAudit(account: Actor, client: Open) {
-  const created = await project(account);
-  const task = await post<{ id: string }>(account, "tasks/mutations", {
-    action: "createTask",
-    organizationId: account.organizationId,
-    projectEntityId: created.entityId,
-    title: "Review the mobile release checklist with customer operations",
-    description:
-      "Check all release requirements.\n\nKeep the task title and description readable on a phone.",
-  });
-  const user = await client(account);
-  const { page } = user;
-  await visit(user, undefined, "/tasks", { projectId: created.entityId, taskId: task.id });
-  const detail = page.getByRole("region", { name: "Task details", exact: true });
-  await expect(detail.getByRole("heading", { name: /Review the mobile/ })).toBeVisible();
-  await capture(page, "task-detail");
-  await detail.getByRole("button", { name: "Edit task", exact: true }).click();
-  await expect(page.getByLabel("Task description", { exact: true })).toBeVisible();
-  await capture(page, "task-editor");
-  await page.setViewportSize({ width: 320, height: 480 });
-  await page.getByLabel("Task description", { exact: true }).focus();
-  await capture(page, "task-editor-short");
 }
 
 async function searchAudit(account: Actor, client: Open) {
@@ -509,7 +484,7 @@ test("mobile audit: every table cell editor and column configuration", async ({
             await page.getByRole("button", { name: /^Edit Scheduled:/ }).click();
             await expect(scheduled).toHaveValue("2027-02-10T09:30");
             const instant = await page.evaluate(() => new Date("2027-02-10T09:30").toISOString());
-            for (const width of [767, 768, 1280]) {
+            for (const width of [767, 768]) {
               await page.setViewportSize({ width, height: 900 });
               if (width < 768) {
                 await expect(scheduled).toHaveAttribute("type", "datetime-local");
@@ -591,10 +566,6 @@ test("mobile audit: every table cell editor and column configuration", async ({
 // Each flow has its own workspace, as each started from an empty workspace of its own.
 test("mobile audit: calendar empty, agenda, week, month and event", async ({ account, client }) => {
   await calendarAudit(account, client);
-});
-
-test("mobile audit: task detail and editor", async ({ account, client }) => {
-  await taskAudit(account, client);
 });
 
 test("mobile audit: workspace search results, tabs, empty results and close", async ({

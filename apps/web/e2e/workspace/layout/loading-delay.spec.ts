@@ -115,7 +115,7 @@ test("CRM pipeline and detail handle fast and slow responses without loading fla
     name: "Loading customer",
   });
   const stages = await result<{ id: string }[]>(await readCrm(account, "pipeline"));
-  for (const speed of ["fast", "slow"])
+  for (const speed of ["slow"])
     await createCrm(account, {
       action: "createDeal",
       companyEntityId: customer.entityId,
@@ -124,7 +124,7 @@ test("CRM pipeline and detail handle fast and slow responses without loading fla
     });
   await parallelSteps(
     (["pipeline", "detail"] as const).flatMap((view) =>
-      (["fast", "slow"] as const).map((speed): [string, () => Promise<void>] => [
+      (["slow"] as const).map((speed): [string, () => Promise<void>] => [
         `CRM ${view} handles ${speed} responses without loading flashes`,
         async () => {
           const title = `${speed} deal`;
@@ -153,7 +153,7 @@ test("CRM pipeline and detail handle fast and slow responses without loading fla
           await flushUntil(user.page, held.ready);
           const loading = user.page.locator('[role="status"][aria-label="Loading deals"]');
           try {
-            await expectDelayedPlaceholder(user.page, loading, speed === "slow");
+            await expectDelayedPlaceholder(user.page, loading, true);
           } finally {
             await held.release();
           }

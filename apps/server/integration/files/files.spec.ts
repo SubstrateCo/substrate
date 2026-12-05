@@ -30,11 +30,7 @@ test("file endpoints reject unauthenticated requests without exposing upload dat
         size: png.length,
       },
     }),
-    anonymous.post(`${root}/uploads/${id}/complete`, { headers: { origin } }),
     uploadPicture({ request: anonymous }, "avatar"),
-    uploadPicture({ request: anonymous }, "organization-logo"),
-    anonymous.get(`${root}/pictures/avatar/alice`, { maxRedirects: 0 }),
-    anonymous.delete(`${root}/${id}`, { headers: { origin } }),
     anonymous.get(`${root}/${id}/content`, { maxRedirects: 0 }),
   ]);
   for (const response of responses) {

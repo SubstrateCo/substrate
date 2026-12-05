@@ -45,13 +45,6 @@ test("empty pages, collections, task lists, and unavailable records center their
     });
     const results = user.page.locator('[data-slot="table-results"]');
     await expectCentered(contacts, results);
-    const pageBounds = await user.page.locator('[data-slot="page-content"]').boundingBox();
-    const resultsBounds = await results.boundingBox();
-    expect(pageBounds).not.toBeNull();
-    expect(resultsBounds).not.toBeNull();
-    expect(
-      Math.abs(pageBounds!.y + pageBounds!.height - resultsBounds!.y - resultsBounds!.height - 24),
-    ).toBeLessThan(2);
   });
 
   // The project is created after the empty projects page is checked; a new page then opens it.

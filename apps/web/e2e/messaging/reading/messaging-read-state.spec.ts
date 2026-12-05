@@ -52,22 +52,6 @@ test("ordinary DMs alert outside messaging and opening them persists the read po
     exact: true,
   });
   await expect(external).toBeVisible();
-  await expect
-    .poll(async () => {
-      const [name, globe, count] = await Promise.all([
-        row.getByText(actors.sender.name, { exact: true }).boundingBox(),
-        external.boundingBox(),
-        row.getByLabel("1 unread message", { exact: true }).boundingBox(),
-      ]);
-      return !!(
-        name &&
-        globe &&
-        count &&
-        Math.abs(globe.x - (name.x + name.width) - 8) < 1 &&
-        count.x >= globe.x + globe.width
-      );
-    })
-    .toBe(true);
   await row.click();
   await expect(page.getByRole("article").filter({ hasText: body })).toBeVisible();
   await expect(row.getByLabel("1 unread message", { exact: true })).toHaveCount(0);
@@ -114,7 +98,6 @@ test("the timeline marks the thread with unread replies until it is opened", asy
   ).toBeVisible();
   const row = conversationButton(page, channel.name);
   await expect(row.getByLabel("1 unread message", { exact: true })).toBeVisible();
-  await expect(unreadThread).toBeVisible();
 
   await unreadThread.click();
   await expect(

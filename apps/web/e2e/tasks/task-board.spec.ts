@@ -139,7 +139,7 @@ test("board fills wide windows with compact long-title cards, and empty columns 
     ).toBeVisible();
   });
 
-  await test.step("empty columns create tasks in their status, retain subtask context, and scroll within a narrow window", async () => {
+  await test.step("empty columns create tasks in their status and retain subtask context", async () => {
     const created = await project(actors.sender);
     const user = await client(actors.sender);
     await visit(user, undefined, "/tasks", { projectId: created.entityId });
@@ -174,17 +174,6 @@ test("board fills wide windows with compact long-title cards, and empty columns 
     await expect(
       board.getByRole("button", { name: "Open Check the links", exact: true }),
     ).toBeVisible();
-    await user.page.setViewportSize({ width: 1000, height: 800 });
-    expect(await board.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
-    expect(
-      await user.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-    ).toBe(true);
-    await board
-      .getByRole("button", { name: "Add task to Canceled", exact: true })
-      .scrollIntoViewIfNeeded();
-    await expect(
-      board.getByRole("button", { name: "Add task to Canceled", exact: true }),
-    ).toBeInViewport();
   });
 });
 

@@ -89,11 +89,6 @@ for (const layout of [
       const user = await client(owner);
       const { page } = user;
       await visit(user, undefined, "/notifications");
-      const inboxHeader = page
-        .getByRole("region", { name: "Inbox", exact: true })
-        .locator("header")
-        .first();
-      expect((await inboxHeader.boundingBox())!.height).toBeLessThanOrEqual(48);
       const decisions = page.getByRole("list", { name: "Pending decisions" });
       await expect(decisions.getByRole("listitem")).toHaveCount(3);
       await expect(

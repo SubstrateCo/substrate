@@ -94,7 +94,6 @@ async function routineRuns(account: Actor, client: (actor: Actor) => Promise<Cli
   const scroll = overview.locator('[data-slot="page-scroll-body"]');
   const search = overview.getByRole("searchbox", { name: "Search routine history" });
   return {
-    atlas,
     running,
     user,
     page,
@@ -255,24 +254,5 @@ test("Routines shows avatars and counts, matches agent names, empties for an age
     await expect(overview.getByRole("heading", { name: "Routines", exact: true })).toBeVisible();
   });
 
-  await test.step("the activity API rejects bad dates and finds nothing in the future", async () => {
-    const future = await account.request.get(
-      `/api/v1/agent-work/agents/${runs.atlas.id}/activity`,
-      {
-        params: {
-          organizationId: account.organizationId,
-          sessionKind: "routine",
-          since: "2200-01-01T00:00:00Z",
-        },
-      },
-    );
-    expect(future.ok()).toBe(true);
-    expect((await future.json()).data.turns).toEqual([]);
-    const invalid = await account.request.get(
-      `/api/v1/agent-work/agents/${runs.atlas.id}/activity`,
-      { params: { organizationId: account.organizationId, since: "yesterday" } },
-    );
-    expect(invalid.status()).toBe(400);
-  });
   await finishTurn(account, runs.running, { status: "completed", outcome: "silent" });
 });

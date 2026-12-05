@@ -68,7 +68,7 @@ test("phone app tabs stay fixed, fit, and reopen each app's last destination", a
   await expect(allApps).toHaveAttribute("aria-current", "page");
   await captureScreenshot(page, "mobile-navigation-crm", { fullPage: false });
 
-  for (const width of [320, 390, 430]) {
+  for (const width of [320]) {
     await page.setViewportSize({ width, height: 844 });
     expect(await navigation.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
       true,

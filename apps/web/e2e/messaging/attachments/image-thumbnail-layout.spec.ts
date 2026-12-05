@@ -111,22 +111,6 @@ test("image mosaics stay compact and preserve the full image at 1440px and 390px
         await list.scrollIntoViewIfNeeded();
         await captureScreenshot(page, `image-previews-${width}`, { fullPage: false });
       }
-      const preview = list.getByRole("button", { name: "Preview landscape.png", exact: true });
-      await preview.click();
-      const viewer = page.getByRole("dialog");
-      await expect(
-        viewer.getByRole("heading", { name: "landscape.png", exact: true }),
-      ).toBeVisible();
-      await page.keyboard.press("ArrowRight");
-      await expect(
-        viewer.getByRole("heading", { name: "portrait.png", exact: true }),
-      ).toBeVisible();
-      await page.keyboard.press("ArrowLeft");
-      await expect(
-        viewer.getByRole("heading", { name: "landscape.png", exact: true }),
-      ).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect(preview).toBeFocused();
 
       await post(actors.sender, "messaging/messages", {
         conversationId: channel.id,

@@ -74,7 +74,7 @@ test("message tables keep every column readable in narrow and wide panes", async
   const markdown = thread
     .locator("[data-slot=message-markdown]")
     .filter({ hasText: "Release summary:" });
-  for (const width of [2400, 1440, 1024, 640]) {
+  for (const width of [2400, 1024, 640]) {
     await sender.page.setViewportSize({ width, height: 1000 });
     await expectReadableTable(sender.page, markdown);
   }

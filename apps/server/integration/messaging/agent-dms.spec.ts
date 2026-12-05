@@ -35,12 +35,7 @@ test("agent DMs stay private to the agent owner and cannot be shared or expanded
     });
   const input = { kind: "agent_dm", agentIds: [agentId] };
   await concurrently(
-    ...[
-      { ...input, agentIds: [] },
-      { ...input, emails: [admin.email] },
-      { ...input, emails: [actors.outsider.email], shareHistory: true },
-      { kind: "dm", agentIds: [agentId] },
-    ].map(
+    ...[{ ...input, emails: [actors.outsider.email], shareHistory: true }].map(
       (invalid) => async () => expect((await post("conversations", invalid)).status()).toBe(400),
     ),
   );

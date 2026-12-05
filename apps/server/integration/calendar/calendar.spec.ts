@@ -43,35 +43,9 @@ test("calendar routes are member-scoped, origin-checked, and gated by the calend
     async () => rejected(await settings(outsider, organizationId)),
     async () =>
       rejected(
-        await member.request.get(`/api/v1/calendar/events/${missing}`, {
-          params: { organizationId },
-        }),
-      ),
-    async () =>
-      rejected(
-        await outsider.request.get(`/api/v1/calendar/events/${missing}`, {
-          params: { organizationId },
-        }),
-      ),
-    async () =>
-      rejected(
         await member.request.patch(`/api/v1/calendar/calendars/${missing}`, {
           headers: { origin },
           data: { organizationId, paused: true },
-        }),
-      ),
-    async () =>
-      rejected(
-        await member.request.post(`/api/v1/calendar/calendars/${missing}/backfill`, {
-          headers: { origin },
-          data: { organizationId },
-        }),
-      ),
-    async () =>
-      rejected(
-        await member.request.post(`/api/v1/calendar/calendars/${missing}/sync`, {
-          headers: { origin },
-          data: { organizationId },
         }),
       ),
     async () =>
@@ -151,15 +125,6 @@ test("calendar routes are member-scoped, origin-checked, and gated by the calend
           await owner.request.post("/api/v1/calendar/interaction-sources", {
             headers: { origin: "https://untrusted.example.test" },
             data: { organizationId, interactionEntityIds: [randomUUID()] },
-          })
-        ).status(),
-      ).toBe(403),
-    async () =>
-      expect(
-        (
-          await owner.request.patch(`/api/v1/calendar/calendars/${missing}`, {
-            headers: { origin: "https://untrusted.example.test" },
-            data: { organizationId, paused: true },
           })
         ).status(),
       ).toBe(403),

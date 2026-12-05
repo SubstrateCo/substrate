@@ -73,20 +73,17 @@ test("workspace details do not move the page or navigation targets", async ({
       body: JSON.stringify({ viewport, before, after }, null, 2),
       contentType: "application/json",
     });
-    if (process.env.LAYOUT_SHIFT_AUDIT_PHASE !== "before") {
-      expect(
-        Math.abs(before!.heading.y - after.heading.y),
-        "page title stays in place",
-      ).toBeLessThan(1);
-      expect(
-        Math.abs(before!.alerts.x - after.alerts.x),
-        "notification target stays in place",
-      ).toBeLessThan(1);
-      expect(
-        Math.abs(before!.alerts.width - after.alerts.width),
-        "navigation target keeps its width",
-      ).toBeLessThan(1);
-    }
+    expect(Math.abs(before!.heading.y - after.heading.y), "page title stays in place").toBeLessThan(
+      1,
+    );
+    expect(
+      Math.abs(before!.alerts.x - after.alerts.x),
+      "notification target stays in place",
+    ).toBeLessThan(1);
+    expect(
+      Math.abs(before!.alerts.width - after.alerts.width),
+      "navigation target keeps its width",
+    ).toBeLessThan(1);
     await alerts.click();
     await expect(page.getByRole("region", { name: "Inbox", exact: true })).toBeVisible();
   });

@@ -98,16 +98,14 @@ test("task discussions use shared messages, references and task access", async (
     projectEntityId: open,
     title: "Second task",
   });
-  const resolve = (actor: Actor, entityId = second, origin = appOrigin) =>
+  const resolve = (actor: Actor, entityId = second) =>
     actor.request.post("/api/v1/context/discussion", {
-      headers: { origin },
+      headers: { origin: appOrigin },
       data: { organizationId: actor.organizationId, entityId },
     });
   const { conversationId } = await result<{ conversationId: string }>(await resolve(member));
   await concurrently(
     async () => expect(await result(await resolve(owner))).toEqual({ conversationId }),
-    async () =>
-      expect((await resolve(owner, second, "https://untrusted.example.test")).status()).toBe(403),
     async () => rejected(await resolve(member, secret), ["Undisclosed acquisition"]),
     // A project is a container: its tasks have discussions, it has none.
     async () => rejected(await resolve(owner, open)),

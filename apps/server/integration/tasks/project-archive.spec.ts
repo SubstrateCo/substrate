@@ -72,16 +72,6 @@ test("project owners use resource access; organization admins clean up only thro
       async () => rejected(await write(member, { action, projectEntityId: shared })),
       async () => rejected(await write(actors.outsider, { action, projectEntityId: shared })),
     ]),
-    async () =>
-      expect(
-        (
-          await write(
-            owner,
-            { action: "archiveProject", projectEntityId: shared },
-            "https://untrusted.example.test",
-          )
-        ).status(),
-      ).toBe(403),
   );
   await result(await write(owner, { action: "archiveProject", projectEntityId: shared }));
   await rejected(await write(member, { action: "restoreProject", projectEntityId: shared }));

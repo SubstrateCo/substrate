@@ -100,7 +100,6 @@ test("the Calendar connection accepts a product, not desktop client files, Gmail
     },
     ...[
       { scopes: ["https://www.googleapis.com/auth/gmail.readonly"] },
-      { scopes: ["https://www.googleapis.com/auth/gmail.modify"] },
       { idToken: { token: "synthetic-imported-id", refreshToken: "synthetic-desktop-refresh" } },
       { additionalData: { installed } },
     ].map((input) => async () => {

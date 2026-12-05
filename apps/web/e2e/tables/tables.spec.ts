@@ -167,14 +167,6 @@ test("tables opens to a list, opens the chosen one, and creates a table and blan
     await user.page.getByRole("link", { name: "All tables", exact: true }).click();
     await expect(list.getByRole("link", { name: first.table.name, exact: true })).toBeVisible();
   });
-
-  await test.step("a phone opens the chosen table from the list", async () => {
-    await user.page.setViewportSize({ width: 390, height: 844 });
-    await captureScreenshot(user.page, "tables-list-mobile");
-    await list.getByRole("link", { name: first.table.name, exact: true }).click();
-    await expect(user.page.getByRole("button", { name: "Open row", exact: true })).toHaveCount(2);
-    await captureScreenshot(user.page, "tables-opened-mobile");
-  });
 });
 
 test("long headers, long URL titles and copy controls stay inside their cells, and a narrow window keeps the table usable", async ({

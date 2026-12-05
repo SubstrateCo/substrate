@@ -1,7 +1,5 @@
-import { provisionVerifiedAccount } from "../../../server/integration/test-support/auth";
-import { Mailpit } from "../../../server/integration/test-support/mailpit";
 import { test } from "../test-support/fixtures";
-import { captureScreenshot, capturingScreenshots } from "../test-support/screenshots";
+import { captureScreenshot } from "../test-support/screenshots";
 import { expect } from "@playwright/test";
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -73,51 +71,4 @@ test("public pages fit a phone, and mobile download puts the usable browser acti
         .y,
     );
   });
-});
-
-test("mobile audit onboarding workspace selection and setup", async ({ page, request }) => {
-  test.setTimeout(60_000);
-  const id = crypto.randomUUID();
-  const email = `mobile-setup-${id}@example.test`;
-  const password = `Mobile-${id}!`;
-  // onboarding.spec covers the signup and verification UI; this audit starts signed in.
-  await provisionVerifiedAccount({ request: page.request }, new Mailpit(request), {
-    name: "Mobile reviewer",
-    email,
-    password,
-  });
-  await page.goto("/onboarding");
-  await expect(page).toHaveURL(/\/onboarding/);
-  await expect(page.getByLabel("Workspace name", { exact: true })).toBeVisible();
-  await captureScreenshot(page, "mobile-public-onboarding", { fullPage: false });
-  await page.getByLabel("Workspace name", { exact: true }).fill("Mobile design workspace");
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
-  await captureScreenshot(page, "mobile-public-onboarding-slug", { fullPage: false });
-  await page.getByLabel("Workspace slug", { exact: true }).fill(`mobile-${id}`);
-  await page.getByRole("button", { name: "Create workspace", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "Your workspace is ready", exact: true }),
-  ).toBeVisible();
-  await captureScreenshot(page, "mobile-public-setup-complete", { fullPage: false });
-  const browser = page.getByRole("link", { name: "Continue in browser", exact: true });
-  await expect(browser).toBeInViewport();
-  expect((await browser.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  expect((await browser.boundingBox())!.y).toBeLessThan(
-    (await page.getByRole("link", { name: "Download for Windows", exact: true }).boundingBox())!.y,
-  );
-  const invite = page.getByRole("button", { name: "Send invitation", exact: true });
-  // The phone setup page still offers team invitations.
-  await expect(invite).toBeVisible();
-  if (capturingScreenshots) {
-    await invite.scrollIntoViewIfNeeded();
-    await captureScreenshot(page, "mobile-public-setup-invite", { fullPage: false });
-  }
-  await page.getByRole("link", { name: "Workspaces", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: "Mobile design workspace", exact: true }),
-  ).toBeVisible();
-  await captureScreenshot(page, "mobile-public-workspaces", { fullPage: false });
-  await page.getByRole("button", { name: "Create a workspace", exact: true }).click();
-  await expect(page.getByLabel("Workspace name", { exact: true })).toBeVisible();
-  await captureScreenshot(page, "mobile-public-workspaces-create", { fullPage: false });
 });

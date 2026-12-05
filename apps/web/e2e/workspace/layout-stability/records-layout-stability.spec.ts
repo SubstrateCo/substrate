@@ -8,8 +8,6 @@ import { test } from "../../test-support/workspace-fixtures";
 import { atEachViewport, phoneAndDesktop } from "../viewports";
 import { expect, type APIResponse, type Locator, type Page, type TestInfo } from "@playwright/test";
 
-const phase = process.env.LAYOUT_SHIFT_AUDIT_PHASE ?? "after";
-
 async function holdSection(
   page: Page,
   entityId: string,
@@ -125,15 +123,14 @@ async function compare(
   after: Record<string, number>,
 ) {
   await testInfo.attach(name, {
-    body: JSON.stringify({ phase, test: testInfo.titlePath, before, after }, null, 2),
+    body: JSON.stringify({ test: testInfo.titlePath, before, after }, null, 2),
     contentType: "application/json",
   });
-  if (phase !== "before")
-    for (const title of Object.keys(before))
-      expect(
-        Math.abs(after[title]! - before[title]!),
-        `${name}: ${title} downstream drift in CSS pixels`,
-      ).toBeLessThanOrEqual(1);
+  for (const title of Object.keys(before))
+    expect(
+      Math.abs(after[title]! - before[title]!),
+      `${name}: ${title} downstream drift in CSS pixels`,
+    ).toBeLessThanOrEqual(1);
 }
 
 async function painted(page: Page) {

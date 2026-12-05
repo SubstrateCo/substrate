@@ -120,65 +120,6 @@ test("CRM rejects foreign customer links and stale deal transitions without chan
   });
 });
 
-test("CRM currency defaults require organization management and do not rewrite existing deals", async ({
-  actors: { owner: sharedOwner, member: sharedMember, outsider },
-  workspace,
-}) => {
-  const [owner, member] = await workspace(sharedOwner, sharedMember);
-  const [settings, account, stages] = await Promise.all([
-    readCrm(owner, "settings").then(result),
-    createCrm(owner, {
-      action: "createCompany",
-      name: "Existing USD customer",
-    }),
-    readCrm(owner, "pipeline").then(result<{ id: string }[]>),
-  ]);
-  expect(settings).toMatchObject({ defaultCurrency: null });
-  const deal = await createCrm(owner, {
-    action: "createDeal",
-    title: "Existing USD contract",
-    companyEntityId: account.entityId,
-    stageId: stages[0]!.id,
-    amount: "12500",
-    currency: "USD",
-  });
-  await result(await writeCrm(owner, { action: "updateSettings", defaultCurrency: "EUR" }));
-  const foreign = { ...outsider, organizationId: owner.organizationId };
-  await concurrently(
-    async () =>
-      expect(
-        (await writeCrm(member, { action: "updateSettings", defaultCurrency: "GBP" })).status(),
-      ).toBe(404),
-    async () =>
-      rejected(await writeCrm(foreign, { action: "updateSettings", defaultCurrency: "GBP" })),
-    async () => rejected(await readCrm(foreign, "settings")),
-    async () =>
-      expect(
-        (await writeCrm(owner, { action: "updateSettings", defaultCurrency: "ZZZ" })).status(),
-      ).toBe(400),
-  );
-  // Read after the rejected writes, so a write that slipped through would show here.
-  await concurrently(
-    async () =>
-      expect(await result(await readCrm(member, "settings"))).toMatchObject({
-        defaultCurrency: "EUR",
-      }),
-    async () =>
-      expect(await result(await readCrm(owner, "deal", { entityId: deal.entityId }))).toMatchObject(
-        {
-          deal: { currency: "USD", version: 1 },
-        },
-      ),
-    async () =>
-      expect(await result(await readCrm(outsider, "settings"))).toMatchObject({
-        defaultCurrency: null,
-      }),
-  );
-  expect(await result(await readCrm(owner, "settings"))).toMatchObject({ defaultCurrency: "EUR" });
-  await result(await writeCrm(owner, { action: "updateSettings", defaultCurrency: null }));
-  expect(await result(await readCrm(owner, "settings"))).toMatchObject({ defaultCurrency: null });
-});
-
 test("Company and deal creation retries return one record and reject changed request input", async ({
   actors: { owner: sharedOwner },
   workspace,

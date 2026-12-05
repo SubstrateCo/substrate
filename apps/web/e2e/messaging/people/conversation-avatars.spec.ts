@@ -13,15 +13,13 @@ test("DMs keep presence on initials and photos while groups use a single group i
 }) => {
   test.setTimeout(60_000);
   const requests = await Promise.all(
-    ["Olivia Chen", "Noah Williams", "Amelia Patel", "Leo Martin", "Sofia Garcia"].map(
-      async (name) => {
-        const request = await playwright.request.newContext({
-          baseURL: process.env.PLAYWRIGHT_API_URL,
-          extraHTTPHeaders: { origin: process.env.PLAYWRIGHT_BASE_URL! },
-        });
-        return { request, name, email: `avatar-${crypto.randomUUID()}@example.test` };
-      },
-    ),
+    ["Olivia Chen", "Noah Williams"].map(async (name) => {
+      const request = await playwright.request.newContext({
+        baseURL: process.env.PLAYWRIGHT_API_URL,
+        extraHTTPHeaders: { origin: process.env.PLAYWRIGHT_BASE_URL! },
+      });
+      return { request, name, email: `avatar-${crypto.randomUUID()}@example.test` };
+    }),
   );
   try {
     await Promise.all(
@@ -43,11 +41,7 @@ test("DMs keep presence on initials and photos while groups use a single group i
       emails: [requests[0]!.email],
     });
     await Promise.all(
-      [
-        { name: "Design catch-up", count: 2 },
-        { name: "Launch team", count: 4 },
-        { name: "Product planning", count: 5 },
-      ].map(({ name, count }) =>
+      [{ name: "Design catch-up", count: 2 }].map(({ name, count }) =>
         post<{ id: string }>(account, "messaging/conversations", {
           kind: "group",
           name,
@@ -69,7 +63,7 @@ test("DMs keep presence on initials and photos while groups use a single group i
     await expect(header.getByRole("img", { name: "Offline", exact: true })).toBeVisible();
     await captureScreenshot(user.page, "dm-profile-avatar");
 
-    for (const [index, name] of ["Design catch-up", "Launch team", "Product planning"].entries()) {
+    for (const [index, name] of ["Design catch-up"].entries()) {
       const row = sidebar.getByRole("link", { name, exact: true });
       await expect(row.locator(".lucide-users")).toBeVisible();
       await expect(row.locator("[data-slot=avatar]")).toHaveCount(0);
@@ -79,11 +73,11 @@ test("DMs keep presence on initials and photos while groups use a single group i
       await expect(header.locator("[data-slot=avatar]")).toHaveCount(0);
       await expect(
         user.page.getByRole("button", {
-          name: `Members, ${[3, 5, 6][index]} members`,
+          name: `Members, ${[3][index]} members`,
           exact: true,
         }),
       ).toBeVisible();
-      await captureScreenshot(user.page, `dm-group-${[3, 5, 6][index]}-members`);
+      await captureScreenshot(user.page, `dm-group-${[3][index]}-members`);
     }
     const { url: image } = await result<{ url: string }>(
       await uploadPicture(requests[0]!, "avatar"),

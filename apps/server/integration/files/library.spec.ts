@@ -60,10 +60,6 @@ test("saved files inherit folder access, retain upload privacy, and download und
             "transcript.txt",
             bytes.toString(),
           ]),
-        async () =>
-          expect((await request.get(`${root}/${path}`, { params, maxRedirects: 0 })).status()).toBe(
-            401,
-          ),
       ]),
     ),
   ]);

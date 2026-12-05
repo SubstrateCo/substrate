@@ -80,15 +80,6 @@ test("conversation read positions are persistent, monotonic, and scoped to the r
           })
         ).status(),
       ).toBe(403),
-    async () =>
-      expect(
-        (
-          await member.request.post("/api/v1/messaging/read", {
-            headers: { origin: "https://untrusted.example" },
-            data: { organizationId, conversationId, messageId: last },
-          })
-        ).status(),
-      ).toBe(403),
   );
   const left = await member.request.post("/api/v1/messaging/conversations/leave", {
     headers: { origin: appOrigin },

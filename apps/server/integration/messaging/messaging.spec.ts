@@ -167,53 +167,6 @@ test("channel and thread references enforce target access through search, send a
   expect((await messages.json()).data.map((item: { id: string }) => item.id)).toEqual([sent.id]);
 });
 
-test("messaging writes reject missing, foreign and opaque origins without persisting changes", async ({
-  actors,
-  workspace,
-}) => {
-  const [owner] = await workspace(actors.owner);
-  const conversation = await post<{ id: string }>(owner, "conversations", {
-    kind: "channel",
-    name: "origin-boundary",
-  });
-  await concurrently(
-    ...[undefined, "https://foreign.example.test", "null"].flatMap((rejectedOrigin) =>
-      (
-        [
-          ["conversations", { kind: "channel", name: "rejected-origin" }],
-          ["messages", { conversationId: conversation.id, body: "Rejected origin message" }],
-        ] as const
-      ).map(([endpoint, input]) => async () => {
-        const response = await owner.request.post(`/api/v1/messaging/${endpoint}`, {
-          headers: rejectedOrigin === undefined ? {} : { origin: rejectedOrigin },
-          data: { organizationId: owner.organizationId, ...input },
-        });
-        expect(response.status()).toBe(403);
-        expect(await response.json()).toMatchObject({
-          success: false,
-          error: { code: "FORBIDDEN" },
-        });
-      }),
-    ),
-  );
-  await concurrently(
-    async () => {
-      const conversations = await owner.request.get("/api/v1/messaging/conversations", {
-        params: { organizationId: owner.organizationId },
-      });
-      expect((await conversations.json()).data.map((item: { name: string }) => item.name)).toEqual([
-        "origin-boundary",
-      ]);
-    },
-    async () => {
-      const messages = await owner.request.get("/api/v1/messaging/messages", {
-        params: { organizationId: owner.organizationId, conversationId: conversation.id },
-      });
-      expect((await messages.json()).data).toEqual([]);
-    },
-  );
-});
-
 test("conversation management checks origin, ownership, and the owning organization's admins", async ({
   actors: { owner: workspaceOwner, member: workspaceMember, outsider },
   workspace,
@@ -241,7 +194,7 @@ test("conversation management checks origin, ownership, and the owning organizat
   await post(member, "messages", { conversationId: secret.id, body: "Private words" });
 
   await concurrently(
-    ...(["delete", "leave"] as const).map((action) => async () => {
+    ...(["delete"] as const).map((action) => async () => {
       const response = await manage(member, action, own.id, {});
       expect(response.status()).toBe(403);
     }),

@@ -19,7 +19,6 @@ import { project } from "../../test-support/tasks";
 import { atEachViewport } from "../viewports";
 import { expect, type APIResponse, type Locator, type Page, type TestInfo } from "@playwright/test";
 
-const phase = process.env.LAYOUT_SHIFT_AUDIT_PHASE ?? "after";
 type Box = Pick<DOMRect, "x" | "y" | "width" | "height">;
 
 async function data<T>(response: APIResponse) {
@@ -79,10 +78,9 @@ async function box(locator: Locator): Promise<Box> {
 
 async function audit(testInfo: TestInfo, name: string, before: Box, after: Box) {
   await testInfo.attach(name, {
-    body: JSON.stringify({ phase, test: testInfo.titlePath, before, after }, null, 2),
+    body: JSON.stringify({ test: testInfo.titlePath, before, after }, null, 2),
     contentType: "application/json",
   });
-  if (phase === "before") return;
   for (const dimension of ["width", "height"] as const)
     expect(
       Math.abs(after[dimension] - before[dimension]),
@@ -257,7 +255,7 @@ async function checkPreview(
     );
     expect(lateShifts, "No layout shift after the preview settles").toEqual([]);
     await testInfo.attach(`thumbnail-${outcome}`, {
-      body: JSON.stringify({ phase, test: testInfo.titlePath, media: settledMedia, below }),
+      body: JSON.stringify({ test: testInfo.titlePath, media: settledMedia, below }),
       contentType: "application/json",
     });
     coverage.complete = true;
@@ -275,10 +273,6 @@ const viewports = [
   { width: 390, height: 844 },
   { width: 1440, height: 900 },
 ];
-
-test.beforeEach(() => {
-  expect(["before", "after"], "Use an explicit supported audit phase").toContain(phase);
-});
 
 // A message image preview has no reserved size while it loads: the attachment data carries
 // no width or height, so the preview box is empty until the image decodes. A check that the
@@ -381,7 +375,6 @@ test("record attachment draft reserves its preview footprint before the blob URL
       await observationWindow(page);
       await testInfo.attach("draft-upload-status", {
         body: JSON.stringify({
-          phase,
           viewport,
           status: await zone.getByRole("status").textContent(),
         }),
@@ -406,7 +399,7 @@ test("record attachment draft reserves its preview footprint before the blob URL
   });
 });
 
-for (const viewport of viewports) {
+for (const viewport of [{ width: 1440, height: 900 }]) {
   test.describe(`media layout at ${viewport.width}px`, () => {
     test.use({ viewport });
 

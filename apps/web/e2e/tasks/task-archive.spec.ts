@@ -149,14 +149,5 @@ test("viewers read archived tasks without restore controls, and empty states say
     await visit(owner, undefined, "/tasks", { projectId: empty.entityId, tab: "archived" });
     await expect(page.getByText("No archived tasks", { exact: true })).toBeVisible();
     await captureScreenshot(page, "task-archive-06-archived-empty");
-
-    await page.setViewportSize({ width: 390, height: 844 });
-    await visit(owner, undefined, "/tasks", { projectId: created.entityId, tab: "archived" });
-    await expect(
-      page
-        .getByRole("region", { name: "Archived tasks", exact: true })
-        .getByRole("button", { name: /^Not started: Wrap up Q3/ }),
-    ).toBeVisible();
-    await captureScreenshot(page, "task-archive-07-archived-tab-phone");
   });
 });

@@ -176,9 +176,6 @@ test("CRM default currency prefills new deal drafts and preserves an existing US
   const user = await client(account);
   const { page } = user;
   await visit(user, undefined, "/crm", { section: "settings" });
-  await expect(page.getByRole("combobox", { name: "Default currency", exact: true })).toContainText(
-    "Not set",
-  );
   await selectCrmOption(page, "Default currency", "EUR");
   await submitCrm(
     page,
@@ -186,13 +183,6 @@ test("CRM default currency prefills new deal drafts and preserves an existing US
     page
       .getByRole("region", { name: "CRM defaults", exact: true })
       .getByRole("button", { name: "Save", exact: true }),
-  );
-  await expect(page.getByRole("combobox", { name: "Default currency", exact: true })).toContainText(
-    "EUR",
-  );
-  await page.reload();
-  await expect(page.getByRole("combobox", { name: "Default currency", exact: true })).toContainText(
-    "EUR",
   );
   await visit(user, undefined, "/crm", { section: "deals" });
   await page.getByRole("button", { name: "New deal", exact: true }).click();

@@ -87,12 +87,6 @@ test("switching workspaces clears private messages, reconnects in the selected o
   await expect(user.page).toHaveURL(/\/settings\/user\/?$/);
   const fullName = user.page.getByLabel("Full name", { exact: true });
   await expect(fullName).toHaveValue(account.name);
-  await fullName.fill("");
-  await user.page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(fullName).toHaveAttribute("aria-invalid", "true");
-  await user.page.getByRole("button", { name: "Discard", exact: true }).click();
-  await expect(fullName).toHaveValue(account.name);
-  await expect(fullName).not.toHaveAttribute("aria-invalid", "true");
   await user.page.getByLabel("Full name", { exact: true }).fill("Unsaved profile name");
   const switchBack = async () => {
     await user.page

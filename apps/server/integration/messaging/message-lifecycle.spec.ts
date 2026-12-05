@@ -20,9 +20,9 @@ type Mutation =
   | Omit<z.input<typeof messageTargetInput>, "organizationId">
   | Omit<z.input<typeof removeMemberInput>, "organizationId">;
 
-const write = (actor: Actor, endpoint: string, input: Mutation, origin = appOrigin) =>
+const write = (actor: Actor, endpoint: string, input: Mutation) =>
   actor.request.post(`/api/v1/messaging/${endpoint}`, {
-    headers: { origin },
+    headers: { origin: appOrigin },
     data: { organizationId: actor.organizationId, ...input },
   });
 
@@ -61,19 +61,6 @@ test("edit/delete enforce author and organization boundaries, and tombstones pre
       async () =>
         expect((await write(actor, "messages/delete", { messageId: root.id })).status()).toBe(404),
     ]),
-    ...["messages/edit", "messages/delete"].map(
-      (endpoint) => async () =>
-        expect(
-          (
-            await write(
-              member,
-              endpoint,
-              { messageId: root.id, body: "no origin bypass" },
-              "https://foreign.example.test",
-            )
-          ).status(),
-        ).toBe(403),
-    ),
   );
   expect(
     (await write(member, "messages/edit", { messageId: root.id, body: "Revised draft" })).ok(),

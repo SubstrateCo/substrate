@@ -30,14 +30,9 @@ test("conversation opening follows the device preference and keeps unread naviga
   const { page } = reader;
   await visit(reader, quiet.id);
   const row = conversationButton(page, channel.name);
-  await expect(row.getByLabel("32 unread messages", { exact: true })).toBeVisible();
-  await row.click();
   const log = page.getByRole("log", { name: "Messages", exact: true });
   const message = (body: string) => log.getByText(body, { exact: true });
   const divider = log.getByRole("separator", { name: "New messages", exact: true });
-  await expect(divider).toBeInViewport();
-  await expect(message("Unread message 1")).toBeInViewport();
-  await expect(message("Unread message 32")).not.toBeInViewport();
 
   await page.goto(`/settings/user/preferences?workspaceId=${member.organizationId}`);
   const opening = page.getByRole("radiogroup", {

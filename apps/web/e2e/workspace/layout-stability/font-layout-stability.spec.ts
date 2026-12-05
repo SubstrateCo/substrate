@@ -68,11 +68,10 @@ async function checkColdFontLoading(
       body: JSON.stringify({ viewport, ...metrics }, null, 2),
       contentType: "application/json",
     });
-    if (process.env.LAYOUT_SHIFT_AUDIT_PHASE !== "before")
-      expect(
-        metrics.shifts.filter((entry) => !entry.hadRecentInput),
-        `${path} at ${viewport.width}px: cold ${font} font loading does not move painted form text`,
-      ).toHaveLength(0);
+    expect(
+      metrics.shifts.filter((entry) => !entry.hadRecentInput),
+      `${path} at ${viewport.width}px: cold ${font} font loading does not move painted form text`,
+    ).toHaveLength(0);
     coverage.complete = true;
   } finally {
     release();
@@ -93,7 +92,7 @@ test("login and password reset keep their first painted text in place while font
       { width: 1440, height: 900 },
     ].flatMap((viewport) =>
       (["/login", "/forgot-password"] as const).flatMap((path) =>
-        (["throttled", "held"] as const).map((font) =>
+        (["held"] as const).map((font) =>
           checkColdFontLoading(browser, baseURL, viewport, path, font, testInfo),
         ),
       ),

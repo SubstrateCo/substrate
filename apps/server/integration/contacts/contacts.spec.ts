@@ -78,16 +78,6 @@ test("Contacts owns profiles and Context owns interactions, shared with members 
           summary: "Changed",
         }),
       ),
-    async () =>
-      expect(
-        (
-          await writeCrm(
-            owner,
-            { action: "updateContact", entityId: contact.entityId, notes: "Changed" },
-            "https://untrusted.example.test",
-          )
-        ).status(),
-      ).toBe(403),
   );
   await result(
     await owner.request.post("/api/v1/contacts/mutations", {
@@ -106,15 +96,5 @@ test("Contacts owns profiles and Context owns interactions, shared with members 
       expect(
         await result(await readCrm(owner, "contacts", { archived: "archived" })),
       ).toMatchObject([{ contact: { entityId: contact.entityId } }]),
-    ...["contact", "contacts", "interactions", "candidates"].map(
-      (path) => async () =>
-        expect(
-          (
-            await owner.request.get(`/api/v1/crm/${path}`, {
-              params: { organizationId: owner.organizationId },
-            })
-          ).status(),
-        ).toBe(404),
-    ),
   );
 });

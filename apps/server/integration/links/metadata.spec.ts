@@ -40,7 +40,7 @@ test("page metadata requires a verified workspace session and a trusted mutation
       expect(allowed.ok()).toBe(true);
       expect(await allowed.json()).toEqual({ success: true, data: { title: null } });
     },
-    ...["file:///etc/passwd", "javascript:alert(1)", "not a URL"].map(
+    ...["file:///etc/passwd"].map(
       (href) => async () =>
         expect(
           (

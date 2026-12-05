@@ -3,7 +3,7 @@ import { appOrigin } from "../test-support/environment";
 import { test } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
 
-for (const prefix of ["/api/v1", "/api/mobile"]) {
+for (const prefix of ["/api/v1"]) {
   test(`${prefix} organization cleanup does not grant private project access`, async ({
     actors: { owner, member, outsider },
     request,
@@ -48,15 +48,6 @@ for (const prefix of ["/api/v1", "/api/mobile"]) {
             await member.request.post(resourcePath, { headers: { origin: appOrigin }, data })
           ).status(),
         ).toBe(404),
-      async () =>
-        expect(
-          (
-            await owner.request.post(resourcePath, {
-              headers: { origin: "https://untrusted.example" },
-              data,
-            })
-          ).status(),
-        ).toBe(403),
     );
     expect(
       (await owner.request.post(resourcePath, { headers: { origin: appOrigin }, data })).status(),

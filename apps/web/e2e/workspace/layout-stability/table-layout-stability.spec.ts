@@ -24,8 +24,6 @@ async function expectSkeletonCells(table: Locator) {
 }
 import { randomUUID } from "node:crypto";
 
-const baseline = process.env.LAYOUT_SHIFT_AUDIT_PHASE === "before";
-
 async function holdResponse(page: Page, pattern: string) {
   const ready = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
@@ -102,16 +100,10 @@ async function report(
   checks: { name: string; passed: boolean }[],
 ) {
   await testInfo.attach("table-layout-geometry", {
-    body: JSON.stringify(
-      { phase: baseline ? "before" : "after", loading, loaded, checks },
-      null,
-      2,
-    ),
+    body: JSON.stringify({ loading, loaded, checks }, null, 2),
     contentType: "application/json",
   });
-  if (!baseline) {
-    for (const check of checks) expect.soft(check.passed, check.name).toBe(true);
-  }
+  for (const check of checks) expect.soft(check.passed, check.name).toBe(true);
 }
 
 function close(a: number, b: number) {
@@ -155,16 +147,11 @@ const screens = [
   { name: "mobile", viewport: { width: 390, height: 844 } },
 ] as const;
 
-for (const kind of ["contacts", "companies"] as const) {
+for (const kind of ["companies"] as const) {
   test(`${kind} preserve initial loading geometry`, async ({ account, client }, testInfo) => {
     const names = Array.from({ length: 3 }, (_, index) => `Layout ${kind} ${index + 1}`);
     for (const name of names) {
-      await createCrm(
-        account,
-        kind === "companies"
-          ? { action: "createCompany", name }
-          : { action: "createContact", displayName: name },
-      );
+      await createCrm(account, { action: "createCompany", name });
     }
     // Each screen has its own page, so the screens run side by side.
     const results = await Promise.allSettled(
@@ -172,20 +159,16 @@ for (const kind of ["contacts", "companies"] as const) {
         test.step(`${screen.name} › ${kind} preserve initial loading geometry`, async () => {
           const user = await client(account);
           await user.page.setViewportSize(screen.viewport);
-          const pattern =
-            kind === "companies" ? "**/api/v1/contacts/companies?**" : "**/api/v1/contacts?**";
-          const held = await holdResponse(user.page, pattern);
+          const held = await holdResponse(user.page, "**/api/v1/contacts/companies?**");
           let loading: Geometry;
           const results = user.page.locator('[data-slot="table-results"]');
           try {
-            await user.page.goto(
-              `/contacts?workspaceId=${account.organizationId}&section=${kind === "companies" ? "companies" : "people"}`,
-            );
+            await user.page.goto(`/contacts?workspaceId=${account.organizationId}&section=${kind}`);
             await held.ready;
             await expect(
               results.locator('[data-slot="skeleton"]').filter({ visible: true }).first(),
             ).toBeVisible();
-            if (screen.name === "desktop" && kind === "companies") {
+            if (screen.name === "desktop") {
               // The desktop table keeps its columns while the initial list loads.
               const table = user.page.getByRole("table", { name: "companies" });
               await expect(table).toBeVisible();

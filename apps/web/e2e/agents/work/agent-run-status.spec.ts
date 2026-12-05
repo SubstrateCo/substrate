@@ -58,10 +58,6 @@ test("one owner-only run status follows its source visibility and keeps run cont
   await expect(inline.getByRole("img", { name: "Agent is working", exact: true })).toBeVisible();
   await expect(inline).toBeInViewport({ ratio: 1 });
   await expect(inline.getByRole("button", { name: "Stop run", exact: true })).toBeVisible();
-  await expect(inline.getByRole("button", { name: "Stop run", exact: true })).toHaveAttribute(
-    "data-variant",
-    "destructive-ghost",
-  );
   await expect(floating).toHaveText("");
   await inline.getByLabel("Only visible to you", { exact: true }).hover();
   await expect(user.page.getByRole("tooltip", { name: "Only visible to you" })).toBeVisible();

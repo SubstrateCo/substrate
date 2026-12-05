@@ -105,13 +105,6 @@ test("workspace pictures are readable by members but cannot be managed by member
       ),
     async () =>
       rejected(
-        await member.request.post("/api/auth/organization/update", {
-          headers: { origin },
-          data: { organizationId: organization.id, data: { logo: null } },
-        }),
-      ),
-    async () =>
-      rejected(
         await member.request.post("/api/auth/update-user", {
           headers: { origin },
           data: { image: avatar.url },

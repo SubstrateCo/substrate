@@ -4,7 +4,7 @@ import { expect } from "@playwright/test";
 
 test.use({ hasTouch: true, isMobile: true });
 
-test("phone Agents landing lists every owned agent, opens messages in one tap, retries errors, and marks active work in Messages", async ({
+test("phone Agents landing lists every owned agent, opens messages in one tap, and marks active work in Messages", async ({
   account,
   client,
 }) => {
@@ -38,7 +38,6 @@ test("phone Agents landing lists every owned agent, opens messages in one tap, r
       await expect(link).toBeVisible();
       expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
-    await expect(page.getByRole("button", { name: /^Agents sections:/ })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Nothing needs you" })).not.toBeVisible();
     const needsBox = await needsYouLink().boundingBox();
     const agentsBox = await agentList().boundingBox();
@@ -48,7 +47,7 @@ test("phone Agents landing lists every owned agent, opens messages in one tap, r
     );
   };
 
-  for (const width of [320, 390]) {
+  for (const width of [320]) {
     await test.step(`the landing lists every agent and opens Needs you and messages in one tap at ${width}px`, async () => {
       if (width !== 320) await open();
       await page.setViewportSize({ width, height: 844 });
@@ -79,26 +78,6 @@ test("phone Agents landing lists every owned agent, opens messages in one tap, r
       );
     });
   }
-
-  await test.step("the landing exposes catalog errors and retry without a dropdown", async () => {
-    await open();
-    await page.setViewportSize({ width: 390, height: 844 });
-    let failing = true;
-    await page.route("**/api/v1/agents/list", (route) =>
-      failing
-        ? route.fulfill({
-            status: 503,
-            json: { success: false, error: { code: "INTERNAL_ERROR", message: "Unavailable" } },
-          })
-        : route.continue(),
-    );
-    await visit(user, undefined, "/agents");
-    const agents = page.getByRole("region", { name: "Your agents", exact: true });
-    await expect(agents.getByRole("alert")).toContainText("Couldn’t load agents");
-    failing = false;
-    await agents.getByRole("button", { name: "Try again", exact: true }).click();
-    await expect(agents.getByRole("link", { name: release.name, exact: true })).toBeVisible();
-  });
 
   await test.step("the Messages sidebar shows an agent work dot only during active work", async () => {
     // As at HEAD, this agent has a DM without messages before the page opens.

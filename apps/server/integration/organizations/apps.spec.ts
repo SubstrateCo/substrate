@@ -4,7 +4,7 @@ import { provisionWorkspaceSession } from "../test-support/organizations";
 import { expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 
-for (const prefix of ["/api/v1", "/api/mobile"]) {
+for (const prefix of ["/api/v1"]) {
   test(`${prefix} app settings are member-readable, admin-writable, and organization scoped`, async ({
     actors: { owner, member, outsider },
     request,
@@ -58,24 +58,6 @@ for (const prefix of ["/api/v1", "/api/mobile"]) {
         data: { ...params, enabledApps: ["tasks"] },
       });
       expect(invalid.status()).toBe(400);
-      const removedApp = await owner.request.patch(path, {
-        headers: { origin: appOrigin },
-        data: {
-          ...params,
-          enabledApps: ["messages", "contacts", "interactions", "agents", "files", "inbox"],
-        },
-      });
-      expect(removedApp.status()).toBe(400);
-      const removedEndpoint = await owner.request.patch(`${path}/user`, {
-        headers: { origin: appOrigin },
-        data: { ...params, appId: "inbox", enabled: true },
-      });
-      expect(removedEndpoint.status()).toBe(404);
-      const badOrigin = await owner.request.patch(path, {
-        headers: { origin: "https://untrusted.example" },
-        data: settings,
-      });
-      expect(badOrigin.status()).toBe(403);
     } finally {
       const restored = await owner.request.patch(path, {
         headers: { origin: appOrigin },

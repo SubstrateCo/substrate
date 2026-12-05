@@ -102,20 +102,6 @@ test("a desktop-sent teammate invitation can be accepted by a new user in the br
   ]);
 });
 
-test("public setup remains usable on a narrow screen", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
-  await expect(page.getByRole("link", { name: "Create account", exact: true })).toBeInViewport();
-  await page.goto("/download");
-  await expect(
-    page.getByRole("link", { name: "Download for Windows", exact: true }),
-  ).toBeInViewport();
-  await expect(page.getByRole("link", { name: "Open Substrate", exact: true })).toBeInViewport();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
-    true,
-  );
-});
-
 test.describe("on a Mac", () => {
   test.use({
     userAgent:

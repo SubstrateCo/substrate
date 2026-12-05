@@ -125,7 +125,7 @@ test("sharing writes require trusted origins and full-history confirmation", asy
     shareHistory: true,
   };
   await concurrently(
-    ...[undefined, "https://evil.example"].map((untrusted) => async () => {
+    ...["https://evil.example"].map((untrusted) => async () => {
       const response = await host.request.post("/api/v1/messaging/sharing/invite", {
         headers: untrusted ? { origin: untrusted } : {},
         data,

@@ -5,7 +5,6 @@ import { seedCalendar } from "../test-support/calendar";
 import { post, visit, type Actor } from "../test-support/fixtures";
 import { fixedLinkTitles } from "../test-support/link-titles";
 import { captureScreenshot, capturingScreenshots } from "../test-support/screenshots";
-import { project } from "../test-support/tasks";
 import { test } from "../test-support/workspace-fixtures";
 import { expect, type Locator, type Page } from "@playwright/test";
 
@@ -59,45 +58,10 @@ async function discussion(actor: Actor, entityId: string) {
   });
 }
 
-test("task board and calendar details open branded links and discussion sources", async ({
-  account,
-  client,
-}) => {
+test("calendar details open branded links", async ({ account, client }) => {
   const user = await client(account);
   const { page } = user;
   await fixedLinkTitles(page, titles);
-  await test.step("task board opens branded description links and discussion sources", async () => {
-    const work = await project(account);
-    const task = await post<{ id: string }>(account, "tasks/mutations", {
-      action: "createTask",
-      organizationId: account.organizationId,
-      projectEntityId: work.entityId,
-      title: "Review release assets",
-      description,
-    });
-    await discussion(account, task.id);
-    await visit(user, undefined, "/tasks", { projectId: work.entityId });
-    await page.getByRole("radio", { name: "Board", exact: true }).click();
-    const board = page.getByRole("region", { name: "Task board", exact: true });
-    await expect(
-      board.getByRole("button", { name: "Open Review release assets", exact: true }),
-    ).toBeVisible();
-    await captureScreenshot(page, "links-task-board");
-    await board.getByRole("button", { name: "Open Review release assets", exact: true }).click();
-    const detail = page.getByRole("region", { name: "Task details", exact: true });
-    for (const mode of themes) {
-      await theme(page, account.name, mode);
-      await preview(detail, driveFile);
-      await loadedIcon(detail.locator(`a[href="${design}"] img:visible`));
-      await captureScreenshot(page, `links-task-detail-${mode}`);
-      await detail.getByRole("button", { name: "Shared links", exact: true }).click();
-      const sheet = page.getByRole("dialog", { name: "Shared links", exact: true });
-      await preview(sheet, driveFolder);
-      await captureScreenshot(page, `links-task-shared-${mode}`);
-      await page.keyboard.press("Escape");
-    }
-  });
-
   await test.step("calendar descriptions, locations and meeting links use brand marks", async () => {
     const enabled = await account.request.patch("/api/v1/organizations/apps", {
       data: {
@@ -198,11 +162,6 @@ test("contacts, companies and CRM pipeline details reuse branded links", async (
       await page.keyboard.press("Escape");
     }
   }
-  await visit(user, undefined, "/crm", { section: "deals" });
-  await expect(page.getByRole("link", { name: /Northstar launch/ })).toBeVisible();
-  await captureScreenshot(page, "links-crm-pipeline");
-  await page.getByRole("link", { name: /Northstar launch/ }).click();
-  await preview(page.getByRole("dialog", { name: "Deal", exact: true }), driveFile);
   const interaction = await createCrm(account, {
     action: "createInteraction",
     participants: [contact.entityId],

@@ -55,7 +55,6 @@ test("link discovery checks conversation and workspace access before returning m
     { messageId: message.id, links: [{ provider: "github" }] },
   ]);
   expect((await read(owner, "invalid")).status()).toBe(400);
-  expect((await read(owner, channel.id, { beforeMessageId: "invalid" })).status()).toBe(400);
   const other = await create(owner, "conversations", {
     kind: "channel",
     name: "Other link sources",

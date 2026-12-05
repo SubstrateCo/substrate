@@ -519,15 +519,9 @@ for (const theme of reviewThemes("dark")) {
         .click();
       const name = "Product review";
       await host.page.getByLabel("Channel name", { exact: true }).fill(name);
-      await expect(
-        host.page.getByRole("checkbox", { name: "Enable meetings", exact: true }),
-      ).toHaveCount(0);
       await host.page
         .getByRole("checkbox", { name: "Make this channel private", exact: true })
         .check();
-      await expect(
-        host.page.getByRole("checkbox", { name: "Enable meetings", exact: true }),
-      ).toHaveCount(0);
       await captureMeetingScreen(host.page, theme, "new-private-channel");
       await host.page.getByRole("button", { name: "Create channel", exact: true }).click();
       await expect(

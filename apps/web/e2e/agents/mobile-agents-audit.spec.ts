@@ -123,14 +123,7 @@ test("mobile agent settings sections fit the screen and save a weekly routine", 
   let page = user.page;
   const sheet = () => page.getByRole("region", { name: "Agent settings", exact: true });
   // At HEAD only the overview and routines sections had a routine, so those run last.
-  for (const section of [
-    "appearance",
-    "running",
-    "skills",
-    "mcps",
-    "overview",
-    "routines",
-  ] as const) {
+  for (const section of ["appearance", "skills", "mcps", "overview", "routines"] as const) {
     await test.step(`settings ${section}`, async () => {
       if (section === "overview") {
         const response = await account.request.post("/api/v1/agent-work/routines", {

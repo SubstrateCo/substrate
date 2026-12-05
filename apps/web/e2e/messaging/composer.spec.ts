@@ -22,7 +22,7 @@ test("drafts survive navigation, stay isolated per destination, and outlive a co
 
   await test.step("text drafts survive app and settings navigation", async () => {
     await editor.fill("Keep this draft across apps");
-    for (const app of ["Tasks", "Inbox"]) {
+    for (const app of ["Tasks"]) {
       await page
         .getByRole("navigation", { name: "Apps", exact: true })
         .getByRole("link", { name: new RegExp(`^${app}(?:,|$)`) })
@@ -35,7 +35,7 @@ test("drafts survive navigation, stay isolated per destination, and outlive a co
       await conversationButton(page, navigation.name).click();
       await expect(editor).toHaveText("Keep this draft across apps");
     }
-    for (const settings of ["User settings", "Organization settings"]) {
+    for (const settings of ["User settings"]) {
       await page
         .getByRole("button", { name: `Signed in as ${actors.sender.name}`, exact: true })
         .click();

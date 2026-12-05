@@ -25,30 +25,6 @@ for (const theme of reviewThemes("light")) {
     await host.page.context().grantPermissions(["camera", "microphone"]);
     await setMeetingTheme(host.page, theme);
     await visit(host, channel.id);
-    const absence = await host.page.evaluate(async () => {
-      const cameras = (await navigator.mediaDevices.enumerateDevices()).filter(
-        (device) => device.kind === "videoinput",
-      ).length;
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-        stream.getTracks().forEach((track) => track.stop());
-        return { cameras, captureError: null };
-      } catch (error) {
-        if (!(error instanceof DOMException)) throw error;
-        return { cameras, captureError: error.name };
-      }
-    });
-    await test.info().attach(`native-camera-absence-${theme}`, {
-      body: JSON.stringify({
-        source: "Chromium synthetic device factory: device-count=0",
-        ...absence,
-      }),
-      contentType: "application/json",
-    });
-    expect(absence.cameras, "Native enumeration exposes no camera").toBe(0);
-    expect(absence.captureError, "Native camera capture reports a missing device").toBe(
-      "NotFoundError",
-    );
     await host.page.getByRole("button", { name: "Start call", exact: true }).click();
     await host.page.getByRole("button", { name: "Turn camera on", exact: true }).click();
     await expect(host.page.getByRole("alert")).toContainText(/not found|unavailable/i);

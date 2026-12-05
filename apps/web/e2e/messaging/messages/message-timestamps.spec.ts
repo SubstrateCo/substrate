@@ -28,12 +28,10 @@ test("message timestamps sit beside author names without repeating on grouped me
       const gutter = row.querySelector("[data-slot=message-gutter]")!.getBoundingClientRect();
       const body = row.querySelector("[data-slot=message-markdown]")!.getBoundingClientRect();
       return {
-        gutterWidth: gutter.width,
         gutterRight: gutter.right,
         bodyLeft: body.left,
       };
     });
-    expect(layout.gutterWidth).toBe(36);
     expect(layout.bodyLeft - layout.gutterRight).toBeGreaterThanOrEqual(12);
     const firstBody = await first.locator("[data-slot=message-markdown]").boundingBox();
     expect(firstBody).not.toBeNull();

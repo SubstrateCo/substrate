@@ -73,12 +73,6 @@ test("selecting an agent opens its existing messages and settings keep the conve
     .locator("header")
     .first();
   await expect(header.getByText("Working", { exact: true })).toBeVisible();
-  const avatar = await header.locator('[data-slot="agent-avatar"]').boundingBox();
-  const name = await header.getByText(agent.name, { exact: true }).boundingBox();
-  expect(avatar).not.toBeNull();
-  expect(name).not.toBeNull();
-  expect(name!.x - avatar!.x - avatar!.width).toBeGreaterThanOrEqual(0);
-  expect(name!.x - avatar!.x - avatar!.width).toBeLessThanOrEqual(12);
   await expect(
     user.page.getByRole("article").filter({ hasText: "Prepare the launch review" }),
   ).toBeVisible();

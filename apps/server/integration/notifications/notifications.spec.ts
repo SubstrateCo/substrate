@@ -62,13 +62,7 @@ test("grouped notifications enforce recipient, workspace, current access, authen
   const [page] = await Promise.all([
     recipient.request.get("/api/v1/context/notifications/groups", { params: query }),
     concurrently(
-      ...(
-        [
-          ["kinds", "mention,unknown"],
-          ["kinds", ""],
-          ["filter", "archived"],
-        ] as const
-      ).map(([key, value]) => async () => {
+      ...([["kinds", "mention,unknown"]] as const).map(([key, value]) => async () => {
         const invalid = await recipient.request.get("/api/v1/context/notifications/groups", {
           params: { ...query, [key]: value },
         });

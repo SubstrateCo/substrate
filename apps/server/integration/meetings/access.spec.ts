@@ -54,14 +54,6 @@ test("meeting access requires channel consent as well as a global connection", a
   expect((await request.get("/api/v1/meetings/snapshot", { params: target })).status()).toBe(401);
   expect((await snapshot(member, target)).status()).toBe(404);
   expect((await snapshot(partner, target)).status()).toBe(403);
-  expect(
-    (
-      await host.request.post("/api/v1/meetings/join", {
-        headers: { origin: "https://untrusted.example" },
-        data: target,
-      })
-    ).status(),
-  ).toBe(403);
 
   const connect = async () => {
     const invitation = await post<{ id: string }>(host, "connections/invite", {

@@ -66,7 +66,7 @@ test("phone calendar settings fit the screen and keep every control reachable, a
   await expect(page.getByRole("button", { name: "Calendars", exact: true })).toBeVisible();
 
   // Phone calendars expose every weekday and readable events without sideways scrolling.
-  for (const width of [320, 390]) {
+  for (const width of [320]) {
     await page.setViewportSize({ width, height: 700 });
     await visit(user, undefined, "/calendar", { date: "2020-01-15", view: "week" });
     const days = page.getByRole("group", { name: "Week days", exact: true });

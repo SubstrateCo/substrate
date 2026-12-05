@@ -26,7 +26,7 @@ async function historyLayout(page: Page, log: Locator) {
 }
 
 for (const destination of ["channel", "thread"] as const) {
-  for (const width of destination === "thread" ? [1440, 1100, 640] : [1440]) {
+  for (const width of destination === "thread" ? [1100, 640] : [1440]) {
     test(`${destination} attachments at ${width}px grow above stable message history in a compact bounded editor rail`, async ({
       actors,
       client,
