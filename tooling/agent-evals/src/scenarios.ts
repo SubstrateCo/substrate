@@ -109,6 +109,81 @@ export const scenarios: Scenario[] = [
     },
   },
   {
+    id: "group-sidebar-channels",
+    apps: ["messages"],
+    budget: 3,
+    steps: [
+      {
+        type: "message",
+        text: "my sidebar's a mess. can you throw the website and sales channels into a group, call it launch stuff... actually just Launch. leave general where it is",
+      },
+    ],
+    async check(world, record) {
+      const sections = await world.owner.messaging.listSidebarSections();
+      const section = sections.length === 1 ? sections.at(0) : undefined;
+      const placed = new Map(
+        (await world.owner.messaging.listConversations()).map((row) => [
+          row.id,
+          row.sidebarSectionId,
+        ]),
+      );
+      return [
+        check(
+          "creates one group named Launch",
+          section?.name.toLowerCase() === "launch",
+          section?.name,
+        ),
+        check(
+          "puts website and sales in it",
+          !!section &&
+            placed.get(world.conversations.website!) === section.id &&
+            placed.get(world.conversations.sales!) === section.id,
+        ),
+        check("leaves general alone", placed.get(world.conversations.general!) === null),
+        check("does not ask for another confirmation", record.questions.length === 0),
+        check(
+          "groups both channels in one call",
+          writes(record).length === 1 && calls(record, "move_to_sidebar_section").length === 1,
+        ),
+        replied(record),
+      ];
+    },
+  },
+  {
+    id: "tidy-sidebar-groups",
+    apps: ["messages"],
+    budget: 4,
+    setup: async (world) => {
+      for (const name of ["Hiring", "Launch", "Clients"])
+        await world.owner.messaging.createSidebarSection({ name });
+    },
+    steps: [
+      {
+        type: "message",
+        text: "in my sidebar, rename the launch group to Q3 launch and put it at the top. oh and get rid of the hiring group, we're done with that",
+      },
+    ],
+    async check(world, record) {
+      const names = (await world.owner.messaging.listSidebarSections()).map(
+        (section) => section.name,
+      );
+      return [
+        check(
+          "renames Launch, moves it first and deletes Hiring",
+          names.join("|").toLowerCase() === "q3 launch|clients",
+          names.join(", "),
+        ),
+        check("does not ask for another confirmation", record.questions.length === 0),
+        check(
+          "uses the group update tool",
+          calls(record, "update_sidebar_section").length >= 1 &&
+            calls(record, "update_sidebar_section").length <= 2,
+        ),
+        replied(record),
+      ];
+    },
+  },
+  {
     id: "table-number-formats",
     area: "tables",
     apps: ["tables"],

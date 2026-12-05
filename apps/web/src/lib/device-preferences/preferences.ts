@@ -63,8 +63,9 @@ export const preferences = {
     schema: z.uuid().optional(),
     fallback: undefined,
   }),
+  /** Built-in sections by kind, and the person's own sections by ID. */
   conversationSections: definePreference("substrate:messaging:collapsed-sections", {
-    schema: z.partialRecord(z.enum(["channel", "partner", "dm"]), z.boolean()),
+    schema: z.record(z.string().max(64), z.boolean()),
     fallback: {},
   }),
   lastConversation: defineScopedPreference(workspaceKey("messaging:last-conversation"), {

@@ -19,6 +19,7 @@ import { mcpFileTools, messageFiles, type FileContentReader } from "./files";
 import { mcpMessagingQueries } from "./messaging/messaging";
 import { publishingTools, replyConversation } from "./messaging/publishing";
 import { settleThread } from "./messaging/settled";
+import { mcpSidebarTools } from "./messaging/sidebar";
 import { mcpNotificationTools } from "./notifications";
 import { mcpTaskQueries } from "./projects/tasks";
 import { agentWrites } from "./projects/writes";
@@ -148,6 +149,9 @@ export function serverToolHandlers(
     list_tasks: (value) => queries.listTasks(value),
     list_conversations: (value) => messaging.listConversations(value),
     update_channel: (value) => renameChannel(ctx, identity, value),
+    list_sidebar_sections: () => mcpSidebarTools(ctx, identity).list(),
+    move_to_sidebar_section: (value) => mcpSidebarTools(ctx, identity).move(value),
+    update_sidebar_section: (value) => mcpSidebarTools(ctx, identity).update(value),
     read_conversation: (value) => messaging.readConversation(value),
     read_thread: (value) => messaging.readThread(value),
     move_messages: (value) => moveMessages(ctx, identity, value),

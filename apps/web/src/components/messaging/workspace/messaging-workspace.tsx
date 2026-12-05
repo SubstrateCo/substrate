@@ -27,6 +27,7 @@ import { CreateConversationDialog } from "@/components/messaging/conversations/c
 import { ConversationHeader } from "@/components/messaging/conversations/header/conversation-header";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
 import { useDirectMessageTargets } from "@/components/messaging/workspace/use-direct-message-targets";
+import { useSidebarOrganizer } from "@/components/messaging/workspace/use-sidebar-organizer";
 import { Button } from "@/components/ui/button";
 import { AppAvailability } from "@/components/workspace/apps/app-availability";
 import { useRestoreSelection } from "@/components/workspace/use-restore-selection";
@@ -151,6 +152,7 @@ export function MessagingWorkspace({
     restoreFocus,
   } = useStateDialog<StartableConversationKind>(focusConversationSidebar);
   const state = resource.status;
+  const sidebar = useSidebarOrganizer(organizationId);
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <PageLayout
@@ -171,6 +173,7 @@ export function MessagingWorkspace({
           selectedId={selected?.id}
           onSelect={() => setSidebarOpen(false)}
           conversationLink={(id) => messageLink(organizationId, id)}
+          organizer={sidebar.organizer}
           renderSectionActions={(section) =>
             section === "channel" ? (
               <ChannelCreateActions onCreate={create} />
@@ -231,6 +234,7 @@ export function MessagingWorkspace({
           }}
         />
       )}
+      {sidebar.dialogs}
     </div>
   );
 }

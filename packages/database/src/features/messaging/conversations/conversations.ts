@@ -140,7 +140,7 @@ export function conversationOperations(
   return {
     async listConversations(selectedConversationId?: string) {
       return read(async (tx) => {
-        const { viewer, context } = await authenticate(tx);
+        const { viewer, context, actor } = await authenticate(tx);
         const rows = await tx
           .select()
           .from(messagingConversations)
@@ -190,6 +190,22 @@ export function conversationOperations(
                 and(
                   inArray(messagingConnections.conversationId, ids),
                   isNull(messagingConnections.disconnectedAt),
+                ),
+              )
+          : [];
+        // The viewer's own sidebar sections. Nobody else's placement is read.
+        const placements = ids.length
+          ? await tx
+              .select({
+                conversationId: messagingParticipants.conversationId,
+                sectionId: messagingParticipants.sidebarSectionId,
+              })
+              .from(messagingParticipants)
+              .where(
+                and(
+                  inArray(messagingParticipants.conversationId, ids),
+                  eq(messagingParticipants.actorEntityId, actor.entityId),
+                  isNull(messagingParticipants.leftAt),
                 ),
               )
           : [];
@@ -248,6 +264,9 @@ export function conversationOperations(
               }),
             ),
             joined: members.some((participant) => participant.userId === scope.userId),
+            sidebarSectionId:
+              placements.find((placement) => placement.conversationId === row.id)?.sectionId ??
+              null,
             canShare: canShare(row, viewer, connectedIds.has(scope.organizationId)),
             canManage: canManage(row, viewer),
             canDelete: canDelete(row, viewer),

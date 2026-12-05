@@ -11,12 +11,14 @@ import { requireMessage, visibleConversations } from "../../messaging/access";
 import { conversationDisplayName } from "../../messaging/display-name";
 import { joinSettler, settlerSelection } from "../../messaging/messages/settler";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
+import { placements } from "../../messaging/sidebar/sidebar-store";
 import { messageFiles } from "../files";
 import { excerpt, iso } from "../formatting";
 import { newest, newestFirstPagination, olderThan, pagination, position } from "../pagination";
 import { recordsOfMessages } from "../records/links";
 import { authorSelection } from "./authors";
 import { settledOf } from "./settled";
+import { findSidebarOwner } from "./sidebar";
 import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
 
 export function mcpMessagingQueries(ctx: RepositoryContext, identity: SessionIdentity) {
@@ -55,12 +57,21 @@ export function mcpMessagingQueries(ctx: RepositoryContext, identity: SessionIde
         .orderBy(desc(activeAt), desc(messagingConversations.id))
         .limit(p.take);
       const page = p.page(rows, position);
+      const owner = await findSidebarOwner(db, identity);
+      const sections = owner
+        ? await placements(
+            db,
+            owner,
+            page.items.map((row) => row.id),
+          )
+        : new Map<string, { id: string; name: string }>();
       return {
         items: page.items.map((row) => ({
           id: row.id,
           kind: row.kind,
           name: row.name,
           lastActivityAt: row.lastActivityAt ? iso(row.lastActivityAt) : null,
+          sidebarSection: sections.get(row.id) ?? null,
         })),
         nextCursor: page.nextCursor,
       };

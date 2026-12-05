@@ -66,6 +66,8 @@ export type ToolTarget = (
   | { field: string; access: "message" }
   /** A channel whose current owner is the caller, or the agent's owner. */
   | { field: string; access: "channel_owner" }
+  /** A conversation the caller can open. */
+  | { field: string; access: "conversation" }
 ) & {
   /** false: a replay does not check the target, because the call can end the agent's access. */
   replay?: false;

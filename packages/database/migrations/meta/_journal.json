@@ -260,6 +260,13 @@
       "when": 1796489125923,
       "tag": "0036_notification_unification",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796500073367,
+      "tag": "0037_wet_star_brand",
+      "breakpoints": true
     }
   ]
 }

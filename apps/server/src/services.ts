@@ -38,6 +38,7 @@ import type { MeetingSfu } from "./v1/meetings/sfu/sfu";
 import { createReadService } from "./v1/messaging/read-service";
 import { createMessagingService } from "./v1/messaging/service";
 import { createSharingService } from "./v1/messaging/sharing/service";
+import { createSidebarService } from "./v1/messaging/sidebar-service";
 import { createPushService } from "./v1/notifications/push-service";
 import { createNotificationPreferencesService } from "./v1/notifications/service";
 import { createOrganizationService } from "./v1/organizations/service";
@@ -96,6 +97,7 @@ export function createServices(deps: {
     }),
     meetingRings: createMeetingRingService(deps),
     messagingRead: createReadService(deps.publish),
+    messagingSidebar: createSidebarService(deps.publish),
     sharing: createSharingService(deps),
     tasks: createTasksService(deps),
     context: createContextService(deps),

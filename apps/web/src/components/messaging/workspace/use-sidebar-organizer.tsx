@@ -1,0 +1,98 @@
+import { conversationName } from "@substrate/contracts/messaging/conversations";
+import type { SidebarSection } from "@substrate/contracts/messaging/sidebar";
+
+import { useQuery } from "@tanstack/react-query";
+
+import type { ReactNode } from "react";
+
+import type { SidebarOrganizer } from "../conversations/sidebar/conversation-sidebar";
+import { focusConversationSidebar } from "../conversations/sidebar/conversation-sidebar-focus";
+import {
+  DeleteSidebarSectionDialog,
+  SidebarSectionNameDialog,
+} from "../conversations/sidebar/sidebar-section-dialogs";
+import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
+import type { Conversation } from "@/lib/messaging/conversations";
+import { sidebarSectionsOptions, useSidebarSectionActions } from "@/queries/messaging/sidebar";
+import { toast } from "sonner";
+
+type SectionDialog =
+  | { kind: "create"; conversation?: Conversation }
+  | { kind: "rename"; section: SidebarSection }
+  | { kind: "delete"; section: SidebarSection };
+
+/** The person's own sidebar sections: their data, their changes and their dialogs. */
+export function useSidebarOrganizer(organizationId: string) {
+  const sections = useQuery(sidebarSectionsOptions(organizationId));
+  const actions = useSidebarSectionActions(organizationId);
+  const dialog = useStateDialog<SectionDialog>(focusConversationSidebar);
+  const failed = (fallback: string) => (error: Error) =>
+    toast.error(actionErrorMessage(error, fallback));
+  const organizer: SidebarOrganizer = {
+    // Without sections, the sidebar shows only the built-in sections.
+    sections: sections.data ?? [],
+    onMove: (conversationId, sectionId) =>
+      actions.move.mutate(
+        { conversationId, sectionId },
+        { onError: failed("We couldn’t move this conversation. Try again.") },
+      ),
+    onCreate: (conversation) =>
+      dialog.open({ kind: "create", conversation }, document.activeElement),
+    onRename: (section) => dialog.open({ kind: "rename", section }, document.activeElement),
+    onDelete: (section) => dialog.open({ kind: "delete", section }, document.activeElement),
+    onReorder: (sectionIds) =>
+      actions.reorder.mutate(sectionIds, {
+        onError: failed("We couldn’t reorder your sections. Try again."),
+      }),
+  };
+  const open = dialog.value;
+  const state = {
+    onClose: () => {
+      dialog.close();
+      actions.create.reset();
+      actions.rename.reset();
+      actions.remove.reset();
+    },
+    onRestoreFocus: dialog.restoreFocus,
+  };
+  let dialogs: ReactNode = null;
+  if (open?.kind === "create")
+    dialogs = (
+      <SidebarSectionNameDialog
+        {...state}
+        conversationName={open.conversation && conversationName(open.conversation)}
+        pending={actions.create.isPending}
+        error={actions.create.error}
+        onSave={(name) =>
+          actions.create.mutate(
+            { name, conversationId: open.conversation?.id },
+            { onSuccess: state.onClose },
+          )
+        }
+      />
+    );
+  else if (open?.kind === "rename")
+    dialogs = (
+      <SidebarSectionNameDialog
+        {...state}
+        name={open.section.name}
+        pending={actions.rename.isPending}
+        error={actions.rename.error}
+        onSave={(name) =>
+          actions.rename.mutate({ sectionId: open.section.id, name }, { onSuccess: state.onClose })
+        }
+      />
+    );
+  else if (open?.kind === "delete")
+    dialogs = (
+      <DeleteSidebarSectionDialog
+        {...state}
+        name={open.section.name}
+        pending={actions.remove.isPending}
+        error={actions.remove.error}
+        onConfirm={() => actions.remove.mutate(open.section.id, { onSuccess: state.onClose })}
+      />
+    );
+  return { organizer, dialogs };
+}

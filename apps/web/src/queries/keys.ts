@@ -298,6 +298,9 @@ export const queryKeys = {
     ] as const,
   managedConversations: (organizationId: string) =>
     [...queryKeys.conversations(organizationId), "managed"] as const,
+  /** Under the conversations, so every list refresh also refreshes the person's sections. */
+  sidebarSections: (organizationId: string) =>
+    [...queryKeys.conversations(organizationId), "sidebar-sections"] as const,
   conversationSharing: (organizationId: string, conversationId?: string) =>
     [
       ...queryKeys.conversations(organizationId),

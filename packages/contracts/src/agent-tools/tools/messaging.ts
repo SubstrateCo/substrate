@@ -1,11 +1,14 @@
 import { agentAsk } from "../../agent-work/requests/requests.ts";
 import { MAX_ATTACHMENTS, fileSource } from "../../files/attachments.ts";
 import { conversationInput, storedConversationKind } from "../../messaging/input.ts";
+import { sidebarSectionLimits } from "../../messaging/sidebar/sidebar.ts";
 import { attachmentTypes, discussionTypes } from "../../records/registry.ts";
 import { fileRefsOmittedByOlderServers } from "./files.ts";
 import { messageRecord } from "./links.ts";
 import { author, excerpt, id, page, pageInput, requestId, timed, timestamp } from "./shared.ts";
 import { z } from "zod";
+
+const sidebarSectionRef = z.object({ id, name: z.string() });
 
 const records = z
   .array(messageRecord)
@@ -76,8 +79,103 @@ export const messagingTools = {
         kind: storedConversationKind,
         name: z.string(),
         lastActivityAt: timestamp.nullable(),
+        // Servers from before sidebar groups omit it.
+        sidebarSection: sidebarSectionRef
+          .nullable()
+          .default(null)
+          .describe(
+            "Your owner's sidebar group that holds it. null when it is in a built-in section.",
+          ),
       }),
     ),
+  },
+  list_sidebar_sections: {
+    title: "List sidebar groups",
+    description:
+      "List your owner's own sidebar groups (sections) in Messages, in sidebar order, with the conversations in each. Only your owner sees these groups. Conversations outside a group stay in the built-in Channels, Partner channels and Direct messages sections and are not listed here. To group conversations, use move_to_sidebar_section; to rename, reorder or delete a group, use update_sidebar_section.",
+    readOnly: true,
+    input: z.strictObject({}),
+    output: z.object({
+      sections: z.array(
+        sidebarSectionRef.extend({
+          conversations: z.array(z.object({ id, kind: storedConversationKind, name: z.string() })),
+        }),
+      ),
+    }),
+  },
+  move_to_sidebar_section: {
+    targets: [{ field: "conversationIds[]", access: "conversation" }],
+    title: "Move to sidebar group",
+    description:
+      "Put conversations into one of your owner's sidebar groups (sections) in Messages, by group name. A name that matches no group, ignoring case, creates that group. Set section to null to take the conversations out of their group, back to the built-in sections. Only your owner sees groups: this does not change the conversations, their members or what anyone else sees. Your owner must be a member of each conversation, and record discussions cannot be grouped. Find conversation IDs with list_conversations. Runs immediately without a separate approval.",
+    readOnly: false,
+    idempotent: true,
+    input: z.strictObject({
+      requestId,
+      conversationIds: z
+        .array(id)
+        .min(1)
+        .max(50)
+        .describe("The conversations to move, from list_conversations."),
+      section: z
+        .string()
+        .trim()
+        .min(1)
+        .max(sidebarSectionLimits.name)
+        .nullable()
+        .describe(
+          "The group's name, such as Clients. A new name creates the group. null removes the conversations from their group.",
+        ),
+    }),
+    output: z.object({
+      section: sidebarSectionRef
+        .extend({ created: z.boolean().describe("true when this call created the group.") })
+        .nullable(),
+      conversationIds: z.array(id),
+    }),
+  },
+  update_sidebar_section: {
+    title: "Update sidebar group",
+    description:
+      "Rename, reorder or delete one of your owner's sidebar groups (sections) in Messages, named by its current name, ignoring case. Set name to rename it, position to move it (1 is the top group), or both in one call. Set delete true to delete the group: its conversations go back to the built-in sections, and nothing else changes. Only your owner sees groups. To put conversations into a group, use move_to_sidebar_section. Runs immediately without a separate approval.",
+    readOnly: false,
+    idempotent: true,
+    destructive: true,
+    input: z.strictObject({
+      requestId,
+      section: z
+        .string()
+        .trim()
+        .min(1)
+        .max(sidebarSectionLimits.name)
+        .describe("The group's current name, as list_sidebar_sections shows it."),
+      name: z
+        .string()
+        .trim()
+        .min(1)
+        .max(sidebarSectionLimits.name)
+        .optional()
+        .describe("A new name for the group."),
+      position: z
+        .number()
+        .int()
+        .min(1)
+        .max(sidebarSectionLimits.sections)
+        .optional()
+        .describe(
+          "Where the group goes: 1 is the top. A number past the last group moves it last.",
+        ),
+      delete: z
+        .boolean()
+        .default(false)
+        .describe("true deletes the group. Leave name and position out."),
+    }),
+    output: z.object({
+      deleted: z.boolean(),
+      sections: z
+        .array(sidebarSectionRef)
+        .describe("Every group of your owner after the change, in sidebar order."),
+    }),
   },
   read_conversation: {
     title: "Read conversation",

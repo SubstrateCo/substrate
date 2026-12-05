@@ -14,6 +14,7 @@ import { linkOperations } from "./messages/links";
 import { messageOperations } from "./messages/messages";
 import { reactionOperations } from "./messages/reactions";
 import { readOperations } from "./read-state/read-state";
+import { sidebarOperations } from "./sidebar/sidebar";
 import { threadFollowingOperations } from "./threads/following";
 
 function messagingOperations(
@@ -36,6 +37,7 @@ function messagingOperations(
     ...reactionOperations(db, scope, authenticate, read),
     ...readOperations(db, scope, authenticate),
     ...threadFollowingOperations(db, scope, authenticate),
+    ...sidebarOperations(db, scope, authenticate),
   };
 }
 

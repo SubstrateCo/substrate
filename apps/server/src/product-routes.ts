@@ -26,6 +26,7 @@ import { createMeetingRoutes } from "./v1/meetings/routes";
 import { createReadRoutes } from "./v1/messaging/read-routes";
 import { createMessagingRoutes } from "./v1/messaging/routes";
 import { createSharingRoutes } from "./v1/messaging/sharing/routes";
+import { createSidebarRoutes } from "./v1/messaging/sidebar-routes";
 import { createPushRoutes } from "./v1/notifications/push-routes";
 import { createNotificationPreferencesRoutes } from "./v1/notifications/routes";
 import { createOrganizationRoutes } from "./v1/organizations/routes";
@@ -69,6 +70,7 @@ export function createProductRoutes(services: Services, scopes: Scopes) {
     .route("/meetings/rings", createMeetingRingRoutes(services.meetingRings, scopes))
     .route("/messaging", createReadRoutes(services.messagingRead, scopes))
     .route("/messaging/sharing", createSharingRoutes(services.sharing, scopes))
+    .route("/messaging/sidebar", createSidebarRoutes(services.messagingSidebar, scopes))
     .route("/connections", createConnectionRoutes(services.connections, scopes))
     .route("/mcp", createMcpRoutes(services.mcp, scopes))
     .route("/context", createContextRoutes(services.context, scopes))

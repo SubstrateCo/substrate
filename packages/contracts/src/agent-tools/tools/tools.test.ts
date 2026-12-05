@@ -143,10 +143,11 @@ test("message and task results from a server without file tools still parse, wit
 });
 
 test("every write with a requestId names what a replay or proposal must check", () => {
-  // Their checks are not about records: a setting, the agent's wake or subscription, a
-  // published message.
+  // Their checks are not about records: a setting, the owner's own sidebar groups, the agent's
+  // wake or subscription, a published message.
   const special = [
     "update_crm_settings",
+    "update_sidebar_section",
     "wake_me",
     "update_subscription",
     "unsubscribe",

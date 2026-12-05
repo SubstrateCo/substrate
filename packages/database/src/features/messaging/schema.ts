@@ -7,6 +7,7 @@ import { entities } from "../../core/entities/schema";
 import { idColumn } from "../../core/ids";
 import { organization } from "../../core/organizations/schema";
 import { searchDocument, trigramKey } from "../../core/search/indexing";
+import { messagingSidebarSections } from "./sidebar/sidebar.schema";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -84,6 +85,8 @@ export const messagingParticipants = pgTable(
     leftAt: timestamp("left_at", { withTimezone: true }),
     notificationLevel: text("notification_level").$type<NotificationLevel>(),
     notificationsMutedUntil: timestamp("notifications_muted_until", { withTimezone: true }),
+    /** The participant's own sidebar section. Null keeps the conversation in a built-in one. */
+    sidebarSectionId: uuid("sidebar_section_id"),
   },
   (table) => [
     primaryKey({ columns: [table.conversationId, table.actorEntityId] }),
@@ -91,6 +94,20 @@ export const messagingParticipants = pgTable(
       columns: [table.organizationId, table.actorEntityId, table.actorType],
       foreignColumns: [actors.organizationId, actors.entityId, actors.type],
     }),
+    // A participant can file the conversation only into a section of its own.
+    foreignKey({
+      name: "messaging_participants_sidebar_section_fk",
+      columns: [table.organizationId, table.actorEntityId, table.sidebarSectionId],
+      foreignColumns: [
+        messagingSidebarSections.organizationId,
+        messagingSidebarSections.actorEntityId,
+        messagingSidebarSections.id,
+      ],
+    }),
+    // Deleting a section clears its conversations first.
+    index("messaging_participants_sidebar_section_idx")
+      .on(table.sidebarSectionId)
+      .where(sql`${table.sidebarSectionId} IS NOT NULL`),
     index("messaging_participants_actor_idx").on(table.actorEntityId),
   ],
 );

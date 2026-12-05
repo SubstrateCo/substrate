@@ -104,14 +104,11 @@ test("migration preserves legacy access, deduplicates both directions, and does 
         VALUES (${channel.id}, ${channel.partner}, ${`user-${channel.partner}`}, ${approvedAt.toISOString()}, ${disconnected ? disconnectedAt.toISOString() : null})
       `;
       const actor = actors.find((person) => person.organizationId === channel.partner)!;
-      await db.insert(schema.messagingParticipants).values({
-        conversationId: channel.id,
-        organizationId: actor.organizationId,
-        actorEntityId: actor.entityId,
-        actorType: "human",
-        consentedAt,
-        leftAt: disconnected ? disconnectedAt : null,
-      });
+      // Later migrations add participant columns, so write and read the legacy rows by name.
+      await db.$client`
+        INSERT INTO messaging_participants (conversation_id, organization_id, actor_entity_id, actor_type, consented_at, left_at)
+        VALUES (${channel.id}, ${actor.organizationId}, ${actor.entityId}, 'human', ${consentedAt.toISOString()}, ${disconnected ? disconnectedAt.toISOString() : null})
+      `;
       await db.$client`
         INSERT INTO messaging_invitations (conversation_id, host_organization_id, sender_organization_id, inviter_id, email, purpose, target_organization_id, recipient_user_id, status, expires_at)
         VALUES (${channel.id}, ${channel.organizationId}, ${channel.organizationId}, ${`user-${channel.organizationId}`},
@@ -129,7 +126,12 @@ test("migration preserves legacy access, deduplicates both directions, and does 
         SELECT id, conversation_id, author_organization_id, author_actor_entity_id, body, created_at
         FROM messaging_messages ORDER BY id
       `;
-    const participantsBefore = await db.select().from(schema.messagingParticipants);
+    const legacyParticipants = () =>
+      db.$client`
+        SELECT conversation_id, organization_id, actor_entity_id, actor_type, consented_at, left_at
+        FROM messaging_participants ORDER BY conversation_id, actor_entity_id
+      `;
+    const participantsBefore = await legacyParticipants();
     const messagesBefore = await legacyMessages();
     const pendingChannelId = crypto.randomUUID();
     await db.insert(schema.messagingConversations).values({
@@ -162,7 +164,7 @@ test("migration preserves legacy access, deduplicates both directions, and does 
       ["a", "d", "limited", disconnectedAt],
     ]);
     expect(pairs.every((pair) => pair.createdAt.getTime() === approvedAt.getTime())).toBe(true);
-    expect(await db.select().from(schema.messagingParticipants)).toEqual(participantsBefore);
+    expect(await legacyParticipants()).toEqual(participantsBefore);
     expect(await legacyMessages()).toEqual(messagesBefore);
     const shares = await db.select().from(schema.messagingConnections);
     expect(shares).toHaveLength(5);

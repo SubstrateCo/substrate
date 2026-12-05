@@ -11,7 +11,7 @@ import type { EntityType } from "@substrate/contracts/records";
 import type { PermissionLevel, RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError } from "../../../errors";
-import { requireMessage } from "../../messaging/access";
+import { loadConversation, requireMessage } from "../../messaging/access";
 import { requireChannelRename } from "../../messaging/conversations/channel-names";
 
 async function requireRecords(
@@ -43,6 +43,8 @@ async function requireTarget(
   if (target.access === "message") await requireMessages(ctx, identity, ids);
   else if (target.access === "channel_owner")
     for (const id of ids) await requireChannelRename(ctx, identity, id);
+  else if (target.access === "conversation")
+    for (const id of ids) await loadConversation(ctx.db, identity, id);
   else await requireRecords(ctx, ids, level ?? target.access, target.type);
 }
 

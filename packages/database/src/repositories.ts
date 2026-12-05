@@ -300,6 +300,7 @@ function standalone(
       "getProfile",
       "listReactions",
       "listDiscussionAgents",
+      "listSidebarSections",
     ]),
     context: domain("context", [
       "messagePage",
