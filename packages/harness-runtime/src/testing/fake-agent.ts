@@ -52,6 +52,7 @@ export type FakeStep =
   | FakeV2Step
   | { usage: { used: number; size: number } }
   | { compaction: string }
+  | { notice: { severity: string; title: string; description?: string } }
   | { permission: { toolCallId: string; options?: PermissionOption[] } }
   | {
       elicitation: {
@@ -198,6 +199,8 @@ function fakeAgentApp(
             compactionId: "compaction-1",
             status: step.compaction,
           });
+        else if ("notice" in step)
+          await send(client, sessionId, { sessionUpdate: "notice", ...step.notice });
         else if ("permission" in step)
           record.permissions.push(
             await client.request("session/request_permission", {

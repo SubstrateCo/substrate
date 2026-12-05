@@ -700,6 +700,10 @@ export function createTurnExecutor(
     }
   }
 
+  function attentionReason(result: TurnResult): TurnAttentionReason {
+    return result.stopReason === "refusal" ? "refused" : "failed";
+  }
+
   async function finishLive(state: LiveTurn, result: TurnResult, options: { resume?: string }) {
     const status = finishedStatus(state, result);
     const usage = result.usage ?? state.usage;
@@ -718,7 +722,7 @@ export function createTurnExecutor(
         result.status === "completed" && state.reflection && !state.reflection.committed
           ? "Memory review ended without a successful update_memory call."
           : (result.error ?? null),
-      attentionReason: status === "needs_attention" ? "failed" : null,
+      attentionReason: status === "needs_attention" ? attentionReason(result) : null,
       interruption: state.stopping,
       consumedItemIds: [...new Set([...(result.consumedInputIds ?? []), ...state.consumed])],
       stillQueuedItemIds: state.stillQueued,
@@ -903,6 +907,13 @@ export function createTurnExecutor(
       case "error":
         await append(state, [
           { kind: "error", data: { code: event.code, message: event.message } },
+        ]);
+        return;
+      case "notice":
+        await append(state, [
+          event.severity === "info"
+            ? { kind: "note", data: { text: event.message } }
+            : { kind: "error", data: { code: "notice", message: event.message } },
         ]);
         return;
       case "turn.completed":

@@ -1,6 +1,6 @@
 import type { AcpConfigOption, AcpConfigSelectValue } from "../api.ts";
 import type { AcpUpdate } from "../driver.ts";
-import { progressPlan, toolSummary } from "../progress.ts";
+import { noticeUpdate, progressPlan, toolSummary } from "../progress.ts";
 import type { SessionConfigOption, SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 
 export function configOptionsV1(options: SessionConfigOption[] | null | undefined) {
@@ -78,9 +78,10 @@ export function updateV1(update: SessionUpdate): AcpUpdate | undefined {
     }
     case "plan_removed":
       return { type: "plan", plan: { id: update.planId, steps: [] } };
+    case "notice":
+      return noticeUpdate(update);
     case "current_mode_update":
     case "session_info_update":
-    case "notice":
     case "compaction_summary_chunk":
     case "prompt_suggestions_update":
     case "cursor_update":

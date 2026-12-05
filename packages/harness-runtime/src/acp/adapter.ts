@@ -46,6 +46,20 @@ interface LiveTurn {
   interrupted: boolean;
 }
 
+type EarlyStop = NonNullable<TurnResult["stopReason"]>;
+
+/**
+ * ACP stop reasons that end a turn before its work is done
+ * (StopReason, dist/v1/unstable/schema/types.gen.d.ts:3187; v2 keeps the names).
+ */
+const earlyStops: Record<EarlyStop, string> = {
+  refusal: "The model provider refused this request.",
+  max_tokens: "The model reached its output limit before it finished.",
+  max_turn_requests: "The agent reached its request limit before it finished.",
+};
+
+const isEarlyStop = (reason: string): reason is EarlyStop => Object.hasOwn(earlyStops, reason);
+
 const pairs = (values: Record<string, string>) =>
   Object.entries(values).map(([name, value]) => ({ name, value }));
 
@@ -232,6 +246,13 @@ class AcpSession {
           this.context.emit({ type: "compaction" }, this.scope());
         }
         return;
+      case "notice":
+        this.flush();
+        this.context.emit(
+          { type: "notice", severity: update.severity, message: update.message },
+          this.scope(),
+        );
+        return;
     }
   }
 
@@ -400,10 +421,18 @@ class AcpSession {
     try {
       const response = await this.connection.prompt(this.sessionId, input.text);
       this.flush();
-      const result: TurnResult = {
-        status: response.stopReason === "cancelled" ? "interrupted" : "completed",
-        consumedInputIds: turn.consumed,
-      };
+      const stopReason = response.stopReason;
+      const result: TurnResult = isEarlyStop(stopReason)
+        ? {
+            status: "failed",
+            stopReason,
+            error: earlyStops[stopReason],
+            consumedInputIds: turn.consumed,
+          }
+        : {
+            status: stopReason === "cancelled" ? "interrupted" : "completed",
+            consumedInputIds: turn.consumed,
+          };
       const usage = { ...response.usage, ...turn.usage };
       if (Object.keys(usage).length) result.usage = usage;
       return result;

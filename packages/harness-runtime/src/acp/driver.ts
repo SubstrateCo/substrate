@@ -82,6 +82,7 @@ export type AcpUpdate =
   | { type: "plan"; plan: HarnessPlan }
   | { type: "usage"; used: number; size: number }
   | { type: "compaction"; status: string }
+  | { type: "notice"; severity: "info" | "warning" | "error"; message: string }
   | { type: "commands"; names: string[] }
   | { type: "config"; options: AcpConfigOption[] };
 

@@ -171,6 +171,8 @@ export function fakeAgentAppV2(
         compactionId: "compaction-1",
         status: entry.compaction,
       });
+    else if ("notice" in entry)
+      await send(client, sessionId, { sessionUpdate: "notice", ...entry.notice });
     else if ("permission" in entry) {
       await state(client, sessionId, { state: "requires_action" });
       try {

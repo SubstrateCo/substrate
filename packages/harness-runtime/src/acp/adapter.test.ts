@@ -295,6 +295,51 @@ test("a turn emits whole text messages, labelled tool items and usage", async ()
   await f.adapter.disconnect();
 });
 
+test("a turn the agent ends early fails with its stop reason, not as completed", async () => {
+  const ended = [
+    ["refusal", "The model provider refused this request."],
+    ["max_tokens", "The model reached its output limit before it finished."],
+    ["max_turn_requests", "The agent reached its request limit before it finished."],
+  ] as const;
+  for (const protocolVersions of [[1], [2]])
+    for (const [stopReason, error] of ended) {
+      const f = await open({ protocolVersions, stopReason, defaultTurn: [{ text: "Partial" }] });
+      const result = await f.adapter.turn({ inputIds: ["a"], text: "go" }, { mode: "unattended" });
+      expect(result).toEqual({ status: "failed", stopReason, error, consumedInputIds: ["a"] });
+      await f.adapter.disconnect();
+    }
+});
+
+test("agent notices reach the host with their severity", async () => {
+  for (const protocolVersions of [[1], [2]]) {
+    const f = await open({
+      protocolVersions,
+      defaultTurn: [
+        { text: "Working" },
+        {
+          notice: {
+            severity: "warning",
+            title: "Model fallback",
+            description: "The request was retried on another model.",
+          },
+        },
+        { notice: { severity: "custom", title: "Indexed the workspace" } },
+      ],
+    });
+    await f.adapter.turn({ inputIds: ["a"], text: "go" }, { mode: "interactive" });
+    expect(f.events.map((event) => event.body)).toEqual([
+      { type: "text", text: "Working" },
+      {
+        type: "notice",
+        severity: "warning",
+        message: "Model fallback: The request was retried on another model.",
+      },
+      { type: "notice", severity: "info", message: "Indexed the workspace" },
+    ]);
+    await f.adapter.disconnect();
+  }
+});
+
 test("late ACP tool details improve the label and expose only a short result", async () => {
   const f = await open({
     protocolVersions: [2],

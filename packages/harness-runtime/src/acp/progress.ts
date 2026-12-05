@@ -1,7 +1,20 @@
 import type { HarnessPlan } from "@substrate/contracts/harness-runtime";
 
+import type { AcpUpdate } from "./driver.ts";
 import type { PlanUpdate } from "@agentclientprotocol/sdk/experimental/v2/unstable";
 import { z } from "zod";
+
+/** The severity is an open enum (NoticeSeverity, dist/v1/unstable/schema/types.gen.d.ts:3864). */
+export function noticeUpdate(notice: {
+  severity: string;
+  title: string;
+  description?: string | null;
+}): AcpUpdate {
+  const severity =
+    notice.severity === "warning" || notice.severity === "error" ? notice.severity : "info";
+  const message = notice.description ? `${notice.title}: ${notice.description}` : notice.title;
+  return { type: "notice", severity, message };
+}
 
 /** Keep progress compact. Full tool output stays inside the ACP adapter. */
 export function progressSummary(value: string) {

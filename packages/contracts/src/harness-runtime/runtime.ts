@@ -166,6 +166,8 @@ const harnessEventBodySchema = z.discriminatedUnion("type", [
     result: z.object({
       status: z.enum(["completed", "interrupted", "failed"]),
       error: z.string().optional(),
+      /** Why the agent ended a failed turn early, when it said so. */
+      stopReason: z.enum(["refusal", "max_tokens", "max_turn_requests"]).optional(),
       consumedInputIds: z.array(z.string()).optional(),
       usage: usageSchema.optional(),
     }),
@@ -205,6 +207,12 @@ const harnessEventBodySchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("usage.updated"), usage: usageSchema }),
   z.object({ type: z.literal("compaction") }),
   z.object({ type: z.literal("error"), code: z.string(), message: z.string() }),
+  /** Information the native agent shows its user, such as a model fallback. */
+  z.object({
+    type: z.literal("notice"),
+    severity: z.enum(["info", "warning", "error"]),
+    message: z.string(),
+  }),
   z.object({
     type: z.literal("session.closed"),
     reason: z.enum(["idle", "closed", "worker_exited", "native_exited", "configuration"]),

@@ -96,6 +96,7 @@ export const turnAttentionReasons = [
   "resume_failed",
   "interrupted_again",
   "failed",
+  "refused",
 ] as const;
 export type TurnAttentionReason = (typeof turnAttentionReasons)[number];
 

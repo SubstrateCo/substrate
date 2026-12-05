@@ -710,6 +710,38 @@ test("native output outside our turns is a note on the session's latest turn", a
   expect(notes.map((event) => event.data.text)).toEqual(["Done in the background."]);
 });
 
+test("a turn the model provider refused needs the owner, with the refusal as its reason", async () => {
+  const f = await started();
+  await f.message({ body: "Check the repository." });
+  const turn = f.turns()[0]!;
+  await f.emit(turn.turnId, { type: "text", text: "This request was flagged." });
+  const error = "The model provider refused this request.";
+  await f.emit(turn.turnId, {
+    type: "turn.completed",
+    result: { status: "failed", stopReason: "refusal", error },
+  });
+  expect(f.turns()).toHaveLength(1);
+  expect(f.finished(turn.turnId)).toMatchObject({
+    status: "needs_attention",
+    attentionReason: "refused",
+    outcome: null,
+    error,
+  } satisfies Partial<HostFinish>);
+});
+
+test("agent notices are kept in the transcript, and warnings show as errors", async () => {
+  const f = await started();
+  await f.message();
+  const turn = f.turns()[0]!;
+  await f.emit(turn.turnId, { type: "notice", severity: "info", message: "Indexed the workspace" });
+  await f.emit(turn.turnId, { type: "notice", severity: "warning", message: "Model fallback" });
+  const events = await f.store.events.ofKinds(organizationId, turn.turnId, ["note", "error"]);
+  expect(events.map((event) => [event.kind, event.data])).toEqual([
+    ["note", { text: "Indexed the workspace" }],
+    ["error", { code: "notice", message: "Model fallback" }],
+  ]);
+});
+
 test("an owner's turn that ends with text but no reply is asked once to send its answer", async () => {
   const f = await started();
   await f.message({ body: "Who has the most open tasks?" });

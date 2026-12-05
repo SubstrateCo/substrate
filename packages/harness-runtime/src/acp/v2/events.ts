@@ -1,7 +1,7 @@
 import type { HarnessError } from "../../errors.ts";
 import type { AcpConfigOption, AcpConfigSelectValue } from "../api.ts";
 import type { AcpPromptResult, AcpUpdate } from "../driver.ts";
-import { progressPlan, progressSummary, toolSummary, toolText } from "../progress.ts";
+import { noticeUpdate, progressPlan, progressSummary, toolSummary, toolText } from "../progress.ts";
 import { requestError } from "../requests/request-errors.ts";
 import {
   AvailableCommand,
@@ -158,6 +158,7 @@ export class SessionUpdatesV2 {
       return { type: "usage", used: update.used, size: update.size };
     if (SessionUpdate.isCompactionUpdate(update))
       return { type: "compaction", status: update.status };
+    if (SessionUpdate.isNotice(update)) return noticeUpdate(update);
     if (SessionUpdate.isAvailableCommandsUpdate(update))
       return { type: "commands", names: commandNamesV2(update.availableCommands) };
     if (SessionUpdate.isConfigOptionUpdate(update))

@@ -116,6 +116,7 @@ const attentionReasons = {
   resume_failed: (agentName) => `${agentName} couldn’t pick up its previous session.`,
   interrupted_again: () => "The work was interrupted again.",
   failed: () => "The work failed.",
+  refused: (agentName) => `The model provider refused this request, so ${agentName} stopped.`,
 } satisfies Record<TurnAttentionReason, (agentName: string) => string>;
 export const attentionFallback = "The work stopped and needs you to decide what happens next.";
 

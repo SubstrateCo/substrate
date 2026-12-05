@@ -384,6 +384,7 @@ export async function runScenario(
             return;
           case "compaction":
           case "error":
+          case "notice":
           case "input.consumed":
           case "item.updated":
           case "plan.updated":
