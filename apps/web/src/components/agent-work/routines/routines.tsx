@@ -21,7 +21,6 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { RecordSection, recordRows } from "@/components/layout/record-section";
 import { SettingsList } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -287,19 +286,20 @@ function RoutineList({
             <div className="grid min-w-0 gap-6" role="list" aria-label="Routines">
               {groups.map(({ group, routines: items }) => (
                 <div role="listitem" key={group}>
-                  <RecordSection title={groupTitles[group]} count={items.length}>
-                    <ul aria-label={groupTitles[group]} className={recordRows}>
-                      {items.map((routine) => (
-                        <RoutineRow
-                          key={routine.id}
-                          routine={routine}
-                          now={now}
-                          detail={<ItemDescription>{routine.prompt}</ItemDescription>}
-                          {...actions}
-                        />
-                      ))}
-                    </ul>
-                  </RecordSection>
+                  <SettingsList
+                    title={`${groupTitles[group]} (${items.length})`}
+                    label={groupTitles[group]}
+                  >
+                    {items.map((routine) => (
+                      <RoutineRow
+                        key={routine.id}
+                        routine={routine}
+                        now={now}
+                        detail={<ItemDescription>{routine.prompt}</ItemDescription>}
+                        {...actions}
+                      />
+                    ))}
+                  </SettingsList>
                 </div>
               ))}
             </div>

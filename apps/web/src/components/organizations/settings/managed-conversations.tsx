@@ -10,7 +10,7 @@ import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { RowActions } from "@/components/layout/actions/row-actions";
-import { SettingsPanel } from "@/components/layout/settings-page";
+import { SettingsSection } from "@/components/layout/settings-section";
 import { ConversationActionsMenu } from "@/components/messaging/conversations/actions/conversation-actions-menu";
 import { DeleteConversationDialog } from "@/components/messaging/conversations/actions/delete-conversation-dialog";
 import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
@@ -59,7 +59,7 @@ export function ManagedConversations({ organizationId }: { organizationId: strin
     />
   );
   return (
-    <SettingsPanel
+    <SettingsSection
       title="Conversations"
       description="Delete channels and group messages without reading them. Only resource owners can change membership."
     >
@@ -149,7 +149,7 @@ export function ManagedConversations({ organizationId }: { organizationId: strin
           }
         />
       )}
-    </SettingsPanel>
+    </SettingsSection>
   );
 }
 

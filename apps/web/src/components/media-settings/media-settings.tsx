@@ -295,17 +295,19 @@ export function MediaSettings({ userId }: { userId: string }) {
         <SettingsCard
           title="Microphone, speaker, and camera"
           footer={
-            <SettingsFooter
-              dirty={dirty}
-              onDiscard={() => {
-                stop();
-                form.reset();
-              }}
-              onSave={() => {
-                mediaDevicePreference(userId).write(current);
-                form.reset(current);
-              }}
-            />
+            dirty && (
+              <SettingsFooter
+                dirty={dirty}
+                onDiscard={() => {
+                  stop();
+                  form.reset();
+                }}
+                onSave={() => {
+                  mediaDevicePreference(userId).write(current);
+                  form.reset(current);
+                }}
+              />
+            )
           }
         >
           <MediaDeviceSelect

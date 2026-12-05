@@ -14,7 +14,7 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { GroupTitle } from "@/components/layout/settings-section";
+import { SettingsList, SettingsSection } from "@/components/layout/settings-section";
 import { Timestamp } from "@/components/time/timestamp";
 import { Item, ItemActions, ItemContent } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -153,9 +153,8 @@ export function AgentMemory({
           />
         ) : (
           groups.map((group) => (
-            <section key={group.key} aria-label={group.title} className="grid min-w-0 gap-2">
-              <GroupTitle title={group.title} />
-              <ul className="divide-y">
+            <SettingsSection key={group.key} title={group.title}>
+              <SettingsList label={group.title}>
                 {group.entries.map((entry) => (
                   <Item key={entry.id} asChild className="group/row">
                     <li>
@@ -199,8 +198,8 @@ export function AgentMemory({
                     </li>
                   </Item>
                 ))}
-              </ul>
-            </section>
+              </SettingsList>
+            </SettingsSection>
           ))
         )}
       </div>

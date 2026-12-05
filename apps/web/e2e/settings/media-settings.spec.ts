@@ -48,7 +48,7 @@ test("audio and video settings save without starting capture, and blocked captur
     await expect(
       page.getByText("No devices listed. Connect a device and allow access with a test."),
     ).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
     expect(await page.evaluate(() => window.settingsCaptureRequests)).toBe(0);
     await captureScreenshot(page, `settings-audio-video-${theme}`);
 

@@ -1,9 +1,9 @@
 import { organizationSettingsAccess } from "@substrate/contracts/auth/settings-access";
 
 import { useQuery } from "@tanstack/react-query";
-import { Link, useLocation } from "@tanstack/react-router";
+import { useLocation } from "@tanstack/react-router";
 
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import {
   PageContent,
@@ -13,21 +13,13 @@ import {
   PageSidebarHeader,
   SidebarNav,
 } from "@/components/layout/page-layout";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { SettingsSectionMenu } from "@/components/layout/settings-section-menu";
 import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
 import {
   Bell,
   Video,
   Building2,
   Blocks,
-  ChevronDown,
   Globe,
   Archive,
   Mail,
@@ -94,49 +86,25 @@ export function SettingsShell({
           ]
         : [{ to: "/settings/organization/apps", label: "Apps", icon: Blocks }],
     });
-  const active = groups.flatMap((group) => group.items).find((item) => item.to === pathname);
+  const navigation = groups.map((group) => ({
+    label: group.label,
+    items: group.items.map(({ to, label, icon }) => ({
+      key: to,
+      label,
+      icon,
+      current: to === pathname,
+      link: { to, activeOptions: { exact: true, includeSearch: false } },
+    })),
+  }));
   return (
     <PageLayout id="settings" aria-label="Settings">
       <PageSidebar aria-label="Settings">
-        <nav aria-label="Settings sections" className="p-3 md:hidden">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" className="w-full min-w-0 justify-between">
-                <span className="truncate">Settings: {active?.label ?? "Choose section"}</span>
-                <ChevronDown aria-hidden="true" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent>
-              {groups.map((group) => (
-                <Fragment key={group.label}>
-                  <DropdownMenuLabel>{group.label}</DropdownMenuLabel>
-                  {group.items.map(({ to, label, icon: Icon }) => (
-                    <DropdownMenuItem key={to} asChild>
-                      <Link to={to} aria-current={to === pathname ? "page" : undefined}>
-                        <Icon aria-hidden="true" />
-                        <span className="truncate">{label}</span>
-                      </Link>
-                    </DropdownMenuItem>
-                  ))}
-                </Fragment>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </nav>
+        <div className="p-3 md:hidden">
+          <SettingsSectionMenu groups={navigation} />
+        </div>
         <PageSidebarHeader title="Settings" className="hidden md:flex" />
         <PageSidebarContent className="hidden md:block">
-          <SidebarNav
-            label="Settings sections"
-            groups={groups.map((group) => ({
-              label: group.label,
-              items: group.items.map(({ to, label, icon }) => ({
-                key: to,
-                label,
-                icon,
-                link: { to, activeOptions: { exact: true, includeSearch: false } },
-              })),
-            }))}
-          />
+          <SidebarNav label="Settings sections" groups={navigation} />
         </PageSidebarContent>
       </PageSidebar>
       <PageContent variant="page" width="reading">

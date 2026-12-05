@@ -16,12 +16,7 @@ import { TaskCreateForm } from "../editor/task-form";
 import { TaskList } from "../list/task-list";
 import { isProjectTab, projectTabs, type ProjectDetail, type ProjectTab } from "../types";
 import { ProjectDiscussionAgents } from "./editor/project-discussion-agents";
-import {
-  ProjectArchive,
-  ProjectDelete,
-  ProjectForm,
-  ProjectPicture,
-} from "./editor/project-settings";
+import { ProjectArchive, ProjectDelete, ProjectForm } from "./editor/project-settings";
 import { ProjectIcon } from "./project-icon";
 import { ProjectHeaderLayout, ProjectLoading, ProjectTabLayout } from "./project-layout";
 import { ProjectSharing } from "./sharing/project-sharing";
@@ -218,12 +213,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
             >
               <PageBody width="reading">
                 <SettingsContent>
-                  {capabilities.canEdit && (
-                    <>
-                      <ProjectPicture project={detail.project} />
-                      <ProjectForm project={detail.project} />
-                    </>
-                  )}
+                  {capabilities.canEdit && <ProjectForm project={detail.project} />}
                   <ProjectSharing projectEntityId={projectEntityId} />
                   <ProjectDiscussionAgents projectEntityId={projectEntityId} />
                   {capabilities.canArchive &&

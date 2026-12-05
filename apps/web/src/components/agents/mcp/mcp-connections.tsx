@@ -34,7 +34,7 @@ import { Tag } from "@/components/feedback/badges/tag";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
-import { SettingsNote } from "@/components/layout/settings-section";
+import { SettingsNote, SettingsSection } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -273,7 +273,21 @@ export function McpConnections({
   return (
     <div ref={container} tabIndex={-1}>
       <div className="grid min-w-0 gap-6">
-        <div className="flex flex-wrap items-center gap-2">
+        <SettingsSection
+          title={copy.listTitle}
+          description={copy.description}
+          actions={
+            <Button
+              type="button"
+              size="sm"
+              disabled={!available || !shownViews || full || all.length >= maxMcpConnections}
+              onClick={() => open({ kind: "add" })}
+            >
+              <Plus />
+              Add connection
+            </Button>
+          }
+        >
           {all.length > 0 && (
             <ConfigurationSearch
               label="connections"
@@ -282,46 +296,36 @@ export function McpConnections({
               onChange={setQuery}
             />
           )}
-          <Button
-            type="button"
-            size="sm"
-            className="ml-auto"
-            disabled={!available || !shownViews || full || all.length >= maxMcpConnections}
-            onClick={() => open({ kind: "add" })}
-          >
-            <Plus />
-            Add connection
-          </Button>
-        </div>
-        {available && list.error ? (
-          <ErrorState
-            variant="compact"
-            title="Couldn't read this desktop's connections"
-            onRetry={() => void list.refetch()}
-          />
-        ) : (
-          <ConfigurationStatus
-            available={available}
-            homeDeviceName={homeDevice?.name}
-            section="mcps"
-            pending={list.isPending}
-            error={null}
-            onRetry={() => void list.refetch()}
-          />
-        )}
-        {shownViews && (
-          <ConfigurationList title={copy.listTitle} description={copy.description}>
-            {used.length ? (
-              used.map((view) => row(view, true))
-            ) : (
-              <li className="px-3 py-2.5 text-sm text-muted-foreground">
-                {query.trim()
-                  ? "No connections match."
-                  : "This agent uses no connections yet. Add one to give it more tools."}
-              </li>
-            )}
-          </ConfigurationList>
-        )}
+          {available && list.error ? (
+            <ErrorState
+              variant="compact"
+              title="Couldn't read this desktop's connections"
+              onRetry={() => void list.refetch()}
+            />
+          ) : (
+            <ConfigurationStatus
+              available={available}
+              homeDeviceName={homeDevice?.name}
+              section="mcps"
+              pending={list.isPending}
+              error={null}
+              onRetry={() => void list.refetch()}
+            />
+          )}
+          {shownViews && (
+            <ConfigurationList label={copy.listTitle}>
+              {used.length ? (
+                used.map((view) => row(view, true))
+              ) : (
+                <li className="px-3 py-2.5 text-sm text-muted-foreground">
+                  {query.trim()
+                    ? "No connections match."
+                    : "This agent uses no connections yet. Add one to give it more tools."}
+                </li>
+              )}
+            </ConfigurationList>
+          )}
+        </SettingsSection>
         {shownViews && hasOthers && (
           <ConfigurationList
             title="Other connections on this desktop"

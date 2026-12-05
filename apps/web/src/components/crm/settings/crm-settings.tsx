@@ -21,8 +21,8 @@ import { PageBody } from "@/components/layout/page-layout";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import {
   SettingsCard,
+  SettingsDetail,
   SettingsFooter,
-  SettingsNote,
   SettingsSection,
 } from "@/components/layout/settings-section";
 import { CrmResourceBoundary } from "@/components/records/record-resource-state";
@@ -67,9 +67,14 @@ export function CrmSettings() {
             loading={
               <div role="status" aria-label="Loading CRM settings">
                 <DealDefaultsSection>
-                  <div className="max-w-56">
-                    <SelectFieldLoading label="Default currency" />
-                  </div>
+                  <SettingsDetail
+                    title="Currency"
+                    description="The starting currency for new deals."
+                  >
+                    <div className="max-w-56">
+                      <SelectFieldLoading label="Default currency" />
+                    </div>
+                  </SettingsDetail>
                 </DealDefaultsSection>
               </div>
             }
@@ -131,7 +136,8 @@ function DealDefaultsForm({ saved, canEdit }: { saved: string; canEdit: boolean 
             />
             <DealDefaultsSection
               footer={
-                canEdit && (
+                canEdit &&
+                (dirty || mutation.isPending || mutation.error) && (
                   <SettingsFooter
                     dirty={dirty}
                     pending={mutation.isPending}
@@ -152,29 +158,33 @@ function DealDefaultsForm({ saved, canEdit }: { saved: string; canEdit: boolean 
                 )
               }
             >
-              <div className="max-w-56">
-                <form.Field name="currency">
-                  {(field) => (
-                    <SelectField
-                      label="Default currency"
-                      value={field.state.value}
-                      onChange={(next) => field.handleChange(next)}
-                      options={[{ value: "", label: "Not set" }, ...currencyChoices]}
-                      disabled={!canEdit || mutation.isPending}
-                    />
+              <SettingsDetail title="Currency" description="The starting currency for new deals.">
+                <div className="grid min-w-0 gap-4">
+                  <div className="max-w-56">
+                    <form.Field name="currency">
+                      {(field) => (
+                        <SelectField
+                          label="Default currency"
+                          value={field.state.value}
+                          onChange={(next) => field.handleChange(next)}
+                          options={[{ value: "", label: "Not set" }, ...currencyChoices]}
+                          disabled={!canEdit || mutation.isPending}
+                        />
+                      )}
+                    </form.Field>
+                  </div>
+                  {!currency && (
+                    <p className="text-sm text-muted-foreground">
+                      No default set. Choose a currency when you add an amount to a deal.
+                    </p>
                   )}
-                </form.Field>
-              </div>
-              {!currency && (
-                <p className="text-sm text-muted-foreground">
-                  No default set. Choose a currency when you add an amount to a deal.
-                </p>
-              )}
-              {!canEdit && (
-                <p className="text-sm text-muted-foreground">
-                  Only workspace owners and admins can change CRM settings.
-                </p>
-              )}
+                  {!canEdit && (
+                    <p className="text-sm text-muted-foreground">
+                      Only workspace owners and admins can change CRM settings.
+                    </p>
+                  )}
+                </div>
+              </SettingsDetail>
             </DealDefaultsSection>
           </>
         );
@@ -219,6 +229,12 @@ function PipelineSettings({ stages, canEdit }: { stages: Stage[]; canEdit: boole
           rows.length !== saved.length ||
           rows.some((row, index) => row.id !== saved[index]?.id || row.name !== saved[index]?.name);
         const invalidName = rows.some((stage) => !stage.name.trim());
+        const saveError = mutation.error
+          ? actionErrorMessage(
+              mutation.error,
+              "Couldn’t save the pipeline. Check the stage names and try again.",
+            )
+          : undefined;
         return (
           <>
             <UnsavedChangesGuard
@@ -228,11 +244,12 @@ function PipelineSettings({ stages, canEdit }: { stages: Stage[]; canEdit: boole
             />
             <PipelineSection
               footer={
-                canEdit && (
+                canEdit &&
+                (dirty || mutation.isPending || mutation.error) && (
                   <SettingsFooter
                     dirty={dirty}
                     pending={mutation.isPending}
-                    error={invalidName ? "Enter a name for each stage." : undefined}
+                    error={invalidName ? "Enter a name for each stage." : saveError}
                     onDiscard={() => {
                       form.reset({ stages: saved });
                       mutation.reset();
@@ -297,14 +314,6 @@ function PipelineSettings({ stages, canEdit }: { stages: Stage[]; canEdit: boole
                   <Plus aria-hidden />
                   Add stage
                 </Button>
-              )}
-              {mutation.error && (
-                <SettingsNote>
-                  {actionErrorMessage(
-                    mutation.error,
-                    "Couldn’t save the pipeline. Check the stage names and try again.",
-                  )}
-                </SettingsNote>
               )}
             </PipelineSection>
           </>

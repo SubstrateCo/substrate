@@ -15,7 +15,12 @@ import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import type { FormDialogEditor } from "@/components/feedback/dialogs/form-dialog";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import { FormTextField } from "@/components/forms/form-text-field";
-import { SettingsFooter } from "@/components/layout/settings-section";
+import {
+  SettingsCard,
+  SettingsDetail,
+  SettingsFooter,
+  SettingsToggle,
+} from "@/components/layout/settings-section";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
@@ -257,9 +262,11 @@ export function AgentForm({
                   disabled={busy}
                   onChange={(_harness, value) => form.setFieldValue("memoryModel", value)}
                 />
-                <FieldDescription>
-                  The model it uses to review and organize its memory.
-                </FieldDescription>
+                {!agent && (
+                  <FieldDescription>
+                    The model it uses to review and organize its memory.
+                  </FieldDescription>
+                )}
               </Field>
             )}
           </form.Subscribe>
@@ -441,21 +448,57 @@ export function AgentForm({
                 !(next.search.agentId === agent.id && next.search.settings === "overview")
               }
             />
-            {/* The settings page heading names this form, so it has no heading of its own. */}
-            <div className="grid min-w-0 gap-6">
-              <fieldset disabled={busy} className="grid min-w-0 gap-4">
-                {nameField}
-                <Field>
-                  <FieldLabel htmlFor={`${formId}-model`}>Model</FieldLabel>
-                  {modelField}
-                </Field>
-                {memoryModelField}
-                {concurrencyField}
-                {instructionsField}
-                {guideField}
+            <SettingsCard label="Agent details" footer={(dirty || busy || error) && footer}>
+              <fieldset disabled={busy} className="min-w-0 divide-y">
+                <SettingsDetail
+                  title="Name"
+                  description="How this agent appears in your workspace."
+                >
+                  {nameField}
+                </SettingsDetail>
+                <SettingsDetail title="Model" description="The model it thinks with.">
+                  <Field>
+                    <FieldLabel htmlFor={`${formId}-model`}>Model</FieldLabel>
+                    {modelField}
+                  </Field>
+                </SettingsDetail>
+                <SettingsDetail
+                  title="Memory model"
+                  description="The model it uses to review and organize its memory."
+                >
+                  {memoryModelField}
+                </SettingsDetail>
+                <SettingsDetail
+                  title="Capacity"
+                  description="How much work this agent can run at once."
+                >
+                  {concurrencyField}
+                </SettingsDetail>
+                <SettingsDetail
+                  title="Instructions"
+                  description="Additional guidance for this agent’s work."
+                >
+                  {instructionsField}
+                </SettingsDetail>
+                <SettingsDetail
+                  title="Workspace guide"
+                  description="The built-in guide for working in Substrate."
+                >
+                  <form.Field name="substrateGuide">
+                    {(field) => (
+                      <SettingsToggle
+                        id={`${formId}-guide`}
+                        label="Substrate guide"
+                        description="Turn it off if the folder it works in has its own instructions."
+                        checked={field.state.value ?? true}
+                        disabled={busy}
+                        onCheckedChange={field.handleChange}
+                      />
+                    )}
+                  </form.Field>
+                </SettingsDetail>
               </fieldset>
-              <div className="border-t pt-4">{footer}</div>
-            </div>
+            </SettingsCard>
           </div>
         );
       }}

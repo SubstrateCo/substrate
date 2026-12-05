@@ -6,11 +6,16 @@ import {
 
 import { useQuery } from "@tanstack/react-query";
 
-import { useId, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import { GroupTitle, SettingsRow, SettingsToggle } from "@/components/layout/settings-section";
+import {
+  SettingsCard,
+  SettingsRow,
+  SettingsSection,
+  SettingsToggle,
+} from "@/components/layout/settings-section";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { savedAgentInput } from "@/lib/agents/saved-agent";
 import { homeDeviceLabel, triggersInput } from "@/lib/agents/triggers";
@@ -33,12 +38,12 @@ function RunSettingsGroup({
   description?: string;
   children: ReactNode;
 }) {
-  const id = useId();
   return (
-    <section aria-labelledby={`${id}-title`} className="grid min-w-0 gap-3">
-      <GroupTitle id={`${id}-title`} title={title} description={description} />
-      <div className="grid min-w-0 divide-y border-y">{children}</div>
-    </section>
+    <SettingsSection title={title} description={description}>
+      <SettingsCard>
+        <div className="min-w-0 divide-y">{children}</div>
+      </SettingsCard>
+    </SettingsSection>
   );
 }
 
@@ -161,7 +166,6 @@ export function AgentWorkingFolder({
   );
   const configuration = useQuery(localConfigurationOptions(userId, local));
   const { chooseWorkspace, clearWorkspace } = useAgentConfigurationMutations(local);
-  const id = useId();
   const path = configuration.data?.workspace ?? null;
   const reading = !configuration.data;
   const busy = chooseWorkspace.isPending || clearWorkspace.isPending;
@@ -172,13 +176,11 @@ export function AgentWorkingFolder({
       : "Open settings on the desktop it runs on to change it.";
   else if (reading) detail = "Reading this agent’s folder";
   return (
-    <section aria-labelledby={`${id}-title`} className="grid min-w-0 gap-3">
-      <GroupTitle
-        id={`${id}-title`}
-        title="Working folder"
-        description="Where it reads and writes files on its desktop."
-      />
-      <div className="grid min-w-0 border-y">
+    <SettingsSection
+      title="Working folder"
+      description="Where it reads and writes files on its desktop."
+    >
+      <SettingsCard>
         <SettingsRow
           label="Folder"
           description={<span className="break-all">{detail}</span>}
@@ -215,11 +217,11 @@ export function AgentWorkingFolder({
             )
           }
         />
-      </div>
-      <FormMessage
-        error={chooseWorkspace.error ?? clearWorkspace.error}
-        errorDescription="We couldn’t use that folder. Choose a folder outside Substrate’s own folders."
-      />
-    </section>
+        <FormMessage
+          error={chooseWorkspace.error ?? clearWorkspace.error}
+          errorDescription="We couldn’t use that folder. Choose a folder outside Substrate’s own folders."
+        />
+      </SettingsCard>
+    </SettingsSection>
   );
 }

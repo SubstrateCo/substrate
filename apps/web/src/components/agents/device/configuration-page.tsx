@@ -4,7 +4,7 @@ import { configurationSections, type AgentSection } from "./configuration-sectio
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
-import { GroupTitle } from "@/components/layout/settings-section";
+import { SettingsList, SettingsSection } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
@@ -53,18 +53,10 @@ export function ConfigurationList({
   label?: string;
   children: ReactNode;
 }) {
-  const id = useId();
   return (
-    <div className="grid min-w-0 gap-3">
-      {title && <GroupTitle id={`${id}-title`} title={title} description={description} />}
-      <ul
-        aria-label={label}
-        aria-labelledby={title ? `${id}-title` : undefined}
-        className="grid divide-y border-y"
-      >
-        {children}
-      </ul>
-    </div>
+    <SettingsList title={title} description={description} label={label}>
+      {children}
+    </SettingsList>
   );
 }
 
@@ -84,8 +76,7 @@ export function BuiltInGroup({
   const id = useId();
   const items = `${count} ${count === 1 ? noun : `${noun}s`}`;
   return (
-    <section aria-labelledby={`${id}-title`} className="grid min-w-0 gap-3">
-      <GroupTitle id={`${id}-title`} title={title} description={description} />
+    <SettingsSection title={title} description={description}>
       <Collapsible asChild>
         <div className="group/builtin grid min-w-0 gap-3">
           <CollapsibleTrigger asChild>
@@ -107,7 +98,7 @@ export function BuiltInGroup({
           <CollapsibleContent id={id}>{children}</CollapsibleContent>
         </div>
       </Collapsible>
-    </section>
+    </SettingsSection>
   );
 }
 

@@ -20,7 +20,6 @@ import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { RecordSection, recordRows } from "@/components/layout/record-section";
 import { SettingsList } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
 import {
@@ -289,43 +288,42 @@ export function Subscriptions({ agentId, name }: { agentId: string; name: string
             <div className="grid min-w-0 gap-6" role="list" aria-label="Subscriptions">
               {groupSubscriptions(items).map(({ group, subscriptions: rows }) => (
                 <div role="listitem" key={group}>
-                  <RecordSection title={groupTitles[group]} count={rows.length}>
-                    <ul aria-label={groupTitles[group]} className={recordRows}>
-                      {rows.map((subscription) => (
-                        <SubscriptionRow
-                          key={subscription.id}
-                          subscription={subscription}
-                          agentName={name}
-                          organizationId={organizationId}
-                          onEdit={(subscriptionId) => editor.open(subscriptionId)}
-                          onDelete={(row) => deletion.open(row)}
-                          togglingId={
-                            toggles.update.isPending
-                              ? toggles.update.variables.subscriptionId
-                              : undefined
-                          }
-                          onPausedChange={(row, paused) =>
-                            toggles.update.mutate(
-                              { subscriptionId: row.id, changes: { paused } },
-                              {
-                                onSuccess: () =>
-                                  toast.success(
-                                    `${nameOf(row)} ${paused ? "paused" : "turned on"}.`,
+                  <SettingsList
+                    title={`${groupTitles[group]} (${rows.length})`}
+                    label={groupTitles[group]}
+                  >
+                    {rows.map((subscription) => (
+                      <SubscriptionRow
+                        key={subscription.id}
+                        subscription={subscription}
+                        agentName={name}
+                        organizationId={organizationId}
+                        onEdit={(subscriptionId) => editor.open(subscriptionId)}
+                        onDelete={(row) => deletion.open(row)}
+                        togglingId={
+                          toggles.update.isPending
+                            ? toggles.update.variables.subscriptionId
+                            : undefined
+                        }
+                        onPausedChange={(row, paused) =>
+                          toggles.update.mutate(
+                            { subscriptionId: row.id, changes: { paused } },
+                            {
+                              onSuccess: () =>
+                                toast.success(`${nameOf(row)} ${paused ? "paused" : "turned on"}.`),
+                              onError: (error) =>
+                                toast.error(
+                                  actionErrorMessage(
+                                    error,
+                                    "We couldn’t change this subscription. Try again.",
                                   ),
-                                onError: (error) =>
-                                  toast.error(
-                                    actionErrorMessage(
-                                      error,
-                                      "We couldn’t change this subscription. Try again.",
-                                    ),
-                                  ),
-                              },
-                            )
-                          }
-                        />
-                      ))}
-                    </ul>
-                  </RecordSection>
+                                ),
+                            },
+                          )
+                        }
+                      />
+                    ))}
+                  </SettingsList>
                 </div>
               ))}
             </div>

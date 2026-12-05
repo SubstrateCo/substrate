@@ -18,7 +18,7 @@ import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { OptionSelect } from "@/components/forms/option-select";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { GroupTitle, SettingsRow } from "@/components/layout/settings-section";
+import { SettingsCard, SettingsRow, SettingsSection } from "@/components/layout/settings-section";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
@@ -108,78 +108,78 @@ export function CatalogSkills({
         />
       );
     return (
-      <section aria-label="Skill updates" className="grid min-w-0 gap-6">
-        <GroupTitle
-          title="Automatic updates"
-          description="Choose how often to update skills from the catalog."
-        />
-        <div className="divide-y border-y">
-          <SettingsRow
-            label="Update frequency"
-            description="Updates wait until this agent is idle."
-            control={
-              <OptionSelect<SkillUpdateFrequency>
-                value={state.frequency}
-                disabled={busy || mutations.frequency.isPending}
-                onChange={(value) => mutations.frequency.mutate(value)}
-                options={[
-                  { value: "daily", label: "Daily" },
-                  { value: "weekly", label: "Weekly" },
-                  { value: "manual", label: "Manual" },
-                ]}
-                trigger={{ "aria-label": "Skill update frequency" }}
-              />
-            }
-          />
-          <SettingsRow
-            label="Last updated"
-            description={
-              state.lastSuccessAt ? (
-                <Timestamp value={new Date(state.lastSuccessAt).toISOString()} />
-              ) : (
-                "No updates run yet."
-              )
-            }
-            control={
-              <PendingButton
-                variant="outline"
-                size="sm"
-                pending={mutations.update.isPending}
-                disabled={busy || installed.length === 0}
-                onClick={() =>
-                  mutations.update.mutate(undefined, {
-                    onSuccess: () => toast.success("Skills updated."),
-                  })
-                }
-              >
-                <RefreshCw /> Update now
-              </PendingButton>
-            }
-          />
-        </div>
-        {state.error && <ContentNotice variant="inline" tone="error" title={state.error} />}
-        <p className="text-sm text-muted-foreground">
-          Custom skills are never changed. Built-in skills update with Substrate.
-        </p>
-        <p className="text-xs text-muted-foreground">
-          Changes save automatically. Missed updates run when this desktop is back online.
-        </p>
-      </section>
+      <SettingsSection
+        title="Automatic updates"
+        description="Choose how often to update skills from the catalog."
+      >
+        <SettingsCard>
+          <div className="divide-y">
+            <SettingsRow
+              label="Update frequency"
+              description="Updates wait until this agent is idle."
+              control={
+                <OptionSelect<SkillUpdateFrequency>
+                  value={state.frequency}
+                  disabled={busy || mutations.frequency.isPending}
+                  onChange={(value) => mutations.frequency.mutate(value)}
+                  options={[
+                    { value: "daily", label: "Daily" },
+                    { value: "weekly", label: "Weekly" },
+                    { value: "manual", label: "Manual" },
+                  ]}
+                  trigger={{ "aria-label": "Skill update frequency" }}
+                />
+              }
+            />
+            <SettingsRow
+              label="Last updated"
+              description={
+                state.lastSuccessAt ? (
+                  <Timestamp value={new Date(state.lastSuccessAt).toISOString()} />
+                ) : (
+                  "No updates run yet."
+                )
+              }
+              control={
+                <PendingButton
+                  variant="outline"
+                  size="sm"
+                  pending={mutations.update.isPending}
+                  disabled={busy || installed.length === 0}
+                  onClick={() =>
+                    mutations.update.mutate(undefined, {
+                      onSuccess: () => toast.success("Skills updated."),
+                    })
+                  }
+                >
+                  <RefreshCw /> Update now
+                </PendingButton>
+              }
+            />
+          </div>
+          {state.error && <ContentNotice variant="inline" tone="error" title={state.error} />}
+          <p className="text-sm text-muted-foreground">
+            Custom skills are never changed. Built-in skills update with Substrate.
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Changes save automatically. Missed updates run when this desktop is back online.
+          </p>
+        </SettingsCard>
+      </SettingsSection>
     );
   }
   return (
     <div className="grid min-w-0 gap-6">
       {view === "installed" && (
-        <section aria-label="Catalog skills" className="grid min-w-0 gap-4">
-          <GroupTitle
-            title="Catalog skills"
-            description="Added from skills.sh."
-            actions={
-              <Button size="sm" onClick={onBrowse}>
-                <Plus /> Add skill
-              </Button>
-            }
-          />
+        <SettingsSection
+          title="Catalog skills"
+          description="Added from skills.sh."
+          actions={
+            <Button size="sm" onClick={onBrowse}>
+              <Plus /> Add skill
+            </Button>
+          }
+        >
           {available && packages.isPending && (
             <ContentNotice variant="inline" title="Reading installed skills…" />
           )}
@@ -234,7 +234,7 @@ export function CatalogSkills({
               }
             />
           )}
-        </section>
+        </SettingsSection>
       )}
       {view === "updates" && updates()}
       {view === "discover" && (

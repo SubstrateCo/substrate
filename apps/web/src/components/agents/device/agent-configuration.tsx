@@ -24,7 +24,7 @@ import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { GroupTitle } from "@/components/layout/settings-section";
+import { SettingsSection } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -338,7 +338,7 @@ export function AgentConfiguration({
             </TabsList>
           </div>
           <TabsContent value={view}>
-            <div className="grid min-w-0 gap-8 pt-6">
+            <div className="grid min-w-0 gap-6 pt-6">
               {view === "installed" && (
                 <ConfigurationStatus
                   available={available}
@@ -358,32 +358,31 @@ export function AgentConfiguration({
                 onBrowse={() => setView("discover")}
               />
               {view === "installed" && !!configuration.data && (
-                <section className="grid min-w-0 gap-4" aria-label="Custom skills">
-                  <GroupTitle
-                    title="Custom skills"
-                    description="Written by you, for this agent."
-                    actions={
-                      <>
-                        <IconAction
-                          label="Read the agent’s files again"
-                          type="button"
-                          disabled={!available || fetching}
-                          onClick={() => void configuration.refetch()}
-                        >
-                          <RefreshCw className={fetching ? "motion-safe:animate-spin" : ""} />
-                        </IconAction>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={!available || fetching}
-                          onClick={() => open({ kind: "editSkill" })}
-                        >
-                          <Plus /> New skill
-                        </Button>
-                      </>
-                    }
-                  />
+                <SettingsSection
+                  title="Custom skills"
+                  description="Written by you, for this agent."
+                  actions={
+                    <>
+                      <IconAction
+                        label="Read the agent’s files again"
+                        type="button"
+                        disabled={!available || fetching}
+                        onClick={() => void configuration.refetch()}
+                      >
+                        <RefreshCw className={fetching ? "motion-safe:animate-spin" : ""} />
+                      </IconAction>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={!available || fetching}
+                        onClick={() => open({ kind: "editSkill" })}
+                      >
+                        <Plus /> New skill
+                      </Button>
+                    </>
+                  }
+                >
                   {(skills.length > 5 || !!query.trim()) && (
                     <ConfigurationSearch
                       label="custom skills"
@@ -432,7 +431,7 @@ export function AgentConfiguration({
                       </li>
                     )}
                   </ConfigurationList>
-                </section>
+                </SettingsSection>
               )}
               {view === "installed" && (managedSkills.length > 0 || available) && (
                 <BuiltInGroup

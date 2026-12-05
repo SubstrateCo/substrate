@@ -6,7 +6,7 @@ import {
 } from "@substrate/contracts/agents";
 
 import { useQuery } from "@tanstack/react-query";
-import { Link, type LinkProps } from "@tanstack/react-router";
+import type { LinkProps } from "@tanstack/react-router";
 
 import { useId } from "react";
 
@@ -27,20 +27,16 @@ import { DangerZoneCard } from "@/components/feedback/dialogs/danger-zone-card";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { PageBody, SidebarNav } from "@/components/layout/page-layout";
+import type { SidebarNavItem } from "@/components/layout/page-layout/sidebar-nav";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import {
-  GroupTitle,
+  SettingsCard,
   SettingsList,
   SettingsRow,
+  SettingsSection,
   SettingsToggle,
 } from "@/components/layout/settings-section";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { SettingsSectionMenu } from "@/components/layout/settings-section-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -57,8 +53,6 @@ import {
   Brain,
   Blocks,
   CalendarClock,
-  Check,
-  ChevronDown,
   Palette,
   Power,
   Sparkles,
@@ -93,40 +87,6 @@ const appCopy: Record<AgentOptionalAppId, { label: string; description: string }
   tasks: { label: "Tasks", description: "Create, update and assign tasks and projects." },
   crm: { label: "CRM", description: "Work with accounts, deals and pipeline stages." },
 };
-
-type NavItem = {
-  key: string;
-  label: string;
-  icon: LucideIcon;
-  link: LinkProps;
-  current: boolean;
-};
-
-/** On a phone the sections are a menu, as in the workspace settings. */
-function SectionMenu({ nav }: { nav: readonly NavItem[] }) {
-  const current = nav.find((item) => item.current);
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="outline" className="w-full min-w-0 justify-between">
-          <span className="truncate">Settings: {current?.label ?? "Choose section"}</span>
-          <ChevronDown aria-hidden="true" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
-        {nav.map(({ key, label, icon: Icon, link, current: selected }) => (
-          <DropdownMenuItem key={key} asChild>
-            <Link {...link} aria-current={selected ? "page" : undefined}>
-              <Icon aria-hidden="true" />
-              <span className="min-w-0 flex-1 truncate">{label}</span>
-              {selected && <Check aria-hidden="true" />}
-            </Link>
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
 
 function PageLoading({ page }: { page: AgentSettingsPage }) {
   switch (page) {
@@ -240,45 +200,45 @@ function AgentApps({ agent }: { agent: AgentConfigurationView }) {
   const available = agentOptionalAppIds.filter((app) => apps.enabled(app));
   if (!available.length) return null;
   return (
-    <section aria-labelledby={`${id}-title`} className="grid min-w-0 gap-3">
-      <GroupTitle
-        id={`${id}-title`}
-        title="Substrate apps"
-        description="Each app adds its skill and tools. It can always reply, message and search."
-      />
-      <div className="grid min-w-0 divide-y border-y">
-        {available.map((app) => (
-          <SettingsToggle
-            key={app}
-            label={appCopy[app].label}
-            description={appCopy[app].description}
-            id={`agent-app-${app}`}
-            checked={!disabledApps.includes(app)}
-            disabled={save.isPending}
-            onCheckedChange={(enabled) => {
-              save.reset();
-              save.mutate(
-                savedAgentInput(agent, {
-                  disabledApps: enabled
-                    ? agent.disabledApps.filter((disabled) => disabled !== app)
-                    : [...agent.disabledApps, app],
-                }),
-              );
-            }}
-          />
-        ))}
-      </div>
-      <FormMessage
-        error={save.variables?.id === agent.id ? save.error : null}
-        errorDescription="We couldn’t save that change. Try again."
-      />
-    </section>
+    <SettingsSection
+      title="Substrate apps"
+      description="Each app adds its skill and tools. It can always reply, message and search."
+    >
+      <SettingsCard>
+        <div className="min-w-0 divide-y">
+          {available.map((app) => (
+            <SettingsToggle
+              key={app}
+              label={appCopy[app].label}
+              description={appCopy[app].description}
+              id={`${id}-app-${app}`}
+              checked={!disabledApps.includes(app)}
+              disabled={save.isPending}
+              onCheckedChange={(enabled) => {
+                save.reset();
+                save.mutate(
+                  savedAgentInput(agent, {
+                    disabledApps: enabled
+                      ? agent.disabledApps.filter((disabled) => disabled !== app)
+                      : [...agent.disabledApps, app],
+                  }),
+                );
+              }}
+            />
+          ))}
+        </div>
+        <FormMessage
+          error={save.variables?.id === agent.id ? save.error : null}
+          errorDescription="We couldn’t save that change. Try again."
+        />
+      </SettingsCard>
+    </SettingsSection>
   );
 }
 
 /**
- * Agent settings fill the agent's pane: sections on the left, the chosen one on the right. A
- * narrower pane shows the sections as a row above it, and a phone as a menu.
+ * Agent settings fill the agent's pane: sections on the left, the chosen one on the right.
+ * Narrower panes use the same section menu as workspace settings.
  */
 export function AgentSettings({
   agentId,
@@ -302,7 +262,7 @@ export function AgentSettings({
   const catalog = useQuery(agentCatalogQueryOptions(userId));
   const agent = catalog.data?.agents.find((item) => item.id === agentId);
   const runSettings = catalog.data?.runSettings.find((item) => item.agentId === agentId);
-  const nav: NavItem[] = agentSettingsPages.map((item) => ({
+  const nav: SidebarNavItem[] = agentSettingsPages.map((item) => ({
     key: item,
     label: agentSettingsPageLabels[item],
     icon: pageIcons[item],
@@ -387,16 +347,12 @@ export function AgentSettings({
     >
       <div className="flex min-h-0 min-w-0 flex-1 flex-col @3xl/settings:flex-row">
         {/* Padding lines the first section up with the page title, and the menu with the page. */}
-        <div className="shrink-0 border-b px-4 py-3 @3xl/settings:w-56 @3xl/settings:border-r @3xl/settings:border-b-0 @3xl/settings:px-3 @3xl/settings:py-6">
-          <nav aria-label="Settings sections" className="md:hidden">
-            <SectionMenu nav={nav} />
-          </nav>
-          <div className="max-md:hidden">
-            <SidebarNav
-              label="Settings sections"
-              items={nav}
-              listClassName="md:flex-row @3xl/settings:flex-col"
-            />
+        <div className="shrink-0 border-b bg-sidebar px-3 py-3 text-sidebar-foreground @3xl/settings:w-56 @3xl/settings:overflow-y-auto @3xl/settings:border-r @3xl/settings:border-b-0 @3xl/settings:py-6">
+          <div className="@3xl/settings:hidden">
+            <SettingsSectionMenu groups={[{ items: nav }]} />
+          </div>
+          <div className="hidden @3xl/settings:block">
+            <SidebarNav label="Settings sections" items={nav} />
           </div>
         </div>
         <PageBody width="reading">

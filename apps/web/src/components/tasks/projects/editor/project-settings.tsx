@@ -6,12 +6,12 @@ import { useNavigate } from "@tanstack/react-router";
 import { useId } from "react";
 
 import type { Project } from "../../types";
+import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { DangerZoneCard } from "@/components/feedback/dialogs/danger-zone-card";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
-import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import { FormTextField } from "@/components/forms/form-text-field";
-import { SettingsCard, SettingsFooter } from "@/components/layout/settings-section";
+import { SettingsCard, SettingsDetail, SettingsFooter } from "@/components/layout/settings-section";
 import { PictureSettings } from "@/components/settings/profile/picture-settings";
 import { pictureMutationProps } from "@/components/upload/picture-mutation-props";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -55,32 +55,32 @@ export function ProjectForm({
       );
     },
   });
-  const fields = (
-    <>
-      <form.Field name="name">
-        {(field) => (
-          <FormTextField
-            field={field}
-            id={`${id}-name`}
-            label="Project name"
-            autoFocus={!project}
-            aria-required
-            maxLength={200}
-          />
-        )}
-      </form.Field>
-      <form.Field name="description">
-        {(field) => (
-          <FormTextField
-            field={field}
-            id={`${id}-description`}
-            label="Project description"
-            multiline
-            maxLength={20000}
-          />
-        )}
-      </form.Field>
-    </>
+  const nameField = (
+    <form.Field name="name">
+      {(field) => (
+        <FormTextField
+          field={field}
+          id={`${id}-name`}
+          label="Project name"
+          autoFocus={!project}
+          aria-required
+          maxLength={200}
+        />
+      )}
+    </form.Field>
+  );
+  const descriptionField = (
+    <form.Field name="description">
+      {(field) => (
+        <FormTextField
+          field={field}
+          id={`${id}-description`}
+          label="Project description"
+          multiline
+          maxLength={20000}
+        />
+      )}
+    </form.Field>
   );
   const submit = () => {
     if (!pending) return form.handleSubmit();
@@ -98,7 +98,8 @@ export function ProjectForm({
           onClose={onClose}
           onRestoreFocus={onRestoreFocus}
         >
-          {fields}
+          {nameField}
+          {descriptionField}
         </FormDialog>
       )
     );
@@ -118,21 +119,30 @@ export function ProjectForm({
             <>
               <ProjectDraftGuard dirty={dirty} projectId={project.entityId} />
               <SettingsCard
-                title="Project details"
-                description="The name and description everyone with access sees."
+                label="Project details"
                 footer={
-                  <SettingsFooter
-                    dirty={dirty}
-                    pending={pending}
-                    onDiscard={() =>
-                      form.reset({ name: project.name, description: project.description })
-                    }
-                  />
+                  (dirty || pending || error) && (
+                    <SettingsFooter
+                      dirty={dirty}
+                      pending={pending}
+                      error={
+                        error && actionErrorMessage(error, "Couldn’t save this project. Try again.")
+                      }
+                      onDiscard={() =>
+                        form.reset({ name: project.name, description: project.description })
+                      }
+                    />
+                  )
                 }
               >
-                <fieldset disabled={pending} className="grid min-w-0 gap-4">
-                  {fields}
-                  <FormMessage error={error} />
+                <fieldset disabled={pending} className="min-w-0 divide-y">
+                  <ProjectPicture project={project} />
+                  <SettingsDetail title="Name" description="The name everyone with access sees.">
+                    {nameField}
+                  </SettingsDetail>
+                  <SettingsDetail title="Description" description="What this project is for.">
+                    {descriptionField}
+                  </SettingsDetail>
                 </fieldset>
               </SettingsCard>
             </>
@@ -164,7 +174,7 @@ function ProjectDraftGuard({ dirty, projectId }: { dirty: boolean; projectId: st
   );
 }
 
-export function ProjectPicture({ project }: { project: Project }) {
+function ProjectPicture({ project }: { project: Project }) {
   const { organizationId } = useWorkspaceScope();
   const mutations = usePictureMutations({
     kind: "project",
@@ -173,6 +183,7 @@ export function ProjectPicture({ project }: { project: Project }) {
   });
   return (
     <PictureSettings
+      layout="row"
       state="ready"
       title="Project icon"
       description="Shown beside this project’s name. Anyone who can view the project can see its icon."
