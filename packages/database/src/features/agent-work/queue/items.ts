@@ -20,7 +20,7 @@ import { and, asc, eq, inArray, isNull, type SQL } from "drizzle-orm";
 export type ItemRow = typeof agentWorkItems.$inferSelect;
 export type ItemEvent = keyof typeof inboxItemMachine.events;
 
-export const ownerMessageDebounceMs = 500;
+const ownerMessageDebounceMs = 500;
 export const ownerBatchWindowMs = 2000;
 
 export const claimableStatuses: InboxStatus[] = ["pending", "confirmed_unconsumed"];

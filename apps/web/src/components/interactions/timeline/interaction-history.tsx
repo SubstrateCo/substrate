@@ -33,7 +33,7 @@ import { crmTimelineOptions } from "@/queries/crm/options";
 import { keepPageWhileTurning } from "@/queries/pagination/page-turn";
 import { Pencil, Plus, Trash2, Users } from "lucide-react";
 
-export function InteractionRow({
+function InteractionRow({
   kind,
   occurredAt,
   summary,

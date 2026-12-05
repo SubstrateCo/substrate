@@ -38,7 +38,7 @@ const defaultEnvironment = (): DetectEnvironment => ({
 });
 
 /** The agent's CLI: the native agent itself, or the CLI its adapter drives. */
-export interface DetectedCli {
+interface DetectedCli {
   command: string;
   version: string;
 }
@@ -202,13 +202,6 @@ export async function inspectAgent(
       version: cli.version,
     },
   };
-}
-
-export async function detectAgent(
-  harness: HarnessKind,
-  environment?: DetectEnvironment,
-): Promise<AcpLaunch | undefined> {
-  return (await inspectAgent(harness, environment)).launch;
 }
 
 export async function requireAgent(harness: HarnessKind): Promise<AcpLaunch> {

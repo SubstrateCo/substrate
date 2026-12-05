@@ -2,7 +2,7 @@ import { post, type Actor } from "../test-support/fixtures";
 import { captureScreenshot } from "../test-support/screenshots";
 import { expect, type Locator, type Page } from "@playwright/test";
 
-export const meetingThemes = ["light", "dark"] as const;
+const meetingThemes = ["light", "dark"] as const;
 export type MeetingTheme = (typeof meetingThemes)[number];
 
 /**

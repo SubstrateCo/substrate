@@ -23,7 +23,7 @@ export type AttentionAgent = Awaited<ReturnType<typeof ownedAgent>>;
 export const orgC = "org-c";
 export const orgD = "org-d";
 
-export const approval = {
+const approval = {
   type: "approval" as const,
   title: "Allow command?",
   detail: "Run the requested command",

@@ -19,6 +19,7 @@ export default {
       entry: [
         "{src,scripts}/**/*.test.ts",
         "scripts/seed-calendar-e2e.ts",
+        "scripts/start-integration.ts",
         "playwright.work-budget.config.ts",
       ],
       project: ["src/**/*.{ts,tsx}", "scripts/**/*.ts", "integration/**/*.ts", "*.config.ts"],
@@ -28,8 +29,6 @@ export default {
       // Vite, TanStack Router, and Playwright discover renderer and test entries.
       entry: ["e2e/test-support/screenshots.ts"],
       project: ["src/**/*.{ts,tsx,css}", "e2e/**/*.ts", "scripts/**/*.ts", "*.config.ts"],
-      // Vendored shadcn components retain their upstream exports.
-      ignore: ["src/components/ui/**"],
     },
     "apps/mobile": {
       // Metro picks `.web` files over their native siblings when it bundles for web.

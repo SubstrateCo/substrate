@@ -1,8 +1,4 @@
-import {
-  callTool,
-  claimTurn,
-  createAgent,
-} from "../test-support/agents/agent-work";
+import { callTool, claimTurn, createAgent } from "../test-support/agents/agent-work";
 import { conversation, post, test, visit } from "../test-support/fixtures";
 import { expect, type Page } from "@playwright/test";
 import { z } from "zod";

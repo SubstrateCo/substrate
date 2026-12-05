@@ -124,7 +124,7 @@ const duration = z.number().int().min(0);
  * own clock: a read it sent at or after `receivedReady - ageMs` already shows that change. Clients
  * that predate the field ignore it.
  */
-export const realtimeReplay = z.object({
+const realtimeReplay = z.object({
   coveredMs: duration,
   changes: z.array(changeEvent.extend({ ageMs: duration })).max(1_000),
 });

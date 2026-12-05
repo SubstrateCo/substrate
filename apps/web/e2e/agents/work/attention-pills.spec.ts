@@ -77,9 +77,7 @@ async function background(owner: Actor, conversationId: string, count: number) {
   );
 }
 
-for (const layout of [
-  { name: "desktop", viewport: { width: 1440, height: 900 } },
-]) {
+for (const layout of [{ name: "desktop", viewport: { width: 1440, height: 900 } }]) {
   test.describe(`Inline decisions ${layout.name}`, () => {
     test.use({ viewport: layout.viewport, reducedMotion: "no-preference" });
 
