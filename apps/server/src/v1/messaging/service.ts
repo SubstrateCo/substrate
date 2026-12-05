@@ -64,17 +64,21 @@ export function createMessagingService({
     },
     listLinks(this: void, scope: WorkspaceScope, input: z.output<typeof conversationLinksInput>) {
       return serviceResult(async () => {
-        // Read past pages without links, so a page is empty only when no older links exist.
+        // Read past messages without links, and offer a next page only when an older link exists.
+        const pageSize = 50;
+        const items = [];
         let beforeMessageId = input.beforeMessageId;
         for (;;) {
           const page = await scope.repositories.messaging.listLinkSources(input.conversationId, {
             beforeMessageId,
           });
-          const items = page.items.flatMap(({ body, ...source }) => {
+          for (const { body, ...source } of page.items) {
             const links = contentLinks(body);
-            return links.length ? [{ ...source, links }] : [];
-          });
-          if (items.length || !page.nextCursor) return { items, nextCursor: page.nextCursor };
+            if (!links.length) continue;
+            if (items.length === pageSize) return { items, nextCursor: items.at(-1)!.messageId };
+            items.push({ ...source, links });
+          }
+          if (!page.nextCursor) return { items, nextCursor: null };
           beforeMessageId = page.nextCursor;
         }
       });

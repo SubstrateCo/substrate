@@ -1,0 +1,75 @@
+import { createCommittedPublisher } from "../../shared/committed";
+import { scopeFixture } from "../../test-support";
+import { createMessagingService } from "./service";
+import { expect, test } from "bun:test";
+
+type SourcePage = Awaited<
+  ReturnType<ReturnType<typeof scopeFixture>["repositories"]["messaging"]["listLinkSources"]>
+>;
+
+/** Serves `bodies`, newest first, in source pages of 50 like the repository. */
+function linkSourceScope(bodies: string[]) {
+  const scope = scopeFixture();
+  const sources = bodies.map((body, index) => ({
+    messageId: `message-${index}`,
+    threadId: null,
+    createdAt: new Date(Date.UTC(2026, 0, 1) - index * 1000),
+    authorName: "Alice",
+    body,
+  }));
+  scope.repositories = {
+    ...scope.repositories,
+    messaging: {
+      ...scope.repositories.messaging,
+      listLinkSources: async (_conversationId: string, options) => {
+        const before = options?.beforeMessageId;
+        const start = before ? sources.findIndex((source) => source.messageId === before) + 1 : 0;
+        const items = sources.slice(start, start + 50);
+        return {
+          items,
+          nextCursor: sources.length > start + 50 ? items.at(-1)!.messageId : null,
+        } satisfies SourcePage;
+      },
+    },
+  };
+  return scope;
+}
+
+const service = createMessagingService({
+  publish: createCommittedPublisher({
+    publish: async () => {},
+    sharingMail: { trigger: () => {} },
+  }),
+});
+const input = { organizationId: "org", conversationId: crypto.randomUUID() };
+
+test("shared links offer no next page when only messages without links are older", async () => {
+  const scope = linkSourceScope([
+    "https://github.com/acme/app/issues/1",
+    ...Array.from({ length: 60 }, (_, index) => `No link ${index}`),
+  ]);
+  const result = await service.listLinks(scope, input);
+  expect(result).toMatchObject({
+    success: true,
+    data: { items: [{ messageId: "message-0" }], nextCursor: null },
+  });
+});
+
+test("shared links page through every link message exactly once", async () => {
+  const scope = linkSourceScope(
+    Array.from({ length: 120 }, (_, index) =>
+      index % 2 ? `No link ${index}` : `https://example.org/${index}`,
+    ),
+  );
+  const seen: string[] = [];
+  let beforeMessageId: string | undefined;
+  for (let page = 0; page < 3; page++) {
+    const result = await service.listLinks(scope, { ...input, beforeMessageId });
+    if (!result.success) throw new Error(result.error.message);
+    seen.push(...result.data.items.map((item) => item.messageId));
+    beforeMessageId = result.data.nextCursor ?? undefined;
+    if (!beforeMessageId) break;
+  }
+  expect(beforeMessageId).toBeUndefined();
+  expect(seen).toEqual(Array.from({ length: 60 }, (_, index) => `message-${index * 2}`));
+});
