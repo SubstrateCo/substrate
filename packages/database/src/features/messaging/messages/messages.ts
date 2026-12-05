@@ -25,20 +25,27 @@ import { publishFiles } from "../../files/publication";
 import { messageAttachments } from "../../files/schema";
 import { messageMeetings } from "../../meetings/messages";
 import { messageChangeHints, reactionChangeHints } from "../../realtime/routing";
-import { loadConversation, requireThreadRoot, threadRoot, visibleConversations } from "../access";
+import {
+  liveParticipants,
+  loadConversation,
+  requireThreadRoot,
+  threadRoot,
+  visibleConversations,
+} from "../access";
 import { writeMembers } from "../conversations/members";
 import { requireDiscussionPost, hintDiscussionChange } from "../discussions";
 import { validateBody, validateEmoji } from "../policy";
 import { messagingProfile } from "../profiles";
 import { readForViewers } from "../read-state/read-state";
 import { messagingConversations, messagingMessages, messagingReactions } from "../schema";
-import { and, desc, eq, exists, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, exists, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
-function messageAuthorColumns() {
+/** `shared` shows the pictures of people outside the workspace, such as live participants. */
+function messageAuthorColumns(shared?: SQL) {
   return {
     authorName: joinedActorName(),
-    authorImage: joinedActorPicture(),
+    authorImage: joinedActorPicture(actors, shared),
     authorAvatar: joinedActorAvatar(),
     authorType: sql<"human" | "agent">`${actors.type}`,
     authorExternal: sql<boolean>`${actors.type} <> 'agent' AND ${member.id} is null`,
@@ -403,13 +410,14 @@ export function messageOperations(
           .limit(50),
       );
       const reply = alias(messagingMessages, "page_reply");
+      const participants = liveParticipants(db, conversationId);
       const query = db
-        .with(anchor, conversation, page)
+        .with(anchor, conversation, page, participants)
         .select({
           validThread: conversation.validThread,
           validAnchor: conversation.validAnchor,
           message: messagingMessages,
-          ...messageAuthorColumns(),
+          ...messageAuthorColumns(isNotNull(participants.actorEntityId)),
           settledByName: settledByName(db),
           authorOwnerUserId: userAgents.userId,
           attachments: sql<Awaited<ReturnType<typeof messageAttachmentMetadata>>>`coalesce((
@@ -450,6 +458,7 @@ export function messageOperations(
         .leftJoin(page, sql`true`)
         .leftJoin(messagingMessages, eq(messagingMessages.id, page.id))
         .leftJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
+        .leftJoin(participants, eq(participants.actorEntityId, actors.entityId))
         .$dynamic();
       const rows = await joinActorProfile(query, scope.organizationId).orderBy(
         desc(messagingMessages.createdAt),

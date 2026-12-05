@@ -3,6 +3,7 @@ import type { PictureKind } from "@substrate/contracts/files/pictures";
 import type { StorageScope } from "@substrate/contracts/files/scope";
 
 import { AccessDeniedError, ConflictError } from "../../errors";
+import { user } from "../authentication/schema";
 import type { Database, DatabaseExecutor } from "../executor";
 import { adminRoleCondition } from "../organizations/roles";
 import { member } from "../organizations/schema";
@@ -48,9 +49,16 @@ function requireMemberRole(purpose: FilePurpose, admin: boolean | null, manage: 
     throw new AccessDeniedError();
 }
 
+/** The viewer may see the person's avatar outside a shared workspace, such as in a conversation. */
+export type SharedAvatar = (
+  viewer: { userId: string; organizationId: string },
+  personUserId: string,
+) => SQL;
+
 export function createStorageRepository(
   db: Database,
   fileReferences: SQL = isNotNull(storedFiles.publishedAt),
+  sharedAvatar?: SharedAvatar,
 ) {
   return {
     ...createStorageCleanup(db, fileReferences),
@@ -72,7 +80,14 @@ export function createStorageRepository(
         .where(
           and(inArray(member.userId, people), eq(member.organizationId, scope.organizationId)),
         );
-      return people.every((id) => members.some((row) => row.userId === id));
+      if (people.every((id) => members.some((row) => row.userId === id))) return true;
+      if (purpose !== "avatar" || !sharedAvatar) return false;
+      const viewer = { userId: scope.userId, organizationId: scope.organizationId };
+      const [shared] = await db
+        .select({ userId: user.id })
+        .from(user)
+        .where(and(eq(user.id, ownerId), sharedAvatar(viewer, ownerId)));
+      return !!shared;
     },
     async createUpload(scope: StorageScope, input: CreateUploadInput, id: string, expiresAt: Date) {
       return db.transaction(async (tx) => {

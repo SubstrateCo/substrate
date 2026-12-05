@@ -183,7 +183,7 @@ export function conversationOperations(
                 ),
               )
           : [];
-        const byConversation = await activeMembers(tx, ids, scope);
+        const byConversation = await activeMembers(tx, ids, scope, true);
         const connections = ids.length
           ? await tx
               .select({

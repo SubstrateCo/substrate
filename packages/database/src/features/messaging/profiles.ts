@@ -10,7 +10,7 @@ import type { DatabaseExecutor } from "../../core/executor";
 import { member } from "../../core/organizations/schema";
 import type { SessionIdentity } from "../../core/session/identity";
 import { AccessDeniedError } from "../../errors";
-import { liveAgentMember, visibleConversations } from "./access";
+import { liveAgentMember, liveParticipants, visibleConversations } from "./access";
 import { directConversationId } from "./conversations/direct-messages/direct-messages";
 import {
   messagingConversations,
@@ -84,7 +84,21 @@ async function profileActor(db: DatabaseExecutor, scope: SessionIdentity, actorE
     .where(eq(actors.entityId, actorEntityId));
   if (!row) throw new AccessDeniedError();
   const { membership, email, image, role, ...rest } = row;
-  return { ...rest, person: membership ? { email: email!, image, role: role! } : null };
+  return { ...rest, image, person: membership ? { email: email!, role: role! } : null };
+}
+
+async function isLiveParticipant(
+  db: DatabaseExecutor,
+  conversationId: string,
+  actorEntityId: string,
+) {
+  const participants = liveParticipants(db, conversationId);
+  const [row] = await db
+    .with(participants)
+    .select({ id: participants.actorEntityId })
+    .from(participants)
+    .where(eq(participants.actorEntityId, actorEntityId));
+  return !!row;
 }
 
 async function requireProfileContext(
@@ -179,13 +193,15 @@ export async function messagingProfile(
   const base = { id: actor.entityId, type: actor.type, name };
   const self = actor.entityId === viewerActorEntityId;
   if (actor.type === "human") {
-    const image = managedPicture.safeParse(person?.image ?? null);
+    // People from other workspaces show their picture while they share this conversation.
+    const visible = !!person || (await isLiveParticipant(tx, conversationId, actor.entityId));
+    const image = managedPicture.safeParse(visible ? found.image : null);
     return {
       ...base,
       self,
       external: !person,
       email: person?.email ?? null,
-      image: person && image.success ? image.data : null,
+      image: image.success ? image.data : null,
       avatar: null,
       role: person?.role ?? null,
       directConversationId:

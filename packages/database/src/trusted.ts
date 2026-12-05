@@ -1,6 +1,7 @@
 import type { Database } from "./core/executor";
 import * as storage from "./core/storage/repository";
 import { attachmentReferences } from "./features/files/repository";
+import { sharesConversation } from "./features/messaging/access";
 
 export { createDatabase } from "./client";
 export { measureDatabaseWork, type DatabaseMeasurement } from "./measurement";
@@ -48,5 +49,7 @@ export {
 } from "./features/presence/repository";
 
 export function createStorageRepository(db: Database, references = attachmentReferences) {
-  return storage.createStorageRepository(db, references);
+  return storage.createStorageRepository(db, references, (viewer, person) =>
+    sharesConversation(db, viewer, person),
+  );
 }

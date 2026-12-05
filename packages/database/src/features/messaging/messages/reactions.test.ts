@@ -121,7 +121,7 @@ test("partner reactors reuse conversation-scoped profiles without revealing memb
   });
 });
 
-test("joined reactor metadata shows agent avatars to every viewer and ties partner pictures to viewer membership", async () => {
+test("joined reactor metadata shows agent avatars to every viewer and partner pictures to conversation members", async () => {
   const agent = await ownedAgent(fixture);
   const image = `/api/v1/files/pictures/avatar/outsider?v=${crypto.randomUUID()}`;
   await fixture.db.update(user).set({ image }).where(eq(user.id, "outsider"));
@@ -158,7 +158,7 @@ test("joined reactor metadata shows agent avatars to every viewer and ties partn
         image: null,
         avatar: "100000",
       }),
-      expect.objectContaining({ actorId: fixture.outsider, name: "Outsider", image: null }),
+      expect.objectContaining({ actorId: fixture.outsider, name: "Outsider", image }),
     ]),
   );
   const query = recording.queries.find((query) => query.includes("array_agg"))!;
@@ -166,13 +166,19 @@ test("joined reactor metadata shows agent avatars to every viewer and ties partn
   expect(query).toContain('left join "member"');
   expect(query).not.toMatch(/dn_user|dn_agent|picture_user|picture_agent|picture_member/);
   expect(
-    (await service("bob").listReactions(message.id)).items.every((row) => row.image === null),
-  ).toBe(true);
-  expect(
     (await service("bob").listReactions(message.id)).items.find(
       (row) => row.actorId === agent.actorId,
-    )?.avatar,
-  ).toBe("100000");
+    ),
+  ).toMatchObject({ image: null, avatar: "100000" });
+  await fixture.db
+    .update(messagingParticipants)
+    .set({ leftAt: new Date() })
+    .where(eq(messagingParticipants.actorEntityId, fixture.outsider));
+  expect(
+    (await service("bob").listReactions(message.id)).items.find(
+      (row) => row.actorId === fixture.outsider,
+    )?.image,
+  ).toBeNull();
   await fixture.db.insert(member).values({
     id: crypto.randomUUID(),
     organizationId: fixture.orgA,

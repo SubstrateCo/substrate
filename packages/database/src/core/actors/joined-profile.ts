@@ -5,7 +5,7 @@ import { member } from "../organizations/schema";
 import type { ActorColumns } from "./display-name";
 import { actors } from "./schema";
 import { userAgents } from "./user-agents.schema";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 import type { PgSelectQueryBuilder } from "drizzle-orm/pg-core";
 
 export function joinActorAccount<T extends PgSelectQueryBuilder>(
@@ -38,14 +38,19 @@ function managedPictureOf(value: string | null) {
   return parsed.success ? parsed.data : null;
 }
 
-export function joinedActorPicture(actor: ActorColumns = actors) {
+/**
+ * A person's picture, shown when the joined `member` row makes them a workspace member, or when
+ * `shared` holds: the caller's proof that the viewer may see it, such as a shared conversation.
+ */
+export function joinedActorPicture(actor: ActorColumns = actors, shared?: SQL) {
   return sql<string | null>`case when ${actor.type} = 'agent' then null
-    else case when ${member.id} is not null then ${user.image} end end`.mapWith(managedPictureOf);
+    else ${memberPicture(shared)} end`.mapWith(managedPictureOf);
 }
 
-/** A person's picture, shown only when the joined `member` row makes them a workspace member. */
-export function memberPicture() {
-  return sql<string | null>`case when ${member.id} is not null then ${user.image} end`.mapWith(
-    managedPictureOf,
-  );
+/** A person's picture, shown when they are a workspace member or when `shared` holds. */
+export function memberPicture(shared?: SQL) {
+  const visible = shared
+    ? sql`(${member.id} is not null or ${shared})`
+    : sql`${member.id} is not null`;
+  return sql<string | null>`case when ${visible} then ${user.image} end`.mapWith(managedPictureOf);
 }

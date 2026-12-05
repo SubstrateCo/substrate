@@ -12,9 +12,9 @@ import { member } from "../../../core/organizations/schema";
 import type { SessionIdentity } from "../../../core/session/identity";
 import type { MessagingReader, MessagingSessionResolver } from "../../../core/session/messaging";
 import { AccessDeniedError } from "../../../errors";
-import { visibleConversations } from "../access";
+import { liveParticipants, visibleConversations } from "../access";
 import { messagingConversations, messagingMessages, messagingReactions } from "../schema";
-import { and, asc, eq, gt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull, sql } from "drizzle-orm";
 
 export function reactionOperations(
   db: DatabaseExecutor,
@@ -30,7 +30,11 @@ export function reactionOperations(
       return read(async (tx) => {
         const { actor } = await authenticate(tx);
         const [message] = await tx
-          .select({ id: messagingMessages.id, deletedAt: messagingMessages.deletedAt })
+          .select({
+            id: messagingMessages.id,
+            conversationId: messagingMessages.conversationId,
+            deletedAt: messagingMessages.deletedAt,
+          })
           .from(messagingMessages)
           .innerJoin(
             messagingConversations,
@@ -40,11 +44,13 @@ export function reactionOperations(
         if (!message) throw new AccessDeniedError();
         if (message.deletedAt) return { items: [], nextCursor: null };
         const limit = Math.min(50, Math.max(1, options.limit ?? 3));
+        const participants = liveParticipants(tx, message.conversationId);
         const reactors = tx
+          .with(participants)
           .select({
             actorId: actors.entityId,
             name: joinedActorName(),
-            image: joinedActorPicture(),
+            image: joinedActorPicture(actors, isNotNull(participants.actorEntityId)),
             avatar: joinedActorAvatar(),
             type: actors.type,
             self: sql<boolean>`${actors.entityId} = ${actor.entityId}`,
@@ -54,6 +60,7 @@ export function reactionOperations(
           })
           .from(messagingReactions)
           .innerJoin(actors, eq(actors.entityId, messagingReactions.actorEntityId))
+          .leftJoin(participants, eq(participants.actorEntityId, actors.entityId))
           .$dynamic();
         const rows = await joinActorProfile(reactors, scope.organizationId)
           .where(
@@ -63,7 +70,7 @@ export function reactionOperations(
               options.afterActorId ? gt(actors.entityId, options.afterActorId) : undefined,
             ),
           )
-          .groupBy(actors.entityId, userAgents.id, user.id, member.id)
+          .groupBy(actors.entityId, userAgents.id, user.id, member.id, participants.actorEntityId)
           .orderBy(asc(actors.entityId))
           .limit(limit + 1);
         const items = rows.slice(0, limit);

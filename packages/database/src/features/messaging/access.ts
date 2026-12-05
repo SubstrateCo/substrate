@@ -138,6 +138,51 @@ export function liveApprovedParticipant(
   return and(isNull(messagingParticipants.leftAt), approvedParticipant(db, conversation));
 }
 
+/**
+ * The live, approved participants of one conversation, as a CTE that runs once. Join it only
+ * where the viewer already sees the conversation.
+ */
+export function liveParticipants(db: DatabaseExecutor, conversationId: string) {
+  return db.$with("live_participants").as(
+    db
+      .select({ actorEntityId: messagingParticipants.actorEntityId })
+      .from(messagingParticipants)
+      .innerJoin(
+        messagingConversations,
+        eq(messagingConversations.id, messagingParticipants.conversationId),
+      )
+      .where(
+        and(eq(messagingParticipants.conversationId, conversationId), liveApprovedParticipant(db)),
+      ),
+  );
+}
+
+/** The viewer sees a conversation in which the person is a live, approved participant. */
+export function sharesConversation(
+  db: DatabaseExecutor,
+  viewer: { userId: string; organizationId: string },
+  personUserId: string,
+) {
+  return exists(
+    db
+      .select({ id: messagingParticipants.conversationId })
+      .from(messagingParticipants)
+      .innerJoin(
+        actors,
+        and(
+          eq(actors.entityId, messagingParticipants.actorEntityId),
+          eq(actors.userId, personUserId),
+          eq(actors.type, "human"),
+        ),
+      )
+      .innerJoin(
+        messagingConversations,
+        eq(messagingConversations.id, messagingParticipants.conversationId),
+      )
+      .where(and(liveApprovedParticipant(db), visibleConversations(db, viewer))),
+  );
+}
+
 const participantActor = alias(actors, "participant_actor");
 
 export function visibleConversations(
