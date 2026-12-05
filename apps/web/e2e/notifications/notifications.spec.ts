@@ -1,4 +1,4 @@
-import { acceptCollaboration, conversation, post, test, visit } from "../test-support/fixtures";
+import { conversation, post, test, visit } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
 
 test("groups replies, preserves unread state while expanding, and opening the source reads it", async ({
@@ -140,27 +140,6 @@ test("mark all clears unread groups beyond the loaded page", async ({
     params: { organizationId: account.organizationId },
   });
   expect((await unread.json()).data).toEqual({ unread: false });
-});
-
-test("type filters keep unrelated updates out of the list", async ({ actors, account, client }) => {
-  const dm = await post<{ id: string }>(actors.sender, "messaging/conversations", {
-    kind: "dm",
-    emails: [account.email],
-    shareHistory: true,
-  });
-  await acceptCollaboration(account, dm.id);
-  await post(actors.sender, "messaging/messages", {
-    conversationId: dm.id,
-    body: "Review the launch plan.",
-  });
-  const user = await client(account);
-  await visit(user, undefined, "/notifications");
-  await user.page.getByRole("tab", { name: "Updates", exact: true }).click();
-  await user.page.getByRole("radio", { name: "Mentions", exact: true }).click();
-  await expect(user.page.getByRole("heading", { name: "No matching updates" })).toBeVisible();
-  await expect(
-    user.page.getByRole("button", { name: "Mark all as read", exact: true }),
-  ).toBeEnabled();
 });
 
 test("an access failure removes cached update previews instead of showing stale private content", async ({

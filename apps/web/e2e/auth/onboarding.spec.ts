@@ -102,47 +102,6 @@ test("a desktop-sent teammate invitation can be accepted by a new user in the br
   ]);
 });
 
-test.describe("on a Mac", () => {
-  test.use({
-    userAgent:
-      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-  });
-
-  test("downloads offer the macOS installer first and keep Windows available", async ({ page }) => {
-    await page.goto("/download");
-    const downloads = page.getByRole("link", { name: /^Download for / });
-    await expect(downloads).toHaveText(["Download for macOS", "Download for Windows"]);
-    await expect(downloads.first()).toHaveAttribute("href", "/desktop/download?platform=mac");
-    await expect(page.getByText(/for macOS on Apple silicon/)).toBeVisible();
-  });
-});
-
-test.describe("on a phone", () => {
-  test.use({
-    userAgent:
-      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1",
-  });
-
-  test("downloads offer only the browser, not desktop installers", async ({ page }) => {
-    await page.goto("/download");
-    await expect(
-      page.getByRole("link", { name: "Continue in browser", exact: true }),
-    ).toBeVisible();
-    await expect(page.getByRole("link", { name: /^Download for / })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Open Substrate", exact: true })).toHaveCount(0);
-  });
-});
-
-test("a signed-in visitor skips the welcome page and opens their workspace", async ({
-  account,
-  client,
-}) => {
-  const user = await client(account);
-  await user.page.goto("/");
-  await expect(user.page).toHaveURL(/\/messages/);
-  await expect(user.page.getByRole("link", { name: "Sign in", exact: true })).toHaveCount(0);
-});
-
 test("public downloads preserve a safe destination and do not forward it to the installer host", async ({
   page,
 }) => {

@@ -1,4 +1,4 @@
-import { conversation, post, test, visit } from "../../test-support/fixtures";
+import { conversation, test, visit } from "../../test-support/fixtures";
 import { captureScreenshot } from "../../test-support/screenshots";
 import { project } from "../../test-support/tasks";
 import { expect } from "@playwright/test";
@@ -118,41 +118,4 @@ test("phone app tabs stay fixed, fit, and reopen each app's last destination", a
     ).toBe(true);
   }
   await captureScreenshot(page, "mobile-app-switcher-320", { fullPage: false });
-});
-
-test.describe("fullscreen desktop stays unchanged", () => {
-  test.use({ viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false });
-
-  test("desktop keeps the icon rail, hover toolbar, and keyboard hints", async ({
-    actors,
-    client,
-  }) => {
-    const channel = await conversation(actors.sender);
-    await post(actors.sender, "messaging/messages", {
-      conversationId: channel.id,
-      body: "Desktop layout remains unchanged.",
-    });
-    const user = await client(actors.sender);
-    const { page } = user;
-    await visit(user, channel.id);
-    await expect(page.getByRole("textbox", { name: /^Message / })).toHaveCSS("font-size", "14px");
-    const rail = page.getByRole("navigation", { name: "Apps", exact: true });
-    expect((await rail.boundingBox())!.width).toBe(56);
-    await expect(rail.getByRole("button", { name: "All apps", exact: true })).toHaveCount(0);
-    await expect(rail.getByRole("button", { name: /^Signed in as/ })).toBeVisible();
-    const row = page.getByRole("article").filter({ hasText: "Desktop layout remains unchanged." });
-    await row.hover();
-    const actions = row.getByRole("group", { name: "Message actions", exact: true });
-    await expect(actions).toHaveCSS("position", "absolute");
-    await expect(actions).toHaveCSS("opacity", "1");
-    // The always-visible actions button and the actions sheet are touch-only.
-    await expect(
-      row.getByRole("button", { name: "Open message actions", exact: true }),
-    ).toHaveCount(0);
-    await page.getByRole("button", { name: "Bold", exact: true }).hover();
-    await expect(
-      page.getByRole("tooltip", { name: /Bold/ }).locator('[data-slot="kbd-group"]'),
-    ).toBeVisible();
-    await captureScreenshot(page, "desktop-messaging-unchanged", { fullPage: false });
-  });
 });

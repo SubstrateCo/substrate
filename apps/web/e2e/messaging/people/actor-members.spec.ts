@@ -67,56 +67,6 @@ test("channels and groups add a person and owned agent together through Add peop
   }
 });
 
-test("new group messages pick people and agents in one field, and a direct message to an agent offers no membership changes", async ({
-  actors,
-  client,
-}) => {
-  const [groupAgent, directAgent] = await Promise.all([
-    createAgent(actors.sender, `Planning assistant ${crypto.randomUUID()}`),
-    createAgent(actors.sender),
-  ]);
-  const user = await client(actors.sender);
-  await visit(user);
-
-  await test.step("new group message picks people and agents in the same field", async () => {
-    await user.page.getByRole("button", { name: "New message", exact: true }).click();
-    await user.page.getByRole("option", { name: "New group message", exact: true }).click();
-    const dialog = user.page.getByRole("dialog", { name: "New group message", exact: true });
-    const picker = dialog.getByRole("combobox", { name: "To", exact: true });
-    await picker.fill(actors.member.name);
-    await dialog.getByRole("option").filter({ hasText: actors.member.email }).click();
-    await picker.fill(groupAgent.name);
-    await dialog.getByRole("option").filter({ hasText: groupAgent.name }).click();
-    const name = `Planning ${crypto.randomUUID()}`;
-    await dialog.getByRole("textbox", { name: "Group name (optional)", exact: true }).fill(name);
-    await dialog.getByRole("button", { name: "Start conversation", exact: true }).click();
-    await expect(dialog).toHaveCount(0);
-    await expect(
-      user.page.getByRole("textbox", { name: `Message ${name}`, exact: true }),
-    ).toBeVisible();
-    await user.page.getByRole("button", { name: "Members, 3 members", exact: true }).click();
-    const row = user.page.getByRole("listitem").filter({ hasText: groupAgent.name });
-    await expect(row.locator("[tabindex='0'] .sr-only")).toHaveText(", Agent");
-    await user.page.keyboard.press("Escape");
-  });
-
-  await test.step("a direct message can choose an agent but does not offer membership changes", async () => {
-    await user.page.getByRole("button", { name: "New message", exact: true }).click();
-    await user.page.getByRole("option", { name: "New direct message", exact: true }).click();
-    const dialog = user.page.getByRole("dialog", { name: "New direct message", exact: true });
-    await dialog.getByRole("combobox", { name: "To", exact: true }).fill(directAgent.name);
-    await dialog.getByRole("option").filter({ hasText: directAgent.name }).click();
-    await dialog.getByRole("button", { name: "Start conversation", exact: true }).click();
-    await expect(dialog).toHaveCount(0);
-    await expect(
-      user.page.getByRole("textbox", { name: `Message ${directAgent.name}`, exact: true }),
-    ).toBeVisible();
-    await expect(
-      user.page.getByRole("button", { name: "Add people and agents", exact: true }),
-    ).toHaveCount(0);
-  });
-});
-
 test("a partial add keeps only the failed agent selected and reports the saved person", async ({
   actors,
   client,

@@ -32,7 +32,21 @@
 
 - Test application policies and complete workflows. Do not test Better Auth internals or third-party guarantees.
 - Do not add Storybook or presentation package boundary tests.
-- Use headless Playwright in `e2e` for shared renderer workflows and responsive layout checks. Check native behavior, accessibility, and desktop rendering manually in Electron.
+- Use headless Playwright in `e2e` only for critical behavior that needs a real browser and the real backend. Check native behavior, accessibility, layout, and desktop rendering manually in Electron.
+- Add an E2E test only when it guards at least one of these:
+  - A specific bug, race, or weird behavior: stale cache after a mutation, lost drafts or reading position, late or out-of-order responses, duplicate sends, corrupted browser history, or recovery after a failure or reconnect.
+  - An edge case with non-obvious logic.
+  - An access boundary seen through the UI: permissions, cross-organization isolation, sharing and revocation, sign-out, or private content that must disappear.
+  - A critical flow that breaks severely: sign-in, onboarding, invitations, or data that must persist or sync between two users.
+  - A performance budget that proves the app does no extra work: request counts, repeated reads, cancelled obsolete requests, or layout work. Measure with `e2e/test-support/measurement`.
+- Do not add an E2E test that mostly does any of these:
+  - Checks that something renders, is visible, or has the right text, label, icon, order, or count after a plain happy-path action.
+  - Checks layout, spacing, widths, wrapping, overflow, viewport fit, themes, skeletons, or layout-shift budgets, unless the shift makes the user lose their place or their work.
+  - Tours or audits a screen, repeats a flow at another viewport or theme, or exists to take screenshots.
+  - Covers plain create, edit, delete, filter, or settings-save happy paths. Put those in unit tests or `apps/server/integration`.
+  - Repeats what another E2E test already covers.
+- Name each E2E test after the failure it prevents. If the title only describes what the screen shows, do not write the test.
+- Keep one concern in each E2E test. Do not attach render or layout assertions to a behavior test.
 - Do not add manual `page.screenshot()` calls to E2E specs. Failure screenshots run automatically; when visual review screenshots are needed, use `captureScreenshot` from `e2e/test-support/screenshots.ts` with `E2E_CAPTURE_SCREENSHOTS=1` or `E2E_SCREENSHOTS_DIR`.
 - Do not assert against rendered HTML strings or HTML snapshots, including markup substring checks.
 - Keep non-UI rules and cache logic in unit tests. Put HTTP security and permission matrices in `apps/server/integration`, not in long UI journeys or viewport loops.

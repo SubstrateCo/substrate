@@ -2,7 +2,7 @@ import type { PresencePreferences } from "@substrate/contracts/presence";
 
 import { provisionWorkspaceSession } from "../../../../server/integration/test-support/organizations";
 import { conversation, test, visit, type Actor, type Client } from "../../test-support/fixtures";
-import { captureScreenshot, capturingScreenshots } from "../../test-support/screenshots";
+import { captureScreenshot } from "../../test-support/screenshots";
 import { parallelSteps } from "../viewports";
 import { expect, type Locator, type Page } from "@playwright/test";
 
@@ -85,83 +85,6 @@ const viewports = [
   { name: "desktop", width: 1280, height: 900 },
   { name: "mobile-web", width: 390, height: 844 },
 ];
-
-for (const viewport of viewports) {
-  test(`availability and workspace privacy persist on ${viewport.name}`, async ({
-    account,
-    client,
-  }) => {
-    const user = await client(account);
-    await user.page.setViewportSize(viewport);
-    await visit(user);
-    let menu = await openProfile(user.page, account);
-    const availability = () => menu.getByRole("combobox", { name: "Availability", exact: true });
-    await availability().focus();
-    await user.page.keyboard.press("ArrowDown");
-    await expect(user.page.getByRole("option", { name: "Automatic", exact: true })).toBeFocused();
-    await user.page.keyboard.press("ArrowDown");
-    await expect(
-      user.page.getByRole("option", { name: "Away for 1 hour", exact: true }),
-    ).toBeFocused();
-    await user.page.keyboard.press("Enter");
-    await expect(availability()).toHaveText("Away for 1 hour");
-    await expect(menu.getByRole("img", { name: "Away", exact: true })).toBeVisible();
-    await expect(
-      user.page
-        .getByRole("button", { name: `Signed in as ${account.name}`, exact: true })
-        .getByRole("img", { name: "Away", exact: true }),
-    ).toHaveCSS("width", viewport.name === "mobile-web" ? "8px" : "10px");
-    await expect(menu.getByRole("switch")).toHaveCount(0);
-    await captureScreenshot(user.page, `presence-profile-${viewport.name}`);
-    await availability().click();
-    await user.page.getByRole("option", { name: "Appear offline", exact: true }).click();
-    await expect(menu.getByRole("img", { name: "Offline", exact: true })).toBeVisible();
-
-    let privacy = await openPrivacy(user);
-    await privacy.getByRole("switch", { name: "With channel partners", exact: true }).click();
-    await expect(
-      privacy.getByRole("switch", { name: "With channel partners", exact: true }),
-    ).not.toBeChecked();
-    await privacy.getByRole("switch", { name: "Share presence", exact: true }).click();
-    await expect(
-      privacy.getByRole("switch", { name: "Share presence", exact: true }),
-    ).not.toBeChecked();
-    if (capturingScreenshots) {
-      await privacy.scrollIntoViewIfNeeded();
-      await captureScreenshot(user.page, `presence-privacy-settings-${viewport.name}`);
-    }
-    privacy = await openPrivacy(user);
-    await expect(
-      privacy.getByRole("switch", { name: "Share presence", exact: true }),
-    ).not.toBeChecked();
-    await expect(
-      privacy.getByRole("switch", { name: "With channel partners", exact: true }),
-    ).not.toBeChecked();
-    await privacy.getByRole("switch", { name: "Share presence", exact: true }).click();
-    await expect(
-      privacy.getByRole("switch", { name: "Share presence", exact: true }),
-    ).toBeChecked();
-    await expect(
-      privacy.getByRole("switch", { name: "With channel partners", exact: true }),
-    ).toBeEnabled();
-    await privacy.getByRole("switch", { name: "With channel partners", exact: true }).click();
-    const confirm = user.page.getByRole("dialog", {
-      name: "Share presence with channel partners?",
-      exact: true,
-    });
-    await confirm.getByRole("button", { name: "Share presence", exact: true }).click();
-    await expect(confirm).toHaveCount(0);
-    await expect(
-      privacy.getByRole("switch", { name: "With channel partners", exact: true }),
-    ).toBeChecked();
-    await visit(user);
-    menu = await openProfile(user.page, account);
-    await expect(availability()).toHaveText("Appear offline");
-    await availability().click();
-    await user.page.getByRole("option", { name: "Automatic", exact: true }).click();
-    await expect(availability()).toHaveText("Automatic");
-  });
-}
 
 // One partner changes availability; a desktop viewer and a phone viewer check the member list
 // side by side. The partner's own controls use the default desktop page.

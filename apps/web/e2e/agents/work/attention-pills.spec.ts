@@ -79,67 +79,6 @@ async function background(owner: Actor, conversationId: string, count: number) {
 
 for (const layout of [
   { name: "desktop", viewport: { width: 1440, height: 900 } },
-  { name: "mobile-web", viewport: { width: 390, height: 844 } },
-]) {
-  test.describe(layout.name, () => {
-    test.use({
-      viewport: layout.viewport,
-      hasTouch: layout.name === "mobile-web",
-      isMobile: layout.name === "mobile-web",
-    });
-
-    test("agent notices reserve space between messages and the editor", async ({
-      account,
-      client,
-    }) => {
-      const [jarvis] = await Promise.all([
-        question(account, "Jarvis", "Should I send the launch announcement?"),
-        question(account, "Nova", "Should I review the launch notes?"),
-        question(account, "Atlas", "Should I update the release checklist?"),
-      ]);
-      const user = await client(account);
-      await visit(user, undefined, "/agents", { agentId: jarvis.agent.id });
-      const notice = user.page.getByRole("status", { name: "Agent status", exact: true }).last();
-      const stack = notice.getByRole("button", { name: "2 agents need you", exact: true });
-      const editor = user.page.getByRole("textbox", { name: "Message Jarvis", exact: true });
-      await expect(stack).toBeVisible();
-      const checkLayout = async () => {
-        const statusBox = await notice.boundingBox();
-        const logBox = await user.page.getByRole("log").last().boundingBox();
-        const editorBox = await editor.boundingBox();
-        expect(statusBox!.height, "notices have their own layout space").toBeGreaterThan(0);
-        expect(
-          logBox!.y + logBox!.height,
-          "notices do not cover messages or decisions",
-        ).toBeLessThanOrEqual(statusBox!.y);
-        expect(
-          statusBox!.y + statusBox!.height,
-          "notices stay above the editor",
-        ).toBeLessThanOrEqual(editorBox!.y);
-        expect(statusBox!.x + statusBox!.width).toBeLessThanOrEqual(layout.viewport.width);
-      };
-      await checkLayout();
-      await editor.focus();
-      await stack.click();
-      await expect(notice.getByRole("group", { name: "Agents needing you" })).toBeVisible();
-      await checkLayout();
-      await stack.press("Escape");
-      await editor.focus();
-      await user.page.mouse.move(0, 0);
-      await editor.fill(
-        "Please check the launch.\n\nKeep the announcement concise.\n\nWait for my approval.",
-      );
-      await checkLayout();
-      await user.page.getByRole("radio", { name: "Yes", exact: true }).check();
-      await user.page.getByRole("button", { name: "Submit", exact: true }).click();
-      await expect(user.page.getByText("Answered: Yes", { exact: false })).toBeVisible();
-    });
-  });
-}
-
-for (const layout of [
-  { name: "desktop", viewport: { width: 1440, height: 900 } },
-  { name: "narrow", viewport: { width: 390, height: 844 } },
 ]) {
   test.describe(`Inline decisions ${layout.name}`, () => {
     test.use({ viewport: layout.viewport, reducedMotion: "no-preference" });
@@ -256,29 +195,6 @@ test("attention pills group agents, expand accessibly, and hide decisions alread
         .getByText("Atlas", { exact: true }),
     ).toBeVisible();
   });
-});
-
-test("a single agent has a direct pill off screen and no pill after its question is answered", async ({
-  account,
-  client,
-}) => {
-  const jarvis = await question(account, "Jarvis", "Should I send the announcement?");
-  await background(account, jarvis.dm.id, 70);
-  const user = await client(account);
-  await visit(user, undefined, "/agents", { agentId: jarvis.agent.id });
-  const notice = user.page.getByRole("status", { name: "Agent status", exact: true }).last();
-  await expect(notice.getByText("Needs your answer", { exact: true })).toBeVisible();
-  await expect(notice.getByRole("button", { name: /agents need you/ })).toHaveCount(0);
-  await notice.getByRole("button", { name: "Review Jarvis’s decisions", exact: true }).click();
-  const panel = user.page.getByRole("dialog", { name: "Agent decision", exact: true });
-  await expect(panel.getByRole("radio", { name: "Yes", exact: true })).toBeVisible();
-  await panel.getByRole("radio", { name: "Yes", exact: true }).check();
-  await panel.getByRole("button", { name: "Submit", exact: true }).click();
-  await expect(panel.getByText("Nothing left to review", { exact: true })).toBeVisible();
-  await panel.getByRole("button", { name: "Done", exact: true }).click();
-  await expect(
-    user.page.getByRole("button", { name: "Review Jarvis’s decisions", exact: true }),
-  ).toHaveCount(0);
 });
 
 test("recovery shows no redundant pill on screen and is reviewed inline or in the Needs you inbox", async ({

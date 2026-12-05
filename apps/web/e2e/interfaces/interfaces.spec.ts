@@ -2,7 +2,7 @@ import type { InterfacesWrite } from "@substrate/contracts/interfaces/definition
 import type { ServiceResult } from "@substrate/contracts/result";
 import type { TablesWrite } from "@substrate/contracts/tables/input";
 
-import { conversation, post, test, visit, type Actor } from "../test-support/fixtures";
+import { test, visit, type Actor } from "../test-support/fixtures";
 import { captureScreenshot } from "../test-support/screenshots";
 import { expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
@@ -43,60 +43,6 @@ async function enable(actor: Actor) {
   });
   expect(response.ok()).toBe(true);
 }
-
-test("an interface created from a message opens from its reply mention, and a script error offers a retry", async ({
-  account,
-  client,
-}) => {
-  await enable(account);
-  const channel = await conversation(account);
-  const source = await post<{ id: string }>(account, "messaging/messages", {
-    conversationId: channel.id,
-    body: "Build a launch board",
-  });
-  const created = await interfaces<{ entityId: string }>(account, {
-    action: "createInterface",
-    requestId: randomUUID(),
-    name: "Launch board",
-    sourceMessageId: source.id,
-    definition: {
-      spec: {
-        root: "page",
-        elements: {
-          page: { type: "Text", props: { text: "Launch work is ready to review." } },
-        },
-      },
-    },
-  });
-  await post(account, "messaging/messages", {
-    conversationId: channel.id,
-    body: `Created @[interface:${created.entityId}]. It shows launch work.`,
-  });
-  const user = await client(account);
-  await visit(user, channel.id);
-  await user.page.getByRole("link", { name: "Launch board", exact: true }).click();
-  await expect(user.page).toHaveURL(new RegExp(`/interfaces\\?.*interfaceId=${created.entityId}`));
-  await expect(user.page.getByRole("heading", { name: "Launch board", exact: true })).toBeVisible();
-  await expect(
-    user.page.getByText("Launch work is ready to review.", { exact: true }),
-  ).toBeVisible();
-
-  await test.step("a script error is shown to the viewer with a way to try again", async () => {
-    await interfaces(account, {
-      action: "createInterface",
-      requestId: randomUUID(),
-      name: "Broken feed",
-      definition: {
-        spec: { root: "page", elements: { page: { type: "Heading", props: { text: "Feed" } } } },
-        scripts: { load: 'throw new Error("The feed is unavailable right now.")' },
-      },
-    });
-    await visit(user, undefined, "/interfaces");
-    await user.page.getByRole("link", { name: /Broken feed/ }).click();
-    await expect(user.page.getByRole("alert")).toContainText("The feed is unavailable right now.");
-    await expect(user.page.getByRole("button", { name: "Try again", exact: true })).toBeVisible();
-  });
-});
 
 /** A table, and an intake form over it: a text field, a submit action and a live count. */
 async function intakeForm(actor: Actor) {

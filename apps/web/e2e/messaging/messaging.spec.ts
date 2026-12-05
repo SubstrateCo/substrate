@@ -1,6 +1,5 @@
 import {
   acceptCollaboration,
-  conversation,
   conversationButton,
   expectChange,
   post,
@@ -9,39 +8,6 @@ import {
   visit,
 } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
-
-test("messages and thread controls remain usable at 640px", async ({ actors, client }) => {
-  const channel = await conversation(actors.sender);
-  await post(actors.sender, "messaging/messages", {
-    conversationId: channel.id,
-    body: `Layout root ${channel.id}`,
-  });
-  const sender = await client(actors.sender);
-  await sender.page.setViewportSize({ width: 640, height: 900 });
-  await visit(sender, channel.id);
-  const editor = sender.page.getByRole("textbox", { name: /^Message / });
-  await expect(editor).toBeInViewport();
-  await sender.page.getByRole("button", { name: "Reply in thread", exact: true }).click();
-  const reply = `Layout reply ${channel.id}`;
-  await send(sender.page, reply, "Reply in thread");
-  await expect(
-    sender.page
-      .getByRole("complementary", { name: "Thread", exact: true })
-      .getByText(reply, { exact: true }),
-  ).toBeVisible();
-  await sender.page.getByRole("button", { name: "Close thread", exact: true }).click();
-  await sender.page.getByRole("button", { name: "Back to conversations", exact: true }).click();
-  // Below the md breakpoint the sidebar also lists the channel under recent conversations.
-  await sender.page
-    .getByRole("region", { name: "Recent conversations", exact: true })
-    .getByRole("link")
-    .filter({ has: sender.page.getByText(channel.name, { exact: true }) })
-    .click();
-  await expect(editor).toBeInViewport();
-  expect(
-    await sender.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-  ).toBe(true);
-});
 
 test("cross-organization dm and channel creation and bidirectional live messages", async ({
   actors,

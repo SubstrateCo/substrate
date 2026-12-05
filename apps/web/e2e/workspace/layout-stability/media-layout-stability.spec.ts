@@ -15,8 +15,6 @@ import {
   startLayoutShiftAudit,
   type AuditCoverage,
 } from "../../test-support/measurement/layout-shifts";
-import { project } from "../../test-support/tasks";
-import { atEachViewport } from "../viewports";
 import { expect, type APIResponse, type Locator, type Page, type TestInfo } from "@playwright/test";
 
 type Box = Pick<DOMRect, "x" | "y" | "width" | "height">;
@@ -313,90 +311,6 @@ test("message previews fit when loaded, become a download row when failed, and l
     ),
   );
   for (const result of results) if (result.status === "rejected") throw result.reason;
-});
-
-// Each viewport has its own page and project. Both projects exist before any page opens.
-test("record attachment draft reserves its preview footprint before the blob URL exists", async ({
-  actors,
-  client,
-}, testInfo) => {
-  const projects = new Map<number, { entityId: string }>();
-  for (const viewport of viewports) projects.set(viewport.width, await project(actors.sender));
-  await atEachViewport("media layout", async (viewport) => {
-    const viewer = await client(actors.sender);
-    const { page } = viewer;
-    await page.setViewportSize(viewport);
-    const bytes = await imageBytes(page);
-    const created = projects.get(viewport.width)!;
-    await visit(viewer, undefined, "/tasks", { projectId: created.entityId });
-    await page
-      .getByRole("group", { name: "Project actions", exact: true })
-      .getByRole("button", { name: "New task", exact: true })
-      .click();
-    const dialog = page.getByRole("dialog", { name: "New task", exact: true });
-    await dialog.getByLabel("Task title", { exact: true }).fill("Inspect draft image reservation");
-    const zone = dialog.getByRole("region", { name: "New task attachments", exact: true });
-    const filename = "layout-draft.png";
-
-    // Observe the existing effect's call without delaying or replacing its real blob URL.
-    // This captures the committed fallback before setSrc can replace it in the next render.
-    const observation = await page.evaluateHandle((name) => {
-      const original = URL.createObjectURL.bind(URL);
-      const samples: { media: Box; row: Box }[] = [];
-      URL.createObjectURL = (blob) => {
-        if (blob instanceof File && blob.name === name) {
-          const media = document.querySelector(
-            'ul[aria-label="Selected attachments"] [data-slot="item-media"]',
-          );
-          const row = media?.closest("li");
-          if (media && row)
-            samples.push({
-              media: media.getBoundingClientRect().toJSON(),
-              row: row.getBoundingClientRect().toJSON(),
-            });
-        }
-        return original(blob);
-      };
-      return { samples, restore: () => (URL.createObjectURL = original) };
-    }, filename);
-    try {
-      await observationWindow(page);
-      await zone.getByLabel("Choose attachment files").setInputFiles({
-        name: filename,
-        mimeType: "image/png",
-        buffer: bytes,
-      });
-      // The draft preview is local and must reserve space even if the remote upload fails.
-      // Decode readiness, not storage completion, defines the end of this measurement.
-      const preview = zone.getByRole("img", { name: `Preview of ${filename}`, exact: true });
-      await expect
-        .poll(() => preview.evaluate((node: HTMLImageElement) => node.naturalWidth))
-        .toBe(800);
-      await observationWindow(page);
-      await testInfo.attach("draft-upload-status", {
-        body: JSON.stringify({
-          viewport,
-          status: await zone.getByRole("status").textContent(),
-        }),
-        contentType: "application/json",
-      });
-      const samples = await observation.evaluate((state) => state.samples);
-      expect(samples.length, "The draft effect's fallback footprint was captured").toBeGreaterThan(
-        0,
-      );
-      const media = zone.locator('[data-slot="item-media"]');
-      await audit(testInfo, "draft-preview-media", samples[0]!.media, await box(media));
-      await audit(
-        testInfo,
-        "draft-preview-row",
-        samples[0]!.row,
-        await box(zone.getByRole("listitem")),
-      );
-    } finally {
-      await observation.evaluate((state) => state.restore());
-      await observation.dispose();
-    }
-  });
 });
 
 for (const viewport of [{ width: 1440, height: 900 }]) {

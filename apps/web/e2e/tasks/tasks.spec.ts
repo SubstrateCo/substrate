@@ -1,7 +1,7 @@
 import { expectChange, post, send, test, visit } from "../test-support/fixtures";
 import { captureScreenshot } from "../test-support/screenshots";
 import { detail, project, select, share } from "../test-support/tasks";
-import { expect, type Locator } from "@playwright/test";
+import { expect } from "@playwright/test";
 
 test("task drafts and the inspector keep unsaved work, outside clicks close it, and a blocking link marks a task blocked", async ({
   actors,
@@ -147,101 +147,6 @@ test("task drafts and the inspector keep unsaved work, outside clicks close it, 
     await expect(
       sender.page.getByRole("button", { name: new RegExp(`^Not started: ${blocker}`) }),
     ).toHaveCount(0);
-  });
-});
-
-test("create a project, task and subtask, edit and reload the task, and filters share one toolbar row at 1440px", async ({
-  actors,
-  client,
-}) => {
-  await test.step("create a project, task and subtask, then edit and reload the task", async () => {
-    const sender = await client(actors.sender);
-    await visit(sender, undefined, "/tasks");
-    const name = `Project ${crypto.randomUUID()}`;
-    await sender.page
-      .getByRole("complementary", { name: "Projects", exact: true })
-      .getByRole("button", { name: "New project", exact: true })
-      .click();
-    const newProject = sender.page.getByRole("dialog", { name: "New project" });
-    await newProject.getByLabel("Project name", { exact: true }).fill(name);
-    await newProject
-      .getByLabel("Project description", { exact: true })
-      .fill("Release regression coverage");
-    await sender.page.getByRole("button", { name: "Create project", exact: true }).click();
-    await expect(sender.page.getByRole("heading", { name, exact: true })).toBeVisible();
-    await sender.page
-      .getByRole("group", { name: "Project actions", exact: true })
-      .getByRole("button", { name: "New task", exact: true })
-      .click();
-    await sender.page.getByLabel("Task title", { exact: true }).fill("Ship release");
-    await sender.page.getByRole("button", { name: "Create task", exact: true }).click();
-    await expect(sender.page.getByRole("dialog", { name: "New task", exact: true })).toHaveCount(0);
-    const task = sender.page.getByRole("region", { name: "Task details", exact: true });
-    await expect(task.getByRole("heading", { name: "Ship release", exact: true })).toBeVisible();
-    const taskURL = sender.page.url();
-    await task.getByRole("button", { name: "Edit task", exact: true }).click();
-    await sender.page.getByLabel("Task title", { exact: true }).fill("Ship reviewed release");
-    await select(sender.page, "Status", "In progress");
-    await select(sender.page, "Priority", "High");
-    await sender.page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(
-      task.getByRole("heading", { name: "Ship reviewed release", exact: true }),
-    ).toBeVisible();
-    await task.getByRole("button", { name: "Add subtask", exact: true }).click();
-    await sender.page.getByLabel("Task title", { exact: true }).fill("Verify release");
-    await sender.page.getByRole("button", { name: "Create subtask", exact: true }).click();
-    await expect(task.getByRole("heading", { name: "Verify release", exact: true })).toBeVisible();
-    await sender.page.goto(taskURL);
-    await expect(
-      task.getByRole("heading", { name: "Ship reviewed release", exact: true }),
-    ).toBeVisible();
-    await expect(task.getByText("In progress", { exact: true })).toBeVisible();
-    await expect(task.getByText("High", { exact: true })).toBeVisible();
-    await expect(task.getByRole("button", { name: /Verify release/ })).toBeVisible();
-  });
-
-  await test.step("at 1440px, two filter pills, Clear filters, the search and sort share one toolbar row", async () => {
-    const created = await project(actors.sender);
-    const self = (await detail(actors.sender, created.entityId)).actors.find(
-      (actor) => actor.name === actors.sender.name,
-    );
-    expect(self).toBeDefined();
-    await post(actors.sender, "tasks/mutations", {
-      action: "createTask",
-      organizationId: actors.sender.organizationId,
-      projectEntityId: created.entityId,
-      title: "Assigned task",
-      assigneeActorEntityId: self!.entityId,
-    });
-    const sender = await client(actors.sender);
-    await sender.page.setViewportSize({ width: 1440, height: 900 });
-    await visit(sender, undefined, "/tasks", { projectId: created.entityId });
-    const toolbar = sender.page.getByRole("toolbar", { name: "Task filters", exact: true });
-    const choose = async (field: string, option: string) => {
-      await toolbar.getByRole("button", { name: "Filter", exact: true }).click();
-      await sender.page.getByRole("option", { name: field, exact: true }).click();
-      await sender.page.getByRole("option", { name: option, exact: true }).click();
-      await sender.page.keyboard.press("Escape");
-    };
-    await choose("Scope", "Active");
-    await choose("Assignee", actors.sender.name);
-    const scope = toolbar.getByRole("group", { name: "Scope is Active", exact: true });
-    await expect(
-      toolbar.getByRole("group", { name: `Assignee is ${actors.sender.name}`, exact: true }),
-    ).toBeVisible();
-    const middle = async (control: Locator) => {
-      const box = await control.boundingBox();
-      expect(box).not.toBeNull();
-      return box!.y + box!.height / 2;
-    };
-    const row = await middle(scope);
-    for (const control of [
-      toolbar.getByRole("button", { name: "Clear filters", exact: true }),
-      toolbar.getByRole("searchbox", { name: "Search tasks", exact: true }),
-      toolbar.getByRole("radio", { name: "Board", exact: true }),
-    ]) {
-      expect(Math.abs((await middle(control)) - row)).toBeLessThanOrEqual(2);
-    }
   });
 });
 

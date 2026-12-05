@@ -1,5 +1,4 @@
 import { conversation, test, visit } from "../test-support/fixtures";
-import { project } from "../test-support/tasks";
 import { expect, type Locator } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
@@ -158,61 +157,4 @@ test("message attachments: files send without text, persist and download; removi
         .getByRole("link", { name: "Download retry.txt" }),
     ).toBeVisible();
   });
-});
-
-test("create a task with a file, attach another, download, and remove with confirmation", async ({
-  actors,
-  client,
-}) => {
-  test.setTimeout(60_000);
-  const created = await project(actors.sender);
-  const sender = await client(actors.sender);
-  await visit(sender, undefined, "/tasks", { projectId: created.entityId });
-  await sender.page
-    .getByRole("group", { name: "Project actions", exact: true })
-    .getByRole("button", { name: "New task", exact: true })
-    .click();
-  const dialog = sender.page.getByRole("dialog", { name: "New task", exact: true });
-  await dialog.getByLabel("Task title", { exact: true }).fill("Review launch attachments");
-  await dropFiles(
-    dialog.getByRole("region", { name: "New task attachments", exact: true }),
-    "task-brief.txt",
-    "The task is created with this attachment.",
-  );
-  await expect(dialog.getByText("Ready to attach", { exact: true })).toBeVisible();
-  await dialog.getByRole("button", { name: "Create task", exact: true }).click();
-  const zone = sender.page.getByRole("region", { name: "Task attachments", exact: true });
-  await expect(
-    zone.getByRole("link", { name: "Download task-brief.txt", exact: true }),
-  ).toBeVisible();
-  await sender.page.reload();
-  await expect(
-    zone.getByRole("link", { name: "Download task-brief.txt", exact: true }),
-  ).toBeVisible();
-  await expect(zone.getByRole("button", { name: "Attach files", exact: true })).toBeEnabled();
-  const contents = "Launch checklist\nReview attachments in tasks and messages.\n";
-  await dropFiles(zone, "launch-checklist.txt", contents);
-  await expect(zone.getByText("Ready to attach", { exact: true })).toBeVisible();
-  await zone.getByRole("button", { name: "Attach files to task", exact: true }).click();
-  const link = zone.getByRole("link", { name: "Download launch-checklist.txt", exact: true });
-  await expect(link).toBeVisible();
-  await sender.page.reload();
-  await expect(link).toBeVisible();
-  const download = sender.page.waitForEvent("download");
-  await link.click();
-  const saved = await download;
-  expect(saved.suggestedFilename()).toBe("launch-checklist.txt");
-  expect(await readFile((await saved.path())!, "utf8")).toBe(contents);
-  await link.hover();
-  await zone.getByRole("button", { name: "Remove launch-checklist.txt", exact: true }).click();
-  await sender.page
-    .getByRole("dialog", { name: "Remove launch-checklist.txt?", exact: true })
-    .getByRole("button", { name: "Remove attachment", exact: true })
-    .click();
-  await expect(link).toHaveCount(0);
-  await sender.page.reload();
-  await expect(link).toHaveCount(0);
-  await expect(
-    zone.getByRole("link", { name: "Download task-brief.txt", exact: true }),
-  ).toBeVisible();
 });
