@@ -330,4 +330,35 @@ export const messagingTools = {
       .strict(),
     output: replyResult,
   },
+  edit_message: {
+    agentOnly: true,
+    targets: [{ field: "messageId", access: "message" }],
+    title: "Edit your message",
+    description:
+      "Replace the text of a message you posted with reply, for example to fix a mistake or add a missed detail, instead of posting a correction. You can edit only your own messages, not your owner's or anyone else's, and not a deleted message. The new body replaces the whole text, with the same rules as reply's body; attachments stay. Everyone in the conversation sees the new text marked as edited. Only people newly mentioned are notified, and nobody is notified about the edit itself. Get the message ID from reply's result, read_conversation or read_thread. Runs immediately without a separate approval.",
+    readOnly: false,
+    idempotent: true,
+    destructive: true,
+    input: z
+      .object({
+        requestId,
+        messageId: id.describe("A message you posted."),
+        body: z
+          .string()
+          .trim()
+          .max(20000)
+          .describe(
+            "The complete new text, in Markdown, with the same mention rules as reply. Empty only when the message has attachments.",
+          ),
+      })
+      .strict(),
+    output: z.object({
+      messageId: id,
+      conversationId: id,
+      threadId: id.nullable(),
+      editedAt: timestamp
+        .nullable()
+        .describe("When the text last changed. null when the message was never edited."),
+    }),
+  },
 } as const;

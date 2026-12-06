@@ -1,6 +1,7 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import type { DatabaseExecutor } from "../../../../core/executor";
+import type { RepositoryContext } from "../../../../core/repository-context";
 import type { SessionIdentity } from "../../../../core/session/identity";
 import type { MessagingSessionResolver } from "../../../../core/session/messaging";
 import { messageReferences } from "../../../../core/text/references";
@@ -23,6 +24,102 @@ const mentionedPeople = (body: string) =>
     reference.kind === "person" ? [reference.id] : [],
   );
 
+/**
+ * Edits a message, or deletes it when body is undefined. Only its author can, and only while the
+ * author can post in the conversation. People call it through the messaging service; agents edit
+ * their own replies with the edit_message tool.
+ */
+export async function mutateMessageAs(
+  context: RepositoryContext,
+  scope: Readonly<SessionIdentity>,
+  actor: { entityId: string },
+  messageId: string,
+  body?: string,
+) {
+  const { db: tx } = context;
+  const [message] = await tx
+    .select()
+    .from(messagingMessages)
+    .where(eq(messagingMessages.id, messageId));
+  if (!message) throw new AccessDeniedError();
+  const conversation = await loadConversation(tx, scope, message.conversationId);
+  await requireDiscussionPost(context, conversation);
+  if (message.authorActorEntityId !== actor.entityId || message.deletedAt)
+    throw new AccessDeniedError();
+  await requireMutableMeetingMessages(tx, [messageId]);
+  const deleting = body === undefined;
+  if (!deleting) {
+    const attachments = await messageAttachmentMetadata(tx, [messageId]);
+    validateBody(body, attachments.length);
+    if (body === message.body) return message;
+  }
+  const [updated] = await tx
+    .update(messagingMessages)
+    .set(deleting ? { body: "", deletedAt: new Date() } : { body, editedAt: new Date() })
+    .where(
+      and(
+        eq(messagingMessages.id, messageId),
+        eq(messagingMessages.authorActorEntityId, actor.entityId),
+        isNull(messagingMessages.deletedAt),
+      ),
+    )
+    .returning();
+  if (!updated) throw new AccessDeniedError();
+  const changed = [updated];
+  if (deleting && !message.threadId) {
+    const replies = await tx
+      .update(messagingMessages)
+      .set({ body: "", deletedAt: updated.deletedAt })
+      .where(
+        and(
+          eq(messagingMessages.conversationId, conversation.id),
+          eq(messagingMessages.threadId, messageId),
+          isNull(messagingMessages.deletedAt),
+        ),
+      )
+      .returning();
+    changed.push(...replies);
+  }
+  const messageIds = changed.map(({ id }) => id);
+  const referenced = await clearMessageMentions(tx, messageIds);
+  if (deleting) {
+    await releaseDeletedMessages(tx, messageIds);
+  } else {
+    const { work } = await applyMessageEffects(context, scope, updated, conversation, {
+      delivery: false,
+    });
+    referenced.push(...work);
+    // An edit alerts only the people it newly mentions. Its own event key keeps the alert
+    // when they already have one for this message.
+    const before = new Set(mentionedPeople(message.body));
+    const added = mentionedPeople(updated.body).filter(
+      (id) => !before.has(id) && id !== actor.entityId,
+    );
+    if (added.length)
+      await notify(
+        context,
+        [{ kind: "mention", recipients: added.map((actorEntityId) => ({ actorEntityId })) }],
+        {
+          messageId,
+          conversationId: conversation.id,
+          conversationOrganizationId: conversation.organizationId,
+          eventKey: `${messageId}:mention`,
+        },
+      );
+  }
+  for (const changedMessage of changed)
+    context.effects.hint({
+      audience: realtimeKeys.conversation(conversation.id),
+      domain: "messaging",
+      messageId: changedMessage.id,
+      threadId: changedMessage.threadId,
+    });
+  for (const hint of referenceChangeHints(conversation.organizationId, referenced))
+    context.effects.hint(hint);
+  await hintDiscussionChange(context, conversation);
+  return updated;
+}
+
 export function messageMutationOperations(
   db: DatabaseExecutor,
   scope: Readonly<SessionIdentity>,
@@ -32,86 +129,7 @@ export function messageMutationOperations(
     if (scope.actorEntityId) throw new AccessDeniedError();
     return db.transaction(async (tx) => {
       const { actor, context } = await authenticate(tx);
-      const [message] = await tx
-        .select()
-        .from(messagingMessages)
-        .where(eq(messagingMessages.id, messageId));
-      if (!message) throw new AccessDeniedError();
-      const conversation = await loadConversation(tx, scope, message.conversationId);
-      await requireDiscussionPost(context, conversation);
-      if (message.authorActorEntityId !== actor.entityId || message.deletedAt)
-        throw new AccessDeniedError();
-      await requireMutableMeetingMessages(tx, [messageId]);
-      const deleting = body === undefined;
-      if (!deleting) {
-        const attachments = await messageAttachmentMetadata(tx, [messageId]);
-        validateBody(body, attachments.length);
-        if (body === message.body) return { id: messageId };
-      }
-      const [updated] = await tx
-        .update(messagingMessages)
-        .set(deleting ? { body: "", deletedAt: new Date() } : { body, editedAt: new Date() })
-        .where(
-          and(
-            eq(messagingMessages.id, messageId),
-            eq(messagingMessages.authorActorEntityId, actor.entityId),
-            isNull(messagingMessages.deletedAt),
-          ),
-        )
-        .returning();
-      if (!updated) throw new AccessDeniedError();
-      const changed = [updated];
-      if (deleting && !message.threadId) {
-        const replies = await tx
-          .update(messagingMessages)
-          .set({ body: "", deletedAt: updated.deletedAt })
-          .where(
-            and(
-              eq(messagingMessages.conversationId, conversation.id),
-              eq(messagingMessages.threadId, messageId),
-              isNull(messagingMessages.deletedAt),
-            ),
-          )
-          .returning();
-        changed.push(...replies);
-      }
-      const messageIds = changed.map(({ id }) => id);
-      const referenced = await clearMessageMentions(tx, messageIds);
-      if (deleting) {
-        await releaseDeletedMessages(tx, messageIds);
-      } else {
-        const { work } = await applyMessageEffects(context, scope, updated, conversation, {
-          delivery: false,
-        });
-        referenced.push(...work);
-        // An edit alerts only the people it newly mentions. Its own event key keeps the alert
-        // when they already have one for this message.
-        const before = new Set(mentionedPeople(message.body));
-        const added = mentionedPeople(updated.body).filter(
-          (id) => !before.has(id) && id !== actor.entityId,
-        );
-        if (added.length)
-          await notify(
-            context,
-            [{ kind: "mention", recipients: added.map((actorEntityId) => ({ actorEntityId })) }],
-            {
-              messageId,
-              conversationId: conversation.id,
-              conversationOrganizationId: conversation.organizationId,
-              eventKey: `${messageId}:mention`,
-            },
-          );
-      }
-      for (const changedMessage of changed)
-        context.effects.hint({
-          audience: realtimeKeys.conversation(conversation.id),
-          domain: "messaging",
-          messageId: changedMessage.id,
-          threadId: changedMessage.threadId,
-        });
-      for (const hint of referenceChangeHints(conversation.organizationId, referenced))
-        context.effects.hint(hint);
-      await hintDiscussionChange(context, conversation);
+      await mutateMessageAs(context, scope, actor, messageId, body);
       return { id: messageId };
     });
   }

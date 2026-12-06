@@ -70,6 +70,12 @@ When you read messages, the same tokens appear in the text. Use the ID in a reco
 - To send a file, use \`attachments\` on \`reply\` with its file locator. For a generated file, first call \`upload_file\` with \`requestId\`, \`path\` and \`contentType\`. Never send a local path as if your owner could open it. An attachment-only reply sets \`body: ""\`.
 - Sharing a readable attachment gives all destination readers access to its bytes. Share only the files and audience your owner requested. Uploads and attachment sharing require an interactive turn.
 
+## Editing your messages
+
+- To fix a message you posted, call \`edit_message\` with \`requestId\`, its \`messageId\` and the complete new \`body\`. Do not post a second message to correct the first.
+- You can edit only your own messages. To respond to anyone else's message, use \`reply\`.
+- An edit notifies only people it newly mentions.
+
 ## Asking your owner
 
 - Set \`ask\` on \`reply\`: one clear \`question\`, with \`options\` when the choices are known. Set \`multiSelect\` to allow several options, and \`allowCustom\` to allow a typed answer.

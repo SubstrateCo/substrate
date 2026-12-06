@@ -16,6 +16,7 @@ import { mcpContactTools } from "./crm/contacts";
 import { mcpCrmTools } from "./crm/crm";
 import type { ServerTurn } from "./execution/turn";
 import { mcpFileTools, messageFiles, type FileContentReader } from "./files";
+import { editOwnMessage } from "./messaging/editing";
 import { mcpMessagingQueries } from "./messaging/messaging";
 import { publishingTools, replyConversation } from "./messaging/publishing";
 import { settleThread } from "./messaging/settled";
@@ -166,6 +167,7 @@ export function serverToolHandlers(
     update_project: (value) => writes.updateProject(value),
     assign_crm_owner: async (value) => crm().assignOwner(value),
     reply,
+    edit_message: (value) => editOwnMessage(ctx, identity, agent, value),
     list_routines: () => own().listRoutines(),
     list_my_work: (value) => own().listMyWork(value),
     create_routine: (value) => own().createRoutine(value),
