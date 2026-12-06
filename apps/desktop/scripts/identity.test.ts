@@ -20,38 +20,53 @@ function decodePng(png: Buffer) {
   const raw = inflateSync(Buffer.concat(chunks));
   const stride = size * 4;
   const pixels = Buffer.alloc(size * stride);
+  const filters = Array.from({ length: size }, (_, y) => raw[y * (stride + 1)]!);
+  expect(filters.filter((filter) => filter > 4)).toEqual([]);
+  // The suite runs this on large icons under load, so the loop allocates nothing per byte.
   for (let y = 0; y < size; y++) {
-    const filter = raw[y * (stride + 1)]!;
-    expect(filter).toBeLessThanOrEqual(4);
+    const filter = filters[y]!;
     for (let x = 0; x < stride; x++) {
       const index = y * stride + x;
       const left = x >= 4 ? pixels[index - 4]! : 0;
       const up = y > 0 ? pixels[index - stride]! : 0;
       const corner = x >= 4 && y > 0 ? pixels[index - stride - 4]! : 0;
-      const prediction = left + up - corner;
-      const distances = [left, up, corner].map((value) => Math.abs(prediction - value));
-      const paeth = [left, up, corner][distances.indexOf(Math.min(...distances))]!;
-      const predictor = [0, left, up, Math.floor((left + up) / 2), paeth][filter]!;
-      pixels[index] = (raw[y * (stride + 1) + 1 + x]! + predictor) & 255;
+      pixels[index] = (raw[y * (stride + 1) + 1 + x]! + predict(filter, left, up, corner)) & 255;
     }
   }
   return { size, pixels };
 }
 
+function predict(filter: number, left: number, up: number, corner: number) {
+  if (filter === 0) return 0;
+  if (filter === 1) return left;
+  if (filter === 2) return up;
+  if (filter === 3) return Math.floor((left + up) / 2);
+  const prediction = left + up - corner;
+  const toLeft = Math.abs(prediction - left);
+  const toUp = Math.abs(prediction - up);
+  const toCorner = Math.abs(prediction - corner);
+  if (toLeft <= toUp && toLeft <= toCorner) return left;
+  return toUp <= toCorner ? up : corner;
+}
+
 function decodeArgb(data: Buffer, size: number) {
   expect(data.toString("ascii", 0, 4)).toBe("ARGB");
-  const planar: number[] = [];
-  for (let offset = 4; planar.length < size * size * 4;) {
-    expect(offset).toBeLessThan(data.length);
+  const planar = Buffer.alloc(size * size * 4);
+  let written = 0;
+  let offset = 4;
+  while (written < planar.length && offset < data.length) {
     const control = data[offset++]!;
+    // Runs count in full, so one that overflows the image fails the length check below.
     if (control < 128) {
-      planar.push(...data.subarray(offset, offset + control + 1));
+      data.copy(planar, written, offset, offset + control + 1);
+      written += control + 1;
       offset += control + 1;
     } else {
-      planar.push(...Array<number>(control - 125).fill(data[offset++]!));
+      planar.fill(data[offset++]!, written, Math.min(written + control - 125, planar.length));
+      written += control - 125;
     }
   }
-  expect(planar.length).toBe(size * size * 4);
+  expect(written).toBe(planar.length);
   const pixels = Buffer.alloc(planar.length);
   for (let pixel = 0; pixel < size * size; pixel++) {
     for (const [channel, plane] of [1, 2, 3, 0].entries()) {
