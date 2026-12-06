@@ -56,6 +56,7 @@ export function ShareAccessDialog({
   loading = false,
   loadError,
   onRetry,
+  children,
 }: {
   name: string;
   idPrefix: string;
@@ -74,6 +75,8 @@ export function ShareAccessDialog({
   loading?: boolean;
   loadError?: Error | null;
   onRetry?: () => void;
+  /** More access sections, shown after the people with access. */
+  children?: ReactNode;
 }) {
   const [recipients, setRecipients] = useState<PickedRecipient[]>([]);
   const [change, setChange] = useState<Change | null>(null);
@@ -176,6 +179,7 @@ export function ShareAccessDialog({
                       </FieldDescription>
                     )}
                 </section>
+                {children}
               </div>
             )}
             {status && (

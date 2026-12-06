@@ -15,7 +15,6 @@ import { UnavailableTask } from "../detail/task-record-sheet";
 import { TaskCreateForm } from "../editor/task-form";
 import { TaskList } from "../list/task-list";
 import { isProjectTab, projectTabs, type ProjectDetail, type ProjectTab } from "../types";
-import { ProjectDiscussionAgents } from "./editor/project-discussion-agents";
 import { ProjectArchive, ProjectDelete, ProjectForm } from "./editor/project-settings";
 import { ProjectIcon } from "./project-icon";
 import { ProjectHeaderLayout, ProjectLoading, ProjectTabLayout } from "./project-layout";
@@ -137,6 +136,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                         />
                       </>
                     }
+                    share={<ProjectSharing projectEntityId={projectEntityId} compact={mobile} />}
                     newTaskButton={newTaskButton}
                     onCreateTask={canEdit ? createTask : undefined}
                   />
@@ -214,8 +214,6 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
               <PageBody width="reading">
                 <SettingsContent>
                   {capabilities.canEdit && <ProjectForm project={detail.project} />}
-                  <ProjectSharing projectEntityId={projectEntityId} />
-                  <ProjectDiscussionAgents projectEntityId={projectEntityId} />
                   {capabilities.canArchive &&
                     (detail.project.archivedAt ? (
                       <ProjectDelete project={detail.project} />
@@ -297,11 +295,13 @@ function ProjectPaneState({ state, onRetry }: { state: ResourceStatus; onRetry: 
 function ProjectPaneHeader({
   project,
   actions,
+  share,
   newTaskButton,
   onCreateTask,
 }: {
   project: ProjectDetail["project"];
   actions: ReactNode;
+  share: ReactNode;
   newTaskButton: RefObject<HTMLButtonElement | null>;
   onCreateTask?: () => void;
 }) {
@@ -310,6 +310,7 @@ function ProjectPaneHeader({
   const tools = (
     <div role="group" aria-label="Project actions" className="flex items-center gap-2">
       <div className="flex items-center gap-0.5">{actions}</div>
+      {share}
       {onCreateTask &&
         (mobile ? (
           <IconAction label="New task" ref={newTaskButton} onClick={() => onCreateTask()}>

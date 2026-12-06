@@ -4,8 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 
 import type { DiscussionAgent } from "@/api/messaging/requests";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { ErrorState } from "@/components/feedback/states/error-state";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { GroupTitle, SettingsCard } from "@/components/layout/settings-section";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,6 +14,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { FieldDescription } from "@/components/ui/field";
+import { Heading } from "@/components/ui/heading";
 import {
   Item,
   ItemActions,
@@ -42,6 +44,14 @@ export function ProjectDiscussionAgents({ projectEntityId }: { projectEntityId: 
   const defaults = useQuery(discussionAgentsQueryOptions(organizationId, projectEntityId));
   const catalog = useQuery({ ...agentCatalogQueryOptions(userId), enabled: canAdd });
   const { add, remove } = useDiscussionAgentMutations(organizationId, projectEntityId);
+  if (defaults.isError)
+    return (
+      <ErrorState
+        title="Couldn’t load agents"
+        variant="compact"
+        onRetry={() => void defaults.refetch()}
+      />
+    );
   if (!detail || !defaults.data) return null;
   const added = new Set(defaults.data.flatMap((agent) => (agent.agentId ? [agent.agentId] : [])));
   const available = (catalog.data?.agents ?? []).filter(
@@ -51,49 +61,53 @@ export function ProjectDiscussionAgents({ projectEntityId }: { projectEntityId: 
   const onError = (fallback: string) => (error: Error) =>
     toast.error(actionErrorMessage(error, fallback));
   return (
-    <SettingsCard label="Discussion agents">
-      <GroupTitle
-        title="Discussion agents"
-        description="These agents join every task discussion in this project, including new ones. They read with their owner’s access and act only when their owner asks."
-        actions={
-          canAdd &&
-          available.length > 0 && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" disabled={pending}>
-                  <Bot aria-hidden="true" />
-                  Add agent <ChevronDown aria-hidden="true" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {available.map((agent) => (
-                  <DropdownMenuItem
-                    key={agent.id}
-                    onSelect={() =>
-                      add.mutate(agent.id, {
-                        onSuccess: () => toast.success(`${agent.name} joins this project’s tasks.`),
-                        onError: onError("Couldn’t add the agent. Try again."),
-                      })
-                    }
-                  >
-                    <ActorAvatar
-                      actor={actorIdentity({
-                        type: "agent",
-                        name: agent.name,
-                        avatar: agent.avatar,
-                      })}
-                      size="xs"
-                    />
-                    {agent.name}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )
-        }
-      />
+    <section className="grid min-w-0 gap-2" aria-label="Agents">
+      <div className="flex items-start justify-between gap-4">
+        <div className="grid gap-1">
+          <Heading level={3} variant="label">
+            Agents in task discussions
+          </Heading>
+          <FieldDescription>
+            These agents join every task discussion in this project, including new ones. They read
+            with their owner’s access and act only when their owner asks.
+          </FieldDescription>
+        </div>
+        {canAdd && available.length > 0 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" disabled={pending}>
+                <Bot aria-hidden="true" />
+                Add agent <ChevronDown aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {available.map((agent) => (
+                <DropdownMenuItem
+                  key={agent.id}
+                  onSelect={() =>
+                    add.mutate(agent.id, {
+                      onSuccess: () => toast.success(`${agent.name} joins this project’s tasks.`),
+                      onError: onError("Couldn’t add the agent. Try again."),
+                    })
+                  }
+                >
+                  <ActorAvatar
+                    actor={actorIdentity({
+                      type: "agent",
+                      name: agent.name,
+                      avatar: agent.avatar,
+                    })}
+                    size="xs"
+                  />
+                  {agent.name}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </div>
       {defaults.data.length ? (
-        <ul className="-mx-2.5 divide-y">
+        <ul aria-label="Agents in task discussions" className="grid min-w-0 gap-1">
           {defaults.data.map((agent) => (
             <DiscussionAgentRow
               key={agent.actorId}
@@ -115,9 +129,9 @@ export function ProjectDiscussionAgents({ projectEntityId }: { projectEntityId: 
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-muted-foreground">No agents join this project’s tasks yet.</p>
+        <FieldDescription>No agents join this project’s tasks yet.</FieldDescription>
       )}
-    </SettingsCard>
+    </section>
   );
 }
 

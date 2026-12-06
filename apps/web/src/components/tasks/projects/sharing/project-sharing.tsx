@@ -1,28 +1,18 @@
-import {
-  atLeast,
-  permissionLabels,
-  permissionLevels,
-  permissionVerbs,
-  type PermissionLevel,
-} from "@substrate/contracts/access/levels";
-import { isLastOwner } from "@substrate/contracts/tasks/project-access";
+import { permissionVerbs, type PermissionLevel } from "@substrate/contracts/access/levels";
 
-import { useRef, type ReactNode } from "react";
+import { useRef, useState } from "react";
 
-import type { ProjectDetail } from "../../types";
+import { ProjectDiscussionAgents } from "../editor/project-discussion-agents";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
-import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
-import { OptionSelect } from "@/components/forms/option-select";
-import { GroupTitle, SettingsCard } from "@/components/layout/settings-section";
-import { AccessRow } from "@/components/people/access-row";
+import { IconAction } from "@/components/feedback/actions/icon-action";
+import { useFocusReturn } from "@/components/feedback/dialogs/use-focus-return";
+import type { AccessPerson } from "@/components/people/access-list";
 import { ShareAccessDialog } from "@/components/records/management/share-access-dialog";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { actorIdentity, actorKindLabel } from "@/lib/actors/identity";
 import { useTasksMutation } from "@/queries/tasks/mutations";
 import { useLoadedProject } from "@/queries/tasks/use-project";
-import { UserPlus } from "lucide-react";
+import { UserPlus, Users } from "lucide-react";
 import { toast } from "sonner";
 
 const outcomes: Record<PermissionLevel, string> = {
@@ -32,270 +22,104 @@ const outcomes: Record<PermissionLevel, string> = {
   owner: "is now an owner",
 };
 
-const projectPermissionOptions = permissionLevels.map((value) => ({
-  value,
-  label: permissionLabels[value],
-}));
-
-type AccessChange = {
-  actorEntityId: string;
-  name: string;
-  level: PermissionLevel;
-  previous?: PermissionLevel;
-};
-
-type ErrorSurface = { kind: "dialog"; onSuccess: () => void } | { kind: "toast" };
-
-type SharingDialog =
-  | { kind: "add" }
-  | { kind: "raise"; actorEntityId: string; name: string; level: PermissionLevel }
-  | { kind: "remove"; actorEntityId: string; name: string };
-
-export function ProjectSharing({ projectEntityId }: { projectEntityId: string }) {
+/** The header button that opens who can access a project and which agents join its tasks. */
+export function ProjectSharing({
+  projectEntityId,
+  compact = false,
+}: {
+  projectEntityId: string;
+  compact?: boolean;
+}) {
   const { organizationId } = useWorkspaceScope();
   const { resource, capabilities } = useLoadedProject(organizationId, projectEntityId);
   const share = useTasksMutation(organizationId);
-  const addButton = useRef<HTMLButtonElement>(null);
-  const { value: dialog, open, close, restoreFocus } = useStateDialog<SharingDialog>(addButton);
-  const scope = { organizationId, projectEntityId };
-  const apply = (change: AccessChange, surface: ErrorSurface) =>
-    share.mutate(
-      { action: "share", ...scope, actorEntityId: change.actorEntityId, level: change.level },
-      {
-        onError: (error) => {
-          if (surface.kind === "toast")
-            toast.error(actionErrorMessage(error, "Couldn’t change access. Try again."));
-        },
-        onSuccess: () => {
-          const { previous } = change;
-          toast.success(`${change.name} ${outcomes[change.level]}.`, {
-            action: previous && {
-              label: "Undo",
-              onClick: () =>
-                apply({ ...change, level: previous, previous: undefined }, { kind: "toast" }),
-            },
-          });
-          if (surface.kind === "dialog") surface.onSuccess();
-        },
-      },
-    );
+  const button = useRef<HTMLButtonElement>(null);
+  const focus = useFocusReturn(button);
+  const [open, setOpen] = useState(false);
   const detail = resource.data;
   if (!detail) return null;
-  const pending = share.isPending;
-  if (!capabilities.canManageAccess)
-    return (
-      <ProjectAccessCard>
-        {detail.members.map((member) => (
-          <ProjectMemberRow
-            key={`${member.actorEntityId}:${member.level}`}
-            member={member}
-            editable={false}
-            pending={pending}
-          />
-        ))}
-      </ProjectAccessCard>
-    );
-  const openDialog = (next: SharingDialog) => {
-    share.reset();
-    open(next);
-  };
+  const canManage = capabilities.canManageAccess;
   const project = detail.project.name;
-  const confirm = {
-    pending,
-    error: share.error,
-    errorDescription: "Couldn’t change access. Try again.",
-    onClose: close,
-    onRestoreFocus: restoreFocus,
+  const scope = { organizationId, projectEntityId };
+  const label = canManage ? "Share" : "View access";
+  const Icon = canManage ? UserPlus : Users;
+  const people: AccessPerson[] = detail.actors.flatMap((actor) =>
+    actor.type === "human" && actor.email
+      ? [{ entityId: actor.entityId, name: actor.name, image: actor.image, email: actor.email }]
+      : [],
+  );
+  // A member outside the organization's people still shows by name, without an email.
+  for (const member of detail.members)
+    if (!people.some((person) => person.entityId === member.actorEntityId))
+      people.push({
+        entityId: member.actorEntityId,
+        name: member.name,
+        image: member.image,
+        email: "",
+      });
+  const level = (actorEntityId: string, next: PermissionLevel, name: string) =>
+    share.mutate(
+      { action: "share", ...scope, actorEntityId, level: next },
+      {
+        onSuccess: () => toast.success(`${name} ${outcomes[next]}.`),
+        onError: (error) =>
+          toast.error(actionErrorMessage(error, "Couldn’t change access. Try again.")),
+      },
+    );
+  const launch = () => {
+    share.reset();
+    focus.remember();
+    setOpen(true);
   };
   return (
     <>
-      <ProjectAccessCard
-        actions={
-          <Button
-            ref={addButton}
-            variant="outline"
-            size="sm"
-            disabled={pending}
-            onClick={() => openDialog({ kind: "add" })}
-          >
-            <UserPlus aria-hidden="true" />
-            Share
-          </Button>
-        }
-      >
-        {detail.members.map((member) => {
-          const lastOwner = isLastOwner(detail.members, member.actorEntityId);
-          if (lastOwner)
-            return (
-              <ProjectMemberRow
-                key={`${member.actorEntityId}:${member.level}`}
-                member={member}
-                editable={false}
-                note="Only owner. Add another owner to change this."
-                pending={pending}
-              />
-            );
-          const { actorEntityId, name } = member;
-          return (
-            <ProjectMemberRow
-              key={`${member.actorEntityId}:${member.level}`}
-              member={member}
-              editable
-              pending={pending}
-              onChange={(level) => {
-                if (!atLeast(member.level, level))
-                  openDialog({ kind: "raise", actorEntityId, name, level });
-                else
-                  apply({ actorEntityId, name, level, previous: member.level }, { kind: "toast" });
-              }}
-              onRemove={() => openDialog({ kind: "remove", actorEntityId, name })}
-            />
-          );
-        })}
-      </ProjectAccessCard>
-      {dialog?.kind === "raise" && (
-        <ConfirmDialog
-          {...confirm}
-          title={`Give ${dialog.name} more access?`}
-          description={`${dialog.name} will be able to ${permissionVerbs[dialog.level]} ${project}.`}
-          confirmLabel="Change access"
-          onConfirm={() => {
-            if (pending) return;
-            apply(
-              { actorEntityId: dialog.actorEntityId, name: dialog.name, level: dialog.level },
-              { kind: "dialog", onSuccess: close },
-            );
-          }}
-        >
-          <p className="text-sm">
-            This applies to every task, subtask, and comment in this project.
-          </p>
-        </ConfirmDialog>
+      {compact ? (
+        <IconAction label={label} ref={button} onClick={launch}>
+          <Icon aria-hidden="true" />
+        </IconAction>
+      ) : (
+        <Button ref={button} variant="outline" size="sm" onClick={launch}>
+          <Icon aria-hidden="true" />
+          {label}
+        </Button>
       )}
-      {dialog?.kind === "remove" && (
-        <ConfirmDialog
-          {...confirm}
-          title={`Remove ${dialog.name}’s direct access?`}
-          description={`Remove ${dialog.name}’s access to ${project}? Their agents also lose access.`}
-          confirmLabel="Remove access"
-          destructive
-          onConfirm={() => {
-            if (pending) return;
-            share.mutate(
-              { action: "revoke", ...scope, actorEntityId: dialog.actorEntityId },
-              {
-                onSuccess: () => {
-                  toast.success(`${dialog.name} no longer has access.`);
-                  close();
-                },
-              },
-            );
-          }}
-        >
-          <p className="text-sm">
-            This removes the direct grant for the project and its tasks, subtasks, and comments.
-            Organization roles do not preserve access. Linked messages keep their own permissions.
-          </p>
-        </ConfirmDialog>
-      )}
-      {dialog?.kind === "add" && (
+      {open && (
         <ShareAccessDialog
           name={project}
+          canManage={canManage}
           idPrefix="project-sharing"
           description="Share every task, subtask, and comment in this project. Linked messages keep their own access."
-          people={detail.actors.flatMap((actor) =>
-            actor.type === "human" && actor.email
-              ? [
-                  {
-                    entityId: actor.entityId,
-                    name: actor.name,
-                    image: actor.image,
-                    email: actor.email,
-                  },
-                ]
-              : [],
-          )}
-          members={detail.members}
-          pending={pending}
-          effect={(person, level) =>
-            level
-              ? `${person} will be able to ${permissionVerbs[level]} ${project} and all its tasks, subtasks, and comments. Their agents get the same access.`
-              : `${person} will lose direct access to ${project} and all its tasks, subtasks, and comments. Linked messages keep their own access.`
+          accessNote="Direct access · These people’s agents use the same access. Organization roles do not grant access to this project."
+          effect={(person, next) =>
+            next
+              ? `${person} will be able to ${permissionVerbs[next]} ${project} and all its tasks, subtasks, and comments. Their agents get the same access.`
+              : `${person} will lose direct access to ${project} and all its tasks, subtasks, and comments. Their agents also lose access. Linked messages keep their own access.`
           }
-          onSave={async (actorEntityId, level) => {
-            if (level === null)
+          people={people}
+          members={detail.members}
+          pending={share.isPending}
+          onSave={async (actorEntityId, next) => {
+            const member = detail.members.find((item) => item.actorEntityId === actorEntityId);
+            if (next === null) {
               await share.mutateAsync({ action: "revoke", ...scope, actorEntityId });
-            else await share.mutateAsync({ action: "share", ...scope, actorEntityId, level });
+              return;
+            }
+            await share.mutateAsync({ action: "share", ...scope, actorEntityId, level: next });
+            const previous = member?.level;
+            if (!member || !previous || previous === next) return;
+            toast.success(`${member.name} ${outcomes[next]}.`, {
+              action: { label: "Undo", onClick: () => level(actorEntityId, previous, member.name) },
+            });
           }}
           onClose={() => {
             share.reset();
-            close();
+            setOpen(false);
           }}
-          onRestoreFocus={restoreFocus}
-        />
+          onRestoreFocus={focus.restore}
+        >
+          <ProjectDiscussionAgents projectEntityId={projectEntityId} />
+        </ShareAccessDialog>
       )}
     </>
-  );
-}
-
-function ProjectAccessCard({ actions, children }: { actions?: ReactNode; children: ReactNode }) {
-  return (
-    <SettingsCard label="Project access">
-      <GroupTitle
-        title="Project access"
-        description="These people have access, as do their agents. Organization roles do not grant access to this project."
-        actions={actions}
-      />
-      <ul className="-mx-2.5 divide-y">{children}</ul>
-    </SettingsCard>
-  );
-}
-
-function ProjectMemberRow(
-  props: {
-    member: ProjectDetail["members"][number];
-    pending: boolean;
-  } & (
-    | { editable: true; onChange: (level: PermissionLevel) => void; onRemove: () => void }
-    | {
-        editable: false;
-        note?: string;
-      }
-  ),
-) {
-  const { member, pending } = props;
-  const actor = actorIdentity(member);
-  return (
-    <AccessRow
-      actor={actor}
-      meta={
-        <>
-          {actorKindLabel(actor)}
-          {!props.editable && props.note && ` · ${props.note}`}
-        </>
-      }
-      level={permissionLabels[member.level]}
-      levelControl={
-        props.editable ? (
-          <OptionSelect
-            value={member.level}
-            disabled={pending}
-            options={projectPermissionOptions}
-            onChange={(next) => {
-              if (next !== member.level) props.onChange(next);
-            }}
-            trigger={{
-              size: "sm",
-              variant: "ghost",
-              "aria-label": `${member.name} permission`,
-              className: "w-30",
-            }}
-            content={{ position: "popper", align: "end" }}
-          />
-        ) : undefined
-      }
-      disabled={pending}
-      onRemove={props.editable ? props.onRemove : undefined}
-    />
   );
 }
