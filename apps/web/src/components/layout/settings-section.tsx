@@ -145,11 +145,14 @@ export function SettingsRow({
   description,
   htmlFor,
   control,
+  children,
 }: {
   label: string;
   description?: ReactNode;
   htmlFor?: string;
   control: ReactNode;
+  /** Full-width detail under the row, such as a live test result. */
+  children?: ReactNode;
 }) {
   return (
     <Item className="min-w-0">
@@ -162,6 +165,7 @@ export function SettingsRow({
         {description && <p className="text-muted-foreground">{description}</p>}
       </ItemContent>
       <ItemActions className="max-w-full min-w-0 flex-wrap">{control}</ItemActions>
+      {children && <div className="grid min-w-0 basis-full gap-2">{children}</div>}
     </Item>
   );
 }

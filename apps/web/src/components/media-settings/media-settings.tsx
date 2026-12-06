@@ -1,6 +1,6 @@
 import { useForm, useSelector } from "@tanstack/react-form";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { MediaTestSession } from "./media-test-session";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
@@ -33,6 +33,7 @@ import type {
   MediaDevicePreferenceKind,
   MediaDevicePreferences,
 } from "@/lib/device-preferences/media";
+import { Mic, Volume2 } from "lucide-react";
 
 const testDevices = {
   microphone: { preference: "microphoneId", kind: "audioinput" },
@@ -167,6 +168,8 @@ function MediaDeviceSelect({
   devices,
   disabled,
   onChange,
+  test,
+  children,
 }: {
   label: string;
   kind: MediaDeviceKind;
@@ -174,6 +177,8 @@ function MediaDeviceSelect({
   devices: MediaDeviceInfo[];
   disabled?: boolean;
   onChange: (id: string) => void;
+  test: ReactNode;
+  children?: ReactNode;
 }) {
   const available = devices.filter((device) => device.kind === kind && device.deviceId);
   const resolved = resolveMediaDeviceId(savedId, kind, devices);
@@ -190,27 +195,32 @@ function MediaDeviceSelect({
       label={label}
       description={description}
       control={
-        <Select
-          value={resolved || "system-default"}
-          disabled={disabled}
-          onValueChange={(value) => onChange(value === "system-default" ? "" : value)}
-        >
-          <SelectTrigger aria-label={label} className="w-56 max-w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="system-default">System default</SelectItem>
-            {available
-              .filter((device) => device.deviceId !== "default")
-              .map((device, index) => (
-                <SelectItem key={device.deviceId} value={device.deviceId}>
-                  {device.label || `${label} ${index + 1}`}
-                </SelectItem>
-              ))}
-          </SelectContent>
-        </Select>
+        <>
+          <Select
+            value={resolved || "system-default"}
+            disabled={disabled}
+            onValueChange={(value) => onChange(value === "system-default" ? "" : value)}
+          >
+            <SelectTrigger aria-label={label} className="w-56 max-w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="system-default">System default</SelectItem>
+              {available
+                .filter((device) => device.deviceId !== "default")
+                .map((device, index) => (
+                  <SelectItem key={device.deviceId} value={device.deviceId}>
+                    {device.label || `${label} ${index + 1}`}
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
+          {test}
+        </>
       }
-    />
+    >
+      {children}
+    </SettingsRow>
   );
 }
 
@@ -258,16 +268,22 @@ export function MediaSettings({ userId }: { userId: string }) {
     );
     void refresh().catch(() => {});
   };
-  const controls = (kind: TestKind, label: string) => (
-    <Button
-      type="button"
-      variant="outline"
-      disabled={!supported}
-      onClick={() => (test.active === kind ? stop() : void start(kind))}
-    >
-      {test.active === kind ? `Stop ${kind === "camera" ? "preview" : `${kind} test`}` : label}
-    </Button>
-  );
+  const controls = (kind: TestKind, label: string) => {
+    const active = test.active === kind;
+    const noun = kind === "camera" ? "preview" : `${kind} test`;
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        className="w-20"
+        disabled={!supported}
+        aria-label={active ? `Stop ${noun}` : `${label} ${kind}`}
+        onClick={() => (active ? stop() : void start(kind))}
+      >
+        {active ? "Stop" : label}
+      </Button>
+    );
+  };
   return (
     <SettingsPanel
       title="Audio & video"
@@ -293,7 +309,7 @@ export function MediaSettings({ userId }: { userId: string }) {
           </p>
         )}
         <SettingsCard
-          title="Microphone, speaker, and camera"
+          label="Microphone, speaker, and camera"
           footer={
             dirty && (
               <SettingsFooter
@@ -310,65 +326,77 @@ export function MediaSettings({ userId }: { userId: string }) {
             )
           }
         >
-          <MediaDeviceSelect
-            label="Microphone"
-            kind="audioinput"
-            savedId={current.microphoneId}
-            devices={devices}
-            disabled={!supported}
-            onChange={(id) => change("microphoneId", id)}
-          />
-          <div className="grid gap-2">
-            <div>{controls("microphone", "Test microphone")}</div>
-            {test.active === "microphone" && (
-              <>
-                <p className="text-sm text-muted-foreground">
-                  Speak to check your microphone. Your voice is not played back or recorded.
-                </p>
-                <Progress aria-label="Microphone level" value={test.level} />
-              </>
-            )}
-          </div>
-          <SettingsToggle
-            id="media-noise-suppression"
-            label="Noise suppression"
-            description="Reduce background noise when your microphone supports it."
-            checked={current.noiseSuppression}
-            onCheckedChange={(value) => {
-              stop();
-              form.setFieldValue("noiseSuppression", value);
-            }}
-          />
-          <MediaDeviceSelect
-            label="Speaker"
-            kind="audiooutput"
-            savedId={current.speakerId}
-            devices={devices}
-            disabled={!outputSupported}
-            onChange={(id) => change("speakerId", id)}
-          />
-          <div>{controls("speaker", "Test speaker")}</div>
-          <MediaDeviceSelect
-            label="Camera"
-            kind="videoinput"
-            savedId={current.cameraId}
-            devices={devices}
-            disabled={!supported}
-            onChange={(id) => change("cameraId", id)}
-          />
-          <div>{controls("camera", "Preview camera")}</div>
-          {test.stream && (
-            <video
-              ref={video}
-              autoPlay
-              playsInline
-              muted
-              aria-label="Camera preview"
-              className="aspect-video w-full max-w-lg rounded-lg bg-inset object-contain"
+          <div className="min-w-0">
+            <MediaDeviceSelect
+              label="Microphone"
+              kind="audioinput"
+              savedId={current.microphoneId}
+              devices={devices}
+              disabled={!supported}
+              onChange={(id) => change("microphoneId", id)}
+              test={controls("microphone", "Test")}
+            >
+              {test.active === "microphone" && (
+                <div className="grid gap-2">
+                  <div className="flex max-w-sm items-center gap-2 text-muted-foreground">
+                    <Mic aria-hidden="true" className="size-4 shrink-0" />
+                    <Progress aria-label="Microphone level" value={test.level} className="h-2" />
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    Speak to check your microphone. Your voice is not played back or recorded.
+                  </p>
+                </div>
+              )}
+            </MediaDeviceSelect>
+            <SettingsToggle
+              id="media-noise-suppression"
+              label="Noise suppression"
+              description="Reduce background noise when your microphone supports it."
+              checked={current.noiseSuppression}
+              onCheckedChange={(value) => {
+                stop();
+                form.setFieldValue("noiseSuppression", value);
+              }}
             />
-          )}
+            <MediaDeviceSelect
+              label="Speaker"
+              kind="audiooutput"
+              savedId={current.speakerId}
+              devices={devices}
+              disabled={!outputSupported}
+              onChange={(id) => change("speakerId", id)}
+              test={controls("speaker", "Test")}
+            >
+              {test.active === "speaker" && (
+                <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Volume2 aria-hidden="true" className="size-4 shrink-0" />
+                  Playing a test tone.
+                </p>
+              )}
+            </MediaDeviceSelect>
+            <MediaDeviceSelect
+              label="Camera"
+              kind="videoinput"
+              savedId={current.cameraId}
+              devices={devices}
+              disabled={!supported}
+              onChange={(id) => change("cameraId", id)}
+              test={controls("camera", "Preview")}
+            >
+              {test.stream && (
+                <video
+                  ref={video}
+                  autoPlay
+                  playsInline
+                  muted
+                  aria-label="Camera preview"
+                  className="w-full max-w-sm rounded-lg bg-inset"
+                />
+              )}
+            </MediaDeviceSelect>
+          </div>
           {test.error && (
-            <p role="alert" className="text-sm text-destructive">
+            <p role="alert" className="px-3 text-sm text-destructive">
               {test.error}
             </p>
           )}
