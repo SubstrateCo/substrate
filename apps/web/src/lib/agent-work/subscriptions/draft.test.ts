@@ -22,7 +22,7 @@ test("a new subscription must name its target, its events and its instructions",
 
 test("an edit keeps its target, and unchanged empty instructions don't block it", () => {
   const builtIn = subscription({ scope: "responsible", scopeRecord: null, instructions: "" });
-  const draft = { ...subscriptionDraft(builtIn), level: "propose" as const };
+  const draft = { ...subscriptionDraft(builtIn), includeAgents: true };
   expect(subscriptionDraftErrors(draft, builtIn)).toEqual({});
   const cleared = subscription();
   expect(
@@ -45,7 +45,6 @@ test("the create request names a record or the record types, never both", () => 
     recordId: "task",
     events: ["progress", "comments"],
     instructions: "Watch it",
-    level: "report",
     includeAgents: false,
   });
   expect(subscriptionCreateFields({ ...draft, scope: "type" })).toEqual({
@@ -53,7 +52,6 @@ test("the create request names a record or the record types, never both", () => 
     recordTypes: ["deal"],
     events: ["progress", "comments"],
     instructions: "Watch it",
-    level: "report",
     includeAgents: false,
   });
 });
@@ -68,9 +66,8 @@ test("an update sends only what the owner changed", () => {
   expect(
     subscriptionChanges(current, {
       ...unchanged,
-      level: "act",
       includeAgents: true,
       instructions: "Post a summary. ",
     }),
-  ).toEqual({ level: "act", includeAgents: true, instructions: "Post a summary." });
+  ).toEqual({ includeAgents: true, instructions: "Post a summary." });
 });

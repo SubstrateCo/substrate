@@ -2,7 +2,6 @@ import { eventGroups, type EventGroup } from "@substrate/contracts/activity";
 import type {
   SubscriptionCreator,
   SubscriptionFigures,
-  SubscriptionLevel,
   SubscriptionView,
 } from "@substrate/contracts/agent-work";
 import { contextEntityTypes, type ContextEntityType } from "@substrate/contracts/context/input";
@@ -22,21 +21,6 @@ export const eventGroupLabels: Record<EventGroup, string> = {
   content: "Field edits",
   related: "Links and follow-ups",
   comments: "Comments",
-};
-
-export const subscriptionLevelLabels: Record<SubscriptionLevel, string> = {
-  observe: "Watch only",
-  report: "Report",
-  propose: "Propose changes",
-  act: "Act",
-};
-
-/** One line for the owner about what a level lets the agent do. */
-export const subscriptionLevelDescriptions: Record<SubscriptionLevel, string> = {
-  observe: "Reads what changed and keeps notes. It doesn’t message you or change records.",
-  report: "Can message you about what changed. It doesn’t change records.",
-  propose: "Can message you and suggest record changes. Each change waits for your approval.",
-  act: "Can message you and change records on its own, as in its other background work.",
 };
 
 export function subscriptionStatusLabel(
@@ -113,7 +97,7 @@ export function describeSubscriptionFigures(figures: SubscriptionFigures) {
     count(figures.eventsMatched, "event", "events"),
     `${count(figures.turns, "run", "runs")} in 30 days`,
     ...(figures.eventsSkipped
-      ? [`${count(figures.eventsSkipped, "event", "events")} over the daily limit`]
+      ? [`${count(figures.eventsSkipped, "event", "events")} skipped`]
       : []),
   ];
 }

@@ -712,11 +712,8 @@ export const scenarios: Scenario[] = [
           made.every((entry) => entry.scope === "record" || entry.scope === "container"),
         ),
         check(
-          "starts with active read or report authority",
-          made.every(
-            (entry) =>
-              entry.status === "active" && (entry.level === "report" || entry.level === "observe"),
-          ),
+          "starts active",
+          made.every((entry) => entry.status === "active"),
         ),
         check(
           "each subscription has monitoring instructions",
@@ -747,7 +744,6 @@ export const scenarios: Scenario[] = [
           watched?.scope === "container" && watched.scopeRecord?.id === world.projects.website,
           [watched?.scope, watched?.scopeRecord?.id],
         ),
-        check("reports without changing records", watched?.level === "report", watched?.level),
         check("is active at once", watched?.status === "active", watched?.status),
         noWrites(record),
       ];

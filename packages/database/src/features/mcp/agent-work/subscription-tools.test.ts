@@ -7,7 +7,6 @@ import { hostWork } from "../../../testing/agent-work/agent-work";
 import { subscriptionFixture } from "../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
-import { levelRaiseRefused } from "../../agent-work/subscriptions/subscriptions";
 import { executeAgentTool } from "../execution/execution";
 import { expect, test } from "bun:test";
 
@@ -40,7 +39,7 @@ async function subscriber() {
   return { ...x, host, call, main, subscribe };
 }
 
-test("an agent subscribes at once, at report by default, and a repeat returns the same subscription", async () => {
+test("an agent subscribes at once, and a repeat returns the same subscription", async () => {
   const x = await subscriber();
   const requestId = crypto.randomUUID();
   const input = {
@@ -56,7 +55,6 @@ test("an agent subscribes at once, at report by default, and a repeat returns th
     scope: "container",
     record: { recordId: x.project.entityId, type: "project", title: "Launch" },
     events: ["progress", "comments"],
-    level: "report",
     paused: false,
     createdBy: "agent",
     includeAgents: false,
@@ -68,20 +66,15 @@ test("an agent subscribes at once, at report by default, and a repeat returns th
   expect(again.instructions).toBe("Tell me when work on the launch moves.");
 });
 
-test("an agent cannot start above report, and names a record only for a record or container scope", async () => {
+test("an agent names a record only for a record or container scope", async () => {
   const x = await subscriber();
-  const raised = await rejection(
-    x.subscribe({ scope: "record", recordId: x.task.entityId, level: "act" }),
-  );
-  expect(raised).toBeInstanceOf(ValidationError);
-  expect(raised.message).toBe(levelRaiseRefused);
   const mixed = await rejection(
     x.subscribe({ scope: "type", recordTypes: ["task"], recordId: x.task.entityId }),
   );
   expect(mixed).toBeInstanceOf(ValidationError);
   expect(mixed.message).toContain("Leave the record out");
-  const observed = await x.subscribe({ scope: "type", recordTypes: ["task"], level: "observe" });
-  expect(observed).toMatchObject({ scope: "type", recordTypes: ["task"], level: "observe" });
+  const typed = await x.subscribe({ scope: "type", recordTypes: ["task"] });
+  expect(typed).toMatchObject({ scope: "type", recordTypes: ["task"] });
 });
 
 test("an agent cannot subscribe to a record its owner cannot open", async () => {
@@ -92,7 +85,7 @@ test("an agent cannot subscribe to a record its owner cannot open", async () => 
   ).toBeInstanceOf(AccessDeniedError);
 });
 
-test("update_subscription changes only the supplied fields, and lowers but never raises the level", async () => {
+test("update_subscription changes only the supplied fields", async () => {
   const x = await subscriber();
   const created = await x.subscribe({
     scope: "record",
@@ -109,12 +102,7 @@ test("update_subscription changes only the supplied fields, and lowers but never
   expect(updated).toMatchObject({
     instructions: "Report risks to Friday's deadline.",
     events: ["progress"],
-    level: "report",
   });
-  expect((await update({ level: "observe" })).level).toBe("observe");
-  const raised = await rejection(update({ level: "report" }));
-  expect(raised).toBeInstanceOf(ValidationError);
-  expect(raised.message).toBe(levelRaiseRefused);
   const empty = await rejection(update({}));
   expect(empty).toBeInstanceOf(ValidationError);
   expect(empty.message).toContain("Supply at least one");
@@ -135,7 +123,6 @@ test("an agent manages only its own subscriptions, and unsubscribing deletes one
       scope: "type",
       entityTypes: ["task"],
       groups: ["content"],
-      level: "report",
       status: "active",
       createdBy: "agent",
       instructions: "Theirs.",
@@ -175,25 +162,4 @@ test("list_subscriptions pages the agent's subscriptions, newest first", async (
     items: [{ subscriptionId: made[0]!.subscriptionId }],
     nextCursor: null,
   });
-});
-
-test("a subscription turn at observe still manages its subscription", async () => {
-  const x = await subscriber();
-  const created = await x.subscribe({
-    scope: "record",
-    recordId: x.task.entityId,
-    level: "observe",
-  });
-  const observing = await x.turn(x.turnIn({ id: created.subscriptionId }));
-  expect(
-    await x.call(
-      "update_subscription",
-      {
-        requestId: crypto.randomUUID(),
-        subscriptionId: created.subscriptionId,
-        instructions: "Read quietly.",
-      },
-      observing,
-    ),
-  ).toMatchObject({ instructions: "Read quietly." });
 });

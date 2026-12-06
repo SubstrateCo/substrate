@@ -51,7 +51,6 @@ async function seedWatches(world: World, agent: ScenarioAgent) {
       scope: "container",
       recordId: world.projects[project]!,
       instructions,
-      level: "report",
     });
 }
 
@@ -381,7 +380,6 @@ export const agentWorkScenarios: Scenario[] = [
         recordId: world.projects.website!,
         instructions:
           "Tell me only when a task in the website project is marked completed. Stay quiet about every other change.",
-        level: "report",
       });
     },
     steps: [

@@ -65,7 +65,7 @@ test("event groups read in their stable order, and every group reads as all chan
   ).toBe("All changes");
 });
 
-test("figures name events skipped over the daily limit only when there are some", () => {
+test("figures name skipped events only when there are some", () => {
   const { figures } = subscription();
   expect(describeSubscriptionFigures({ ...figures, eventsMatched: 1, turns: 2 })).toEqual([
     "1 event",
@@ -73,7 +73,7 @@ test("figures name events skipped over the daily limit only when there are some"
   ]);
   expect(
     describeSubscriptionFigures({ ...figures, eventsMatched: 1200, eventsSkipped: 3 }),
-  ).toEqual(["1,200 events", "0 runs in 30 days", "3 events over the daily limit"]);
+  ).toEqual(["1,200 events", "0 runs in 30 days", "3 events skipped"]);
 });
 
 test("a quiet pause is told apart from a pause by a person", () => {

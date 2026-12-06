@@ -77,7 +77,6 @@ export async function subscriptionViews(
       groups: row.groups,
       changedFields: row.changedFields,
       includeAgents: row.includeAgents,
-      level: row.level,
       status: row.status,
       pauseReason: row.pauseReason,
       createdBy: row.createdBy,
@@ -133,7 +132,7 @@ export async function listOwnerSubscriptions(
   return subscriptionViews(ctx, rows);
 }
 
-/** The owner adds a subscription for their agent, at any level. */
+/** The owner adds a subscription for their agent. */
 export async function ownerCreateSubscription(
   ctx: RepositoryContext,
   identity: SessionIdentity,
@@ -150,7 +149,6 @@ export async function ownerCreateSubscription(
       groups: input.events,
       changedFields: input.changedFields,
       includeAgents: input.includeAgents,
-      level: input.level,
       instructions: input.instructions,
     },
     "owner",
@@ -158,7 +156,7 @@ export async function ownerCreateSubscription(
   return (await subscriptionViews(ctx, [subscription]))[0]!;
 }
 
-/** The owner changes any field, including the level up or down and other agents' changes. */
+/** The owner changes any field, including other agents' changes. */
 export async function ownerUpdateSubscription(
   ctx: RepositoryContext,
   identity: SessionIdentity,
@@ -170,7 +168,6 @@ export async function ownerUpdateSubscription(
     ctx.db,
     row,
     {
-      level: changes.level,
       groups: changes.events,
       changedFields: changes.changedFields,
       instructions: changes.instructions,

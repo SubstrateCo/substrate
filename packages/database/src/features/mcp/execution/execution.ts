@@ -25,7 +25,7 @@ export async function authorizeAgentFileUpload(
   await db.transaction(async (tx) => {
     const call = await resolveAgentCall(tx, owner, turn);
     const live = call.live();
-    const rule = decideToolCall(live, "upload_file", { level: call.subscriptionLevel });
+    const rule = decideToolCall(live, "upload_file");
     if (rule.type === "refuse") throw new ValidationError(rule.message);
     await requireTurnPlaces(tx, call.identity, live);
   });

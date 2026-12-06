@@ -123,9 +123,7 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
     : undefined;
   // Records this call creates name the turn that created them.
   const ctx = workspace.forTurn(live.turnId, requestId ? { tool, requestId } : undefined);
-  const level = call.subscriptionLevel;
-  const elsewhere = tool === "reply" && !!mcpTools.reply.input.parse(input).to;
-  const decision = decideToolCall(live, tool, { level, elsewhere });
+  const decision = decideToolCall(live, tool);
   if (decision.type === "refuse") throw new ValidationError(decision.message);
   if (live.sessionKind === "memory" || !definition.readOnly) {
     await requireTurnPlaces(tx, identity, live);
@@ -142,7 +140,6 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
   const existing = key ? await claimToolCall(tx, key, input) : undefined;
   const stored = existing && pendingReceipt.safeParse(existing.result);
   if (stored?.success) return { tool, pending: { requestId: stored.data.approvalPending } };
-  // A propose-level subscription turn proposes every record write.
   if (!existing && decision.type === "propose") {
     const proposalId = await proposeToolCall(
       ctx,

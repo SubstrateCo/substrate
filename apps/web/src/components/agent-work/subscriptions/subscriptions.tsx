@@ -43,7 +43,6 @@ import {
   describeSubscriptionFigures,
   groupSubscriptions,
   subscriptionCreatorLabel,
-  subscriptionLevelLabels,
   subscriptionStatusLabel,
   subscriptionTarget,
   subscriptionTargetText,
@@ -153,7 +152,6 @@ function SubscriptionRow({
         <ItemContent className="min-w-0">
           <ItemTitle className="max-w-full">
             <SubscriptionTargetName organizationId={organizationId} target={target} />
-            <Tag>{subscriptionLevelLabels[subscription.level]}</Tag>
             {paused && <Tag>{subscriptionStatusLabel(subscription)}</Tag>}
           </ItemTitle>
           {subscription.instructions && (

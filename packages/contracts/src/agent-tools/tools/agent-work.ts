@@ -6,7 +6,6 @@ import {
   createdSubscriptionScopes,
   subscriptionCreators,
   subscriptionFields,
-  subscriptionLevels,
   subscriptionPauseReasons,
   subscriptionScopes,
 } from "../../agent-work/subscriptions.ts";
@@ -85,7 +84,6 @@ const subscription = z.object({
   includeAgents: z
     .boolean()
     .describe("Whether changes made by other agents reach you. Only your owner sets it."),
-  level: z.enum(subscriptionLevels),
   paused: z.boolean(),
   pauseReason: z
     .enum(subscriptionPauseReasons)
@@ -121,7 +119,6 @@ const subscriptionFilter = {
     "What to look for and what to do when events arrive, in your owner's words where possible. You read it with every batch of events.",
   ),
 };
-const subscriptionLevel = z.enum(subscriptionLevels);
 
 /**
  * Tools that manage the agent's own routines and wakes. They change only the agent's own
@@ -280,7 +277,7 @@ export const agentWorkTools = {
     agentOnly: true,
     title: "Subscribe",
     description:
-      "Hear about changes to records: matching changes reach you later as background turns. Use it when your owner asks you to keep an eye on, watch or follow something, or when you keep coming back to the same record. scope record: one record. container: the record and every record inside it. type: every record of recordTypes that your owner can open. It is active at once and needs no approval. level is observe or report (the default); only your owner raises it. Subscribing again to the same target returns the existing subscription unchanged; change it with update_subscription.",
+      "Hear about changes to records: matching changes reach you later as background turns. Use it when your owner asks you to keep an eye on, watch or follow something, or when you keep coming back to the same record. scope record: one record. container: the record and every record inside it. type: every record of recordTypes that your owner can open. It is active at once and needs no approval. Each batch of events starts a background turn where you act on your instructions as in other background work. Subscribing again to the same target returns the existing subscription unchanged; change it with update_subscription.",
     readOnly: false,
     idempotent: true,
     ownWork: true,
@@ -297,11 +294,6 @@ export const agentWorkTools = {
         events: subscriptionFilter.events.optional().describe("Left out: every kind of event."),
         changedFields: subscriptionFilter.changedFields.optional(),
         instructions: subscriptionFilter.instructions,
-        level: subscriptionLevel
-          .optional()
-          .describe(
-            "observe: read only, never reply. report (default): read, and reply when something matters.",
-          ),
       })
       .strict(),
     output: subscription.extend({
@@ -315,7 +307,7 @@ export const agentWorkTools = {
     agentOnly: true,
     title: "Update subscription",
     description:
-      "Change one of your subscriptions. Only the fields you supply change, at once. You may lower level, never raise it: ask your owner in a reply when a subscription needs more. paused true stops its events; false resumes it, unless your owner paused it.",
+      "Change one of your subscriptions. Only the fields you supply change, at once. paused true stops its events; false resumes it, unless your owner paused it.",
     readOnly: false,
     idempotent: true,
     ownWork: true,
@@ -326,7 +318,6 @@ export const agentWorkTools = {
         instructions: subscriptionFilter.instructions.optional(),
         events: subscriptionFilter.events.optional(),
         changedFields: subscriptionFilter.changedFields.optional(),
-        level: subscriptionLevel.optional().describe("A lower level only."),
         paused: z.boolean().optional(),
       })
       .strict(),
@@ -348,7 +339,7 @@ export const agentWorkTools = {
     agentOnly: true,
     title: "List subscriptions",
     description:
-      "List your subscriptions, newest first, with level, status and figures for the last 30 days. Check it before you subscribe and when you review your subscriptions.",
+      "List your subscriptions, newest first, with status and figures for the last 30 days. Check it before you subscribe and when you review your subscriptions.",
     readOnly: true,
     input: z.object(pageInput).strict(),
     output: page(subscription),

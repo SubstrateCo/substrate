@@ -10,10 +10,7 @@ import type { EntityType } from "@substrate/contracts/records";
 export type CreatedScope = OwnerCreateSubscriptionInput["scope"];
 
 /** The owner's form for a new or changed subscription. */
-export type SubscriptionDraft = Pick<
-  SubscriptionView,
-  "instructions" | "level" | "includeAgents"
-> & {
+export type SubscriptionDraft = Pick<SubscriptionView, "instructions" | "includeAgents"> & {
   scope: CreatedScope;
   recordId: string;
   recordTypes: EntityType[];
@@ -28,7 +25,6 @@ export const blankSubscriptionDraft = (): SubscriptionDraft => ({
   recordTypes: [],
   events: [...eventGroups],
   instructions: "",
-  level: "report",
   includeAgents: false,
 });
 
@@ -38,7 +34,6 @@ export const subscriptionDraft = (subscription: SubscriptionView): SubscriptionD
   recordTypes: subscription.entityTypes,
   events: subscription.groups,
   instructions: subscription.instructions,
-  level: subscription.level,
   includeAgents: subscription.includeAgents,
 });
 
@@ -77,7 +72,6 @@ export function subscriptionCreateFields(draft: SubscriptionDraft) {
     ...(draft.scope === "type" ? { recordTypes: draft.recordTypes } : { recordId: draft.recordId }),
     events: ordered(draft.events),
     instructions: draft.instructions.trim(),
-    level: draft.level,
     includeAgents: draft.includeAgents,
   };
 }
@@ -88,7 +82,6 @@ export function subscriptionChanges(
   draft: SubscriptionDraft,
 ): Partial<OwnerUpdateSubscriptionInput["changes"]> {
   const changes: Partial<OwnerUpdateSubscriptionInput["changes"]> = {};
-  if (draft.level !== subscription.level) changes.level = draft.level;
   const events = ordered(draft.events);
   if (events.join() !== ordered(subscription.groups).join()) changes.events = events;
   if (draft.instructions.trim() !== subscription.instructions.trim())

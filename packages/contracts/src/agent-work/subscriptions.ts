@@ -16,10 +16,6 @@ export type SubscriptionScope = (typeof subscriptionScopes)[number];
 /** The scopes a person or an agent creates. */
 export const createdSubscriptionScopes = ["record", "container", "type"] as const;
 
-/** What a subscription's turns may do, from least to most. */
-export const subscriptionLevels = ["observe", "report", "propose", "act"] as const;
-export type SubscriptionLevel = (typeof subscriptionLevels)[number];
-
 /** A subscription is active from its creation; there is no approval. */
 export const subscriptionStatuses = ["active", "paused"] as const;
 export type SubscriptionStatus = (typeof subscriptionStatuses)[number];
@@ -27,9 +23,6 @@ export type SubscriptionStatus = (typeof subscriptionStatuses)[number];
 /** system: the one `responsible` subscription the server keeps per agent. */
 export const subscriptionCreators = ["agent", "owner", "system"] as const;
 export type SubscriptionCreator = (typeof subscriptionCreators)[number];
-
-/** The levels an agent may choose itself. Only the owner raises a level above these. */
-export const agentSubscriptionLevels = ["observe", "report"] as const;
 
 /** quiet: a subscription paused by the former silent-turn rule. */
 export const subscriptionPauseReasons = ["owner", "agent", "quiet"] as const;
@@ -40,8 +33,6 @@ export const subscriptionLimits = {
   instructions: 2000,
   /** Activity or message IDs one subscription_event item lists. More are counted, not listed. */
   eventIds: 50,
-  /** Subscription turns one agent starts in any budget window. */
-  dailyTurns: 100,
 } as const;
 
 const minute = 60_000;
@@ -58,23 +49,7 @@ export const subscriptionTiming = {
     container: 10 * minute,
     type: 30 * minute,
   } satisfies Record<SubscriptionScope, number>,
-  budgetWindowMs: 24 * 60 * minute,
 } as const;
-
-export const subscriptionLevelRank = (level: SubscriptionLevel) =>
-  subscriptionLevels.indexOf(level);
-
-export const subscriptionLevelAtLeast = (level: SubscriptionLevel, minimum: SubscriptionLevel) =>
-  subscriptionLevelRank(level) >= subscriptionLevelRank(minimum);
-
-/** One line per level, for the turn's item and for tool errors. */
-export const subscriptionLevelRules = {
-  observe: "Read only: do not reply and do not change records. You may keep notes with remember.",
-  report: "Read, and reply to this subscription's destination. Do not change records.",
-  propose:
-    "Read, and reply to this subscription's destination. Every record change waits for your owner's approval.",
-  act: "Read, reply and change records as in other background work.",
-} as const satisfies Record<SubscriptionLevel, string>;
 
 const groups = z.array(z.enum(eventGroups)).min(1).max(eventGroups.length);
 const changedFields = z.array(z.enum(activityFields)).max(activityFields.length);
@@ -87,7 +62,6 @@ export const subscriptionFields = {
   changedFields,
   entityTypes: recordTypes,
   includeAgents: z.boolean(),
-  level: z.enum(subscriptionLevels),
   instructions,
 };
 
@@ -113,7 +87,6 @@ export interface SubscriptionView {
   groups: EventGroup[];
   changedFields: ActivityField[];
   includeAgents: boolean;
-  level: SubscriptionLevel;
   status: SubscriptionStatus;
   pauseReason: SubscriptionPauseReason | null;
   createdBy: SubscriptionCreator;
@@ -166,15 +139,13 @@ export const ownerCreateSubscriptionInput = z
     changedFields: changedFields.optional(),
     includeAgents: z.boolean().optional(),
     instructions,
-    level: z.enum(subscriptionLevels).optional(),
   })
   .superRefine(checkTarget);
-/** PATCH /agent-work/subscriptions/:id. Any field, including the level up or down. */
+/** PATCH /agent-work/subscriptions/:id. Any field. */
 export const ownerUpdateSubscriptionInput = z.strictObject({
   organizationId,
   changes: z
     .strictObject({
-      level: z.enum(subscriptionLevels),
       events: groups,
       changedFields,
       instructions,

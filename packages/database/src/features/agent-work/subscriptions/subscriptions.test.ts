@@ -6,12 +6,7 @@ import { subscriptionFixture } from "../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { endDeletedAgentWork } from "../turns/stop";
-import {
-  includeAgentsRefused,
-  levelRaiseRefused,
-  updateSubscription,
-  type SubscriptionRow,
-} from "./subscriptions";
+import { includeAgentsRefused, updateSubscription, type SubscriptionRow } from "./subscriptions";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -23,16 +18,14 @@ async function refused(work: Promise<unknown>, message: string) {
   expect(error.message).toBe(message);
 }
 
-test("an agent subscribes at once, but only its owner raises the level or includes agents", async () => {
+test("an agent subscribes at once, but only its owner includes agents", async () => {
   const x = await subscriptionFixture(f);
   const record = { scope: "record" as const, recordId: x.task.entityId, instructions: "Watch." };
-  await refused(x.subscribe({ ...record, level: "propose" }, "agent"), levelRaiseRefused);
   await refused(x.subscribe({ ...record, includeAgents: true }, "agent"), includeAgentsRefused);
 
-  const created = await x.subscribe({ ...record, level: "observe" }, "agent");
+  const created = await x.subscribe(record, "agent");
   expect(created).toMatchObject({
     status: "active",
-    level: "observe",
     createdBy: "agent",
     groups: ["lifecycle", "responsibility", "progress", "content", "related", "comments"],
     destinationConversationId: x.dm.id,
@@ -42,13 +35,12 @@ test("an agent subscribes at once, but only its owner raises the level or includ
     changes: Parameters<typeof updateSubscription>[2],
     caller: "agent" | "owner",
   ) => x.run((tx) => updateSubscription(tx, row, changes, caller));
-  await refused(update(created, { level: "report" }, "agent"), levelRaiseRefused);
   await refused(update(created, { includeAgents: true }, "agent"), includeAgentsRefused);
 
-  const raised = await update(created, { level: "act", includeAgents: true }, "owner");
-  expect(raised).toMatchObject({ level: "act", includeAgents: true });
-  const lowered = await update(raised, { level: "report", includeAgents: false }, "agent");
-  expect(lowered).toMatchObject({ level: "report", includeAgents: false });
+  const included = await update(created, { includeAgents: true }, "owner");
+  expect(included).toMatchObject({ includeAgents: true });
+  const excluded = await update(included, { includeAgents: false }, "agent");
+  expect(excluded).toMatchObject({ includeAgents: false });
 });
 
 test("instructions longer than the limit are refused on subscribe and on update", async () => {

@@ -1,6 +1,5 @@
 import type { ActivityField, EventGroup } from "@substrate/contracts/activity";
 import {
-  type SubscriptionLevel,
   type SubscriptionCreator,
   type SubscriptionPauseReason,
   type SubscriptionScope,
@@ -46,7 +45,6 @@ export const agentSubscriptions = pgTable(
     changedFields: jsonb("changed_fields").$type<ActivityField[]>().notNull().default([]),
     /** Events made by other agents match only when the owner allowed it. */
     includeAgents: boolean("include_agents").notNull().default(false),
-    level: text("level").$type<SubscriptionLevel>().notNull().default("report"),
     status: text("status").$type<SubscriptionStatus>().notNull(),
     pauseReason: text("pause_reason").$type<SubscriptionPauseReason>(),
     createdBy: text("created_by").$type<SubscriptionCreator>().notNull(),

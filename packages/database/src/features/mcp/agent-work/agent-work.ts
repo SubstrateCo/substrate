@@ -88,7 +88,6 @@ function subscriptionResult(view: SubscriptionView): McpOutput<"update_subscript
     events: view.groups,
     changedFields: view.changedFields,
     includeAgents: view.includeAgents,
-    level: view.level,
     paused: view.status === "paused",
     pauseReason: view.pauseReason,
     createdBy: view.createdBy,
@@ -182,7 +181,6 @@ export function mcpAgentWorkTools(
           groups: input.events,
           changedFields: input.changedFields,
           instructions: input.instructions,
-          level: input.level,
         },
         "agent",
       );
@@ -193,7 +191,7 @@ export function mcpAgentWorkTools(
       const changes = { ...rest, groups: events };
       if (Object.values(changes).every((value) => value === undefined))
         throw new ValidationError(
-          "Supply at least one of instructions, events, changedFields, level and paused.",
+          "Supply at least one of instructions, events, changedFields and paused.",
         );
       const updated = await updateSubscription(
         db,

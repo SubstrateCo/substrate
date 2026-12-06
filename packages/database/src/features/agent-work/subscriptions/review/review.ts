@@ -40,7 +40,7 @@ export const setupReviewBody = [
 function figureLine(subscription: SubscriptionRow, figures: SubscriptionFigures) {
   const state =
     subscription.status === "active" ? "active" : `paused (${subscription.pauseReason})`;
-  return `- ${subscription.id} on ${scopeLine(subscription)}: level ${subscription.level}, ${state}; events matched ${figures.eventsMatched}, skipped ${figures.eventsSkipped} in total; ${figures.turns} turns, ${figures.replies} replies, ${figures.silentTurns} silent; proposals ${figures.proposalsApproved} approved, ${figures.proposalsDeclined} declined.`;
+  return `- ${subscription.id} on ${scopeLine(subscription)}: ${state}; events matched ${figures.eventsMatched}, skipped ${figures.eventsSkipped} in total; ${figures.turns} turns, ${figures.replies} replies, ${figures.silentTurns} silent; proposals ${figures.proposalsApproved} approved, ${figures.proposalsDeclined} declined.`;
 }
 
 /** The weekly review's text: figures by subscription ID only, never record or message text. */
@@ -51,7 +51,7 @@ function weeklyReviewBody(
   return [
     `Weekly review of your subscriptions, ${period}. Figures for the last 7 days:`,
     ...subscriptions.map(({ subscription, figures }) => figureLine(subscription, figures)),
-    "Keep what helps. Change events or instructions with update_subscription, keep notes with remember, remove what no longer matters with unsubscribe, and subscribe to what you keep coming back to. Only your owner raises a level; ask in your reply if one needs more.",
+    "Keep what helps. Change events or instructions with update_subscription, keep notes with remember, remove what no longer matters with unsubscribe, and subscribe to what you keep coming back to.",
     "Then reply once with a short digest for your owner: what you followed, what you found, and what you changed.",
   ].join("\n");
 }

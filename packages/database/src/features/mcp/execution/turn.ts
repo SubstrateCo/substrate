@@ -3,7 +3,6 @@ import {
   liveTurnStatuses,
   type AgentSessionKind,
   type InboxStatus,
-  type SubscriptionLevel,
 } from "@substrate/contracts/agent-work";
 import { optionalAppIds, type OptionalAppId } from "@substrate/contracts/apps";
 import type { TurnKind } from "@substrate/contracts/harness-runtime";
@@ -22,7 +21,6 @@ import { AccessDeniedError, ConflictError, ValidationError } from "../../../erro
 import { requirePlace } from "../../agent-work/place";
 import { agentSessions } from "../../agent-work/queue/sessions.schema";
 import { agentWorkItems } from "../../agent-work/queue/work-items.schema";
-import { agentSubscriptions } from "../../agent-work/subscriptions/subscriptions.schema";
 import { agentTurns } from "../../agent-work/turns/turns.schema";
 import { messagingMessages } from "../../messaging/schema";
 import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
@@ -115,20 +113,6 @@ export type AgentCaller = {
   | { userAgentId: string; actorEntityId?: never }
 );
 
-/**
- * The level the turn runs at, as `subscriptionTurnLevel` decides it: null outside subscription
- * sessions, and observe when the key names no active subscription of the turn's agent.
- */
-const subscriptionLevel = sql<SubscriptionLevel | null>`CASE
-  WHEN ${agentSessions.kind} = 'subscription' THEN COALESCE((
-    SELECT ${agentSubscriptions.level} FROM ${agentSubscriptions}
-    WHERE ${agentSubscriptions.id} = CASE
-        WHEN ${agentSessions.key} ~ '^subscription:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-        THEN substr(${agentSessions.key}, 14)::uuid END
-      AND ${agentSubscriptions.userAgentId} = ${agentTurns.userAgentId}
-      AND ${agentSubscriptions.status} = 'active'
-  ), 'observe') END`;
-
 /** The optional apps the organization has enabled, as `enabledApps` reads them. */
 const enabledOptionalApps = sql<OptionalAppId[]>`ARRAY(
   SELECT ${organizationApps.appId} FROM ${organizationApps}
@@ -158,7 +142,6 @@ export async function resolveAgentCall(
       homeDeviceId: userAgents.homeDeviceId,
       callerDeviceId: desktopDevices.id,
       dmThreadAsked,
-      subscriptionLevel,
       enabledApps: options.apps ? enabledOptionalApps : sql<null>`NULL`,
     })
     .from(user)
@@ -202,8 +185,6 @@ export async function resolveAgentCall(
       actorEntityId: workspace.actor.entityId,
     },
     enabledApps: row.enabledApps,
-    /** The level of the named turn, read with it; meaningful once `live()` accepted the turn. */
-    subscriptionLevel: row.subscriptionLevel,
     live: () => liveTurnOf(row, context),
   };
 }

@@ -1,8 +1,5 @@
-import type { ServerToolName } from "@substrate/contracts/agent-tools/tools";
-import type { SubscriptionLevel } from "@substrate/contracts/agent-work";
-
 import { needsLiveTurn } from "../handlers";
-import { decideToolCall, type ToolDecision } from "./tool-policy";
+import { decideToolCall } from "./tool-policy";
 import { expect, test } from "bun:test";
 
 const interactive = { handoff: false, kind: "interactive", sessionKind: "dm" } as const;
@@ -36,31 +33,6 @@ test("background work retains ordinary writes and approval rules, but not live-t
   }
   expect(decideToolCall(unattended, "create_routine").type).toBe("refuse");
   expect(decideToolCall(interactive, "create_routine").type).toBe("execute");
-});
-
-test("subscription authority and normal tool policy produce one decision", () => {
-  const cases: [SubscriptionLevel, ServerToolName, ToolDecision["type"]][] = [
-    ["observe", "get_record", "execute"],
-    ["observe", "reply", "refuse"],
-    ["observe", "wake_me", "refuse"],
-    ["report", "reply", "execute"],
-    ["report", "wake_me", "execute"],
-    ["report", "create_task", "refuse"],
-    ["propose", "create_task", "propose"],
-    ["propose", "share_record", "refuse"],
-    ["act", "create_task", "execute"],
-    ["act", "delete_records", "propose"],
-    ["act", "share_record", "refuse"],
-  ];
-  for (const [level, tool, outcome] of cases)
-    expect(decideToolCall(unattended, tool, { level }).type).toBe(outcome);
-});
-
-test("below act, subscriptions reply only to their destination", () => {
-  for (const level of ["observe", "report", "propose", "act"] as const)
-    expect(decideToolCall(unattended, "reply", { level, elsewhere: true }).type).toBe(
-      level === "act" ? "execute" : "refuse",
-    );
 });
 
 test("deletions and message moves propose; ordinary writes execute", () => {

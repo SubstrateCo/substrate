@@ -151,7 +151,6 @@ export function subscription(fields: Partial<SubscriptionView> = {}): Subscripti
     groups: ["progress", "comments"],
     changedFields: [],
     includeAgents: false,
-    level: "report",
     status: "active",
     pauseReason: null,
     createdBy: "agent",

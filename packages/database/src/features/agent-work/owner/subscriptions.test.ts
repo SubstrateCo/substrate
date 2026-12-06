@@ -14,7 +14,7 @@ import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
-test("the owner sets any level and other agents' changes, then pauses and deletes the subscription", async () => {
+test("the owner sets other agents' changes, then pauses and deletes the subscription", async () => {
   const x = await subscriptionFixture(f);
   const owner = await ownerAgentWork(f.db, x.owner);
   const { result: created } = await owner.createSubscription({
@@ -23,7 +23,6 @@ test("the owner sets any level and other agents' changes, then pauses and delete
     recordId: x.task.entityId,
     events: ["progress"],
     includeAgents: true,
-    level: "act",
     instructions: "Move the launch along.",
   });
   expect(created).toMatchObject({
@@ -31,16 +30,13 @@ test("the owner sets any level and other agents' changes, then pauses and delete
     scopeRecord: { id: x.task.entityId, entityType: "task", title: "Ship" },
     groups: ["progress"],
     includeAgents: true,
-    level: "act",
     status: "active",
     createdBy: "owner",
   });
-  expect((await owner.updateSubscription(created.id, { level: "observe" })).result).toMatchObject({
-    level: "observe",
-  });
   expect(
-    (await owner.updateSubscription(created.id, { level: "propose", paused: true })).result,
-  ).toMatchObject({ level: "propose", status: "paused", pauseReason: "owner" });
+    (await owner.updateSubscription(created.id, { instructions: "Watch only.", paused: true }))
+      .result,
+  ).toMatchObject({ instructions: "Watch only.", status: "paused", pauseReason: "owner" });
   expect(await owner.listSubscriptions(x.agent.agentId)).toHaveLength(1);
   await owner.deleteSubscription(created.id);
   expect(await owner.listSubscriptions(x.agent.agentId)).toEqual([]);
@@ -55,7 +51,7 @@ test("another person neither sees nor changes an agent's subscriptions", async (
   });
   const bob = await ownerAgentWork(f.db, { userId: "bob", organizationId: f.orgA });
   expect(await rejection(bob.listSubscriptions(x.agent.agentId))).toBeInstanceOf(AccessDeniedError);
-  expect(await rejection(bob.updateSubscription(subscription.id, { level: "act" }))).toBeInstanceOf(
+  expect(await rejection(bob.updateSubscription(subscription.id, { paused: true }))).toBeInstanceOf(
     AccessDeniedError,
   );
   expect(await rejection(bob.deleteSubscription(subscription.id))).toBeInstanceOf(
@@ -64,7 +60,7 @@ test("another person neither sees nor changes an agent's subscriptions", async (
   expect(await rejection(bob.requestSubscriptionReview(x.agent.agentId))).toBeInstanceOf(
     AccessDeniedError,
   );
-  expect(await x.reload(subscription)).toMatchObject({ level: "report", status: "active" });
+  expect(await x.reload(subscription)).toMatchObject({ status: "active" });
 });
 
 test("a view counts its turns and decided proposals of the last 30 days", async () => {
@@ -73,7 +69,6 @@ test("a view counts its turns and decided proposals of the last 30 days", async 
   const subscription = await x.subscribe({
     scope: "container",
     recordId: x.project.entityId,
-    level: "propose",
     instructions: "Keep the launch tidy.",
   });
   const spec = x.turnIn(subscription);

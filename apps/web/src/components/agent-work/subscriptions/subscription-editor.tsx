@@ -1,5 +1,5 @@
 import { eventGroups, type EventGroup } from "@substrate/contracts/activity";
-import { subscriptionLevels, subscriptionLimits } from "@substrate/contracts/agent-work";
+import { subscriptionLimits } from "@substrate/contracts/agent-work";
 import { recordTypes, type EntityType } from "@substrate/contracts/records";
 
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
@@ -8,7 +8,6 @@ import { useId } from "react";
 
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { SegmentedControl } from "@/components/forms/segmented-control";
-import { SelectField } from "@/components/forms/select-field";
 import { RecordPicker } from "@/components/records/record-picker";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -34,8 +33,6 @@ import {
   subscribableContainerKinds,
   subscribableRecordKinds,
   subscribableTypes,
-  subscriptionLevelDescriptions,
-  subscriptionLevelLabels,
 } from "@/lib/agent-work/subscriptions/subscriptions";
 
 const scopeOptions = [
@@ -43,11 +40,6 @@ const scopeOptions = [
   { value: "container", label: "Everything in…" },
   { value: "type", label: "Record types" },
 ] as const satisfies readonly { value: CreatedScope; label: string }[];
-
-const levelOptions = subscriptionLevels.map((level) => ({
-  value: level,
-  label: subscriptionLevelLabels[level],
-}));
 
 const eventDescriptions: Record<EventGroup, string> = {
   lifecycle: "Records created, archived or restored.",
@@ -200,14 +192,6 @@ export function SubscriptionEditor({
         />
         {fieldError("instructions")}
       </Field>
-      <SelectField
-        label="What it may do"
-        value={draft.level}
-        options={levelOptions}
-        description={subscriptionLevelDescriptions[draft.level]}
-        disabled={pending}
-        onChange={(level) => form.setFieldValue("level", level)}
-      />
       <Field orientation="horizontal" className="items-center">
         <FieldContent>
           <FieldLabel htmlFor={fieldId("include-agents")}>

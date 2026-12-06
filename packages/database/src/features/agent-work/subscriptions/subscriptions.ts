@@ -1,12 +1,9 @@
 import { eventGroups, type ActivityField, type EventGroup } from "@substrate/contracts/activity";
 import type { TurnPlace } from "@substrate/contracts/agent-tools";
 import {
-  agentSubscriptionLevels,
   sessionKeys,
-  subscriptionLevelAtLeast,
   subscriptionLimits,
   subscriptionMachine,
-  type SubscriptionLevel,
 } from "@substrate/contracts/agent-work";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import type { EntityType } from "@substrate/contracts/records";
@@ -29,13 +26,11 @@ import { and, count, eq, ne } from "drizzle-orm";
 
 export type SubscriptionRow = typeof agentSubscriptions.$inferSelect;
 
-/** Who asks for a change. Only the owner raises a level or includes other agents' changes. */
+/** Who asks for a change. Only the owner includes other agents' changes. */
 export type SubscriptionCaller = "agent" | "owner";
 
 type Owner = Pick<SessionIdentity, "organizationId" | "userId">;
 
-export const levelRaiseRefused =
-  "Only your owner can raise a subscription's level. Ask them in a reply if this subscription needs more.";
 export const includeAgentsRefused =
   "Only your owner can include changes made by other agents. Ask them in a reply if you need it.";
 const ownerPauseRefused =
@@ -50,8 +45,6 @@ export interface NewSubscription {
   groups?: EventGroup[];
   changedFields?: ActivityField[];
   includeAgents?: boolean;
-  /** Left out: report. */
-  level?: SubscriptionLevel;
   instructions: string;
   /** Left out or null: the owner's direct conversation with the agent. */
   destination?: TurnPlace | null;
@@ -62,7 +55,6 @@ export interface SubscriptionChanges {
   changedFields?: ActivityField[];
   entityTypes?: EntityType[];
   includeAgents?: boolean;
-  level?: SubscriptionLevel;
   instructions?: string;
   paused?: boolean;
   destination?: TurnPlace | null;
@@ -106,18 +98,12 @@ function checkFilter(input: { groups?: EventGroup[]; entityTypes?: EntityType[] 
 
 function checkAuthority(
   caller: SubscriptionCaller,
-  input: { level?: SubscriptionLevel; includeAgents?: boolean },
-  current: Pick<SubscriptionRow, "level" | "includeAgents"> | null,
+  input: { includeAgents?: boolean },
+  current: Pick<SubscriptionRow, "includeAgents"> | null,
 ) {
   if (caller === "owner") return;
-  const { level, includeAgents } = input;
-  if (level !== undefined) {
-    const raised = current
-      ? !subscriptionLevelAtLeast(current.level, level)
-      : !agentSubscriptionLevels.some((allowed) => allowed === level);
-    if (raised) throw new ValidationError(levelRaiseRefused);
-  }
-  if (includeAgents && !current?.includeAgents) throw new ValidationError(includeAgentsRefused);
+  if (input.includeAgents && !current?.includeAgents)
+    throw new ValidationError(includeAgentsRefused);
 }
 
 async function destinationOf(
@@ -235,7 +221,6 @@ export async function createSubscription(
       groups: [...new Set(input.groups ?? eventGroups)],
       changedFields: [...new Set(input.changedFields ?? [])],
       includeAgents: input.includeAgents ?? false,
-      level: input.level ?? "report",
       status: "active",
       createdBy: caller,
       instructions: input.instructions,
@@ -276,7 +261,6 @@ export async function ensureResponsibleSubscription(
       ownerUserId: agent.ownerUserId,
       scope: "responsible",
       groups: [...eventGroups],
-      level: "report",
       status: "active",
       createdBy: "system",
       destinationConversationId: destination.conversationId,
@@ -308,8 +292,8 @@ async function dropQueued(db: DatabaseExecutor, row: SubscriptionRow, reason: st
 }
 
 /**
- * Applies the supplied changes at once. The agent may lower its level, never raise it, and only
- * the owner includes other agents' changes or resumes what the owner paused.
+ * Applies the supplied changes at once. Only the owner includes other agents' changes or resumes
+ * what the owner paused.
  */
 export async function updateSubscription(
   db: DatabaseExecutor,

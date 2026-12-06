@@ -302,6 +302,13 @@
       "when": 1796545708537,
       "tag": "0042_reduce_physical_work_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796577808198,
+      "tag": "0043_drop_subscription_level",
+      "breakpoints": true
     }
   ]
 }

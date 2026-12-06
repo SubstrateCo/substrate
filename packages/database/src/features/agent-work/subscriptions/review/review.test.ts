@@ -40,7 +40,7 @@ test("an agent whose subscriptions heard events this week gets one weekly review
     period: isoWeek(now),
   });
   expect(review!.body).toContain(
-    `- ${x.subscription.id} on record ${x.task.entityId}: level report, active; events matched 3, skipped 0 in total; 0 turns, 0 replies, 0 silent; proposals 0 approved, 0 declined.`,
+    `- ${x.subscription.id} on record ${x.task.entityId}: active; events matched 3, skipped 0 in total; 0 turns, 0 replies, 0 silent; proposals 0 approved, 0 declined.`,
   );
   // The body is server text: it names subscriptions by ID and repeats no instructions.
   expect(review!.body).not.toContain("Secret plan");
@@ -73,7 +73,6 @@ test("no review for an agent with nothing to report, a disabled agent, or one it
     scope: "type",
     entityTypes: ["task"],
     groups: ["content"],
-    level: "report",
     status: "active",
     createdBy: "agent",
     destinationConversationId: x.dm.id,
@@ -103,7 +102,6 @@ test("an owner's agents in different workspaces keep weekly review subscriptions
       scope: "type",
       entityTypes: ["task"],
       groups: ["content"],
-      level: "report",
       status: "active",
       createdBy: "owner",
       destinationConversationId: dm.id,

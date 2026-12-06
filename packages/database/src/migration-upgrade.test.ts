@@ -448,14 +448,12 @@ test("0010 databases upgrade to the record platform without losing data or store
       },
     ]);
     expect([
-      ...(await sql`SELECT scope_entity_id, level, status, instructions FROM agent_subscriptions
+      ...(await sql`SELECT scope_entity_id, status, instructions FROM agent_subscriptions
         WHERE id = ${subscription}`),
-    ]).toEqual([
-      { scope_entity_id: s.task, level: "report", status: "active", instructions: "Watch it." },
-    ]);
+    ]).toEqual([{ scope_entity_id: s.task, status: "active", instructions: "Watch it." }]);
     expect([
       ...(await sql`SELECT column_name FROM information_schema.columns
-        WHERE table_name = 'agent_subscriptions' AND column_name = 'noise_since'`),
+        WHERE table_name = 'agent_subscriptions' AND column_name IN ('noise_since', 'level')`),
     ]).toEqual([]);
     expect([
       ...(await sql`SELECT indexdef FROM pg_indexes

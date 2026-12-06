@@ -4,7 +4,6 @@ import {
   type ServerToolName,
   type ToolDefinition,
 } from "@substrate/contracts/agent-tools/tools";
-import { subscriptionLevelRules, type SubscriptionLevel } from "@substrate/contracts/agent-work";
 
 import { needsLiveTurn } from "../handlers";
 import type { ServerTurn } from "./turn";
@@ -38,58 +37,19 @@ function approvalNeeded(tool: ServerToolName) {
   return toolCallPolicy(tool, "agent") === "approval";
 }
 
-/** The agent's own subscription tools work at every level. */
-const subscriptionTools: ReadonlySet<string> = new Set([
-  "subscribe",
-  "update_subscription",
-  "unsubscribe",
-  "list_subscriptions",
-]);
-
-const refused = (level: SubscriptionLevel) => ({
-  type: "refuse" as const,
-  message: `This subscription runs at the ${level} level. ${subscriptionLevelRules[level]} Do not retry this call. Your owner can raise the level.`,
-});
-
-/**
- * What a subscription's level allows for one server tool call. refuse: the call fails. propose:
- * the call waits for the owner as a proposal. null: it runs as in other turns.
- */
-function levelGate(
-  level: SubscriptionLevel,
-  tool: ServerToolName,
-  /** elsewhere: a reply that names another place than the subscription's destination. */
-  call: { elsewhere?: boolean } = {},
-): { type: "refuse"; message: string } | { type: "propose" } | null {
-  const definition: ToolDefinition = mcpTools[tool];
-  if (subscriptionTools.has(tool) || definition.readOnly || level === "act") return null;
-  if (tool === "reply") {
-    if (level === "observe") return refused(level);
-    return call.elsewhere ? refused(level) : null;
-  }
-  if (definition.ownWork) return level === "observe" ? refused(level) : null;
-  if (level !== "propose" || definition.liveTurnOnly) return refused(level);
-  return { type: "propose" };
-}
-
 export type ToolDecision =
   | { type: "execute" }
   | { type: "propose" }
   | { type: "refuse"; message: string };
 
-/** Resolve mode, subscription authority and approval before executing or replaying a call. */
+/** Resolve mode and approval before executing or replaying a call. */
 export function decideToolCall(
   turn: Pick<ServerTurn, "handoff" | "kind" | "sessionKind">,
   tool: ServerToolName,
-  options: { level?: SubscriptionLevel | null; elsewhere?: boolean } = {},
 ): ToolDecision {
-  const level = options.level ? levelGate(options.level, tool, options) : null;
-  if (level?.type === "refuse") return level;
   if (turn.sessionKind === "memory" || !mcpTools[tool].readOnly) {
     const blocked = writeGate(turn, tool);
     if (blocked) return { type: "refuse", message: blocked };
   }
-  return approvalNeeded(tool) || level?.type === "propose"
-    ? { type: "propose" }
-    : { type: "execute" };
+  return approvalNeeded(tool) ? { type: "propose" } : { type: "execute" };
 }

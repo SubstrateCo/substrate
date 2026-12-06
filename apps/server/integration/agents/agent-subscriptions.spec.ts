@@ -47,7 +47,6 @@ test("only the agent's owner lists, creates, changes, reviews and deletes its su
     userAgentId,
     scope: "type",
     entityTypes: ["task"],
-    level: "report",
     status: "active",
     createdBy: "owner",
   });
@@ -67,13 +66,13 @@ test("only the agent's owner lists, creates, changes, reviews and deletes its su
   const update = (request: typeof owner) =>
     request.patch(subscriptionPath, {
       headers: { origin },
-      data: { organizationId, changes: { level: "act", paused: true } },
+      data: { organizationId, changes: { instructions: "Tell me only.", paused: true } },
     });
   await concurrently(async () => expect((await update(member)).status()).toBe(404));
   const updated = await update(owner);
   expect(updated.ok()).toBe(true);
   expect((await updated.json()).data).toMatchObject({
-    level: "act",
+    instructions: "Tell me only.",
     status: "paused",
     pauseReason: "owner",
   });

@@ -1,0 +1,1 @@
+ALTER TABLE "agent_subscriptions" DROP COLUMN "level";
