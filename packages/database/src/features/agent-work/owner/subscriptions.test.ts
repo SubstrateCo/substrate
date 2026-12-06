@@ -196,6 +196,37 @@ test("the scope record keeps its type but loses its title when the owner can no 
   });
 });
 
+test("the scope conversation keeps its kind but loses its title when the owner leaves it", async () => {
+  const x = await subscriptionFixture(f);
+  const bob = f.messaging("bob");
+  const channel = await bob.createConversation({
+    kind: "channel",
+    name: "deals",
+    private: true,
+    emails: ["alice@example.com"],
+  });
+  const owner = await ownerAgentWork(f.db, x.owner);
+  const { result: created } = await owner.createSubscription({
+    userAgentId: x.agent.agentId,
+    scope: "conversation",
+    conversationId: channel.id,
+    includeAgents: true,
+    instructions: "Tell me about new deals.",
+  });
+  expect(created).toMatchObject({
+    scope: "conversation",
+    scopeRecord: null,
+    scopeConversation: { id: channel.id, kind: "channel", title: "deals" },
+    includeAgents: true,
+  });
+  await bob.removeMember(channel.id, f.alice);
+  expect((await owner.listSubscriptions(x.agent.agentId))[0]!.scopeConversation).toEqual({
+    id: channel.id,
+    kind: "channel",
+    title: null,
+  });
+});
+
 test("a setup review queues one background turn in the owner's direct conversation", async () => {
   const x = await subscriptionFixture(f);
   const now = new Date("2026-11-30T10:15:20Z");

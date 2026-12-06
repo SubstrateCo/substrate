@@ -53,3 +53,33 @@ export async function subscriptionFixture(f: Fixture) {
   });
   return { ...x, alice, project, task, agentRef, subscribe, items, reload, turnIn };
 }
+
+/**
+ * The subscription fixture with a public channel in Alice's workspace, a helper that subscribes
+ * Alice's agent to a conversation, and one that posts as a person or as an agent.
+ */
+export async function conversationSubscriptionFixture(f: Fixture) {
+  const x = await subscriptionFixture(f);
+  const channel = await f
+    .messaging("alice")
+    .createConversation({ kind: "channel", name: "launch" });
+  const subscribeTo = (
+    conversationId: string = channel.id,
+    options: Partial<NewSubscription> = {},
+    caller: SubscriptionCaller = "owner",
+  ) =>
+    x.subscribe(
+      { scope: "conversation", conversationId, instructions: "Follow the channel.", ...options },
+      caller,
+    );
+  const post = (
+    author: { userId: string; actorEntityId?: string },
+    body: string,
+    threadId?: string,
+    conversationId: string = channel.id,
+  ) =>
+    f
+      .messaging(author.userId, f.orgA, author.actorEntityId)
+      .sendMessage(conversationId, body, threadId);
+  return { ...x, channel, subscribeTo, post };
+}

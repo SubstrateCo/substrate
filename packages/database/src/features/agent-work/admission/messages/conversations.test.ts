@@ -1,0 +1,202 @@
+import { subscriptionLimits } from "@substrate/contracts/agent-work";
+
+import {
+  agentWorkItems,
+  messagingConversations,
+  messagingMessages,
+  messagingParticipants,
+  userAgents,
+} from "../../../../schema";
+import { conversationSubscriptionFixture } from "../../../../testing/agent-work/subscriptions";
+import { setupDatabase } from "../../../../testing/database/database";
+import { recordQueries } from "../../../../testing/queries";
+import { createMessagingService } from "../../../messaging/service";
+import { admitSubscriptionMatches } from "../../subscriptions/events/match";
+import { updateSubscription } from "../../subscriptions/subscriptions";
+import { routeMessage } from "./router";
+import { expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
+
+const f = setupDatabase();
+
+const bob = { userId: "bob" };
+
+test("a person's channel message, top-level or in a thread, reaches the agent subscribed to the channel", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  const subscription = await x.subscribeTo();
+  const root = await x.post(bob, "Launch moves to Friday");
+  const reply = await x.post({ userId: "alice" }, "Noted", root.id);
+  expect((await x.items()).map((item) => item.sourceRef)).toEqual([
+    {
+      source: "subscription_event",
+      subscriptionId: subscription.id,
+      activityIds: [],
+      messageIds: [root.id, reply.id],
+      more: 0,
+    },
+  ]);
+  expect(await x.reload(subscription)).toMatchObject({ eventsMatched: 2, eventsSkipped: 0 });
+});
+
+test("a group message reaches the agent subscribed to the group; other conversations reach nobody", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  const [group] = await f.db
+    .insert(messagingConversations)
+    .values({ organizationId: f.orgA, kind: "group", createdBy: "alice" })
+    .returning();
+  await f.db.insert(messagingParticipants).values(
+    [f.alice, f.bob].map((actorEntityId) => ({
+      conversationId: group!.id,
+      organizationId: f.orgA,
+      actorEntityId,
+      actorType: "human" as const,
+    })),
+  );
+  const subscription = await x.subscribeTo(group!.id);
+  await x.post(bob, "Elsewhere");
+  const heard = await x.post(bob, "In the group", undefined, group!.id);
+  expect((await x.items()).map((item) => item.sourceRef)).toEqual([
+    expect.objectContaining({ subscriptionId: subscription.id, messageIds: [heard.id] }),
+  ]);
+});
+
+test("the agent never hears its own messages, and another agent's only when its owner includes them", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  // Agents reply only in threads; the root comes before the subscription so it matches nothing.
+  const root = await x.post({ userId: "alice" }, "Status thread");
+  const other = await x.sibling("Other");
+  for (const agent of [x.agent, other])
+    await f.messaging("alice").addAgent(x.channel.id, agent.agentId);
+  const subscription = await x.subscribeTo();
+  await x.post({ userId: "alice", actorEntityId: x.agent.actorId }, "My own note", root.id);
+  await x.post({ userId: "alice", actorEntityId: other.actorId }, "Another agent's note", root.id);
+  expect(await x.items()).toEqual([]);
+
+  await x.run((tx) => updateSubscription(tx, subscription, { includeAgents: true }, "owner"));
+  await x.post({ userId: "alice", actorEntityId: x.agent.actorId }, "Still my own", root.id);
+  const heard = await x.post({ userId: "alice", actorEntityId: other.actorId }, "Again", root.id);
+  expect((await x.items()).map((item) => item.sourceRef)).toEqual([
+    expect.objectContaining({ subscriptionId: subscription.id, messageIds: [heard.id] }),
+  ]);
+});
+
+test("an owner's mention in the channel wakes the agent once, not again through its subscription", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  await f.messaging("alice").addAgent(x.channel.id, x.agent.agentId);
+  await x.subscribeTo();
+  const mention = await x.post({ userId: "alice" }, `@[agent:${x.agent.actorId}] take a look`);
+  const items = await f.db.select().from(agentWorkItems);
+  expect(
+    items.map((item) => [item.source, "messageId" in item.sourceRef && item.sourceRef.messageId]),
+  ).toEqual([["owner_message", mention.id]]);
+});
+
+test("a message reaches nobody when the owner cannot see the conversation now, or the agent is disabled", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  const closed = await f.messaging("bob").createConversation({
+    kind: "channel",
+    name: "closed",
+    private: true,
+    emails: ["alice@example.com"],
+  });
+  const hidden = await x.subscribeTo(closed.id);
+  const open = await x.subscribeTo();
+  await f.messaging("alice").leaveConversation(closed.id);
+  await x.post(bob, "Secret plans", undefined, closed.id);
+  expect(await x.items()).toEqual([]);
+  expect(await x.reload(hidden)).toMatchObject({ eventsMatched: 0 });
+
+  await f.db.update(userAgents).set({ enabled: false }).where(eq(userAgents.id, x.agent.agentId));
+  await x.post(bob, "While the agent is off");
+  expect(await x.items()).toEqual([]);
+  expect(await x.reload(open)).toMatchObject({ eventsMatched: 0 });
+});
+
+test("a channel message that no subscription hears costs no subscription query", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  const other = await f.messaging("alice").createConversation({ kind: "channel", name: "other" });
+  await x.subscribeTo(other.id);
+  const send = async () => {
+    const recorded = recordQueries();
+    await createMessagingService(recorded.db, {
+      userId: "bob",
+      organizationId: f.orgA,
+    }).sendMessage(x.channel.id, "Hello");
+    return recorded.queries.filter((query) => query.includes('"agent_subscriptions"'));
+  };
+  // The conversation read carries the probe; no statement of its own reads subscriptions.
+  const unheard = await send();
+  expect(unheard).toHaveLength(1);
+  expect(unheard[0]).toContain('from "messaging_conversations"');
+  expect(await x.items()).toEqual([]);
+});
+
+test("an agent chain through a channel stops past the hop limit", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  const root = await x.post({ userId: "alice" }, "Thread");
+  const subscription = await x.subscribeTo();
+  await x.run((tx) => updateSubscription(tx, subscription, { includeAgents: true }, "owner"));
+  // A second agent runs a subscription turn that is already at the hop limit.
+  const writer = await x.sibling("Writer");
+  const watched = await x.subscribe(
+    { scope: "record", recordId: x.project.entityId, instructions: "Watch the project." },
+    "owner",
+    {
+      organizationId: f.orgA,
+      userAgentId: writer.agentId,
+      agentActorEntityId: writer.actorId,
+      ownerUserId: "alice",
+    },
+  );
+  await x.run((tx) =>
+    admitSubscriptionMatches(
+      tx,
+      f.orgA,
+      [
+        {
+          subscription: watched,
+          events: [{ activityId: crypto.randomUUID(), entityId: x.project.entityId }],
+        },
+      ],
+      new Date(),
+      subscriptionLimits.agentHops,
+    ),
+  );
+  const [claimed] = await x.claim({}, new Date(Date.now() + 70_000));
+  const turnId = claimed!.turn.id;
+  const postInTurn = async () => {
+    const [message] = await f.db
+      .insert(messagingMessages)
+      .values({
+        conversationId: x.channel.id,
+        authorActorEntityId: writer.actorId,
+        authorOrganizationId: f.orgA,
+        body: "Findings",
+        threadId: root.id,
+        originTurnId: turnId,
+      })
+      .returning();
+    await x.run((tx) =>
+      routeMessage(
+        tx,
+        { userId: "alice", organizationId: f.orgA, actorEntityId: writer.actorId },
+        message!,
+        "channel",
+        true,
+      ),
+    );
+  };
+  const heard = async () =>
+    (await x.items()).filter((item) => item.userAgentId === x.agent.agentId);
+
+  await postInTurn();
+  expect(await heard()).toEqual([]);
+  expect(await x.reload(subscription)).toMatchObject({ eventsSkipped: 1 });
+
+  await f.db
+    .update(agentWorkItems)
+    .set({ agentHops: subscriptionLimits.agentHops - 1 })
+    .where(eq(agentWorkItems.turnId, turnId));
+  await postInTurn();
+  expect((await heard()).map((item) => item.agentHops)).toEqual([subscriptionLimits.agentHops]);
+});

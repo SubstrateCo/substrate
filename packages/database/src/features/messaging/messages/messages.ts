@@ -22,6 +22,7 @@ import {
   ValidationError,
 } from "../../../errors";
 import { routeMessage } from "../../agent-work/admission/messages/router";
+import { conversationSubscribed } from "../../agent-work/subscriptions/events/match";
 import { applyMessageEffects } from "../../context/message-references/message-effects";
 import { resolveAgentAttachments } from "../../files/agent-attachments";
 import { insertMessageAttachments, messageAttachmentMetadata } from "../../files/metadata";
@@ -258,6 +259,7 @@ export async function sendMessageAs(
       recorded: sql<boolean>`exists (select 1 from ${messagingParticipants} p
         where p.conversation_id = ${messagingConversations.id}
           and p.actor_entity_id = ${actor.entityId})`,
+      subscribed: conversationSubscribed(),
     })
     .from(messagingConversations)
     .where(and(eq(messagingConversations.id, conversationId), visibleConversations(tx, scope)));
@@ -366,7 +368,7 @@ export async function sendMessageAs(
   const seenBy = await readForViewers(tx, created);
   const effects = await applyMessageEffects(ctx, scope, created, conversation, { seenBy });
   await hintDiscussionChange(ctx, conversation);
-  const wakeHints = await routeMessage(tx, scope, created, conversation.kind);
+  const wakeHints = await routeMessage(tx, scope, created, conversation.kind, authored.subscribed);
   for (const hint of [
     ...messageChangeHints(
       {

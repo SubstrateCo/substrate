@@ -17,7 +17,10 @@ import { and, eq, inArray } from "drizzle-orm";
 type EventRef = Extract<InboxSourceRef, { source: "subscription_event" }>;
 
 export function scopeLine(
-  subscription: Pick<SubscriptionRow, "scope" | "scopeEntityId" | "entityTypes">,
+  subscription: Pick<
+    SubscriptionRow,
+    "scope" | "scopeEntityId" | "scopeConversationId" | "entityTypes"
+  >,
 ) {
   switch (subscription.scope) {
     case "record":
@@ -28,6 +31,8 @@ export function scopeLine(
       return `every ${subscription.entityTypes.join(", ")} record`;
     case "responsible":
       return "the records you are responsible for";
+    case "conversation":
+      return `conversation ${subscription.scopeConversationId}`;
   }
 }
 
@@ -72,11 +77,17 @@ async function messageRows(
 ) {
   if (!messageIds.length) return [];
   const owner = { userId: subscription.ownerUserId, organizationId: subscription.organizationId };
+  // A discussion comment names its record. A channel or group message has none.
   const rows = await db
     .select({
       id: messagingMessages.id,
+      conversationId: messagingMessages.conversationId,
+      threadId: messagingMessages.threadId,
+      createdAt: messagingMessages.createdAt,
       entityId: entities.entityId,
       entityType: entities.entityType,
+      actorKind: actorAuthorKind(subscription.ownerUserId),
+      actorName: actorDisplayName(),
     })
     .from(messagingMessages)
     .innerJoin(
@@ -84,6 +95,13 @@ async function messageRows(
       eq(messagingConversations.id, messagingMessages.conversationId),
     )
     .innerJoin(
+      actors,
+      and(
+        eq(actors.organizationId, messagingMessages.authorOrganizationId),
+        eq(actors.entityId, messagingMessages.authorActorEntityId),
+      ),
+    )
+    .leftJoin(
       entities,
       and(
         eq(entities.organizationId, messagingConversations.organizationId),
@@ -100,8 +118,10 @@ async function messageRows(
 }
 
 function eventBody(subscription: SubscriptionRow, ref: EventRef, lines: string[]) {
+  const source =
+    subscription.scope === "conversation" ? "the conversation's messages" : "the record's activity";
   const events = lines.length
-    ? [...lines, ...(ref.more ? [`…and ${ref.more} more; read the record's activity.`] : [])]
+    ? [...lines, ...(ref.more ? [`…and ${ref.more} more; read ${source}.`] : [])]
     : ["None of these events is visible to your owner any more. End the turn without a reply."];
   return [
     `Subscription ${subscription.id} on ${scopeLine(subscription)}.`,
@@ -160,11 +180,18 @@ export async function subscriptionEventBodies(db: DatabaseExecutor, items: ItemR
       [
         ...activities.filter((row) => ref.activityIds.includes(row.id)),
         ...messages.filter((row) => ref.messageIds.includes(row.id)),
-      ].map((row) => ({ actorEntityId: subscription.agentActorEntityId, entityId: row.entityId })),
+      ].flatMap((row) =>
+        row.entityId === null
+          ? []
+          : [{ actorEntityId: subscription.agentActorEntityId, entityId: row.entityId }],
+      ),
     );
     const readable = await readablePairs(db, subscription.organizationId, pairs);
     for (const { item, ref, subscription } of group) {
-      const visible = (row: { entityId: string }) =>
+      // A channel or group message is listed when the owner sees its conversation, which
+      // messageRows checked.
+      const visible = (row: { entityId: string | null }) =>
+        row.entityId === null ||
         readable.has(
           pairKey({ actorEntityId: subscription.agentActorEntityId, entityId: row.entityId }),
         );
@@ -184,8 +211,10 @@ export async function subscriptionEventBodies(db: DatabaseExecutor, items: ItemR
         ...messages
           .filter((row) => ref.messageIds.includes(row.id) && visible(row))
           .sort((left, right) => ref.messageIds.indexOf(left.id) - ref.messageIds.indexOf(right.id))
-          .map(
-            (row) => `- comment ${row.id} in the discussion of ${row.entityType} ${row.entityId}`,
+          .map((row) =>
+            row.entityId === null
+              ? `- message ${row.id} in conversation ${row.conversationId}${row.threadId ? `, thread ${row.threadId}` : ""} by ${row.actorKind} ${JSON.stringify(row.actorName)}, ${row.createdAt.toISOString()}`
+              : `- comment ${row.id} in the discussion of ${row.entityType} ${row.entityId}`,
           ),
       ];
       bodies.set(item.id, eventBody(subscription, ref, lines));

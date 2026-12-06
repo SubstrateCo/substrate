@@ -1,12 +1,21 @@
 import { subscriptionLimits } from "@substrate/contracts/agent-work";
 
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { agentSubscriptions } from "../../../schema";
-import { subscriptionFixture } from "../../../testing/agent-work/subscriptions";
+import { agentSubscriptions, messagingConversations } from "../../../schema";
+import {
+  conversationSubscriptionFixture,
+  subscriptionFixture,
+} from "../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { endDeletedAgentWork } from "../turns/stop";
-import { includeAgentsRefused, updateSubscription, type SubscriptionRow } from "./subscriptions";
+import {
+  conversationFilterRefused,
+  conversationKindRefused,
+  includeAgentsRefused,
+  updateSubscription,
+  type SubscriptionRow,
+} from "./subscriptions";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -111,6 +120,55 @@ test("an agent cannot subscribe to a record its owner cannot read, nor resume it
   expect(
     await rejection(x.run((tx) => updateSubscription(tx, paused, { paused: false }, "agent"))),
   ).toBeInstanceOf(ValidationError);
+});
+
+test("an agent subscribes once to a channel or group its owner sees, with no event filter", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  const created = await x.subscribeTo(x.channel.id, {}, "agent");
+  expect(created).toMatchObject({
+    scope: "conversation",
+    scopeConversationId: x.channel.id,
+    scopeEntityId: null,
+    entityTypes: [],
+    groups: ["comments"],
+    changedFields: [],
+  });
+  const again = await x.subscribeTo(x.channel.id, { instructions: "Other" }, "agent");
+  expect(again).toMatchObject({ id: created.id, instructions: "Follow the channel." });
+
+  await refused(x.subscribeTo(x.channel.id, { groups: ["content"] }), conversationFilterRefused);
+  await refused(
+    x.subscribeTo(x.channel.id, { changedFields: ["title"] }),
+    conversationFilterRefused,
+  );
+  await refused(
+    x.run((tx) => updateSubscription(tx, created, { groups: ["comments"] }, "owner")),
+    conversationFilterRefused,
+  );
+});
+
+test("an agent cannot subscribe to a direct conversation, a discussion or a channel its owner cannot see", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  const alice = f.messaging("alice");
+  const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
+  const discussion = await x.alice.tasks.ensureDiscussion(x.task.entityId);
+  for (const conversationId of [dm.id, x.dm.id, discussion])
+    await refused(x.subscribeTo(conversationId), conversationKindRefused);
+  const closed = await f.messaging("bob").createConversation({
+    kind: "channel",
+    name: "closed",
+    private: true,
+  });
+  expect(await rejection(x.subscribeTo(closed.id, {}, "agent"))).toBeInstanceOf(AccessDeniedError);
+});
+
+test("deleting a conversation removes the subscriptions to it", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  const subscription = await x.subscribeTo();
+  await f.db.delete(messagingConversations).where(eq(messagingConversations.id, x.channel.id));
+  expect(
+    await f.db.select().from(agentSubscriptions).where(eq(agentSubscriptions.id, subscription.id)),
+  ).toEqual([]);
 });
 
 test("deleting an agent removes its subscriptions", async () => {

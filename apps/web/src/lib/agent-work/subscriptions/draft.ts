@@ -13,15 +13,22 @@ export type CreatedScope = OwnerCreateSubscriptionInput["scope"];
 export type SubscriptionDraft = Pick<SubscriptionView, "instructions" | "includeAgents"> & {
   scope: CreatedScope;
   recordId: string;
+  conversationId: string;
   recordTypes: EntityType[];
   events: EventGroup[];
 };
 
-export type SubscriptionDraftField = "record" | "recordTypes" | "events" | "instructions";
+export type SubscriptionDraftField =
+  | "record"
+  | "conversation"
+  | "recordTypes"
+  | "events"
+  | "instructions";
 
 export const blankSubscriptionDraft = (): SubscriptionDraft => ({
   scope: "record",
   recordId: "",
+  conversationId: "",
   recordTypes: [],
   events: [...eventGroups],
   instructions: "",
@@ -31,11 +38,15 @@ export const blankSubscriptionDraft = (): SubscriptionDraft => ({
 export const subscriptionDraft = (subscription: SubscriptionView): SubscriptionDraft => ({
   scope: subscription.scope === "responsible" ? "record" : subscription.scope,
   recordId: subscription.scopeRecord?.id ?? "",
+  conversationId: subscription.scopeConversation?.id ?? "",
   recordTypes: subscription.entityTypes,
   events: subscription.groups,
   instructions: subscription.instructions,
   includeAgents: subscription.includeAgents,
 });
+
+/** A conversation subscription hears every new message; its event kinds are fixed. */
+export const hasEventChoice = (scope: CreatedScope) => scope !== "conversation";
 
 /** Groups in their stable order, so a changed order is not a change. */
 const ordered = (groups: readonly EventGroup[]) =>
@@ -56,7 +67,10 @@ export function subscriptionDraftErrors(
     errors.record = "Choose what to listen in.";
   if (!editing && draft.scope === "type" && draft.recordTypes.length === 0)
     errors.recordTypes = "Choose at least one record type.";
-  if (draft.events.length === 0) errors.events = "Choose at least one kind of change.";
+  if (!editing && draft.scope === "conversation" && !draft.conversationId)
+    errors.conversation = "Choose a channel or group.";
+  if (hasEventChoice(draft.scope) && draft.events.length === 0)
+    errors.events = "Choose at least one kind of change.";
   const instructions = draft.instructions.trim();
   if (!instructions && (!editing || draft.instructions !== editing.instructions))
     errors.instructions = "Say what it should do when something changes.";
@@ -67,12 +81,14 @@ export function subscriptionDraftErrors(
 
 /** The create request's fields for a valid draft. */
 export function subscriptionCreateFields(draft: SubscriptionDraft) {
+  const common = { instructions: draft.instructions.trim(), includeAgents: draft.includeAgents };
+  if (draft.scope === "conversation")
+    return { scope: draft.scope, conversationId: draft.conversationId, ...common };
   return {
     scope: draft.scope,
     ...(draft.scope === "type" ? { recordTypes: draft.recordTypes } : { recordId: draft.recordId }),
     events: ordered(draft.events),
-    instructions: draft.instructions.trim(),
-    includeAgents: draft.includeAgents,
+    ...common,
   };
 }
 
@@ -83,7 +99,11 @@ export function subscriptionChanges(
 ): Partial<OwnerUpdateSubscriptionInput["changes"]> {
   const changes: Partial<OwnerUpdateSubscriptionInput["changes"]> = {};
   const events = ordered(draft.events);
-  if (events.join() !== ordered(subscription.groups).join()) changes.events = events;
+  if (
+    subscription.scope !== "conversation" &&
+    events.join() !== ordered(subscription.groups).join()
+  )
+    changes.events = events;
   if (draft.instructions.trim() !== subscription.instructions.trim())
     changes.instructions = draft.instructions.trim();
   if (draft.includeAgents !== subscription.includeAgents)

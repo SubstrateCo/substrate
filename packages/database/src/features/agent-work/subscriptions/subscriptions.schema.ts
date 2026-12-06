@@ -27,7 +27,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 /**
- * Record events an agent wants to hear about. Matching events start background turns in the
+ * Record events and channel or group messages an agent wants to hear about. Matching events start background turns in the
  * session `subscription:<id>`, which admission creates; the session is found by its key.
  */
 export const agentSubscriptions = pgTable(
@@ -38,6 +38,8 @@ export const agentSubscriptions = pgTable(
     scope: text("scope").$type<SubscriptionScope>().notNull(),
     /** The record of a record scope, or the access container of a container scope. */
     scopeEntityId: uuid("scope_entity_id"),
+    /** The channel or group of a conversation scope. */
+    scopeConversationId: uuid("scope_conversation_id"),
     /** The record types of a type scope. */
     entityTypes: jsonb("entity_types").$type<EntityType[]>().notNull().default([]),
     groups: jsonb("groups").$type<EventGroup[]>().notNull(),
@@ -68,6 +70,11 @@ export const agentSubscriptions = pgTable(
       foreignColumns: [entities.organizationId, entities.entityId],
     }).onDelete("cascade"),
     foreignKey({
+      name: "agent_subscriptions_scope_conversation_fk",
+      columns: [table.organizationId, table.scopeConversationId],
+      foreignColumns: [messagingConversations.organizationId, messagingConversations.id],
+    }).onDelete("cascade"),
+    foreignKey({
       name: "agent_subscriptions_destination_conversation_fk",
       columns: [table.destinationConversationId],
       foreignColumns: [messagingConversations.id],
@@ -82,6 +89,7 @@ export const agentSubscriptions = pgTable(
     check(
       "agent_subscriptions_target_check",
       sql`(${table.scope} IN ('record', 'container')) = (${table.scopeEntityId} IS NOT NULL)
+        AND (${table.scope} = 'conversation') = (${table.scopeConversationId} IS NOT NULL)
         AND (${table.scope} = 'type') = (jsonb_array_length(${table.entityTypes}) > 0)
         AND (${table.scope} = 'responsible') = (${table.createdBy} = 'system')`,
     ),
@@ -101,6 +109,14 @@ export const agentSubscriptions = pgTable(
     uniqueIndex("agent_subscriptions_target_unique")
       .on(table.userAgentId, table.scope, table.scopeEntityId)
       .where(sql`${table.scopeEntityId} IS NOT NULL`),
+    uniqueIndex("agent_subscriptions_conversation_unique")
+      .on(table.userAgentId, table.scopeConversationId)
+      .where(sql`${table.scopeConversationId} IS NOT NULL`),
+    // The matcher: subscriptions on a message's conversation. It also serves the foreign key
+    // when a conversation is deleted.
+    index("agent_subscriptions_scope_conversation_idx")
+      .on(table.scopeConversationId)
+      .where(sql`${table.scopeConversationId} IS NOT NULL`),
     // The matcher: subscriptions on the written records or on their access containers.
     index("agent_subscriptions_scope_entity_idx")
       .on(table.organizationId, table.scopeEntityId)

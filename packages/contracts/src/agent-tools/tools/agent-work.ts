@@ -78,17 +78,25 @@ const subscription = z.object({
     .describe(
       "The record of a record scope, or the container of a container scope. title is null when your owner can no longer open it.",
     ),
+  conversation: z
+    .object({ conversationId: id, kind: z.enum(["channel", "group"]), name: z.string().nullable() })
+    .nullable()
+    .describe(
+      "The channel or group of a conversation scope. name is null when your owner can no longer open it.",
+    ),
   recordTypes: z.array(z.enum(entityTypes)),
   events: z.array(z.enum(eventGroups)),
   notDelivered: z
     .array(z.string())
     .describe(
-      "The kinds of events that this subscription's filter leaves out, in words. Compare them with the instructions: when the instructions need one of them, add its kind to events with update_subscription.",
+      "The kinds of record events that this subscription's filter leaves out, in words. Compare them with the instructions: when the instructions need one of them, add its kind to events with update_subscription. Empty for a conversation scope, which has no kinds.",
     ),
   changedFields: z.array(z.enum(activityFields)),
   includeAgents: z
     .boolean()
-    .describe("Whether changes made by other agents reach you. Only your owner sets it."),
+    .describe(
+      "Whether changes and messages made by other agents reach you. Only your owner sets it.",
+    ),
   paused: z.boolean(),
   pauseReason: z
     .enum(subscriptionPauseReasons)
@@ -115,10 +123,10 @@ const subscription = z.object({
 
 const subscriptionFilter = {
   events: subscriptionFields.groups.describe(
-    "Kinds of events: lifecycle (created, archived, restored), responsibility (who is responsible changed), progress (status or stage changed), content (fields edited), related (links, follow-ups and related items changed), comments (messages in the record's discussion). The list replaces the whole list.",
+    "Kinds of events: lifecycle (created, archived, restored), responsibility (who is responsible changed), progress (status or stage changed), content (fields edited), related (links, follow-ups and related items changed), comments (messages in the record's discussion). The list replaces the whole list. Not for a conversation scope.",
   ),
   changedFields: subscriptionFields.changedFields.describe(
-    "Only content events that changed one of these fields reach you. Empty: every content event. The list replaces the whole list.",
+    "Only content events that changed one of these fields reach you. Empty: every content event. The list replaces the whole list. Not for a conversation scope.",
   ),
   instructions: subscriptionFields.instructions.describe(
     "What to look for and what to do when events arrive, in your owner's words where possible. You read it with every batch of events.",
@@ -282,7 +290,7 @@ export const agentWorkTools = {
     agentOnly: true,
     title: "Subscribe",
     description:
-      "Hear about changes to records: matching changes reach you later as background turns. Use it when your owner asks you to keep an eye on, watch or follow something, and on your own when your owner asks about the same record again. scope record: one record. container: the record and every record inside it. type: every record of recordTypes that your owner can open. It is active at once and needs no approval. Each batch of events starts a background turn where you act on your instructions as in other background work. Subscribing again to the same target returns the existing subscription unchanged; change it with update_subscription.",
+      "Hear about changes to records, or new messages in a channel or group: matching events reach you later as background turns. Use it when your owner asks you to keep an eye on, watch or follow something, and on your own when your owner asks about the same record again. scope record: one record. container: the record and every record inside it. type: every record of recordTypes that your owner can open. conversation: every new message in the channel or group conversationId, top level and thread replies, by people, and by other agents only when your owner includes them; find the ID with list_conversations. A message that already reaches you as your owner's mention does not come again. Read listed messages with read_thread. It is active at once and needs no approval. Each batch of events starts a background turn where you act on your instructions as in other background work. Subscribing again to the same target returns the existing subscription unchanged; change it with update_subscription.",
     readOnly: false,
     idempotent: true,
     ownWork: true,
@@ -292,11 +300,18 @@ export const agentWorkTools = {
         scope: z.enum(createdSubscriptionScopes),
         recordId: id
           .optional()
-          .describe("The record, for scope record or container. Leave it out for scope type."),
+          .describe("The record, for scope record or container. Leave it out for other scopes."),
         recordTypes: subscriptionFields.entityTypes
           .optional()
           .describe("The record types, for scope type only."),
-        events: subscriptionFilter.events.optional().describe("Left out: every kind of event."),
+        conversationId: id
+          .optional()
+          .describe(
+            "The channel or group, for scope conversation only. Direct messages and record discussions cannot be watched.",
+          ),
+        events: subscriptionFilter.events
+          .optional()
+          .describe("Left out: every kind of event. Not for a conversation scope."),
         changedFields: subscriptionFilter.changedFields.optional(),
         instructions: subscriptionFilter.instructions,
       })
@@ -306,13 +321,16 @@ export const agentWorkTools = {
         .boolean()
         .describe("false: you already had this subscription. It is returned unchanged."),
     }),
-    targets: [{ field: "recordId", access: "view", type: entityTypes }],
+    targets: [
+      { field: "recordId", access: "view", type: entityTypes },
+      { field: "conversationId", access: "conversation" },
+    ],
   },
   update_subscription: {
     agentOnly: true,
     title: "Update subscription",
     description:
-      "Change one of your subscriptions. Only the fields you supply change, at once. Use it in the same turn when your owner says which updates they do not want: leave those kinds out of events, or limit changedFields, so that such changes stop reaching you, and put the rule in instructions. paused true stops its events; false resumes it, unless your owner paused it.",
+      "Change one of your subscriptions. Only the fields you supply change, at once. Use it in the same turn when your owner says which updates they do not want: leave those kinds out of events, or limit changedFields, so that such changes stop reaching you, and put the rule in instructions. A conversation subscription has no events or changedFields: put what to skip in instructions. paused true stops its events; false resumes it, unless your owner paused it.",
     readOnly: false,
     idempotent: true,
     ownWork: true,

@@ -1,4 +1,4 @@
-import { eventGroupMeanings, eventGroups } from "@substrate/contracts/activity";
+import { eventGroupMeanings, eventGroups, type EventGroup } from "@substrate/contracts/activity";
 import type { McpInput, McpOutput } from "@substrate/contracts/agent-tools/tools";
 import type { SubscriptionView } from "@substrate/contracts/agent-work";
 import { routineApprovalPath } from "@substrate/contracts/agent-work/routine-links";
@@ -77,6 +77,8 @@ const unknownSubscription =
   "You have no subscription with this ID. list_subscriptions shows your subscriptions.";
 
 function subscriptionResult(view: SubscriptionView): McpOutput<"update_subscription"> {
+  // A conversation subscription hears every message; it has no kinds of events.
+  const kinds: readonly EventGroup[] = view.scope === "conversation" ? [] : eventGroups;
   return {
     subscriptionId: view.id,
     scope: view.scope,
@@ -85,11 +87,16 @@ function subscriptionResult(view: SubscriptionView): McpOutput<"update_subscript
       type: view.scopeRecord.entityType,
       title: view.scopeRecord.title,
     },
+    conversation: view.scopeConversation && {
+      conversationId: view.scopeConversation.id,
+      kind: view.scopeConversation.kind,
+      name: view.scopeConversation.title,
+    },
     recordTypes: view.entityTypes,
-    events: view.groups,
-    notDelivered: eventGroups
-      .filter((group) => !view.groups.includes(group))
-      .map((group) => `${group}: ${eventGroupMeanings[group]}`),
+    events: view.groups.filter((group) => kinds.includes(group)),
+    notDelivered: kinds.flatMap((group) =>
+      view.groups.includes(group) ? [] : [`${group}: ${eventGroupMeanings[group]}`],
+    ),
     changedFields: view.changedFields,
     includeAgents: view.includeAgents,
     paused: view.status === "paused",
@@ -185,6 +192,7 @@ export function mcpAgentWorkTools(
           scope: input.scope,
           recordId: input.recordId,
           recordTypes: input.recordTypes,
+          conversationId: input.conversationId,
           groups: input.events,
           changedFields: input.changedFields,
           instructions: input.instructions,

@@ -7,6 +7,7 @@ import {
   subscribableContainerKinds,
   subscriptionStatusLabel,
   subscriptionTarget,
+  subscriptionTargetText,
 } from "./subscriptions";
 import { describe, expect, test } from "bun:test";
 
@@ -32,6 +33,28 @@ describe("subscription targets", () => {
       scopeRecord: { id: "project", entityType: "project", title: "Website" },
     });
     expect(subscriptionTarget(container)).toMatchObject({ kind: "container" });
+  });
+
+  test("a conversation reads as its messages, and one the owner can't open shows no name", () => {
+    const channel = subscription({
+      scope: "conversation",
+      scopeRecord: null,
+      scopeConversation: { id: "c1", kind: "channel", title: "launch" },
+    });
+    expect(subscriptionTargetText(subscriptionTarget(channel))).toBe("Messages in #launch");
+    const group = {
+      ...channel,
+      scopeConversation: { id: "c2", kind: "group" as const, title: "Launch team" },
+    };
+    expect(subscriptionTargetText(subscriptionTarget(group))).toBe("Messages in Launch team");
+    const hidden = {
+      ...channel,
+      scopeConversation: { ...channel.scopeConversation!, title: null },
+    };
+    expect(subscriptionTarget(hidden)).toEqual({
+      kind: "hidden",
+      text: "A conversation you can’t open",
+    });
   });
 
   test("type and responsible scopes describe what they cover", () => {

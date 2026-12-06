@@ -6,6 +6,7 @@ import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 
 import { useId } from "react";
 
+import { SubscriptionConversationPicker } from "./subscription-conversation-picker";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { RecordPicker } from "@/components/records/record-picker";
@@ -23,6 +24,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import {
+  hasEventChoice,
   subscriptionDraftErrors,
   type CreatedScope,
   type SubscriptionDraft,
@@ -39,6 +41,7 @@ const scopeOptions = [
   { value: "record", label: "One record" },
   { value: "container", label: "Everything in…" },
   { value: "type", label: "Record types" },
+  { value: "conversation", label: "A conversation" },
 ] as const satisfies readonly { value: CreatedScope; label: string }[];
 
 const eventDescriptions: Record<EventGroup, string> = {
@@ -127,16 +130,25 @@ export function SubscriptionEditor({
             onValueChange={(scope) => {
               form.setFieldValue("scope", scope);
               form.setFieldValue("recordId", "");
+              form.setFieldValue("conversationId", "");
             }}
           />
-          {draft.scope === "type" ? (
+          {draft.scope === "type" && (
             <TypeChoices
               idPrefix={fieldId("type")}
               types={types}
               value={draft.recordTypes}
               onChange={(recordTypes) => form.setFieldValue("recordTypes", recordTypes)}
             />
-          ) : (
+          )}
+          {draft.scope === "conversation" && (
+            <SubscriptionConversationPicker
+              value={draft.conversationId}
+              disabled={pending}
+              onChange={(conversationId) => form.setFieldValue("conversationId", conversationId)}
+            />
+          )}
+          {(draft.scope === "record" || draft.scope === "container") && (
             <RecordPicker
               key={draft.scope}
               kinds={
@@ -149,35 +161,38 @@ export function SubscriptionEditor({
             />
           )}
           {fieldError("record")}
+          {fieldError("conversation")}
           {fieldError("recordTypes")}
         </FieldSet>
       )}
-      <FieldSet className="min-w-0" data-invalid={!!errors.events}>
-        <FieldLegend variant="label">Changes to hear about</FieldLegend>
-        <div className="grid min-w-0 gap-x-6 gap-y-3 sm:grid-cols-2">
-          {eventGroups.map((group) => (
-            <Field key={group} orientation="horizontal">
-              <Checkbox
-                id={fieldId(`event-${group}`)}
-                checked={draft.events.includes(group)}
-                onCheckedChange={(checked) =>
-                  form.setFieldValue(
-                    "events",
-                    toggle<EventGroup>(draft.events, group, checked === true),
-                  )
-                }
-              />
-              <FieldContent>
-                <FieldLabel htmlFor={fieldId(`event-${group}`)}>
-                  {eventGroupLabels[group]}
-                </FieldLabel>
-                <FieldDescription>{eventDescriptions[group]}</FieldDescription>
-              </FieldContent>
-            </Field>
-          ))}
-        </div>
-        {fieldError("events")}
-      </FieldSet>
+      {hasEventChoice(draft.scope) && (
+        <FieldSet className="min-w-0" data-invalid={!!errors.events}>
+          <FieldLegend variant="label">Changes to hear about</FieldLegend>
+          <div className="grid min-w-0 gap-x-6 gap-y-3 sm:grid-cols-2">
+            {eventGroups.map((group) => (
+              <Field key={group} orientation="horizontal">
+                <Checkbox
+                  id={fieldId(`event-${group}`)}
+                  checked={draft.events.includes(group)}
+                  onCheckedChange={(checked) =>
+                    form.setFieldValue(
+                      "events",
+                      toggle<EventGroup>(draft.events, group, checked === true),
+                    )
+                  }
+                />
+                <FieldContent>
+                  <FieldLabel htmlFor={fieldId(`event-${group}`)}>
+                    {eventGroupLabels[group]}
+                  </FieldLabel>
+                  <FieldDescription>{eventDescriptions[group]}</FieldDescription>
+                </FieldContent>
+              </Field>
+            ))}
+          </div>
+          {fieldError("events")}
+        </FieldSet>
+      )}
       <Field data-invalid={!!errors.instructions}>
         <FieldLabel htmlFor={fieldId("instructions")}>What should it do?</FieldLabel>
         <Textarea
@@ -195,9 +210,15 @@ export function SubscriptionEditor({
       <Field orientation="horizontal" className="items-center">
         <FieldContent>
           <FieldLabel htmlFor={fieldId("include-agents")}>
-            Also hear changes made by other agents
+            {draft.scope === "conversation"
+              ? "Also hear messages from other agents"
+              : "Also hear changes made by other agents"}
           </FieldLabel>
-          <FieldDescription>{agentName} never hears about its own changes.</FieldDescription>
+          <FieldDescription>
+            {draft.scope === "conversation"
+              ? `${agentName} never hears its own messages. When this is off, it hears only messages from people.`
+              : `${agentName} never hears about its own changes.`}
+          </FieldDescription>
         </FieldContent>
         <Switch
           id={fieldId("include-agents")}

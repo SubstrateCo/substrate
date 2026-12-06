@@ -9,12 +9,18 @@ const id = z.uuid();
 /**
  * record: one record. container: a record's access container and everything in it. type: every
  * record of the listed types. responsible: the records the agent is responsible for; the system
- * keeps one per agent.
+ * keeps one per agent. conversation: every message in one channel or group.
  */
-export const subscriptionScopes = ["record", "container", "type", "responsible"] as const;
+export const subscriptionScopes = [
+  "record",
+  "container",
+  "type",
+  "responsible",
+  "conversation",
+] as const;
 export type SubscriptionScope = (typeof subscriptionScopes)[number];
 /** The scopes a person or an agent creates. */
-export const createdSubscriptionScopes = ["record", "container", "type"] as const;
+export const createdSubscriptionScopes = ["record", "container", "type", "conversation"] as const;
 
 /** A subscription is active from its creation; there is no approval. */
 export const subscriptionStatuses = ["active", "paused"] as const;
@@ -60,6 +66,7 @@ export const subscriptionTiming = {
     responsible: minute,
     container: 3 * minute,
     type: 10 * minute,
+    conversation: 3 * minute,
   } satisfies Record<SubscriptionScope, number>,
 } as const;
 
@@ -112,6 +119,8 @@ export interface SubscriptionView {
   scope: SubscriptionScope;
   /** The record or container of a record or container scope. Title null: the owner can't open it. */
   scopeRecord: { id: string; entityType: EntityType; title: string | null } | null;
+  /** The channel or group of a conversation scope. Title null: the owner can't open it now. */
+  scopeConversation: { id: string; kind: "channel" | "group"; title: string | null } | null;
   /** The record types of a type scope; empty otherwise. */
   entityTypes: EntityType[];
   groups: EventGroup[];
@@ -137,10 +146,19 @@ const scopeTarget = {
   /** The record of a record scope, or the container of a container scope. */
   recordId: id.optional(),
   recordTypes: recordTypes.optional(),
+  /** The channel or group of a conversation scope. */
+  conversationId: id.optional(),
 };
 
 function checkTarget(
-  value: { scope: SubscriptionScope; recordId?: string; recordTypes?: EntityType[] },
+  value: {
+    scope: SubscriptionScope;
+    recordId?: string;
+    recordTypes?: EntityType[];
+    conversationId?: string;
+    events?: EventGroup[];
+    changedFields?: ActivityField[];
+  },
   context: z.core.$RefinementCtx,
 ) {
   const needsRecord = value.scope === "record" || value.scope === "container";
@@ -157,6 +175,23 @@ function checkTarget(
       message:
         value.scope === "type" ? "Name the record types." : "Leave recordTypes out for this scope.",
     });
+  const conversation = value.scope === "conversation";
+  if (conversation !== (value.conversationId !== undefined))
+    context.addIssue({
+      code: "custom",
+      path: ["conversationId"],
+      message: conversation
+        ? "Name the channel or group."
+        : "Leave conversationId out for this scope.",
+    });
+  // A conversation subscription hears every message; it has no event filter.
+  for (const field of ["events", "changedFields"] as const)
+    if (conversation && value[field] !== undefined)
+      context.addIssue({
+        code: "custom",
+        path: [field],
+        message: `Leave ${field} out for a conversation subscription.`,
+      });
 }
 
 /** GET /agent-work/subscriptions */

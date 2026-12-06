@@ -13,6 +13,7 @@ import {
   type RecordType,
 } from "@substrate/contracts/records";
 
+import { hiddenConversation } from "../hidden-records";
 import { formatDateTime } from "@/lib/format/date";
 
 export const hiddenSubscriptionRecord = "A record you can’t open";
@@ -59,19 +60,32 @@ export function describeEventGroups(groups: readonly EventGroup[]) {
   );
 }
 
+type ScopeConversation = NonNullable<SubscriptionView["scopeConversation"]>;
+
 /** What a subscription listens to, for its row title. */
 export type SubscriptionTarget =
   | { kind: "record" | "container"; record: { id: string; entityType: EntityType; title: string } }
+  | { kind: "conversation"; conversation: ScopeConversation & { title: string } }
   | { kind: "hidden"; text: string }
   | { kind: "text"; text: string };
 
 export function subscriptionTarget(
-  subscription: Pick<SubscriptionView, "scope" | "scopeRecord" | "entityTypes">,
+  subscription: Pick<
+    SubscriptionView,
+    "scope" | "scopeRecord" | "scopeConversation" | "entityTypes"
+  >,
 ): SubscriptionTarget {
-  const { scope, scopeRecord } = subscription;
+  const { scope, scopeRecord, scopeConversation } = subscription;
   if (scope === "responsible") return { kind: "text", text: "Records it is responsible for" };
   if (scope === "type")
     return { kind: "text", text: describeRecordTypes(subscription.entityTypes) };
+  if (scope === "conversation")
+    return !scopeConversation || scopeConversation.title === null
+      ? { kind: "hidden", text: hiddenConversation }
+      : {
+          kind: "conversation",
+          conversation: { ...scopeConversation, title: scopeConversation.title },
+        };
   if (!scopeRecord || scopeRecord.title === null)
     return {
       kind: "hidden",
@@ -86,8 +100,18 @@ export function subscriptionTarget(
 /** The target as plain text, for labels of a subscription's controls. */
 export function subscriptionTargetText(target: SubscriptionTarget) {
   if (target.kind === "hidden" || target.kind === "text") return target.text;
+  if (target.kind === "conversation") return conversationTargetText(target.conversation);
   return target.kind === "container" ? `Everything in ${target.record.title}` : target.record.title;
 }
+
+/** "Messages in #general" for a channel, "Messages in Launch team" for a group. */
+export const conversationTargetText = ({
+  kind,
+  title,
+}: {
+  kind: "channel" | "group";
+  title: string;
+}) => `Messages in ${kind === "channel" ? `#${title}` : title}`;
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 

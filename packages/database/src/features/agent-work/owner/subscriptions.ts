@@ -12,6 +12,9 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { ValidationError } from "../../../errors";
+import { visibleConversations } from "../../messaging/access";
+import { conversationDisplayName } from "../../messaging/display-name";
+import { messagingConversations } from "../../messaging/schema";
 import { createMessagingService } from "../../messaging/service";
 import type { AgentRef } from "../queue/sessions";
 import { subscriptionNextRuns } from "../subscriptions/next-run";
@@ -35,9 +38,48 @@ const subscriptionFiguresDays = 30;
 const iso = (value: Date | null) => value?.toISOString() ?? null;
 
 /**
+ * The channels and groups of conversation scopes. The title is null when the subscription's owner
+ * cannot open the conversation now.
+ */
+async function scopeConversations(ctx: RepositoryContext, rows: SubscriptionRow[]) {
+  const found = new Map<string, NonNullable<SubscriptionView["scopeConversation"]>>();
+  const owners = new Set(rows.flatMap((row) => (row.scopeConversationId ? row.ownerUserId : [])));
+  for (const userId of owners) {
+    const ids = [
+      ...new Set(
+        rows.flatMap((row) =>
+          row.ownerUserId === userId && row.scopeConversationId ? row.scopeConversationId : [],
+        ),
+      ),
+    ];
+    const viewer = { userId, organizationId: ctx.scope.organizationId };
+    const conversations = await ctx.db
+      .select({
+        id: messagingConversations.id,
+        kind: sql<"channel" | "group">`${messagingConversations.kind}`,
+        title: sql<
+          string | null
+        >`CASE WHEN ${visibleConversations(ctx.db, viewer)} THEN ${conversationDisplayName(ctx.db, {
+          userId,
+          excludeActorId: ctx.scope.actorEntityId,
+        })} END`,
+      })
+      .from(messagingConversations)
+      .where(
+        and(
+          eq(messagingConversations.organizationId, ctx.scope.organizationId),
+          inArray(messagingConversations.id, ids),
+        ),
+      );
+    for (const conversation of conversations) found.set(conversation.id, conversation);
+  }
+  return found;
+}
+
+/**
  * Views of subscriptions for the reader of `ctx`: their owner, or their agent, which reads through
- * its owner's grants. The scope record keeps its ID and type; its title is null when the reader
- * cannot open it now.
+ * its owner's grants. The scope record or conversation keeps its ID and type; its title is null
+ * when the reader cannot open it now.
  */
 export async function subscriptionViews(
   ctx: RepositoryContext,
@@ -66,6 +108,7 @@ export async function subscriptionViews(
         )
     : [];
   const recordOf = new Map(records.map((record) => [record.id, record]));
+  const conversationOf = await scopeConversations(ctx, rows);
   return rows.map((row) => {
     const record = row.scopeEntityId ? recordOf.get(row.scopeEntityId) : undefined;
     return {
@@ -74,6 +117,9 @@ export async function subscriptionViews(
       scope: row.scope,
       scopeRecord: record
         ? { id: record.id, entityType: record.entityType, title: record.title }
+        : null,
+      scopeConversation: row.scopeConversationId
+        ? (conversationOf.get(row.scopeConversationId) ?? null)
         : null,
       entityTypes: row.entityTypes,
       groups: row.groups,
@@ -149,6 +195,7 @@ export async function ownerCreateSubscription(
       scope: input.scope,
       recordId: input.recordId,
       recordTypes: input.recordTypes,
+      conversationId: input.conversationId,
       groups: input.events,
       changedFields: input.changedFields,
       includeAgents: input.includeAgents,

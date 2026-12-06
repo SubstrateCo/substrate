@@ -13,6 +13,8 @@ import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
+import { visibleConversations } from "../../messaging/access";
+import { messagingConversations } from "../../messaging/schema";
 import { createMessagingService } from "../../messaging/service";
 import { inStates } from "../machine-sql";
 import { requirePlace } from "../place";
@@ -36,12 +38,19 @@ export const includeAgentsRefused =
 const ownerPauseRefused =
   "Your owner paused this subscription. Only your owner can resume it; ask them in a reply.";
 
+export const conversationKindRefused =
+  "An agent can subscribe only to channels and groups. For a record's discussion, subscribe to the record with events comments.";
+export const conversationFilterRefused =
+  "A conversation subscription hears every message in it. Leave events and changed fields out.";
+
 export interface NewSubscription {
-  scope: "record" | "container" | "type";
+  scope: "record" | "container" | "type" | "conversation";
   /** The record of a record scope. For a container scope, a container or any record in it. */
   recordId?: string;
   recordTypes?: EntityType[];
-  /** Left out: every group. */
+  /** The channel or group of a conversation scope. */
+  conversationId?: string;
+  /** Left out: every group. A conversation scope takes none. */
   groups?: EventGroup[];
   changedFields?: ActivityField[];
   includeAgents?: boolean;
@@ -143,13 +152,40 @@ async function scopeEntity(
   return scope === "container" ? entity.accessEntityId : recordId;
 }
 
+/**
+ * The channel or group of a conversation scope. It must be in the agent's workspace, and the
+ * agent's owner must see it.
+ */
+async function scopeConversation(db: DatabaseExecutor, agent: AgentRef, conversationId: string) {
+  const [conversation] = await db
+    .select({ kind: messagingConversations.kind })
+    .from(messagingConversations)
+    .where(
+      and(
+        eq(messagingConversations.id, conversationId),
+        eq(messagingConversations.organizationId, agent.organizationId),
+        visibleConversations(db, ownerOf(agent)),
+      ),
+    );
+  if (!conversation) throw new AccessDeniedError();
+  if (conversation.kind !== "channel" && conversation.kind !== "group")
+    throw new ValidationError(conversationKindRefused);
+  return conversationId;
+}
+
+type Target = {
+  scopeEntityId: string | null;
+  scopeConversationId: string | null;
+  recordTypes: EntityType[];
+};
+
 async function existingSubscription(
   db: DatabaseExecutor,
   agent: AgentRef,
   scope: NewSubscription["scope"],
-  scopeEntityId: string | null,
-  recordTypes: EntityType[],
+  target: Target,
 ) {
+  const { scopeEntityId, scopeConversationId } = target;
   const rows = await db
     .select()
     .from(agentSubscriptions)
@@ -159,9 +195,39 @@ async function existingSubscription(
         eq(agentSubscriptions.userAgentId, agent.userAgentId),
         eq(agentSubscriptions.scope, scope),
         scopeEntityId ? eq(agentSubscriptions.scopeEntityId, scopeEntityId) : undefined,
+        scopeConversationId
+          ? eq(agentSubscriptions.scopeConversationId, scopeConversationId)
+          : undefined,
       ),
     );
-  return rows.find((row) => scopeEntityId || sameSet(row.entityTypes, recordTypes));
+  return rows.find(
+    (row) => scopeEntityId || scopeConversationId || sameSet(row.entityTypes, target.recordTypes),
+  );
+}
+
+async function targetOf(
+  db: DatabaseExecutor,
+  agent: AgentRef,
+  input: NewSubscription,
+): Promise<Target> {
+  const recordTypes = [...new Set(input.recordTypes ?? [])];
+  switch (input.scope) {
+    case "record":
+    case "container":
+      return {
+        scopeEntityId: await scopeEntity(db, agent, input.scope, input.recordId!),
+        scopeConversationId: null,
+        recordTypes,
+      };
+    case "type":
+      return { scopeEntityId: null, scopeConversationId: null, recordTypes };
+    case "conversation":
+      return {
+        scopeEntityId: null,
+        scopeConversationId: await scopeConversation(db, agent, input.conversationId!),
+        recordTypes,
+      };
+  }
 }
 
 /**
@@ -178,7 +244,7 @@ export async function createSubscription(
   checkText(input);
   checkFilter({ groups: input.groups, entityTypes: input.recordTypes });
   checkAuthority(caller, input, null);
-  const needsRecord = input.scope !== "type";
+  const needsRecord = input.scope === "record" || input.scope === "container";
   if (needsRecord !== (input.recordId !== undefined))
     throw new ValidationError(
       needsRecord ? "Name the record." : "Leave the record out for this scope.",
@@ -189,10 +255,15 @@ export async function createSubscription(
         ? "Name the record types."
         : "Leave the record types out for this scope.",
     );
-  const scopeEntityId =
-    input.scope === "type" ? null : await scopeEntity(db, agent, input.scope, input.recordId!);
-  const recordTypes = [...new Set(input.recordTypes ?? [])];
-  const existing = await existingSubscription(db, agent, input.scope, scopeEntityId, recordTypes);
+  const conversation = input.scope === "conversation";
+  if (conversation !== (input.conversationId !== undefined))
+    throw new ValidationError(
+      conversation ? "Name the channel or group." : "Leave the conversation out for this scope.",
+    );
+  if (conversation && (input.groups !== undefined || input.changedFields !== undefined))
+    throw new ValidationError(conversationFilterRefused);
+  const target = await targetOf(db, agent, input);
+  const existing = await existingSubscription(db, agent, input.scope, target);
   if (existing) return { subscription: existing, created: false };
   const [held] = await db
     .select({ count: count() })
@@ -216,9 +287,11 @@ export async function createSubscription(
       agentActorEntityId: agent.agentActorEntityId,
       ownerUserId: agent.ownerUserId,
       scope: input.scope,
-      scopeEntityId,
-      entityTypes: recordTypes,
-      groups: [...new Set(input.groups ?? eventGroups)],
+      scopeEntityId: target.scopeEntityId,
+      scopeConversationId: target.scopeConversationId,
+      entityTypes: target.recordTypes,
+      // A conversation scope has no group filter; the column needs one group.
+      groups: conversation ? ["comments"] : [...new Set(input.groups ?? eventGroups)],
       changedFields: [...new Set(input.changedFields ?? [])],
       includeAgents: input.includeAgents ?? false,
       status: "active",
@@ -233,7 +306,7 @@ export async function createSubscription(
     .returning();
   if (!row) {
     // A concurrent call created the same subscription.
-    const raced = await existingSubscription(db, agent, input.scope, scopeEntityId, recordTypes);
+    const raced = await existingSubscription(db, agent, input.scope, target);
     if (!raced) throw new Error("The subscription was not saved.");
     return { subscription: raced, created: false };
   }
@@ -307,6 +380,11 @@ export async function updateSubscription(
   checkAuthority(caller, changes, row);
   if (changes.entityTypes !== undefined && row.scope !== "type")
     throw new ValidationError("Only a type subscription has record types.");
+  if (
+    row.scope === "conversation" &&
+    (changes.groups !== undefined || changes.changedFields !== undefined)
+  )
+    throw new ValidationError(conversationFilterRefused);
   const { paused, destination, ...fields } = changes;
   const values: Partial<typeof agentSubscriptions.$inferInsert> = { ...fields, updatedAt: now };
   if (fields.groups) values.groups = [...new Set(fields.groups)];

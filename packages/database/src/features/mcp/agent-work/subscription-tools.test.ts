@@ -85,6 +85,38 @@ test("an agent cannot subscribe to a record its owner cannot open", async () => 
   ).toBeInstanceOf(AccessDeniedError);
 });
 
+test("an agent subscribes to a channel, and its result names the channel without kinds of events", async () => {
+  const x = await subscriber();
+  const channel = await f.messaging("alice").createConversation({ kind: "channel", name: "sales" });
+  const created = await x.subscribe({ scope: "conversation", conversationId: channel.id });
+  expect(created).toMatchObject({
+    created: true,
+    scope: "conversation",
+    record: null,
+    conversation: { conversationId: channel.id, kind: "channel", name: "sales" },
+    events: [],
+    notDelivered: [],
+    includeAgents: false,
+  });
+  const again = await x.subscribe({ scope: "conversation", conversationId: channel.id });
+  expect(again).toMatchObject({ created: false, subscriptionId: created.subscriptionId });
+});
+
+test("an agent cannot watch a direct conversation or include other agents' messages", async () => {
+  const x = await subscriber();
+  const dm = await f
+    .messaging("alice")
+    .createConversation({ kind: "dm", emails: ["bob@example.com"] });
+  expect(
+    await rejection(x.subscribe({ scope: "conversation", conversationId: dm.id })),
+  ).toBeInstanceOf(ValidationError);
+  const channel = await f.messaging("alice").createConversation({ kind: "channel", name: "sales" });
+  await rejection(
+    x.subscribe({ scope: "conversation", conversationId: channel.id, includeAgents: true }),
+  );
+  expect(await f.db.select().from(agentSubscriptions)).toEqual([]);
+});
+
 test("update_subscription changes only the supplied fields", async () => {
   const x = await subscriber();
   const created = await x.subscribe({

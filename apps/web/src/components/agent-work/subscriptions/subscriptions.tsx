@@ -20,6 +20,7 @@ import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { SettingsList } from "@/components/layout/settings-section";
+import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
 import { Button } from "@/components/ui/button";
 import {
   Item,
@@ -51,7 +52,7 @@ import {
   type SubscriptionTarget,
 } from "@/lib/agent-work/subscriptions/subscriptions";
 import { formatDateTime } from "@/lib/format/date";
-import { recordLink } from "@/lib/navigation/record-links";
+import { messageLink, recordLink } from "@/lib/navigation/record-links";
 import { listPhase } from "@/lib/resource-state";
 import { useSubscriptionActions } from "@/queries/agent-work/mutations";
 import { subscriptionsOptions } from "@/queries/agent-work/server";
@@ -85,6 +86,8 @@ function SubscriptionIcon({
   target: SubscriptionTarget;
 }) {
   if (target.kind === "hidden") return <LockKeyhole {...iconProps} />;
+  if (target.kind === "conversation")
+    return <ConversationKindIcon kind={target.conversation.kind} {...iconProps} />;
   if (target.kind === "text")
     return scope === "responsible" ? <UserRoundCheck {...iconProps} /> : <Layers {...iconProps} />;
   const type = target.record.entityType;
@@ -104,6 +107,15 @@ function SubscriptionTargetName({
   if (target.kind === "hidden")
     return <span className="truncate text-muted-foreground">{target.text}</span>;
   if (target.kind === "text") return <span className="truncate">{target.text}</span>;
+  if (target.kind === "conversation")
+    return (
+      <Link
+        {...messageLink(organizationId, target.conversation.id)}
+        className="truncate text-primary hover:underline"
+      >
+        {subscriptionTargetText(target)}
+      </Link>
+    );
   const { record } = target;
   const name = linkable(record.entityType) ? (
     <Link
@@ -159,7 +171,9 @@ function SubscriptionRow({
             <p className="text-sm wrap-anywhere whitespace-pre-wrap">{subscription.instructions}</p>
           )}
           <div className="flex flex-wrap gap-x-4 gap-y-1">
-            <ItemDescription>{describeEventGroups(subscription.groups)}</ItemDescription>
+            {subscription.scope !== "conversation" && (
+              <ItemDescription>{describeEventGroups(subscription.groups)}</ItemDescription>
+            )}
             {subscription.includeAgents && (
               <ItemDescription>Also hears other agents</ItemDescription>
             )}

@@ -147,6 +147,7 @@ export function subscription(fields: Partial<SubscriptionView> = {}): Subscripti
     userAgentId: "agent",
     scope: "record",
     scopeRecord: { id: "task", entityType: "task", title: "Launch plan" },
+    scopeConversation: null,
     entityTypes: [],
     groups: ["progress", "comments"],
     changedFields: [],

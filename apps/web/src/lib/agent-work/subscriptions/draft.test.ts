@@ -56,6 +56,39 @@ test("the create request names a record or the record types, never both", () => 
   });
 });
 
+test("a conversation subscription names its conversation and never sends event kinds", () => {
+  const blank = { ...blankSubscriptionDraft(), scope: "conversation" as const, events: [] };
+  expect(subscriptionDraftErrors({ ...blank, instructions: "Answer questions" })).toEqual({
+    conversation: "Choose a channel or group.",
+  });
+  expect(
+    subscriptionCreateFields({
+      ...blank,
+      conversationId: "c1",
+      recordId: "task",
+      instructions: "Answer",
+    }),
+  ).toEqual({
+    scope: "conversation",
+    conversationId: "c1",
+    instructions: "Answer",
+    includeAgents: false,
+  });
+  const current = subscription({
+    scope: "conversation",
+    scopeRecord: null,
+    scopeConversation: { id: "c1", kind: "channel", title: "launch" },
+    groups: ["comments"],
+  });
+  expect(
+    subscriptionChanges(current, {
+      ...subscriptionDraft(current),
+      events: [],
+      includeAgents: true,
+    }),
+  ).toEqual({ includeAgents: true });
+});
+
 test("an update sends only what the owner changed", () => {
   const current = subscription();
   const unchanged = {

@@ -9,6 +9,7 @@ import { messagingConversations, type messagingMessages } from "../../../messagi
 import {
   admitSubscriptionMatches,
   candidates,
+  conversationCandidates,
   eventAgentHops,
   groupMatches,
   subscriptionCovers,
@@ -71,11 +72,43 @@ async function admitComment(
   return admitSubscriptionMatches(db, organizationId, matches, undefined, hops);
 }
 
+/**
+ * A message in a channel or group reaches the agents subscribed to that conversation, top-level
+ * or in a thread. The loop rules of record events apply. Agents already receiving this message
+ * through message admission do not also receive it through a subscription.
+ */
+async function admitConversationMessage(
+  db: DatabaseExecutor,
+  message: Message,
+  writer: EventWriter,
+  addressedAgents: ReadonlySet<string>,
+) {
+  const matches = (await conversationCandidates(db, message.conversationId))
+    .filter(
+      (subscription) =>
+        writerHeard(subscription, writer) && !addressedAgents.has(subscription.userAgentId),
+    )
+    .map((subscription) => ({
+      subscription,
+      events: [{ messageId: message.id, conversationId: message.conversationId }],
+    }));
+  if (!matches.length) return [];
+  const hops = await eventAgentHops(db, writer, message.originTurnId);
+  // A subscription is in its conversation's workspace, which may not be the writer's.
+  const { organizationId } = matches[0]!.subscription;
+  return admitSubscriptionMatches(db, organizationId, matches, undefined, hops);
+}
+
+/**
+ * `subscribed` is whether an active subscription hears the conversation, read with the
+ * conversation by `conversationSubscribed`. False: no subscription is looked for.
+ */
 export async function routeMessage(
   db: DatabaseExecutor,
   scope: SessionIdentity,
   message: Message,
   conversationKind: ConversationKind,
+  subscribed: boolean,
 ): Promise<RealtimeHint[]> {
   const author = scope.actorEntityId
     ? ({ kind: "agent", actorEntityId: scope.actorEntityId } as const)
@@ -89,15 +122,11 @@ export async function routeMessage(
       conversationKind,
     },
   ]);
+  const writer: EventWriter = { actorEntityId: message.authorActorEntityId, kind: author.kind };
+  const addressed = new Set(items.map((item) => item.userAgentId));
   if (conversationKind === "discussion")
-    hints.push(
-      ...(await admitComment(
-        db,
-        scope.organizationId,
-        message,
-        { actorEntityId: message.authorActorEntityId, kind: author.kind },
-        new Set(items.map((item) => item.userAgentId)),
-      )),
-    );
+    hints.push(...(await admitComment(db, scope.organizationId, message, writer, addressed)));
+  if (subscribed && (conversationKind === "channel" || conversationKind === "group"))
+    hints.push(...(await admitConversationMessage(db, message, writer, addressed)));
   return hints;
 }

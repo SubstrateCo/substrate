@@ -12,11 +12,12 @@ import { actors } from "../../../../core/actors/schema";
 import { entities } from "../../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { entityActivity } from "../../../activity/schema";
+import { messagingConversations } from "../../../messaging/schema";
 import { admit, type SubscriptionTrigger } from "../../admission/admission";
 import { ownerDirectMessage } from "../../admission/facts";
 import { responsibleAgent } from "../../admission/record-events";
 import { agentWorkItems } from "../../queue/work-items.schema";
-import { pairKey, readablePairs } from "../access";
+import { conversationPairKey, pairKey, readablePairs, visibleConversationPairs } from "../access";
 import { ensureResponsibleSubscription, type SubscriptionRow } from "../subscriptions";
 import { agentSubscriptions } from "../subscriptions.schema";
 import { and, eq, getTableName, inArray, or, sql } from "drizzle-orm";
@@ -84,6 +85,9 @@ export function subscriptionCovers(subscription: Subscription, target: EventTarg
       return subscription.entityTypes.includes(target.entityType);
     case "responsible":
       return subscription.agentActorEntityId === target.responsibleActorEntityId;
+    case "conversation":
+      // It hears messages in its conversation, not record events.
+      return false;
   }
 }
 
@@ -105,6 +109,33 @@ export function groupMatches(
   if (!group || !subscription.groups.includes(group)) return false;
   if (group !== "content" || !subscription.changedFields.length) return true;
   return changedFields.some((field) => subscription.changedFields.includes(field));
+}
+
+/**
+ * A column for the read of a message's conversation: whether an active subscription hears its
+ * messages. It is read with the conversation, so a message that no subscription hears costs no
+ * query.
+ */
+export function conversationSubscribed() {
+  // Drizzle leaves column references unqualified in a one-table select; see subscriptionColumns.
+  const id = sql.raw(`"${getTableName(messagingConversations)}"."id"`);
+  return sql<boolean>`EXISTS (
+    SELECT 1 FROM ${agentSubscriptions} sub
+    WHERE sub.scope_conversation_id = ${id} AND sub.status = 'active'
+  )`;
+}
+
+/** Active subscriptions to the conversation. One indexed query, run only when one exists. */
+export function conversationCandidates(db: DatabaseExecutor, conversationId: string) {
+  return db
+    .select()
+    .from(agentSubscriptions)
+    .where(
+      and(
+        eq(agentSubscriptions.scopeConversationId, conversationId),
+        eq(agentSubscriptions.status, "active"),
+      ),
+    );
 }
 
 /** Active subscriptions that may cover the targets. One query; it finds nothing in most writes. */
@@ -208,15 +239,21 @@ export async function eventAgentHops(
   return (turn?.hops ?? 0) + 1;
 }
 
+/** What a matched event is about: a record, or a channel or group conversation. */
+export type MatchedEvent = { activityId?: string; messageId?: string } & (
+  | { entityId: string; conversationId?: undefined }
+  | { conversationId: string; entityId?: undefined }
+);
+
 export type SubscriptionMatch = {
   subscription: SubscriptionRow;
-  /** The matched events and messages, each with the record it is about. */
-  events: { activityId?: string; messageId?: string; entityId: string }[];
+  /** The matched events and messages, each with the record or conversation it is about. */
+  events: MatchedEvent[];
 };
 
 /**
- * Admits each match whose events the agent's owner can read now. Counts matched events, or
- * skipped events when admission refused the batch.
+ * Admits each match whose events the agent's owner can read now: the record, or the
+ * conversation. Counts matched events, or skipped events when admission refused the batch.
  */
 export async function admitSubscriptionMatches(
   db: DatabaseExecutor,
@@ -225,22 +262,42 @@ export async function admitSubscriptionMatches(
   now = new Date(),
   agentHops = 0,
 ): Promise<RealtimeHint[]> {
+  const pairs = matches.flatMap(({ subscription, events }) =>
+    events.map((event) => ({ subscription, event })),
+  );
   const readable = await readablePairs(
     db,
     organizationId,
-    matches.flatMap(({ subscription, events }) =>
-      events.map((event) => ({
-        actorEntityId: subscription.agentActorEntityId,
-        entityId: event.entityId,
-      })),
+    pairs.flatMap(({ subscription, event }) =>
+      event.entityId === undefined
+        ? []
+        : [{ actorEntityId: subscription.agentActorEntityId, entityId: event.entityId }],
+    ),
+  );
+  const visibleConversations = await visibleConversationPairs(
+    db,
+    organizationId,
+    pairs.flatMap(({ subscription, event }) =>
+      event.conversationId === undefined
+        ? []
+        : [
+            {
+              actorEntityId: subscription.agentActorEntityId,
+              ownerUserId: subscription.ownerUserId,
+              conversationId: event.conversationId,
+            },
+          ],
     ),
   );
   const triggers: { trigger: SubscriptionTrigger; count: number }[] = [];
   for (const { subscription, events } of matches) {
+    const actorEntityId = subscription.agentActorEntityId;
     const visible = events.filter((event) =>
-      readable.has(
-        pairKey({ actorEntityId: subscription.agentActorEntityId, entityId: event.entityId }),
-      ),
+      event.entityId === undefined
+        ? visibleConversations.has(
+            conversationPairKey({ actorEntityId, conversationId: event.conversationId }),
+          )
+        : readable.has(pairKey({ actorEntityId, entityId: event.entityId })),
     );
     if (!visible.length) continue;
     triggers.push({
