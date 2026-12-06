@@ -19,6 +19,7 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { PageContent, PageLayout, SidebarNav } from "@/components/layout/page-layout";
+import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import {
   ChannelCreateActions,
   DirectMessageCreateMenu,
@@ -79,23 +80,23 @@ export function MessagingWorkspace({
   const isMobile = useMediaQuery("(max-width: 767px)");
   const { people, agents } = useDirectMessageTargets(organizationId, userId);
   const navigate = useNavigate({ from: "/messages" });
+  const dismiss = usePanelReturn();
   // A phone opened on Messages without a conversation starts at the list, like other chat apps.
   const [sidebarOpen, setSidebarOpen] = useState(
     () => !conversationId && window.matchMedia("(max-width: 767px)").matches,
   );
-  // Tapping Chat again inside a conversation leaves it, so the phone returns to the list.
+  // Keep the list visible until navigation commits, so the phone slide captures it.
   const [shownConversationId, setShownConversationId] = useState(conversationId);
   if (shownConversationId !== conversationId) {
     setShownConversationId(conversationId);
-    if (shownConversationId && !conversationId && window.matchMedia("(max-width: 767px)").matches)
-      setSidebarOpen(true);
+    if (window.matchMedia("(max-width: 767px)").matches) setSidebarOpen(!conversationId);
   }
   const open = (id: string) => {
     void navigate({
       to: "/messages",
       search: { workspaceId: organizationId, conversationId: id },
     });
-    setSidebarOpen(false);
+    if (!isMobile) setSidebarOpen(false);
   };
   const directMessage = useDirectMessage(organizationId);
   const messageTarget = (target: DirectMessageTarget) => {
@@ -162,8 +163,11 @@ export function MessagingWorkspace({
       <PageLayout
         id="messages"
         aria-label="Messages"
+        mobileNavigation
         mobileView={sidebarOpen ? "sidebar" : "content"}
-        onMobileBack={() => setSidebarOpen(true)}
+        onMobileBack={() =>
+          dismiss({ conversationId: undefined, messageId: undefined, turnId: undefined })
+        }
       >
         <ConversationSidebar
           state={state}
@@ -175,7 +179,9 @@ export function MessagingWorkspace({
           }
           viewerId={userId}
           selectedId={selected?.id}
-          onSelect={() => setSidebarOpen(false)}
+          onSelect={() => {
+            if (!isMobile) setSidebarOpen(false);
+          }}
           conversationLink={(id) => messageLink(organizationId, id)}
           organizer={sidebar.organizer}
           renderSectionActions={(section) =>

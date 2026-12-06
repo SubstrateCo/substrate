@@ -107,7 +107,7 @@ export function TasksWorkspace({
           search={{ workspaceId: organizationId, projectId: relocatedProjectId, taskId }}
         />
       )}
-      <PageLayout id="tasks" aria-label="Tasks application">
+      <PageLayout id="tasks" aria-label="Tasks application" mobileNavigation>
         <ProjectSidebar
           projects={projectList}
           selectedId={selectedProjectId}

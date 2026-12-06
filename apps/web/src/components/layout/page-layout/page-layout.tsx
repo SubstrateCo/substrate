@@ -19,6 +19,7 @@ export function PageLayout({
   "aria-label": label,
   mobileView,
   onMobileBack,
+  mobileNavigation = false,
   className,
   children,
 }: {
@@ -26,6 +27,7 @@ export function PageLayout({
   "aria-label": string;
   mobileView?: "sidebar" | "content";
   onMobileBack?: () => void;
+  mobileNavigation?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -69,6 +71,7 @@ export function PageLayout({
     <PageLayoutContext.Provider value={context}>
       <section
         data-slot="page-layout"
+        data-mobile-navigation={mobileNavigation || undefined}
         aria-label={label}
         className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden", className)}
       >

@@ -339,6 +339,86 @@
   -webkit-touch-callout: none;
 }
 
+/* The router snapshots only the phone workspace, not the surrounding app chrome.
+   Snapshots let the outgoing pane leave without mounting duplicate live content. */
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  [data-mobile-navigation] {
+    view-transition-name: mobile-navigation;
+  }
+
+  html:active-view-transition-type(mobile-forward),
+  html:active-view-transition-type(mobile-back) {
+    &::view-transition-old(root),
+    &::view-transition-new(root) {
+      animation: none;
+    }
+
+    &::view-transition-group(mobile-navigation) {
+      animation-duration: 300ms;
+      animation-timing-function: var(--ease-drawer);
+    }
+
+    &::view-transition-old(mobile-navigation),
+    &::view-transition-new(mobile-navigation) {
+      height: 100%;
+      mix-blend-mode: normal;
+      animation: 300ms var(--ease-drawer) both;
+    }
+  }
+
+  html:active-view-transition-type(mobile-forward) {
+    &::view-transition-old(mobile-navigation) {
+      animation-name: mobile-pane-recede;
+    }
+    &::view-transition-new(mobile-navigation) {
+      animation-name: mobile-pane-enter;
+    }
+  }
+
+  html:active-view-transition-type(mobile-back) {
+    &::view-transition-old(mobile-navigation) {
+      z-index: 1;
+      animation-name: mobile-pane-leave;
+    }
+    &::view-transition-new(mobile-navigation) {
+      animation-name: mobile-pane-return;
+    }
+  }
+}
+
+@keyframes mobile-pane-enter {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@keyframes mobile-pane-recede {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-20%);
+  }
+}
+@keyframes mobile-pane-leave {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes mobile-pane-return {
+  from {
+    transform: translateX(-20%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
