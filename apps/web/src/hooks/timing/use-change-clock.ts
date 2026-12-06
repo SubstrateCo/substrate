@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 const hour = 3_600_000;
 
@@ -50,9 +50,13 @@ export function useChangeClock() {
       document.removeEventListener("visibilitychange", resync);
     };
   }, [times]);
-  const changesAt = useCallback(
-    (next: readonly number[]) => setTimes((current) => (sameTimes(current, next) ? current : next)),
-    [],
-  );
+  const latest = useRef(times);
+  // Equal times set no state. Even a state update that resolves to the same value can render the
+  // caller again, and a caller that passes a new array from an effect would then loop.
+  const changesAt = useCallback((next: readonly number[]) => {
+    if (sameTimes(latest.current, next)) return;
+    latest.current = next;
+    setTimes(next);
+  }, []);
   return { now, changesAt };
 }
