@@ -44,6 +44,7 @@ export function RecordDiscussion({
   });
   return (
     <DiscussionPreview
+      conversationId={conversationId}
       messages={resourceState(messages).data ?? []}
       loading={
         (known === undefined && lookup.isPending) || (!!conversationId && messages.isPending)

@@ -3,12 +3,13 @@ import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import type { MessageReferencePurpose } from "@substrate/contracts/messaging/references";
 import { recordTypes, type EntityType } from "@substrate/contracts/records";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import { useId, useState, type ReactNode } from "react";
 
-import { useRecordReferences } from "../references/use-record-references";
+import { ReferencedMessageBody } from "../references/referenced-message-body";
+import { pageMessageContext, type MessageContextState } from "../references/use-message-references";
 import { discussionConversationName } from "./conversation-name";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
@@ -18,7 +19,6 @@ import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { RecordSection } from "@/components/layout/record-section";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
-import { MessageMarkdown } from "@/components/messaging/markdown/message-markdown";
 import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
@@ -29,7 +29,7 @@ import { useDelayedLoading } from "@/hooks/timing/use-delayed-loading";
 import { actorIdentity } from "@/lib/actors/identity";
 import { messageLink, type MessageSource, type RecordLink } from "@/lib/navigation/record-links";
 import { listPhase, resourceState, type ListPhase } from "@/lib/resource-state";
-import { relatedContextOptions } from "@/queries/context/links";
+import { messagePageOptions, relatedContextOptions } from "@/queries/context/links";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { cn } from "cn";
 import { ChevronDown, MessageCircle, MessageSquareReply, MessagesSquare } from "lucide-react";
@@ -38,6 +38,7 @@ type Discussion = {
   messageId: string;
   purpose: MessageReferencePurpose | "discussion";
   link: RecordLink;
+  conversationId: string;
   conversationName: string | null;
   conversationKind?: ConversationKind;
   /** The type of the record whose own discussion holds the message. */
@@ -101,6 +102,25 @@ export function WorkDiscussions({
     seen.add(key);
     return true;
   });
+  // References resolve in their message's context, as in the conversation itself.
+  const messageIds = new Map<string, string[]>();
+  for (const item of uniqueRows) {
+    if (item.deletedAt) continue;
+    const ids = messageIds.get(item.conversationId) ?? [];
+    if (!ids.includes(item.messageId)) ids.push(item.messageId);
+    messageIds.set(item.conversationId, ids);
+  }
+  const conversationIds = [...messageIds.keys()];
+  const pages = useQueries({
+    queries: conversationIds.map((conversationId) => ({
+      ...messagePageOptions(organizationId, conversationId, messageIds.get(conversationId)!),
+      enabled: visible,
+    })),
+  });
+  const contextOf = (item: Discussion) => {
+    const page = pages[conversationIds.indexOf(item.conversationId)];
+    return page ? pageMessageContext(page, item.messageId) : undefined;
+  };
   const phase = listPhase({ items: uniqueRows, loading: related.isPending, error: related.error });
   const onRetry = () => void related.refetch();
   if (variant === "page")
@@ -109,6 +129,7 @@ export function WorkDiscussions({
         {children}
         <DiscussionsBody
           phase={phase}
+          contextOf={contextOf}
           onRetry={onRetry}
           empty={
             <ContentNotice
@@ -154,7 +175,12 @@ export function WorkDiscussions({
         <CollapsibleContent>
           <div className="grid gap-2">
             {children}
-            <DiscussionsBody phase={phase} onRetry={onRetry} empty={null} />
+            <DiscussionsBody
+              phase={phase}
+              contextOf={contextOf}
+              onRetry={onRetry}
+              empty={null}
+            />
           </div>
         </CollapsibleContent>
       </RecordSection>
@@ -164,10 +190,12 @@ export function WorkDiscussions({
 
 function DiscussionsBody({
   phase,
+  contextOf,
   onRetry,
   empty,
 }: {
   phase: ListPhase<Discussion>;
+  contextOf: (item: Discussion) => MessageContextState | undefined;
   onRetry: () => void;
   empty: ReactNode;
 }) {
@@ -183,7 +211,11 @@ function DiscussionsBody({
         rows.length > 0 && (
           <ul className="space-y-2">
             {rows.map((item) => (
-              <DiscussionItem key={`${item.messageId}:${item.purpose}`} item={item} />
+              <DiscussionItem
+                key={`${item.messageId}:${item.purpose}`}
+                item={item}
+                context={contextOf(item)}
+              />
             ))}
           </ul>
         )
@@ -205,7 +237,13 @@ function DiscussionLoading() {
   );
 }
 
-function DiscussionItem({ item }: { item: Discussion }) {
+function DiscussionItem({
+  item,
+  context,
+}: {
+  item: Discussion;
+  context?: MessageContextState;
+}) {
   const descriptionId = useId();
   const conversation = discussionConversationName(item);
   // A record's own discussion is named after its record type, such as "Deal discussion".
@@ -267,7 +305,7 @@ function DiscussionItem({ item }: { item: Discussion }) {
           {item.deletedAt ? (
             <p className="text-sm text-muted-foreground italic">Message deleted</p>
           ) : (
-            <DiscussionBody body={item.body} />
+            context && <DiscussionBody body={item.body} context={context} />
           )}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-xs text-muted-foreground">
             {!!item.replyCount && (
@@ -334,9 +372,8 @@ function DiscussionItemSkeleton() {
   );
 }
 
-function DiscussionBody({ body }: { body: string }) {
+function DiscussionBody({ body, context }: { body: string; context: MessageContextState }) {
   const [overflows, setOverflows] = useState(false);
-  const { references, loading } = useRecordReferences(body);
   function ref(element: HTMLDivElement) {
     const observer = new ResizeObserver(() =>
       setOverflows(element.scrollHeight > element.clientHeight),
@@ -353,7 +390,7 @@ function DiscussionBody({ body }: { body: string }) {
         overflows && "mask-b-from-70%",
       )}
     >
-      <MessageMarkdown body={body} references={references} referencesLoading={loading} />
+      <ReferencedMessageBody context={context} body={body} />
     </div>
   );
 }

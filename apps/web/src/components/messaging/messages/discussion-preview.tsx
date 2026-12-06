@@ -1,36 +1,51 @@
+import { useQuery } from "@tanstack/react-query";
+
 import type { ReactNode } from "react";
 
 import type { Message } from "@/api/messaging/requests";
-import { useRecordReferences } from "@/components/context/references/use-record-references";
+import { ReferencedMessageBody } from "@/components/context/references/referenced-message-body";
+import { pageMessageContext } from "@/components/context/references/use-message-references";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { RecordSection } from "@/components/layout/record-section";
-import { MessageMarkdown } from "@/components/messaging/markdown/message-markdown";
 import { messageAuthor, messageAuthorName } from "@/components/messaging/messages/message-author";
 import { DeletedMessageBody } from "@/components/messaging/messages/message-placeholders";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { Timestamp } from "@/components/time/timestamp";
+import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { listPhase } from "@/lib/resource-state";
+import { messagePageOptions } from "@/queries/context/links";
 
 const previewLimit = 5;
 
 export function DiscussionPreview({
+  conversationId,
   messages,
   loading,
   error,
   onRetry,
   conversationLink,
 }: {
+  conversationId: string | null;
   messages: Message[];
   loading: boolean;
   error: Error | null;
   onRetry: () => void;
   conversationLink: ReactNode;
 }) {
+  const { organizationId } = useWorkspaceScope();
   const latest = messages.filter((message) => !message.threadId).slice(-previewLimit);
+  // References resolve in their message's context, as in the conversation itself.
+  const context = useQuery(
+    messagePageOptions(
+      organizationId,
+      conversationId ?? "",
+      conversationId ? latest.map((message) => message.id) : [],
+    ),
+  );
   return (
     <RecordSection aria-label="Discussion" title="Discussion" count={latest.length || undefined}>
       <ListBody
@@ -58,11 +73,14 @@ export function DiscussionPreview({
                   {message.deletedAt ? (
                     <DeletedMessageBody />
                   ) : (
-                    <DiscussionBody
-                      body={
-                        message.body || (message.attachments.length ? "Shared an attachment" : "")
-                      }
-                    />
+                    <div className="line-clamp-3 max-h-16 overflow-hidden wrap-anywhere">
+                      <ReferencedMessageBody
+                        context={pageMessageContext(context, message.id)}
+                        body={
+                          message.body || (message.attachments.length ? "Shared an attachment" : "")
+                        }
+                      />
+                    </div>
                   )}
                 </div>
               </li>
@@ -72,15 +90,5 @@ export function DiscussionPreview({
       </ListBody>
       {conversationLink}
     </RecordSection>
-  );
-}
-
-/** Shows references by name, as far as the viewer can open them. */
-function DiscussionBody({ body }: { body: string }) {
-  const { references, loading } = useRecordReferences(body);
-  return (
-    <div className="line-clamp-3 max-h-16 overflow-hidden wrap-anywhere">
-      <MessageMarkdown body={body} references={references} referencesLoading={loading} />
-    </div>
   );
 }
