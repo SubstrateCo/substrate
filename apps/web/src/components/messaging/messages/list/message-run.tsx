@@ -99,7 +99,8 @@ export function MessageRun({
         </div>
       </article>
       <CollapsibleContent>
-        <div className={enterMotion.rise}>{children}</div>
+        {/* Keep the first row's -top-5 toolbar inside the collapse clipping boundary. */}
+        <div className={cn("pt-5", enterMotion.rise)}>{children}</div>
       </CollapsibleContent>
     </Collapsible>
   );
