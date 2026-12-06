@@ -1,6 +1,11 @@
 import { isolateContext, test, visit, type Client } from "../test-support/fixtures";
 import { installMediaProbe, readMediaDiagnostics } from "./media-probe";
-import { enablePreview, meetingChannel, realMediaBrowserArgs } from "./test-support";
+import {
+  enablePreview,
+  meetingChannel,
+  openMeetingWindow,
+  realMediaBrowserArgs,
+} from "./test-support";
 import { expect, type Page } from "@playwright/test";
 
 test.use({
@@ -60,32 +65,39 @@ async function injectLocalFault(page: Page, peerId: number, fault: "close" | "fa
   expect(response.status, "The authenticated local relay faults the selected session").toBe(200);
 }
 
+/** Joins both people from their meeting windows and returns those windows. */
 async function joinWithMedia(host: Client, guest: Client, channelId: string) {
   await visit(host, channelId);
-  await host.page.getByRole("button", { name: "Start call", exact: true }).click();
-  await enablePreview(host.page);
-  await host.page
+  const hostMeeting = await openMeetingWindow(
+    host.page,
+    host.page.getByRole("button", { name: "Start call", exact: true }),
+  );
+  await enablePreview(hostMeeting);
+  await hostMeeting
     .getByRole("button", { name: "Join meeting", exact: true })
     .filter({ hasText: /^Join meeting$/ })
     .click();
-  await expect(host.page.getByText("You’re the first one here", { exact: true })).toBeVisible();
+  await expect(hostMeeting.getByText("You’re the first one here", { exact: true })).toBeVisible();
   await visit(guest, channelId);
-  await guest.page
-    .getByRole("group", { name: "Conversation call", exact: true })
-    .getByRole("button", { name: "Join call", exact: true })
-    .click();
-  await enablePreview(guest.page);
-  await guest.page
+  const guestMeeting = await openMeetingWindow(
+    guest.page,
+    guest.page
+      .getByRole("group", { name: "Conversation call", exact: true })
+      .getByRole("button", { name: "Join call", exact: true }),
+  );
+  await enablePreview(guestMeeting);
+  await guestMeeting
     .getByRole("button", { name: "Join meeting", exact: true })
     .filter({ hasText: /^Join meeting$/ })
     .click();
-  for (const user of [host, guest])
+  for (const meeting of [hostMeeting, guestMeeting])
     await expect
-      .poll(async () => !!(await connectedMedia(user.page)), {
+      .poll(async () => !!(await connectedMedia(meeting)), {
         message: "One SDK peer publishes and decodes real video in each renderer",
         timeout: 45_000,
       })
       .toBe(true);
+  return { hostMeeting, guestMeeting };
 }
 
 // Recovery does not depend on the theme, so it runs once.
@@ -102,16 +114,19 @@ test("media recovers from a real relay-session close and from a session the serv
     await user.page.context().grantPermissions(["camera", "microphone"]);
     await installMediaProbe(user.page);
   }
+  // The call runs in each person's meeting window. Until it opens, diagnostics read the workspace.
+  let hostMeeting = host.page;
+  let guestMeeting = guest.page;
   try {
-    await joinWithMedia(host, guest, channel.id);
-    const previous = (await connectedMedia(host.page))!;
-    const captureBefore = await cameraCapture(host.page);
+    ({ hostMeeting, guestMeeting } = await joinWithMedia(host, guest, channel.id));
+    const previous = (await connectedMedia(hostMeeting))!;
+    const captureBefore = await cameraCapture(hostMeeting);
     expect(captureBefore.every((track) => track.readyState === "live")).toBe(true);
-    await injectLocalFault(host.page, previous.id, "close");
+    await injectLocalFault(hostMeeting, previous.id, "close");
     await expect
       .poll(
         async () => {
-          const peer = await connectedMedia(host.page);
+          const peer = await connectedMedia(hostMeeting);
           return peer !== undefined && peer.id !== previous.id;
         },
         {
@@ -120,10 +135,11 @@ test("media recovers from a real relay-session close and from a session the serv
         },
       )
       .toBe(true);
-    expect(await cameraCapture(host.page), "Recovery retains the same live camera capture").toEqual(
-      captureBefore,
-    );
-    const resumed = (await connectedMedia(host.page))!;
+    expect(
+      await cameraCapture(hostMeeting),
+      "Recovery retains the same live camera capture",
+    ).toEqual(captureBefore);
+    const resumed = (await connectedMedia(hostMeeting))!;
     const frames = resumed.current.inbound.reduce(
       (sum, track) => sum + (track.framesDecoded ?? 0),
       0,
@@ -134,7 +150,7 @@ test("media recovers from a real relay-session close and from a session the serv
     await expect
       .poll(
         async () => {
-          const peer = await connectedMedia(host.page);
+          const peer = await connectedMedia(hostMeeting);
           return (
             (peer?.current.inbound.reduce((sum, track) => sum + (track.framesDecoded ?? 0), 0) ??
               0) - frames
@@ -146,7 +162,7 @@ test("media recovers from a real relay-session close and from a session the serv
     await expect
       .poll(
         async () => {
-          const peer = await connectedMedia(host.page);
+          const peer = await connectedMedia(hostMeeting);
           return (
             (peer?.current.inbound
               .filter((track) => track.kind === "audio")
@@ -157,9 +173,9 @@ test("media recovers from a real relay-session close and from a session the serv
       )
       .toBeGreaterThan(0);
     await test.step("a media session the server retired while the relay keeps it open recovers without Reconnect", async () => {
-      const retired = (await connectedMedia(host.page))!;
+      const retired = (await connectedMedia(hostMeeting))!;
       const rejectedPulls = async () =>
-        (await readMediaDiagnostics(host.page)).api.filter(
+        (await readMediaDiagnostics(hostMeeting)).api.filter(
           (event) =>
             event.phase === "response" &&
             (event.status ?? 0) >= 400 &&
@@ -167,9 +183,9 @@ test("media recovers from a real relay-session close and from a session the serv
         ).length;
       // The first recovery may already have logged rejected pulls; only new ones count.
       const rejectedBefore = await rejectedPulls();
-      await injectLocalFault(host.page, retired.id, "fail-next");
+      await injectLocalFault(hostMeeting, retired.id, "fail-next");
       // The guest's new camera publication makes the host pull it into the faulted session.
-      const guestRoom = guest.page.getByRole("region", {
+      const guestRoom = guestMeeting.getByRole("region", {
         name: "Meeting in Product review",
         exact: true,
       });
@@ -184,7 +200,7 @@ test("media recovers from a real relay-session close and from a session the serv
       await expect
         .poll(
           async () => {
-            const peer = await connectedMedia(host.page);
+            const peer = await connectedMedia(hostMeeting);
             return peer !== undefined && peer.id !== retired.id;
           },
           {
@@ -193,36 +209,36 @@ test("media recovers from a real relay-session close and from a session the serv
           },
         )
         .toBe(true);
-      for (const user of [host, guest]) {
-        const frames = await decodedFrames(user.page);
+      for (const meeting of [hostMeeting, guestMeeting]) {
+        const frames = await decodedFrames(meeting);
         await expect
-          .poll(async () => (await decodedFrames(user.page)) - frames, {
+          .poll(async () => (await decodedFrames(meeting)) - frames, {
             message: "Decoded video advances in both directions after recovery",
             timeout: 30_000,
           })
           .toBeGreaterThan(0);
       }
-      await expect(host.page.getByRole("button", { name: "Reconnect", exact: true })).toHaveCount(
+      await expect(hostMeeting.getByRole("button", { name: "Reconnect", exact: true })).toHaveCount(
         0,
       );
     });
 
-    const room = host.page.getByRole("region", {
+    const room = hostMeeting.getByRole("region", {
       name: "Meeting in Product review",
       exact: true,
     });
     await room.getByRole("button", { name: "Participants, 2", exact: true }).click();
     await room.getByRole("button", { name: "End meeting for everyone", exact: true }).click();
-    await host.page
+    await hostMeeting
       .getByRole("dialog")
       .getByRole("button", { name: "End meeting", exact: true })
       .click();
-    await expect(guest.page.getByText("This meeting has ended", { exact: true })).toBeVisible();
+    await expect(guestMeeting.getByText("This meeting has ended", { exact: true })).toBeVisible();
   } finally {
     await test.info().attach("real-webrtc-recovery-diagnostics", {
       body: JSON.stringify({
-        host: await readMediaDiagnostics(host.page),
-        guest: await readMediaDiagnostics(guest.page),
+        host: await readMediaDiagnostics(hostMeeting),
+        guest: await readMediaDiagnostics(guestMeeting),
       }),
       contentType: "application/json",
     });

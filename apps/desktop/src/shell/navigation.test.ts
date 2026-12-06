@@ -1,20 +1,23 @@
-import { allowsMeetingPopout, bundledApplicationURL, navigationTarget } from "./navigation.ts";
+import { allowsMeetingWindow, bundledApplicationURL, navigationTarget } from "./navigation.ts";
 import { describe, expect, test } from "bun:test";
 
 describe("desktop navigation", () => {
-  test("only the trusted renderer can open a blank meeting presentation window", () => {
+  test("only the trusted renderer can open the meeting route in a meeting window", () => {
     const renderer = "http://localhost:3000";
-    expect(
-      allowsMeetingPopout("about:blank", "substrate-meeting", `${renderer}/tasks`, renderer),
-    ).toBe(true);
+    const meeting = `${renderer}/meeting?workspaceId=org&conversationId=channel`;
+    expect(allowsMeetingWindow(meeting, "substrate-meeting", `${renderer}/tasks`, renderer)).toBe(
+      true,
+    );
     for (const [url, name, opener] of [
-      ["https://example.com", "substrate-meeting", renderer],
+      ["about:blank", "substrate-meeting", renderer],
+      ["https://example.com/meeting", "substrate-meeting", renderer],
       [`${renderer}/messages`, "substrate-meeting", renderer],
-      ["about:blank", "another-window", renderer],
-      ["about:blank", "substrate-meeting", "https://example.com"],
-      ["about:blank", "substrate-meeting", "about:blank"],
+      [`${renderer}/meeting/../messages`, "substrate-meeting", renderer],
+      [meeting, "another-window", renderer],
+      [meeting, "substrate-meeting", "https://example.com"],
+      [meeting, "substrate-meeting", "about:blank"],
     ]) {
-      expect(allowsMeetingPopout(url, name, opener, renderer)).toBe(false);
+      expect(allowsMeetingWindow(url, name, opener, renderer)).toBe(false);
     }
   });
   test("bundled navigation trusts only the bundled origin, including auth callbacks", () => {

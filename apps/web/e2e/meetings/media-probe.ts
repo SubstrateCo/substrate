@@ -1,4 +1,5 @@
-import type { Page } from "@playwright/test";
+import { isolateContext } from "../test-support/fixtures";
+import type { BrowserContext, Page } from "@playwright/test";
 import { z } from "zod";
 
 type ProbedWindow = Window & { __meetingPeers?: RTCPeerConnection[] };
@@ -71,13 +72,18 @@ const sdkFailure = z
   .transform((failure) => ({
     error: { code: failure.errorCode, message: failure.errorDescription },
   }));
-const meetingApiTimelines = new WeakMap<Page, MeetingApiEvent[]>();
+const meetingApiTimelines = new WeakMap<BrowserContext, MeetingApiEvent[]>();
 
-/** Test-only observation of real browser peers. Does not alter signaling or RTP. */
+/**
+ * Test-only observation of real browser peers. Does not alter signaling or RTP. It covers every
+ * page in the context, because the call runs in the meeting window that the workspace page opens.
+ */
 export async function installMediaProbe(page: Page) {
+  isolateContext(page);
+  const context = page.context();
   const timeline: MeetingApiEvent[] = [];
-  meetingApiTimelines.set(page, timeline);
-  page.on("request", (request) => {
+  meetingApiTimelines.set(context, timeline);
+  context.on("request", (request) => {
     const path = new URL(request.url()).pathname;
     if (path.startsWith("/api/v1/meetings"))
       timeline.push({
@@ -87,7 +93,7 @@ export async function installMediaProbe(page: Page) {
         path,
       });
   });
-  page.on("response", async (response) => {
+  context.on("response", async (response) => {
     const path = new URL(response.url()).pathname;
     if (path.startsWith("/api/v1/meetings")) {
       const event: MeetingApiEvent = {
@@ -108,7 +114,7 @@ export async function installMediaProbe(page: Page) {
       }
     }
   });
-  page.on("requestfailed", (request) => {
+  context.on("requestfailed", (request) => {
     const path = new URL(request.url()).pathname;
     if (path.startsWith("/api/v1/meetings"))
       timeline.push({
@@ -118,7 +124,7 @@ export async function installMediaProbe(page: Page) {
         path,
       });
   });
-  await page.addInitScript(() => {
+  await context.addInitScript(() => {
     const records: PeerDiagnostic[] = [];
     const closingSamples: Promise<void>[] = [];
     const peers: RTCPeerConnection[] = [];
@@ -246,7 +252,7 @@ export async function installMediaProbe(page: Page) {
 }
 
 export async function readMediaDiagnostics(page: Page) {
-  const api = [...(meetingApiTimelines.get(page) ?? [])];
+  const api = [...(meetingApiTimelines.get(page.context()) ?? [])];
   try {
     const peers = await page.evaluate(() => {
       const diagnosticWindow: DiagnosticWindow = window;
@@ -296,7 +302,8 @@ export async function readMediaProbe(page: Page) {
 
 /** Synthetic screen input only; the application still publishes it over real WebRTC. */
 export async function installSyntheticScreen(page: Page) {
-  await page.addInitScript(() => {
+  isolateContext(page);
+  await page.context().addInitScript(() => {
     const screenWindow: ScreenWindow = window;
     screenWindow.__meetingScreenSize = { width: 1280, height: 720 };
     navigator.mediaDevices.getDisplayMedia = async () => {

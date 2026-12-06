@@ -24,8 +24,9 @@ export const heartbeatMeeting = ({
   signal,
 }: ApiInput<z.input<typeof meetingHeartbeatInput>>) =>
   readResult(api.meetings.heartbeat.$post({ json: data }, { init: { signal } }));
+// Leaving closes the meeting window, so the request must outlive the page.
 export const leaveMeeting = ({ data, signal }: ApiInput<z.input<typeof meetingParticipantInput>>) =>
-  readResult(api.meetings.leave.$post({ json: data }, { init: { signal } }));
+  readResult(api.meetings.leave.$post({ json: data }, { init: { signal, keepalive: true } }));
 export const endMeeting = ({ data, signal }: ApiInput<z.input<typeof meetingEndInput>>) =>
   readResult(api.meetings.end.$post({ json: data }, { init: { signal } }));
 export const removeMeetingParticipant = ({

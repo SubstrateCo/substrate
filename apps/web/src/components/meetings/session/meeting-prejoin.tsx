@@ -34,7 +34,7 @@ export function MeetingEnded({
       description={description}
       action={
         <Button variant="outline" onClick={onClose}>
-          Back to channel
+          Close window
         </Button>
       }
     />

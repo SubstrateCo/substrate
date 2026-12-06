@@ -21,6 +21,7 @@ import {
   expectMeetingControlsInView,
   expectStagedVideo,
   meetingChannel,
+  openMeetingWindow,
   reviewThemes,
   realMediaBrowserArgs,
   setMeetingTheme,
@@ -113,66 +114,77 @@ for (const theme of reviewThemes("light")) {
       await installMediaProbe(user.page);
       if (user !== thirdGuest) await installSyntheticScreen(user.page);
     }
+    // Each call runs in its person's meeting window. Until it opens, diagnostics read the workspace.
+    const page = host.page;
+    let meeting = host.page;
+    let guestMeeting = guest.page;
     try {
       await visit(host, channel.id);
-      const page = host.page;
       await expect(
         page.getByRole("textbox", { name: `Message ${channel.name}`, exact: true }),
       ).toBeVisible();
       await expect(page.getByRole("button", { name: "Start call", exact: true })).toBeEnabled();
       await captureMeetingScreen(page, theme, "private-channel-call-entry");
-      await page.getByRole("button", { name: "Start call", exact: true }).click();
+      meeting = await openMeetingWindow(
+        page,
+        page.getByRole("button", { name: "Start call", exact: true }),
+      );
       await expect(
-        page.getByRole("heading", { name: "Ready to join?", exact: true }),
+        meeting.getByRole("heading", { name: "Ready to join?", exact: true }),
       ).toBeVisible();
-      await captureMeetingScreen(page, theme, "prejoin");
-      await page.getByRole("button", { name: "Device settings", exact: true }).click();
-      const devices = page.getByRole("dialog", { name: "Device settings", exact: true });
+      await captureMeetingScreen(meeting, theme, "prejoin");
+      await meeting.getByRole("button", { name: "Device settings", exact: true }).click();
+      const devices = meeting.getByRole("dialog", { name: "Device settings", exact: true });
       await expect(
         devices.getByRole("combobox", { name: "Microphone", exact: true }),
       ).toBeVisible();
       await expect(devices.getByRole("combobox", { name: "Camera", exact: true })).toBeVisible();
-      await captureMeetingScreen(page, theme, "device-settings-synthetic-media");
+      await captureMeetingScreen(meeting, theme, "device-settings-synthetic-media");
       await devices.getByRole("button", { name: "Done", exact: true }).click();
-      await enablePreview(page);
-      await expect(page.locator("video").first()).toBeVisible();
-      await captureMeetingScreen(page, theme, "prejoin-synthetic-media");
-      await page
+      await enablePreview(meeting);
+      await expect(meeting.locator("video").first()).toBeVisible();
+      await captureMeetingScreen(meeting, theme, "prejoin-synthetic-media");
+      await meeting
         .getByRole("button", { name: "Join meeting", exact: true })
         .filter({ hasText: /^Join meeting$/ })
         .click();
-      const room = page.getByRole("region", { name: `Meeting in ${channel.name}`, exact: true });
+      const room = meeting.getByRole("region", {
+        name: `Meeting in ${channel.name}`,
+        exact: true,
+      });
       await expect(room.getByText("You’re the first one here", { exact: true })).toBeVisible();
       await expectAdvancingCameraVideo(
         room.getByLabel("Your camera preview", { exact: true }),
         "The solo local preview decodes advancing, nonblack video before capture",
       );
-      await captureMeetingScreen(page, theme, "solo-waiting-synthetic-media");
+      await captureMeetingScreen(meeting, theme, "solo-waiting-synthetic-media");
       expect(
-        (await readMediaProbe(page)).outboundPackets,
+        (await readMediaProbe(meeting)).outboundPackets,
         "Solo preview does not publish RTP",
       ).toBe(0);
       // The next renewal runs every 5s; allow two intervals for scheduling and its response.
-      await page.waitForResponse(
+      await meeting.waitForResponse(
         (response) => response.url().endsWith("/meetings/heartbeat") && response.ok(),
         { timeout: 10_000 },
       );
       expect(
-        (await readMediaProbe(page)).outboundPackets,
+        (await readMediaProbe(meeting)).outboundPackets,
         "Solo meeting sends no RTP after its heartbeat",
       ).toBe(0);
 
       // The camera-off third guest joins first; people already present are not rung, so the
       // ring below still reaches only the member. Its media connects while the ring runs.
       await visit(thirdGuest, channel.id);
-      await thirdGuest.page
-        .getByRole("group", { name: "Conversation call", exact: true })
-        .getByRole("button", { name: "Join call", exact: true })
-        .click();
+      const thirdMeeting = await openMeetingWindow(
+        thirdGuest.page,
+        thirdGuest.page
+          .getByRole("group", { name: "Conversation call", exact: true })
+          .getByRole("button", { name: "Join call", exact: true }),
+      );
       await expect(
-        thirdGuest.page.getByRole("heading", { name: "Ready to join?", exact: true }),
+        thirdMeeting.getByRole("heading", { name: "Ready to join?", exact: true }),
       ).toBeVisible();
-      await thirdGuest.page
+      await thirdMeeting
         .getByRole("button", { name: "Join meeting", exact: true })
         .filter({ hasText: /^Join meeting$/ })
         .click();
@@ -187,42 +199,47 @@ for (const theme of reviewThemes("light")) {
       await expect(
         incoming.getByText(`${actors.sender.name} is calling`, { exact: true }),
       ).toBeVisible();
-      await captureMeetingScreen(page, theme, "outgoing-call-synthetic-media");
+      await captureMeetingScreen(meeting, theme, "outgoing-call-synthetic-media");
       await captureMeetingScreen(guest.page, theme, "incoming-call");
       await incoming.getByRole("button", { name: "Decline", exact: true }).click();
       await expect(incoming).toHaveCount(0);
       await expect(
         room.getByRole("button", { name: "Call channel members", exact: true }),
       ).toBeVisible();
-      await guest.page
-        .getByRole("region", { name: "Call", exact: true })
-        .getByRole("button", { name: "Join call", exact: true })
-        .click();
+      guestMeeting = await openMeetingWindow(
+        guest.page,
+        guest.page
+          .getByRole("region", { name: "Call", exact: true })
+          .getByRole("button", { name: "Join call", exact: true }),
+      );
       await expect(
-        guest.page.getByRole("heading", { name: "Ready to join?", exact: true }),
+        guestMeeting.getByRole("heading", { name: "Ready to join?", exact: true }),
       ).toBeVisible();
-      await enablePreview(guest.page);
-      await guest.page
+      await enablePreview(guestMeeting);
+      await guestMeeting
         .getByRole("button", { name: "Join meeting", exact: true })
         .filter({ hasText: /^Join meeting$/ })
         .click();
-      for (const user of [host, guest]) {
+      for (const [user, window] of [
+        [host, meeting],
+        [guest, guestMeeting],
+      ] as const) {
         await expect
-          .poll(async () => (await readMediaProbe(user.page)).inboundVideoFrames, {
+          .poll(async () => (await readMediaProbe(window)).inboundVideoFrames, {
             message: `${user.actor.name} decodes video received through the real SFU`,
             timeout: 45_000,
           })
           .toBeGreaterThan(0);
         await expect
-          .poll(async () => (await readMediaProbe(user.page)).inboundAudioPackets, {
+          .poll(async () => (await readMediaProbe(window)).inboundAudioPackets, {
             message: `${user.actor.name} receives audio RTP through the real SFU`,
             timeout: 45_000,
           })
           .toBeGreaterThan(0);
-        expect((await readMediaProbe(user.page)).outboundPackets).toBeGreaterThan(0);
+        expect((await readMediaProbe(window)).outboundPackets).toBeGreaterThan(0);
       }
       await expect
-        .poll(async () => (await readMediaProbe(thirdGuest.page)).inboundVideoFrames, {
+        .poll(async () => (await readMediaProbe(thirdMeeting)).inboundVideoFrames, {
           message: "Camera-off participants still receive the host's real video",
           timeout: 45_000,
         })
@@ -256,7 +273,7 @@ for (const theme of reviewThemes("light")) {
           );
         })
         .toBe(true);
-      await captureMeetingScreen(page, theme, "call-message-empty-thread");
+      await captureMeetingScreen(meeting, theme, "call-message-empty-thread");
       await expect(
         chat.getByRole("textbox", { name: `Message ${channel.name}`, exact: true }),
       ).toHaveCount(0);
@@ -265,23 +282,23 @@ for (const theme of reviewThemes("light")) {
       await reply.press("Enter");
       await expect(chat.getByText(chatMessage, { exact: true })).toBeVisible();
       await expect(
-        guest.page
+        guestMeeting
           .getByRole("complementary", { name: "Meeting chat", exact: true })
           .getByText(chatMessage, { exact: true }),
       ).toBeVisible();
-      await captureMeetingScreen(page, theme, "multiparty-grid-synthetic-media");
-      await page.setViewportSize({ width: 1100, height: 640 });
+      await captureMeetingScreen(meeting, theme, "multiparty-grid-synthetic-media");
+      await meeting.setViewportSize({ width: 1100, height: 640 });
       await room.getByRole("button", { name: "Meeting chat", exact: true }).click();
       await expectMeetingControlsInView(room);
-      await captureMeetingScreen(page, theme, "short-closed-pane-synthetic-media");
+      await captureMeetingScreen(meeting, theme, "short-closed-pane-synthetic-media");
       await room.getByRole("button", { name: "Participants, 3", exact: true }).click();
       await expectMeetingControlsInView(room);
-      await captureMeetingScreen(page, theme, "short-people-pane-synthetic-media");
+      await captureMeetingScreen(meeting, theme, "short-people-pane-synthetic-media");
       await room.getByRole("button", { name: "Meeting chat", exact: true }).click();
-      await page.setViewportSize({ width: 900, height: 700 });
+      await meeting.setViewportSize({ width: 900, height: 700 });
       await expectMeetingControlsInView(room);
-      await captureMeetingScreen(page, theme, "narrow-chat-pane-synthetic-media");
-      await page.setViewportSize({ width: 1440, height: 900 });
+      await captureMeetingScreen(meeting, theme, "narrow-chat-pane-synthetic-media");
+      await meeting.setViewportSize({ width: 1440, height: 900 });
       await room.getByRole("button", { name: "Participants, 3", exact: true }).click();
       const participants = room.getByRole("complementary", { name: "Participants", exact: true });
       await expect(
@@ -296,26 +313,26 @@ for (const theme of reviewThemes("light")) {
         remoteVideo,
         "The visible remote tile decodes advancing, nonblack video after restoring the stage",
       );
-      await captureMeetingScreen(page, theme, "participants-synthetic-media");
+      await captureMeetingScreen(meeting, theme, "participants-synthetic-media");
       await room.getByRole("button", { name: "Share screen", exact: true }).click();
       await expect(room.getByText(/^You (is|are) sharing$/)).toBeVisible();
       await expect(
-        guest.page.getByText(`${actors.sender.name} is sharing`, { exact: true }),
+        guestMeeting.getByText(`${actors.sender.name} is sharing`, { exact: true }),
       ).toBeVisible();
       await expect
-        .poll(async () => (await readMediaProbe(guest.page)).decodedVideoStreams, {
+        .poll(async () => (await readMediaProbe(guestMeeting)).decodedVideoStreams, {
           message: "The guest decodes the screen share as well as the host camera",
           timeout: 30_000,
         })
         .toBeGreaterThanOrEqual(2);
-      await expectStagedVideo(guest.page, false);
-      await captureMeetingScreen(guest.page, theme, "screen-stage-synthetic-media");
+      await expectStagedVideo(guestMeeting, false);
+      await captureMeetingScreen(guestMeeting, theme, "screen-stage-synthetic-media");
       await test.info().attach(`real-webrtc-rtp-${theme}`, {
         body: JSON.stringify(
           {
             source: "Synthetic camera, microphone, and screen input; real SFU WebRTC transport",
-            host: await readMediaProbe(page),
-            guest: await readMediaProbe(guest.page),
+            host: await readMediaProbe(meeting),
+            guest: await readMediaProbe(guestMeeting),
           },
           null,
           2,
@@ -324,26 +341,26 @@ for (const theme of reviewThemes("light")) {
       });
       await room.getByRole("button", { name: "Stop sharing", exact: true }).click();
       await expect(
-        guest.page.getByText(`${actors.sender.name} is sharing`, { exact: true }),
+        guestMeeting.getByText(`${actors.sender.name} is sharing`, { exact: true }),
       ).toHaveCount(0);
-      await usePortraitScreen(page);
+      await usePortraitScreen(meeting);
       await room.getByRole("button", { name: "Share screen", exact: true }).click();
       await expect(
-        guest.page.getByText(`${actors.sender.name} is sharing`, { exact: true }),
+        guestMeeting.getByText(`${actors.sender.name} is sharing`, { exact: true }),
       ).toBeVisible();
       await expect
-        .poll(async () => (await readMediaProbe(guest.page)).decodedVideoStreams, {
+        .poll(async () => (await readMediaProbe(guestMeeting)).decodedVideoStreams, {
           message: "The guest decodes the portrait screen publication",
           timeout: 30_000,
         })
         .toBeGreaterThanOrEqual(2);
-      await expectStagedVideo(guest.page, true);
-      await captureMeetingScreen(guest.page, theme, "portrait-screen-stage-synthetic-media");
+      await expectStagedVideo(guestMeeting, true);
+      await captureMeetingScreen(guestMeeting, theme, "portrait-screen-stage-synthetic-media");
       await room.getByRole("button", { name: "Stop sharing", exact: true }).click();
 
       await test.step("three-person mixed-camera meeting fits a short renderer", async () => {
         const people = room.getByRole("button", { name: "Participants, 3", exact: true });
-        await page.setViewportSize({ width: 1280, height: 640 });
+        await meeting.setViewportSize({ width: 1280, height: 640 });
         // Start from a closed side pane, as a room with the chat closed.
         await people.click();
         await expect(people).toHaveAttribute("aria-pressed", "false");
@@ -352,7 +369,7 @@ for (const theme of reviewThemes("light")) {
           room.getByRole("button", { name: `Focus ${longName}`, exact: true }),
         ).toBeVisible();
         await captureMeetingScreen(
-          page,
+          meeting,
           theme,
           "three-person-long-name-mixed-camera-short-synthetic-media",
         );
@@ -361,46 +378,24 @@ for (const theme of reviewThemes("light")) {
           room.getByRole("button", { name: "Show everyone", exact: true }),
         ).toBeVisible();
         await expectMeetingControlsInView(room);
-        await captureMeetingScreen(page, theme, "focused-participant-short-synthetic-media");
+        await captureMeetingScreen(meeting, theme, "focused-participant-short-synthetic-media");
         await room.getByRole("button", { name: "Show everyone", exact: true }).click();
         await expect(people).toBeVisible();
         await people.click();
         await expectMeetingControlsInView(room);
-        await captureMeetingScreen(page, theme, "three-person-people-short-synthetic-media");
+        await captureMeetingScreen(meeting, theme, "three-person-people-short-synthetic-media");
         await room
           .getByRole("button", { name: `Remove ${actors.member.name}`, exact: true })
           .click();
-        const remove = page.getByRole("dialog", {
+        const remove = meeting.getByRole("dialog", {
           name: `Remove ${actors.member.name}?`,
           exact: true,
         });
         await expect(
           remove.getByRole("button", { name: "Remove participant", exact: true }),
         ).toBeVisible();
-        await captureMeetingScreen(page, theme, "remove-participant-confirm-synthetic-media");
+        await captureMeetingScreen(meeting, theme, "remove-participant-confirm-synthetic-media");
         await remove.getByRole("button", { name: "Cancel", exact: true }).click();
-        await room.getByRole("button", { name: "Share screen", exact: true }).click();
-        await expect(room.getByText(/^You (is|are) sharing$/)).toBeVisible();
-        await room.getByRole("button", { name: "Back to workspace", exact: true }).click();
-        const compact = page.getByRole("region", { name: "Ongoing meeting", exact: true });
-        await expect(
-          compact.getByRole("button", { name: "Stop sharing", exact: true }),
-        ).toBeVisible();
-        await expect(
-          compact.getByRole("button", { name: "Turn camera off", exact: true }),
-        ).toBeVisible();
-        await captureMeetingScreen(page, theme, "compact-camera-and-sharing-synthetic-media");
-        await compact.getByRole("button", { name: "Turn camera off", exact: true }).click();
-        await expect(
-          compact.getByRole("button", { name: "Turn camera on", exact: true }),
-        ).toBeVisible();
-        await captureMeetingScreen(page, theme, "compact-camera-off-sharing-synthetic-media");
-        await compact.getByRole("button", { name: "Stop sharing", exact: true }).click();
-        await expect(
-          compact.getByRole("button", { name: "Stop sharing", exact: true }),
-        ).toHaveCount(0);
-        await compact.getByRole("button", { name: "Open call", exact: true }).click();
-        await expect(room.getByText(/^You (is|are) sharing$/)).toHaveCount(0);
 
         const snapshotResponse = await actors.sender.request.get("/api/v1/meetings/snapshot", {
           params: { organizationId: actors.sender.organizationId, conversationId: channel.id },
@@ -422,7 +417,7 @@ for (const theme of reviewThemes("light")) {
           },
         });
         expect(revoked.ok(), await revoked.text()).toBe(true);
-        const removedPage = thirdGuest.page;
+        const removedPage = thirdMeeting;
         await expect(
           removedPage.getByText("You were removed from this meeting", { exact: true }),
         ).toBeVisible();
@@ -434,12 +429,10 @@ for (const theme of reviewThemes("light")) {
         ).toHaveCount(0);
         await expect(removedPage.locator("video")).toHaveCount(0);
         await captureMeetingScreen(removedPage, theme, "channel-access-revoked");
-        await page.setViewportSize({ width: 1440, height: 900 });
+        await meeting.setViewportSize({ width: 1440, height: 900 });
       });
 
-      await room.getByRole("button", { name: "Back to workspace", exact: true }).click();
-      const bar = page.getByRole("region", { name: "Ongoing meeting", exact: true });
-      await expect(bar.getByText("2 in meeting", { exact: true })).toBeVisible();
+      // The workspace keeps the channel, with the call thread only in the meeting window.
       await expect(
         page.getByRole("textbox", { name: `Message ${channel.name}`, exact: true }),
       ).toBeVisible();
@@ -455,21 +448,23 @@ for (const theme of reviewThemes("light")) {
         channelCallMessage.getByRole("button", { name: "Join call", exact: true }),
       ).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Open thread", exact: true })).toHaveCount(0);
-      await captureMeetingScreen(page, theme, "compact-bar-synthetic-media");
-      await bar.getByRole("button", { name: "Open call", exact: true }).click();
+      await captureMeetingScreen(page, theme, "workspace-during-call-synthetic-media");
       if (!(await participants.isVisible()))
         await room.getByRole("button", { name: "Participants, 2", exact: true }).click();
       await participants
         .getByRole("button", { name: "End meeting for everyone", exact: true })
         .click();
-      await captureMeetingScreen(page, theme, "end-everyone-confirm-synthetic-media");
-      await page
+      await captureMeetingScreen(meeting, theme, "end-everyone-confirm-synthetic-media");
+      await meeting
         .getByRole("dialog")
         .getByRole("button", { name: "End meeting", exact: true })
         .click();
-      await expect(guest.page.getByText("This meeting has ended", { exact: true })).toBeVisible();
-      await captureMeetingScreen(guest.page, theme, "ended-synthetic-media");
-      await guest.page.getByRole("button", { name: "Back to channel", exact: true }).click();
+      await expect(guestMeeting.getByText("This meeting has ended", { exact: true })).toBeVisible();
+      await captureMeetingScreen(guestMeeting, theme, "ended-synthetic-media");
+      await Promise.all([
+        guestMeeting.waitForEvent("close"),
+        guestMeeting.getByRole("button", { name: "Close window", exact: true }).click(),
+      ]);
       await expect(
         guest.page.getByRole("textbox", { name: `Message ${channel.name}`, exact: true }),
       ).toBeVisible();
@@ -479,8 +474,8 @@ for (const theme of reviewThemes("light")) {
       await captureMeetingScreen(guest.page, theme, "ended-call-message");
     } finally {
       const [hostDiagnostics, guestDiagnostics] = await Promise.all([
-        readMediaDiagnostics(host.page),
-        readMediaDiagnostics(guest.page),
+        readMediaDiagnostics(meeting),
+        readMediaDiagnostics(guestMeeting),
       ]);
       await test.info().attach(`real-webrtc-diagnostics-${theme}`, {
         body: JSON.stringify(
@@ -550,25 +545,37 @@ for (const theme of reviewThemes("dark")) {
         host.page.getByRole("textbox", { name: `Message #${channel.name}`, exact: true }),
       ).toBeVisible();
       await captureMeetingScreen(host.page, theme, "public-channel-call-entry");
-      await host.page.getByRole("button", { name: "Start call", exact: true }).click();
+      const meeting = await openMeetingWindow(
+        host.page,
+        host.page.getByRole("button", { name: "Start call", exact: true }),
+      );
       await expect(
-        host.page.getByRole("heading", { name: "Ready to join?", exact: true }),
+        meeting.getByRole("heading", { name: "Ready to join?", exact: true }),
       ).toBeVisible();
-      await host.page.getByRole("button", { name: "Cancel", exact: true }).click();
+      await Promise.all([
+        meeting.waitForEvent("close"),
+        meeting.getByRole("button", { name: "Cancel", exact: true }).click(),
+      ]);
     });
 
     await test.step("browser device denial leaves a usable prejoin screen", async () => {
       const channel = await meetingChannel(account, [], "Device check");
       await visit(host, channel.id);
-      await host.page.getByRole("button", { name: "Start call", exact: true }).click();
-      await host.page.getByRole("button", { name: "Turn camera on", exact: true }).click();
-      await expect(host.page.getByRole("alert")).toContainText(/denied|permission|not allowed/i);
-      await expect(host.page.locator("video")).toHaveCount(0);
+      const meeting = await openMeetingWindow(
+        host.page,
+        host.page.getByRole("button", { name: "Start call", exact: true }),
+      );
+      await meeting.getByRole("button", { name: "Turn camera on", exact: true }).click();
+      await expect(meeting.getByRole("alert")).toContainText(/denied|permission|not allowed/i);
+      await expect(meeting.locator("video")).toHaveCount(0);
       await expect(
-        host.page.getByRole("button", { name: "Join meeting", exact: true }),
+        meeting.getByRole("button", { name: "Join meeting", exact: true }),
       ).toBeEnabled();
-      await captureMeetingScreen(host.page, theme, "browser-device-denied");
-      await host.page.getByRole("button", { name: "Cancel", exact: true }).click();
+      await captureMeetingScreen(meeting, theme, "browser-device-denied");
+      await Promise.all([
+        meeting.waitForEvent("close"),
+        meeting.getByRole("button", { name: "Cancel", exact: true }).click(),
+      ]);
       await expect(
         host.page.getByRole("textbox", { name: `Message ${channel.name}`, exact: true }),
       ).toBeVisible();

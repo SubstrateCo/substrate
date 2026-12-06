@@ -1,7 +1,11 @@
 import { bundleHarnessWorker } from "./harness-worker.ts";
 import { fileURLToPath } from "node:url";
 
-const preloads = { "preload.ts": "preload.cjs", "overlay-preload.ts": "overlay-preload.cjs" };
+const preloads = {
+  "preload.ts": "preload.cjs",
+  "overlay-preload.ts": "overlay-preload.cjs",
+  "meeting-preload.ts": "meeting-preload.cjs",
+};
 
 export async function bundlePreload(
   outdir = fileURLToPath(new URL("../.runtime/", import.meta.url)),

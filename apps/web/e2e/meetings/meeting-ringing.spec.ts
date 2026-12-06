@@ -2,6 +2,7 @@ import { test, visit } from "../test-support/fixtures";
 import {
   captureMeetingScreen,
   meetingChannel,
+  openMeetingWindow,
   reviewThemes,
   setMeetingTheme,
 } from "./test-support";
@@ -68,16 +69,19 @@ for (const theme of reviewThemes("light")) {
     for (const user of [caller, recipient]) await setMeetingTheme(user.page, theme);
     await visit(recipient, channel.id);
     await visit(caller, channel.id);
-    await caller.page.getByRole("button", { name: "Start call", exact: true }).click();
-    await caller.page
+    const callerMeeting = await openMeetingWindow(
+      caller.page,
+      caller.page.getByRole("button", { name: "Start call", exact: true }),
+    );
+    await callerMeeting
       .getByRole("button", { name: "Join meeting", exact: true })
       .filter({ hasText: /^Join meeting$/ })
       .click();
-    const room = caller.page.getByRole("region", {
+    const room = callerMeeting.getByRole("region", {
       name: "Meeting in Partner planning",
       exact: true,
     });
-    await callMembers(caller.page, room, "initial");
+    await callMembers(callerMeeting, room, "initial");
     const incoming = recipient.page.getByRole("region", {
       name: "Incoming meeting call",
       exact: true,
@@ -101,7 +105,7 @@ for (const theme of reviewThemes("light")) {
       }),
     ).toBeVisible();
     await captureMeetingScreen(recipient.page, theme, "incoming-native-sound-suspended");
-    await captureMeetingScreen(caller.page, theme, "outgoing-camera-off");
+    await captureMeetingScreen(callerMeeting, theme, "outgoing-camera-off");
     await recipient.page.getByRole("button", { name: "Enable call sound", exact: true }).click();
     await expect(
       recipient.page.getByRole("button", { name: "Enable call sound", exact: true }),
@@ -127,19 +131,20 @@ for (const theme of reviewThemes("light")) {
     ).toBeVisible();
 
     await visit(recipient, other.id);
-    await recipient.page.getByRole("button", { name: "Start call", exact: true }).click();
-    await recipient.page
+    const recipientMeeting = await openMeetingWindow(
+      recipient.page,
+      recipient.page.getByRole("button", { name: "Start call", exact: true }),
+    );
+    await recipientMeeting
       .getByRole("button", { name: "Join meeting", exact: true })
       .filter({ hasText: /^Join meeting$/ })
       .click();
-    const otherRoom = recipient.page.getByRole("region", {
+    const otherRoom = recipientMeeting.getByRole("region", {
       name: "Meeting in Design review",
       exact: true,
     });
-    await otherRoom.getByRole("button", { name: "Back to workspace", exact: true }).click();
-    const compact = recipient.page.getByRole("region", { name: "Ongoing meeting", exact: true });
-    await expect(compact.getByText("Design review", { exact: true })).toBeVisible();
-    await callMembers(caller.page, room, "busy");
+    await expect(otherRoom).toBeVisible();
+    await callMembers(callerMeeting, room, "busy");
     await expect(
       incoming.getByRole("button", { name: "Review and join", exact: true }),
     ).toBeDisabled();
@@ -147,12 +152,14 @@ for (const theme of reviewThemes("light")) {
     await captureMeetingScreen(recipient.page, theme, "incoming-while-busy");
     await incoming.getByRole("button", { name: "Decline", exact: true }).click();
     await expect(incoming).toHaveCount(0);
-    await expect(compact.getByText("Design review", { exact: true })).toBeVisible();
-    await compact.getByRole("button", { name: "Leave meeting", exact: true }).click();
-    await expect(compact).toHaveCount(0);
+    await expect(otherRoom).toBeVisible();
+    await Promise.all([
+      recipientMeeting.waitForEvent("close"),
+      otherRoom.getByRole("button", { name: "Leave", exact: true }).click(),
+    ]);
     await room.getByRole("button", { name: "Participants, 1", exact: true }).click();
     await room.getByRole("button", { name: "End meeting for everyone", exact: true }).click();
-    await caller.page
+    await callerMeeting
       .getByRole("dialog")
       .getByRole("button", { name: "End meeting", exact: true })
       .click();

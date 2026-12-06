@@ -1,4 +1,4 @@
-import { post, type Actor } from "../test-support/fixtures";
+import { isolateContext, post, type Actor } from "../test-support/fixtures";
 import { captureScreenshot } from "../test-support/screenshots";
 import { expect, type Locator, type Page } from "@playwright/test";
 
@@ -41,7 +41,19 @@ export async function setMeetingTheme(page: Page, theme: MeetingTheme) {
   await page.addInitScript((chosen) => localStorage.setItem("substrate-theme", chosen), theme);
 }
 
+/**
+ * Clicks a control that opens the meeting window and returns that window. The call runs there, so
+ * the context is closed after the test instead of returning to the pool with a live call.
+ */
+export async function openMeetingWindow(page: Page, trigger: Locator) {
+  isolateContext(page);
+  const [meeting] = await Promise.all([page.waitForEvent("popup"), trigger.click()]);
+  return meeting;
+}
+
 export async function enablePreview(page: Page) {
+  // A meeting window that just opened may still be loading the preview.
+  await expect(page.getByRole("group", { name: "Preview controls", exact: true })).toBeVisible();
   const camera = page.getByRole("button", { name: "Turn camera on", exact: true });
   if (await camera.count()) await camera.click();
   const microphone = page.getByRole("button", { name: "Unmute microphone", exact: true });

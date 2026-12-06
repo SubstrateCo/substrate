@@ -1,5 +1,5 @@
 import { allowedMediaPermission } from "./media-policy.ts";
-import { allowsMeetingPopout, bundledApplicationURL, navigationTarget } from "./navigation.ts";
+import { allowsMeetingWindow, bundledApplicationURL, navigationTarget } from "./navigation.ts";
 import { attachTitleBar, titleBarOptions } from "./title-bar/title-bar.ts";
 import { BrowserWindow, shell, type Session, type WebContents } from "electron";
 
@@ -10,12 +10,14 @@ export function createShellWindow(options: {
   rendererURL: string;
   partition: string;
   preload: string;
+  meetingPreload: string;
   startHidden: boolean;
   errorPageURL: string;
   errorPage: string;
   shouldHide(): boolean;
   onClosed(): void;
   onNavigation(): void;
+  onMeetingWindow(window: BrowserWindow | undefined): void;
 }) {
   const target = (url: string) => navigationTarget(url, options.rendererURL);
   const openExternal = (url: string) => {
@@ -80,11 +82,12 @@ export function createShellWindow(options: {
     if (target(url) !== "internal") event.preventDefault();
   });
   window.webContents.setWindowOpenHandler(({ url, frameName }) => {
-    if (allowsMeetingPopout(url, frameName, window.webContents.getURL(), options.rendererURL))
+    if (allowsMeetingWindow(url, frameName, window.webContents.getURL(), options.rendererURL))
       return {
         action: "allow",
         overrideBrowserWindowOptions: {
           title: "Meeting — Substrate",
+          icon: options.icon,
           autoHideMenuBar: true,
           minWidth: 360,
           minHeight: 400,
@@ -94,7 +97,10 @@ export function createShellWindow(options: {
             sandbox: true,
             webSecurity: true,
             backgroundThrottling: false,
-            preload: "",
+            partition: options.partition,
+            // Only the media bridge. Every other bridge stays with the workspace window.
+            preload: options.meetingPreload,
+            additionalArguments: [`--substrate-origin=${options.rendererURL}`],
           },
         },
       };
@@ -103,11 +109,15 @@ export function createShellWindow(options: {
     return { action: "deny" };
   });
   window.webContents.on("did-create-window", (child) => {
-    // The child is a blank presentation surface, never another app or an auth context.
+    // The child shows only the meeting route. It never becomes another app or an auth context.
     child.webContents.on("will-navigate", (event) => event.preventDefault());
     child.webContents.on("will-redirect", (event) => event.preventDefault());
     child.webContents.on("will-attach-webview", (event) => event.preventDefault());
-    child.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    child.webContents.setWindowOpenHandler(({ url }) => {
+      openExternal(url);
+      return { action: "deny" };
+    });
+    options.onMeetingWindow(child);
     const close = () => {
       if (!child.isDestroyed()) child.destroy();
     };
@@ -124,6 +134,7 @@ export function createShellWindow(options: {
     child.once("closed", () => {
       window.webContents.removeListener("did-start-navigation", navigated);
       window.removeListener("closed", close);
+      options.onMeetingWindow(undefined);
     });
   });
   window.webContents.on("will-attach-webview", (event) => event.preventDefault());
@@ -134,15 +145,26 @@ export function createShellWindow(options: {
   return window;
 }
 
+/** True when `contents` belongs to one of the app's renderer windows: workspace or meeting. */
+function isAppContents(
+  contents: WebContents | null,
+  windows: (BrowserWindow | undefined)[],
+): contents is WebContents {
+  return (
+    contents !== null &&
+    windows.some((window) => !!window && !window.isDestroyed() && window.webContents === contents)
+  );
+}
+
 export function configurePermissions(
   desktopSession: Session,
-  getWindow: () => BrowserWindow | undefined,
+  getWindows: () => (BrowserWindow | undefined)[],
   rendererURL: string,
   allowDisplayCapture: (contents: WebContents) => boolean = () => false,
 ) {
   desktopSession.setPermissionRequestHandler((contents, permission, callback, details) => {
     callback(
-      contents === getWindow()?.webContents &&
+      isAppContents(contents, getWindows()) &&
         navigationTarget(contents.getURL(), rendererURL) === "internal" &&
         allowedMediaPermission(permission, details, rendererURL, () =>
           allowDisplayCapture(contents),
@@ -151,8 +173,7 @@ export function configurePermissions(
   });
   desktopSession.setPermissionCheckHandler(
     (contents, permission, origin, details) =>
-      contents !== null &&
-      contents === getWindow()?.webContents &&
+      isAppContents(contents, getWindows()) &&
       navigationTarget(contents.getURL(), rendererURL) === "internal" &&
       navigationTarget(origin, rendererURL) === "internal" &&
       allowedMediaPermission(permission, details, rendererURL),

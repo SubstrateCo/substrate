@@ -4,11 +4,9 @@ import { conversationName } from "@substrate/contracts/messaging/conversations";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
 
 import { isAccessFailure } from "@/api/access-failure";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useIdleCallGuard } from "@/components/meetings/idle/idle-call";
 import { MeetingMediaController } from "@/components/meetings/media/controller";
@@ -16,20 +14,12 @@ import { mediaFromSnapshot, meetingReceiverDemand } from "@/components/meetings/
 import { meetingMediaError } from "@/components/meetings/media/errors";
 import { createMeetingMediaSignaling } from "@/components/meetings/media/signaling";
 import type { CameraQuality } from "@/components/meetings/media/types";
-import {
-  useMeetingWorkspace,
-  type MeetingSelection,
-  type MeetingWorkspaceContextValue,
-} from "@/components/meetings/meeting-context";
 import { MeetingCallingMembers } from "@/components/meetings/ringing/meeting-ring-inbox";
 import {
-  MeetingCallBar,
-  MeetingPopoutView,
   MeetingRoomView,
   type MeetingControlsProps,
 } from "@/components/meetings/room/meeting-room-view";
 import type { MeetingParticipantView } from "@/components/meetings/room/meeting-stage";
-import { useMeetingPopout } from "@/components/meetings/room/use-meeting-popout";
 import {
   MeetingDeviceDialog,
   MeetingIdleDialog,
@@ -41,36 +31,38 @@ import {
 import { MeetingEnded, MeetingPrejoin } from "@/components/meetings/session/meeting-prejoin";
 import { MeetingAudio, MeetingVideo } from "@/components/meetings/session/meeting-track";
 import { participantConnection } from "@/components/meetings/session/participant-connection";
+import type { MeetingSoundController } from "@/components/meetings/sounds";
 import { useDisposeOnUnmount } from "@/hooks/use-dispose-on-unmount";
 import { useMediaDevices } from "@/hooks/use-media-devices";
 import { useMediaDevicePreferences, resolveMediaDeviceId } from "@/lib/device-preferences/media";
+import type { Conversation } from "@/lib/messaging/conversations";
 import { queryKeys } from "@/queries/keys";
 import { useMeetingActions } from "@/queries/meetings/mutations";
 import { meetingQueryOptions } from "@/queries/meetings/options";
-import { cn } from "cn";
-import { X } from "lucide-react";
 
-export function MeetingWorkspaceSurface() {
-  const workspace = useMeetingWorkspace();
-  if (!workspace?.selection) return null;
-  const { selection } = workspace;
-  return (
-    <MeetingSession
-      key={`${selection.organizationId}:${selection.conversation.id}:${selection.threadId ?? ""}`}
-      workspace={workspace}
-      {...selection}
-    />
-  );
+function subscribeVisibility(changed: () => void) {
+  document.addEventListener("visibilitychange", changed);
+  return () => document.removeEventListener("visibilitychange", changed);
 }
 
-function MeetingSession({
-  workspace,
+/** Runs one meeting in the meeting window, from preview to the end. */
+export function MeetingSession({
+  userId,
+  sounds,
   organizationId,
   conversation,
   threadId,
   callId: expectedCallId,
-}: MeetingSelection & { workspace: MeetingWorkspaceContextValue }) {
-  const { userId, expanded, setExpanded: onExpanded, closeMeeting: onClose } = workspace;
+  onClose,
+}: {
+  userId: string;
+  sounds: MeetingSoundController;
+  organizationId: string;
+  conversation: Conversation;
+  threadId?: string;
+  callId?: string;
+  onClose: () => void;
+}) {
   const client = useQueryClient();
   const [controller] = useState(() => new MeetingMediaController());
   const onJoined = (result: MeetingJoinResult) => {
@@ -103,12 +95,11 @@ function MeetingSession({
   const { devices, refresh: refreshDevices } = useMediaDevices();
   const preferences = useMediaDevicePreferences(userId);
   const [error, setError] = useState<string | null>(null);
-  const returnToMain = useCallback(() => onExpanded(true), [onExpanded]);
-  const popout = useMeetingPopout(returnToMain);
-  const openPopout = () => {
-    if (popout.open()) onExpanded(false);
-    else setError("Couldn’t open the call window. Allow pop-up windows and try again.");
-  };
+  const windowVisible = useSyncExternalStore(
+    subscribeVisibility,
+    () => document.visibilityState === "visible",
+    () => true,
+  );
   const cameraIntent = useMutation({
     mutationFn: (enabled: boolean) => controller.setIntent("camera", enabled),
     onMutate: () => setError(null),
@@ -129,7 +120,6 @@ function MeetingSession({
   const [visibleCameraIds, setVisibleCameraIds] = useState<string[]>([]);
   const [cameraQualities, setCameraQualities] = useState<Record<string, CameraQuality>>({});
   const [stageVisible, setStageVisible] = useState(true);
-  const stageExpanded = expanded || !!popout.target;
   const onVisibleParticipantsChange = useCallback(
     (ids: string[], qualities: Record<string, CameraQuality>) => {
       setVisibleCameraIds((previous) => (previous.join(",") === ids.join(",") ? previous : ids));
@@ -154,7 +144,7 @@ function MeetingSession({
         participantIds.split(",").filter(Boolean),
         participantId,
         visibleCameraIds,
-        stageExpanded && (!!popout.target || stageVisible) && popout.visible,
+        stageVisible && windowVisible,
         {
           localSharing,
           cameraQualities,
@@ -164,14 +154,12 @@ function MeetingSession({
     [
       activeScreenParticipantIds,
       cameraQualities,
-      stageExpanded,
       localSharing,
       participantId,
       participantIds,
-      popout.target,
-      popout.visible,
       stageVisible,
       visibleCameraIds,
+      windowVisible,
     ],
   );
   const missing =
@@ -182,9 +170,6 @@ function MeetingSession({
       !call.participants.some((participant) => participant.id === participantId));
   const accessLost = !!joined && isAccessFailure(snapshot.error);
   const ended = endReason !== null || missing || accessLost;
-  useEffect(() => {
-    if (ended || expanded) popout.target?.close();
-  }, [ended, expanded, popout.target]);
   const idleGuard = useIdleCallGuard(controller, !!joined && !ended, () => {
     setEndReason("idle");
     void controller.leave();
@@ -212,14 +197,14 @@ function MeetingSession({
     if (!previous) return;
     for (const id of current)
       if (id !== participantId && !previous.has(id))
-        workspace.sounds.playEvent(`${call.id}:joined:${id}`, "participant-joined");
+        sounds.playEvent(`${call.id}:joined:${id}`, "participant-joined");
     for (const id of previous)
       if (id !== participantId && !current.has(id))
-        workspace.sounds.playEvent(`${call.id}:left:${id}`, "participant-left");
-  }, [call, ended, participantId, workspace.sounds]);
+        sounds.playEvent(`${call.id}:left:${id}`, "participant-left");
+  }, [call, ended, participantId, sounds]);
   useEffect(() => {
-    if (ended && callId) workspace.sounds.playEvent(`${callId}:ended`, "call-ended");
-  }, [callId, ended, workspace.sounds]);
+    if (ended && callId) sounds.playEvent(`${callId}:ended`, "call-ended");
+  }, [callId, ended, sounds]);
   const attempt = (work: Promise<unknown>, source?: "microphone" | "screen") => {
     setError(null);
     void work.catch((failure) => {
@@ -346,9 +331,22 @@ function MeetingSession({
         .map((entry) => entry.track),
     [media.remote],
   );
-  const leave = () => {
+  const left = useRef(false);
+  const leaveMutate = actions.leave.mutate;
+  const leaveCall = useCallback(() => {
+    if (left.current) return;
+    left.current = true;
     void controller.leave();
-    if (participantId && callId) actions.leave.mutate({ participantId, callId });
+    if (participantId && callId) leaveMutate({ participantId, callId });
+  }, [callId, controller, leaveMutate, participantId]);
+  // Closing the meeting window leaves the call.
+  useEffect(() => {
+    if (!participantId || ended) return;
+    window.addEventListener("pagehide", leaveCall);
+    return () => window.removeEventListener("pagehide", leaveCall);
+  }, [ended, leaveCall, participantId]);
+  const leave = () => {
+    leaveCall();
     onClose();
   };
   const controls: MeetingControlsProps = {
@@ -364,7 +362,6 @@ function MeetingSession({
         "screen",
       ),
     onDevices: () => {
-      popout.close();
       setDeviceSettings(true);
       attempt(refreshDevices());
     },
@@ -405,7 +402,7 @@ function MeetingSession({
   );
   if (ended)
     surface = <MeetingEnded removed={removed} idle={endReason === "idle"} onClose={onClose} />;
-  else if (joined && !popout.target)
+  else if (joined)
     surface = (
       <MeetingRoomView
         title={title}
@@ -421,6 +418,7 @@ function MeetingSession({
               conversation={conversation}
               callId={callId}
               participantId={participantId}
+              sounds={sounds}
               presentActorIds={call?.participants.map((participant) => participant.actorId) ?? []}
             />
           )
@@ -462,8 +460,6 @@ function MeetingSession({
             }}
           />
         }
-        onMinimize={() => onExpanded(false)}
-        onPopOut={openPopout}
         onRetry={() => {
           setError(null);
           attempt(controller.reconnect());
@@ -477,55 +473,12 @@ function MeetingSession({
         tracks={audio}
         speakerId={resolveMediaDeviceId(preferences.speakerId, "audiooutput", devices)}
       />
-      {(!expanded || popout.target) && joined && !ended && (
-        <MeetingCallBar
-          title={title}
-          count={participants.length}
-          controls={controls}
-          reconnecting={connection !== "connected"}
-          onOpen={() => {
-            if (popout.target) popout.target.focus();
-            else onExpanded(true);
-          }}
-          onPopOut={openPopout}
-          poppedOut={!!popout.target}
-        />
-      )}
-      {popout.target &&
-        joined &&
-        !ended &&
-        createPortal(
-          <MeetingPopoutView
-            title={title}
-            participants={participants}
-            screenShare={screenShare}
-            onVisibleParticipantsChange={onVisibleParticipantsChange}
-            status={error || mediaError}
-            onReturn={() => popout.close()}
-            controls={controls}
-          />,
-          popout.target.document.body,
-        )}
-      <div
-        className={cn(
-          "absolute inset-0 z-30 flex min-h-0 min-w-0 flex-col bg-surface",
-          (!expanded || popout.target) && !ended && joined && "hidden",
-        )}
-      >
-        {!joined && !ended && (
-          <div className="flex shrink-0 justify-end px-3 pt-3">
-            <IconAction label="Close meeting preview" onClick={onClose}>
-              <X />
-            </IconAction>
-          </div>
-        )}
-        {!popout.target && surface}
-      </div>
+      {surface}
       {deviceSettings && (
         <MeetingDeviceDialog
           userId={userId}
           devices={devices}
-          sounds={workspace.sounds}
+          sounds={sounds}
           onClose={() => setDeviceSettings(false)}
         />
       )}

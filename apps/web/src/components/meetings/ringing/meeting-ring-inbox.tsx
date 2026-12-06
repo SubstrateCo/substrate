@@ -195,15 +195,16 @@ export function MeetingCallingMembers({
   conversation,
   callId,
   participantId,
+  sounds,
   presentActorIds,
 }: {
   organizationId: string;
   conversation: Conversation;
   callId: string;
   participantId: string;
+  sounds: MeetingSoundController;
   presentActorIds: string[];
 }) {
-  const workspace = useMeetingWorkspace();
   const rings = useQuery(meetingRingListOptions(organizationId, conversation.id, callId));
   const pending = rings.data?.rings.filter((ring) => ring.state === "pending") ?? [];
   const targets = conversation.members.filter(
@@ -238,12 +239,11 @@ export function MeetingCallingMembers({
         pending.map((ring) => cancelMeetingRing({ data: { organizationId, ringId: ring.id } })),
       ),
     onSuccess: () => {
-      workspace?.sounds.setRing(null);
+      sounds.setRing(null);
       void rings.refetch();
     },
     onError: (error) => toast.error(actionErrorMessage(error, "Couldn’t update the call.")),
   });
-  const sounds = workspace?.sounds;
   useRingSound(sounds, pending[0], "outgoing");
   if (!targets.length && !pending.length) return null;
   // Sits inline in the room's fixed status row; its text truncates instead of wrapping.
@@ -271,7 +271,7 @@ export function MeetingCallingMembers({
           className="shrink-0"
           disabled={call.isPending || !targets.length}
           onClick={() => {
-            void sounds?.activate();
+            void sounds.activate();
             call.mutate(
               targets.map((member) => ({
                 targetActorId: member.actorId,

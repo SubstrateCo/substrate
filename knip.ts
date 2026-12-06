@@ -10,7 +10,12 @@ export default {
     },
     "apps/desktop": {
       // Bun's custom bundlers and Electron load these outside the import graph.
-      entry: ["src/preload.ts", "src/overlay-preload.ts", "src/harness/worker/harness-worker.ts"],
+      entry: [
+        "src/preload.ts",
+        "src/overlay-preload.ts",
+        "src/meeting-preload.ts",
+        "src/harness/worker/harness-worker.ts",
+      ],
       project: ["src/**/*.{js,ts}", "scripts/**/*.{js,ts}"],
       ignoreDependencies: ["sdk"],
     },

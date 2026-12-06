@@ -8,14 +8,11 @@ import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import {
   MessageSquareText,
-  ArrowLeft,
-  ArrowUpRight,
   Users,
   Video,
   X,
   CircleAlert,
   LogOut,
-  Maximize2,
   Mic,
   MicOff,
   MonitorUp,
@@ -135,121 +132,6 @@ function MeetingStatusRow({
   );
 }
 
-export function MeetingPopoutView({
-  title,
-  status,
-  controls,
-  onReturn,
-  ...stage
-}: ComponentProps<typeof MeetingStage> & {
-  title: string;
-  status?: string | null;
-  controls: MeetingControlsProps;
-  onReturn: () => void;
-}) {
-  return (
-    <section aria-label={`Meeting in ${title}`} className="flex h-screen min-w-0 flex-col">
-      <PageHeader
-        variant="pane"
-        title={title}
-        icon={<Video />}
-        actions={
-          <Button variant="outline" size="sm" onClick={onReturn}>
-            <ArrowLeft /> Return to main window
-          </Button>
-        }
-      />
-      <MeetingStatusRow participantCount={stage.participants.length} warning={status} />
-      <div className="flex min-h-0 flex-1 flex-col">
-        <MeetingStage {...stage} />
-      </div>
-      <div className="shrink-0 border-t px-3 py-3">
-        <MeetingControls {...controls} />
-      </div>
-    </section>
-  );
-}
-
-export function MeetingCallBar({
-  title,
-  count,
-  controls: { microphoneEnabled, cameraEnabled, sharing, onMicrophone, onCamera, onShare, onLeave },
-  reconnecting,
-  onOpen,
-  onPopOut,
-  poppedOut,
-}: {
-  title: string;
-  count: number;
-  controls: MeetingControlsProps;
-  reconnecting: boolean;
-  onOpen: () => void;
-  onPopOut: () => void;
-  poppedOut: boolean;
-}) {
-  return (
-    <div
-      role="region"
-      aria-label="Ongoing meeting"
-      className="flex min-w-0 shrink-0 flex-col gap-2 border-b bg-inset px-3 py-2 sm:flex-row sm:items-center"
-    >
-      <div className="flex min-w-0 flex-1 items-center gap-2">
-        <Video aria-hidden="true" className="size-4 shrink-0 text-primary" />
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{title}</p>
-          <p role="status" className="text-xs text-muted-foreground">
-            {reconnecting
-              ? "Reconnecting…"
-              : `${count} in meeting${sharing ? " · Sharing screen" : ""}`}
-          </p>
-        </div>
-      </div>
-      <div
-        role="group"
-        aria-label="Ongoing meeting controls"
-        className="flex flex-wrap items-center justify-end gap-2"
-      >
-        <IconAction
-          label={microphoneEnabled ? "Mute microphone" : "Unmute microphone"}
-          aria-pressed={microphoneEnabled}
-          onClick={onMicrophone}
-        >
-          {microphoneEnabled ? <Mic /> : <MicOff />}
-        </IconAction>
-        <IconAction
-          label={cameraEnabled ? "Turn camera off" : "Turn camera on"}
-          aria-pressed={cameraEnabled}
-          onClick={onCamera}
-        >
-          {cameraEnabled ? <Video /> : <VideoOff />}
-        </IconAction>
-        {sharing && (
-          <IconAction
-            label="Stop sharing"
-            variant="accent"
-            aria-pressed={sharing}
-            onClick={onShare}
-          >
-            <MonitorUp />
-          </IconAction>
-        )}
-        <Button variant="outline" size="sm" onClick={onOpen}>
-          <Maximize2 />
-          {poppedOut ? "Show call window" : "Open call"}
-        </Button>
-        {!poppedOut && (
-          <IconAction label="Pop out call" onClick={onPopOut}>
-            <ArrowUpRight />
-          </IconAction>
-        )}
-        <Button aria-label="Leave meeting" variant="destructive-ghost" size="sm" onClick={onLeave}>
-          <LogOut /> Leave
-        </Button>
-      </div>
-    </div>
-  );
-}
-
 export function MeetingRoomView({
   title,
   connection,
@@ -257,8 +139,6 @@ export function MeetingRoomView({
   controls,
   chat,
   people,
-  onMinimize,
-  onPopOut,
   onRetry,
   notice,
   onStageVisibleChange,
@@ -270,8 +150,6 @@ export function MeetingRoomView({
   controls: MeetingControlsProps;
   chat: ReactNode;
   people: ReactNode;
-  onMinimize: () => void;
-  onPopOut: () => void;
   onRetry: () => void;
   notice?: ReactNode;
   onStageVisibleChange?: (visible: boolean) => void;
@@ -302,18 +180,14 @@ export function MeetingRoomView({
             >
               <MessageSquareText />
             </IconAction>
-            <IconAction
-              label={`Participants, ${participants.length}`}
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Participants, ${participants.length}`}
               aria-pressed={panel === "people"}
               onClick={() => setPanel(panel === "people" ? null : "people")}
             >
               <Users />
-            </IconAction>
-            <IconAction label="Pop out call" onClick={onPopOut}>
-              <ArrowUpRight />
-            </IconAction>
-            <Button variant="outline" size="sm" onClick={onMinimize}>
-              <ArrowLeft /> Back to workspace
             </Button>
           </>
         }
@@ -344,12 +218,12 @@ export function MeetingRoomView({
               variant="pane"
               title={panel === "chat" ? "Meeting chat" : `Participants (${participants.length})`}
               actions={
-                <IconAction
-                  label={panel === "chat" ? "Close meeting chat" : "Close participants"}
-                  onClick={() => setPanel(null)}
-                >
-                  <X />
-                </IconAction>
+                // The header toggle opens and closes chat.
+                panel === "people" && (
+                  <IconAction label="Close participants" onClick={() => setPanel(null)}>
+                    <X />
+                  </IconAction>
+                )
               }
             />
             {panel === "chat" ? chat : people}

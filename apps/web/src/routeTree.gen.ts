@@ -26,6 +26,7 @@ import { Route as AuthenticatedStandaloneOrganizationsRouteImport } from './rout
 import { Route as PublicGuestLoginRouteImport } from './routes/_public/_guest/login'
 import { Route as PublicGuestSignupRouteImport } from './routes/_public/_guest/signup'
 import { Route as AuthenticatedFrameWorkspaceAgentsRouteImport } from './routes/_authenticated/_frame/_workspace/agents'
+import { Route as AuthenticatedFrameWorkspaceMeetingRouteImport } from './routes/_authenticated/_frame/_workspace/meeting'
 import { Route as AuthenticatedFrameWorkspaceMessagesRouteImport } from './routes/_authenticated/_frame/_workspace/messages'
 import { Route as AuthenticatedFrameWorkspaceNotificationsRouteImport } from './routes/_authenticated/_frame/_workspace/notifications'
 import { Route as AuthenticatedFrameSettingsOrganizationRouteRouteImport } from './routes/_authenticated/_frame/settings/organization/route'
@@ -135,6 +136,12 @@ const AuthenticatedFrameWorkspaceAgentsRoute =
   AuthenticatedFrameWorkspaceAgentsRouteImport.update({
     id: '/agents',
     path: '/agents',
+    getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
+  } as any)
+const AuthenticatedFrameWorkspaceMeetingRoute =
+  AuthenticatedFrameWorkspaceMeetingRouteImport.update({
+    id: '/meeting',
+    path: '/meeting',
     getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
   } as any)
 const AuthenticatedFrameWorkspaceMessagesRoute =
@@ -301,6 +308,7 @@ export interface FileRoutesByFullPath {
   '/signup': typeof PublicGuestSignupRoute
   '/settings/organization': typeof AuthenticatedFrameSettingsOrganizationRouteRouteWithChildren
   '/agents': typeof AuthenticatedFrameWorkspaceAgentsRoute
+  '/meeting': typeof AuthenticatedFrameWorkspaceMeetingRoute
   '/messages': typeof AuthenticatedFrameWorkspaceMessagesRoute
   '/notifications': typeof AuthenticatedFrameWorkspaceNotificationsRoute
   '/accept-invitation/$invitationId': typeof AuthenticatedStandaloneAcceptInvitationInvitationIdRoute
@@ -338,6 +346,7 @@ export interface FileRoutesByTo {
   '/login': typeof PublicGuestLoginRoute
   '/signup': typeof PublicGuestSignupRoute
   '/agents': typeof AuthenticatedFrameWorkspaceAgentsRoute
+  '/meeting': typeof AuthenticatedFrameWorkspaceMeetingRoute
   '/messages': typeof AuthenticatedFrameWorkspaceMessagesRoute
   '/notifications': typeof AuthenticatedFrameWorkspaceNotificationsRoute
   '/accept-invitation/$invitationId': typeof AuthenticatedStandaloneAcceptInvitationInvitationIdRoute
@@ -383,6 +392,7 @@ export interface FileRoutesById {
   '/_public/_guest/signup': typeof PublicGuestSignupRoute
   '/_authenticated/_frame/settings/organization': typeof AuthenticatedFrameSettingsOrganizationRouteRouteWithChildren
   '/_authenticated/_frame/_workspace/agents': typeof AuthenticatedFrameWorkspaceAgentsRoute
+  '/_authenticated/_frame/_workspace/meeting': typeof AuthenticatedFrameWorkspaceMeetingRoute
   '/_authenticated/_frame/_workspace/messages': typeof AuthenticatedFrameWorkspaceMessagesRoute
   '/_authenticated/_frame/_workspace/notifications': typeof AuthenticatedFrameWorkspaceNotificationsRoute
   '/_authenticated/_standalone/accept-invitation/$invitationId': typeof AuthenticatedStandaloneAcceptInvitationInvitationIdRoute
@@ -423,6 +433,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/settings/organization'
     | '/agents'
+    | '/meeting'
     | '/messages'
     | '/notifications'
     | '/accept-invitation/$invitationId'
@@ -460,6 +471,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/signup'
     | '/agents'
+    | '/meeting'
     | '/messages'
     | '/notifications'
     | '/accept-invitation/$invitationId'
@@ -504,6 +516,7 @@ export interface FileRouteTypes {
     | '/_public/_guest/signup'
     | '/_authenticated/_frame/settings/organization'
     | '/_authenticated/_frame/_workspace/agents'
+    | '/_authenticated/_frame/_workspace/meeting'
     | '/_authenticated/_frame/_workspace/messages'
     | '/_authenticated/_frame/_workspace/notifications'
     | '/_authenticated/_standalone/accept-invitation/$invitationId'
@@ -654,6 +667,13 @@ declare module '@tanstack/react-router' {
       path: '/agents'
       fullPath: '/agents'
       preLoaderRoute: typeof AuthenticatedFrameWorkspaceAgentsRouteImport
+      parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
+    }
+    '/_authenticated/_frame/_workspace/meeting': {
+      id: '/_authenticated/_frame/_workspace/meeting'
+      path: '/meeting'
+      fullPath: '/meeting'
+      preLoaderRoute: typeof AuthenticatedFrameWorkspaceMeetingRouteImport
       parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
     }
     '/_authenticated/_frame/_workspace/messages': {
@@ -836,6 +856,7 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedFrameWorkspaceRouteRouteChildren {
   AuthenticatedFrameWorkspaceAgentsRoute: typeof AuthenticatedFrameWorkspaceAgentsRoute
+  AuthenticatedFrameWorkspaceMeetingRoute: typeof AuthenticatedFrameWorkspaceMeetingRoute
   AuthenticatedFrameWorkspaceMessagesRoute: typeof AuthenticatedFrameWorkspaceMessagesRoute
   AuthenticatedFrameWorkspaceNotificationsRoute: typeof AuthenticatedFrameWorkspaceNotificationsRoute
   AuthenticatedFrameWorkspaceCalendarIndexRoute: typeof AuthenticatedFrameWorkspaceCalendarIndexRoute
@@ -852,6 +873,8 @@ const AuthenticatedFrameWorkspaceRouteRouteChildren: AuthenticatedFrameWorkspace
   {
     AuthenticatedFrameWorkspaceAgentsRoute:
       AuthenticatedFrameWorkspaceAgentsRoute,
+    AuthenticatedFrameWorkspaceMeetingRoute:
+      AuthenticatedFrameWorkspaceMeetingRoute,
     AuthenticatedFrameWorkspaceMessagesRoute:
       AuthenticatedFrameWorkspaceMessagesRoute,
     AuthenticatedFrameWorkspaceNotificationsRoute:

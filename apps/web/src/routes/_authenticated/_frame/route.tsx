@@ -1,5 +1,6 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 
+import { useMeetingWindowRoute } from "@/components/meetings/window/use-meeting-window-route";
 import { ComposerDraftProvider } from "@/components/messaging/composer/composer-drafts";
 import { OrganizationAppsProvider } from "@/components/workspace/apps/organization-apps";
 import { WorkspaceFrame } from "@/components/workspace/workspace-frame";
@@ -20,6 +21,7 @@ export const Route = createFileRoute("/_authenticated/_frame")({
 
 function FrameLayout() {
   const { session } = Route.useRouteContext();
+  const meetingWindow = useMeetingWindowRoute();
   return (
     <ComposerDraftProvider
       key={`${session.session.id}:${session.user.id}:${session.session.activeOrganizationId ?? ""}`}
@@ -30,14 +32,18 @@ function FrameLayout() {
         userId={session.user.id}
         organizationId={session.session.activeOrganizationId}
       >
-        <WorkspaceFrame
-          userId={session.user.id}
-          organizationId={session.session.activeOrganizationId}
-          name={session.user.name}
-          image={session.user.image}
-        >
+        {meetingWindow ? (
           <Outlet />
-        </WorkspaceFrame>
+        ) : (
+          <WorkspaceFrame
+            userId={session.user.id}
+            organizationId={session.session.activeOrganizationId}
+            name={session.user.name}
+            image={session.user.image}
+          >
+            <Outlet />
+          </WorkspaceFrame>
+        )}
       </OrganizationAppsProvider>
     </ComposerDraftProvider>
   );

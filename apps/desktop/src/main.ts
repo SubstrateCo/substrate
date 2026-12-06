@@ -147,6 +147,7 @@ function main() {
     desktopScheme,
   );
   let mainWindow: BrowserWindow | undefined;
+  let meetingWindow: BrowserWindow | undefined;
   const pendingDestinations: string[] = [];
 
   function acceptLinks(values: string[]) {
@@ -191,6 +192,15 @@ function main() {
       preload: fileURLToPath(
         new URL(app.isPackaged ? "./preload.cjs" : "../.runtime/preload.cjs", import.meta.url),
       ),
+      meetingPreload: fileURLToPath(
+        new URL(
+          app.isPackaged ? "./meeting-preload.cjs" : "../.runtime/meeting-preload.cjs",
+          import.meta.url,
+        ),
+      ),
+      onMeetingWindow: (child) => {
+        meetingWindow = child;
+      },
       startHidden: startHidden && !smokeTest,
       errorPageURL,
       errorPage,
@@ -516,12 +526,9 @@ function main() {
               )
             : ".",
         });
-        const allowDisplayCapture = configureScreenCapture(
-          desktopSession,
-          () => mainWindow,
-          rendererURL,
-        );
-        configurePermissions(desktopSession, () => mainWindow, rendererURL, allowDisplayCapture);
+        const appWindows = () => [mainWindow, meetingWindow];
+        const allowDisplayCapture = configureScreenCapture(desktopSession, appWindows, rendererURL);
+        configurePermissions(desktopSession, appWindows, rendererURL, allowDisplayCapture);
         Menu.setApplicationMenu(
           Menu.buildFromTemplate([
             ...(process.platform === "darwin" ? [{ role: "appMenu" as const }] : []),

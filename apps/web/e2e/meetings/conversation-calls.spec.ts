@@ -5,6 +5,7 @@ import { post, test, visit } from "../test-support/fixtures";
 import {
   captureMeetingScreen as capture,
   meetingChannel,
+  openMeetingWindow,
   reviewThemes,
   type MeetingTheme,
   setMeetingTheme,
@@ -36,13 +37,21 @@ async function joinFromPreview(page: Page) {
   return result.data;
 }
 
-async function endCall(page: Page, participantCount = 1) {
-  const room = page.getByRole("region", { name: /^Meeting in / });
+async function endCall(meeting: Page, participantCount = 1) {
+  const room = meeting.getByRole("region", { name: /^Meeting in / });
   await room
     .getByRole("button", { name: `Participants, ${participantCount}`, exact: true })
     .click();
   await room.getByRole("button", { name: "End meeting for everyone", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "End meeting", exact: true }).click();
+  await meeting
+    .getByRole("dialog")
+    .getByRole("button", { name: "End meeting", exact: true })
+    .click();
+  // The workspace keeps the meeting open until its window closes.
+  await Promise.all([
+    meeting.waitForEvent("close"),
+    meeting.getByRole("button", { name: "Close window", exact: true }).click(),
+  ]);
 }
 
 for (const theme of reviewThemes("dark")) {
@@ -66,8 +75,8 @@ for (const theme of reviewThemes("dark")) {
     const bounds = await start.boundingBox();
     expect(bounds?.y, "Start call is in the conversation header").toBeLessThan(180);
     await captureMeetingScreen(host.page, theme, "conversation-header-start-call");
-    await start.click();
-    const joined = await joinFromPreview(host.page);
+    const hostMeeting = await openMeetingWindow(host.page, start);
+    const joined = await joinFromPreview(hostMeeting);
     const call = joined.snapshot.call!;
     expect(call.scopeThreadId).toBeFalsy();
 
@@ -89,14 +98,14 @@ for (const theme of reviewThemes("dark")) {
     await captureMeetingScreen(reader.page, theme, "narrow-live-call-message");
     await reader.page.setViewportSize({ width: 1440, height: 900 });
 
-    const chat = host.page.getByRole("complementary", { name: "Meeting chat", exact: true });
+    const chat = hostMeeting.getByRole("complementary", { name: "Meeting chat", exact: true });
     const reply = chat.getByRole("textbox", { name: "Reply in thread", exact: true });
     await reply.fill("Keep the first step short. I’ll update the prototype.");
     await reply.press("Enter");
     await expect(
       chat.getByText("Keep the first step short. I’ll update the prototype.", { exact: true }),
     ).toBeVisible();
-    await captureMeetingScreen(host.page, theme, "call-thread-chat");
+    await captureMeetingScreen(hostMeeting, theme, "call-thread-chat");
     await row.hover();
     await row.getByRole("button", { name: "Reply in thread", exact: true }).click();
     const thread = reader.page.getByRole("complementary", { name: "Thread", exact: true });
@@ -116,7 +125,7 @@ for (const theme of reviewThemes("dark")) {
     ).toBeVisible();
     await captureMeetingScreen(reader.page, theme, "live-call-message-and-thread");
 
-    await endCall(host.page);
+    await endCall(hostMeeting);
     await thread.getByRole("button", { name: "Close thread", exact: true }).click();
     await expect(row.getByText("Call ended", { exact: true })).toBeVisible();
     await expect(row.getByRole("button", { name: "Join call", exact: true })).toHaveCount(0);
@@ -144,16 +153,19 @@ for (const theme of reviewThemes("dark")) {
       });
       await visit(host, channel.id, "/messages", { messageId: root.id });
       const thread = host.page.getByRole("complementary", { name: "Thread", exact: true });
-      await thread.getByRole("button", { name: "Start call", exact: true }).click();
-      const joined = await joinFromPreview(host.page);
+      const meeting = await openMeetingWindow(
+        host.page,
+        thread.getByRole("button", { name: "Start call", exact: true }),
+      );
+      const joined = await joinFromPreview(meeting);
       expect(joined.snapshot.call?.threadId).toBe(root.id);
       expect(joined.snapshot.call?.scopeThreadId).toBe(root.id);
-      const chat = host.page.getByRole("complementary", { name: "Meeting chat", exact: true });
+      const chat = meeting.getByRole("complementary", { name: "Meeting chat", exact: true });
       await expect(
         chat.getByText("I prefer the two-column layout.", { exact: true }),
       ).toBeVisible();
-      await captureMeetingScreen(host.page, theme, "existing-thread-call");
-      await endCall(host.page);
+      await captureMeetingScreen(meeting, theme, "existing-thread-call");
+      await endCall(meeting);
     });
 
     await test.step("DM calls notify the other person and open the same thread", async () => {
@@ -164,8 +176,11 @@ for (const theme of reviewThemes("dark")) {
       const recipient = reader;
       await visit(recipient, dm.id);
       await visit(host, dm.id);
-      await host.page.getByRole("button", { name: "Start call", exact: true }).click();
-      const started = await joinFromPreview(host.page);
+      const hostMeeting = await openMeetingWindow(
+        host.page,
+        host.page.getByRole("button", { name: "Start call", exact: true }),
+      );
+      const started = await joinFromPreview(hostMeeting);
       const incoming = recipient.page.getByRole("region", {
         name: "Incoming meeting call",
         exact: true,
@@ -174,11 +189,14 @@ for (const theme of reviewThemes("dark")) {
         incoming.getByText(`${actors.sender.name} is calling`, { exact: true }),
       ).toBeVisible();
       await captureMeetingScreen(recipient.page, theme, "dm-incoming-call");
-      await incoming.getByRole("button", { name: "Review and join", exact: true }).click();
-      const accepted = await joinFromPreview(recipient.page);
+      const recipientMeeting = await openMeetingWindow(
+        recipient.page,
+        incoming.getByRole("button", { name: "Review and join", exact: true }),
+      );
+      const accepted = await joinFromPreview(recipientMeeting);
       expect(accepted.snapshot.call?.id).toBe(started.snapshot.call?.id);
       expect(accepted.snapshot.call?.threadId).toBe(started.snapshot.call?.threadId);
-      await endCall(host.page, 2);
+      await endCall(hostMeeting, 2);
     });
   });
 }

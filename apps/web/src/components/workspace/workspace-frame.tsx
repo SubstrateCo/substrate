@@ -20,10 +20,8 @@ import { DesktopUpdateRail } from "@/components/desktop-updates/desktop-updates"
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { FloatingNotice, FloatingNoticeLayer } from "@/components/feedback/floating-notice";
 import { FloatingNoticeContext } from "@/components/feedback/floating-notice-context";
-import { MeetingNativeShare } from "@/components/meetings/meeting-native-share";
 import { MeetingWorkspaceProvider } from "@/components/meetings/meeting-workspace-provider";
 import { MeetingRingInbox } from "@/components/meetings/ringing/meeting-ring-inbox";
-import { MeetingWorkspaceSurface } from "@/components/meetings/session/meeting-session";
 import { OrganizationSwitcher } from "@/components/organizations/switcher/organization-switcher";
 import { useActorPresence } from "@/components/presence/use-presence";
 import { RealtimeContainerContext } from "@/components/realtime/realtime-container-context";
@@ -153,7 +151,6 @@ export function WorkspaceFrame({
             className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface pt-safe-0 md:rounded-tl-2xl"
           >
             <FloatingNoticeContext value={noticeLayer}>
-              <MeetingNativeShare />
               {showSearch && (
                 <WorkspaceTools
                   key={organizationId}
@@ -173,7 +170,6 @@ export function WorkspaceFrame({
                 </FloatingNotice>
               )}
               <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-                <MeetingWorkspaceSurface />
                 {!isAccessFailure(organization.error) && children}
                 <FloatingNoticeLayer ref={setNoticeLayer} />
               </div>

@@ -22,10 +22,11 @@ export function CallMessage({
   const selection = workspace?.selection;
   const selected =
     !!selection &&
-    sameMeetingScope(
-      { ...selection, conversationId: selection.conversation.id },
-      { organizationId, conversationId: message.conversationId, threadId: call.scopeThreadId },
-    );
+    sameMeetingScope(selection, {
+      organizationId,
+      conversationId: message.conversationId,
+      threadId: call.scopeThreadId,
+    });
   const join = useMutation({
     mutationFn: async () => {
       const conversations = await client.query(
@@ -53,11 +54,12 @@ export function CallMessage({
             </p>
           </div>
         </div>
-        {!call.endedAt && !selected && (
+        {/* The meeting window has no workspace meeting context: you are already in the call. */}
+        {!call.endedAt && workspace && !selected && (
           <Button
             size="sm"
             variant="outline"
-            disabled={!!selection || join.isPending || !workspace}
+            disabled={!!selection || join.isPending}
             onClick={() => join.mutate()}
           >
             Join call

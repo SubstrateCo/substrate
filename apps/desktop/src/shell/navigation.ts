@@ -1,4 +1,5 @@
 import { desktopOrigin } from "@substrate/contracts/desktop/links";
+import { meetingWindowName, meetingWindowPath } from "@substrate/contracts/desktop/meeting-window";
 
 export const applicationURL = new URL(process.env.SUBSTRATE_WEB_URL ?? "http://localhost:3000")
   .origin;
@@ -17,15 +18,16 @@ export function navigationTarget(value: string, appURL = applicationURL) {
   return url.origin === appURL ? "internal" : "external";
 }
 
-export function allowsMeetingPopout(
+export function allowsMeetingWindow(
   url: string,
   frameName: string,
   openerURL: string,
   rendererURL: string,
 ) {
   return (
-    url === "about:blank" &&
-    frameName === "substrate-meeting" &&
-    navigationTarget(openerURL, rendererURL) === "internal"
+    frameName === meetingWindowName &&
+    navigationTarget(openerURL, rendererURL) === "internal" &&
+    navigationTarget(url, rendererURL) === "internal" &&
+    new URL(url).pathname === meetingWindowPath
   );
 }

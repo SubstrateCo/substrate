@@ -29,10 +29,7 @@ export function ChannelMeetingAction({
   const selected = meetings.selection;
   const sameScope =
     selected &&
-    sameMeetingScope(
-      { ...selected, conversationId: selected.conversation.id },
-      { organizationId, conversationId: conversation.id, threadId },
-    );
+    sameMeetingScope(selected, { organizationId, conversationId: conversation.id, threadId });
   const otherMeeting = selected && !sameScope;
   const unavailable = snapshot.error || snapshot.data?.availability === "unavailable";
   let label = snapshot.data?.call ? "Join call" : "Start call";

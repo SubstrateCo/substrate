@@ -2,6 +2,7 @@ import { createFileRoute, Outlet } from "@tanstack/react-router";
 
 import { HarnessAuthUpdates } from "@/components/agents/sign-in/harness-auth-updates";
 import { DesktopUpdateNotice } from "@/components/desktop-updates/desktop-updates";
+import { useMeetingWindowRoute } from "@/components/meetings/window/use-meeting-window-route";
 import { InstallAppNotice } from "@/components/pwa/install-app-notice";
 import { RealtimeConnection } from "@/components/realtime/realtime-connection";
 import { usePushSync } from "@/hooks/use-push-sync";
@@ -22,18 +23,24 @@ export const Route = createFileRoute("/_authenticated")({
 
 function AuthenticatedLayout() {
   const { session } = Route.useRouteContext();
+  const meetingWindow = useMeetingWindowRoute();
   usePushSync(session.user.id);
   return (
     <RealtimeConnection
       userId={session.user.id}
       organizationId={session.session.activeOrganizationId ?? null}
+      relayed={meetingWindow}
     >
-      <DesktopUpdateNotice />
-      <HarnessAuthUpdates
-        userId={session.user.id}
-        organizationId={session.session.activeOrganizationId ?? null}
-      />
-      <InstallAppNotice />
+      {!meetingWindow && (
+        <>
+          <DesktopUpdateNotice />
+          <HarnessAuthUpdates
+            userId={session.user.id}
+            organizationId={session.session.activeOrganizationId ?? null}
+          />
+          <InstallAppNotice />
+        </>
+      )}
       <Outlet />
     </RealtimeConnection>
   );

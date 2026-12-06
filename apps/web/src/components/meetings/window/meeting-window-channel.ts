@@ -1,0 +1,43 @@
+import { meetingWindowName, meetingWindowPath } from "@substrate/contracts/desktop/meeting-window";
+
+import type { MessageLocation } from "@/queries/messaging/messages/new-messages";
+
+/**
+ * Messages between the workspace window and the meeting window. The meeting window owns the call;
+ * the workspace window only mirrors which meeting is open and follows links opened from the call.
+ */
+export type MeetingWindowMessage =
+  | { type: "query" }
+  | { type: "active"; scope: MessageLocation }
+  | { type: "closed" }
+  | { type: "navigate"; href: string };
+
+/**
+ * The meeting window repeats "active" at this interval. A closing window cannot always deliver
+ * "closed", so the workspace window treats three missed announcements as closed.
+ */
+export const meetingWindowHeartbeatMs = 1_000;
+export const meetingWindowStaleMs = 3 * meetingWindowHeartbeatMs;
+
+export function openMeetingWindowChannel(onMessage: (message: MeetingWindowMessage) => void) {
+  const channel = new BroadcastChannel("substrate-meeting-window");
+  channel.onmessage = ({ data }: MessageEvent<MeetingWindowMessage>) => onMessage(data);
+  return {
+    post: (message: MeetingWindowMessage) => channel.postMessage(message),
+    close: () => channel.close(),
+  };
+}
+
+export function meetingWindowURL(scope: MessageLocation & { callId?: string }) {
+  const url = new URL(meetingWindowPath, window.location.origin);
+  url.searchParams.set("workspaceId", scope.organizationId);
+  url.searchParams.set("conversationId", scope.conversationId);
+  if (scope.threadId) url.searchParams.set("threadId", scope.threadId);
+  if (scope.callId) url.searchParams.set("callId", scope.callId);
+  return url.href;
+}
+
+/** Opens the meeting window, or returns null when the browser blocks it. */
+export function openMeetingWindow(url: string) {
+  return window.open(url, meetingWindowName, "popup,width=1120,height=760");
+}

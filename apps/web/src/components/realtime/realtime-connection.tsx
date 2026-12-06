@@ -12,6 +12,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { realtimeBridge } from "@/lib/desktop/bridges";
 import { createBrowserPresenceActivity } from "@/lib/presence/activity";
 import { createBrowserRealtime } from "@/lib/realtime/browser";
+import { createRealtimeRelaySource, createRelayedRealtime } from "@/lib/realtime/relay";
 import { refreshSession } from "@/queries/auth/session";
 import { createPresenceSubscription } from "@/queries/presence/subscription";
 import { createRealtimeCache, type RealtimeHealth } from "@/queries/realtime/cache";
@@ -30,14 +31,17 @@ function liveStatus({ socket, health }: LiveState): RealtimeStatus {
 export function RealtimeConnection({
   userId,
   organizationId,
+  relayed = false,
   children,
 }: {
   userId: string;
   organizationId: string | null;
+  /** Receive updates from the workspace window instead of opening a connection. */
+  relayed?: boolean;
   children: ReactNode;
 }) {
   const content = (
-    <RealtimeConnectionContent userId={userId} organizationId={organizationId}>
+    <RealtimeConnectionContent userId={userId} organizationId={organizationId} relayed={relayed}>
       {children}
     </RealtimeConnectionContent>
   );
@@ -71,10 +75,12 @@ function PresenceProvider({
 function RealtimeConnectionContent({
   userId,
   organizationId,
+  relayed,
   children,
 }: {
   userId: string;
   organizationId: string | null;
+  relayed: boolean;
   children: ReactNode;
 }) {
   const queryClient = useQueryClient();
@@ -84,16 +90,19 @@ function RealtimeConnectionContent({
   const status = liveStatus(live);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
-    const nativeBridge = realtimeBridge();
-    const bridge = nativeBridge ?? createBrowserRealtime();
+    const nativeBridge = relayed ? undefined : realtimeBridge();
+    const bridge = relayed ? createRelayedRealtime() : (nativeBridge ?? createBrowserRealtime());
+    let socketStatus: RealtimeStatus = "connecting";
+    const relay = relayed ? undefined : createRealtimeRelaySource(() => socketStatus);
     const detachPresence = presence?.attach(bridge);
-    const activity = !nativeBridge
-      ? createBrowserPresenceActivity({
-          onChange: (activity) => {
-            void bridge.setPresenceActivity?.({ activity }).catch(() => {});
-          },
-        })
-      : undefined;
+    const activity =
+      !nativeBridge && !relayed
+        ? createBrowserPresenceActivity({
+            onChange: (activity) => {
+              void bridge.setPresenceActivity?.({ activity }).catch(() => {});
+            },
+          })
+        : undefined;
     let active = true;
     const controller = new AbortController();
     let connected = false;
@@ -112,6 +121,8 @@ function RealtimeConnectionContent({
     });
     const unsubscribe = bridge.onEvent((event) => {
       if (!active) return;
+      if (event.type === "status") socketStatus = event.status;
+      relay?.send(event);
       presence?.receive(event);
       if (event.type === "presence") return;
       if (event.type !== "status") {
@@ -149,12 +160,13 @@ function RealtimeConnectionContent({
       window.removeEventListener("focus", reconcile);
       document.removeEventListener("visibilitychange", onVisibility);
       unsubscribe();
+      relay?.close();
       activity?.stop();
       detachPresence?.();
       cache.dispose();
       void bridge.disconnect().catch(() => {});
     };
-  }, [organizationId, userId, queryClient, router, presence]);
+  }, [organizationId, userId, queryClient, router, presence, relayed]);
   return (
     <RealtimeContainerContext value={setContainer}>
       {status !== "connected" && <RealtimeStatusNotice status={status} container={container} />}

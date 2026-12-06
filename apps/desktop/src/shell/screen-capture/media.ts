@@ -21,9 +21,11 @@ import {
 
 export function configureScreenCapture(
   desktopSession: Session,
-  getWindow: () => BrowserWindow | undefined,
+  getWindows: () => (BrowserWindow | undefined)[],
   rendererURL: string,
 ) {
+  const appContents = () =>
+    getWindows().flatMap((window) => (window && !window.isDestroyed() ? [window.webContents] : []));
   const selection = createScreenCaptureSelection<WebFrameMain, DesktopCapturerSource>();
   const intent = createScreenCaptureIntent<WebFrameMain>();
   const failures = new WeakMap<WebFrameMain, ScreenCaptureFailure>();
@@ -34,7 +36,7 @@ export function configureScreenCapture(
     intent.cancel();
   };
   ipcMain.handle(mediaIPC.channel, (event, method, value) => {
-    if (!trustedSender(event, getWindow()?.webContents, rendererURL))
+    if (!appContents().some((contents) => trustedSender(event, contents, rendererURL)))
       throw new Error("Untrusted media request.");
     return handleBridge(mediaIPC.channel, mediaIPC.methods, {
       beginScreenCapture: () => {
@@ -73,12 +75,12 @@ export function configureScreenCapture(
   desktopSession.setDisplayMediaRequestHandler((request, callback) => {
     // SAFETY: Electron 43 accepts the documented null denial, but omits it from its types.
     const respond = callback as (streams: Electron.Streams | null) => void;
-    const contents = getWindow()?.webContents;
     const frame = request.frame;
+    const contents = appContents().find((item) => item.mainFrame === frame);
     const current = () =>
       !!contents &&
       !contents.isDestroyed() &&
-      contents === getWindow()?.webContents &&
+      appContents().includes(contents) &&
       contents.session === desktopSession &&
       frame !== null &&
       !frame.detached &&
@@ -183,7 +185,7 @@ export function configureScreenCapture(
       });
   });
   return (contents: Electron.WebContents) =>
-    contents === getWindow()?.webContents &&
+    appContents().includes(contents) &&
     contents.session === desktopSession &&
     !contents.isDestroyed() &&
     intent.permit(contents.mainFrame);

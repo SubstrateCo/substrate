@@ -1,15 +1,23 @@
+import { meetingWindowName } from "@substrate/contracts/desktop/meeting-window";
+
 import { useRouter } from "@tanstack/react-router";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { sameMeetingScope } from "@/components/meetings/conversation/meeting-scope";
-import {
-  MeetingWorkspaceContext,
-  type MeetingSelection,
-} from "@/components/meetings/meeting-context";
+import { MeetingWorkspaceContext } from "@/components/meetings/meeting-context";
 import { createMeetingSoundController } from "@/components/meetings/sounds";
+import {
+  meetingWindowHeartbeatMs,
+  meetingWindowStaleMs,
+  meetingWindowURL,
+  openMeetingWindow,
+  openMeetingWindowChannel,
+} from "@/components/meetings/window/meeting-window-channel";
 import { useDisposeOnUnmount } from "@/hooks/use-dispose-on-unmount";
 import { useMeetingRingPreferences } from "@/lib/device-preferences/meeting-ring";
+import type { MessageLocation } from "@/queries/messaging/messages/new-messages";
+import { toast } from "sonner";
 
 export function MeetingWorkspaceProvider({
   userId,
@@ -18,17 +26,49 @@ export function MeetingWorkspaceProvider({
   userId: string;
   children: ReactNode;
 }) {
-  const [selection, setSelection] = useState<MeetingSelection | null>(null);
-  const [expanded, setExpanded] = useState(true);
+  const [selection, setSelection] = useState<MessageLocation | null>(null);
+  const meetingWindow = useRef<Window | null>(null);
+  const lastAnnounced = useRef(0);
   const [sounds] = useState(createMeetingSoundController);
   const router = useRouter();
-  useEffect(
-    () =>
-      router.subscribe("onResolved", ({ fromLocation, toLocation }) => {
-        if (fromLocation && fromLocation.pathname !== toLocation.pathname) setExpanded(false);
-      }),
-    [router],
-  );
+  useEffect(() => {
+    const closed = () => {
+      meetingWindow.current = null;
+      lastAnnounced.current = 0;
+      setSelection(null);
+      sounds.stopAll();
+    };
+    const channel = openMeetingWindowChannel((message) => {
+      if (message.type === "active") {
+        lastAnnounced.current = Date.now();
+        setSelection(message.scope);
+      }
+      if (message.type === "closed") closed();
+      // Links opened in the call window open here, in the workspace.
+      if (
+        message.type === "navigate" &&
+        message.href.startsWith("/") &&
+        !message.href.startsWith("//")
+      ) {
+        void router.navigate({ href: message.href });
+        window.focus();
+      }
+    });
+    // A meeting window that outlived a reload of this window reports itself.
+    channel.post({ type: "query" });
+    // A closing or crashed meeting window cannot always report that it closed. Without a handle,
+    // as after this window reloads, the window counts as closed once it stops announcing itself.
+    const watch = setInterval(() => {
+      const opened = meetingWindow.current;
+      const silent =
+        lastAnnounced.current > 0 && Date.now() - lastAnnounced.current > meetingWindowStaleMs;
+      if (opened ? opened.closed : silent) closed();
+    }, meetingWindowHeartbeatMs);
+    return () => {
+      clearInterval(watch);
+      channel.close();
+    };
+  }, [router, sounds]);
   const preferences = useMeetingRingPreferences(userId);
   useEffect(() => {
     void sounds.setOutputDevice(preferences.speakerId);
@@ -42,26 +82,23 @@ export function MeetingWorkspaceProvider({
       value={{
         userId,
         selection,
-        expanded,
-        setExpanded,
         sounds,
         openMeeting: (organizationId, conversation, threadId, callId) => {
+          const scope = { organizationId, conversationId: conversation.id, threadId };
           // Keep a live call until the person explicitly leaves it.
-          if (
-            selection &&
-            !sameMeetingScope(
-              { ...selection, conversationId: selection.conversation.id },
-              { organizationId, conversationId: conversation.id, threadId },
-            )
-          )
+          if (selection && !sameMeetingScope(selection, scope)) return;
+          if (selection) {
+            // An empty URL focuses the open window by name without reloading its call.
+            (meetingWindow.current ?? window.open("", meetingWindowName))?.focus();
             return;
-          setSelection((current) => current ?? { organizationId, conversation, threadId, callId });
-          setExpanded(true);
-          void sounds.activate();
-        },
-        closeMeeting: () => {
-          sounds.stopAll();
-          setSelection(null);
+          }
+          const opened = openMeetingWindow(meetingWindowURL({ ...scope, callId }));
+          if (!opened) {
+            toast.error("Couldn’t open the meeting window. Allow pop-up windows and try again.");
+            return;
+          }
+          meetingWindow.current = opened;
+          setSelection(scope);
         },
       }}
     >

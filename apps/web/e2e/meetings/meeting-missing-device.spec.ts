@@ -2,6 +2,7 @@ import { isolateContext, test, visit } from "../test-support/fixtures";
 import {
   captureMeetingScreen,
   meetingChannel,
+  openMeetingWindow,
   reviewThemes,
   setMeetingTheme,
 } from "./test-support";
@@ -25,26 +26,29 @@ for (const theme of reviewThemes("light")) {
     await host.page.context().grantPermissions(["camera", "microphone"]);
     await setMeetingTheme(host.page, theme);
     await visit(host, channel.id);
-    await host.page.getByRole("button", { name: "Start call", exact: true }).click();
-    await host.page.getByRole("button", { name: "Turn camera on", exact: true }).click();
-    await expect(host.page.getByRole("alert")).toContainText(/not found|unavailable/i);
-    await expect(host.page.getByText("Your camera is unavailable", { exact: true })).toBeVisible();
-    await expect(host.page.locator("video")).toHaveCount(0);
-    await captureMeetingScreen(host.page, theme, "prejoin-missing-camera-synthetic-device-absence");
-    await host.page.getByRole("button", { name: "Device settings", exact: true }).click();
-    const devices = host.page.getByRole("dialog", { name: "Device settings", exact: true });
+    const meeting = await openMeetingWindow(
+      host.page,
+      host.page.getByRole("button", { name: "Start call", exact: true }),
+    );
+    await meeting.getByRole("button", { name: "Turn camera on", exact: true }).click();
+    await expect(meeting.getByRole("alert")).toContainText(/not found|unavailable/i);
+    await expect(meeting.getByText("Your camera is unavailable", { exact: true })).toBeVisible();
+    await expect(meeting.locator("video")).toHaveCount(0);
+    await captureMeetingScreen(meeting, theme, "prejoin-missing-camera-synthetic-device-absence");
+    await meeting.getByRole("button", { name: "Device settings", exact: true }).click();
+    const devices = meeting.getByRole("dialog", { name: "Device settings", exact: true });
     await devices.getByRole("combobox", { name: "Camera", exact: true }).click();
     await expect(
-      host.page.getByRole("option", { name: "System default", exact: true }),
+      meeting.getByRole("option", { name: "System default", exact: true }),
     ).toBeVisible();
-    await expect(host.page.getByRole("option")).toHaveCount(1);
+    await expect(meeting.getByRole("option")).toHaveCount(1);
     await captureMeetingScreen(
-      host.page,
+      meeting,
       theme,
       "device-settings-missing-camera-synthetic-device-absence",
     );
-    await host.page.keyboard.press("Escape");
+    await meeting.keyboard.press("Escape");
     await devices.getByRole("button", { name: "Done", exact: true }).click();
-    await host.page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await meeting.getByRole("button", { name: "Cancel", exact: true }).click();
   });
 }
