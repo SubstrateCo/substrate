@@ -87,6 +87,11 @@ export const messagingParticipants = pgTable(
     notificationsMutedUntil: timestamp("notifications_muted_until", { withTimezone: true }),
     /** The participant's own sidebar section. Null keeps the conversation in a built-in one. */
     sidebarSectionId: uuid("sidebar_section_id"),
+    /**
+     * When the participant hid the conversation from their sidebar. A message after this time
+     * shows it again. Hiding deletes nothing and changes nothing for other participants.
+     */
+    sidebarHiddenAt: timestamp("sidebar_hidden_at", { withTimezone: true }),
   },
   (table) => [
     primaryKey({ columns: [table.conversationId, table.actorEntityId] }),

@@ -1,0 +1,1 @@
+ALTER TABLE "messaging_participants" ADD COLUMN "sidebar_hidden_at" timestamp with time zone;

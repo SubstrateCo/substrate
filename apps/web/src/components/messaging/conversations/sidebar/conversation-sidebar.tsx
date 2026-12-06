@@ -1,6 +1,6 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import { conversationName } from "@substrate/contracts/messaging/conversations";
-import type { SidebarSection } from "@substrate/contracts/messaging/sidebar";
+import { canHideConversation, type SidebarSection } from "@substrate/contracts/messaging/sidebar";
 
 import { useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps } from "@tanstack/react-router";
@@ -59,7 +59,9 @@ export type SidebarOrganizer = {
   onRename: (section: SidebarSection) => void;
   onDelete: (section: SidebarSection) => void;
   onReorder: (sectionIds: string[]) => void;
-  /** A conversation the person left or deleted from its row. */
+  /** Hides a direct conversation from the sidebar until someone posts in it again. */
+  onHide: (conversation: Conversation) => void;
+  /** A conversation the person left, deleted or hid from its row. */
   onRemoved: (conversationId: string) => Promise<void> | void;
 };
 
@@ -393,6 +395,9 @@ function ConversationSidebarItem({
       sectionId={filed ? (conversation.sidebarSectionId ?? null) : null}
       onMove={(sectionId) => organizer.onMove(conversation.id, sectionId)}
       onCreate={() => organizer.onCreate(conversation)}
+      onHide={
+        canHideConversation(conversation.kind) ? () => organizer.onHide(conversation) : undefined
+      }
       onRemoved={() => organizer.onRemoved(conversation.id)}
       renderRow={(menuButton) => (
         <div

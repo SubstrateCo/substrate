@@ -12,16 +12,19 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
 import type { MessagingSessionResolver } from "../../../core/session/messaging";
 import { AccessDeniedError, ValidationError } from "../../../errors";
+import { readOperations } from "../read-state/read-state";
+import { messagingMessages } from "../schema";
 import {
   createSection,
   deleteSection,
+  hideConversation,
   listSections,
   orderSections,
   placeConversation,
   renameSection,
   requireSection,
 } from "./sidebar-store";
-import { is } from "drizzle-orm";
+import { and, desc, eq, inArray, is, isNull, or } from "drizzle-orm";
 import { PgTransaction } from "drizzle-orm/pg-core";
 
 const nameInvalid = `Enter a section name of 1 to ${sidebarSectionLimits.name} characters.`;
@@ -54,6 +57,42 @@ export function sidebarOperations(
 
   function write<T>(work: (tx: DatabaseExecutor) => Promise<T>) {
     return is(db, PgTransaction) ? work(db) : db.transaction(work);
+  }
+
+  /** Reads the timeline and every unread thread of a conversation through their newest message. */
+  async function readAll(tx: DatabaseExecutor, conversationId: string) {
+    const reads = readOperations(tx, scope, authenticate);
+    const unread = (await reads.unreadCounts()).find(
+      (row) => row.conversationId === conversationId,
+    );
+    if (!unread) return;
+    const threadIds = [...new Set(unread.unreadReplyThreadIds)];
+    const newest = await tx
+      .selectDistinctOn([messagingMessages.threadId], {
+        id: messagingMessages.id,
+        threadId: messagingMessages.threadId,
+      })
+      .from(messagingMessages)
+      .where(
+        and(
+          eq(messagingMessages.conversationId, conversationId),
+          or(
+            unread.firstUnreadMessageId ? isNull(messagingMessages.threadId) : undefined,
+            threadIds.length ? inArray(messagingMessages.threadId, threadIds) : undefined,
+          ),
+        ),
+      )
+      .orderBy(
+        messagingMessages.threadId,
+        desc(messagingMessages.createdAt),
+        desc(messagingMessages.id),
+      );
+    for (const message of newest)
+      await reads.markRead(
+        conversationId,
+        message.id,
+        message.threadId ? { threadId: message.threadId } : {},
+      );
   }
 
   return {
@@ -105,6 +144,20 @@ export function sidebarOperations(
         await orderSections(tx, person, input.data.sectionIds);
         sidebarChanged(tx, person.organizationId, person.actorEntityId);
         return listSections(tx, person);
+      });
+    },
+
+    /**
+     * Hides a direct conversation from the person's sidebar until someone posts again, or shows
+     * it again. Hiding reads its unread messages, so no badge counts what the sidebar hides.
+     */
+    async hideConversation(conversationId: string, hidden: boolean) {
+      return write(async (tx) => {
+        const person = await owner(tx);
+        await hideConversation(tx, person, conversationId, hidden);
+        if (hidden) await readAll(tx, conversationId);
+        sidebarChanged(tx, person.organizationId, person.actorEntityId);
+        return { conversationId, hidden };
       });
     },
 

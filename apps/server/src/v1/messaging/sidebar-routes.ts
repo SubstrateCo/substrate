@@ -2,6 +2,7 @@ import { workspaceInput } from "@substrate/contracts/messaging/input";
 import {
   createSidebarSectionInput,
   deleteSidebarSectionInput,
+  hideConversationInput,
   moveToSidebarSectionInput,
   renameSidebarSectionInput,
   reorderSidebarSectionsInput,
@@ -43,5 +44,8 @@ export function createSidebarRoutes(
     )
     .post("/move", v("json", moveToSidebarSectionInput), scopes.workspace("json"), async (c) =>
       respond(c, await service.move(c.var.scope, c.req.valid("json"))),
+    )
+    .post("/hide", v("json", hideConversationInput), scopes.workspace("json"), async (c) =>
+      respond(c, await service.hide(c.var.scope, c.req.valid("json"))),
     );
 }

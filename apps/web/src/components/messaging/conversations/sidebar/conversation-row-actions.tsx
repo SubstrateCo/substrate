@@ -26,7 +26,15 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { useRecordUrl } from "@/hooks/use-record-url";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { messageLink } from "@/lib/navigation/record-links";
-import { Ellipsis, Folder, FolderInput, FolderMinus, FolderPlus, Link2 } from "lucide-react";
+import {
+  Ellipsis,
+  EyeOff,
+  Folder,
+  FolderInput,
+  FolderMinus,
+  FolderPlus,
+  Link2,
+} from "lucide-react";
 import { toast } from "sonner";
 
 // A small button beside the row, but a finger needs a larger target.
@@ -41,6 +49,8 @@ type RowMenu = {
   sectionId: string | null;
   onMove: (sectionId: string | null) => void;
   onCreate: () => void;
+  /** Set when the person can hide this conversation from their sidebar. */
+  onHide?: () => void;
 };
 
 /**
@@ -112,6 +122,7 @@ function RowMenuItems({
   sectionId,
   onMove,
   onCreate,
+  onHide,
   children,
 }: RowMenu & {
   kit: MenuKit;
@@ -183,6 +194,12 @@ function RowMenuItems({
         <Link2 aria-hidden="true" />
         Copy link
       </Item>
+      {onHide && (
+        <Item onSelect={onHide}>
+          <EyeOff aria-hidden="true" />
+          Hide conversation
+        </Item>
+      )}
       {children}
     </>
   );

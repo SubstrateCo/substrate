@@ -1,4 +1,8 @@
-import { sidebarSectionLimits, type SidebarSection } from "@substrate/contracts/messaging/sidebar";
+import {
+  hideableKinds,
+  sidebarSectionLimits,
+  type SidebarSection,
+} from "@substrate/contracts/messaging/sidebar";
 
 import type { DatabaseExecutor } from "../../../core/executor";
 import { AccessDeniedError, mapPostgresError, ValidationError } from "../../../errors";
@@ -156,6 +160,43 @@ export async function placeConversation(
     )
     .returning({ conversationId: messagingParticipants.conversationId });
   if (!moved.length) throw new AccessDeniedError();
+}
+
+/**
+ * Hides a direct conversation the person has joined from their sidebar, or shows it again.
+ * Returns the hidden time, or null when shown.
+ */
+export async function hideConversation(
+  tx: DatabaseExecutor,
+  person: SidebarOwner,
+  conversationId: string,
+  hidden: boolean,
+) {
+  const [row] = await tx
+    .update(messagingParticipants)
+    .set({ sidebarHiddenAt: hidden ? sql`now()` : null })
+    .where(
+      and(
+        eq(messagingParticipants.conversationId, conversationId),
+        eq(messagingParticipants.actorEntityId, person.actorEntityId),
+        isNull(messagingParticipants.leftAt),
+        inArray(
+          messagingParticipants.conversationId,
+          tx
+            .select({ id: messagingConversations.id })
+            .from(messagingConversations)
+            .where(
+              and(
+                eq(messagingConversations.id, conversationId),
+                inArray(messagingConversations.kind, hideableKinds),
+              ),
+            ),
+        ),
+      ),
+    )
+    .returning({ hiddenAt: messagingParticipants.sidebarHiddenAt });
+  if (!row) throw new AccessDeniedError();
+  return row.hiddenAt;
 }
 
 /** The section of each conversation the person has joined, among the given conversations. */

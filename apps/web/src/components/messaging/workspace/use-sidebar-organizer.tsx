@@ -48,6 +48,23 @@ export function useSidebarOrganizer(
       actions.reorder.mutate(sectionIds, {
         onError: failed("We couldn’t reorder your sections. Try again."),
       }),
+    onHide: (conversation) => {
+      const hide = (hidden: boolean) =>
+        actions.hide.mutateAsync({ conversationId: conversation.id, hidden });
+      hide(true)
+        .then(() => {
+          toast.success(`${conversationName(conversation)} hidden`, {
+            description: "It comes back when someone sends a message.",
+            action: {
+              label: "Undo",
+              onClick: () =>
+                void hide(false).catch(failed("We couldn’t show this conversation again.")),
+            },
+          });
+          return onRemoved(conversation.id);
+        })
+        .catch(failed("We couldn’t hide this conversation. Try again."));
+    },
     onRemoved,
   };
   const open = dialog.value;

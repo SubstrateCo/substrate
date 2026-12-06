@@ -1,4 +1,4 @@
-import { workspaceInput } from "../input.ts";
+import { workspaceInput, type ConversationKind } from "../input.ts";
 import { z } from "zod";
 
 /** Limits for a person's own sidebar sections. */
@@ -28,6 +28,19 @@ export const deleteSidebarSectionInput = workspaceInput.extend({ sectionId: z.uu
 /** Every section of the person, in the new order. */
 export const reorderSidebarSectionsInput = workspaceInput.extend({
   sectionIds: z.array(z.uuid()).max(sidebarSectionLimits.sections),
+});
+
+/** The conversations in Direct messages, which a person may hide from their sidebar. */
+export const hideableKinds = ["dm", "agent_dm", "group"] as const satisfies ConversationKind[];
+
+export function canHideConversation(kind: ConversationKind) {
+  return hideableKinds.some((hideable) => hideable === kind);
+}
+
+/** Hides a conversation from the person's sidebar until a new message, or shows it again. */
+export const hideConversationInput = workspaceInput.extend({
+  conversationId: z.uuid(),
+  hidden: z.boolean(),
 });
 
 /** Files a conversation into a section, or back into its built-in section with `null`. */

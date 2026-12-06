@@ -1,6 +1,7 @@
 import type {
   createSidebarSectionInput,
   deleteSidebarSectionInput,
+  hideConversationInput,
   moveToSidebarSectionInput,
   renameSidebarSectionInput,
   reorderSidebarSectionsInput,
@@ -51,6 +52,13 @@ export function createSidebarService(publish: CommittedPublisher) {
             input.conversationId,
             input.sectionId,
           ),
+        ),
+      );
+    },
+    hide(scope: WorkspaceScope, input: z.output<typeof hideConversationInput>) {
+      return serviceResult(async () =>
+        publish(
+          await scope.repositories.messaging.hideConversation(input.conversationId, input.hidden),
         ),
       );
     },

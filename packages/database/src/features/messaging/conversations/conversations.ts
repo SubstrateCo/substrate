@@ -32,12 +32,13 @@ import {
   validateCreate,
   type Viewer,
 } from "../policy";
-import { messagingConversations, messagingParticipants } from "../schema";
+import { messagingConversations, messagingMessages, messagingParticipants } from "../schema";
 import { messagingConnections } from "../sharing.schema";
+import { sidebarChanged } from "../sidebar/sidebar";
 import { directMessageKey } from "./direct-messages/direct-messages";
 import { activeMembers, endParticipation, hasOtherPerson, setOwner, writeMembers } from "./members";
 import { ownedAgents, recipients } from "./recipients";
-import { and, asc, countDistinct, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, countDistinct, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 interface CreateConversationInput {
@@ -193,12 +194,17 @@ export function conversationOperations(
                 ),
               )
           : [];
-        // The viewer's own sidebar sections. Nobody else's placement is read.
+        // The viewer's own sidebar sections. Nobody else's placement is read. A hidden
+        // conversation shows again once a message arrives after it was hidden.
         const placements = ids.length
           ? await tx
               .select({
                 conversationId: messagingParticipants.conversationId,
                 sectionId: messagingParticipants.sidebarSectionId,
+                hidden: sql<boolean>`(${messagingParticipants.sidebarHiddenAt} IS NOT NULL
+                  AND NOT EXISTS (SELECT 1 FROM ${messagingMessages}
+                    WHERE ${messagingMessages.conversationId} = ${messagingParticipants.conversationId}
+                      AND ${messagingMessages.createdAt} > ${messagingParticipants.sidebarHiddenAt}))`,
               })
               .from(messagingParticipants)
               .where(
@@ -238,6 +244,7 @@ export function conversationOperations(
               host: org.id === row.organizationId,
               own: org.id === scope.organizationId,
             }));
+          const placement = placements.find((item) => item.conversationId === row.id);
           return {
             ...conversationView(row),
             subject: discussionSubject,
@@ -275,9 +282,8 @@ export function conversationOperations(
               }),
             ),
             joined: members.some((participant) => participant.userId === scope.userId),
-            sidebarSectionId:
-              placements.find((placement) => placement.conversationId === row.id)?.sectionId ??
-              null,
+            sidebarSectionId: placement?.sectionId ?? null,
+            sidebarHidden: placement?.hidden ?? false,
             canShare: canShare(row, viewer, connectedIds.has(scope.organizationId)),
             canManage: canManage(row, viewer),
             canDelete: canDelete(row, viewer),
@@ -325,7 +331,22 @@ export function conversationOperations(
             .select()
             .from(messagingConversations)
             .where(eq(messagingConversations.dmKey, dmKey!));
-          if (existing) return conversationView(existing);
+          if (existing) {
+            // Starting a DM the person hid brings it back to their sidebar.
+            const shown = await tx
+              .update(messagingParticipants)
+              .set({ sidebarHiddenAt: null })
+              .where(
+                and(
+                  eq(messagingParticipants.conversationId, existing.id),
+                  eq(messagingParticipants.actorEntityId, actor.entityId),
+                  isNotNull(messagingParticipants.sidebarHiddenAt),
+                ),
+              )
+              .returning({ conversationId: messagingParticipants.conversationId });
+            if (shown.length) sidebarChanged(tx, scope.organizationId, actor.entityId);
+            return conversationView(existing);
+          }
         }
         await writeMembers(
           tx,

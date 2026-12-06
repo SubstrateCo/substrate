@@ -3,6 +3,7 @@ import type { workspaceInput } from "@substrate/contracts/messaging/input";
 import type {
   createSidebarSectionInput,
   deleteSidebarSectionInput,
+  hideConversationInput,
   moveToSidebarSectionInput,
   renameSidebarSectionInput,
   reorderSidebarSectionsInput,
@@ -34,3 +35,5 @@ export const moveToSidebarSection = ({
   data,
 }: ApiInput<z.input<typeof moveToSidebarSectionInput>>) =>
   readResult(sidebar.move.$post({ json: data }));
+export const hideConversation = ({ data }: ApiInput<z.input<typeof hideConversationInput>>) =>
+  readResult(sidebar.hide.$post({ json: data }));

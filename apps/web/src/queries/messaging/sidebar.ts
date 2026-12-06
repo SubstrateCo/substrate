@@ -2,9 +2,12 @@ import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query
 
 import { queryKeys } from "../keys";
 import { invalidateConversationLists } from "./mutations";
+import { invalidateReadState } from "./unread/read-state";
+import type { unreadCounts } from "@/api/messaging/read-state";
 import {
   createSidebarSection,
   deleteSidebarSection,
+  hideConversation,
   listSidebarSections,
   moveToSidebarSection,
   renameSidebarSection,
@@ -21,6 +24,7 @@ export const sidebarSectionsOptions = (organizationId: string) =>
   });
 
 type Sections = Awaited<ReturnType<typeof listSidebarSections>>;
+type UnreadRows = Awaited<ReturnType<typeof unreadCounts>>;
 
 /** Shows a conversation in its new section at once; the refresh confirms it. */
 function placeConversation(
@@ -94,5 +98,28 @@ export function useSidebarSectionActions(organizationId: string) {
       placeConversation(client, organizationId, conversationId, sectionId),
     onSettled: settle,
   });
-  return { create, rename, remove, reorder, move };
+  const hide = useMutation({
+    mutationFn: (input: { conversationId: string; hidden: boolean }) =>
+      hideConversation({ data: { organizationId, ...input } }),
+    onMutate: ({ conversationId, hidden }) => {
+      client.setQueryData<Conversation[]>(queryKeys.conversationList(organizationId), (list) =>
+        list?.map((conversation) =>
+          conversation.id === conversationId
+            ? { ...conversation, sidebarHidden: hidden }
+            : conversation,
+        ),
+      );
+      // Hiding reads the conversation, so its unread count would otherwise keep it listed.
+      if (hidden)
+        client.setQueryData<UnreadRows>(queryKeys.messageUnread(organizationId), (rows) =>
+          rows?.filter((row) => row.conversationId !== conversationId),
+        );
+    },
+    onSettled: () =>
+      Promise.all([
+        settle(),
+        invalidateReadState(client, organizationId, { moved: true, cleared: true }),
+      ]),
+  });
+  return { create, rename, remove, reorder, move, hide };
 }

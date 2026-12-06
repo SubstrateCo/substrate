@@ -36,6 +36,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { lastViewed, preferences, usePreference } from "@/lib/device-preferences";
 import type { Conversation } from "@/lib/messaging/conversations";
+import { shownInSidebar } from "@/lib/messaging/hidden-conversations";
 import { recentConversations, visitConversation } from "@/lib/messaging/recent-conversations";
 import { messageLink, type MessageSource } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
@@ -123,7 +124,8 @@ export function MessagingWorkspace({
         unreadCount: row?.unreadCount ?? 0,
         mentionCount: row?.mentionCount ?? 0,
       };
-    });
+    })
+    .filter((conversation) => shownInSidebar(conversation, conversationId));
   const sidebarIds = sidebarConversations.map((conversation) => conversation.id);
   const restoredId = lastViewed(lastConversationId, sidebarIds);
   const restored = isMobile
