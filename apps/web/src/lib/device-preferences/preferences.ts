@@ -86,4 +86,8 @@ export const preferences = {
     schema: z.enum(["people", "companies"]),
     fallback: "people",
   }),
+  filesLayout: definePreference<"list" | "grid">("substrate:files:layout", {
+    schema: z.enum(["list", "grid"]),
+    fallback: "list",
+  }),
 };

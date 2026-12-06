@@ -7,12 +7,14 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 
 import { FileNameDialog } from "./file-detail";
-import { fileIcon, fileSize, fileType } from "./file-presentation";
+import { fileIcon, fileLink, fileSize, fileType } from "./file-presentation";
+import { FilesGrid } from "./files-grid";
 import { uploadAttachment } from "@/api/files/attachments";
 import { FileDropZone } from "@/components/attachments/file-drop-zone";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
+import { SegmentedControl } from "@/components/forms/segmented-control";
 import { RowAction } from "@/components/layout/actions/row-actions";
 import { PageHeader, BackLink } from "@/components/layout/page-header";
 import {
@@ -20,6 +22,7 @@ import {
   PageContent,
   PageSection,
   PageToolbar,
+  PageToolbarActions,
   PageSidebar,
   PageSidebarHeader,
   PageSidebarContent,
@@ -34,19 +37,39 @@ import { Input } from "@/components/ui/input";
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { filesLink, recordLink } from "@/lib/navigation/record-links";
+import { preferences, usePreference } from "@/lib/device-preferences";
 import {
   fileLibraryOptions,
   fileRecordOptions,
   useFileLibraryMutations,
 } from "@/queries/files/library";
-import { Files, Folder, Info, LockKeyhole, Plus, Upload, Users, UserRound } from "lucide-react";
+import {
+  Files,
+  Folder,
+  Info,
+  LayoutGrid,
+  List,
+  LockKeyhole,
+  Plus,
+  Upload,
+  Users,
+  UserRound,
+} from "lucide-react";
 
 const views = [
   { key: "all", label: "All files", icon: Files, search: {} },
   { key: "mine", label: "My files", icon: UserRound, search: { view: "mine" } },
   { key: "shared", label: "Shared with me", icon: Users, search: { view: "shared" } },
 ] as const;
+const layouts = [
+  { value: "list", label: "List", icon: List },
+  { value: "grid", label: "Thumbnails", icon: LayoutGrid },
+] as const;
+const empty = {
+  title: "A place for your files",
+  description: "Upload a file or create a folder.",
+  icon: Folder,
+};
 
 export function FilesWorkspace({
   folderId,
@@ -105,6 +128,25 @@ export function FilesWorkspace({
     (a, b) =>
       Number(b.entityType === "file_folder") - Number(a.entityType === "file_folder") ||
       a.name.localeCompare(b.name),
+  );
+  const layout = usePreference(preferences.filesLayout);
+  const hasNextPage = !!list.data?.nextCursor;
+  const turnPage = (index: number) => {
+    if (index < pages.pageIndex) pages.previous();
+    else if (list.data?.nextCursor) pages.next(list.data.nextCursor);
+  };
+  const details = (item: LibraryRecord) => (
+    <RowAction
+      label={`Details for ${item.name}`}
+      onClick={() =>
+        void navigate({
+          to: ".",
+          search: (previous) => ({ ...previous, record: item.entityId }),
+        })
+      }
+    >
+      <Info aria-hidden="true" />
+    </RowAction>
   );
   let title: string = views.find((item) => item.key === view)?.label ?? "All files";
   if (folderId) title = folder.data?.name ?? "Folder";
@@ -217,67 +259,82 @@ export function FilesWorkspace({
                 <NativeSelectOption value="folder">Folders</NativeSelectOption>
                 <NativeSelectOption value="file">Files</NativeSelectOption>
               </NativeSelect>
+              <PageToolbarActions>
+                <SegmentedControl
+                  aria-label="File layout"
+                  iconOnly
+                  value={layout}
+                  options={layouts}
+                  onValueChange={preferences.filesLayout.write}
+                />
+              </PageToolbarActions>
             </PageToolbar>
-            <AppTable
-              name="Files"
-              columns={fileColumns(organizationId)}
-              data={items}
-              getRowId={(item) => item.entityId}
-              loading={list.isPending}
-              error={list.error}
-              onRetry={() => void list.refetch()}
-              empty={{
-                title: "A place for your files",
-                description: "Upload a file or create a folder.",
-                icon: Folder,
-              }}
-              pagination={{
-                mode: "server",
-                pageIndex: pages.pageIndex,
-                pageSize: 50,
-                hasNextPage: !!list.data?.nextCursor,
-                onPageChange: (index) => {
-                  if (index < pages.pageIndex) pages.previous();
-                  else if (list.data?.nextCursor) pages.next(list.data.nextCursor);
-                },
-              }}
-              rowActions={{
-                label: (item) => `Details for ${item.name}`,
-                render: (item) => (
-                  <RowAction
-                    label={`Details for ${item.name}`}
-                    onClick={() =>
-                      void navigate({
-                        to: ".",
-                        search: (previous) => ({ ...previous, record: item.entityId }),
-                      })
-                    }
-                  >
-                    <Info aria-hidden="true" />
-                  </RowAction>
-                ),
-              }}
-              renderMobileRow={(item) => {
-                const Icon = fileIcon(item);
-                return (
-                  <Item asChild>
-                    <Link {...target(organizationId, item)} aria-label={item.name}>
-                      <ItemMedia variant="icon">
-                        <Icon aria-hidden="true" />
-                      </ItemMedia>
-                      <ItemContent>
-                        <ItemTitle>{item.name}</ItemTitle>
-                        <ItemDescription>
-                          {item.entityType === "file_folder" ? "Folder" : fileSize(item.size)} ·{" "}
-                          <Timestamp value={item.updatedAt} />
-                        </ItemDescription>
-                      </ItemContent>
-                      <LockKeyhole aria-hidden="true" className="size-4 text-muted-foreground" />
-                    </Link>
-                  </Item>
-                );
-              }}
-            />
+            {layout === "grid" ? (
+              <FilesGrid
+                items={items}
+                loading={list.isPending}
+                error={list.error}
+                onRetry={() => void list.refetch()}
+                empty={empty}
+                pager={
+                  pages.pageIndex > 0 || hasNextPage
+                    ? {
+                        name: "Files",
+                        pageIndex: pages.pageIndex,
+                        pageCount: -1,
+                        canPrevious: pages.pageIndex > 0,
+                        canNext: hasNextPage,
+                        onPageChange: turnPage,
+                        disabled: list.isFetching,
+                      }
+                    : undefined
+                }
+                organizationId={organizationId}
+                actions={details}
+              />
+            ) : (
+              <AppTable
+                name="Files"
+                columns={fileColumns(organizationId)}
+                data={items}
+                getRowId={(item) => item.entityId}
+                loading={list.isPending}
+                error={list.error}
+                onRetry={() => void list.refetch()}
+                empty={empty}
+                pagination={{
+                  mode: "server",
+                  pageIndex: pages.pageIndex,
+                  pageSize: 50,
+                  hasNextPage,
+                  onPageChange: turnPage,
+                }}
+                rowActions={{
+                  label: (item) => `Details for ${item.name}`,
+                  render: details,
+                }}
+                renderMobileRow={(item) => {
+                  const Icon = fileIcon(item);
+                  return (
+                    <Item asChild>
+                      <Link {...target(organizationId, item)} aria-label={item.name}>
+                        <ItemMedia variant="icon">
+                          <Icon aria-hidden="true" />
+                        </ItemMedia>
+                        <ItemContent>
+                          <ItemTitle>{item.name}</ItemTitle>
+                          <ItemDescription>
+                            {item.entityType === "file_folder" ? "Folder" : fileSize(item.size)} ·{" "}
+                            <Timestamp value={item.updatedAt} />
+                          </ItemDescription>
+                        </ItemContent>
+                        <LockKeyhole aria-hidden="true" className="size-4 text-muted-foreground" />
+                      </Link>
+                    </Item>
+                  );
+                }}
+              />
+            )}
           </PageSection>
         </FileDropZone>
         {creating && (
@@ -306,10 +363,7 @@ export function FilesWorkspace({
 }
 
 const column = createAppColumnHelper<LibraryRecord>();
-const target = (organizationId: string, item: LibraryRecord) =>
-  item.entityType === "file_folder"
-    ? filesLink(organizationId, item.entityId)
-    : recordLink(organizationId, item);
+const target = fileLink;
 function fileColumns(organizationId: string) {
   return column.columns([
     column.accessor("name", {

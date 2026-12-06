@@ -1,6 +1,13 @@
 import type { LibraryRecord } from "@substrate/contracts/files/library";
 
+import { filesLink, recordLink } from "@/lib/navigation/record-links";
 import { File, FileText, Folder, Image } from "lucide-react";
+
+/** A folder opens in Files; a file opens its details. */
+export const fileLink = (organizationId: string, item: LibraryRecord) =>
+  item.entityType === "file_folder"
+    ? filesLink(organizationId, item.entityId)
+    : recordLink(organizationId, item);
 
 export function fileSize(size: number | null) {
   if (size === null) return "—";
@@ -12,6 +19,12 @@ export function fileIcon(record: LibraryRecord) {
   if (record.entityType === "file_folder") return Folder;
   if (record.contentType?.startsWith("image/")) return Image;
   return record.contentType?.startsWith("text/") ? FileText : File;
+}
+
+/** The image types the server can render as a preview. */
+const thumbnailTypes = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+export function hasThumbnail(record: LibraryRecord) {
+  return record.entityType === "file" && thumbnailTypes.has(record.contentType ?? "");
 }
 
 const mediaLabels = {
