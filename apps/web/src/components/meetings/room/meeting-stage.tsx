@@ -5,8 +5,11 @@ import type { CameraQuality } from "../media/types";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { PersonAvatar } from "@/components/people/person-avatar";
+import { Spinner } from "@/components/ui/spinner";
 import { cn } from "cn";
 import { Grid2X2, Maximize2, MicOff, Users } from "lucide-react";
+
+export type MeetingParticipantConnection = "connecting" | "reconnecting";
 
 export type MeetingParticipantView = {
   id: string;
@@ -17,6 +20,8 @@ export type MeetingParticipantView = {
   host: boolean;
   microphoneEnabled?: boolean;
   speaking?: boolean;
+  /** Shown on this participant's tile while their media connects. */
+  connection?: MeetingParticipantConnection;
   video?: ReactNode;
 };
 
@@ -24,51 +29,93 @@ type MeetingLayoutStyle = CSSProperties & {
   [property: `--meeting-${string}`]: string | number;
 };
 
+/** Height in pixels of a tile's name strip (`h-8`). The layout reserves it under each video. */
+const labelHeight = 32;
+
+function videoHeight(width: number) {
+  return (width * 9) / 16;
+}
+
+function videoWidth(height: number) {
+  return (height * 16) / 9;
+}
+
+/** The name strip shown below a tile's video, or above the focused view. */
+function MeetingParticipantLabel({
+  participant,
+  className,
+  children,
+}: {
+  participant: MeetingParticipantView;
+  className?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex h-8 shrink-0 items-center gap-2 bg-surface px-3 text-foreground",
+        className,
+      )}
+    >
+      {participant.microphoneEnabled === false && (
+        <MicOff aria-label="Microphone muted" className="size-3.5 shrink-0 text-muted-foreground" />
+      )}
+      <span className="min-w-0 flex-1 truncate text-xs font-medium">
+        {participant.name}
+        {participant.local && " (you)"}
+        {participant.host && " · Host"}
+      </span>
+      {children}
+    </div>
+  );
+}
+
+function MeetingParticipantMedia({ participant }: { participant: MeetingParticipantView }) {
+  return (
+    <div className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden bg-inset">
+      {participant.video ? (
+        <div className="absolute inset-0 [&_video]:h-full [&_video]:w-full [&_video]:object-cover">
+          {participant.video}
+        </div>
+      ) : (
+        <PersonAvatar name={participant.name} image={participant.image} size="xl" />
+      )}
+      {participant.connection && (
+        <div
+          role="status"
+          className="absolute inset-0 flex items-center justify-center gap-2 bg-inset/80 text-xs text-muted-foreground"
+        >
+          <Spinner aria-hidden="true" />
+          {participant.connection === "reconnecting" ? "Reconnecting…" : "Connecting…"}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function MeetingParticipantTile({
   participant,
-  focused = false,
   onFocus,
 }: {
   participant: MeetingParticipantView;
-  focused?: boolean;
   onFocus?: () => void;
 }) {
   return (
     <div
       aria-label={`${participant.name}${participant.local ? ", you" : ""}${participant.speaking ? ", speaking" : ""}`}
       className={cn(
-        "relative flex aspect-video min-h-0 min-w-0 items-center justify-center overflow-hidden rounded-lg border bg-inset",
+        "flex h-full w-full min-w-0 flex-col overflow-hidden rounded-lg border",
         participant.speaking && "border-primary ring-1 ring-primary",
-        focused && "aspect-auto h-full w-full",
       )}
     >
-      {participant.video ? (
-        <div className="absolute inset-0 [&_video]:h-full [&_video]:w-full [&_video]:object-cover">
-          {participant.video}
-        </div>
-      ) : (
-        <div className="flex min-h-0 items-center justify-center overflow-hidden px-4 pt-2 pb-10">
-          <PersonAvatar name={participant.name} image={participant.image} size="xl" />
-        </div>
-      )}
-      <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-surface px-3 py-2 text-foreground">
-        {participant.microphoneEnabled === false && (
-          <MicOff
-            aria-label="Microphone muted"
-            className="size-3.5 shrink-0 text-muted-foreground"
-          />
-        )}
-        <span className="min-w-0 flex-1 truncate text-xs font-medium">
-          {participant.name}
-          {participant.local && " (you)"}
-          {participant.host && " · Host"}
-        </span>
+      <MeetingParticipantMedia participant={participant} />
+      <MeetingParticipantLabel participant={participant} className="border-t">
         {onFocus && (
           <IconAction label={`Focus ${participant.name}`} size="icon-xs" onClick={onFocus}>
             <Maximize2 />
           </IconAction>
         )}
-      </div>
+      </MeetingParticipantLabel>
     </div>
   );
 }
@@ -134,7 +181,7 @@ export function MeetingStage({
       0,
       Math.min(
         (bounds.width - bounds.gap * (columns - 1)) / columns,
-        (((bounds.height - bounds.gap * (rows - 1)) / rows) * 16) / 9,
+        videoWidth((bounds.height - bounds.gap * (rows - 1)) / rows - labelHeight),
       ),
     );
     if (tileWidth > layout.tileWidth) {
@@ -142,7 +189,7 @@ export function MeetingStage({
         columns,
         tileWidth,
         width: tileWidth * columns + bounds.gap * (columns - 1),
-        height: ((tileWidth * 9) / 16) * rows + bounds.gap * (rows - 1),
+        height: (videoHeight(tileWidth) + labelHeight) * rows + bounds.gap * (rows - 1),
       };
     }
   }
@@ -160,7 +207,10 @@ export function MeetingStage({
   if (participants.length === 0)
     return <ContentNotice icon={Users} title="Connecting to the meeting" />;
   const staged = screenShare || focused;
-  const filmstripHeight = bounds.height / 4;
+  // A focused participant's video already fills the stage, so the filmstrip leaves them out.
+  const filmstrip = participants.filter((participant) => screenShare || participant !== focused);
+  const filmstripHeight = Math.min(bounds.height / 4, 128);
+  const filmstripTileWidth = videoWidth(Math.max(0, filmstripHeight - labelHeight));
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden p-3 sm:p-4">
       {participants.length === 1 && !screenShare && (
@@ -176,56 +226,73 @@ export function MeetingStage({
           <>
             <div
               data-meeting-participant={screenShare ? undefined : focused?.id}
-              className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden rounded-lg border bg-inset"
+              aria-label={
+                focused && !screenShare
+                  ? `${focused.name}${focused.local ? ", you" : ""}${focused.speaking ? ", speaking" : ""}`
+                  : undefined
+              }
+              className={cn(
+                "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border",
+                !screenShare && focused?.speaking && "border-primary ring-1 ring-primary",
+              )}
             >
               {screenShare ? (
-                <div className="flex h-full min-h-0 w-full flex-col">
-                  <p className="shrink-0 px-3 py-2 text-xs text-muted-foreground">
+                <>
+                  <p className="shrink-0 bg-surface px-3 py-2 text-xs text-muted-foreground">
                     {screenShare.name === "You"
                       ? "You are sharing"
                       : `${screenShare.name} is sharing`}
                   </p>
-                  <div className="min-h-0 flex-1 overflow-hidden [&_video]:h-full [&_video]:w-full [&_video]:object-contain">
+                  <div className="min-h-0 flex-1 overflow-hidden bg-inset [&_video]:h-full [&_video]:w-full [&_video]:object-contain">
                     {screenShare.content}
                   </div>
-                </div>
+                </>
               ) : (
-                focused && <MeetingParticipantTile participant={focused} focused />
+                focused && (
+                  <>
+                    <MeetingParticipantLabel participant={focused} className="border-b">
+                      <IconAction
+                        label="Show everyone"
+                        size="icon-xs"
+                        onClick={() => setFocusedId(null)}
+                      >
+                        <Grid2X2 />
+                      </IconAction>
+                    </MeetingParticipantLabel>
+                    <MeetingParticipantMedia participant={focused} />
+                  </>
+                )
               )}
-              {!screenShare && (
-                <div className="absolute top-2 right-2">
-                  <IconAction
-                    label="Show everyone"
-                    variant="outline"
-                    onClick={() => setFocusedId(null)}
+            </div>
+            {filmstrip.length > 0 && (
+              <div
+                aria-label="Meeting participants"
+                className="flex h-(--meeting-filmstrip-height) min-h-0 shrink-0 gap-2 overflow-x-auto overflow-y-hidden pb-1"
+                style={
+                  {
+                    "--meeting-filmstrip-height": `${filmstripHeight}px`,
+                  } satisfies MeetingLayoutStyle
+                }
+              >
+                {filmstrip.map((participant) => (
+                  <div
+                    key={participant.id}
+                    data-meeting-participant={participant.id}
+                    className="h-full w-(--meeting-filmstrip-tile-width) shrink-0"
+                    style={
+                      {
+                        "--meeting-filmstrip-tile-width": `${filmstripTileWidth}px`,
+                      } satisfies MeetingLayoutStyle
+                    }
                   >
-                    <Grid2X2 />
-                  </IconAction>
-                </div>
-              )}
-            </div>
-            <div
-              aria-label="Meeting participants"
-              className="flex h-(--meeting-filmstrip-height) max-h-28 min-h-0 shrink-0 gap-2 overflow-x-auto overflow-y-hidden pb-1"
-              style={
-                {
-                  "--meeting-filmstrip-height": `${filmstripHeight}px`,
-                } satisfies MeetingLayoutStyle
-              }
-            >
-              {participants.map((participant) => (
-                <div
-                  key={participant.id}
-                  data-meeting-participant={participant.id}
-                  className="aspect-video h-full shrink-0"
-                >
-                  <MeetingParticipantTile
-                    participant={participant}
-                    onFocus={screenShare ? undefined : () => setFocusedId(participant.id)}
-                  />
-                </div>
-              ))}
-            </div>
+                    <MeetingParticipantTile
+                      participant={participant}
+                      onFocus={screenShare ? undefined : () => setFocusedId(participant.id)}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
           </>
         ) : (
           <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center">

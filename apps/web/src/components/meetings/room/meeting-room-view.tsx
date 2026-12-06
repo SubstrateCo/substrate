@@ -277,27 +277,22 @@ export function MeetingRoomView({
         }
       />
       {notice}
-      {connection !== "connected" && (
+      {connection === "error" && (
         <div className="shrink-0 px-4 pt-3">
           <InlineNotice
             icon={WifiOff}
-            tone={connection === "error" ? "warning" : "neutral"}
+            tone="warning"
             action={
-              connection === "error" && (
-                <Button variant="outline" size="sm" onClick={onRetry}>
-                  Reconnect
-                </Button>
-              )
+              <Button variant="outline" size="sm" onClick={onRetry}>
+                Reconnect
+              </Button>
             }
           >
-            {error ||
-              (connection === "connecting"
-                ? "Connecting to the meeting…"
-                : "Reconnecting… Your microphone and camera settings are preserved.")}
+            {error || "Meeting media connection lost. Reconnect to try again."}
           </InlineNotice>
         </div>
       )}
-      {connection === "connected" && error && (
+      {connection !== "error" && error && (
         <div className="shrink-0 px-4 pt-3">
           <InlineNotice icon={CircleAlert} tone="warning">
             {error}

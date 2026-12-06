@@ -40,6 +40,7 @@ import {
 } from "@/components/meetings/session/meeting-panels";
 import { MeetingEnded, MeetingPrejoin } from "@/components/meetings/session/meeting-prejoin";
 import { MeetingAudio, MeetingVideo } from "@/components/meetings/session/meeting-track";
+import { participantConnection } from "@/components/meetings/session/participant-connection";
 import { useDisposeOnUnmount } from "@/hooks/use-dispose-on-unmount";
 import { useMediaDevices } from "@/hooks/use-media-devices";
 import { useMediaDevicePreferences, resolveMediaDeviceId } from "@/lib/device-preferences/media";
@@ -195,6 +196,8 @@ function MeetingSession({
   if (snapshot.error && !accessLost) connection = "reconnecting";
   if (media.connection === "connecting") connection = media.error ? "reconnecting" : "connecting";
   if (media.connection === "error") connection = "error";
+  // While media recovers, its error only says it is reconnecting. Your own tile shows that.
+  const mediaError = media.connection === "connecting" ? null : media.error;
   useEffect(() => {
     controller.setParticipantCount(call?.participants.length ?? 1);
   }, [call?.participants.length, controller]);
@@ -311,6 +314,13 @@ function MeetingSession({
       local,
       host: participant.isHost,
       microphoneEnabled,
+      connection: participantConnection(
+        participant.id,
+        participantId,
+        connection,
+        call?.tracks ?? [],
+        media.remote,
+      ),
       video: camera ? <MeetingVideo track={camera} local={local} mirrored={local} /> : undefined,
     };
   });
@@ -416,7 +426,7 @@ function MeetingSession({
           )
         }
         connection={connection}
-        error={error || media.error}
+        error={error || mediaError}
         controls={controls}
         chat={
           call?.threadId ? (
@@ -490,7 +500,7 @@ function MeetingSession({
             participants={participants}
             screenShare={screenShare}
             onVisibleParticipantsChange={onVisibleParticipantsChange}
-            status={error || media.error || (connection !== "connected" ? "Reconnecting…" : null)}
+            status={error || mediaError}
             onReturn={() => popout.close()}
             controls={controls}
           />,
