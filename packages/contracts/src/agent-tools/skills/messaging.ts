@@ -49,6 +49,7 @@ When you read messages, the same tokens appear in the text. Use the ID in a reco
 - Set \`to\` to post somewhere else you can access: \`to.conversationId\`, and \`to.threadId\` set to a root message ID to post in that thread. \`read_thread\` returns the root as \`root.id\`.
 - A thread reply notifies the people already in the thread.
 - Many records have a shared discussion. Post in it with \`to.recordId\` set to the record's ID; this opens the discussion when nobody has. Read it with \`list_related\` and group messages. Everyone who can open the record reads it, posting needs comment access, and only mentions notify.
+- When a post in another place comes from a channel thread, such as the turn's thread, mention that thread with \`@[thread:<root id>]\`. Readers of the destination then have a link back to where it was discussed, if they can open it. Do not mention a thread that the post does not come from.
 
 ## Channel names
 

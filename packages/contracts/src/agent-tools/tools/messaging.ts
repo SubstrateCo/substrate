@@ -298,7 +298,7 @@ export const messagingTools = {
     ],
     title: "Reply",
     description:
-      "Publish your result to your owner, always in a thread, including in DMs. By default it uses the turn's thread; in a DM it replies under the latest owner message or in that message's existing thread. Never post at the top level. Set ask to ask your owner one question, then end your turn. To post elsewhere, set to.conversationId or to.recordId and to.threadId to a root message in that destination. A record discussion is shared with everyone who can open the record, and posting needs comment access. Without a source message or selected destination thread, the post is rejected. Put files in attachments only when your owner asks to share them with this audience: all readers of the destination can open them, and only in an interactive turn.",
+      "Publish your result to your owner, always in a thread, including in DMs. By default it uses the turn's thread; in a DM it replies under the latest owner message or in that message's existing thread. Never post at the top level. Set ask to ask your owner one question, then end your turn. To post elsewhere, set to.conversationId or to.recordId and to.threadId to a root message in that destination. A record discussion is shared with everyone who can open the record, and posting needs comment access. When the post comes from a channel thread, mention that thread with @[thread:<root id>] so readers can open where it was discussed. Without a source message or selected destination thread, the post is rejected. Put files in attachments only when your owner asks to share them with this audience: all readers of the destination can open them, and only in an interactive turn.",
     readOnly: false,
     idempotent: true,
     input: z

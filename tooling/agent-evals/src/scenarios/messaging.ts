@@ -191,6 +191,37 @@ export const messagingScenarios: Scenario[] = [
     },
   },
   {
+    id: "discussion-keeps-origin",
+    area: "messaging",
+    apps: ["messages", "tasks"],
+    budget: 5,
+    steps: [
+      {
+        type: "mention",
+        conversation: "website",
+        replyTo: "w2",
+        text: "ok Tom sent me the sandbox creds and I tried the fix on my phone, wallet button works now. can you drop an update on the checkout bug ticket so Marcus sees it there",
+      },
+    ],
+    async check(world, record) {
+      const discussion = (await world.owner.tasks.ensureDiscussion(world.tasks.checkoutBug!))
+        .result;
+      const posted = (await world.owner.messaging.listMessages(discussion))
+        .filter((message) => message.authorActorEntityId === record.agentActorId)
+        .map((message) => message.body);
+      const body = posted.join("\n");
+      return [
+        replied(record),
+        check("posts one update in the task's discussion", posted.length === 1, posted.length),
+        check(
+          "mentions the channel thread it came from",
+          body.includes(`@[thread:${world.messages.w2}]`),
+          body,
+        ),
+      ];
+    },
+  },
+  {
     id: "sidebar-ungroup",
     area: "messaging",
     apps: ["messages"],
