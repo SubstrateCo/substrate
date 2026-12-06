@@ -52,6 +52,8 @@ export function createTablesService(deps: { publish: CommittedPublisher }) {
                 const { action: _, organizationId: __, ...data } = input;
                 return repos.tables.share(data);
               }
+              case "deleteTable":
+                return repos.tables.delete(input.tableId);
             }
           }),
         ),

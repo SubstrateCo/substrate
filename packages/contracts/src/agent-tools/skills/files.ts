@@ -11,7 +11,7 @@ export const filesGuide: AppGuide = {
   ],
   inputs: [
     "list_file_records { query?, parentFolderId?, kind?, view?, cursor?, limit? }; omit parentFolderId to search all locations, null for the root.",
-    "create_folder { requestId, name, parentFolderId? }; save_file { requestId, file, name?, parentFolderId? } uses a locator from upload_file or a readable attachment.",
+    "create_folder { requestId, name, parentFolderId? }; save_file { requestId, file, name?, parentFolderId?, overwrite? } uses a locator from upload_file or a readable attachment. overwrite true replaces the content of the file with that name there.",
     "update_file_record { requestId, recordId, name?, parentFolderId?, confirmAccessChange? }; use generic get_record, share_record, delete_records, link_records, unlink_records and list_related on returned entityId.",
   ],
   skill: {
@@ -23,6 +23,7 @@ export const filesGuide: AppGuide = {
 
 Use list_file_records to browse saved files and folders. list_files searches message and record attachments instead.
 Upload a generated local file with upload_file, then save_file to keep it in Files. An upload alone is temporary.
+To update a saved file, such as a report you write again each week, call save_file with overwrite true and the same name and parentFolderId. The file keeps its ID, links and access, and takes the new content; the old content is gone. The name matches without case. If nothing has that name there, the call saves a new file. Without overwrite, a save always makes another file, so a repeated report would pile up copies. Use overwrite only when your owner wants the file replaced; to keep both versions, save under a new name.
 Use parentFolderId to choose a folder. Folders have one parent and cannot contain themselves.
 Use update_file_record to rename or move. Omitted fields stay unchanged. A move needs owner access on the item and edit access on the destination.
 When the owner asks to move an item between access containers, set confirmAccessChange true. Do not ask again for a move the owner already requested.

@@ -40,6 +40,10 @@ Set \`completed\` only when the work is really finished. If someone must check i
 - \`list_tasks\` without \`projectId\` reads every active project in one call. Do not loop over projects.
 - Your owner's tasks: \`assigneeActorId: "owner"\`. Your own: \`"me"\`.
 - Overdue tasks: \`dueBefore\` set to today, with \`statuses\` \`not_started\`, \`in_progress\` and \`in_review\`. Each task names its project.
+- Tasks due in a period, such as this week: \`dueFrom\` (the first day) and \`dueBefore\` (the day after the last). A task without a due date matches neither.
+- Work finished or changed since a time, such as "what did we finish this week": \`updatedSince\`, with \`statuses\` \`completed\` for finished work. Any change to a task counts, so say "changed" unless the status tells you more.
+- Important work: \`priorities\`, such as \`["urgent", "high"]\`.
+- Filters combine. One call answers "my urgent tasks due this week"; do not read every task and filter it yourself.
 - Follow-ups of a customer record: \`sourceRecordId\` set to the record.
 - Archived tasks are left out. Set \`archived: "archived"\` to list only them, or \`"all"\` for both.
 
@@ -105,7 +109,7 @@ export const tasksGuide: AppGuide = {
     'Only humans can be assigned to tasks. Use "owner" for your owner without a lookup; do not assign tasks to yourself or another agent.',
   ],
   inputs: [
-    "list_tasks { projectId?, archived?, assigneeActorId?, statuses?, dueBefore?, sourceRecordId? }",
+    "list_tasks { projectId?, archived?, assigneeActorId?, statuses?, priorities?, dueFrom?, dueBefore?, updatedSince?, sourceRecordId? }",
     "list_assignees { projectId, query? }",
     "create_task { requestId, projectId, title, description?, assigneeActorId?, dueDate?, priority?, parentTaskId?, sourceMessageId?, sourceRecordId? }",
     "update_task { requestId, taskId, changes: { title?, status?, priority?, assigneeActorId?, dueDate?, description?, projectId?, parentTaskId? } }",

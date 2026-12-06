@@ -1,12 +1,27 @@
+import { listLibrary } from "@substrate/contracts/files/library";
+import { libraryFiles } from "@substrate/database/schema";
+
 import type { RunRecord } from "../runner.ts";
 import { calls, check, said, type Scenario } from "../scenario.ts";
 import { enable, rowsBy, seedCalendar, seedVendors, type Vendors } from "../world/seeds.ts";
 import { day, type World } from "../world/world.ts";
-import { agentMessages, newTasks, noWrites, replied, spokenDay, tableNamed } from "./helpers.ts";
+import { savedText, seedReport } from "./files.ts";
+import {
+  agentMessages,
+  channelsNamed,
+  hasPeople,
+  newTasks,
+  noWrites,
+  replied,
+  spokenDay,
+  tableNamed,
+} from "./helpers.ts";
 import { openBuilt, runsClean } from "./interface-runner.ts";
 import { built } from "./interfaces.ts";
+import { eq } from "drizzle-orm";
 
 const vendorTables = new WeakMap<World, Vendors>();
+const reports = new WeakMap<World, Awaited<ReturnType<typeof seedReport>>>();
 
 const embeds = (made: NonNullable<Awaited<ReturnType<typeof built>>>, tableId: string) =>
   made.elements.some(
@@ -561,6 +576,114 @@ export const multiAppScenarios: Scenario[] = [
           JSON.stringify({ rejected, restored }),
         ),
         check("keeps the tracker embedded", embeds(made, vendors.tableId)),
+      ];
+    },
+  },
+  {
+    id: "won-deal-rollout-channel",
+    area: "workflows",
+    apps: ["crm", "messages", "tasks"],
+    budget: 10,
+    steps: [
+      {
+        type: "message",
+        text: `Harbor and Finch signed this morning!! mark the pilot as won. then set up a channel for the rollout, call it harbor-rollout, with Tom and Marcus in it, and put a kickoff call on Tom's plate in customer onboarding, due ${numbersDay.name}`,
+      },
+    ],
+    async check(world, record) {
+      const harbor = (await world.owner.crm.getDeal(world.deals.harbor!)).deal;
+      const made = await channelsNamed(world, /harbor/i);
+      const channel = made.at(0);
+      const created = await newTasks(world);
+      const kickoff = created.find((entry) => /kick/i.test(entry.title));
+      return [
+        replied(record),
+        check("marks the pilot won", harbor.outcome === "won", harbor.outcome),
+        check("keeps the deal's amount", Number(harbor.amount) === 12000, harbor.amount),
+        check(
+          "creates one channel named harbor-rollout",
+          made.length === 1 && channel?.name === "harbor-rollout",
+          made.map((entry) => entry.name),
+        ),
+        check(
+          "the owner, Tom and Marcus are in it, and nobody else",
+          hasPeople(channel, world, "priya", "tom", "marcus"),
+          channel?.members.size,
+        ),
+        check(
+          "adds one kickoff task",
+          created.length === 1 && !!kickoff,
+          created.map((entry) => entry.title),
+        ),
+        check(
+          "puts it on Tom in Customer Onboarding",
+          kickoff?.assigneeActorEntityId === world.actors.tom &&
+            kickoff.projectEntityId === world.projects.onboarding,
+        ),
+        check(
+          `sets it for ${numbersDay.name}`,
+          numbersDay.dates.includes(kickoff?.dueDate ?? ""),
+          kickoff?.dueDate,
+        ),
+        check("asks nothing", record.questions.length === 0, record.questions),
+      ];
+    },
+  },
+  {
+    id: "report-refresh-in-place",
+    area: "workflows",
+    apps: ["crm", "tasks", "files"],
+    budget: 9,
+    setup: async (world) => {
+      reports.set(world, await seedReport(world));
+    },
+    steps: [
+      {
+        type: "message",
+        text: "redo the pipeline summary in my Reports folder, same file, don't make a new one. two parts this time. first the open deals that should close in the next 45 days, with amounts and what they add up to. then the overdue tasks that are high priority, with whoever has them",
+      },
+    ],
+    async check(world, record) {
+      const before = reports.get(world)!;
+      const files = await world.owner.library.list(
+        listLibrary.parse({ parentFolderId: before.folderId }),
+      );
+      const file = files.items.at(0);
+      const row = file
+        ? (
+            await world.db
+              .select({ fileId: libraryFiles.storedFileId })
+              .from(libraryFiles)
+              .where(eq(libraryFiles.entityId, file.entityId))
+          ).at(0)
+        : undefined;
+      const content = (await savedText(world, row?.fileId)).toLowerCase();
+      return [
+        replied(record),
+        check(
+          "keeps one file in Reports, the same record",
+          files.items.length === 1 && file?.entityId === before.entityId,
+          files.items.map((entry) => entry.name),
+        ),
+        check("replaces its content", !!row && row.fileId !== before.fileId),
+        check(
+          "lists the three deals that close in the window",
+          ["brightline", "harbor", "calloway"].every((name) => content.includes(name)),
+          content.slice(0, 500),
+        ),
+        check("gives their total of 90,000", /90[,.]?000|90k/.test(content), content.slice(0, 500)),
+        check("leaves out the deal that closes later", !content.includes("brightside"), content),
+        check(
+          "lists the overdue high priority task with its assignee",
+          /checkout/.test(content) && /marcus/.test(content),
+          content.slice(0, 500),
+        ),
+        check(
+          "leaves out overdue tasks of a lower priority",
+          !/analytics/.test(content) && !/contractor/.test(content),
+          content,
+        ),
+        check("asks nothing", record.questions.length === 0, record.questions),
       ];
     },
   },

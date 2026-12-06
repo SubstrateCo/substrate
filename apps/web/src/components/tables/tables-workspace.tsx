@@ -18,8 +18,14 @@ import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { recordLink, tableLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
+import { queryKeys } from "@/queries/keys";
 import { useTableDetail } from "@/queries/tables/detail";
-import { tableRowQueryOptions, tablesQueryOptions } from "@/queries/tables/options";
+import {
+  tablePeopleQueryOptions,
+  tableQueryOptions,
+  tableRowQueryOptions,
+  tablesQueryOptions,
+} from "@/queries/tables/options";
 import { Plus, Table2 } from "lucide-react";
 
 type TableListRow = Pick<
@@ -132,6 +138,24 @@ export function TablesWorkspace({
     create.reset();
     setCreating(true);
   };
+  /** Leaves a deleted table for the list, and drops what was cached of it without reading it again. */
+  const leaveDeleted = async (deletedId: string) => {
+    const list = tablesQueryOptions(organizationId).queryKey;
+    client.setQueryData(list, (tables) => tables?.filter((table) => table.entityId !== deletedId));
+    await navigate(tableLink(organizationId));
+    client.removeQueries({
+      queryKey: tableQueryOptions(organizationId, deletedId).queryKey,
+      exact: true,
+    });
+    client.removeQueries({
+      queryKey: tablePeopleQueryOptions(organizationId, deletedId).queryKey,
+      exact: true,
+    });
+    client.removeQueries({
+      queryKey: [...queryKeys.tables(organizationId), "rows", { tableId: deletedId }],
+    });
+    await client.invalidateQueries({ queryKey: list });
+  };
   const table = (
     <ResourceBoundary state={detailState} name="table" onRetry={() => detail.refetch()}>
       {(data) => (
@@ -156,6 +180,7 @@ export function TablesWorkspace({
               }),
             );
           }}
+          onDeleted={() => void leaveDeleted(data.table.entityId)}
         />
       )}
     </ResourceBoundary>

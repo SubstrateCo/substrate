@@ -27,7 +27,7 @@ import {
 } from "../../../errors";
 import { proposalInput } from "../../agent-work/requests/proposals";
 import { agentRequests } from "../../agent-work/requests/requests.schema";
-import { requireMessage } from "../../messaging/access";
+import { loadConversation, requireMessage } from "../../messaging/access";
 import { messageChangeHints } from "../../realtime/routing";
 import { mcpCrmTools } from "../crm/crm";
 import type { FileContentReader } from "../files";
@@ -163,6 +163,12 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
     if (tool === "update_crm_settings") await crm().requireSettingsAdmin();
     if (tool === "reply")
       await requireMessage(tx, identity, mcpTools.reply.output.parse(result).messageId);
+    if (tool === "create_channel")
+      await loadConversation(
+        tx,
+        identity,
+        mcpTools.create_channel.output.parse(result).conversationId,
+      );
     if (tool === "upload_file") {
       const uploaded = mcpTools.upload_file.output.parse(result);
       const [file] = await tx

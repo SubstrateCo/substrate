@@ -44,7 +44,7 @@ test.each(["deal", "table"] as const)(
   },
 );
 
-test.each(["file", "file_folder"] as const)(
+test.each(["file", "file_folder", "table", "interface"] as const)(
   "a %s batch waits for approval and deletes every selected record",
   async (recordType) => {
     const fixture = await mcpFixture(f);
@@ -72,6 +72,38 @@ test.each(["file", "file_folder"] as const)(
       expect(await rejection(fixture.call("get_record", { recordId }, turn))).toBeInstanceOf(
         AccessDeniedError,
       );
+  },
+);
+
+test.each(["table", "interface"] as const)(
+  "a %s deletion needs owner access, not edit access",
+  async (recordType) => {
+    const fixture = await mcpFixture(f);
+    const turn = dmTurn(fixture.dm.id);
+    const bob = new RepositoryContext(f.db, {
+      organizationId: f.orgA,
+      actorEntityId: f.bob,
+      userId: "bob",
+    });
+    const made = await recordFixtures[recordType](bob);
+    await f.db.insert(entityGrants).values({
+      organizationId: f.orgA,
+      entityId: made.entityId,
+      actorEntityId: f.alice,
+      level: "edit",
+    });
+    expect(
+      await rejection(
+        fixture.pending(
+          "delete_records",
+          { requestId: crypto.randomUUID(), recordType, recordIds: [made.entityId] },
+          turn,
+        ),
+      ),
+    ).toBeInstanceOf(AccessDeniedError);
+    expect((await fixture.call("get_record", { recordId: made.entityId }, turn)).recordId).toBe(
+      made.entityId,
+    );
   },
 );
 

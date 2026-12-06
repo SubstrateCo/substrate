@@ -23,7 +23,7 @@ import { crmStages, crmDeals, crmDealContacts } from "../schema";
 import { createOnce } from "./creation";
 import { requireDealRelations } from "./deal-relations";
 import { dealHeader, dealHeaderOn, dealRecord, type DealRow } from "./record";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 type DealInput = z.input<typeof dealFields>;
 type Transition = Extract<z.output<typeof crmWrite>, { action: "transitionDeal" }>;
@@ -40,6 +40,19 @@ export function crmDealsRepository(context: RepositoryContext) {
     and(
       listWhere(crmDeals, dealHeader, options),
       options.outcome ? eq(crmDeals.outcome, options.outcome) : undefined,
+      options.stageId ? eq(crmDeals.stageId, options.stageId) : undefined,
+      options.ownerActorEntityId
+        ? eq(dealHeader.responsibleActorEntityId, options.ownerActorEntityId)
+        : undefined,
+      // A company the reader cannot open matches nothing, so the filter does not reveal it.
+      options.companyEntityId
+        ? and(
+            eq(crmDeals.companyEntityId, options.companyEntityId),
+            context.readable(crmDeals.companyEntityId, "view", "company"),
+          )
+        : undefined,
+      options.closeFrom ? gte(crmDeals.expectedCloseDate, options.closeFrom) : undefined,
+      options.closeBefore ? lt(crmDeals.expectedCloseDate, options.closeBefore) : undefined,
     );
   async function validateDeal(
     ctx: RepositoryContext,

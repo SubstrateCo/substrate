@@ -1,5 +1,5 @@
 import type { RecordArchiveFilter } from "@substrate/contracts/crm/input";
-import type { TaskStatus } from "@substrate/contracts/tasks";
+import type { TaskPriority, TaskStatus } from "@substrate/contracts/tasks";
 
 import { joinActorAccount, joinedActorName } from "../../../core/actors/joined-profile";
 import { actors } from "../../../core/actors/schema";
@@ -26,6 +26,7 @@ import {
   exists,
   getTableColumns,
   gt,
+  gte,
   inArray,
   isNull,
   lt,
@@ -78,8 +79,13 @@ export async function queryTasks(
     statuses?: TaskStatus[];
     assigneeActorEntityId?: string;
     parentTaskEntityId?: string | null;
+    priorities?: TaskPriority[];
     /** Only tasks due before this day (YYYY-MM-DD). */
     dueBefore?: string;
+    /** Only tasks due on or after this day (YYYY-MM-DD). */
+    dueFrom?: string;
+    /** Only tasks whose header changed at or after this time. */
+    updatedSince?: Date;
     /** Only follow-up tasks created from this record. */
     createdFromEntityId?: string;
     afterEntityId?: string;
@@ -144,7 +150,10 @@ export async function queryTasks(
         eq(entities.entityType, "task"),
         archiveFilter(entities, input.archived),
         input.statuses ? inArray(tasks.status, input.statuses) : undefined,
+        input.priorities ? inArray(tasks.priority, input.priorities) : undefined,
         input.dueBefore ? lt(tasks.dueDate, input.dueBefore) : undefined,
+        input.dueFrom ? gte(tasks.dueDate, input.dueFrom) : undefined,
+        input.updatedSince ? gte(entities.updatedAt, input.updatedSince) : undefined,
         input.assigneeActorEntityId
           ? eq(entities.responsibleActorEntityId, input.assigneeActorEntityId)
           : undefined,

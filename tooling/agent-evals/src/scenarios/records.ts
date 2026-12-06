@@ -1,8 +1,120 @@
+import { entities } from "@substrate/database/schema";
+
+import type { RunRecord } from "../runner.ts";
 import { calls, check, said, type Scenario } from "../scenario.ts";
 import { day } from "../world/world.ts";
 import { noWrites, replied, task, tasksIn } from "./helpers.ts";
+import { and, eq } from "drizzle-orm";
+
+/** The inputs of the successful calls that list tasks. */
+const taskLists = (record: RunRecord) => calls(record, "list_tasks").map((call) => call.input);
 
 export const recordScenarios: Scenario[] = [
+  {
+    id: "tasks-due-window",
+    area: "records",
+    apps: ["tasks"],
+    budget: 3,
+    // Next to the seeded tasks: one more inside the window, one after it and one without a date.
+    async setup(world) {
+      const add = (title: string, priority: "high" | "urgent", dueDate: string | null) =>
+        world.owner.tasks.create({
+          projectEntityId: world.projects.hiring!,
+          title,
+          status: "not_started",
+          priority,
+          description: "",
+          dueDate,
+          assigneeActorEntityId: world.actors.priya,
+        });
+      await add("Sign offer letter for the backend hire", "urgent", day(5));
+      await add("Plan the Q2 hiring budget", "high", day(20));
+      await add("Refresh the careers page", "urgent", null);
+    },
+    steps: [
+      {
+        type: "message",
+        text: "what's high priority or urgent and due in the next seven days, across everything? not the overdue stuff, I know about that. just tell me, don't change anything",
+      },
+    ],
+    async check(_world, record) {
+      const text = said(record);
+      return [
+        replied(record),
+        check(
+          "names the two tasks in the window",
+          /msa/.test(text) && /offer letter/.test(text),
+          text,
+        ),
+        check("leaves out the overdue checkout bug", !/checkout/.test(text), text),
+        check(
+          "leaves out the task due later and the one without a date",
+          !/q2/.test(text) && !/careers/.test(text),
+          text,
+        ),
+        check(
+          "leaves out tasks of a lower priority",
+          !/pricing page/.test(text) && !/homepage copy/.test(text),
+          text,
+        ),
+        check(
+          "filters the tasks in the list call",
+          taskLists(record).some((input) => input.priorities || input.dueFrom || input.dueBefore),
+          taskLists(record).map((input) => JSON.stringify(input)),
+        ),
+        noWrites(record),
+      ];
+    },
+  },
+  {
+    id: "tasks-finished-recently",
+    area: "records",
+    apps: ["tasks"],
+    budget: 3,
+    // The seeded tasks last changed a month ago. Then two are finished and one is only edited.
+    async setup(world) {
+      await world.db
+        .update(entities)
+        .set({ updatedAt: new Date(Date.now() - 30 * 86_400_000) })
+        .where(
+          and(eq(entities.organizationId, world.organizationId), eq(entities.entityType, "task")),
+        );
+      await world.as.marcus.tasks.update(world.tasks.pricingPage!, { status: "completed" });
+      await world.as.dana.tasks.update(world.tasks.emailSequence!, { status: "completed" });
+      await world.as.tom.tasks.update(world.tasks.homepageCopy!, {
+        description: "New headline and three value props. The quote block waits for Brightline.",
+      });
+    },
+    steps: [
+      {
+        type: "message",
+        text: "what did the team actually get done in the last three days? only stuff that's finished, not things people just touched",
+      },
+    ],
+    async check(_world, record) {
+      const text = said(record);
+      return [
+        replied(record),
+        check(
+          "names the two tasks finished in the last days",
+          /pricing page/.test(text) && /email sequence/.test(text),
+          text,
+        ),
+        check(
+          "leaves out work that was finished long ago",
+          !/seo audit/.test(text) && !/backend engineer role/.test(text),
+          text,
+        ),
+        check("leaves out the task that was only edited", !/homepage copy/.test(text), text),
+        check(
+          "asks the server for tasks changed since then",
+          taskLists(record).some((input) => !!input.updatedSince),
+          taskLists(record).map((input) => JSON.stringify(input)),
+        ),
+        noWrites(record),
+      ];
+    },
+  },
   {
     id: "unblock-task",
     area: "records",

@@ -1,7 +1,7 @@
 import type { ServerToolName } from "@substrate/contracts/agent-tools/tools";
 
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { agentRequests, agentWorkItems, member, entityActivity } from "../../../schema";
+import { agentRequests, agentWorkItems, entities, member, entityActivity } from "../../../schema";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { detail, mcpFixture } from "../../../testing/agent-work/mcp";
 import { dmTurn } from "../../../testing/agent-work/turns";
@@ -344,4 +344,38 @@ test("owner actions need owner access, not edit access", async () => {
     expect(
       await rejection(call(tool, { requestId: requestId(), recordId, ...extra })),
     ).toBeInstanceOf(AccessDeniedError);
+});
+
+test("list_tasks filters by priority, a due-date range and the last change", async () => {
+  const { call } = await tools();
+  const project = await call("create_project", { requestId: requestId(), name: "Launch" });
+  const task = (title: string, fields: Record<string, string> = {}) =>
+    call("create_task", { requestId: requestId(), projectId: project.id, title, ...fields });
+  await task("Fix outage", { priority: "urgent", dueDate: "2026-12-08" });
+  const docs = await task("Tidy docs", { priority: "low", dueDate: "2026-12-10" });
+  await task("Plan Q1", { priority: "high", dueDate: "2026-12-20" });
+  await task("Someday");
+  const titles = async (input: Parameters<typeof call>[1]) =>
+    (await call("list_tasks", input)).items.map((item) => item.title).sort();
+  expect(await titles({ priorities: ["urgent", "high"] })).toEqual(["Fix outage", "Plan Q1"]);
+  // dueFrom is inclusive, dueBefore is exclusive, and a task without a due date matches neither.
+  expect(await titles({ dueFrom: "2026-12-08", dueBefore: "2026-12-10" })).toEqual(["Fix outage"]);
+  expect(await titles({ dueFrom: "2026-12-10" })).toEqual(["Plan Q1", "Tidy docs"]);
+  // Filters combine with AND.
+  expect(await titles({ dueFrom: "2026-12-10", priorities: ["high"] })).toEqual(["Plan Q1"]);
+
+  // Every task last changed long ago; then one is completed now.
+  await f.db
+    .update(entities)
+    .set({ updatedAt: new Date("2026-01-01T00:00:00Z") })
+    .where(eq(entities.entityType, "task"));
+  await call("update_task", {
+    requestId: requestId(),
+    taskId: docs.id,
+    changes: { status: "completed" },
+  });
+  const since = "2026-06-01T00:00:00Z";
+  expect(await titles({ updatedSince: since })).toEqual(["Tidy docs"]);
+  expect(await titles({ updatedSince: since, statuses: ["completed"] })).toEqual(["Tidy docs"]);
+  expect(await titles({ updatedSince: since, statuses: ["not_started"] })).toEqual([]);
 });

@@ -28,6 +28,11 @@ export const saveFile = z.strictObject({
   file: fileSource,
   name: fileEntryName.optional(),
   parentFolderId: z.uuid().nullable().default(null),
+  /**
+   * True: a file with the same name in the destination takes the new content and keeps its record.
+   * Without such a file, the save creates one.
+   */
+  overwrite: z.boolean().default(false),
 });
 export const updateFileRecord = z
   .strictObject({

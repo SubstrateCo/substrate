@@ -1,7 +1,13 @@
-import { calls, check, type Scenario } from "../scenario.ts";
-import { deal, replied } from "./helpers.ts";
+import type { RunRecord } from "../runner.ts";
+import { calls, check, said, type Scenario } from "../scenario.ts";
+import { day } from "../world/world.ts";
+import { deal, noWrites, replied } from "./helpers.ts";
 
 const dealKeys = ["brightline", "harbor", "calloway", "brightside"] as const;
+
+/** The inputs of the successful calls that list CRM records. */
+const dealLists = (record: RunRecord) =>
+  calls(record, "list_crm_records").map((call) => call.input);
 
 export const crmScenarios: Scenario[] = [
   {
@@ -194,6 +200,106 @@ export const crmScenarios: Scenario[] = [
           "deletes and archives nothing",
           calls(record, "delete_records", "archive_record").length === 0,
         ),
+      ];
+    },
+  },
+  {
+    id: "deals-closing-window",
+    area: "crm",
+    apps: ["crm"],
+    budget: 3,
+    // Brightside closes in 60 days, and a deal that is already won closes inside the window.
+    async setup(world) {
+      const { result: lakeview } = await world.owner.companies.createCompany({
+        name: "Lakeview Example Pediatrics",
+        domain: "lakeview.example",
+        website: "https://lakeview.example",
+        summary: "Pediatric practice. Customer since the spring.",
+      });
+      const { result: won } = await world.owner.crm.createDeal({
+        title: "Lakeview Example Pediatrics renewal",
+        companyEntityId: lakeview.entityId,
+        stageId: world.stages.Negotiation!,
+        amount: "9000",
+        currency: "USD",
+        expectedCloseDate: day(10),
+      });
+      await world.owner.crm.transitionDeal(won.entityId, {
+        expectedVersion: won.version,
+        requestId: crypto.randomUUID(),
+        stageId: world.stages.Negotiation!,
+        outcome: "won",
+        lostReason: null,
+      });
+    },
+    steps: [
+      {
+        type: "message",
+        text: "which deals that are still open are supposed to close in the next 45 days, and what do they add up to? just the number and the names, don't change anything",
+      },
+    ],
+    async check(_world, record) {
+      const text = said(record);
+      return [
+        replied(record),
+        check(
+          "names the three open deals in the window",
+          /brightline/.test(text) && /harbor/.test(text) && /calloway/.test(text),
+          text,
+        ),
+        check("gives the total of 90,000", /90[,.]?000|90k/.test(text), text),
+        check("leaves out the deal that closes later", !/brightside/.test(text), text),
+        check("leaves out the deal that is already won", !/lakeview/.test(text), text),
+        check(
+          "narrows the deals in the list call",
+          dealLists(record).some(
+            (input) => input.outcome === "open" || input.closeBefore || input.closeFrom,
+          ),
+          dealLists(record).map((input) => JSON.stringify(input)),
+        ),
+        noWrites(record),
+      ];
+    },
+  },
+  {
+    id: "deals-by-owner",
+    area: "crm",
+    apps: ["crm"],
+    budget: 4,
+    async setup(world) {
+      for (const key of ["calloway", "brightside"] as const) {
+        const current = await deal(world, key);
+        await world.owner.crm.assignOwner(world.deals[key]!, {
+          ownerActorEntityId: world.actors.dana,
+          expectedOwnerActorEntityId: current.ownerActorEntityId,
+          expectedVersion: current.version,
+          accessDecision: "keep_restricted",
+        });
+      }
+    },
+    steps: [
+      {
+        type: "message",
+        text: "what's Dana carrying in the pipeline right now? only the deals she owns, with the stage each one is in",
+      },
+    ],
+    async check(_world, record) {
+      const text = said(record);
+      return [
+        replied(record),
+        check("names both of Dana's deals", /calloway/.test(text) && /brightside/.test(text), text),
+        check("gives their stages", /negotiation/.test(text) && /\blead\b/.test(text), text),
+        check(
+          "leaves out the owner's own deals",
+          !/harbor/.test(text) && !/brightline/.test(text),
+          text,
+        ),
+        check(
+          "filters the deals by their owner",
+          dealLists(record).some((input) => !!input.ownerActorId),
+          dealLists(record).map((input) => JSON.stringify(input)),
+        ),
+        noWrites(record),
       ];
     },
   },

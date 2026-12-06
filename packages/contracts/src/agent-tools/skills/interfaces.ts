@@ -52,6 +52,7 @@ An interface is a view that you build for people. It runs on each viewer's devic
 2. Call create_interface with a name, a short description and the definition. When it comes from a message, pass that message's ID as sourceMessageId to keep the source link. The server checks the whole definition and lists every problem. Fix all of them in one new call.
 3. In your reply, mention the interface as \`@[interface:<entityId>]\` using the returned entityId, and say what it shows. The mention displays its name as a clickable link; a plain name does not.
 4. To change it, call get_record with its recordId, edit detail.definition and call update_interface with expectedVersion from detail.version.
+5. To remove one your owner no longer wants, call delete_records with recordType interface and its ID. The interface goes with all its versions for good; the records it showed stay. It needs owner access and waits for your owner's approval.
 
 ## Definition
 

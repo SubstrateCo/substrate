@@ -148,6 +148,8 @@ async function requireDeletable(ctx: RepositoryContext, recordId: string) {
     await ctx.requireStructuralAccess(recordId, "owner", { type: entity.entityType });
     if (entity.entityType === "file_folder" && (await folderSubtreeIds(ctx, recordId)).length > 1)
       throw new ValidationError("Move or delete this folder's contents first.");
+  } else if (entity.entityType === "table" || entity.entityType === "interface") {
+    await ctx.requireStructuralAccess(recordId, "owner", { type: entity.entityType });
   } else
     throw new ValidationError(
       `delete_records does not work for a ${entity.entityType}. It works for ${deletableTypes.join(", ")}.`,

@@ -115,6 +115,7 @@ export function FilesWorkspace({
           requestId: crypto.randomUUID(),
           file: { type: "uploaded_file", fileId },
           parentFolderId: folderId ?? null,
+          overwrite: false,
         });
       }
     },

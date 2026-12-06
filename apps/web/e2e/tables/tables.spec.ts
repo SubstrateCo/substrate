@@ -133,6 +133,28 @@ test("a stale editor preserves its draft and cannot overwrite a concurrent write
   );
 });
 
+test("an owner deletes a table, and it leaves the list", async ({ account, client }) => {
+  await enable(account);
+  const kept = await seeded(account, 1);
+  const deleted = await seeded(account, 1);
+  const user = await client(account);
+
+  await visit(user, undefined, "/tables", { tableId: deleted.table.entityId });
+  await user.page.getByRole("button", { name: "Delete table", exact: true }).click();
+  const dialog = user.page.getByRole("dialog", { name: `Delete "${deleted.table.name}"?` });
+  await dialog.getByRole("button", { name: "Delete table", exact: true }).click();
+  await expect(user.page.getByRole("link", { name: kept.table.name, exact: true })).toBeVisible();
+  await expect(user.page.getByRole("link", { name: deleted.table.name, exact: true })).toHaveCount(
+    0,
+  );
+  expect(new URL(user.page.url()).searchParams.has("tableId")).toBe(false);
+  await user.page.reload();
+  await expect(user.page.getByRole("link", { name: kept.table.name, exact: true })).toBeVisible();
+  await expect(user.page.getByRole("link", { name: deleted.table.name, exact: true })).toHaveCount(
+    0,
+  );
+});
+
 async function failTableReads(user: Client, path: "table" | "row") {
   const state = { status: 500 };
   await user.page.route(`**/api/v1/tables/${path}?*`, (route) =>

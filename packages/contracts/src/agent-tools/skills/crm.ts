@@ -14,6 +14,7 @@ Contacts, the companies they work at, and their interactions are core records wi
 
 - Call \`list_crm_records\` with search text and no kind: one call searches companies, contacts and deals, and shows that nothing exists before you create records. Set kind to list or page one kind; pass nextCursor as cursor. Call \`get_record { recordId }\` before you update a record; its full payload is in \`detail\`. To log an interaction or create a follow-up you need only the record's ID from the list.
 - A deal shows its stage as stageName. Call \`get_crm_setup\` only when you need the ID of another stage or the default currency.
+- To answer a question about several deals, filter them in one \`list_crm_records\` call: \`outcome\` (open, won or lost), \`stageId\`, \`ownerActorId\` ("owner" for your owner, or an actor ID), \`companyEntityId\`, and \`closeFrom\` with \`closeBefore\` for the expected close date. Any of these returns deals only, and they combine. "Open deals that close this month" is \`outcome: "open"\` with \`closeFrom\` the first day of the month and \`closeBefore\` the first day of the next. A deal without a close date matches no date filter. Do not page through every deal to filter it yourself.
 - Search readable records before creating one. A shared email address or company domain is a candidate match, not proof of identity. Ask your owner when several candidates fit. Do not merge records automatically.
 - Companies are customer businesses, not workspace organizations. Contacts are customer people, not users or messaging actors. A contact does not invite anyone to a discussion.
 - One customer can have several deals. Select the specific pursuit; do not attach every deal to the same conversation or interaction.
@@ -78,7 +79,7 @@ export const crmGuide: AppGuide = {
     'Sales deals and the pipeline, who owns a deal, and follow-ups on deals and customers. A fact about how a deal stands belongs here, also when your owner says "make a note", "add a task" or "remember this". People, the companies they work at, and the calls, meetings and notes with them are contacts, companies and interactions, which every workspace has.',
   rules: [],
   inputs: [
-    "list_crm_records { search?, kind? }",
+    "list_crm_records { search?, kind?, outcome?, stageId?, ownerActorId?, companyEntityId?, closeFrom?, closeBefore? }; the fields after kind filter deals",
     "update_crm_deal { requestId, entityId, expectedVersion, stageId?, outcome?, amount?, currency?, ... }",
   ],
   skill: crmSkill,

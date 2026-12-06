@@ -261,11 +261,14 @@ export const shareTable = z.strictObject({
   level: z.enum(permissionLevels).nullable(),
 });
 export type ShareTable = z.output<typeof shareTable>;
+/** Deletes a table and every row in it for good. Needs owner access. */
+export const deleteTable = z.strictObject({ tableId: z.uuid() });
 export const tablesMutation = z.discriminatedUnion("action", [
   createTable.extend({ organizationId, action: z.literal("createTable") }),
   updateTable.extend({ organizationId, action: z.literal("updateTable") }),
   mutateRows.extend({ organizationId, action: z.literal("mutateRows") }),
   shareTable.extend({ organizationId, action: z.literal("shareTable") }),
+  deleteTable.extend({ organizationId, action: z.literal("deleteTable") }),
 ]);
 export const tablesQuery = queryRows.extend({ organizationId });
 export type TablesWrite = z.input<typeof tablesMutation>;

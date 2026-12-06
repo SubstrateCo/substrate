@@ -4,6 +4,7 @@ import { crmFromMessage } from "@substrate/contracts/crm/from-message";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { ValidationError } from "../../../errors";
+import { resolveActor } from "../../agent-work/actor-alias";
 import { companiesRepository } from "../../contacts/companies";
 import { contactApplicationRepository } from "../../contacts/repository";
 import { requireDealRelations } from "../../crm/deals/deal-relations";
@@ -46,18 +47,34 @@ export function mcpCrmTools(context: RepositoryContext, identity: SessionIdentit
         { active: false },
       );
     },
-    async list({ cursor, ...input }: McpInput<"list_crm_records">) {
+    async list(raw: McpInput<"list_crm_records">) {
+      const { cursor: _, kind: requested, ownerActorId, ...rest } = raw;
+      const { stageId, outcome, companyEntityId, closeFrom, closeBefore, ...input } = rest;
+      const dealFilters = supplied({
+        stageId,
+        outcome,
+        companyEntityId,
+        closeFrom,
+        closeBefore,
+        ownerActorEntityId: await resolveActor(context, identity, ownerActorId),
+      });
+      // A deal filter names deals, so the call needs no kind.
+      const dealsOnly = Object.keys(dealFilters).length > 0;
+      if (dealsOnly && requested && requested !== "deal")
+        throw new ValidationError(
+          `stageId, outcome, ownerActorId, companyEntityId, closeFrom and closeBefore filter deals. Leave them out to list a ${requested}, or set kind to deal.`,
+        );
+      const kind = dealsOnly ? "deal" : requested;
       const limit = input.limit ?? 25;
-      const position = afterEntityCursor(context, "list_crm_records", { ...input, cursor });
+      const position = afterEntityCursor(context, "list_crm_records", raw);
       type Options = typeof input & { afterEntityId?: string };
       const dealsWithStage = async (options: Options) => {
-        const deals = await crm.listDeals(options);
+        const deals = await crm.listDeals({ ...options, ...dealFilters });
         const names = deals.length ? await stageNames() : new Map<string, string>();
         return deals.map((deal) => ({ ...deal, stageName: names.get(deal.stageId) ?? null }));
       };
-      const { kind } = input;
       if (!kind) {
-        if (position.value) throw new ValidationError("Paging needs a kind.");
+        if (position.value) throw new ValidationError("Paging needs a kind or a deal filter.");
         const options = { ...input, limit };
         const [found, people, deals] = await Promise.all([
           companies.listCompanies(options),

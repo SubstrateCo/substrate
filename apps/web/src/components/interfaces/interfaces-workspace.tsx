@@ -1,7 +1,7 @@
 import { permissionVerbs, type PermissionLevel } from "@substrate/contracts/access/levels";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 
 import { useEffect, useState } from "react";
 
@@ -61,6 +61,7 @@ import {
   LayoutDashboard,
   RotateCw,
   Search,
+  Trash2,
   UserPlus,
   Users,
 } from "lucide-react";
@@ -205,6 +206,8 @@ function InterfacePane({
   const client = useQueryClient();
   const [reloads, setReloads] = useState(0);
   const [sharing, setSharing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const navigate = useNavigate();
   // Read only while the share sheet is open: no other view shows the workspace's people.
   const people = useQuery({
     ...interfacePeopleQueryOptions(organizationId, detail.entityId),
@@ -227,6 +230,31 @@ function InterfacePane({
       client.invalidateQueries({
         queryKey: interfaceQueryOptions(organizationId, detail.entityId).queryKey,
       }),
+  });
+  const remove = useMutation({
+    mutationFn: () =>
+      mutateInterfaces({
+        data: { action: "deleteInterface", organizationId, interfaceId: detail.entityId },
+      }),
+    // Leaves the deleted interface for the list, and drops what was cached of it without reading
+    // it again.
+    onSuccess: async () => {
+      const list = interfacesQueryOptions(organizationId).queryKey;
+      client.setQueryData(list, (interfaces) =>
+        interfaces?.filter((item) => item.entityId !== detail.entityId),
+      );
+      setDeleting(false);
+      await navigate(interfaceLink(organizationId));
+      client.removeQueries({
+        queryKey: interfaceQueryOptions(organizationId, detail.entityId).queryKey,
+        exact: true,
+      });
+      client.removeQueries({
+        queryKey: interfacePeopleQueryOptions(organizationId, detail.entityId).queryKey,
+        exact: true,
+      });
+      await client.invalidateQueries({ queryKey: list });
+    },
   });
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-6" aria-label={detail.name}>
@@ -298,6 +326,19 @@ function InterfacePane({
               )}
               {detail.level === "owner" ? "Share" : "View access"}
             </Button>
+            {detail.level === "owner" && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  remove.reset();
+                  setDeleting(true);
+                }}
+              >
+                <Trash2 aria-hidden="true" />
+                Delete interface
+              </Button>
+            )}
           </>
         }
       />
@@ -325,6 +366,19 @@ function InterfacePane({
             await share.mutateAsync({ actorId, level });
           }}
           onClose={() => setSharing(false)}
+        />
+      )}
+      {deleting && (
+        <ConfirmDialog
+          destructive
+          title={`Delete "${detail.name}"?`}
+          description="The interface and all its versions are deleted for good. Its data stays where it is. This cannot be undone."
+          confirmLabel="Delete interface"
+          pending={remove.isPending}
+          error={remove.error}
+          errorDescription="Couldn't delete this interface. Try again."
+          onClose={() => setDeleting(false)}
+          onConfirm={() => remove.mutate()}
         />
       )}
     </section>

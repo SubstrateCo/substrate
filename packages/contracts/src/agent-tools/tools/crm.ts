@@ -46,7 +46,7 @@ export const crmTools = {
   list_crm_records: {
     title: "List and search CRM records",
     description:
-      "List or search customer companies, contacts and deals. Leave kind out to search all three at once: use that to find a customer by name, or to check that nothing exists before you create records. Each item then says its kind. Deals include their stage name. A name or domain match is not identity proof. Paging needs a kind.",
+      "List or search customer companies, contacts and deals. Leave kind out to search all three at once: use that to find a customer by name, or to check that nothing exists before you create records. Each item then says its kind. Deals include their stage name. To narrow deals, set stageId, outcome, ownerActorId, companyEntityId, closeFrom or closeBefore: any of them returns deals only, and they combine with AND. For open deals that close this month, set outcome open with closeFrom and closeBefore. A name or domain match is not identity proof. Paging needs a kind or a deal filter.",
     readOnly: true,
     input: crmList
       .omit({ organizationId: true, afterEntityId: true })
@@ -54,6 +54,23 @@ export const crmTools = {
         kind: kind
           .optional()
           .describe("Omit to search companies, contacts and deals in one call, one page of each."),
+        stageId: id.optional().describe("Deals only: in this stage, from get_crm_setup."),
+        outcome: mutations.transitionDeal.shape.outcome
+          .optional()
+          .describe("Deals only: open | won | lost."),
+        ownerActorId: z
+          .union([id, z.literal("owner")])
+          .optional()
+          .describe('Deals only: owned by this person. "owner" for your owner, or an actor ID.'),
+        companyEntityId: id.optional().describe("Deals only: with this company."),
+        closeFrom: z.iso
+          .date()
+          .optional()
+          .describe("Deals only: expected close date on or after this day (YYYY-MM-DD)."),
+        closeBefore: z.iso
+          .date()
+          .optional()
+          .describe("Deals only: expected close date before this day (YYYY-MM-DD)."),
         cursor: pageInput.cursor,
       })
       .strict(),

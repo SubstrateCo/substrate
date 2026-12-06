@@ -11,7 +11,7 @@ import { beforeEach, expect, test } from "bun:test";
  * first test until its hint is checked here and the list grows.
  */
 const reads = ["get", "list", "people", "requireVersion"];
-const hintedWrites = ["create", "share", "update"];
+const hintedWrites = ["create", "delete", "share", "update"];
 
 const f = setupDatabase();
 
@@ -32,7 +32,7 @@ test("every interface write is one whose hints are checked", async () => {
   expect(writes.sort()).toEqual(hintedWrites);
 });
 
-test("creating and sharing an interface hint its readers", async () => {
+test("creating, sharing and deleting an interface hint its readers", async () => {
   const repository = (await f.forSession("alice")).interfaces;
   const created = await repository.create(
     createInterface.parse({ requestId: crypto.randomUUID(), name: "Board", definition }),
@@ -58,4 +58,11 @@ test("creating and sharing an interface hint its readers", async () => {
     audience: realtimeKeys.actor(f.orgA, f.bob),
     domain: "access",
   });
+  // A deleted interface has no readers left: each reader hears that access changed.
+  const deleted = await repository.delete(interfaceId);
+  for (const actor of [f.alice, f.bob])
+    expect(deleted.hints).toContainEqual({
+      audience: realtimeKeys.actor(f.orgA, actor),
+      domain: "access",
+    });
 });

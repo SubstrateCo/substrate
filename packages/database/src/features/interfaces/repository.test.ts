@@ -133,6 +133,23 @@ test("a person reaches an interface only through a grant, and view access cannot
   ).toBeInstanceOf(AccessDeniedError);
 });
 
+test("only an owner deletes an interface, and every reader loses it", async () => {
+  const board = await created();
+  await as(f.alice).share({
+    requestId: crypto.randomUUID(),
+    interfaceId: board.entityId,
+    actorEntityId: f.bob,
+    level: "edit",
+  });
+  expect(await rejection(as(f.bob).delete(board.entityId))).toBeInstanceOf(AccessDeniedError);
+  expect((await as(f.bob).get(board.entityId)).entityId).toBe(board.entityId);
+  await as(f.alice).delete(board.entityId);
+  for (const actor of [f.alice, f.bob]) {
+    expect(await as(actor).list()).toEqual([]);
+    expect(await rejection(as(actor).get(board.entityId))).toBeInstanceOf(AccessDeniedError);
+  }
+});
+
 test("publishing tells the interface's open viewers to reload it", async () => {
   const board = await created();
   const committed = await (

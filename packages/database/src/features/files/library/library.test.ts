@@ -277,3 +277,95 @@ test("listing pages folder contents without hidden records, and files cannot be 
   const file = await savedFile();
   expect(await rejection(folder("Invalid", file.entityId))).toBeInstanceOf(AccessDeniedError);
 });
+
+test("an overwrite replaces the content of the file with the same name and keeps its record", async () => {
+  const root = await folder("Reports");
+  const upload = async (filename: string) => {
+    const id = crypto.randomUUID();
+    await f.db.insert(storedFiles).values({
+      id,
+      organizationId: f.orgA,
+      uploadedBy: "alice",
+      purpose: "file",
+      filename,
+      contentType: "text/plain",
+      size: 12,
+      sha256: "abc",
+      objectKey: `test/${id}`,
+    });
+    return id;
+  };
+  const save = (fileId: string, options: { overwrite?: boolean; parentFolderId?: string } = {}) =>
+    repo().save(
+      saveFile.parse({
+        requestId: crypto.randomUUID(),
+        file: { type: "uploaded_file", fileId },
+        parentFolderId: root.entityId,
+        ...options,
+      }),
+    );
+  const stored = async (entityId: string) =>
+    (await f.db.select().from(libraryFiles).where(eq(libraryFiles.entityId, entityId)))[0]!
+      .storedFileId;
+  const [first, second, third] = [
+    await upload("weekly.txt"),
+    await upload("Weekly.txt"),
+    await upload("weekly.txt"),
+  ];
+  const original = await save(first);
+  // Nothing has that name at the root, so an overwrite there saves a new file.
+  const elsewhere = await save(await upload("weekly.txt"), {
+    overwrite: true,
+    parentFolderId: undefined,
+  });
+  expect(elsewhere.entityId).not.toBe(original.entityId);
+  expect(elsewhere.parentFolderId).toBeNull();
+  // The name matches without case: the record stays, and its content is the new upload.
+  const replaced = await save(second, { overwrite: true });
+  expect(replaced.entityId).toBe(original.entityId);
+  expect(await stored(original.entityId)).toBe(second);
+  expect(
+    (await repo().list(listLibrary.parse({ parentFolderId: root.entityId }))).items,
+  ).toHaveLength(1);
+  // Without overwrite, the same name makes another file.
+  const copy = await save(third);
+  expect(copy.entityId).not.toBe(original.entityId);
+  // Two files now share the name, so an overwrite cannot choose one.
+  const error = await rejection(save(await upload("weekly.txt"), { overwrite: true }));
+  expect(error).toBeInstanceOf(ValidationError);
+  expect(error.message).toContain("Several files");
+});
+
+test("an overwrite leaves a file that the caller cannot edit and saves a new one", async () => {
+  const original = await savedFile();
+  await permissionRepository(ctx()).grant({
+    entityId: original.entityId,
+    actorEntityId: f.bob,
+    level: "view",
+  });
+  const id = crypto.randomUUID();
+  await f.db.insert(storedFiles).values({
+    id,
+    organizationId: f.orgA,
+    uploadedBy: "bob",
+    purpose: "file",
+    filename: "transcript.txt",
+    contentType: "text/plain",
+    size: 12,
+    sha256: "abc",
+    objectKey: `test/${id}`,
+  });
+  const saved = await libraryRepository(ctx(f.bob)).save(
+    saveFile.parse({
+      requestId: crypto.randomUUID(),
+      file: { type: "uploaded_file", fileId: id },
+      overwrite: true,
+    }),
+  );
+  expect(saved.entityId).not.toBe(original.entityId);
+  const [row] = await f.db
+    .select()
+    .from(libraryFiles)
+    .where(eq(libraryFiles.entityId, original.entityId));
+  expect(row!.storedFileId).not.toBe(id);
+});

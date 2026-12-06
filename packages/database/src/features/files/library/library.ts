@@ -191,6 +191,42 @@ export function libraryRepository(ctx: RepositoryContext) {
     return { ...row.file, name: entity.title };
   }
 
+  /**
+   * The one file with this name, ignoring case, that the caller can edit in a folder or at the
+   * root. An overwrite replaces its content. Several matches are refused: the save cannot tell
+   * which one the caller means.
+   */
+  async function editableFileNamed(
+    tx: RepositoryContext,
+    name: string,
+    parentFolderId: string | null,
+  ) {
+    const rows = await tx.db
+      .select({ entityId: libraryFiles.entityId })
+      .from(libraryFiles)
+      .innerJoin(
+        entities,
+        and(eq(entities.organizationId, org), eq(entities.entityId, libraryFiles.entityId)),
+      )
+      .where(
+        and(
+          eq(libraryFiles.organizationId, org),
+          parentFolderId
+            ? eq(libraryFiles.parentFolderEntityId, parentFolderId)
+            : isNull(libraryFiles.parentFolderEntityId),
+          isNull(entities.deletedAt),
+          sql`lower(${entities.title}) = lower(${name})`,
+          tx.readable(libraryFiles.entityId, "edit", "file"),
+        ),
+      )
+      .limit(2);
+    if (rows.length > 1)
+      throw new ValidationError(
+        `Several files named "${name}" are in this location. Rename or delete the others, then save again.`,
+      );
+    return rows[0]?.entityId;
+  }
+
   async function save(raw: z.output<typeof saveFile>) {
     const input = saveFile.parse(raw);
     return ctx.transaction(async (tx) => {
@@ -233,6 +269,22 @@ export function libraryRepository(ctx: RepositoryContext) {
         );
       if (!file) throw new AccessDeniedError();
       const title = fileEntryName.parse(input.name ?? file.filename);
+      const existing = input.overwrite
+        ? await editableFileNamed(tx, title, input.parentFolderId)
+        : undefined;
+      if (existing) {
+        // The record keeps its ID, links and access; only its content changes.
+        const access = await tx.requireAccess(existing, "edit", { type: "file" });
+        if (publish) await publishFiles(tx, access, [fileId]);
+        await tx.db
+          .update(libraryFiles)
+          .set({ storedFileId: fileId })
+          .where(on(libraryFiles, existing));
+        await tx.updateHeader(existing, { title });
+        await recordActivity(tx, { entityId: existing, action: "updated" }, access);
+        await recordRequest(tx, "save_file", input.requestId, existing);
+        return repo.get(existing);
+      }
       const entity = destination
         ? await tx.createChildEntity("file", destination, { title })
         : await tx.createEntity("file", { title });

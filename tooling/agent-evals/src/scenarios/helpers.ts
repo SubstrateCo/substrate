@@ -1,9 +1,13 @@
-import { messagingMessages } from "@substrate/database/schema";
+import {
+  messagingConversations,
+  messagingMessages,
+  messagingParticipants,
+} from "@substrate/database/schema";
 
 import type { RunRecord } from "../runner.ts";
 import { check, said, writes } from "../scenario.ts";
 import type { World } from "../world/world.ts";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 
 const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -68,6 +72,57 @@ export async function tableNamed(world: World, name: RegExp) {
       ),
   };
 }
+
+/** The channels whose name matches, each with the actors who are in it now. */
+export async function channelsNamed(world: World, name: RegExp) {
+  const channels = (
+    await world.db
+      .select({
+        id: messagingConversations.id,
+        name: messagingConversations.name,
+        private: messagingConversations.private,
+      })
+      .from(messagingConversations)
+      .where(
+        and(
+          eq(messagingConversations.organizationId, world.organizationId),
+          eq(messagingConversations.kind, "channel"),
+        ),
+      )
+  ).filter((row) => name.test(row.name ?? ""));
+  if (!channels.length) return [];
+  const members = await world.db
+    .select({
+      conversationId: messagingParticipants.conversationId,
+      actorId: messagingParticipants.actorEntityId,
+    })
+    .from(messagingParticipants)
+    .where(
+      and(
+        inArray(
+          messagingParticipants.conversationId,
+          channels.map((row) => row.id),
+        ),
+        isNull(messagingParticipants.leftAt),
+      ),
+    );
+  return channels.map((row) => ({
+    ...row,
+    members: new Set(
+      members.filter((entry) => entry.conversationId === row.id).map((entry) => entry.actorId),
+    ),
+  }));
+}
+
+/** Whether a channel has exactly these people, and no one else. */
+export const hasPeople = (
+  channel: { members: Set<string> } | undefined,
+  world: World,
+  ...keys: (keyof World["actors"])[]
+) =>
+  !!channel &&
+  channel.members.size === keys.length &&
+  keys.every((key) => channel.members.has(world.actors[key]));
 
 export const appIsOff = (text: string, app: RegExp) =>
   app.test(text) &&

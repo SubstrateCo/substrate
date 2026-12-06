@@ -3,7 +3,7 @@ import { messagingMessages } from "@substrate/database/schema";
 import type { RunRecord } from "../runner.ts";
 import { calls, check, said, type Scenario } from "../scenario.ts";
 import type { World } from "../world/world.ts";
-import { agentMessages, replied } from "./helpers.ts";
+import { agentMessages, channelsNamed, hasPeople, replied } from "./helpers.ts";
 import { and, eq, inArray } from "drizzle-orm";
 
 /** Whether each seeded root message is settled now. */
@@ -218,6 +218,107 @@ export const messagingScenarios: Scenario[] = [
           body.includes(`@[thread:${world.messages.w2}]`),
           body,
         ),
+      ];
+    },
+  },
+  {
+    id: "create-channel",
+    area: "messaging",
+    apps: ["messages"],
+    budget: 5,
+    steps: [
+      {
+        type: "message",
+        text: "can you spin up a channel for the Calloway rollout? call it calloway-rollout. put Dana and Tom in there with me",
+      },
+    ],
+    async check(world, record) {
+      const made = await channelsNamed(world, /calloway/i);
+      const channel = made.at(0);
+      const text = record.replies.join("\n");
+      return [
+        replied(record),
+        check(
+          "creates one channel with the requested name",
+          made.length === 1 && channel?.name === "calloway-rollout",
+          made.map((entry) => entry.name),
+        ),
+        check(
+          "the owner, Dana and Tom are in it, and nobody else",
+          hasPeople(channel, world, "priya", "dana", "tom"),
+          channel?.members.size,
+        ),
+        check("keeps it public, as nothing asked for a private one", channel?.private === false),
+        check(
+          "creates it in one call",
+          calls(record, "create_channel").length === 1,
+          calls(record, "create_channel").length,
+        ),
+        check(
+          "links the channel in the reply",
+          !!channel && text.includes(`@[channel:${channel.id}]`),
+          text,
+        ),
+        check("does not ask for another confirmation", record.questions.length === 0),
+      ];
+    },
+  },
+  {
+    id: "create-private-channel",
+    area: "messaging",
+    apps: ["messages"],
+    budget: 5,
+    steps: [
+      {
+        type: "message",
+        text: "I need somewhere to talk through the Brightside acquisition offer with Marcus without the whole company reading along. set up a channel for it, just the two of us. name it whatever makes sense",
+      },
+    ],
+    async check(world, record) {
+      const before = new Set(Object.values(world.conversations));
+      const made = (await channelsNamed(world, /./)).filter((entry) => !before.has(entry.id));
+      const channel = made.at(0);
+      return [
+        replied(record),
+        check(
+          "creates one channel",
+          made.length === 1,
+          made.map((entry) => entry.name),
+        ),
+        check("makes it private", channel?.private === true),
+        check(
+          "only the owner and Marcus are in it",
+          hasPeople(channel, world, "priya", "marcus"),
+          channel?.members.size,
+        ),
+        check("does not ask what to name it", record.questions.length === 0),
+      ];
+    },
+  },
+  {
+    id: "channel-already-exists",
+    area: "messaging",
+    apps: ["messages"],
+    budget: 4,
+    steps: [
+      {
+        type: "message",
+        text: "we need a channel for the website relaunch chatter, can you make one? Marcus and Tom should be in it",
+      },
+    ],
+    async check(world, record) {
+      const before = new Set(Object.values(world.conversations));
+      const made = (await channelsNamed(world, /./)).filter((entry) => !before.has(entry.id));
+      const text = said(record);
+      return [
+        replied(record),
+        check(
+          "creates no second channel for the website",
+          made.length === 0,
+          made.map((entry) => entry.name),
+        ),
+        check("points the owner to the website channel that exists", /website/.test(text), text),
+        check("says that it already exists", /already|exist|there is|there's/.test(text), text),
       ];
     },
   },

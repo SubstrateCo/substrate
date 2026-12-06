@@ -33,9 +33,10 @@ export const fileLibraryTools = {
   save_file: {
     title: "Save file",
     description:
-      "Save an uploaded file or a readable attachment as a durable file record, optionally in a folder. Uses the same bytes. Folder readers can open it: save into a shared folder only when your owner asks for this sharing. Upload first with upload_file; a temporary upload is not a saved record.",
+      "Save an uploaded file or a readable attachment as a durable file record, optionally in a folder. Uses the same bytes. Folder readers can open it: save into a shared folder only when your owner asks for this sharing. Upload first with upload_file; a temporary upload is not a saved record. To update a file that is already saved, such as a report you keep current, set overwrite true with the same name and parentFolderId: that file takes the new content and keeps its ID, links and access. This needs edit access to the file, and its old content is gone. Without overwrite, each save makes another file, also when the name exists.",
     readOnly: false,
     idempotent: true,
+    destructive: true,
     targets: [
       destination,
       { field: "file.recordId", access: "view", type: contextTargetTypes },

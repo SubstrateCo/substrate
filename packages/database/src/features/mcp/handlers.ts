@@ -16,6 +16,7 @@ import { mcpContactTools } from "./crm/contacts";
 import { mcpCrmTools } from "./crm/crm";
 import type { ServerTurn } from "./execution/turn";
 import { mcpFileTools, messageFiles, type FileContentReader } from "./files";
+import { createChannel } from "./messaging/channels";
 import { editOwnMessage } from "./messaging/editing";
 import { mcpMessagingQueries } from "./messaging/messaging";
 import { publishingTools, replyConversation } from "./messaging/publishing";
@@ -149,6 +150,10 @@ export function serverToolHandlers(
     list_projects: (value) => queries.listProjects(value),
     list_tasks: (value) => queries.listTasks(value),
     list_conversations: (value) => messaging.listConversations(value),
+    create_channel: (value) => {
+      if (run.kind !== "turn") throw new ValidationError(needsLiveTurn);
+      return createChannel(ctx, identity, value);
+    },
     update_channel: (value) => renameChannel(ctx, identity, value),
     list_sidebar_sections: () => mcpSidebarTools(ctx, identity).list(),
     move_to_sidebar_section: (value) => mcpSidebarTools(ctx, identity).move(value),

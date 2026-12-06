@@ -14,7 +14,7 @@ export const tableRecordTypes = {
     discuss: false,
     attach: false,
     share: true,
-    delete: false,
+    delete: true,
   },
   table_row: {
     label: "Table row",

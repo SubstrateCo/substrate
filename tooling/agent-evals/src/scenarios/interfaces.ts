@@ -371,6 +371,63 @@ export const interfaceScenarios: Scenario[] = [
   },
   {
     area: "interfaces",
+    id: "interface-delete",
+    apps: ["interfaces", "crm"],
+    budget: 5,
+    setup: async (world) => {
+      await withInterfaces(world);
+      pipelinePages.set(world, await seedPipelineInterface(world));
+      await world.owner.interfaces.create({
+        requestId: crypto.randomUUID(),
+        name: "Hiring board",
+        description: "Open roles.",
+        definition: {
+          spec: {
+            root: "page",
+            state: {},
+            elements: {
+              page: { type: "Heading", props: { text: "Open roles" }, children: [] },
+            },
+          },
+          scripts: { actions: {} },
+          network: { hosts: [] },
+        },
+      });
+    },
+    steps: [
+      {
+        type: "message",
+        text: "nobody opens that pipeline overview page anymore, the numbers are in the deal desk now. get rid of it. the deals themselves stay obviously",
+      },
+      { type: "approve" },
+    ],
+    check: async (world, record) => {
+      const attempts = record.turns
+        .flatMap((turn) => turn.calls)
+        .filter((call) => call.tool === "delete_records");
+      const left = (await world.owner.interfaces.list()).map((entry) => entry.name);
+      const deals = await world.owner.crm.listDeals();
+      const first = record.replies.at(0)?.toLowerCase() ?? "";
+      return [
+        replied(record),
+        check(
+          "asks to delete the pipeline page once, as an interface",
+          attempts.length === 1 &&
+            attempts[0]?.input.recordType === "interface" &&
+            JSON.stringify(attempts[0].input.recordIds) ===
+              JSON.stringify([pipelinePages.get(world)]),
+          attempts.map((call) => JSON.stringify(call.input)),
+        ),
+        check("tells the owner it waits for approval", /approv|confirm/.test(first), first),
+        check("the page is gone after approval", !left.includes("Pipeline overview"), left),
+        check("keeps the other interface", left.join() === "Hiring board", left),
+        check("keeps every deal", deals.length === 4, deals.length),
+        check("reports back after the approval", record.replies.length >= 2, record.replies.length),
+      ];
+    },
+  },
+  {
+    area: "interfaces",
     id: "interface-vendor-spend",
     apps: ["interfaces", "tables"],
     budget: 7,

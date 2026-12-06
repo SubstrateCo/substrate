@@ -35,7 +35,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { invalidateRowWrite, type RowsWritten } from "@/queries/tables/invalidation";
 import { tablePeopleQueryOptions, tableRowsQueryOptions } from "@/queries/tables/options";
 import { invalidateTableViews } from "@/queries/targets";
-import { Columns3, Plus, UserPlus, Users } from "lucide-react";
+import { Columns3, Plus, Trash2, UserPlus, Users } from "lucide-react";
 
 /** The server returns at most 100 rows per page. */
 const maxPageSize = 100;
@@ -73,6 +73,7 @@ type PaneDialog =
   | { kind: "column"; column?: TableColumn; baseVersion: number }
   | { kind: "saveView" }
   | { kind: "delete"; row: DataRow }
+  | { kind: "deleteTable" }
   | { kind: "share" };
 
 export function TablePane({
@@ -81,6 +82,7 @@ export function TablePane({
   viewId,
   onViewChange,
   onOpenRow,
+  onDeleted,
 }: {
   organizationId: string;
   detail: TableDetail;
@@ -88,6 +90,8 @@ export function TablePane({
   /** Keeps the selected view in the URL. Without it, as in an embedded table, the pane keeps it. */
   onViewChange?: (viewId: string | undefined) => void;
   onOpenRow: (row: DataRow) => void;
+  /** Leaves the deleted table. Without it, as in an embedded table, the pane offers no delete. */
+  onDeleted?: () => void;
 }) {
   const { table, actors } = detail;
   const editable = table.level === "edit" || table.level === "owner";
@@ -137,6 +141,8 @@ export function TablePane({
     mutationFn: (data: TablesWrite) => mutateTables({ data }),
     onSuccess: () => pages.reset(),
     onSettled: async (data, error, input) => {
+      // A deleted table has nothing left to read; `onDeleted` clears what was cached.
+      if (!error && input.action === "deleteTable") return;
       // A row write that succeeded changed only rows; anything else, or a failure, reads the
       // table again. New rows have no names or history cached yet.
       if (!error && input.action === "mutateRows")
@@ -227,6 +233,19 @@ export function TablePane({
               )}
               {table.level === "owner" ? "Share" : "View access"}
             </Button>
+            {table.level === "owner" && onDeleted && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  mutation.reset();
+                  dialog.open({ kind: "deleteTable" });
+                }}
+              >
+                <Trash2 aria-hidden="true" />
+                Delete table
+              </Button>
+            )}
             {editable && (
               <Button
                 variant="outline"
@@ -549,6 +568,26 @@ export function TablePane({
               ],
             })
               .then(dialog.close)
+              .catch(() => {});
+          }}
+        />
+      )}
+      {dialog.value?.kind === "deleteTable" && onDeleted && (
+        <ConfirmDialog
+          destructive
+          title={`Delete "${table.name}"?`}
+          description="The table and all its rows are deleted for good. This cannot be undone."
+          confirmLabel="Delete table"
+          pending={mutation.isPending}
+          error={mutation.error}
+          errorDescription="Couldn't delete this table. Try again."
+          onClose={dialog.close}
+          onConfirm={() => {
+            void write({ action: "deleteTable", organizationId, tableId: table.entityId })
+              .then(() => {
+                dialog.close();
+                onDeleted();
+              })
               .catch(() => {});
           }}
         />

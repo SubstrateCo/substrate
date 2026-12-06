@@ -37,7 +37,7 @@ import { AccessDeniedError, ConflictError, ValidationError } from "../../errors"
 import { recordActivities, type CheckedEntity } from "../activity/activity";
 import { entityActivity } from "../activity/schema";
 import { recordSource } from "../context/source";
-import { releaseDeletedRecords } from "../resources/deleted-records";
+import { deleteOwnedContainer, releaseDeletedRecords } from "../resources/deleted-records";
 import { compileQuery } from "./query/query";
 import {
   cellPairs,
@@ -345,6 +345,14 @@ function tableOperations(ctx: RepositoryContext) {
       );
       await recordRequest(tx, "table_access", input.requestId, input.tableId);
       return { tableId: input.tableId };
+    });
+  }
+  /** Deletes the table and every row in it for good. Only an owner deletes it. */
+  async function remove(tableId: string) {
+    return ctx.transaction(async (tx) => {
+      await tx.requireStructuralAccess(tableId, "owner", { type: "table" });
+      await deleteOwnedContainer(tx, tableId);
+      return { tableId };
     });
   }
   /** The activity of a table change with its values. */
@@ -1036,6 +1044,7 @@ function tableOperations(ctx: RepositoryContext) {
     update,
     mutate,
     share,
+    remove,
     audit,
     auditInput,
     claim,
@@ -1061,6 +1070,7 @@ export function tablesRepository(ctx: RepositoryContext) {
     update,
     mutate,
     share,
+    remove,
     columnsOfTables,
   } = tableOperations(ctx);
   return {
@@ -1076,5 +1086,6 @@ export function tablesRepository(ctx: RepositoryContext) {
     update,
     mutate,
     share,
+    delete: remove,
   };
 }

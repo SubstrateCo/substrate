@@ -1,7 +1,8 @@
 import { pictureObjectKey } from "@substrate/contracts/files/pictures";
-import { realtimeKeys } from "@substrate/contracts/realtime";
+import { realtimeKeys, type RealtimeAudience } from "@substrate/contracts/realtime";
 
 import { entities } from "../../core/entities/schema";
+import { humanAdminActors } from "../../core/organizations/roles";
 import type { RepositoryContext } from "../../core/repository-context";
 import { storageCandidates } from "../../core/storage/schema";
 import { entityAttachments } from "../files/schema";
@@ -11,7 +12,7 @@ import {
 } from "../messaging/messages/editing/message-release";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
 import { projects } from "../projects/schema";
-import { referenceChangeHints } from "../realtime/routing";
+import { readerHints, referenceChangeHints } from "../realtime/routing";
 import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 
 /**
@@ -100,4 +101,24 @@ export async function deleteContainerRecords(ctx: RepositoryContext, containerId
     ctx,
     deleted.map((row) => row.entityId),
   );
+}
+
+/**
+ * Deletes a container for its owner. Its readers lose it and the admins' resource list drops it.
+ * Call after claiming structural ownership, in that transaction.
+ */
+export async function deleteOwnedContainer(ctx: RepositoryContext, containerId: string) {
+  const { organizationId } = ctx.scope;
+  const access = (audience: Readonly<RealtimeAudience>) => ({
+    audience,
+    domain: "access" as const,
+  });
+  // Read the readers now: once the container is deleted, it has none.
+  ctx.effects.replay([
+    ...(await readerHints(ctx.db, organizationId, containerId, access)),
+    ...(await humanAdminActors(ctx.db, [organizationId])).map((admin) =>
+      access(realtimeKeys.actor(organizationId, admin.actorId)),
+    ),
+  ]);
+  await deleteContainerRecords(ctx, containerId);
 }

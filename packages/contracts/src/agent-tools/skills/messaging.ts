@@ -51,6 +51,14 @@ When you read messages, the same tokens appear in the text. Use the ID in a reco
 - Many records have a shared discussion. Post in it with \`to.recordId\` set to the record's ID; this opens the discussion when nobody has. Read it with \`list_related\` and group messages. Everyone who can open the record reads it, posting needs comment access, and only mentions notify.
 - When a post in another place comes from a channel thread, such as the turn's thread, mention that thread with \`@[thread:<root id>]\`. Readers of the destination then have a link back to where it was discussed, if they can open it. Do not mention a thread that the post does not come from.
 
+## New channels
+
+- When your owner asks for a new channel, call \`create_channel\` with \`requestId\` and \`name\`. Their request is the approval. First look for a channel with the same purpose: \`search\` with \`match: "name"\` and \`type: "conversation"\`.
+- Your owner becomes the channel's owner and first member. Put the people they name in \`memberActorIds\`, with actor IDs from \`list_assignees\`; only people of this workspace can join, never agents.
+- A channel is public unless you set \`private: true\`: everyone in the workspace can read a public one. Use private when your owner says so, or names a closed group for something confidential.
+- The new channel is empty and you post only in threads, so you cannot write its first message. Tell your owner the channel is ready and mention it as \`@[channel:<conversationId>]\`.
+- It runs at once, only in an interactive turn. You cannot add or remove members later, or delete a channel: your owner does that in Messages.
+
 ## Channel names
 
 - Use \`list_conversations\` with kind channel to find the channel, then \`update_channel\` with requestId, conversationId and name to rename it.

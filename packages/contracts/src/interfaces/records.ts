@@ -14,6 +14,6 @@ export const interfaceRecordTypes = {
     discuss: false,
     attach: false,
     share: true,
-    delete: false,
+    delete: true,
   },
 } as const satisfies RecordTypes<"interface">;

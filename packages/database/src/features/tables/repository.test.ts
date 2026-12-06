@@ -388,6 +388,27 @@ test("table schema versions guard every row write and column IDs are table scope
   expect((await repo().get(table.entityId)).rowCount).toBe(0);
 });
 
+test("only an owner deletes a table, and it goes with its rows", async () => {
+  const { table, text } = await setup();
+  const { rows } = await repo().mutate(
+    mutations(table.entityId, [{ action: "create", values: { [text.id]: "Kept until deleted" } }]),
+  );
+  const bob = tablesRepository(
+    new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.bob }),
+  );
+  await f
+    .forActor(f.alice)
+    .permissions.grant({ entityId: table.entityId, actorEntityId: f.bob, level: "edit" });
+  expect(await rejection(bob.delete(table.entityId))).toBeInstanceOf(AccessDeniedError);
+  expect((await bob.get(table.entityId)).rowCount).toBe(1);
+  await repo().delete(table.entityId);
+  for (const reader of [repo(), bob]) {
+    expect(await reader.list()).toEqual([]);
+    expect(await rejection(reader.get(table.entityId))).toBeInstanceOf(AccessDeniedError);
+    expect(await rejection(reader.row(rows[0]!.entityId))).toBeInstanceOf(AccessDeniedError);
+  }
+});
+
 test("views and rows inherit table permissions; revoked request replays do not leak records", async () => {
   const { table } = await setup();
   const bob = tablesRepository(

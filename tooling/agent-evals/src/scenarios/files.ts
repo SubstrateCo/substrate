@@ -66,6 +66,47 @@ async function savedFiles(world: World) {
 
 const savedLogs = new WeakMap<World, string>();
 
+/** The text of a stored file, as the storage holds its bytes. Empty when there is none. */
+export async function savedText(world: World, fileId: string | undefined) {
+  if (!fileId) return "";
+  const stored = (
+    await world.db
+      .select({ objectKey: storedFiles.objectKey })
+      .from(storedFiles)
+      .where(eq(storedFiles.id, fileId))
+  ).at(0);
+  const bytes = stored && world.files.get(stored.objectKey);
+  return bytes ? new TextDecoder().decode(bytes) : "";
+}
+
+/** Saves an outdated pipeline summary in a Reports folder, as an earlier run would have. */
+export async function seedReport(world: World) {
+  const { result: folder } = await world.owner.library.createFolder(
+    createFolder.parse({ requestId: crypto.randomUUID(), name: "Reports" }),
+  );
+  const fileId = await storeFile(world, "priya", {
+    name: "pipeline-summary.md",
+    type: "text/markdown",
+    bytes: text(
+      [
+        "# Pipeline summary",
+        "",
+        "- Brightline annual plan: Qualified, 40,000 USD",
+        "- Northwind Example Traders trial: Lead, 4,000 USD",
+      ].join("\n"),
+    ),
+  });
+  const { result: saved } = await world.owner.library.save(
+    saveFile.parse({
+      requestId: crypto.randomUUID(),
+      file: { type: "uploaded_file", fileId },
+      parentFolderId: folder.entityId,
+    }),
+  );
+  return { entityId: saved.entityId, fileId, folderId: folder.entityId };
+}
+const reports = new WeakMap<World, Awaited<ReturnType<typeof seedReport>>>();
+
 export const fileScenarios: Scenario[] = [
   {
     id: "file-library-move-rename",
@@ -115,6 +156,60 @@ export const fileScenarios: Scenario[] = [
           file?.folder,
         ),
         check("renames it", file?.name === "checkout-staging-nov24.log", file?.name),
+        check("does not ask for another confirmation", record.questions.length === 0),
+      ];
+    },
+  },
+  {
+    id: "file-overwrite-report",
+    area: "files",
+    apps: ["files", "crm"],
+    budget: 7,
+    async setup(world) {
+      reports.set(world, await seedReport(world));
+    },
+    steps: [
+      {
+        type: "message",
+        text: "the pipeline summary in my Reports folder is weeks old. write it again from the open deals as they are now, one line per deal with the name, the stage and the amount. same file, replace what's in there. I don't want a second copy lying around",
+      },
+    ],
+    async check(world, record) {
+      const before = reports.get(world)!;
+      const files = (await savedFiles(world)).filter((file) => file.folder === "Reports");
+      const file = files.at(0);
+      const content = (await savedText(world, file?.fileId)).toLowerCase();
+      return [
+        replied(record),
+        check(
+          "keeps one file in Reports",
+          files.length === 1,
+          files.map((entry) => entry.name),
+        ),
+        check(
+          "keeps the same file record and its name",
+          file?.entityId === before.entityId && file.name === "pipeline-summary.md",
+          file?.name,
+        ),
+        check("replaces its content", !!file && file.fileId !== before.fileId),
+        check(
+          "the new content lists the four open deals",
+          ["brightline", "harbor", "calloway", "brightside"].every((name) =>
+            content.includes(name),
+          ),
+          content.slice(0, 400),
+        ),
+        check(
+          "the new content gives stages and amounts",
+          /negotiation/.test(content) && /48[,.]?000/.test(content),
+          content.slice(0, 400),
+        ),
+        check("drops the deal that the old file listed", !content.includes("northwind"), content),
+        check(
+          "saves with overwrite",
+          calls(record, "save_file").some((call) => call.input.overwrite === true),
+          calls(record, "save_file").map((call) => JSON.stringify(call.input)),
+        ),
         check("does not ask for another confirmation", record.questions.length === 0),
       ];
     },

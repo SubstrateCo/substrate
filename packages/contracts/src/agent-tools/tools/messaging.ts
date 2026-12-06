@@ -1,11 +1,25 @@
 import { agentAsk } from "../../agent-work/requests/requests.ts";
 import { MAX_ATTACHMENTS, fileSource } from "../../files/attachments.ts";
-import { conversationInput, storedConversationKind } from "../../messaging/input.ts";
+import {
+  conversationInput,
+  messagingLimits,
+  storedConversationKind,
+} from "../../messaging/input.ts";
 import { sidebarSectionLimits } from "../../messaging/sidebar/sidebar.ts";
 import { attachmentTypes, discussionTypes } from "../../records/registry.ts";
 import { fileRefsOmittedByOlderServers } from "./files.ts";
 import { messageRecord } from "./links.ts";
-import { author, excerpt, id, page, pageInput, requestId, timed, timestamp } from "./shared.ts";
+import {
+  actor,
+  author,
+  excerpt,
+  id,
+  page,
+  pageInput,
+  requestId,
+  timed,
+  timestamp,
+} from "./shared.ts";
 import { z } from "zod";
 
 const sidebarSectionRef = z.object({ id, name: z.string() });
@@ -44,6 +58,34 @@ export const replyResult = z.object({
 });
 
 export const messagingTools = {
+  create_channel: {
+    agentOnly: true,
+    liveTurnOnly: true,
+    title: "Create channel",
+    description:
+      "Create a channel for your owner, who becomes its owner and first member. Use it when your owner asks for a new channel; their request is the approval. Look for an existing channel with the same purpose first: search with match name and type conversation. A public channel (the default) is open to everyone in the workspace; set private true for a channel that only its members read. Put the people your owner names in memberActorIds, with actor IDs from list_assignees: they join at once. Only people of this workspace join, never agents. The channel starts empty, and you post only in threads: your owner writes the first message. Mention the result as @[channel:<conversationId>] in your reply. Interactive turns only.",
+    readOnly: false,
+    idempotent: true,
+    input: z.strictObject({
+      requestId,
+      name: conversationInput.shape.name.unwrap(),
+      private: z
+        .boolean()
+        .default(false)
+        .describe("true: only members read it. false (default): the whole workspace can."),
+      memberActorIds: z
+        .array(id)
+        .max(messagingLimits.recipients)
+        .optional()
+        .describe("People to add, by actor ID from list_assignees. Your owner joins without it."),
+    }),
+    output: z.object({
+      conversationId: id,
+      name: z.string(),
+      private: z.boolean(),
+      members: z.array(actor).describe("The people in the channel, with your owner."),
+    }),
+  },
   update_channel: {
     targets: [{ field: "conversationId", access: "channel_owner" }],
     title: "Update channel name",

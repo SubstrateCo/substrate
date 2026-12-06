@@ -122,6 +122,9 @@ export const shareInterface = z.strictObject({
 });
 export type ShareInterface = z.output<typeof shareInterface>;
 
+/** Deletes an interface and its versions for good. Needs owner access. */
+export const deleteInterface = z.strictObject({ interfaceId: z.uuid() });
+
 export const interfaceList = z.object({ organizationId });
 export const interfaceRequest = interfaceList.extend({ interfaceId: z.uuid() });
 
@@ -129,5 +132,6 @@ export const interfacesMutation = z.discriminatedUnion("action", [
   createInterface.extend({ organizationId, action: z.literal("createInterface") }),
   updateInterface.extend({ organizationId, action: z.literal("updateInterface") }),
   shareInterface.extend({ organizationId, action: z.literal("shareInterface") }),
+  deleteInterface.extend({ organizationId, action: z.literal("deleteInterface") }),
 ]);
 export type InterfacesWrite = z.input<typeof interfacesMutation>;

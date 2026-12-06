@@ -25,6 +25,16 @@ export type ListOptions = {
   archived?: RecordArchiveFilter;
   /** Deals only. */
   outcome?: DealOutcome;
+  /** Deals only. */
+  stageId?: string;
+  /** Deals only: the deal's owner. */
+  ownerActorEntityId?: string;
+  /** Deals only. */
+  companyEntityId?: string;
+  /** Deals only: expected close date on or after this day (YYYY-MM-DD). */
+  closeFrom?: string;
+  /** Deals only: expected close date before this day (YYYY-MM-DD). */
+  closeBefore?: string;
 };
 
 export function crmRecordAccess(context: RepositoryContext) {

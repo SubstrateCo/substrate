@@ -21,6 +21,7 @@ import { previousRequest, recordRequest, requestFingerprint } from "../../core/r
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { recordActivity } from "../activity/activity";
 import { recordSource } from "../context/source";
+import { deleteOwnedContainer } from "../resources/deleted-records";
 import { interfaceVersions, interfaces } from "./schema";
 import { and, eq } from "drizzle-orm";
 
@@ -227,5 +228,14 @@ export function interfacesRepository(ctx: RepositoryContext) {
     });
   }
 
-  return { get, list, people, requireVersion, create, update, share };
+  /** Deletes the interface and its versions for good. Only an owner deletes it. */
+  async function remove(interfaceId: string) {
+    return ctx.transaction(async (tx) => {
+      await tx.requireStructuralAccess(interfaceId, "owner", { type: "interface" });
+      await deleteOwnedContainer(tx, interfaceId);
+      return { interfaceId };
+    });
+  }
+
+  return { get, list, people, requireVersion, create, update, share, delete: remove };
 }

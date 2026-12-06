@@ -54,6 +54,8 @@ export function createInterfacesService(deps: {
                 const { action: _, organizationId: __, ...data } = input;
                 return repos.interfaces.share(data);
               }
+              case "deleteInterface":
+                return repos.interfaces.delete(input.interfaceId);
             }
           }),
         ),

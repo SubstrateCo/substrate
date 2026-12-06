@@ -31,8 +31,8 @@ test("coverage separates model results, repeats, missing scenarios and unsupport
     { scenario: "catch-up", model: "terra", success: false },
     { scenario: "catch-up", model: "sol", success: false },
   ]);
-  expect(report).toContain("| Workspace search & messaging | terra | 1 / 2 | 1 / 7 |");
-  expect(report).toContain("| Workspace search & messaging | sol | 0 / 1 | 1 / 7 |");
+  expect(report).toContain("| Workspace search & messaging | terra | 1 / 2 | 1 / 8 |");
+  expect(report).toContain("| Workspace search & messaging | sol | 0 / 1 | 1 / 8 |");
   expect(report).toContain("| Calendar | terra | Not measured | 0 / 5 |");
   expect(report).toContain("| Web research & browser tools | terra | Not measured | 0 / 1 |");
   expect(report).toContain("not rendered Electron UI");

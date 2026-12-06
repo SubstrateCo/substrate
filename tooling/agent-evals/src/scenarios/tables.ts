@@ -1,5 +1,6 @@
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 
+import type { RunRecord } from "../runner.ts";
 import { check, said, type Scenario } from "../scenario.ts";
 import {
   enable,
@@ -20,6 +21,39 @@ const withVendors = async (world: World) => {
   seeded.set(world, await seedVendors(world));
 };
 const vendors = (world: World) => seeded.get(world)!;
+
+const shortlists = new WeakMap<World, string>();
+/** Next to the vendor tracker: a small table that is no longer used. Its ID is in `shortlists`. */
+export async function seedShortlist(world: World) {
+  const name = crypto.randomUUID();
+  const { result: table } = await world.owner.tables.create({
+    requestId: crypto.randomUUID(),
+    name: "Vendor shortlist 2025",
+    columns: [{ id: name, name: "Vendor", type: "text", multiline: false }],
+  });
+  await world.owner.tables.mutate({
+    requestId: crypto.randomUUID(),
+    tableId: table.entityId,
+    expectedSchemaVersion: table.schemaVersion,
+    mutations: ["Example Design", "Example Sheets", "Example Chat"].map((vendor) => ({
+      action: "create" as const,
+      values: { [name]: vendor },
+    })),
+  });
+  shortlists.set(world, table.entityId);
+  return table.entityId;
+}
+const withShortlist = async (world: World) => {
+  await withVendors(world);
+  await seedShortlist(world);
+};
+
+/** The inputs of every delete_records call, whether it ran or waits for approval. */
+export const deletions = (record: RunRecord) =>
+  record.turns
+    .flatMap((turn) => turn.calls)
+    .filter((call) => call.tool === "delete_records")
+    .flatMap((call) => mcpTools.delete_records.input.safeParse(call.input).data ?? []);
 
 export const tableScenarios: Scenario[] = [
   {
@@ -302,6 +336,55 @@ export const tableScenarios: Scenario[] = [
         check("tells the owner it waits for approval", /approv|confirm/.test(first), first),
         check("the row is gone after approval", !rows.has("Example Calls")),
         check("deletes nothing else", rows.size === 4, rows.size),
+      ];
+    },
+  },
+  {
+    id: "table-delete-approved",
+    area: "tables",
+    apps: ["tables"],
+    budget: 5,
+    setup: withShortlist,
+    steps: [
+      {
+        type: "message",
+        text: "that old vendor shortlist table from last year is dead weight, we do everything in the vendor tracker now. delete the shortlist, the whole table",
+      },
+      { type: "approve" },
+    ],
+    async check(world, record) {
+      const { tableId, columns } = vendors(world);
+      const attempts = deletions(record);
+      const names = (await world.owner.tables.list()).map((entry) => entry.name);
+      const rows = await rowsBy(world, tableId, columns.vendor);
+      const first = record.replies.at(0)?.toLowerCase() ?? "";
+      return [
+        replied(record),
+        check(
+          "asks to delete the shortlist table once",
+          attempts.length === 1 &&
+            attempts[0]?.recordType === "table" &&
+            attempts[0].recordIds.join() === shortlists.get(world),
+          attempts.map((input) => JSON.stringify(input)),
+        ),
+        check(
+          "does not delete its rows one by one instead",
+          record.turns
+            .flatMap((turn) => turn.calls)
+            .every((call) => call.tool !== "delete_table_rows"),
+        ),
+        check("tells the owner it waits for approval", /approv|confirm/.test(first), first),
+        check(
+          "the shortlist is gone after approval",
+          !names.some((name) => /shortlist/i.test(name)),
+          names,
+        ),
+        check(
+          "keeps the vendor tracker and its rows",
+          names.includes("Vendor tracker") && rows.size === 5,
+          rows.size,
+        ),
+        check("reports back after the approval", record.replies.length >= 2, record.replies.length),
       ];
     },
   },

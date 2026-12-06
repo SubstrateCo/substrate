@@ -147,6 +147,39 @@ test("the interface page keeps stale content but removes it after access is lost
   await expect(user.page.getByRole("link", { name: "All interfaces", exact: true })).toBeVisible();
 });
 
+test("an owner deletes an interface, and it leaves the list", async ({ account, client }) => {
+  await enable(account);
+  const heading = (text: string) => ({
+    spec: { root: "page", elements: { page: { type: "Heading", props: { text } } } },
+  });
+  await interfaces(account, {
+    action: "createInterface",
+    requestId: randomUUID(),
+    name: "Kept dashboard",
+    definition: heading("Kept results"),
+  });
+  const deleted = await interfaces<{ entityId: string }>(account, {
+    action: "createInterface",
+    requestId: randomUUID(),
+    name: "Old dashboard",
+    definition: heading("Old results"),
+  });
+  const user = await client(account);
+  await visit(user, undefined, "/interfaces", { interfaceId: deleted.entityId });
+  await expect(user.page.getByRole("heading", { name: "Old results", exact: true })).toBeVisible();
+  await user.page.getByRole("button", { name: "Delete interface", exact: true }).click();
+  await user.page
+    .getByRole("dialog", { name: 'Delete "Old dashboard"?' })
+    .getByRole("button", { name: "Delete interface", exact: true })
+    .click();
+  await expect(user.page.getByRole("link", { name: /Kept dashboard/ })).toBeVisible();
+  await expect(user.page.getByRole("link", { name: /Old dashboard/ })).toHaveCount(0);
+  expect(new URL(user.page.url()).searchParams.has("interfaceId")).toBe(false);
+  await user.page.reload();
+  await expect(user.page.getByRole("link", { name: /Kept dashboard/ })).toBeVisible();
+  await expect(user.page.getByRole("link", { name: /Old dashboard/ })).toHaveCount(0);
+});
+
 test("the entry page lists interfaces and opens only the chosen view, and an interface runs its scripts", async ({
   account,
   client,

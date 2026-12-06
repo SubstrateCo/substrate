@@ -221,6 +221,8 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
             await libraryRepository(tx).delete(recordId);
           if (recordType === "contact_interaction")
             await contextContactInteractionRepository(tx).deleteInteraction(recordId);
+          if (recordType === "table") await tablesRepository(tx).delete(recordId);
+          if (recordType === "interface") await interfacesRepository(tx).delete(recordId);
         }
         return { deleted: true as const, recordType, recordIds };
       });

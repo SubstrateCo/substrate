@@ -170,7 +170,7 @@ export const taskTools = {
   list_tasks: {
     title: "List tasks",
     description:
-      "List task summaries, most recently updated first. Leave projectId out to read every active project you can open in one call. Archived tasks are left out unless you set archived. Filter by status, assignee, due date, parent task, or the record a follow-up task was created from. For overdue work, set dueBefore to today with statuses not_started, in_progress and in_review.",
+      "List task summaries, most recently updated first. Leave projectId out to read every active project you can open in one call. Archived tasks are left out unless you set archived. Filter by status, priority, assignee, due date, last change, parent task, or the record a follow-up task was created from. Filters combine with AND. For overdue work, set dueBefore to today with statuses not_started, in_progress and in_review. For work due this week, set dueFrom and dueBefore. For work finished since a time, set updatedSince with statuses completed.",
     readOnly: true,
     input: z
       .object({
@@ -182,6 +182,12 @@ export const taskTools = {
           .default("active")
           .describe("active (default) | archived | all"),
         statuses: z.array(z.enum(taskStatusValues)).min(1).max(5).optional(),
+        priorities: z
+          .array(z.enum(taskPriorityValues))
+          .min(1)
+          .max(5)
+          .optional()
+          .describe("Only tasks with one of these priorities, such as high and urgent."),
         assigneeActorId: z
           .union([id, z.literal("owner"), z.literal("me")])
           .optional()
@@ -190,6 +196,15 @@ export const taskTools = {
           .date()
           .optional()
           .describe("Only tasks with a due date before this day (YYYY-MM-DD)."),
+        dueFrom: z.iso
+          .date()
+          .optional()
+          .describe("Only tasks with a due date on or after this day (YYYY-MM-DD)."),
+        updatedSince: timestamp
+          .optional()
+          .describe(
+            "Only tasks changed at or after this time (ISO 8601 with offset). A status change is a change.",
+          ),
         parentTaskId: id
           .nullable()
           .optional()
