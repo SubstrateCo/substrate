@@ -11,10 +11,16 @@ import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
-const unread = (conversationId: string, firstUnreadMessageId: string, mentionCount = 0) => ({
+const unread = (
+  conversationId: string,
+  firstUnreadMessageId: string,
+  mentionCount = 0,
+  badgeCount = 1,
+) => ({
   conversationId,
   unreadCount: 1,
   mentionCount,
+  badgeCount,
   firstUnreadMessageId,
   unreadReplyThreadIds: [],
 });
@@ -60,7 +66,9 @@ test("admins do not receive private unread counts without live participation", a
   expect(await f.messaging("bob").unreadCounts()).toEqual([]);
   expect(await f.messaging("bob").unreadMessageIds()).toEqual([]);
   await alice.addMembers(conversation.id, ["bob@example.com"]);
-  expect(await f.messaging("bob").unreadCounts()).toEqual([unread(conversation.id, secret.id)]);
+  expect(await f.messaging("bob").unreadCounts()).toEqual([
+    unread(conversation.id, secret.id, 0, 0),
+  ]);
   expect(await f.messaging("bob").unreadMessageIds()).toEqual([secret.id]);
   await alice.removeMember(conversation.id, f.bob);
   expect(await f.messaging("bob").unreadCounts()).toEqual([]);

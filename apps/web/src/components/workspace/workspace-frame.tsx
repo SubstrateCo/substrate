@@ -77,7 +77,7 @@ export function WorkspaceFrame({
   const agentsNeedYou = !needsYou.error && needsYouCount(needsYou.data) > 0;
   const badges: Partial<Record<WorkspaceAppId, AppBadge>> = {
     messages: {
-      unread: !unreadMessages.error && !!unreadMessages.data?.some((row) => row.unreadCount > 0),
+      unread: !unreadMessages.error && !!unreadMessages.data?.some((row) => row.badgeCount > 0),
       unreadLabel: "unread messages",
     },
     agents: { unread: agentsNeedYou, unreadLabel: "needs you", dotTone: "warning" },

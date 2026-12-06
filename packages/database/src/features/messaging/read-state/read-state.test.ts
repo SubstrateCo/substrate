@@ -5,11 +5,12 @@ import { AccessDeniedError } from "../../../errors";
 import { ActorRepositories } from "../../../repositories";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
+import { notificationWorkspacePreferences } from "../../notifications/preferences/preferences.schema";
 import { notifications } from "../../notifications/schema";
 import { messagingMessages, messagingParticipants } from "../schema";
 import { createMessagingService } from "../service";
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 const f = setupDatabase();
 const reads = (userId = "bob", organizationId = f.orgA) =>
@@ -21,10 +22,16 @@ const mark = (conversationId: string, messageId: string) =>
       messageId,
     ),
   );
-const unread = (conversationId: string, unreadCount: number, firstUnreadMessageId: string) => ({
+const unread = (
+  conversationId: string,
+  unreadCount: number,
+  firstUnreadMessageId: string,
+  badgeCount = unreadCount,
+) => ({
   conversationId,
   unreadCount,
   mentionCount: 0,
+  badgeCount,
   firstUnreadMessageId,
   unreadReplyThreadIds: [],
 });
@@ -53,11 +60,11 @@ test("each reader's first unread message follows their own read position and ski
   const fromAlice = await alice.sendMessage(channel.id, "from Alice");
   const fromBob = await bob.sendMessage(channel.id, "from Bob");
   const later = await alice.sendMessage(channel.id, "later from Alice");
-  expect(await reads("bob").unreadCounts()).toEqual([unread(channel.id, 2, fromAlice.id)]);
-  expect(await reads("alice").unreadCounts()).toEqual([unread(channel.id, 1, fromBob.id)]);
+  expect(await reads("bob").unreadCounts()).toEqual([unread(channel.id, 2, fromAlice.id, 0)]);
+  expect(await reads("alice").unreadCounts()).toEqual([unread(channel.id, 1, fromBob.id, 0)]);
   await mark(channel.id, fromAlice.id);
-  expect(await reads("bob").unreadCounts()).toEqual([unread(channel.id, 1, later.id)]);
-  expect(await reads("alice").unreadCounts()).toEqual([unread(channel.id, 1, fromBob.id)]);
+  expect(await reads("bob").unreadCounts()).toEqual([unread(channel.id, 1, later.id, 0)]);
+  expect(await reads("alice").unreadCounts()).toEqual([unread(channel.id, 1, fromBob.id, 0)]);
 });
 
 test("unread thread replies count but are not the timeline's first unread message", async () => {
@@ -72,6 +79,7 @@ test("unread thread replies count but are not the timeline's first unread messag
       conversationId: conversation.id,
       unreadCount: 1,
       mentionCount: 0,
+      badgeCount: 1,
       firstUnreadMessageId: null,
       unreadReplyThreadIds: [root.id],
     },
@@ -122,6 +130,7 @@ test("mention counts include only the reader's unread mentions and follow edits 
       conversationId: channel.id,
       unreadCount: 3,
       mentionCount: 2,
+      badgeCount: 2,
       firstUnreadMessageId: plain.id,
       unreadReplyThreadIds: [],
     },
@@ -131,6 +140,38 @@ test("mention counts include only the reader's unread mentions and follow edits 
   expect(await reads().unreadCounts()).toMatchObject([{ unreadCount: 3, mentionCount: 1 }]);
   await mark(channel.id, mention.id);
   expect(await reads().unreadCounts()).toMatchObject([{ unreadCount: 1, mentionCount: 1 }]);
+});
+
+test("channel chatter below the reader's level bolds the channel without a number badge", async () => {
+  await f.verifyEmails();
+  const alice = f.messaging("alice");
+  const bob = f.messaging("bob");
+  const channel = await alice.createConversation({ kind: "channel", name: "Launch" });
+  await bob.joinConversation(channel.id);
+  const question = await bob.sendMessage(channel.id, "question");
+  await alice.sendMessage(channel.id, "chatter");
+  await alice.sendMessage(channel.id, `@[person:${f.bob}] look`);
+  await alice.sendMessage(channel.id, "answer in Bob's thread", question.id);
+  const counts = async () => {
+    const [row] = await reads().unreadCounts();
+    return { unread: row?.unreadCount, mentions: row?.mentionCount, badge: row?.badgeCount };
+  };
+  // The default channel level is mentions: the mention and the followed reply earn the badge.
+  expect(await counts()).toEqual({ unread: 3, mentions: 1, badge: 2 });
+  await f.db
+    .insert(notificationWorkspacePreferences)
+    .values({ organizationId: f.orgA, userId: "bob", channels: "all" });
+  expect(await counts()).toEqual({ unread: 3, mentions: 1, badge: 3 });
+  await f.db
+    .update(messagingParticipants)
+    .set({ notificationLevel: "nothing" })
+    .where(
+      and(
+        eq(messagingParticipants.conversationId, channel.id),
+        eq(messagingParticipants.actorEntityId, f.bob),
+      ),
+    );
+  expect(await counts()).toEqual({ unread: 3, mentions: 1, badge: 1 });
 });
 
 test("unread counts cover only conversations the Messages list shows, not task discussions", async () => {

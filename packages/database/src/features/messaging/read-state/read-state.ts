@@ -1,3 +1,4 @@
+import { defaultWorkspaceNotificationPreferences } from "@substrate/contracts/notifications/preferences";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { actors } from "../../../core/actors/schema";
@@ -6,6 +7,7 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
 import type { MessagingSessionResolver } from "../../../core/session/messaging";
 import { AccessDeniedError } from "../../../errors";
+import { notificationWorkspacePreferences } from "../../notifications/preferences/preferences.schema";
 import { notifications } from "../../notifications/schema";
 import { denyDeletedConversation, liveApprovedParticipant, visibleConversations } from "../access";
 import { messagingConversations, messagingMessages, messagingParticipants } from "../schema";
@@ -32,6 +34,8 @@ type UnreadCount = {
   conversationId: string;
   unreadCount: number;
   mentionCount: number;
+  /** Unread messages that earn a number badge; the rest only bold the conversation. */
+  badgeCount: number;
   firstUnreadMessageId: string | null;
   unreadReplyThreadIds: string[];
 };
@@ -50,6 +54,23 @@ export function readOperations(
     const mention = `@[person:${actor.entityId.toLowerCase()}]`;
     const mentions = (body: AnyPgColumn) => sql`strpos(lower(${body}), ${mention}) > 0`;
     const mentionCount = sql<number>`(count(*) FILTER (WHERE ${mentions(messagingMessages.body)}))::int`;
+    // The reader's level, resolved as alerts resolve it: their own, else the workspace level for
+    // channels, else all.
+    const level = sql`coalesce(${messagingParticipants.notificationLevel},
+      CASE WHEN ${messagingConversations.kind} = 'channel'
+        THEN coalesce((SELECT ${notificationWorkspacePreferences.channels}
+          FROM ${notificationWorkspacePreferences}
+          WHERE ${notificationWorkspacePreferences.organizationId} = ${scope.organizationId}
+            AND ${notificationWorkspacePreferences.userId} = ${scope.userId}),
+          ${defaultWorkspaceNotificationPreferences.channels})
+        ELSE 'all' END)`;
+    // Unread messages that earn a number badge: mentions, plus timeline messages at level all,
+    // plus followed thread replies unless the level is nothing. Other unread messages only bold
+    // the conversation.
+    const badgeCount = (badged: SQL) =>
+      sql<number>`(count(*) FILTER (WHERE ${mentions(messagingMessages.body)} OR ${badged}))::int`;
+    const timelineBadgeCount = badgeCount(sql`${level} = 'all'`);
+    const replyBadgeCount = badgeCount(sql`${level} <> 'nothing'`);
     const unreadFromOthers = () =>
       and(
         liveApprovedParticipant(db),
@@ -106,7 +127,16 @@ export function readOperations(
             (${messagingThreadReadPositions.messageCreatedAt}, ${messagingThreadReadPositions.messageId}))`,
       followed,
     );
-    return { timeline, replies, mentionCount, membership, timelinePosition, replyPosition };
+    return {
+      timeline,
+      replies,
+      mentionCount,
+      timelineBadgeCount,
+      replyBadgeCount,
+      membership,
+      timelinePosition,
+      replyPosition,
+    };
   }
   async function unreadRows() {
     const conditions = await unreadConditions();
@@ -115,6 +145,7 @@ export function readOperations(
         conversationId: messagingConversations.id,
         unreadCount: sql<number>`count(*)::int`,
         mentionCount: conditions.mentionCount,
+        badgeCount: conditions.timelineBadgeCount,
         firstUnreadMessageId: sql<string | null>`(array_agg(${messagingMessages.id}
           ORDER BY ${messagingMessages.createdAt}, ${messagingMessages.id}))[1]`,
       })
@@ -129,6 +160,7 @@ export function readOperations(
         conversationId: messagingConversations.id,
         unreadCount: sql<number>`count(*)::int`,
         mentionCount: conditions.mentionCount,
+        badgeCount: conditions.replyBadgeCount,
         unreadReplyThreadIds: sql<string[]>`array_agg(${messagingMessages.threadId}::text
           ORDER BY ${messagingMessages.createdAt}, ${messagingMessages.id})`,
       })
@@ -146,6 +178,7 @@ export function readOperations(
         ...row,
         unreadCount: row.unreadCount + (reply?.unreadCount ?? 0),
         mentionCount: row.mentionCount + (reply?.mentionCount ?? 0),
+        badgeCount: row.badgeCount + (reply?.badgeCount ?? 0),
         unreadReplyThreadIds: reply?.unreadReplyThreadIds ?? [],
       };
     });

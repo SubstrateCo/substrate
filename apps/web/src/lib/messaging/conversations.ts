@@ -6,6 +6,8 @@ import type { listConversations } from "@/api/messaging/requests";
 export type Conversation = Awaited<ReturnType<typeof listConversations>>[number] & {
   unreadCount?: number;
   mentionCount?: number;
+  /** Unread messages that earn a number badge; the rest only bold the conversation. */
+  badgeCount?: number;
 };
 
 export type ConversationMember = Omit<

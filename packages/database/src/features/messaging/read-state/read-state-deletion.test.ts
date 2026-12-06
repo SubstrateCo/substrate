@@ -15,6 +15,7 @@ test("deleting an unread message removes its unread count", async () => {
       conversationId: conversation.id,
       unreadCount: 1,
       mentionCount: 0,
+      badgeCount: 1,
       firstUnreadMessageId: sent.id,
       unreadReplyThreadIds: [],
     },

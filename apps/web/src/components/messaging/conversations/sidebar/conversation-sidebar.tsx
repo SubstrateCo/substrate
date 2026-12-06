@@ -561,21 +561,22 @@ function AgentSidebarAvatar({
 }
 
 function ConversationUnreadBadge({ conversation }: { conversation: Conversation }) {
-  const { mentionCount, unreadCount } = conversation;
-  const unread = `${unreadCount} unread ${unreadCount === 1 ? "message" : "messages"}`;
+  const { mentionCount, unreadCount, badgeCount: badged } = conversation;
+  const unread = (count = 0) => `${count} unread ${count === 1 ? "message" : "messages"}`;
   if (mentionCount)
     return (
       <CountBadge
         className="ml-auto"
-        aria-label={`${mentionCount} ${mentionCount === 1 ? "mention" : "mentions"}, ${unread}`}
+        aria-label={`${mentionCount} ${mentionCount === 1 ? "mention" : "mentions"}, ${unread(unreadCount)}`}
       >
         @{badgeCount(mentionCount)}
       </CountBadge>
     );
-  if (!unreadCount) return null;
+  // Other unread messages, such as channel chatter below the reader's level, only bold the name.
+  if (!badged) return null;
   return (
-    <CountBadge className="ml-auto" aria-label={unread}>
-      {badgeCount(unreadCount)}
+    <CountBadge className="ml-auto" aria-label={unread(badged)}>
+      {badgeCount(badged)}
     </CountBadge>
   );
 }

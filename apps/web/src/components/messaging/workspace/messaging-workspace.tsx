@@ -123,6 +123,7 @@ export function MessagingWorkspace({
         ...conversation,
         unreadCount: row?.unreadCount ?? 0,
         mentionCount: row?.mentionCount ?? 0,
+        badgeCount: row?.badgeCount ?? 0,
       };
     })
     .filter((conversation) => shownInSidebar(conversation, conversationId));
