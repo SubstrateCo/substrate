@@ -5,31 +5,32 @@ import { fixture, installId } from "./test-support.ts";
 import { describe, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 
-describe("desktop harness installs", () => {
-  test("starts with only the harness and action and returns only the install state", async () => {
+describe("desktop harness updates", () => {
+  test("starts with only the harness and action and returns only the job state", async () => {
     const f = fixture();
     await f.controller.run("synchronize");
     expect(
-      await f.controller.run("installHarness", { harness: "claude", action: "install" }),
+      await f.controller.run("installHarness", { harness: "claude", action: "update" }),
     ).toEqual({
       jobId: installId,
       harness: "claude",
-      action: "install",
+      action: "update",
       status: "running",
-      output: "> irm https://claude.ai/install.ps1 | iex\n",
-      cursor: 42,
+      output: "> claude update\n",
+      cursor: 16,
     });
     expect(f.calls.at(-1)).toEqual({
       method: "installHarness",
-      value: { harness: "claude", action: "install" },
+      value: { harness: "claude", action: "update" },
     });
   });
 
-  test("rejects malformed renderer input before it reaches the worker", async () => {
+  test("rejects malformed renderer input, and any install, before it reaches the worker", async () => {
     const f = fixture();
     await f.controller.run("synchronize");
     const malformed: [InstallHarnessMethod, IpcValue][] = [
-      ["installHarness", { harness: "claude", action: "install", command: "rm -rf ~" }],
+      ["installHarness", { harness: "claude", action: "install" }],
+      ["installHarness", { harness: "claude", action: "update", command: "rm -rf ~" }],
       ["installHarness", { harness: "claude", action: "uninstall" }],
       ["readInstall", { jobId: "../other", cursor: 0 }],
       ["cancelInstall", { jobId: installId, harness: "claude" }],
@@ -57,7 +58,7 @@ describe("desktop harness installs", () => {
   test("needs a synchronized worker", async () => {
     const f = fixture();
     await rejects(
-      f.controller.run("installHarness", { harness: "claude", action: "install" }),
+      f.controller.run("installHarness", { harness: "claude", action: "update" }),
       /Harness unavailable/,
     );
   });

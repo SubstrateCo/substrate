@@ -4,10 +4,23 @@ import type { HarnessInspection } from "@substrate/contracts/harness-runtime";
 export const harnessOptions: {
   value: AgentConfiguration["harness"];
   label: string;
+  description: string;
 }[] = [
-  { value: "opencode", label: "OpenCode" },
-  { value: "claude", label: "Claude Code" },
-  { value: "codex", label: "Codex" },
+  {
+    value: "opencode",
+    label: "OpenCode",
+    description: "Open source. Works with models from many providers.",
+  },
+  {
+    value: "claude",
+    label: "Claude Code",
+    description: "Anthropic’s agent. Uses your Claude plan or API key.",
+  },
+  {
+    value: "codex",
+    label: "Codex",
+    description: "OpenAI’s agent. Uses your ChatGPT plan or API key.",
+  },
 ];
 
 export const harnessLabel = (harness: string) =>
@@ -16,7 +29,8 @@ export const harnessLabel = (harness: string) =>
 /** What the owner can do about a harness on this desktop. */
 export type HarnessSetupState =
   | { kind: "available"; version?: string; update?: { latest?: string; busy: boolean } }
-  | { kind: "install"; command: string }
+  /** The owner installs the CLI from the vendor's guide; Substrate then detects it. */
+  | { kind: "install"; docsUrl: string }
   | { kind: "update-required"; version?: string; busy: boolean }
   | { kind: "missing"; message: string; docsUrl: string };
 
@@ -32,7 +46,9 @@ export function harnessSetupState(inspection: HarnessInspection): HarnessSetupSt
     };
   if (inspection.update?.required)
     return { kind: "update-required", version: inspection.version, busy: inspection.update.busy };
-  if (inspection.install) return { kind: "install", command: inspection.install.command };
+  const code = inspection.missing?.code;
+  if (code === "not-installed" || code === "launcher-script")
+    return { kind: "install", docsUrl: inspection.docsUrl };
   return {
     kind: "missing",
     message: inspection.missing?.message ?? "It cannot run on this desktop.",

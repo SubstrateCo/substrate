@@ -1,8 +1,4 @@
-import type {
-  HarnessInstallAction,
-  HarnessInstallStatus,
-  HarnessKind,
-} from "@substrate/contracts/harness-runtime";
+import type { HarnessInstallStatus, HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -35,33 +31,26 @@ import { harnessStatusQueryOptions } from "@/queries/agents/harness/status";
 import { CircleAlert, CircleCheck, CircleSlash } from "lucide-react";
 import { toast } from "sonner";
 
-export type StartInstall = (harness: HarnessKind, action: HarnessInstallAction) => void;
+export type StartUpdate = (harness: HarnessKind) => void;
 
-type ActiveInstall = { harness: HarnessKind; action: HarnessInstallAction; jobId?: string };
+type ActiveUpdate = { harness: HarnessKind; jobId?: string };
 
-type InstallJob = {
+type UpdateJob = {
   status: HarnessInstallStatus | "starting";
   output: string;
   version?: string;
   error?: string;
 };
 
-function verb(action: HarnessInstallAction) {
-  return action === "install" ? "Install" : "Update";
-}
-
-function statusLine(label: string, action: HarnessInstallAction, state: InstallJob): StatusLine {
+function statusLine(label: string, state: UpdateJob): StatusLine {
   switch (state.status) {
     case "starting":
     case "running":
-      return {
-        icon: <Spinner aria-hidden="true" />,
-        text: action === "install" ? `Installing ${label}` : `Updating ${label}`,
-      };
+      return { icon: <Spinner aria-hidden="true" />, text: `Updating ${label}` };
     case "succeeded":
       return {
         icon: <CircleCheck aria-hidden="true" className="text-success" />,
-        text: `${label}${state.version ? ` ${state.version}` : ""} is ready. Connect your account next.`,
+        text: `${label}${state.version ? ` ${state.version}` : ""} is ready.`,
       };
     case "failed":
       return {
@@ -74,19 +63,19 @@ function statusLine(label: string, action: HarnessInstallAction, state: InstallJ
 }
 
 /**
- * Installs or updates a harness CLI on this desktop after the owner confirms the vendor command.
- * Children get the starter only in the desktop app.
+ * Updates a harness CLI on this desktop with its own update command, after the owner confirms
+ * it. Children get the starter only in the desktop app.
  */
-export function HarnessInstaller({
+export function HarnessUpdater({
   children,
 }: {
-  children: (install: StartInstall | undefined) => ReactNode;
+  children: (update: StartUpdate | undefined) => ReactNode;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const desktop = !!harnessBridge();
   const client = useQueryClient();
   const { start, cancel, refreshHarnesses } = useHarnessInstallMutations(userId, organizationId);
-  const [active, setActive] = useState<ActiveInstall>();
+  const [active, setActive] = useState<ActiveUpdate>();
   const status = useQuery({
     ...harnessStatusQueryOptions(userId, organizationId),
     enabled: desktop,
@@ -101,24 +90,24 @@ export function HarnessInstaller({
   const succeededJobId = job?.status === "succeeded" ? job.jobId : undefined;
   const announceSuccess = useEffectEvent(() => {
     void refreshHarnesses();
-    toast.success(`${label} is ready`);
+    toast.success(`${label} is up to date`);
   });
   useEffect(() => {
     if (succeededJobId) announceSuccess();
   }, [succeededJobId]);
 
-  function begin(harness: HarnessKind, action: HarnessInstallAction) {
+  function begin(harness: HarnessKind) {
     start.reset();
-    setActive({ harness, action });
+    setActive({ harness });
   }
 
   function confirm() {
     if (!active) return;
-    const { harness, action } = active;
+    const { harness } = active;
     start.reset();
-    setActive({ harness, action });
+    setActive({ harness });
     start.mutate(
-      { harness, action },
+      { harness, action: "update" },
       {
         onSuccess: (state) =>
           setActive((current) =>
@@ -139,15 +128,15 @@ export function HarnessInstaller({
     start.reset();
   };
 
-  function dialog(action: HarnessInstallAction) {
+  function dialog() {
     const message = (
       <FormMessage
         error={start.error ?? progress.error}
-        errorDescription={`We couldn’t ${action} ${label}. Try again.`}
+        errorDescription={`We couldn’t update ${label}. Try again.`}
       />
     );
     if (active?.jobId || start.isPending) {
-      const state: InstallJob = {
+      const state: UpdateJob = {
         status: progress.isError ? "failed" : (job?.status ?? "starting"),
         output: job?.output ?? "",
         version: job?.version,
@@ -158,14 +147,12 @@ export function HarnessInstaller({
         <Dialog open onOpenChange={(open) => !open && (running ? stop() : close())}>
           <DialogContent size="lg">
             <DialogHeader>
-              <DialogTitle>
-                {verb(action)} {label}
-              </DialogTitle>
+              <DialogTitle>Update {label}</DialogTitle>
               <DialogDescription>Keep Substrate open until this finishes.</DialogDescription>
             </DialogHeader>
             <DialogBody>
-              <CommandStatus status={statusLine(label, action, state)} />
-              <OutputLog output={state.output} label={`${label} ${action} output`} />
+              <CommandStatus status={statusLine(label, state)} />
+              <OutputLog output={state.output} label={`${label} update output`} />
               {message}
             </DialogBody>
             <DialogFooter>
@@ -181,20 +168,15 @@ export function HarnessInstaller({
       );
     }
     const inspection = status.data?.find((entry) => entry.harness === active?.harness);
-    const command =
-      action === "install" ? inspection?.install?.command : inspection?.update?.command;
+    const command = inspection?.update?.command;
     const docsUrl = inspection?.docsUrl;
     return (
       <Dialog open onOpenChange={(open) => !open && close()}>
         <DialogContent size="lg">
           <DialogHeader>
-            <DialogTitle>
-              {verb(action)} {label}?
-            </DialogTitle>
+            <DialogTitle>Update {label}?</DialogTitle>
             <DialogDescription>
-              {action === "install"
-                ? `Substrate runs ${label}’s official installer on this desktop. You use your own ${label} subscription.`
-                : `Substrate runs ${label}’s own update command on this desktop.`}
+              Substrate runs {label}’s own update command on this desktop.
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
@@ -206,7 +188,7 @@ export function HarnessInstaller({
               </CodeBlock>
             ) : (
               <p className="text-sm text-muted-foreground">
-                Substrate can’t {action} {label} on this desktop.
+                Substrate can’t update {label} on this desktop.
               </p>
             )}
             {docsUrl && (
@@ -227,7 +209,7 @@ export function HarnessInstaller({
                 disabled={!command}
                 onClick={confirm}
               >
-                {verb(action)}
+                Update
               </PendingButton>
             </div>
           </DialogFooter>
@@ -239,7 +221,7 @@ export function HarnessInstaller({
   return (
     <>
       {children(desktop ? begin : undefined)}
-      {active && dialog(active.action)}
+      {active && dialog()}
     </>
   );
 }

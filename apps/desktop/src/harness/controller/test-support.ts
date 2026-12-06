@@ -179,11 +179,11 @@ export function fixture(
             return {
               jobId: installId,
               harness: "claude",
-              action: "install",
+              action: "update",
               status: "running",
-              output: "> irm https://claude.ai/install.ps1 | iex\n",
-              cursor: 42,
-              command: "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+              output: "> claude update\n",
+              cursor: 16,
+              command: "C:\\bin\\claude.exe",
               ...options.installState,
             };
           }

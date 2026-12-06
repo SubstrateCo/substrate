@@ -18,17 +18,6 @@ import {
 } from "@/components/ui/dialog";
 import { FieldSet } from "@/components/ui/field";
 
-export type FormDialogEditor = {
-  fields: ReactNode;
-  formId?: string;
-  pending: boolean;
-  disabled?: boolean;
-  error?: Error | string | null;
-  errorDescription?: string;
-  onSubmit: () => Promise<void> | void;
-  onKeyDown?: KeyboardEventHandler<HTMLFormElement>;
-};
-
 export function FormDialog({
   title,
   saveLabel,

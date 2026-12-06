@@ -2,7 +2,7 @@ import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import type { AgentDetection } from "../acp/detect/detect.ts";
 import { inspectHarness } from "./inspection.ts";
-import { detected, missing, windowsEnvironment } from "./test-support.ts";
+import { detected, missing } from "./test-support.ts";
 import { expect, test } from "bun:test";
 
 function inspect(
@@ -14,28 +14,16 @@ function inspect(
     detect: async () => detection,
     latest: async () => options.latest,
     isBusy: () => options.busy ?? false,
-    environment: async () => ({ ...windowsEnvironment, path: "C:\\search" }),
   });
 }
 
-test("a missing CLI reports why and the vendor command that installs it", async () => {
+test("a missing CLI reports why and links to the vendor's install guide", async () => {
   expect(await inspect("claude", missing("claude"))).toEqual({
     harness: "claude",
     available: false,
     docsUrl: "https://code.claude.com/docs/en/setup",
     missing: { code: "not-installed", message: "claude is not on PATH." },
-    install: { command: "irm https://claude.ai/install.ps1 | iex" },
   });
-});
-
-test("a CLI that runs but is broken offers no install, only its docs", async () => {
-  const inspection = await inspect("codex", {
-    harness: "codex",
-    code: "broken",
-    reason: "codex --version failed.",
-  });
-  expect(inspection.install).toBeUndefined();
-  expect(inspection.missing?.code).toBe("broken");
 });
 
 test("a CLI older than its latest release offers its own update, marked busy while sessions run", async () => {
@@ -66,5 +54,4 @@ test("a CLI older than Substrate supports requires its update, even without a kn
     missing: { code: "below-minimum" },
     update: { command: "opencode upgrade", required: true, busy: false },
   });
-  expect(inspection.install).toBeUndefined();
 });

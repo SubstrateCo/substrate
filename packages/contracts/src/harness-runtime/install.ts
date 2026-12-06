@@ -12,7 +12,8 @@ export const harnessMissingCodes = [
 ] as const;
 export type HarnessMissingCode = (typeof harnessMissingCodes)[number];
 
-export const harnessInstallActions = ["install", "update"] as const;
+/** Substrate only runs a CLI's own update. The owner installs a missing CLI from its docs. */
+export const harnessInstallActions = ["update"] as const;
 export type HarnessInstallAction = (typeof harnessInstallActions)[number];
 
 export const harnessInstallStatuses = ["running", "succeeded", "failed", "cancelled"] as const;

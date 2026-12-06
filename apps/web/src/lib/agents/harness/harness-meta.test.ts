@@ -31,20 +31,13 @@ test("a CLI older than Substrate supports needs its update before anything else"
   ).toEqual({ kind: "update-required", version: "2.1.0", busy: false });
 });
 
-test("a missing CLI offers the vendor install, or its docs when Substrate cannot install it", () => {
-  const missing = { code: "not-installed" as const, message: "claude is not on PATH." };
+test("a CLI that is not installed links to the vendor's install guide; a broken one explains why", () => {
+  const notInstalled = { code: "not-installed" as const, message: "claude is not on PATH." };
   expect(
-    harnessSetupState({
-      harness: "claude",
-      available: false,
-      docsUrl,
-      missing,
-      install: { command: "irm https://claude.ai/install.ps1 | iex" },
-    }),
-  ).toEqual({ kind: "install", command: "irm https://claude.ai/install.ps1 | iex" });
-  expect(harnessSetupState({ harness: "claude", available: false, docsUrl, missing })).toEqual({
-    kind: "missing",
-    message: "claude is not on PATH.",
-    docsUrl,
-  });
+    harnessSetupState({ harness: "claude", available: false, docsUrl, missing: notInstalled }),
+  ).toEqual({ kind: "install", docsUrl });
+  const broken = { code: "broken" as const, message: "claude --version failed." };
+  expect(
+    harnessSetupState({ harness: "claude", available: false, docsUrl, missing: broken }),
+  ).toEqual({ kind: "missing", message: "claude --version failed.", docsUrl });
 });

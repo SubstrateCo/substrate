@@ -1,14 +1,10 @@
-import type {
-  HarnessInspection,
-  HarnessInstallAction,
-  HarnessKind,
-} from "@substrate/contracts/harness-runtime";
+import type { HarnessInspection, HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import { useQuery } from "@tanstack/react-query";
 
 import type { ReactNode } from "react";
 
-import type { StartInstall } from "../install/harness-installer";
+import type { StartUpdate } from "../install/harness-updater";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -18,14 +14,27 @@ import { harnessLabel, harnessSetupState } from "@/lib/agents/harness/harness-me
 import type { ModelCatalogState } from "@/lib/agents/harness/model-catalog-state";
 import { harnessBridge } from "@/lib/desktop/bridges";
 import { harnessStatusQueryOptions } from "@/queries/agents/harness/status";
-import { CircleAlert, Download, Laptop, RefreshCw } from "lucide-react";
+import { ArrowUpRight, CircleAlert, Download, Laptop, RefreshCw } from "lucide-react";
 
 type Described = {
   tone: string;
   text: string;
-  action?: { kind: HarnessInstallAction; label: string; disabled?: boolean };
-  docsUrl?: string;
+  update?: { label: string; disabled?: boolean };
+  /** install: the vendor's guide for a missing CLI. docs: help for a CLI that cannot run. */
+  link?: { kind: "install" | "docs"; href: string };
 };
+
+/** A link to the vendor's install guide, styled as a small button. */
+function InstallGuideLink({ label, href }: { label: string; href: string }) {
+  return (
+    <Button asChild type="button" size="xs" variant="outline" className="w-fit">
+      <TextLink variant="quiet" href={href}>
+        Install {label}
+        <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
+      </TextLink>
+    </Button>
+  );
+}
 
 function describe(label: string, inspection: HarnessInspection): Described {
   const setup = harnessSetupState(inspection);
@@ -38,17 +47,14 @@ function describe(label: string, inspection: HarnessInspection): Described {
       return {
         tone: "bg-success",
         text,
-        action: {
-          kind: "update",
-          label: setup.update.latest ? `Update to ${setup.update.latest}` : "Update",
-        },
+        update: { label: setup.update.latest ? `Update to ${setup.update.latest}` : "Update" },
       };
     }
     case "install":
       return {
         tone: "bg-destructive",
-        text: `${label} isn’t installed on this desktop.`,
-        action: { kind: "install", label: `Install ${label}` },
+        text: `${label} isn’t installed on this desktop. Install it, then check again.`,
+        link: { kind: "install", href: setup.docsUrl },
       };
     case "update-required":
       return {
@@ -56,19 +62,23 @@ function describe(label: string, inspection: HarnessInspection): Described {
         text: setup.busy
           ? `This ${label} version is too old. Update it after its sessions finish.`
           : `This ${label} version is too old for Substrate.`,
-        action: { kind: "update", label: `Update ${label}`, disabled: setup.busy },
+        update: { label: `Update ${label}`, disabled: setup.busy },
       };
     case "missing":
-      return { tone: "bg-destructive", text: setup.message, docsUrl: setup.docsUrl };
+      return {
+        tone: "bg-destructive",
+        text: setup.message,
+        link: { kind: "docs", href: setup.docsUrl },
+      };
   }
 }
 
 export function HarnessAvailability({
   harness,
-  onInstall,
+  onUpdate,
 }: {
   harness: HarnessKind;
-  onInstall?: StartInstall;
+  onUpdate?: StartUpdate;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const desktop = !!harnessBridge();
@@ -81,12 +91,16 @@ export function HarnessAvailability({
   const refreshing = status.isFetching;
   const checking = desktop && status.isPending;
   let described: Described;
-  if (!desktop) described = { tone: "bg-muted-foreground", text: "Desktop only" };
+  if (!desktop)
+    described = {
+      tone: "bg-muted-foreground",
+      text: `Set up ${label} on the desktop where this agent runs.`,
+    };
   else if (checking) described = { tone: "bg-muted-foreground", text: `Checking ${label}` };
   else if (status.isError || !entry)
     described = { tone: "bg-destructive", text: "Couldn’t check availability." };
   else described = describe(label, entry);
-  const { tone, text, action, docsUrl } = described;
+  const { tone, text, update, link } = described;
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
       {checking ? (
@@ -97,16 +111,17 @@ export function HarnessAvailability({
       <span role="status" className="min-w-0 flex-1 wrap-anywhere">
         {text}
       </span>
-      {docsUrl && <TextLink href={docsUrl}>{label} setup guide</TextLink>}
-      {action && onInstall && (
+      {link?.kind === "install" && <InstallGuideLink label={label} href={link.href} />}
+      {link?.kind === "docs" && <TextLink href={link.href}>{label} setup guide</TextLink>}
+      {update && onUpdate && (
         <Button
           type="button"
           size="xs"
           variant="outline"
-          disabled={action.disabled}
-          onClick={() => onInstall(harness, action.kind)}
+          disabled={update.disabled}
+          onClick={() => onUpdate(harness)}
         >
-          {action.label}
+          {update.label}
         </Button>
       )}
       {desktop && (
@@ -147,40 +162,45 @@ function PickerNote({
 function UnavailableNote({
   label,
   inspection,
-  onInstall,
+  onUpdate,
 }: {
   label: string;
   inspection?: HarnessInspection;
-  onInstall?: (action: HarnessInstallAction) => void;
+  onUpdate?: () => void;
 }) {
   const setup = inspection && harnessSetupState(inspection);
-  if (setup?.kind === "install" || setup?.kind === "update-required") {
-    const action = setup.kind === "install" ? "install" : "update";
+  if (setup?.kind === "install")
+    return (
+      <PickerNote
+        icon={<Laptop aria-hidden="true" />}
+        action={<InstallGuideLink label={label} href={setup.docsUrl} />}
+      >
+        {label} isn’t installed on this desktop. Install it, then refresh.
+      </PickerNote>
+    );
+  if (setup?.kind === "update-required")
     return (
       <PickerNote
         icon={<Laptop aria-hidden="true" />}
         action={
-          onInstall && (
+          onUpdate && (
             <Button
               type="button"
               size="xs"
               variant="outline"
               className="w-fit"
-              disabled={setup.kind === "update-required" && setup.busy}
-              onClick={() => onInstall(action)}
+              disabled={setup.busy}
+              onClick={onUpdate}
             >
               <Download aria-hidden="true" />
-              {action === "install" ? `Install ${label}` : `Update ${label}`}
+              Update {label}
             </Button>
           )
         }
       >
-        {setup.kind === "install"
-          ? `${label} isn’t installed on this desktop.`
-          : `This ${label} version is too old for Substrate.`}
+        This {label} version is too old for Substrate.
       </PickerNote>
     );
-  }
   if (setup?.kind === "missing")
     return (
       <PickerNote
@@ -207,13 +227,13 @@ export function ModelCatalogStatus({
   label,
   inspection,
   onRetry,
-  onInstall,
+  onUpdate,
 }: {
   state: ModelCatalogState;
   label: string;
   inspection?: HarnessInspection;
   onRetry: () => void;
-  onInstall?: (action: HarnessInstallAction) => void;
+  onUpdate?: () => void;
 }) {
   switch (state.kind) {
     case "desktop-required":
@@ -238,7 +258,7 @@ export function ModelCatalogStatus({
         </PickerNote>
       );
     case "unavailable":
-      return <UnavailableNote label={label} inspection={inspection} onInstall={onInstall} />;
+      return <UnavailableNote label={label} inspection={inspection} onUpdate={onUpdate} />;
     case "loading":
       return <PickerNote icon={<Spinner aria-hidden="true" />}>Loading {label} models</PickerNote>;
     case "sign-in":

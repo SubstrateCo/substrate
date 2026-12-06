@@ -108,7 +108,7 @@ export interface HarnessHostOptions<Binding = unknown> {
   clock?: HostClock;
   /** Test seam. Defaults to ACP peers of detected agents. */
   signIn?: Partial<Omit<SignInOptions, "cwd">>;
-  /** Test seam. Defaults to the vendor commands and the device's PATH. */
+  /** Test seam. Defaults to the CLIs' update commands and the device's PATH. */
   install?: Partial<Omit<InstallOptions, "cwd" | "isBusy">>;
   /** Test seam. Defaults to the URLs the CLIs check for their latest release. */
   updates?: UpdateChecks;
@@ -127,7 +127,7 @@ export interface RuntimeHarnessHost extends HarnessHost {
   cancelSignIn: SignIns["cancel"];
   signOut: SignIns["signOut"];
   /**
-   * Runs the vendor's install command, or the CLI's own update command. Refused while sessions
+   * Runs the CLI's own update command. Refused while sessions
    * of the harness are open; new sessions of it wait until the job ends.
    */
   installHarness: Installs["start"];
@@ -910,11 +910,6 @@ export async function createHarnessHost<Binding = unknown>(
               })),
             latest: (kind) => updateChecks.latest(kind),
             isBusy: harnessBusy,
-            environment: async () => ({
-              platform: process.platform,
-              env: process.env,
-              path: await searchPath(),
-            }),
           }),
         ),
       );

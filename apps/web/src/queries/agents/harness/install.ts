@@ -36,7 +36,7 @@ export function harnessInstallQueryOptions(
     queryFn: jobId
       ? async () => {
           const bridge = harnessBridge();
-          if (!bridge) throw new Error("Open Substrate on your desktop to install harnesses.");
+          if (!bridge) throw new Error("Open Substrate on your desktop to update harnesses.");
           const last = previous();
           const next = await bridge.readInstall({ jobId, cursor: last?.cursor ?? 0 });
           return appendInstallOutput(last, next);

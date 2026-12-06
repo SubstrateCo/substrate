@@ -9,7 +9,7 @@ import { stripAnsi } from "../acp/auth/terminal-login.ts";
 import type { AgentDetection } from "../acp/detect/detect.ts";
 import { HarnessError } from "../errors.ts";
 import { launch, stopProcess, type NativeProcess } from "../process/process.ts";
-import { plannedCommand } from "./plan.ts";
+import { resolveUpdate } from "./catalog.ts";
 import { randomUUID } from "node:crypto";
 
 const outputLimit = 64 * 1024;
@@ -31,10 +31,8 @@ interface Job {
 
 export interface InstallOptions {
   cwd: string;
-  platform?: NodeJS.Platform;
-  env?: Record<string, string | undefined>;
   searchPath(): Promise<string>;
-  /** Forgets the cached PATH, so detection sees folders the installer added. */
+  /** Forgets the cached PATH, so detection sees folders the update added. */
   resetSearchPath(): void;
   inspect(harness: HarnessKind): Promise<AgentDetection>;
   /** True while sessions of the harness are open: its CLI must not change under them. */
@@ -46,17 +44,15 @@ export interface InstallOptions {
 }
 
 /**
- * Installs and updates of harness CLIs, one at a time per harness. A job runs the vendor's
- * command without input, keeps its output, and ends succeeded only when Substrate can detect a
- * usable CLI afterwards.
+ * Updates of harness CLIs, one at a time per harness. A job runs the CLI's own update command
+ * without input, keeps its output, and ends succeeded only when Substrate can detect a usable CLI
+ * afterwards.
  */
 export function createInstalls(options: InstallOptions) {
   const jobs = new Map<HarnessKind, Job>();
   const starting = new Map<HarnessKind, Promise<HarnessInstallState>>();
   const start = options.launch ?? launch;
   const stop = options.stop ?? stopProcess;
-  const platform = options.platform ?? process.platform;
-  const env = options.env ?? process.env;
 
   function state(job: Job, cursor = 0): HarnessInstallState {
     const end = job.dropped + job.output.length;
@@ -120,12 +116,12 @@ export function createInstalls(options: InstallOptions) {
       );
     const path = await options.searchPath();
     const detection = await options.inspect(harness);
-    const command = await plannedCommand(harness, action, detection, { platform, env, path });
-    if (!command)
+    if (!detection.cli)
       throw new HarnessError(
         "unsupported-capability",
         `Substrate cannot ${action} this harness on this device.`,
       );
+    const command = resolveUpdate(harness, detection.cli.command);
     const job: Job = {
       id: randomUUID(),
       harness,
