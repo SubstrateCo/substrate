@@ -25,6 +25,29 @@ export function privateFileResponse(
   c.header("Content-Disposition", disposition);
   c.header("Content-Type", type);
   c.header("X-Content-Type-Options", "nosniff");
+  c.header("Accept-Ranges", "bytes");
+  c.header("Content-Length", String(bytes.length));
+  // No validators are emitted, so an If-Range request needs the full representation.
+  const range = c.req.header("If-Range") ? undefined : c.req.header("Range");
+  const match = range?.match(/^bytes=(\d*)-(\d*)$/);
+  if (match && (match[1] || match[2])) {
+    const suffix = !match[1];
+    const first = Number(match[1]);
+    const last = Number(match[2]);
+    const start = suffix ? Math.max(0, bytes.length - last) : first;
+    const end = suffix || !match[2] ? bytes.length - 1 : Math.min(last, bytes.length - 1);
+    // A reversed range is invalid rather than unsatisfiable; ignore it.
+    if (suffix || !match[2] || first <= last) {
+      if (start >= bytes.length || (suffix && last === 0)) {
+        c.header("Content-Range", `bytes */${bytes.length}`);
+        c.header("Content-Length", "0");
+        return c.body(null, 416);
+      }
+      c.header("Content-Range", `bytes ${start}-${end}/${bytes.length}`);
+      c.header("Content-Length", String(end - start + 1));
+      return c.body(new Uint8Array(bytes.subarray(start, end + 1)), 206);
+    }
+  }
   return c.body(new Uint8Array(bytes));
 }
 
