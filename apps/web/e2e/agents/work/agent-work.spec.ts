@@ -88,12 +88,15 @@ test("agent answers, messages and task activity keep their state, attribution an
     await addAgent(owner, channel.id, agent.id);
     const root = await ownerMessage(owner, channel.id, "Please report progress");
     const turn = await startTurn(owner, agent, channel.id, root);
-    await visit(user, channel.id);
+    await visit(user, channel.id, "/messages", { messageId: root.id });
     const reply = await callTool(owner, turn, "reply", {
       body: "Agent progress report",
-      to: { conversationId: channel.id },
+      to: { conversationId: channel.id, threadId: root.id },
     });
-    const article = user.page.getByRole("article").filter({ hasText: "Agent progress report" });
+    const article = user.page
+      .getByRole("complementary", { name: "Thread" })
+      .getByRole("article")
+      .filter({ hasText: "Agent progress report" });
     await expect(article.getByText(agent.name, { exact: true })).toBeVisible();
     const task = await callTool(owner, turn, "create_task", {
       projectId: created.entityId,
@@ -109,16 +112,25 @@ test("agent answers, messages and task activity keep their state, attribution an
         exact: true,
       }),
     ).toBeVisible();
+    const { conversationId: discussionId } = await post<{ conversationId: string }>(
+      owner,
+      "context/discussion",
+      { organizationId: owner.organizationId, entityId: task.id },
+    );
+    const question = await ownerMessage(owner, discussionId, "What did you find?");
     const discussion = await callTool(owner, turn, "reply", {
       body: "Agent investigation notes",
-      to: { recordId: task.id },
+      to: { recordId: task.id, threadId: question.id },
     });
+    expect(discussion.conversationId).toBe(discussionId);
     await user.page.getByRole("link", { name: "View full conversation", exact: true }).click();
-    const notes = user.page.getByRole("article").filter({ hasText: "Agent investigation notes" });
+    expect(new URL(user.page.url()).searchParams.get("conversationId")).toBe(discussionId);
+    await visit(user, discussionId, "/messages", { messageId: question.id });
+    const notes = user.page
+      .getByRole("complementary", { name: "Thread" })
+      .getByRole("article")
+      .filter({ hasText: "Agent investigation notes" });
     await expect(notes.getByText(agent.name, { exact: true })).toBeVisible();
-    expect(new URL(user.page.url()).searchParams.get("conversationId")).toBe(
-      discussion.conversationId,
-    );
   });
 });
 

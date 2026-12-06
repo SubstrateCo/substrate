@@ -75,9 +75,16 @@ test("the pending reply stays visible while claimed work loads its sources", asy
     "reply",
     {
       body: "I checked it.",
-      to: { conversationId: channel.id },
+      to: { conversationId: channel.id, threadId: source.id },
     },
   );
-  await expect(user.page.getByRole("article").filter({ hasText: "I checked it." })).toBeVisible();
+  // The reply is in the source's thread, so the work leaves the channel's top level.
   await expect(pending).toHaveCount(0);
+  await visit(user, channel.id, "/messages", { messageId: source.id });
+  await expect(
+    user.page
+      .getByRole("complementary", { name: "Thread", exact: true })
+      .getByRole("article")
+      .filter({ hasText: "I checked it." }),
+  ).toBeVisible();
 });

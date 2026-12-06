@@ -9,7 +9,7 @@ import { conversation, post, test, visit } from "../../test-support/fixtures";
 import { captureScreenshot } from "../../test-support/screenshots";
 import { expect } from "@playwright/test";
 
-test("routine approval links work from a channel and thread without approving on open", async ({
+test("routine approval links work from a thread without approving on open", async ({
   actors,
   client,
 }) => {
@@ -28,17 +28,15 @@ test("routine approval links work from a channel and thread without approving on
     cron: "0 */6 * * *",
     timezone: "UTC",
   });
-  for (const threadId of [undefined, root.id]) {
-    await callTool(owner, turn, "reply", {
-      body: `Approval pending. [Open approval](${routine.approval.url})`,
-      to: { conversationId: channel.id, threadId },
-    });
-  }
+  await callTool(owner, turn, "reply", {
+    body: `Approval pending. [Open approval](${routine.approval.url})`,
+    to: { conversationId: channel.id, threadId: root.id },
+  });
   const user = await client(owner);
-  await visit(user, channel.id);
+  await visit(user, channel.id, "/messages", { messageId: root.id });
   await captureScreenshot(user.page, "routine-approval-conversation");
   await user.page
-    .getByRole("main")
+    .getByRole("complementary", { name: "Thread" })
     .getByRole("link", { name: "Open approval", exact: true })
     .click();
   const approval = user.page.getByRole("region", { name: "Routine approval", exact: true });

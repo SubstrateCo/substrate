@@ -33,7 +33,7 @@ test("selecting an agent opens its existing messages and settings keep the conve
   });
   await callTool(account, turn, "reply", {
     body: "The launch summary is ready",
-    to: { conversationId: dm.id },
+    to: { conversationId: dm.id, threadId: root.id },
   });
   const user = await client(account);
   await visit(user, undefined, "/agents");
@@ -50,8 +50,6 @@ test("selecting an agent opens its existing messages and settings keep the conve
   await expect(
     user.page.getByRole("article").filter({ hasText: "Prepare the launch review" }),
   ).toBeVisible();
-  const reply = user.page.getByRole("article").filter({ hasText: "The launch summary is ready" });
-  await expect(reply.getByText(agent.name, { exact: true })).toBeVisible();
   const editor = user.page.getByRole("textbox", { name: `Message ${agent.name}`, exact: true });
   await editor.fill("Review the checklist next");
   await openSettings(user.page);
@@ -68,6 +66,8 @@ test("selecting an agent opens its existing messages and settings keep the conve
   await original.getByRole("button", { name: "Reply in thread", exact: true }).click();
   const thread = user.page.getByRole("complementary", { name: "Thread", exact: true });
   await expect(thread).toBeVisible();
+  const reply = thread.getByRole("article").filter({ hasText: "The launch summary is ready" });
+  await expect(reply.getByText(agent.name, { exact: true })).toBeVisible();
   expect(new URL(user.page.url()).pathname).toBe("/agents");
   expect(new URL(user.page.url()).searchParams.get("messageId")).toBe(root.id);
   await user.page.reload();

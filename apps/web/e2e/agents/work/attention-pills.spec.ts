@@ -43,8 +43,14 @@ async function question(owner: Actor, name: string, prompt: string, withApproval
     });
     expect(response.ok(), await response.text()).toBe(true);
   } else await finishTurn(owner, turn, { status: "completed", outcome: "asked" });
-  return { agent, dm };
+  return { agent, dm, source };
 }
+
+/** Agents ask in the source's thread; opening it puts the agent's own decision on screen. */
+const asked = (agent: { agent: { id: string }; source: { id: string } }) => ({
+  agentId: agent.agent.id,
+  messageId: agent.source.id,
+});
 
 async function recovery(owner: Actor, name: string, body: string) {
   const agent = await createAgent(owner, name);
@@ -90,13 +96,15 @@ for (const layout of [{ name: "desktop", viewport: { width: 1440, height: 900 } 
         question(account, "Nova", "Should I review the launch notes?", true),
       ]);
       const user = await client(account);
-      await visit(user, undefined, "/agents", { agentId: jarvis.agent.id });
+      await visit(user, undefined, "/agents", asked(jarvis));
       const originalUrl = user.page.url();
       const editor = user.page.getByRole("textbox", { name: "Message Jarvis", exact: true });
       const draft = "Keep the launch update concise. I’m reviewing Nova’s decisions first.";
       await editor.fill(draft);
-      const notice = user.page.getByRole("status", { name: "Agent status", exact: true }).last();
-      const review = notice.getByRole("button", { name: "Review Nova’s decisions", exact: true });
+      const review = user.page.getByRole("button", {
+        name: "Review Nova’s decisions",
+        exact: true,
+      });
       const panel = user.page.getByRole("dialog", { name: "Agent decision", exact: true });
       await review.click();
       await expect(panel.getByRole("radio", { name: "Yes", exact: true })).toBeVisible();
@@ -155,7 +163,7 @@ test("attention pills group agents, expand accessibly, and hide decisions alread
   };
 
   await test.step("the stack groups other agents and expands accessibly", async () => {
-    await visit(user, undefined, "/agents", { agentId: jarvis.agent.id });
+    await visit(user, undefined, "/agents", asked(jarvis));
     await expect(user.page.getByRole("radio", { name: "Yes", exact: true })).toBeVisible();
     await expect(stack).toHaveAttribute("aria-expanded", "false");
     await stack.hover();
@@ -230,7 +238,7 @@ test("recovery shows no redundant pill on screen and is reviewed inline or in th
     // Its own page, as its own test had at HEAD.
     const user = await client(account);
     const panel = user.page.getByRole("dialog", { name: "Agent decision", exact: true });
-    await visit(user, undefined, "/agents", { agentId: jarvis.agent.id });
+    await visit(user, undefined, "/agents", asked(jarvis));
     const originalUrl = user.page.url();
     await user.page
       .getByRole("button", { name: "Review Operations’s decisions", exact: true })
