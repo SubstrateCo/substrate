@@ -17,6 +17,8 @@ export function createMeetingMediaSignaling(
   return {
     createTracks: (iceServers, headers) => {
       headers.set("Content-Type", "application/json");
+      // The server lists a pushed track to others only after the heartbeat reports it sending.
+      headers.set("x-substrate-media-announce", "sending");
       const params = new URLSearchParams({
         organizationId: participant.organizationId,
         conversationId: participant.conversationId,
@@ -48,7 +50,7 @@ export function createMeetingMediaSignaling(
       if (!result.ok) throw new Error("Could not discard the media session.");
     },
     setReceiverDemand: createReceiverDemandWriter(async (readLatest) => {
-      const demand = readLatest();
+      const { receivers: demand, sending } = readLatest();
       const snapshot = await heartbeatMeeting({
         data: {
           ...participant,
@@ -59,6 +61,7 @@ export function createMeetingMediaSignaling(
             participantId: item.participantId,
             kind: sourceKinds[item.source],
           })),
+          sending,
         },
         signal: AbortSignal.timeout(15_000),
       });

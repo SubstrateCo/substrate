@@ -1,6 +1,12 @@
 import type { MeetingSnapshot, MeetingTrackKind } from "@substrate/contracts/meetings";
 
-import type { CameraQuality, MediaSource, ReceiverDemand, RemotePublication } from "./types";
+import type {
+  CameraQuality,
+  MediaSource,
+  MeetingMediaDemand,
+  ReceiverDemand,
+  RemotePublication,
+} from "./types";
 
 export const sourceKinds: Record<MediaSource, MeetingTrackKind> = {
   microphone: "audio",
@@ -37,14 +43,14 @@ export function mediaFromSnapshot(snapshot: MeetingSnapshot, participantId: stri
   };
 }
 
-/** One writer for demand changes and periodic lease renewal. */
+/** One writer for demand changes, sending reports and periodic lease renewal. */
 export function createReceiverDemandWriter(
-  send: (readLatest: () => ReceiverDemand[]) => Promise<void>,
+  send: (readLatest: () => MeetingMediaDemand) => Promise<void>,
 ) {
-  let latest: ReceiverDemand[] = [];
+  let latest: MeetingMediaDemand = { receivers: [], sending: [] };
   let tail: Promise<void> = Promise.resolve();
-  return (demand: ReceiverDemand[]): Promise<void> => {
-    latest = [...demand];
+  return (demand: ReceiverDemand[], sending: string[]): Promise<void> => {
+    latest = { receivers: [...demand], sending: [...sending] };
     const result = tail.then(() => send(() => latest));
     // A failed heartbeat must not poison subsequent demand updates.
     tail = result.then(

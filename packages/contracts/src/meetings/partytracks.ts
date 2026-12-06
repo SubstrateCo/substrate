@@ -52,4 +52,12 @@ export const partytracksSourceHeaders = z.object({
       context.addIssue({ code: "custom", message: "Invalid media sources." });
       return z.NEVER;
     }),
+  /**
+   * "sending": the client reports in heartbeats when its pushes send media, so the server
+   * lists a publication only then. Any other value or none is an older client.
+   */
+  "x-substrate-media-announce": z
+    .string()
+    .optional()
+    .transform((value) => value === "sending"),
 });

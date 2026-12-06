@@ -1,4 +1,4 @@
-import type { MeetingJoinResult } from "@substrate/contracts/meetings";
+import type { MeetingJoinResult, MeetingSnapshot } from "@substrate/contracts/meetings";
 import { conversationName } from "@substrate/contracts/messaging/conversations";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -39,6 +39,7 @@ import type { Conversation } from "@/lib/messaging/conversations";
 import { queryKeys } from "@/queries/keys";
 import { useMeetingActions } from "@/queries/meetings/mutations";
 import { meetingQueryOptions } from "@/queries/meetings/options";
+import { meetingPresence, writeMeetingSnapshot } from "@/queries/meetings/snapshot-order";
 
 function subscribeVisibility(changed: () => void) {
   document.addEventListener("visibilitychange", changed);
@@ -78,7 +79,11 @@ export function MeetingSession({
       },
       (snapshot) => {
         controller.setParticipantCount(snapshot.call?.participants.length ?? 1);
-        client.setQueryData(queryKeys.meeting(organizationId, conversation.id, threadId), snapshot);
+        writeMeetingSnapshot(
+          client,
+          queryKeys.meeting(organizationId, conversation.id, threadId),
+          snapshot,
+        );
       },
     );
     controller.setParticipantCount(result.snapshot.call?.participants.length ?? 1);
@@ -130,7 +135,18 @@ export function MeetingSession({
   const title = conversationName(conversation);
   const participantId = joined?.participantId;
   const callId = joined?.snapshot.call?.id;
-  const call = snapshot.data?.call;
+  const joinRevision = joined?.snapshot.call?.revision;
+  const presence =
+    participantId && callId && snapshot.data
+      ? meetingPresence(snapshot.data, { callId, participantId, revision: joinRevision })
+      : undefined;
+  const [confirmedAbsent, setConfirmedAbsent] = useState(false);
+  // While an absence is confirmed, the last snapshot that listed you stays on screen.
+  const [present, setPresent] = useState<MeetingSnapshot>();
+  if (presence === "present" && present !== snapshot.data) setPresent(snapshot.data);
+  const view =
+    presence === "unproven" && !confirmedAbsent ? (present ?? snapshot.data) : snapshot.data;
+  const call = view?.call;
   const participantIds = call?.participants.map((participant) => participant.id).join(",") ?? "";
   const activeScreenParticipantIds =
     call?.tracks
@@ -162,27 +178,50 @@ export function MeetingSession({
       windowVisible,
     ],
   );
-  const missing =
-    !!joined &&
-    !!snapshot.data &&
-    (!call ||
-      call.id !== callId ||
-      !call.participants.some((participant) => participant.id === participantId));
+  // A read that started before the join may not list you; only a later revision or a fresh read ends the call.
+  const missing = presence === "absent" || (presence === "unproven" && confirmedAbsent);
   const accessLost = !!joined && isAccessFailure(snapshot.error);
   const ended = endReason !== null || missing || accessLost;
+  const unproven = presence === "unproven" && !confirmedAbsent && !ended;
+  const refetchSnapshot = snapshot.refetch;
+  useEffect(() => {
+    if (!unproven || !callId || !participantId) return;
+    let active = true;
+    const startedAt = Date.now();
+    void refetchSnapshot().then((result) => {
+      // A cancelled or failed read proves nothing; the next update tries again.
+      if (!active || !result.data || result.dataUpdatedAt < startedAt) return;
+      if (
+        meetingPresence(result.data, { callId, participantId, revision: joinRevision }) !==
+        "present"
+      )
+        setConfirmedAbsent(true);
+    });
+    return () => {
+      active = false;
+    };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Each new snapshot that still does not list you needs its own fresh read.
+  }, [callId, joinRevision, participantId, refetchSnapshot, snapshot.dataUpdatedAt, unproven]);
   const idleGuard = useIdleCallGuard(controller, !!joined && !ended, () => {
     setEndReason("idle");
     void controller.leave();
     if (participantId && callId) actions.leave.mutate({ participantId, callId });
   });
-  const removed = endReason === "removed" || accessLost || (missing && call?.id === callId);
+  const removed =
+    endReason === "removed" || accessLost || (missing && snapshot.data?.call?.id === callId);
   const previousParticipants = useRef<Set<string> | null>(null);
+  // Only the media transport shows on your tile. Control-plane failures show in the status row.
   let connection: "connecting" | "connected" | "reconnecting" | "error" = "connected";
-  if (snapshot.error && !accessLost) connection = "reconnecting";
-  if (media.connection === "connecting") connection = media.error ? "reconnecting" : "connecting";
+  if (media.connection === "connecting" || media.connection === "reconnecting")
+    connection = media.connection;
   if (media.connection === "error") connection = "error";
-  // While media recovers, its error only says it is reconnecting. Your own tile shows that.
-  const mediaError = media.connection === "connecting" ? null : media.error;
+  const [heartbeatFailing, setHeartbeatFailing] = useState(false);
+  // The snapshot query retries once, so its error means two failed reads in a row. Lost access
+  // ends the meeting instead.
+  const controlWarning =
+    joined && !ended && (heartbeatFailing || snapshot.error)
+      ? "Can’t reach the meeting server. Retrying…"
+      : null;
   useEffect(() => {
     controller.setParticipantCount(call?.participants.length ?? 1);
   }, [call?.participants.length, controller]);
@@ -230,37 +269,37 @@ export function MeetingSession({
   }, [accessLost, controller]);
   useEffect(() => {
     if (!joined || !participantId || !snapshot.data) return;
-    const next = snapshot.data;
-    if (
-      !next.call ||
-      next.call.id !== callId ||
-      !next.call.participants.some((participant) => participant.id === participantId)
-    ) {
+    if (missing) {
       void controller.leave();
       return;
     }
-    const { demand, publications } = mediaFromSnapshot(next, participantId);
+    // Media keeps its last demand while an absence is confirmed.
+    if (presence !== "present") return;
+    const { demand, publications } = mediaFromSnapshot(snapshot.data, participantId);
     void controller.updateDemand(demand);
     void controller.setSubscriptions(receiverDemand, publications);
-  }, [callId, controller, joined, participantId, receiverDemand, snapshot.data]);
+  }, [controller, joined, missing, participantId, presence, receiverDemand, snapshot.data]);
   useEffect(() => {
     if (!participantId || !callId || ended) return;
     let stopped = false;
     let busy = false;
+    let failures = 0;
     const heartbeat = async () => {
       if (busy) return;
       busy = true;
       try {
         await controller.heartbeat();
+        failures = 0;
+        if (!stopped) setHeartbeatFailing(false);
       } catch (failure) {
         if (stopped) return;
-        const cause =
-          failure instanceof Error ? failure : new Error("The meeting connection was interrupted.");
-        setError(actionErrorMessage(cause, "The meeting connection was interrupted."));
-        if (isAccessFailure(cause)) {
+        if (failure instanceof Error && isAccessFailure(failure)) {
           setEndReason("removed");
           void controller.leave();
+          return;
         }
+        // One failed heartbeat is not an outage; the warning clears on the next success.
+        if (++failures >= 2) setHeartbeatFailing(true);
       } finally {
         busy = false;
       }
@@ -424,7 +463,7 @@ export function MeetingSession({
           )
         }
         connection={connection}
-        error={error || mediaError}
+        error={error || media.error || controlWarning}
         controls={controls}
         chat={
           call?.threadId ? (

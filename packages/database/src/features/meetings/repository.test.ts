@@ -781,6 +781,116 @@ test("receive replacement requires fresh readiness but reports recoverable state
   expect((await meetings().snapshot(a.conversationId)).call?.participants).toHaveLength(3);
 });
 
+test("snapshot revisions grow with every call change and never run ahead of the state", async () => {
+  const conversationId = await channel();
+  const version = async () =>
+    (await fixture.db.select({ version: meetingCalls.version }).from(meetingCalls))[0]!.version;
+  const alice = await meetings().join(conversationId);
+  expect(alice.snapshot.call?.revision).toBe(await version());
+  const bob = await meetings("bob").join(conversationId);
+  const joined = bob.snapshot.call!.revision!;
+  expect(joined).toBeGreaterThan(alice.snapshot.call!.revision!);
+  expect(joined).toBe(await version());
+  const input = {
+    organizationId: fixture.orgA,
+    conversationId,
+    callId: alice.snapshot.call!.id,
+    participantId: alice.participantId,
+  };
+  const send = await meetings().reserve(input, "connect", undefined, "send");
+  const a = { ...input, connectionId: send.connection.id };
+  await meetings().finish(a, send.operationId, [], false);
+  const demanded = await meetings("bob").heartbeat({
+    ...input,
+    participantId: bob.participantId,
+    receiveAudio: true,
+    receiveVideo: false,
+    receiveScreen: false,
+    demands: [{ participantId: alice.participantId, kind: "audio" }],
+  });
+  const demandRevision = demanded.call!.revision!;
+  expect(demandRevision).toBeGreaterThan(joined);
+  expect(demandRevision).toBe(await version());
+  const reserved = await publication(a);
+  await meetings().finish(
+    a,
+    reserved.operationId,
+    [{ id: reserved.allocations[0]!.id, mid: "0" }],
+    false,
+  );
+  const recorded = recordQueries();
+  const active = await createMeetingRepository(recorded.db, {
+    userId: "bob",
+    organizationId: fixture.orgA,
+  }).snapshot(conversationId);
+  expect(active.call?.tracks).toHaveLength(1);
+  expect(active.call!.revision!).toBeGreaterThan(demandRevision);
+  expect(active.call!.revision).toBe(await version());
+  // An unclaimed read must take the revision before the state it reports.
+  const callRead = recorded.queries.findIndex((query) => query.includes('from "meeting_calls"'));
+  const stateRead = recorded.queries.findIndex((query) =>
+    query.includes('from "meeting_endpoints"'),
+  );
+  expect(callRead).toBeGreaterThanOrEqual(0);
+  expect(callRead).toBeLessThan(stateRead);
+});
+
+test("a withheld publication is listed and pullable only after its own publisher reports it sending", async () => {
+  const { a, b } = await joinedPair();
+  const presence = { receiveAudio: true, receiveVideo: false, receiveScreen: false };
+  const ready = {
+    ...b,
+    ...presence,
+    demands: [{ participantId: a.participantId, kind: "audio" as const }],
+  };
+  await meetings("bob").heartbeat(ready);
+  const reserved = await meetings().reserve(
+    a,
+    "publish",
+    {
+      ...a,
+      sessionDescription: { type: "offer", sdp: "test" },
+      tracks: [{ kind: "audio", mid: "0" }],
+    },
+    undefined,
+    undefined,
+    [{ mid: "0", trackName: "mic" }],
+    true,
+  );
+  const trackId = reserved.allocations[0]!.id;
+  await meetings().attachSession(a.connectionId, reserved.operationId, "publisher");
+  await meetings().finish(a, reserved.operationId, [{ id: trackId, mid: "0" }], false);
+  const pull = [{ sessionId: "publisher", trackName: "mic" }];
+  const hidden = await meetings("bob").snapshot(a.conversationId);
+  expect(hidden.call?.tracks).toEqual([]);
+  expect(await rejection(meetings("bob").resolvePublications(b, pull))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  expect(
+    await rejection(meetings("bob").reserve(b, "subscribe", { ...b, trackIds: [trackId] })),
+  ).toBeInstanceOf(ConflictError);
+
+  // Only the publisher can release its own publication. Unknown names change nothing.
+  await meetings("bob").heartbeat({ ...ready, sending: ["mic"] });
+  expect((await meetings("bob").snapshot(a.conversationId)).call?.tracks).toEqual([]);
+  const released = await meetings().heartbeat({
+    ...a,
+    ...presence,
+    demands: [],
+    sending: ["mic", "unknown"],
+  });
+  expect(released.call?.tracks).toEqual([
+    expect.objectContaining({ id: trackId, participantId: a.participantId }),
+  ]);
+  expect(released.call!.revision!).toBeGreaterThan(hidden.call!.revision!);
+  expect(await meetings("bob").resolvePublications(b, pull)).toEqual([
+    expect.objectContaining({ id: trackId }),
+  ]);
+  expect(
+    (await meetings("bob").reserve(b, "subscribe", { ...b, trackIds: [trackId] })).allocations,
+  ).toHaveLength(1);
+});
+
 test("presence writes keep the participant snapshot in stable join order", async () => {
   const { a, b } = await joinedPair();
   for (const userId of ["alice", "bob", "alice", "bob"]) {

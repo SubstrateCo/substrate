@@ -17,10 +17,9 @@ test("PartyTracks pulls fall back to an available simulcast layer unless the SDK
       {},
     ),
   );
+  const fallback = { priorityOrdering: "asciibetical", ridNotAvailable: "asciibetical" };
   expect(s.mediaRequests.at(-1)!.body).toEqual({
-    tracks: [
-      { ...remote("video"), simulcast: { preferredRid: "h", ridNotAvailable: "asciibetical" } },
-    ],
+    tracks: [{ ...remote("video"), simulcast: { preferredRid: "h", ...fallback } }],
   });
   expect(pulled.tracks).toEqual([expect.objectContaining({ ...key("video"), mid: "0" })]);
   value(
@@ -29,15 +28,13 @@ test("PartyTracks pulls fall back to an available simulcast layer unless the SDK
     }),
   );
   expect(s.mediaRequests.at(-1)!.body).toEqual({
-    tracks: [
-      {
-        ...remote("video"),
-        mid: "0",
-        simulcast: { preferredRid: "l", ridNotAvailable: "asciibetical" },
-      },
-    ],
+    tracks: [{ ...remote("video"), mid: "0", simulcast: { preferredRid: "l", ...fallback } }],
   });
-  const chosen = { preferredRid: "h", ridNotAvailable: "none" as const };
+  const chosen = {
+    preferredRid: "h",
+    priorityOrdering: "none" as const,
+    ridNotAvailable: "none" as const,
+  };
   value(
     await sdk.quality(s.bob, s.b, receiver.sessionId, {
       tracks: [{ ...remote("video"), mid: "0", simulcast: chosen }],
@@ -149,6 +146,75 @@ test("a provider failure for one SDK pull keeps the batch's other pulls and the 
     await sdk.tracks(s.bob, s.b, receiver.sessionId, { tracks: [remote("video")] }, {}),
   );
   expect(retried.tracks?.[0]).toMatchObject({ ...key("video"), mid: "1" });
+});
+
+test("a pull the SFU refuses before the transport connects keeps the connection for its retry", async () => {
+  const s = await fixture();
+  const { sdk, receiver, key, remote, receiverState } = await publishNative(s);
+  s.interceptNext("/tracks/new", async () =>
+    Response.json({ errorCode: "session_error" }, { status: 425 }),
+  );
+  const pull = () => sdk.tracks(s.bob, s.b, receiver.sessionId, { tracks: [remote("audio")] }, {});
+  expect(await pull()).toMatchObject({ success: false, error: { code: "CONFLICT" } });
+  expect(await receiverState()).toMatchObject({
+    connection: { retiredAt: null, operationId: null, needsAnswer: false },
+    tracks: [{ kind: "audio", state: "closed" }],
+  });
+  expect(value(await pull()).tracks).toEqual([
+    expect.objectContaining({ ...key("audio"), mid: "0" }),
+  ]);
+});
+
+test("a pull whose publication closes during negotiation completes the others and keeps the connection", async () => {
+  const s = await fixture();
+  const { sdk, sender, receiver, key, remote, receiverState } = await publishNative(s, [
+    "audio",
+    "video",
+  ]);
+  s.failPulls([], true);
+  s.beforeAllocation(async () => {
+    s.beforeAllocation(async () => {});
+    // The publisher turns its camera off while the receiver's pull is at the SFU.
+    value(
+      await sdk.close(s.alice, s.a, sender.sessionId, {
+        tracks: [{ mid: "1" }],
+        force: false,
+        sessionDescription: {
+          type: "offer",
+          sdp: "v=0\r\nm=audio 9 RTP/AVP 111\r\na=mid:0\r\na=sendonly\r\nm=video 0 RTP/AVP 96\r\na=mid:1\r\na=inactive\r\n",
+        },
+      }),
+    );
+  });
+  const pulled = value(
+    await sdk.tracks(
+      s.bob,
+      s.b,
+      receiver.sessionId,
+      { tracks: [remote("audio"), remote("video")] },
+      {},
+    ),
+  );
+  expect(pulled.sessionDescription?.type).toBe("offer");
+  expect(pulled.tracks).toEqual([expect.objectContaining({ ...key("audio"), mid: "0" })]);
+  const state = await receiverState();
+  expect(state.connection).toMatchObject({ retiredAt: null, operationId: null, needsAnswer: true });
+  expect(state.tracks.toSorted((a, b) => a.kind.localeCompare(b.kind))).toEqual([
+    { kind: "audio", state: "active" },
+    { kind: "video", state: "closing" },
+  ]);
+
+  // The SFU allocated the lost pull. Cleanup closes it there once the offer is answered.
+  value(
+    await sdk.answer(s.bob, s.b, receiver.sessionId, {
+      sessionDescription: { type: "answer", sdp: "v=0\r\n" },
+    }),
+  );
+  await s.service.cleanup();
+  expect(s.sessions.get(receiver.sessionId)?.find((track) => track.mid === "1")?.status).toBe(
+    "inactive",
+  );
+  expect((await receiverState()).tracks).toContainEqual({ kind: "video", state: "closed" });
 });
 
 test("an SDK pull batch that fails entirely leaves negotiation matching the provider", async () => {

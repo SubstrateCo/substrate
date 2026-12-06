@@ -17,14 +17,26 @@ import { SfuError, type MeetingSfu } from "./sfu/sfu";
 import type { z } from "zod";
 
 type Context = z.output<typeof partytracksContext>;
+type Target = Context & { connectionId: string; direction: "duplex" };
 
-/** The SFU sends no video when the preferred layer stops, unless it may fall back. */
+/**
+ * The SFU sends no video when the preferred layer stops, unless it may fall back, and keeps
+ * the preferred layer on a weak link unless it may step down.
+ */
 function withLayerFallback<T extends z.output<typeof partytracksTracks>["tracks"][number]>(
   track: T,
 ) {
-  // Publishers send layers "h" and "l". Either one falls back to the other.
+  // Publishers send layers "h" and "l". Either one falls back to the other, and a-z order
+  // ranks "h" above "l" when bandwidth is short.
   return track.simulcast
-    ? { ...track, simulcast: { ridNotAvailable: "asciibetical" as const, ...track.simulcast } }
+    ? {
+        ...track,
+        simulcast: {
+          priorityOrdering: "asciibetical" as const,
+          ridNotAvailable: "asciibetical" as const,
+          ...track.simulcast,
+        },
+      }
     : track;
 }
 
@@ -76,6 +88,31 @@ export function createPartytracksService({
       await Bun.sleep(busyPollMs);
     }
   }
+  /**
+   * A definite SFU rejection left the session as it was. Free this attempt and keep the
+   * connection: the SDK retries a push or pull. Reports false if the connection must retire.
+   */
+  async function release(
+    scope: WorkspaceScope,
+    target: Target,
+    operationId: string,
+    allocations: readonly { id: string }[] = [],
+  ) {
+    const repository = scope.repositories.meetings;
+    const trackIds = allocations.map((track) => track.id);
+    try {
+      if (trackIds.length) {
+        // The SFU allocated nothing, so these rows close without provider cleanup.
+        await repository.close({ ...target, trackIds }).then(publish);
+        await finishMeetingCleanup(db, target.connectionId, trackIds, false, operationId).then(
+          publish,
+        );
+      } else await repository.releaseOperation(target.connectionId, operationId).then(publish);
+      return true;
+    } catch {
+      return false;
+    }
+  }
   return {
     session(scope: WorkspaceScope, context: Context) {
       return serviceResult(async () => {
@@ -100,7 +137,17 @@ export function createPartytracksService({
             .then(publish);
           return { sessionId };
         } catch (error) {
-          await repository.fail(reserved.connection.id, reserved.operationId).then(publish);
+          const target = {
+            ...context,
+            connectionId: reserved.connection.id,
+            direction: "duplex" as const,
+          };
+          const released =
+            error instanceof SfuError &&
+            error.rejected &&
+            (await release(scope, target, reserved.operationId));
+          if (!released)
+            await repository.fail(reserved.connection.id, reserved.operationId).then(publish);
           if (error instanceof SfuError) throw new ServiceError("CONFLICT", error.message);
           throw error;
         }
@@ -112,6 +159,8 @@ export function createPartytracksService({
       sessionId: string,
       input: z.output<typeof partytracksTracks>,
       sources: Partial<Record<string, MeetingTrackKind>>,
+      /** The client reports in heartbeats when its pushes send media. */
+      announce = false,
     ) {
       return serviceResult(async () => {
         const provider = await providerFor(scope, context);
@@ -146,6 +195,8 @@ export function createPartytracksService({
               "duplex",
               undefined,
               input.tracks.map((track) => ({ mid: track.mid!, trackName: track.trackName })),
+              // For clients older than the announce header: list on activation, not on sending.
+              announce,
             )
             .then(publish);
         } else {
@@ -231,15 +282,24 @@ export function createPartytracksService({
             await finishMeetingCleanup(db, connection.id, failed, false).then(publish);
           }
           const needsAnswer = result.requiresImmediateRenegotiation ?? false;
-          await repository
-            .finish(target, reserved.operationId, mids, needsAnswer, "duplex")
+          // A pull whose publication closed meanwhile is lost. Cleanup closes it on the SFU.
+          const { lost } = await repository
+            .finish(target, reserved.operationId, mids, needsAnswer, "duplex", !local)
             .then(publish);
           if (local) return result;
-          const tracks = result.tracks?.filter((track) => track.mid && !track.errorCode) ?? [];
+          const lostMids = mids.filter((mid) => lost.includes(mid.id)).map((mid) => mid.mid);
+          const tracks =
+            result.tracks?.filter(
+              (track) => track.mid && !track.errorCode && !lostMids.includes(track.mid),
+            ) ?? [];
           // The SDK retries a pull only when a successful response omits its track.
           return mids.length || needsAnswer ? { ...result, tracks } : { tracks };
         } catch (error) {
-          await repository.fail(connection.id, reserved.operationId).then(publish);
+          const released =
+            error instanceof SfuError &&
+            error.rejected &&
+            (await release(scope, target, reserved.operationId, reserved.allocations));
+          if (!released) await repository.fail(connection.id, reserved.operationId).then(publish);
           if (error instanceof SfuError) throw new ServiceError("CONFLICT", error.message);
           throw error;
         }
@@ -265,6 +325,8 @@ export function createPartytracksService({
           await repository.finish(target, reserved.operationId, [], false, "duplex").then(publish);
           return result;
         } catch (error) {
+          // Even a definite rejection retires: the SDK never resends an answer, and the SFU
+          // invalidates a session whose offer stays unanswered.
           await repository.fail(connection.id, reserved.operationId).then(publish);
           if (error instanceof SfuError) throw new ServiceError("CONFLICT", error.message);
           throw error;
@@ -295,12 +357,21 @@ export function createPartytracksService({
           );
           await repository.close({ ...target, trackIds }).then(publish);
           const result = await provider.closeNegotiated(sessionId, mids, input.sessionDescription);
-          await finishMeetingCleanup(db, connection.id, trackIds, false, reserved.operationId).then(
+          // Unconfirmed mids stay closing for the cleanup worker. The answer applies anyway.
+          const closed = tracks.flatMap((track) =>
+            track.mid && result.closed.includes(track.mid) ? [track.id] : [],
+          );
+          await finishMeetingCleanup(db, connection.id, closed, false, reserved.operationId).then(
             publish,
           );
-          return result;
+          return result.response;
         } catch (error) {
-          await repository.fail(connection.id, reserved.operationId).then(publish);
+          // After a definite rejection the tracks stay closing for the cleanup worker.
+          const released =
+            error instanceof SfuError &&
+            error.rejected &&
+            (await release(scope, target, reserved.operationId));
+          if (!released) await repository.fail(connection.id, reserved.operationId).then(publish);
           if (error instanceof SfuError) throw new ServiceError("CONFLICT", error.message);
           throw error;
         }

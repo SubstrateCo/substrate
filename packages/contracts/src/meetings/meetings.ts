@@ -29,6 +29,8 @@ export const meetingHeartbeatInput = meetingParticipantInput.extend({
     )
     .max(300)
     .default([]),
+  /** Provider track names of this participant's pushes that have started sending media. */
+  sending: z.array(z.string().min(1).max(256)).max(8).optional(),
 });
 export const meetingRemoveInput = meetingTargetInput.extend({
   callId: z.uuid(),
@@ -109,6 +111,8 @@ export type MeetingSnapshot = {
     scopeThreadId?: string;
     hostActorId: string;
     startedAt: string;
+    /** Grows with every change to the call. A snapshot with a lower revision is older. */
+    revision?: number;
     participants: MeetingParticipant[];
     tracks: MeetingTrack[];
   };

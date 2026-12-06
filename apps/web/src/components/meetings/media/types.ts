@@ -29,7 +29,12 @@ export interface MeetingMediaSignaling {
   createTracks(this: void, iceServers: RTCIceServer[], headers: Headers): MeetingTracks;
   getIceServers?(this: void): Promise<RTCIceServer[]>;
   discardSession(this: void, sessionId: string): Promise<void>;
-  setReceiverDemand(this: void, demand: ReceiverDemand[]): Promise<void>;
+  /** `sending` names this connection's own publications that already send media. */
+  setReceiverDemand(this: void, demand: ReceiverDemand[], sending: string[]): Promise<void>;
+}
+export interface MeetingMediaDemand {
+  receivers: ReceiverDemand[];
+  sending: string[];
 }
 interface LocalMediaState {
   intended: boolean;
@@ -38,9 +43,30 @@ interface LocalMediaState {
 }
 export interface MeetingMediaState {
   local: Record<MediaSource, LocalMediaState>;
-  remote: { publication: RemotePublication; track: MediaStreamTrack }[];
-  connection: "idle" | "connecting" | "connected" | "error" | "left";
+  /** `stale` keeps the last media of a participant's source until its replacement arrives. */
+  remote: { publication: RemotePublication; track: MediaStreamTrack; stale?: boolean }[];
+  /**
+   * Transport health only. "connecting" is the first setup, "reconnecting" recovers or replaces a
+   * transport that worked, and "error" means automatic recovery stopped.
+   */
+  connection: "idle" | "connecting" | "reconnecting" | "connected" | "error" | "left";
+  /** Only messages the user can act on. */
   error: string | null;
+}
+export type MediaRecoveryReason =
+  | "publication-stall"
+  | "reception-stall"
+  | "close-stall"
+  | "connect-stall"
+  | "session-id-missing"
+  | "stale-ice"
+  | "sdk-replaced"
+  | "manual";
+export interface MediaRecoveryEvent {
+  at: number;
+  reason: MediaRecoveryReason;
+  connectionState?: RTCPeerConnectionState;
+  iceConnectionState?: RTCIceConnectionState;
 }
 export interface MeetingMediaEnvironment {
   devices: Pick<

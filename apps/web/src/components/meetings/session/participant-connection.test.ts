@@ -27,6 +27,18 @@ describe("participantConnection", () => {
     ).toBeUndefined();
   });
 
+  test("shows reconnecting over a last frame kept until its replacement arrives", () => {
+    expect(
+      participantConnection(
+        "guest",
+        "self",
+        "connected",
+        [cameraTrack],
+        [{ ...receivedCamera, stale: true }],
+      ),
+    ).toBe("reconnecting");
+  });
+
   test("does not show connecting for a participant without a camera", () => {
     expect(participantConnection("guest", "self", "connected", [audioTrack], [])).toBeUndefined();
   });

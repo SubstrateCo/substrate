@@ -68,6 +68,7 @@ export function createPartytracksRoutes(meetings: MeetingService, scopes: Scopes
             c.req.valid("param").sessionId,
             c.req.valid("json"),
             c.req.valid("header")["x-substrate-media-sources"],
+            c.req.valid("header")["x-substrate-media-announce"],
           ),
         );
       },

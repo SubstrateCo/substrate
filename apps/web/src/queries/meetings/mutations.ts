@@ -14,6 +14,7 @@ import {
   removeMeetingParticipant,
 } from "@/api/meetings/requests";
 import { queryKeys } from "@/queries/keys";
+import { writeMeetingSnapshot } from "@/queries/meetings/snapshot-order";
 import { invalidateTargets } from "@/queries/targets";
 
 export function meetingMutationOptions(
@@ -44,12 +45,12 @@ export function meetingMutationOptions(
     ) {
       return invalidateTargets(client, [{ queryKey }, { queryKey: ringsKey }]);
     }
-    client.setQueryData(queryKey, snapshot);
+    writeMeetingSnapshot(client, queryKey, snapshot);
     return invalidateTargets(client, [{ queryKey: ringsKey }]);
   };
   const join = mutationOptions({
     mutationFn: () => joinMeeting({ data: { ...target, callId } }),
-    onSuccess: (result) => client.setQueryData(queryKey, result.snapshot),
+    onSuccess: (result) => writeMeetingSnapshot(client, queryKey, result.snapshot),
   });
   const leave = mutationOptions({
     mutationFn: (data: { callId: string; participantId: string }) =>

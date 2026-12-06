@@ -6,7 +6,7 @@ import {
   mediaFromSnapshot,
   meetingReceiverDemand,
 } from "./demand";
-import type { ReceiverDemand } from "./types";
+import type { MeetingMediaDemand, ReceiverDemand } from "./types";
 import { describe, expect, test } from "bun:test";
 
 const snapshot: MeetingSnapshot = {
@@ -73,7 +73,7 @@ test("a delayed narrow-stage heartbeat cannot overwrite restored camera demand",
   let persisted: ReceiverDemand[] = [];
   let first = true;
   const write = createReceiverDemandWriter(async (readLatest) => {
-    const payload = readLatest();
+    const payload = readLatest().receivers;
     if (first) {
       first = false;
       started.resolve();
@@ -81,14 +81,14 @@ test("a delayed narrow-stage heartbeat cannot overwrite restored camera demand",
     }
     persisted = payload;
   });
-  const narrow = write([{ participantId: "other", source: "microphone" }]);
+  const narrow = write([{ participantId: "other", source: "microphone" }], []);
   await started.promise;
   const restored: ReceiverDemand[] = [
     { participantId: "other", source: "microphone" },
     { participantId: "other", source: "camera" },
   ];
-  const visibilityChange = write(restored);
-  const heartbeat = write(restored);
+  const visibilityChange = write(restored, []);
+  const heartbeat = write(restored, []);
   release.resolve();
   await Promise.all([narrow, visibilityChange, heartbeat]);
   expect(persisted).toEqual(restored);
@@ -96,17 +96,18 @@ test("a delayed narrow-stage heartbeat cannot overwrite restored camera demand",
 
 test("a heartbeat waiting behind another signaling request uses demand current at dispatch", async () => {
   const dispatch = deferred();
-  const transmitted: ReceiverDemand[][] = [];
+  const transmitted: MeetingMediaDemand[] = [];
   const write = createReceiverDemandWriter(async (readLatest) => {
     await dispatch.promise;
     transmitted.push(readLatest());
   });
-  const queuedNarrow = write([]);
+  const queuedNarrow = write([], []);
   const camera: ReceiverDemand[] = [{ participantId: "other", source: "camera" }];
-  const restored = write(camera);
+  const restored = write(camera, ["camera-track"]);
   dispatch.resolve();
   await Promise.all([queuedNarrow, restored]);
-  expect(transmitted).toEqual([camera, camera]);
+  const latest = { receivers: camera, sending: ["camera-track"] };
+  expect(transmitted).toEqual([latest, latest]);
 });
 
 describe("meeting receiver demand", () => {

@@ -1,0 +1,1 @@
+ALTER TABLE "meeting_tracks" ADD COLUMN "awaiting_media" boolean DEFAULT false NOT NULL;

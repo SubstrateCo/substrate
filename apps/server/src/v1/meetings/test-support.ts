@@ -50,7 +50,10 @@ export async function meetingFixture(
   let offerPulls = false;
   const mediaRequests: { path: string; body: unknown }[] = [];
   let beforeAllocation: (() => Promise<void>) | undefined;
+  let intercept: ((path: string) => Promise<Response | undefined>) | undefined;
   const sfu = createCloudflareSfu({ appId: "test", appSecret: "test" }, async (url, init) => {
+    const intercepted = await intercept?.(url.split("/sessions/")[1]!);
+    if (intercepted) return intercepted;
     if (url.endsWith("/sessions/new")) {
       const sessionId = `session-${++sessionCount}`;
       sessions.set(sessionId, []);
@@ -112,14 +115,19 @@ export async function meetingFixture(
         requiresImmediateRenegotiation: false,
       });
     if (url.endsWith("/tracks/close")) {
+      const tracks = sessions.get(sessionId) ?? [];
+      // The SFU reports a track that is absent or already closed as close_track_error.
+      const open = (mid?: string) =>
+        tracks.some((track) => track.mid === mid && track.status !== "inactive");
+      const results = body.tracks.map((t) => {
+        if (!open(t.mid)) return { mid: t.mid, errorCode: "close_track_error" };
+        return { mid: t.mid, errorCode: failClosure ? "internal_error" : undefined };
+      });
       if (!failClosure)
-        for (const track of sessions.get(sessionId) ?? [])
+        for (const track of tracks)
           if (body.tracks.some((t) => t.mid === track.mid)) track.status = "inactive";
       return Response.json({
-        tracks: body.tracks.map((t) => ({
-          mid: t.mid,
-          errorCode: failClosure ? "internal_error" : undefined,
-        })),
+        tracks: results,
         sessionDescription: { type: "answer", sdp: "answer" },
       });
     }
@@ -187,6 +195,17 @@ export async function meetingFixture(
     },
     beforeAllocation: (hook: () => Promise<void>) => {
       beforeAllocation = hook;
+    },
+    /**
+     * Runs before the next provider request whose path ends with the suffix. Its response,
+     * if any, replaces the fake provider's.
+     */
+    interceptNext: (suffix: string, respond: () => Promise<Response | undefined>) => {
+      intercept = async (path) => {
+        if (!path.endsWith(suffix)) return undefined;
+        intercept = undefined;
+        return respond();
+      };
     },
   };
 }

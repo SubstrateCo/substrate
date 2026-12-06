@@ -134,14 +134,11 @@ test("forced cleanup reports only confirmed successful or already-closed mids", 
   expect(await sfu.close("session", ["0", "1", "2", "3"])).toEqual(["0", "1"]);
 });
 
-test("negotiated close requires an answer and confirmation of every requested mid", async () => {
+test("negotiated close requires an answer the endpoint can apply", async () => {
   for (const result of [
     { tracks: [{ mid: "0" }] },
+    { tracks: [{ mid: "0", errorCode: "close_track_error" }] },
     { sessionDescription: { type: "offer", sdp: "offer" }, tracks: [{ mid: "0" }] },
-    {
-      sessionDescription: { type: "answer", sdp: "answer" },
-      tracks: [{ mid: "0", errorCode: "internal_error" }],
-    },
     {
       sessionDescription: { type: "answer", sdp: "answer" },
       tracks: [{ mid: "0" }],
@@ -154,6 +151,71 @@ test("negotiated close requires an answer and confirmation of every requested mi
     await rejects(sfu.closeNegotiated("session", ["0"], { type: "offer", sdp: "offer" }), SfuError);
   }
 });
+
+test("negotiated close returns the answer and confirms only closed or already-closed mids", async () => {
+  const answer = {
+    sessionDescription: { type: "answer" as const, sdp: "answer" },
+    tracks: [
+      { mid: "0" },
+      { mid: "1", errorCode: "close_track_error" },
+      { mid: "2", errorCode: "internal_error" },
+    ],
+  };
+  const sfu = createCloudflareSfu({ appId: "app", appSecret: "secret" }, async () =>
+    Response.json(answer),
+  );
+  const result = await sfu.closeNegotiated("session", ["0", "1", "2", "3"], {
+    type: "offer",
+    sdp: "offer",
+  });
+  expect(result.response.sessionDescription).toEqual(answer.sessionDescription);
+  expect(result.closed).toEqual(["0", "1"]);
+});
+
+for (const [name, request] of [
+  ["425 session error", async () => Response.json({ errorCode: "session_error" }, { status: 425 })],
+  [
+    "transient error",
+    async () => Response.json({ errorCode: "retryable_transient_error" }, { status: 503 }),
+  ],
+  [
+    "unavailable service",
+    async () => Response.json({ errorCode: "temporarily_unavailable_error" }, { status: 503 }),
+  ],
+  [
+    "unavailable transport",
+    async () => Response.json({ errorCode: "transport_unavailable_error" }),
+  ],
+] as const) {
+  test(`a definite SFU rejection keeps the session usable: ${name}`, async () => {
+    const sfu = createCloudflareSfu({ appId: "app", appSecret: "secret" }, request);
+    await rejects(
+      sfu.tracks("session", [{ location: "remote", sessionId: "publisher", trackName: "camera" }]),
+      (error: Error) => error instanceof SfuError && error.rejected && !error.sessionGone,
+    );
+  });
+}
+
+for (const [name, request] of [
+  [
+    "timeout",
+    async () => {
+      throw new DOMException("Timed out", "TimeoutError");
+    },
+  ],
+  ["425 without a session error", async () => new Response(null, { status: 425 })],
+  ["internal error", async () => Response.json({ errorCode: "internal_error" }, { status: 500 })],
+  ["unknown error", async () => Response.json({ errorCode: "new_error" }, { status: 503 })],
+  ["gone session", async () => Response.json({ errorCode: "session_error" }, { status: 410 })],
+] as const) {
+  test(`an SFU outcome that may have changed the session is not a rejection: ${name}`, async () => {
+    const sfu = createCloudflareSfu({ appId: "app", appSecret: "secret" }, request);
+    await rejects(
+      sfu.tracks("session", [{ location: "remote", sessionId: "publisher", trackName: "camera" }]),
+      (error: Error) => error instanceof SfuError && !error.rejected,
+    );
+  });
+}
 
 test("an HTTP success with a top-level provider error is not a successful allocation", async () => {
   const sfu = createCloudflareSfu({ appId: "app", appSecret: "secret" }, async () =>

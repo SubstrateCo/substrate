@@ -5,6 +5,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { isAccessFailure } from "@/api/access-failure";
 import { getMeeting } from "@/api/meetings/requests";
 import { queryKeys } from "@/queries/keys";
+import { shareMeetingSnapshot } from "@/queries/meetings/snapshot-order";
 
 export function meetingPollInterval(snapshot: MeetingSnapshot | undefined, participantId?: string) {
   const active =
@@ -23,7 +24,16 @@ export const meetingQueryOptions = (
     queryKey: queryKeys.meeting(organizationId, conversationId, threadId),
     queryFn: ({ signal }) =>
       getMeeting({ data: { organizationId, conversationId, threadId }, signal }),
-    retry: false,
+    // A read that started before a newer write must not replace it.
+    structuralSharing: (previous, next) =>
+      shareMeetingSnapshot(
+        // SAFETY: TanStack passes this query's cached data and its new data, both meeting snapshots.
+        previous as MeetingSnapshot | undefined,
+        // SAFETY: See above.
+        next as MeetingSnapshot,
+      ),
+    // One failed read is not an outage; lost access is final.
+    retry: (failures, error) => failures < 1 && !isAccessFailure(error),
     refetchInterval: (query) => {
       if (isAccessFailure(query.state.error)) return false;
       return meetingPollInterval(query.state.data, activeParticipantId);

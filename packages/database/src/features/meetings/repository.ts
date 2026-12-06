@@ -415,6 +415,8 @@ async function snapshotOf(
       scopeThreadId: call.scopeThreadId ?? undefined,
       hostActorId: call.hostActorEntityId,
       startedAt: call.startedAt.toISOString(),
+      // Read before the state below: an unclaimed snapshot may be newer than this, never older.
+      revision: call.version,
       participants: live.map((e) => ({
         id: e.id,
         actorId: e.actorEntityId,
@@ -428,7 +430,10 @@ async function snapshotOf(
       tracks: tracks
         .filter(
           (t) =>
-            !t.sourceTrackId && t.state === "active" && live.some((e) => e.id === t.endpointId),
+            !t.sourceTrackId &&
+            t.state === "active" &&
+            !t.awaitingMedia &&
+            live.some((e) => e.id === t.endpointId),
         )
         .map((t) => {
           const sessionId = mediaConnections.find(
@@ -751,6 +756,34 @@ export function createMeetingRepository(
               ...inserted,
             ];
           }
+          const sending = new Set(input.sending);
+          const withheld = state.tracks.filter(
+            (t) =>
+              t.endpointId === endpoint.id &&
+              !t.sourceTrackId &&
+              t.awaitingMedia &&
+              !!t.providerTrackName &&
+              sending.has(t.providerTrackName),
+          );
+          if (withheld.length) {
+            // The publisher's media flows: list these publications and let receivers pull them.
+            const released = await tx
+              .update(meetingTracks)
+              .set({ awaitingMedia: false })
+              .where(
+                and(
+                  inArray(
+                    meetingTracks.id,
+                    withheld.map((t) => t.id),
+                  ),
+                  eq(meetingTracks.endpointId, endpoint.id),
+                ),
+              )
+              .returning();
+            const byId = new Map(released.map((row) => [row.id, row]));
+            state.tracks = state.tracks.map((t) => byId.get(t.id) ?? t);
+            hintCall(tx, call);
+          }
           const updated = await reconcileCall(tx, call, state.members, state);
           return snapshotOf(tx, input.conversationId, updated);
         },
@@ -844,6 +877,8 @@ export function createMeetingRepository(
       requestedDirection?: MeetingDirection,
       qualityTrackIds?: string[],
       publicationNames?: { mid: string; trackName: string }[],
+      /** Withhold new publications from others until a heartbeat reports them sending. */
+      awaitMedia = false,
     ) {
       return withCall(input, async (tx, call, actorId, state) => {
         const endpoint = await mediaEndpointFor(tx, state.endpoints, actorId, input.participantId);
@@ -943,6 +978,7 @@ export function createMeetingRepository(
               mid: track.mid,
               providerTrackName: publicationNames?.find((item) => item.mid === track.mid)
                 ?.trackName,
+              awaitingMedia: awaitMedia,
             };
           });
           if (toInsert.length)
@@ -952,7 +988,7 @@ export function createMeetingRepository(
           const toInsert = [...new Set(data.trackIds)].map((id) => {
             const source = tracks.find((t) => t.id === id && !t.sourceTrackId);
             if (!source || source.endpointId === endpoint.id) throw new AccessDeniedError();
-            if (source.state !== "active")
+            if (source.state !== "active" || source.awaitingMedia)
               throw new ConflictError(
                 "This publication changed. Refresh the meeting before subscribing.",
               );
@@ -1042,6 +1078,7 @@ export function createMeetingRepository(
             (track) =>
               !track.sourceTrackId &&
               track.state === "active" &&
+              !track.awaitingMedia &&
               track.providerTrackName === item.trackName &&
               state.connections.some(
                 (connection) =>
@@ -1068,9 +1105,11 @@ export function createMeetingRepository(
           input.direction,
         );
         return [...new Set(mids)].map((mid) => {
-          const track = state.tracks.find(
+          const matches = state.tracks.filter(
             (track) => track.connectionId === connection.id && track.mid === mid,
           );
+          // A rejected attempt can leave a closed row with the mid its retry reuses.
+          const track = matches.find((track) => track.state !== "closed") ?? matches[0];
           if (!track) throw new AccessDeniedError();
           return track;
         });
@@ -1112,6 +1151,8 @@ export function createMeetingRepository(
       mids: { id: string; mid: string }[],
       needsAnswer: boolean,
       direction: MeetingDirection = "send",
+      /** Complete the negotiation without subscriptions whose publication closed meanwhile. */
+      keepNegotiation = false,
     ) {
       return withCall(
         input,
@@ -1131,6 +1172,15 @@ export function createMeetingRepository(
           );
           if (connection.operationId !== operationId)
             throw new ConflictError("The media endpoint changed.");
+          const lost = (ids: string[]) => {
+            if (
+              !keepNegotiation ||
+              ids.some((id) => !state.tracks.find((track) => track.id === id)?.sourceTrackId)
+            )
+              throw new ConflictError("Media demand changed during negotiation.");
+            return ids;
+          };
+          let missing: string[] = [];
           if (mids.length === 1) {
             const track = mids[0]!;
             const [row] = await tx
@@ -1144,9 +1194,11 @@ export function createMeetingRepository(
                 ),
               )
               .returning();
-            if (!row) throw new ConflictError("Media demand changed during negotiation.");
-            state.tracks = state.tracks.map((t) => (t.id === row.id ? row : t));
-            if (!row.sourceTrackId) hintCall(tx, call);
+            if (!row) missing = lost([track.id]);
+            else {
+              state.tracks = state.tracks.map((t) => (t.id === row.id ? row : t));
+              if (!row.sourceTrackId) hintCall(tx, call);
+            }
           } else if (mids.length > 1) {
             const midCase = sql.join(
               mids.map((track) => sql`WHEN ${track.id}::uuid THEN ${track.mid}`),
@@ -1167,10 +1219,32 @@ export function createMeetingRepository(
               )
               .returning();
             if (rows.length !== mids.length)
-              throw new ConflictError("Media demand changed during negotiation.");
+              missing = lost(
+                mids.flatMap((m) => (rows.some((row) => row.id === m.id) ? [] : [m.id])),
+              );
             const byId = new Map(rows.map((row) => [row.id, row]));
             state.tracks = state.tracks.map((t) => byId.get(t.id) ?? t);
             if (rows.some((row) => !row.sourceTrackId)) hintCall(tx, call);
+          }
+          if (missing.length) {
+            // The SFU allocated these mids. Record them so cleanup can close them there.
+            const midCase = sql.join(
+              mids.flatMap((track) =>
+                missing.includes(track.id) ? [sql`WHEN ${track.id}::uuid THEN ${track.mid}`] : [],
+              ),
+              sql` `,
+            );
+            await tx
+              .update(meetingTracks)
+              .set({ mid: sql`CASE ${meetingTracks.id} ${midCase} END` })
+              .where(
+                and(
+                  inArray(meetingTracks.id, missing),
+                  eq(meetingTracks.connectionId, connection.id),
+                  eq(meetingTracks.state, "closing"),
+                  isNull(meetingTracks.mid),
+                ),
+              );
           }
           await tx
             .update(meetingConnections)
@@ -1180,11 +1254,12 @@ export function createMeetingRepository(
               needsAnswer,
             })
             .where(eq(meetingConnections.id, connection.id));
-          if (mids.length) {
-            const { tracks } = await reconcileCall(tx, call, state.members, state);
-            if (mids.some((m) => tracks.find((t) => t.id === m.id)?.state !== "active"))
-              throw new ConflictError("Media demand changed during negotiation.");
-          }
+          if (!mids.length) return { lost: [] };
+          const { tracks } = await reconcileCall(tx, call, state.members, state);
+          const inactive = mids.filter(
+            (m) => tracks.find((t) => t.id === m.id)?.state !== "active",
+          );
+          return { lost: inactive.length ? lost(inactive.map((m) => m.id)) : [] };
         },
         { reconcileRings: !mids.length },
       );

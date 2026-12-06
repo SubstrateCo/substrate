@@ -152,6 +152,8 @@ export const meetingTracks = pgTable(
       .$type<"pending" | "active" | "closing" | "closed">()
       .default("pending")
       .notNull(),
+    /** Others cannot see or pull this publication until its publisher reports media sending. */
+    awaitingMedia: boolean("awaiting_media").default(false).notNull(),
   },
   (t) => [
     unique("meeting_track_organization_unique").on(t.organizationId, t.id),

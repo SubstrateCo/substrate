@@ -29,6 +29,48 @@ test("PartyTracks preserves native metadata and rejects borrowed sessions", asyn
   expect(s.mediaRequests.at(-1)!.body).toEqual(input);
 });
 
+test("an announcing client's publication is listed and pullable only once its publisher reports it sending", async () => {
+  const s = await fixture();
+  const sdk = s.service.partytracks;
+  const sender = value(await sdk.session(s.alice, s.a));
+  const published = value(
+    await sdk.tracks(
+      s.alice,
+      s.a,
+      sender.sessionId,
+      {
+        tracks: [{ location: "local", trackName: "native-mic", mid: "0" }],
+        sessionDescription: offer(),
+      },
+      { "0": "audio" },
+      true,
+    ),
+  );
+  expect(published.sessionDescription?.type).toBe("answer");
+  const remote = {
+    location: "remote" as const,
+    sessionId: sender.sessionId,
+    trackName: "native-mic",
+  };
+  const receiver = value(await sdk.session(s.bob, s.b));
+  const pull = () => sdk.tracks(s.bob, s.b, receiver.sessionId, { tracks: [remote] }, {});
+  const hidden = value(await s.service.snapshot(s.bob, s.b));
+  expect(hidden.call!.tracks).toEqual([]);
+  // The SDK retries a pull whose track a successful response omits.
+  expect(value(await pull())).toEqual({ tracks: [] });
+
+  const quiet = { receiveAudio: false, receiveVideo: false, receiveScreen: false, demands: [] };
+  value(await s.service.heartbeat(s.bob, { ...s.ready, sending: ["native-mic"] }));
+  expect(value(await s.service.snapshot(s.bob, s.b)).call!.tracks).toEqual([]);
+  value(await s.service.heartbeat(s.alice, { ...s.a, ...quiet, sending: ["native-mic"] }));
+  const listed = value(await s.service.snapshot(s.bob, s.b));
+  expect(listed.call!.tracks).toEqual([expect.objectContaining({ media: remote })]);
+  expect(listed.call!.revision!).toBeGreaterThan(hidden.call!.revision!);
+  expect(value(await pull()).tracks).toEqual([
+    expect.objectContaining({ sessionId: sender.sessionId, trackName: "native-mic", mid: "0" }),
+  ]);
+});
+
 test("an SDK publication already requested by the renderer can finish after demand is withdrawn", async () => {
   const s = await fixture();
   value(await s.service.heartbeat(s.bob, { ...s.ready, receiveAudio: false, demands: [] }));

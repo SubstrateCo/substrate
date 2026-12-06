@@ -37,10 +37,30 @@ type SfuRequest = {
 };
 
 export class SfuError extends Error {
-  constructor(public readonly sessionGone = false) {
+  constructor(
+    public readonly sessionGone = false,
+    /** The SFU refused the request without changing the session. The same request may be retried. */
+    public readonly rejected = false,
+  ) {
     super("Meeting media is unavailable. Reconnect to try again.");
     this.name = "SfuError";
   }
+}
+
+const transientCodes = new Set([
+  "retryable_transient_error",
+  "temporarily_unavailable_error",
+  "transport_unavailable_error",
+]);
+
+function failure(status: number, errorCode?: string) {
+  const sessionGone = status === 404 || status === 410;
+  // 425 session_error: the transport is not connected yet. Other outcomes stay uncertain.
+  const rejected =
+    !sessionGone &&
+    ((status === 425 && errorCode === "session_error") ||
+      (errorCode !== undefined && transientCodes.has(errorCode)));
+  return new SfuError(sessionGone, rejected);
 }
 
 export function createCloudflareSfu(config: MeetingSfuConfig, request: MeetingFetch = fetch) {
@@ -55,9 +75,9 @@ export function createCloudflareSfu(config: MeetingSfuConfig, request: MeetingFe
     if (body !== undefined) options.body = JSON.stringify(body);
     try {
       const result = await request(`${base}/${path}`, options);
-      if (!result.ok) throw new SfuError(result.status === 404 || result.status === 410);
-      const parsed = response.safeParse(await result.json());
-      if (!parsed.success || parsed.data.errorCode) throw new SfuError();
+      const parsed = response.safeParse(await result.json().catch(() => undefined));
+      if (!result.ok || !parsed.success || parsed.data.errorCode)
+        throw failure(result.status, parsed.data?.errorCode);
       return parsed.data;
     } catch (error) {
       if (error instanceof SfuError) throw error;
@@ -108,13 +128,11 @@ export function createCloudflareSfu(config: MeetingSfuConfig, request: MeetingFe
         sessionDescription,
         force: false,
       });
-      if (
-        result.sessionDescription?.type !== "answer" ||
-        result.requiresImmediateRenegotiation ||
-        mids.some((mid) => !result.tracks?.some((track) => track.mid === mid && !track.errorCode))
-      )
+      // Without an answer the endpoint cannot leave its offer state.
+      if (result.sessionDescription?.type !== "answer" || result.requiresImmediateRenegotiation)
         throw new SfuError();
-      return result;
+      // The answer applies even when some mids failed. Those stay open for forced cleanup.
+      return { response: result, closed: confirmedClosed(result, mids) };
     },
     inspect(sessionId: string) {
       return call(encodeURIComponent(sessionId), "GET");
@@ -126,13 +144,17 @@ export function createCloudflareSfu(config: MeetingSfuConfig, request: MeetingFe
         force: true,
       });
       // A 200 may contain partial failure. Only retire confirmed resources.
-      return mids.filter((mid) =>
-        result.tracks?.some(
-          (track) =>
-            track.mid === mid && (!track.errorCode || track.errorCode === "close_track_error"),
-        ),
-      );
+      return confirmedClosed(result, mids);
     },
   };
+}
+
+/** close_track_error means the track is absent or already closed. */
+function confirmedClosed(result: z.output<typeof response>, mids: string[]) {
+  return mids.filter((mid) =>
+    result.tracks?.some(
+      (track) => track.mid === mid && (!track.errorCode || track.errorCode === "close_track_error"),
+    ),
+  );
 }
 export type MeetingSfu = ReturnType<typeof createCloudflareSfu>;

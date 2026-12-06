@@ -169,7 +169,10 @@ function RealtimeConnectionContent({
   }, [organizationId, userId, queryClient, router, presence, relayed]);
   return (
     <RealtimeContainerContext value={setContainer}>
-      {status !== "connected" && <RealtimeStatusNotice status={status} container={container} />}
+      {/* The meeting window polls and heartbeats by itself; the workspace window shows this notice. */}
+      {!relayed && status !== "connected" && (
+        <RealtimeStatusNotice status={status} container={container} />
+      )}
       {children}
     </RealtimeContainerContext>
   );

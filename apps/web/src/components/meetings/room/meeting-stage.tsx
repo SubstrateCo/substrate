@@ -70,7 +70,25 @@ function MeetingParticipantLabel({
   );
 }
 
+/** Media that arrives within this time never shows a connection overlay. */
+const overlayDelayMs = 1_500;
+
+/** Returns the connection state only after it has lasted `overlayDelayMs`. */
+function useLastingConnection(connection: MeetingParticipantConnection | undefined) {
+  const [lasting, setLasting] = useState<MeetingParticipantConnection>();
+  useEffect(() => {
+    if (!connection) return;
+    const timer = setTimeout(() => setLasting(connection), overlayDelayMs);
+    return () => {
+      clearTimeout(timer);
+      setLasting(undefined);
+    };
+  }, [connection]);
+  return lasting === connection ? lasting : undefined;
+}
+
 function MeetingParticipantMedia({ participant }: { participant: MeetingParticipantView }) {
+  const connection = useLastingConnection(participant.connection);
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden bg-inset">
       {participant.video ? (
@@ -80,13 +98,13 @@ function MeetingParticipantMedia({ participant }: { participant: MeetingParticip
       ) : (
         <PersonAvatar name={participant.name} image={participant.image} size="xl" />
       )}
-      {participant.connection && (
+      {connection && (
         <div
           role="status"
           className="absolute inset-0 flex items-center justify-center gap-2 bg-inset/80 text-xs text-muted-foreground"
         >
           <Spinner aria-hidden="true" />
-          {participant.connection === "reconnecting" ? "Reconnecting…" : "Connecting…"}
+          {connection === "reconnecting" ? "Reconnecting…" : "Connecting…"}
         </div>
       )}
     </div>
