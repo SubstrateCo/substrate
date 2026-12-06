@@ -238,16 +238,18 @@ test("finished work moves to the published result and keeps its existing transcr
     turnId: turn.context.turnId,
     text: "Checked the launch plan.",
   });
-  await visit(user, channel.id);
-  const pending = user.page.getByRole("region", { name: "Jarvis reply", exact: true });
+  // Agents reply only in threads, so the work and its result show in the source's thread.
+  await visit(user, channel.id, "/messages", { messageId: root.id });
+  const thread = user.page.getByRole("complementary", { name: "Thread", exact: true });
+  const pending = thread.getByRole("region", { name: "Jarvis reply", exact: true });
   await expect(pending.getByRole("button", { name: /Working ·/ })).toBeVisible();
   const pendingName = await pending.getByText("Jarvis", { exact: true }).boundingBox();
   const reply = await callTool(owner, turn, "reply", {
     body: "The main risk is the pending security review. Confirm an owner and finish it before Friday.",
-    to: { conversationId: channel.id },
+    to: { conversationId: channel.id, threadId: root.id },
   });
   expect(reply.messageId).toBeTruthy();
-  const result = user.page
+  const result = thread
     .getByRole("article")
     .filter({ hasText: "The main risk is the pending security review." });
   await expect(result.getByRole("button", { name: /Working ·/ })).toBeVisible();
@@ -257,7 +259,11 @@ test("finished work moves to the published result and keeps its existing transcr
   await finishTurn(owner, turn, { status: "completed", outcome: "replied" });
   await expect(result.getByRole("button", { name: /Worked for/ })).toBeVisible();
   await expect(user.page.getByRole("region", { name: "Jarvis reply", exact: true })).toHaveCount(0);
-  await expect(user.page.getByRole("status", { name: "Agent status", exact: true })).toHaveText("");
+  // Neither the conversation nor the open thread keeps a status for the finished work.
+  await expect(user.page.getByRole("status", { name: "Agent status", exact: true })).toHaveText([
+    "",
+    "",
+  ]);
   await expect(result.getByRole("button", { name: "Stop run", exact: true })).toHaveCount(0);
   await result.getByRole("button", { name: /Open transcript/ }).click();
   const transcript = user.page.getByRole("complementary", { name: "Agent transcript" });

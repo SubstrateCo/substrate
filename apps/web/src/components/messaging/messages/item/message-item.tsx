@@ -341,7 +341,10 @@ export function MessageItem({
             />
           )}
         </MessageRowLayout>
-        <AgentWorkSlot messageId={message.id} fromAgent={message.authorType === "agent"} />
+        {/* The thread pane shows the root's work below the root, where its replies appear. */}
+        {!threadRoot && (
+          <AgentWorkSlot messageId={message.id} fromAgent={message.authorType === "agent"} />
+        )}
       </PersonCardProvider>
     </div>
   );

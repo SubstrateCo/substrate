@@ -13,6 +13,7 @@ import type { Message } from "@/api/messaging/requests";
 import {
   AgentWorkMessages,
   AgentWorkNotice,
+  AgentWorkSlot,
 } from "@/components/agent-work/conversation/agent-work-slot";
 import { ConversationTurnTranscript } from "@/components/agent-work/transcript/turn-transcript";
 import {
@@ -75,19 +76,23 @@ export function ThreadPane({
   const rootContext = useRootContext(organizationId, conversationId, contextMessageIds, root);
   const presence = useActorPresence(root?.authorType === "human" ? [root.authorActorEntityId] : []);
   const rootMessage = root && (
-    <div className="border-b pb-2">
-      <MessageItem
-        threadRoot
-        message={root}
-        authorPresence={
-          root.authorType === "human"
-            ? (presence[root.authorActorEntityId] ?? "unknown")
-            : undefined
-        }
-        canPost={canPost}
-        context={rootContext}
-      />
-    </div>
+    <>
+      <div className="border-b pb-2">
+        <MessageItem
+          threadRoot
+          message={root}
+          authorPresence={
+            root.authorType === "human"
+              ? (presence[root.authorActorEntityId] ?? "unknown")
+              : undefined
+          }
+          canPost={canPost}
+          context={rootContext}
+        />
+      </div>
+      {/* Agents reply in the thread, so their work waits where the reply will appear. */}
+      <AgentWorkSlot messageId={root.id} fromAgent={root.authorType === "agent"} />
+    </>
   );
   return (
     <AgentWorkMessages
