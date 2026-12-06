@@ -4,7 +4,7 @@ import type { RunRecord } from "../runner.ts";
 import { calls, check, said, type Scenario } from "../scenario.ts";
 import type { World } from "../world/world.ts";
 import { agentMessages, replied } from "./helpers.ts";
-import { inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 /** Whether each seeded root message is settled now. */
 async function settled(world: World, keys: string[]) {
@@ -23,6 +23,39 @@ const settles = (record: RunRecord, turn: number) =>
 const launchSections = new WeakMap<World, string>();
 
 export const messagingScenarios: Scenario[] = [
+  {
+    id: "thread-only-reply",
+    area: "messaging",
+    apps: ["messages"],
+    budget: 5,
+    steps: [
+      {
+        type: "message",
+        text: "tell the website channel thanks, Dana's final tier prices are confirmed. just a quick note",
+      },
+    ],
+    async check(world, record) {
+      const posted = record.agentActorId
+        ? await world.db
+            .select({ threadId: messagingMessages.threadId })
+            .from(messagingMessages)
+            .where(
+              and(
+                eq(messagingMessages.authorActorEntityId, record.agentActorId),
+                eq(messagingMessages.conversationId, world.conversations.website!),
+              ),
+            )
+        : [];
+      return [
+        replied(record),
+        check(
+          "posts once in the requested thread",
+          posted.length === 1 && posted[0]?.threadId === world.messages.w4,
+          posted.map((message) => message.threadId),
+        ),
+      ];
+    },
+  },
   {
     id: "settle-thread",
     area: "messaging",
@@ -94,10 +127,17 @@ export const messagingScenarios: Scenario[] = [
     area: "messaging",
     apps: ["messages"],
     budget: 7,
+    async setup(world) {
+      const { result: root } = await world.owner.messaging.sendMessage(
+        world.conversations.general!,
+        "Launch review: confirm the day, time and room here.",
+      );
+      world.messages.launchReview = root.id;
+    },
     steps: [
       {
         type: "message",
-        text: "post in the general channel that the launch review is this Thursday at 3pm in the big room",
+        text: "reply in the launch review thread in the general channel that the review is this Thursday at 3pm in the big room",
       },
       {
         type: "message",
@@ -105,7 +145,7 @@ export const messagingScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
-      const posted = await agentMessages(world, record, "general", []);
+      const posted = await agentMessages(world, record, "general", ["launchReview"]);
       const body = posted.at(0) ?? "";
       return [
         check("replies in both turns", record.replies.length >= 2, record.replies.length),
@@ -136,7 +176,7 @@ export const messagingScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "drop a note in the website channel that the launch date moved to the 20th. and tag me in it so it lands in my mentions",
+        text: "reply in the pricing thread in the website channel that the launch date moved to the 20th. and tag me in it so it lands in my mentions",
       },
     ],
     async check(world, record) {

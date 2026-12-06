@@ -35,6 +35,31 @@ async function moveFixture() {
 
 const places = (ids: string[]) => messagePlaces(f.db, ids);
 
+test("agent replies cannot be promoted to the top level or made the root of a new thread", async () => {
+  const { alice, channel, call, propose } = await moveFixture();
+  const root = await alice.sendMessage(channel.id, "Question");
+  const sent = await call(
+    "reply",
+    {
+      requestId: crypto.randomUUID(),
+      body: "Answer",
+      to: { conversationId: channel.id, threadId: root.id },
+    },
+    threadTurn(channel.id, root.id),
+  );
+  const followUp = await alice.sendMessage(channel.id, "More", root.id);
+  expect(
+    await rejection(propose({ messageIds: [sent.messageId], to: "top_level" })),
+  ).toBeInstanceOf(ValidationError);
+  expect(
+    await rejection(propose({ messageIds: [sent.messageId, followUp.id], to: "new_thread" })),
+  ).toBeInstanceOf(ValidationError);
+  expect(await places([sent.messageId, followUp.id])).toEqual({
+    [sent.messageId]: root.id,
+    [followUp.id]: root.id,
+  });
+});
+
 test("an approved move takes messages into new and existing threads and back to the top level", async () => {
   const { alice, bob, channel, move } = await moveFixture();
   const plan = await alice.sendMessage(channel.id, "Launch plan");

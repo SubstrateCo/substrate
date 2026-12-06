@@ -2,7 +2,7 @@ import type { DatabaseExecutor } from "../../core/executor";
 import { createRepositories } from "../../repositories";
 import { agentRequests, agentWorkItems } from "../../schema";
 import { agentWorkFixture, ownerAgentWork } from "../../testing/agent-work/agent-work";
-import { dmTurn } from "../../testing/agent-work/turns";
+import { threadTurn } from "../../testing/agent-work/turns";
 import { testDatabase } from "../../testing/database/connection";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
@@ -39,7 +39,8 @@ test("scoped device writes commit in one transaction each", async () => {
 test("scoped agent-work writes commit once each and approval nests its savepoint", async () => {
   const y = await agentWorkFixture(f);
   const owned = (await createRepositories(db).forSession(y.owner)).agentWork;
-  const turn = dmTurn(y.dm.id);
+  const root = await y.alice.sendMessage(y.dm.id, "Please help");
+  const turn = threadTurn(y.dm.id, root.id);
   const question = await y.call(
     "reply",
     { requestId: crypto.randomUUID(), body: "Which week?", ask: { question: "Which week?" } },
@@ -56,10 +57,15 @@ test("scoped agent-work writes commit once each and approval nests its savepoint
   ).toEqual({ status: "resolved" });
   expect(transactionCount).toBe(1);
   const channel = await y.alice.createConversation({ kind: "channel", name: "Updates" });
+  const updates = await y.alice.sendMessage(channel.id, "Updates here");
   for (const decision of ["declineProposal", "approveProposal"] as const) {
     const proposalId = await y.propose(
       "reply",
-      { requestId: crypto.randomUUID(), body: "Update", to: { conversationId: channel.id } },
+      {
+        requestId: crypto.randomUUID(),
+        body: "Update",
+        to: { conversationId: channel.id, threadId: updates.id },
+      },
       { ...turn, kind: "unattended" },
     );
     transactionCount = 0;
@@ -91,10 +97,11 @@ function failingInsert(db: DatabaseExecutor, failedTable: typeof agentWorkItems)
 
 test("answers roll back the decision if creating its work item fails", async () => {
   const x = await agentWorkFixture(f);
+  const root = await x.alice.sendMessage(x.dm.id, "Please help");
   const question = await x.call(
     "reply",
     { requestId: crypto.randomUUID(), body: "Which week?", ask: { question: "Which week?" } },
-    dmTurn(x.dm.id),
+    threadTurn(x.dm.id, root.id),
   );
   const scoped = await ownerAgentWork(failingInsert(db, agentWorkItems), x.owner);
   const response = { type: "questions" as const, answers: { answer: ["Next week"] } };

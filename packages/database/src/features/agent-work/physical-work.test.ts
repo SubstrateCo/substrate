@@ -6,7 +6,7 @@ import { measureDatabaseWork } from "../../measurement";
 import { agentTurns, agentWorkItems, userAgents } from "../../schema";
 import { hostFixture, soon } from "../../testing/agent-work/host";
 import { subscriptionFixture } from "../../testing/agent-work/subscriptions";
-import { dmTurn, insertTurn } from "../../testing/agent-work/turns";
+import { insertTurn, threadTurn } from "../../testing/agent-work/turns";
 import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { reconcileHost } from "./host/claims/reconcile";
@@ -265,7 +265,8 @@ test("activity batches current and historical turn details without reading sibli
 
 test("owner views check each conversation's visibility and read turn sources once", async () => {
   const x = await hostFixture(f);
-  const spec = dmTurn(x.dm.id);
+  const root = await x.alice.sendMessage(x.dm.id, "Please help");
+  const spec = threadTurn(x.dm.id, root.id);
   const sent = await x.call("reply", { requestId: crypto.randomUUID(), body: "Done" }, spec);
   const probes = (queries: string[]) =>
     queries.filter((query) => query.startsWith('select "id" from "messaging_conversations"'));

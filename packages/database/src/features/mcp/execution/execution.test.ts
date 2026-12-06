@@ -93,25 +93,29 @@ test("MCP calls on the main database use one transaction and raw validation open
 });
 
 test("MCP writes roll back with their transaction", async () => {
-  const { identity, project } = await fixture();
+  const { identity, project, human } = await fixture();
+  const task = await f.forActor(f.alice).tasks.create({
+    projectEntityId: project.entityId,
+    title: "Atomic discussion",
+  });
+  const conversationId = await f.forActor(f.alice).tasks.ensureDiscussion(task.entityId);
+  const root = await human.sendMessage(conversationId, "Question");
   const input = {
     to: {
-      recordId: (
-        await f.forActor(f.alice).tasks.create({
-          projectEntityId: project.entityId,
-          title: "Atomic discussion",
-        })
-      ).entityId,
+      recordId: task.entityId,
+      threadId: root.id,
     },
-    body: "Opens the discussion",
+    body: "Answers in the discussion",
     requestId: crypto.randomUUID(),
   };
   const tracked = trackedTransactions(true);
   expect(await rejection(executeCommittedTool(tracked.db, identity, "reply", input, turn))).toBe(
     tracked.failure,
   );
-  expect(await f.db.select().from(messagingConversations)).toEqual([]);
-  expect(await f.db.select().from(messagingMessages)).toEqual([]);
+  expect((await f.db.select().from(messagingConversations)).map((row) => row.id)).toEqual([
+    conversationId,
+  ]);
+  expect((await f.db.select().from(messagingMessages)).map((row) => row.id)).toEqual([root.id]);
   expect(await f.db.select().from(idempotentRequests)).toEqual([]);
 });
 
@@ -170,16 +174,18 @@ test("name search pages with a cursor bound to its query", async () => {
 test("reply resolves the agent once and does not re-authenticate inside messaging", async () => {
   const { human, identity } = await fixture();
   const channel = await human.createConversation({ kind: "channel", name: "general" });
+  const root = await human.sendMessage(channel.id, "Question");
   const { db, queries } = recordQueries();
   const input = {
     requestId: crypto.randomUUID(),
     body: "Agent note",
-    to: { conversationId: channel.id },
+    to: { conversationId: channel.id, threadId: root.id },
   };
   const sent = await executeCommittedTool(db, identity, "reply", input, turn);
   expect(
-    (await human.listMessages(channel.id)).find((item) => item.id === sent.result.output.messageId)
-      ?.authorType,
+    (await human.listMessages(channel.id, root.id)).find(
+      (item) => item.id === sent.result.output.messageId,
+    )?.authorType,
   ).toBe("agent");
   const identityReads = () => queries.filter((query) => query.includes('from "user"'));
   expect(identityReads()).toHaveLength(1);
@@ -188,7 +194,7 @@ test("reply resolves the agent once and does not re-authenticate inside messagin
     domain: "messaging",
     scope: "messages",
     messageId: sent.result.output.messageId,
-    threadId: null,
+    threadId: root.id,
   };
   expect(sent.hints).toContainEqual(conversationHint);
   queries.length = 0;

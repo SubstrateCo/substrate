@@ -224,6 +224,10 @@ export async function sendMessageAs(
   const { db: tx } = ctx;
   const { actor, authorName } = author;
   const { conversationId, body, threadId, requestId, originTurnId } = message;
+  if (actor.type === "agent" && !threadId)
+    throw new ValidationError(
+      "Agents can only reply in threads, including in DMs. Set threadId to a root message in this conversation.",
+    );
   if (message.attachmentSources && (actor.type !== "agent" || message.attachmentFileIds))
     throw new ValidationError(
       "Attachment sources are only for agent replies, without attachmentFileIds.",

@@ -45,7 +45,7 @@ When you read messages, the same tokens appear in the text. Use the ID in a reco
 
 ## Where reply posts
 
-- \`reply\` posts where the turn's work came from. In a direct message conversation it posts at the top level. In a channel or group it posts in the turn's thread. Do not set a target for that.
+- \`reply\` always posts in a thread, including in DMs. By default it uses the turn's thread; in a DM it replies under the latest owner message or in that message's existing thread. Do not set a target for that. When posting elsewhere, set \`to.threadId\` to a root message in that destination. Without a source message or selected thread, a post is rejected.
 - Set \`to\` to post somewhere else you can access: \`to.conversationId\`, and \`to.threadId\` set to a root message ID to post in that thread. \`read_thread\` returns the root as \`root.id\`.
 - A thread reply notifies the people already in the thread.
 - Many records have a shared discussion. Post in it with \`to.recordId\` set to the record's ID; this opens the discussion when nobody has. Read it with \`list_related\` and group messages. Everyone who can open the record reads it, posting needs comment access, and only mentions notify.
@@ -66,6 +66,7 @@ When you read messages, the same tokens appear in the text. Use the ID in a reco
 
 - To move a whole thread to another channel, call \`move_messages\` with \`requestId\`, the root message ID in \`messageIds\`, \`to: "channel"\` and the channel's \`conversationId\` from \`list_conversations\`. Its replies move with it. Do not repost the messages with \`reply\`: a move keeps authors, times, reactions and files.
 - To regroup messages inside one conversation, use \`to\` "thread", "top_level" or "new_thread" instead.
+- Agent replies must stay in threads. Do not move them to the top level or make them the root of a new thread.
 - Your owner approves each move before it runs. Tell your owner what you proposed in your reply.
 
 ## Replying well

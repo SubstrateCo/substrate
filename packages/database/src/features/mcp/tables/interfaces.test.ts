@@ -2,7 +2,7 @@ import { organizationApps } from "../../../core/apps/schema";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { agentRequests } from "../../../schema";
 import { mcpFixture } from "../../../testing/agent-work/mcp";
-import { dmTurn } from "../../../testing/agent-work/turns";
+import { dmTurn, threadTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { messageEntityReferences } from "../../context/schema";
@@ -31,7 +31,7 @@ const definition = {
 test("an interface keeps its source and reply mention without duplicating links on retry", async () => {
   const fixture = await mcpFixture(f);
   const source = await fixture.alice.sendMessage(fixture.dm.id, "Build a launch board");
-  const turn = dmTurn(fixture.dm.id);
+  const turn = threadTurn(fixture.dm.id, source.id);
   const input = {
     requestId: crypto.randomUUID(),
     name: "Launch board",

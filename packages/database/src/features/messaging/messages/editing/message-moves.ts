@@ -1,3 +1,4 @@
+import { actors } from "../../../../core/actors/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { RepositoryContext } from "../../../../core/repository-context";
 import type { SessionIdentity } from "../../../../core/session/identity";
@@ -138,8 +139,10 @@ async function planMessageMove(
       id: messagingMessages.id,
       conversationId: messagingMessages.conversationId,
       threadId: messagingMessages.threadId,
+      authorType: actors.type,
     })
     .from(messagingMessages)
+    .innerJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
     .where(inArray(messagingMessages.id, ids))
     .orderBy(asc(messagingMessages.createdAt), asc(messagingMessages.id));
   if (rows.length !== ids.length) throw new AccessDeniedError();
@@ -204,6 +207,11 @@ async function planMessageMove(
       steps.push({ ids: rest, threadId: first! });
     }
   }
+  const promoted = new Set(steps.flatMap((step) => (step.threadId ? [] : step.ids)));
+  if (rows.some((row) => promoted.has(row.id) && row.authorType === "agent"))
+    throw new ValidationError(
+      "Agent messages must stay in threads. Move them into another thread instead of the top level.",
+    );
   const replies = steps.flatMap((step) => (step.threadId ? step.ids : []));
   await requireMovableRoots(db, conversation.id, replies);
   return { conversation, ids, source, steps, destination };

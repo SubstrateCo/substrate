@@ -6,7 +6,7 @@ import { AccessDeniedError, ConflictError } from "../../../errors";
 import { measureDatabaseWork } from "../../../measurement";
 import { agentTurns, messagingMessages, userAgents } from "../../../schema";
 import { mcpFixture } from "../../../testing/agent-work/mcp";
-import { dmTurn, routineTurn } from "../../../testing/agent-work/turns";
+import { dmTurn, routineTurn, threadTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { testDatabaseURL } from "../../../testing/database/environment";
 import { recordQueries } from "../../../testing/queries";
@@ -30,8 +30,9 @@ test("every call, read or write, needs a live server turn of the agent", async (
 
 test("a turn that ended, or continued as a newer attempt, runs no more calls", async () => {
   const x = await mcpFixture(f);
+  const root = await x.alice.sendMessage(x.dm.id, "Please help");
   const caller = { ...x.agentIdentity, installationId: x.agent.identity.installationId };
-  const turn = dmTurn(x.dm.id);
+  const turn = threadTurn(x.dm.id, root.id);
   const context = await x.turn(turn);
   const reply = (requestId = crypto.randomUUID()) =>
     executeAgentTool(f.db, caller, "reply", { requestId, body: "Late" }, context);
@@ -62,18 +63,24 @@ test("a turn that ended, or continued as a newer attempt, runs no more calls", a
         .from(messagingMessages)
         .where(eq(messagingMessages.conversationId, x.dm.id))
     ).map((row) => row.body),
-  ).toEqual(["Resumed"]);
+  ).toEqual(["Please help", "Resumed"]);
 });
 
 test("the server turn decides the session, places, mode and handoff, not the host", async () => {
   const x = await mcpFixture(f);
   const channel = await x.alice.createConversation({ kind: "channel", name: "general" });
-  const routine = routineTurn({ conversationId: channel.id, threadId: null });
+  const root = await x.alice.sendMessage(channel.id, "Reports here");
+  const question = await x.alice.sendMessage(x.dm.id, "Please help");
+  const routine = routineTurn({ conversationId: channel.id, threadId: root.id });
   const sent = await x.call("reply", { requestId: crypto.randomUUID(), body: "Weekly" }, routine);
   expect(sent.conversationId).toBe(channel.id);
   const elsewhere = await x.call(
     "reply",
-    { requestId: crypto.randomUUID(), body: "Elsewhere", to: { conversationId: x.dm.id } },
+    {
+      requestId: crypto.randomUUID(),
+      body: "Elsewhere",
+      to: { conversationId: x.dm.id, threadId: question.id },
+    },
     routine,
   );
   expect(elsewhere.conversationId).toBe(x.dm.id);

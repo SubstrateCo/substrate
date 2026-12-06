@@ -70,26 +70,32 @@ test("agent messages retain agent authorship and use their owner's conversation 
     actorEntityId: actor.entityId,
   });
   const requestId = crypto.randomUUID();
-  const sent = await chat.sendMessage(channel.id, "agent work", undefined, requestId);
+  const root = await human.sendMessage(channel.id, "Question");
+  const privateRoot = await human.sendMessage(privateChannel.id, "Private question");
+  const sent = await chat.sendMessage(channel.id, "agent work", root.id, requestId);
   expect(sent.authorType).toBe("agent");
   const [stored] = await f.db
     .select()
     .from(messagingMessages)
     .where(eq(messagingMessages.id, sent.id));
   expect(stored).toMatchObject({ authorActorEntityId: actor.entityId });
-  expect((await human.listMessages(channel.id))[0]).toMatchObject({
+  expect((await human.listMessages(channel.id, root.id))[0]).toMatchObject({
     authorName: "Research",
     authorType: "agent",
     authorExternal: false,
   });
-  expect((await chat.sendMessage(channel.id, "agent work", undefined, requestId)).id).toBe(sent.id);
-  expect((await chat.sendMessage(privateChannel.id, "owner access")).authorType).toBe("agent");
+  expect((await chat.sendMessage(channel.id, "agent work", root.id, requestId)).id).toBe(sent.id);
+  expect(
+    (await chat.sendMessage(privateChannel.id, "owner access", privateRoot.id)).authorType,
+  ).toBe("agent");
 
   const bobsChannel = await createMessagingService(f.db, {
     organizationId: f.orgA,
     userId: "bob",
   }).createConversation({ kind: "channel", name: "bob-only", private: true });
-  expect(await rejection(chat.sendMessage(bobsChannel.id, "no"))).toBeInstanceOf(AccessDeniedError);
+  expect(
+    await rejection(chat.sendMessage(bobsChannel.id, "no", crypto.randomUUID())),
+  ).toBeInstanceOf(AccessDeniedError);
   expect((await chat.listConversations()).map((item) => item.id)).not.toContain(bobsChannel.id);
   await f.db.update(userAgents).set({ enabled: false }).where(eq(userAgents.id, agent!.id));
   expect(await rejection(chat.sendMessage(channel.id, "disabled"))).toBeInstanceOf(

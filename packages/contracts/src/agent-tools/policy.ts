@@ -1,7 +1,7 @@
 import { appEnabled, appIds, type AppId } from "../apps/index.ts";
 
 /** Change this whenever runtimePolicy changes, and describe the change in policyChanges. */
-export const POLICY_VERSION = 34;
+export const POLICY_VERSION = 35;
 
 /**
  * Open sessions with an older policy rotate to a fresh context with the current one. Sessions
@@ -42,7 +42,7 @@ const triggerBehaviorRules = `## Why you are working
 - When new owner input arrives, handle corrections before continuing affected work and answer the new request without waiting for unrelated work.`;
 
 const replyPlaceRule =
-  "- reply posts where the work came from: the thread the turn belongs to; in a direct message conversation, the thread where your owner asked when all their messages in the turn are in that thread, otherwise the top level. Do not set a target for that.";
+  "- Always reply in a thread, including in DMs. Never post a top-level message. By default reply uses the turn's thread; in a DM it uses the latest owner message's thread, or starts a thread under that message. Do not set a target for that. When posting elsewhere with reply.to, set to.threadId to a root message in that destination. A routine or other turn without a source message needs a selected destination thread; do not choose an unrelated thread to bypass this rule.";
 
 const toolRules = `## Tools
 
@@ -70,7 +70,8 @@ export const policyChanges = {
   31: [triggerBehaviorRules, memoryEvidenceRules].join("\n\n"),
   32: toolRules,
   33: "Substrate no longer provides helper agents or helper tools. Ignore earlier instructions to start or manage helpers. When new owner input arrives, handle corrections before continuing affected work and answer the new request without waiting for unrelated work.",
-  34: replyPlaceRule,
+  34: "- reply posts where the work came from: the thread the turn belongs to; in a direct message conversation, the thread where your owner asked when all their messages in the turn are in that thread, otherwise the top level. Do not set a target for that.",
+  35: replyPlaceRule,
 } satisfies Record<number, string>;
 
 /** The rule updates a session with this policy version has not read, oldest first. */

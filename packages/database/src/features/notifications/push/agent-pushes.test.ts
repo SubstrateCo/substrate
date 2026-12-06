@@ -5,7 +5,7 @@ import { agentRequests } from "../../../schema";
 import { agentWorkFixture, ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { ownedAgent } from "../../../testing/agent-work/agents";
 import { requestRow } from "../../../testing/agent-work/attention";
-import { dmTurn } from "../../../testing/agent-work/turns";
+import { threadTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import {
@@ -41,11 +41,12 @@ async function subscribe(userId: string, expiresIn = 60 * 60_000) {
 /** Alice's agent, which asks her questions in its DM. */
 async function aliceAgent() {
   const x = await agentWorkFixture(f);
+  const root = await x.alice.sendMessage(x.dm.id, "Please help");
   return async (question = "Which week?") => {
     const reply = await x.call(
       "reply",
       { requestId: crypto.randomUUID(), body: question, ask: { question } },
-      dmTurn(x.dm.id),
+      threadTurn(x.dm.id, root.id),
     );
     const answer = async () =>
       (await ownerAgentWork(f.db, x.owner)).respondToRequest(reply.questionId!, {

@@ -12,7 +12,7 @@ import {
   requestRow,
   uncertainItems,
 } from "../../../testing/agent-work/attention";
-import { dmTurn } from "../../../testing/agent-work/turns";
+import { dmTurn, threadTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { needsYouKeys, queryNeedsYou } from "./needs-you";
@@ -50,10 +50,11 @@ const agentIn = (userId: string, name: string) => ownedAgent(f, userId, name);
 
 test("the Needs you list reads its work without deriving agent status", async () => {
   const { fixture } = await attentionScenario(f);
+  const root = await fixture.alice.sendMessage(fixture.dm.id, "Please help");
   const asked = await fixture.call(
     "reply",
     { requestId: crypto.randomUUID(), body: "Which week?", ask: { question: "Which week?" } },
-    dmTurn(fixture.dm.id),
+    threadTurn(fixture.dm.id, root.id),
   );
   const recorded = recordQueries();
   const measured = await measureDatabaseWork(() =>
@@ -70,21 +71,27 @@ test("the Needs you list reads its work without deriving agent status", async ()
 test("needsYouKeys returns exactly the keys of the Needs you list", async () => {
   const { fixture, agent, agentB, ops, listed } = await attentionScenario(f);
   const { alice, call, propose } = fixture;
+  const root = await alice.sendMessage(fixture.dm.id, "Please help");
 
   // Requests of each kind, answerable or not.
   const question = (body: string) =>
     call(
       "reply",
       { requestId: crypto.randomUUID(), body, ask: { question: body } },
-      dmTurn(fixture.dm.id),
+      threadTurn(fixture.dm.id, root.id),
     );
   await question("Which week?");
   const cancelledQuestion = (await question("Which day?")).questionId!;
   const channel = await alice.createConversation({ kind: "channel", name: "Proposals" });
+  const proposals = await alice.sendMessage(channel.id, "Proposals here");
   const proposal = (body: string) =>
     propose(
       "reply",
-      { requestId: crypto.randomUUID(), body, to: { conversationId: channel.id } },
+      {
+        requestId: crypto.randomUUID(),
+        body,
+        to: { conversationId: channel.id, threadId: proposals.id },
+      },
       dmTurn(fixture.dm.id, "unattended"),
     );
   const cancelledProposal = await proposal("Cancelled");

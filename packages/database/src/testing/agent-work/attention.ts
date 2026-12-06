@@ -164,9 +164,14 @@ export async function attentionScenario(f: Fixture) {
     .where(eq(agentRequests.id, expired.id));
   const left = await alice.createConversation({ kind: "channel", name: "Left" });
   await alice.addMembers(left.id, ["bob@example.com"]);
+  const root = await alice.sendMessage(left.id, "Summary here");
   await propose(
     "reply",
-    { requestId: crypto.randomUUID(), body: "Summary", to: { conversationId: left.id } },
+    {
+      requestId: crypto.randomUUID(),
+      body: "Summary",
+      to: { conversationId: left.id, threadId: root.id },
+    },
     dmTurn(fixture.dm.id, "unattended"),
   );
   await alice.leaveConversation(left.id, "bob");

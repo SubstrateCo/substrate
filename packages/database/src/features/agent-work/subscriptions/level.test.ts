@@ -18,13 +18,18 @@ const f = setupDatabase();
 
 async function levelFixture(level: SubscriptionLevel) {
   const x = await subscriptionFixture(f);
+  const root = await f.messaging("alice").sendMessage(x.dm.id, "Reports here");
   const subscription = await x.subscribe({
     scope: "record",
     recordId: x.task.entityId,
     level,
     instructions: "Watch it.",
+    destination: { conversationId: x.dm.id, threadId: root.id },
   });
-  const spec = x.turnIn(subscription);
+  const spec = {
+    ...x.turnIn(subscription),
+    destination: { conversationId: x.dm.id, threadId: root.id },
+  };
   const execute = async (tool: ServerToolName, input: WorkspaceApiRequest["input"]) =>
     (
       await executeAgentTool(

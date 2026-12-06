@@ -22,14 +22,15 @@ const messagesIn = (conversationId: string) =>
 const message = async (id: string) =>
   (await f.db.select().from(messagingMessages).where(eq(messagingMessages.id, id)))[0]!;
 
-test("reply posts top level in a DM and in the thread of a thread turn, with its turn", async () => {
+test("reply posts in DM and channel threads, with its turn", async () => {
   const { agent, alice, dm, call, turn: contextOf } = await mcpFixture(f);
-  const turn = dmTurn(dm.id);
+  const question = await alice.sendMessage(dm.id, "Please help");
+  const turn = threadTurn(dm.id, question.id);
   const sent = await call("reply", { requestId: crypto.randomUUID(), body: "Done" }, turn);
   const { turnId } = await contextOf(turn);
   expect(await message(sent.messageId)).toMatchObject({
     conversationId: dm.id,
-    threadId: null,
+    threadId: question.id,
     originTurnId: turnId,
     authorActorEntityId: agent.actorId,
   });
@@ -50,13 +51,14 @@ test("reply posts top level in a DM and in the thread of a thread turn, with its
 
 test("a reply hints the owner's agent work as caused by the home host", async () => {
   const x = await mcpFixture(f);
+  const root = await x.alice.sendMessage(x.dm.id, "Please help");
   const caller = { ...x.agentIdentity, installationId: x.agent.identity.installationId };
   const { hints } = await executeAgentTool(
     f.db,
     caller,
     "reply",
     { requestId: crypto.randomUUID(), body: "Done" },
-    await x.turn(dmTurn(x.dm.id)),
+    await x.turn(threadTurn(x.dm.id, root.id)),
   );
   const agentWork = hints.filter((hint) => hint.domain === "agent-work");
   // Baseline: no scope, so the home host reconciled after each of its own replies.
@@ -72,6 +74,7 @@ test("a reply hints the owner's agent work as caused by the home host", async ()
 
 test("a reply without attachments reads no attachments", async () => {
   const x = await mcpFixture(f);
+  const root = await x.alice.sendMessage(x.dm.id, "Please help");
   const caller = { ...x.agentIdentity, installationId: x.agent.identity.installationId };
   const context = await x.turn(dmTurn(x.dm.id));
   const recorded = recordQueries();
@@ -80,7 +83,11 @@ test("a reply without attachments reads no attachments", async () => {
       recorded.db,
       caller,
       "reply",
-      { requestId: crypto.randomUUID(), body: "Done" },
+      {
+        requestId: crypto.randomUUID(),
+        body: "Done",
+        to: { conversationId: x.dm.id, threadId: root.id },
+      },
       context,
     ),
   );
@@ -100,25 +107,35 @@ test("a reply without attachments reads no attachments", async () => {
 test("a background reply posts at once, in place or elsewhere", async () => {
   const { alice, dm, call } = await mcpFixture(f);
   const channel = await alice.createConversation({ kind: "channel", name: "general" });
-  const background = dmTurn(dm.id, "unattended");
+  const root = await alice.sendMessage(channel.id, "Reports");
+  const question = await alice.sendMessage(dm.id, "Please help");
+  const background = { ...threadTurn(dm.id, question.id), kind: "unattended" as const };
   const posted = await call(
     "reply",
-    { requestId: crypto.randomUUID(), body: "Elsewhere", to: { conversationId: channel.id } },
+    {
+      requestId: crypto.randomUUID(),
+      body: "Elsewhere",
+      to: { conversationId: channel.id, threadId: root.id },
+    },
     background,
   );
-  expect((await messagesIn(channel.id)).map((row) => row.id)).toEqual([posted.messageId]);
+  expect((await messagesIn(channel.id)).map((row) => row.id)).toEqual([root.id, posted.messageId]);
   expect(await f.db.select().from(agentRequests)).toEqual([]);
 
   const inPlace = await call("reply", { requestId: crypto.randomUUID(), body: "Done" }, background);
-  expect(inPlace).toMatchObject({ conversationId: dm.id, threadId: null });
+  expect(inPlace).toMatchObject({ conversationId: dm.id, threadId: question.id });
 
-  const routine = routineTurn({ conversationId: channel.id, threadId: null });
+  const routine = routineTurn({ conversationId: channel.id, threadId: root.id });
   const sent = await call("reply", { requestId: crypto.randomUUID(), body: "Weekly" }, routine);
-  expect(sent).toMatchObject({ conversationId: channel.id, threadId: null });
+  expect(sent).toMatchObject({ conversationId: channel.id, threadId: root.id });
 
   const elsewhere = await call(
     "reply",
-    { requestId: crypto.randomUUID(), body: "Posted here", to: { conversationId: channel.id } },
+    {
+      requestId: crypto.randomUUID(),
+      body: "Posted here",
+      to: { conversationId: channel.id, threadId: root.id },
+    },
     dmTurn(dm.id),
   );
   expect(elsewhere.conversationId).toBe(channel.id);
@@ -126,7 +143,8 @@ test("a background reply posts at once, in place or elsewhere", async () => {
 
 test("a call cannot borrow another agent's turn", async () => {
   const { alice, dm, call, turn: contextOf } = await mcpFixture(f);
-  const turn = dmTurn(dm.id);
+  const root = await alice.sendMessage(dm.id, "Please help");
+  const turn = threadTurn(dm.id, root.id);
   await call("reply", { requestId: crypto.randomUUID(), body: "Mine" }, turn);
   const other = await ownedAgent(f, "alice", "Writer");
   await alice.createConversation({ kind: "agent_dm", agentIds: [other.agentId] });
@@ -149,27 +167,32 @@ test("a call cannot borrow another agent's turn", async () => {
 });
 
 test("an approved stored post to a task discussion posts once, as the agent, with its turn", async () => {
-  const { agent, dm, owner, propose, turn: contextOf } = await mcpFixture(f);
+  const { agent, alice, dm, owner, propose, turn: contextOf } = await mcpFixture(f);
   const repos = f.forActor(f.alice);
   const project = await repos.projects.create({ name: "Task discussion" });
   const task = await repos.tasks.create({ projectEntityId: project.entityId, title: "Follow up" });
   const conversationId = await repos.tasks.ensureDiscussion(task.entityId);
+  const root = await alice.sendMessage(conversationId, "Progress here");
   const background = dmTurn(dm.id, "unattended");
   const requestId = await propose(
     "reply",
-    { requestId: crypto.randomUUID(), body: "Progress to share", to: { conversationId } },
+    {
+      requestId: crypto.randomUUID(),
+      body: "Progress to share",
+      to: { conversationId, threadId: root.id },
+    },
     background,
   );
-  expect(await messagesIn(conversationId)).toEqual([]);
+  expect((await messagesIn(conversationId)).map((row) => row.id)).toEqual([root.id]);
   const { outcome } = (await (await ownerAgentWork(f.db, owner)).approveProposal(requestId)).result;
-  const posted = await messagesIn(conversationId);
+  const posted = (await messagesIn(conversationId)).filter((row) => row.id !== root.id);
   expect(posted.map((row) => [row.body, row.authorActorEntityId, row.originTurnId])).toEqual([
     ["Progress to share", agent.actorId, (await contextOf(background)).turnId],
   ]);
   expect(outcome).toMatchObject({
     status: "executed",
-    receipt: { kind: "message", id: posted[0]!.id, conversationId, threadId: null },
-    result: { messageId: posted[0]!.id, conversationId, threadId: null, questionId: null },
+    receipt: { kind: "message", id: posted[0]!.id, conversationId, threadId: root.id },
+    result: { messageId: posted[0]!.id, conversationId, threadId: root.id, questionId: null },
   });
 });
 
@@ -189,7 +212,7 @@ test("background turns cannot ask: reply.ask is rejected before anything posts",
 });
 
 test("only a turn leased by the agent's home desktop, called from that desktop, runs any tool", async () => {
-  const { agent, dm, call, pending } = await mcpFixture(f);
+  const { agent, alice, dm, call, pending } = await mcpFixture(f);
   const project = await f.forActor(f.alice).projects.create({ name: "Work" });
   const task = await f.forActor(f.alice).tasks.create({
     projectEntityId: project.entityId,
@@ -226,13 +249,14 @@ test("only a turn leased by the agent's home desktop, called from that desktop, 
   expect(await messagesIn(dm.id)).toEqual([]);
   expect(await f.db.select().from(agentRequests)).toEqual([]);
 
+  const root = await alice.sendMessage(dm.id, "Please help");
   const home = {
-    ...dmTurn(dm.id),
+    ...threadTurn(dm.id, root.id),
     installationId: desktop.installationId,
     leaseDeviceId: desktop.id,
   };
   await call("reply", { requestId: crypto.randomUUID(), body: "Moved" }, home);
-  expect((await messagesIn(dm.id)).map((row) => row.body)).toEqual(["Moved"]);
+  expect((await messagesIn(dm.id)).map((row) => row.body)).toEqual(["Please help", "Moved"]);
   expect((await call("list_projects", {}, home)).items).toHaveLength(1);
 });
 test("a quiet handoff turn cannot publish but can read", async () => {
@@ -250,8 +274,9 @@ test("a quiet handoff turn cannot publish but can read", async () => {
 });
 
 test("reply.ask anchors one async question to the reply", async () => {
-  const { dm, call, turn: contextOf } = await mcpFixture(f);
-  const turn = dmTurn(dm.id);
+  const { alice, dm, call, turn: contextOf } = await mcpFixture(f);
+  const root = await alice.sendMessage(dm.id, "Please help");
+  const turn = threadTurn(dm.id, root.id);
   const sent = await call(
     "reply",
     {
@@ -338,14 +363,15 @@ test("a reply with a mention it cannot carry says that the mention is the proble
   const { alice, dm, call } = await mcpFixture(f);
   const channel = await alice.createConversation({ kind: "channel", name: "general" });
   const root = await alice.sendMessage(channel.id, "Launch plan");
+  const question = await alice.sendMessage(dm.id, "Please help");
   const error = await rejection(
     call(
       "reply",
       { requestId: crypto.randomUUID(), body: `See @[thread:${root.id}]` },
-      dmTurn(dm.id),
+      threadTurn(dm.id, question.id),
     ),
   );
   expect(error).toBeInstanceOf(ValidationError);
   expect(error.message).toContain("one of its @[...] mentions cannot be used here");
-  expect(await messagesIn(dm.id)).toEqual([]);
+  expect((await messagesIn(dm.id)).map((row) => row.id)).toEqual([question.id]);
 });

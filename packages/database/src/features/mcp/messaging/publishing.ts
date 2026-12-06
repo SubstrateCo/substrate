@@ -62,7 +62,7 @@ export function publishingTools(
       try {
         message = await agentWrites(ctx, identity, agent).postMessage({
           conversationId: target.conversationId,
-          threadId: target.threadId ?? undefined,
+          threadId: target.threadId,
           body: input.body,
           requestId: input.requestId,
           originTurnId: turn.turnId,

@@ -142,8 +142,9 @@ test("other people cannot see or answer someone's requests, or act as their devi
 });
 
 test("an async question's answer wakes the agent exactly once in the question's session", async () => {
-  const { dm, owner, call } = await agentWorkFixture(f);
-  const turn = dmTurn(dm.id);
+  const { dm, owner, alice, call } = await agentWorkFixture(f);
+  const root = await alice.sendMessage(dm.id, "Please help");
+  const turn = threadTurn(dm.id, root.id);
   const reply = await call(
     "reply",
     { requestId: crypto.randomUUID(), body: "Which week?", ask: { question: "Which week?" } },
@@ -166,17 +167,18 @@ test("an async question's answer wakes the agent exactly once in the question's 
   expect((await work.listNeedsYou()).requests).toEqual([]);
 });
 
-const reply = (conversationId: string, body: string) => ({
+const reply = (conversationId: string, body: string, threadId: string) => ({
   requestId: crypto.randomUUID(),
   body,
-  to: { conversationId },
+  to: { conversationId, threadId },
 });
 
 test("a decision claims an owned proposal in its update; only a failed claim reads it to pick the error", async () => {
   const { dm, owner, alice, propose } = await agentWorkFixture(f);
   const channel = await alice.createConversation({ kind: "channel", name: "general" });
+  const root = await alice.sendMessage(channel.id, "Updates here");
   const turn = dmTurn(dm.id, "unattended");
-  const proposalId = await propose("reply", reply(channel.id, "Draft"), turn);
+  const proposalId = await propose("reply", reply(channel.id, "Draft", root.id), turn);
   const recorded = recordQueries();
   await recorded.db.transaction((tx) => declineProposalInTransaction(tx, owner, proposalId));
   // Baseline: a read of the request, then the guarded update.
@@ -189,7 +191,7 @@ test("a decision claims an owned proposal in its update; only a failed claim rea
   expect(
     await rejection(f.db.transaction((tx) => declineProposalInTransaction(tx, owner, proposalId))),
   ).toBeInstanceOf(ConflictError);
-  const other = await propose("reply", reply(channel.id, "Other"), turn);
+  const other = await propose("reply", reply(channel.id, "Other", root.id), turn);
   expect(
     await rejection(
       f.db.transaction((tx) =>
@@ -202,8 +204,9 @@ test("a decision claims an owned proposal in its update; only a failed claim rea
 test("approving a proposal runs the exact call once, even when approved twice at once", async () => {
   const { dm, owner, alice, propose, turn: contextOf } = await agentWorkFixture(f);
   const channel = await alice.createConversation({ kind: "channel", name: "general" });
+  const root = await alice.sendMessage(channel.id, "Updates here");
   const turn = dmTurn(dm.id, "unattended");
-  const proposalId = await propose("reply", reply(channel.id, "Weekly summary"), turn);
+  const proposalId = await propose("reply", reply(channel.id, "Weekly summary", root.id), turn);
   const work = await ownerAgentWork(f.db, owner);
   const results = await Promise.allSettled([
     work.approveProposal(proposalId),
@@ -219,17 +222,17 @@ test("approving a proposal runs the exact call once, even when approved twice at
   const posted = await f.db
     .select()
     .from(messagingMessages)
-    .where(eq(messagingMessages.conversationId, channel.id));
+    .where(eq(messagingMessages.threadId, root.id));
   expect(posted.map((message) => [message.body, message.originTurnId])).toEqual([
     ["Weekly summary", (await contextOf(turn)).turnId],
   ]);
   expect(approved[0]!.outcome).toEqual({
     status: "executed",
-    receipt: { kind: "message", id: posted[0]!.id, conversationId: channel.id, threadId: null },
+    receipt: { kind: "message", id: posted[0]!.id, conversationId: channel.id, threadId: root.id },
     result: {
       messageId: posted[0]!.id,
       conversationId: channel.id,
-      threadId: null,
+      threadId: root.id,
       questionId: null,
       createdAt: posted[0]!.createdAt.toISOString(),
       attachments: [],
@@ -267,9 +270,10 @@ test("an executed proposal is listed in the conversation it posted to, for its o
     private: true,
     emails: ["alice@example.com"],
   });
+  const root = await bob.sendMessage(target.id, "Updates here");
   const proposalId = await propose(
     "reply",
-    reply(target.id, "Update"),
+    reply(target.id, "Update", root.id),
     dmTurn(dm.id, "unattended"),
   );
   const work = await ownerAgentWork(f.db, owner);
@@ -315,6 +319,7 @@ test("a proposal cannot name a record the agent cannot read", async () => {
     private: true,
     emails: ["alice@example.com"],
   });
+  const root = await bob.sendMessage(secret.id, "Private");
   await alice.leaveConversation(secret.id);
   const before = await f.db.select().from(agentRequests);
   expect(
@@ -326,7 +331,7 @@ test("a proposal cannot name a record the agent cannot read", async () => {
       ),
     ),
   ).toBeInstanceOf(AccessDeniedError);
-  expect(await rejection(propose("reply", reply(secret.id, "Hi"), turn))).toBeInstanceOf(
+  expect(await rejection(propose("reply", reply(secret.id, "Hi", root.id), turn))).toBeInstanceOf(
     AccessDeniedError,
   );
   const own = await f.forActor(f.alice).projects.create({ name: "Work" });
@@ -363,8 +368,9 @@ test("approval checks access again and records a failure; decline runs nothing",
     private: true,
     emails: ["alice@example.com"],
   });
+  const root = await bob.sendMessage(shared.id, "Updates here");
   const turn = dmTurn(dm.id, "unattended");
-  const post = await propose("reply", reply(shared.id, "Hello"), turn);
+  const post = await propose("reply", reply(shared.id, "Hello", root.id), turn);
   await alice.leaveConversation(shared.id);
   const work = await ownerAgentWork(f.db, owner);
   expect((await work.approveProposal(post)).result.outcome).toEqual({
@@ -372,10 +378,7 @@ test("approval checks access again and records a failure; decline runs nothing",
     error: "The target no longer exists or is no longer available.",
   });
   expect(
-    await f.db
-      .select()
-      .from(messagingMessages)
-      .where(eq(messagingMessages.conversationId, shared.id)),
+    await f.db.select().from(messagingMessages).where(eq(messagingMessages.threadId, root.id)),
   ).toEqual([]);
 
   const project = await f.forActor(f.alice).projects.create({ name: "Work" });
@@ -412,6 +415,7 @@ test("after the owner leaves, a request is a placeholder without IDs, text or pr
     private: true,
     emails: ["alice@example.com"],
   });
+  const targetRoot = await bob.sendMessage(target.id, "Updates here");
   const turn = threadTurn(shared.id, root.id);
   const asked = await call(
     "reply",
@@ -422,13 +426,13 @@ test("after the owner leaves, a request is a placeholder without IDs, text or pr
     },
     turn,
   );
-  const proposed = await propose("reply", reply(target.id, "Secret action body"), {
+  const proposed = await propose("reply", reply(target.id, "Secret action body", targetRoot.id), {
     ...turn,
     kind: "unattended",
   });
   const fromDm = await propose(
     "reply",
-    reply(target.id, "Secret target body"),
+    reply(target.id, "Secret target body", targetRoot.id),
     dmTurn(dm.id, "unattended"),
   );
   await alice.leaveConversation(shared.id);
@@ -478,17 +482,15 @@ test("an approval runs only while the target is as it was proposed", async () =>
   expect(await wakesFor(update)).toEqual([{ source: "approval_result", sessionKey: turn.key }]);
 
   const channel = await alice.createConversation({ kind: "channel", name: "general" });
-  const post = await propose("reply", reply(channel.id, "Hello"), turn);
+  const root = await alice.sendMessage(channel.id, "Updates here");
+  const post = await propose("reply", reply(channel.id, "Hello", root.id), turn);
   await f.db
     .update(messagingConversations)
     .set({ private: true })
     .where(eq(messagingConversations.id, channel.id));
   expect((await work.approveProposal(post)).result.outcome).toEqual(stale);
   expect(
-    await f.db
-      .select()
-      .from(messagingMessages)
-      .where(eq(messagingMessages.conversationId, channel.id)),
+    await f.db.select().from(messagingMessages).where(eq(messagingMessages.threadId, root.id)),
   ).toEqual([]);
 
   const fresh = await complete();
@@ -547,8 +549,10 @@ test("a proposal shows only while its target is visible, and the view checks con
     emails: ["alice@example.com"],
   });
   const turn = dmTurn(dm.id, "unattended");
-  const toOpen = await propose("reply", reply(open.id, "One"), turn);
-  const toClosed = await propose("reply", reply(closed.id, "Two"), turn);
+  const openRoot = await alice.sendMessage(open.id, "Updates here");
+  const closedRoot = await bob.sendMessage(closed.id, "Updates here");
+  const toOpen = await propose("reply", reply(open.id, "One", openRoot.id), turn);
+  const toClosed = await propose("reply", reply(closed.id, "Two", closedRoot.id), turn);
   await alice.leaveConversation(closed.id);
 
   const recorded = recordQueries();

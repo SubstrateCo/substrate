@@ -86,8 +86,7 @@ test("agent messages show the agent's current name, not its owner's", async () =
     actorEntityId: actor.entityId,
   });
   const attribution = { authorName: "Research", authorType: "agent" };
-  const root = await chat.sendMessage(channel.id, "root");
-  expect(root).toMatchObject(attribution);
+  const root = await human.sendMessage(channel.id, "root");
   const requestId = crypto.randomUUID();
   const reply = await chat.sendMessage(channel.id, "reply", root.id, requestId);
   expect(reply).toMatchObject(attribution);
@@ -96,14 +95,14 @@ test("agent messages show the agent's current name, not its owner's", async () =
     ...attribution,
   });
   expect(await human.listMessages(channel.id)).toMatchObject([
-    { id: root.id, ...attribution, authorExternal: false },
+    { id: root.id, authorType: "human", authorExternal: false },
   ]);
   expect(await human.listMessages(channel.id, root.id)).toMatchObject([
     { id: reply.id, ...attribution, authorExternal: false },
   ]);
   await f.db.update(userAgents).set({ name: "Scout" }).where(eq(userAgents.id, agent!.id));
-  expect(await human.listMessages(channel.id)).toMatchObject([
-    { id: root.id, authorName: "Scout", authorType: "agent" },
+  expect(await human.listMessages(channel.id, root.id)).toMatchObject([
+    { id: reply.id, authorName: "Scout", authorType: "agent" },
   ]);
   expect(await chat.sendMessage(channel.id, "reply", root.id, requestId)).toMatchObject({
     id: reply.id,

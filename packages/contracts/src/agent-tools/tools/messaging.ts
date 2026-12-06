@@ -298,7 +298,7 @@ export const messagingTools = {
     ],
     title: "Reply",
     description:
-      "Publish your result to your owner. By default it posts where the turn's work came from: top level in a direct message conversation, or in the turn's thread. Set ask to ask your owner one question, then end your turn. Set to.conversationId to post in another conversation you can access, or to.recordId to post in the shared discussion of a record, such as a task, contact, deal or table row: it opens the discussion when needed, everyone who can open the record reads it, and posting needs comment access. Put files in attachments only when your owner asks to share them with this audience: all readers of the destination can open them, and only in an interactive turn.",
+      "Publish your result to your owner, always in a thread, including in DMs. By default it uses the turn's thread; in a DM it replies under the latest owner message or in that message's existing thread. Never post at the top level. Set ask to ask your owner one question, then end your turn. To post elsewhere, set to.conversationId or to.recordId and to.threadId to a root message in that destination. A record discussion is shared with everyone who can open the record, and posting needs comment access. Without a source message or selected destination thread, the post is rejected. Put files in attachments only when your owner asks to share them with this audience: all readers of the destination can open them, and only in an interactive turn.",
     readOnly: false,
     idempotent: true,
     input: z
@@ -329,7 +329,9 @@ export const messagingTools = {
               .describe(
                 "A record whose shared discussion gets the post. Set this or conversationId.",
               ),
-            threadId: id.optional().describe("The root message ID of the thread to reply in."),
+            threadId: id.describe(
+              "Required. The root message ID in the destination to reply under.",
+            ),
           })
           .strict()
           .optional()

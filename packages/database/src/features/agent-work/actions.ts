@@ -76,7 +76,7 @@ export function agentActions(ctx: RepositoryContext, identity: SessionIdentity, 
       this: void,
       message: {
         conversationId: string;
-        threadId?: string;
+        threadId: string;
         body: string;
         requestId: string;
         originTurnId: string;

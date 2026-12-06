@@ -24,6 +24,7 @@ import { agentSessions } from "../../agent-work/queue/sessions.schema";
 import { agentWorkItems } from "../../agent-work/queue/work-items.schema";
 import { agentSubscriptions } from "../../agent-work/subscriptions/subscriptions.schema";
 import { agentTurns } from "../../agent-work/turns/turns.schema";
+import { messagingMessages } from "../../messaging/schema";
 import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 
 export interface ServerTurn {
@@ -76,7 +77,7 @@ function liveTurnOf(row: TurnRow | undefined, context: TurnContext): ServerTurn 
     kind: turn.kind,
     origin:
       session.kind === "dm" && turn.kind === "interactive" && origin
-        ? { ...origin, threadId: row.dmThreadAsked }
+        ? { ...origin, threadId: row.dmThreadAsked ?? origin.threadId }
         : origin,
     destination: place(session.destinationConversationId, session.destinationThreadId),
     handoff: turn.handoff,
@@ -86,23 +87,23 @@ function liveTurnOf(row: TurnRow | undefined, context: TurnContext): ServerTurn 
 const unusedItemStatuses: readonly InboxStatus[] = ["dropped", "superseded", "expired"];
 
 /**
- * The DM thread where the owner asked this turn's work, when every owner message of the turn is
- * in that one thread. Otherwise null: the turn answers at the top level of the DM. Read within the
- * call's own statement, and only for an interactive DM turn.
+ * Reply under the latest owner message in a DM turn, using the message itself when it starts a
+ * topic. Read within the call's own statement, and only for an interactive DM turn.
  */
 const dmThreadAsked = sql<string | null>`CASE
   WHEN ${agentSessions.kind} = 'dm' AND ${agentTurns.kind} = 'interactive' THEN (
-    SELECT CASE WHEN count(*) = count(asked.thread_id) AND count(DISTINCT asked.thread_id) = 1
-      THEN min(asked.thread_id) END
-    FROM (
-      SELECT CASE
-        WHEN ${agentWorkItems.sourceRef}->>'conversationId' = ${agentSessions.originConversationId}::text
-        THEN ${agentWorkItems.sourceRef}->>'threadId' END AS thread_id
-      FROM ${agentWorkItems}
-      WHERE ${agentWorkItems.turnId} = ${agentTurns.id}
-        AND ${agentWorkItems.source} = 'owner_message'
-        AND ${notInArray(agentWorkItems.status, [...unusedItemStatuses])}
-    ) asked
+    SELECT COALESCE(${messagingMessages.threadId}, ${messagingMessages.id})::text
+    FROM ${agentWorkItems}
+    INNER JOIN ${messagingMessages} ON ${messagingMessages.id} = (CASE
+      WHEN ${agentWorkItems.source} = 'owner_message'
+      THEN ${agentWorkItems.sourceRef}->>'messageId'
+      ELSE ${agentWorkItems.sourceRef}->>'anchorMessageId' END)::uuid
+    WHERE ${agentWorkItems.turnId} = ${agentTurns.id}
+      AND ${inArray(agentWorkItems.source, ["owner_message", "answer", "approval_result"])}
+      AND ${messagingMessages.conversationId} = ${agentSessions.originConversationId}
+      AND ${notInArray(agentWorkItems.status, [...unusedItemStatuses])}
+    ORDER BY ${agentWorkItems.createdAt} DESC, ${agentWorkItems.id} DESC
+    LIMIT 1
   ) END`;
 
 export type AgentCaller = {
@@ -221,12 +222,16 @@ export async function requireTurnPlaces(
 export function replyTarget(
   turn: ServerTurn,
   to: { conversationId: string; threadId?: string } | undefined,
-): TurnPlace {
-  if (to) return { conversationId: to.conversationId, threadId: to.threadId ?? null };
-  if (turn.kind === "unattended" && turn.destination) return turn.destination;
-  const target = turn.origin ?? turn.destination;
+): TurnPlace & { threadId: string } {
+  const target = to
+    ? { conversationId: to.conversationId, threadId: to.threadId }
+    : turnPlace(turn);
   if (!target) throw new ValidationError("This turn has no place to reply. Set to.");
-  return target;
+  if (!target.threadId)
+    throw new ValidationError(
+      "Agents can only reply in threads, including in DMs. Set to.threadId to a root message in the destination conversation.",
+    );
+  return { conversationId: target.conversationId, threadId: target.threadId };
 }
 
 export function turnPlace(turn: ServerTurn): TurnPlace | null {

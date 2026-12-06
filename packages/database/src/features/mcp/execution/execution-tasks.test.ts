@@ -55,13 +55,15 @@ test("task tools use the owner's access, attribute writes and keep the source me
     .from(messageEntityReferences)
     .where(eq(messageEntityReferences.entityId, created.id));
   expect(source).toMatchObject({ purpose: "source", createdByActorEntityId: actor.entityId });
+  const discussionId = await f.forActor(f.alice).tasks.ensureDiscussion(created.id);
+  const root = await human.sendMessage(discussionId, "Progress here");
   const posted = await call("reply", {
     requestId: crypto.randomUUID(),
-    to: { recordId: created.id },
+    to: { recordId: created.id, threadId: root.id },
     body: "Working on it",
   });
   const { conversationId } = posted;
-  expect((await call("read_conversation", { conversationId })).items[0]).toMatchObject({
+  expect((await call("read_thread", { messageId: root.id })).replies.items[0]).toMatchObject({
     id: posted.messageId,
     author: { id: actor.entityId },
   });

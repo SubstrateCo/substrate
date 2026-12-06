@@ -78,8 +78,12 @@ test("only the owner's own messages start work; agent messages never do", async 
   });
   await alice.addAgent(channel.id, agent.agentId);
   const mention = `@[agent:${agent.actorId}]`;
-  await bob.sendMessage(channel.id, `${mention} do my work`);
-  await createMessagingService(f.db, agentIdentity).sendMessage(channel.id, `${mention} loop`);
+  const root = await bob.sendMessage(channel.id, `${mention} do my work`);
+  await createMessagingService(f.db, agentIdentity).sendMessage(
+    channel.id,
+    `${mention} loop`,
+    root.id,
+  );
   await alice.sendMessage(channel.id, "no mention");
   expect(await wakes()).toEqual([]);
 

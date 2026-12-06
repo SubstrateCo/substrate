@@ -57,7 +57,11 @@ test("an agent cannot edit its owner's message or another agent's message", asyn
     f.db,
     other.identity,
     "reply",
-    { requestId: crypto.randomUUID(), to: { conversationId: channel.id }, body: "Second's text" },
+    {
+      requestId: crypto.randomUUID(),
+      to: { conversationId: channel.id, threadId: owners.id },
+      body: "Second's text",
+    },
     turn,
   );
 

@@ -19,7 +19,7 @@ const f = setupDatabase();
 const { contextFor, executeCommittedTool, turn, fixture, setCreatedAt } = executionFixture(f);
 
 test("MCP discussion replies preserve provenance, references and notification hints without wakes", async () => {
-  const { identity, project, call, actor } = await fixture();
+  const { identity, project, call, actor, human } = await fixture();
   const repos = await f.forSession("alice");
   await repos.permissions.grant({
     entityId: project.entityId,
@@ -31,21 +31,22 @@ test("MCP discussion replies preserve provenance, references and notification hi
     title: "Mention",
   });
   const body = `Hello @[person:${f.bob}] about @[task:${task.entityId}]`;
+  const discussionId = (await repos.tasks.ensureDiscussion(task.entityId)).result;
+  const root = await human.sendMessage(discussionId, "Discuss here");
   const mcp = await executeCommittedTool(
     f.db,
     identity,
     "reply",
     {
-      to: { recordId: task.entityId },
+      to: { recordId: task.entityId, threadId: root.id },
       body,
       requestId: crypto.randomUUID(),
     },
     turn,
   );
   const sent = mcp.result.output;
-  const { conversationId } = sent;
-  expect((await call("read_conversation", { conversationId })).items).toMatchObject([
-    { id: sent.messageId, author: { id: actor.entityId }, text: body },
+  expect((await call("read_thread", { messageId: root.id })).replies.items).toMatchObject([
+    { id: sent.messageId, author: { id: actor.entityId }, body },
   ]);
   const [stored] = await f.db
     .select()
@@ -80,9 +81,11 @@ test("record discussion replies need comment access, keep one discussion and rec
   const bob = f.forActor(f.bob);
   const project = await bob.projects.create({ name: "Discussion permissions" });
   const task = await bob.tasks.create({ projectEntityId: project.entityId, title: "Shared task" });
+  const discussionId = await bob.tasks.ensureDiscussion(task.entityId);
+  const root = await f.messaging("bob").sendMessage(discussionId, "Discuss here");
   const reply = {
     requestId: crypto.randomUUID(),
-    to: { recordId: task.entityId },
+    to: { recordId: task.entityId, threadId: root.id },
     body: "Discuss",
   };
   expect(await rejection(call("reply", reply))).toBeInstanceOf(AccessDeniedError);
@@ -111,12 +114,14 @@ test("record discussion replies need comment access, keep one discussion and rec
   const thread = await call("reply", {
     ...reply,
     requestId: crypto.randomUUID(),
-    to: { conversationId, threadId: sent.messageId },
+    to: { conversationId, threadId: root.id },
     body: "A reply",
   });
-  expect((await call("read_thread", { messageId: sent.messageId })).replies.items).toMatchObject([
-    { id: thread.messageId },
-  ]);
+  expect(
+    (await call("read_thread", { messageId: sent.messageId })).replies.items.map(
+      (message) => message.id,
+    ),
+  ).toEqual([sent.messageId, again.messageId, thread.messageId]);
   await bob.permissions.revoke({ entityId: project.entityId, actorEntityId: f.alice });
   expect(await rejection(call("read_conversation", { conversationId }))).toBeInstanceOf(
     AccessDeniedError,

@@ -4,7 +4,7 @@ import type { RealtimeHint } from "@substrate/contracts/realtime";
 import { commit } from "../../../core/effects";
 import { hostFixture, soon } from "../../../testing/agent-work/host";
 import { subscriptionFixture } from "../../../testing/agent-work/subscriptions";
-import { dmTurn } from "../../../testing/agent-work/turns";
+import { threadTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { executeAgentTool } from "../../mcp/execution/execution";
 import { claimTurns } from "./claims/claim";
@@ -89,8 +89,9 @@ test("each host-caused change names whether it can change what needs the owner",
 // A proposed call needs the owner too: `committed.test.ts` checks its `host-attention` hint.
 test("a reply needs the owner only when it asks", async () => {
   const x = await hostFixture(f);
+  const root = await x.alice.sendMessage(x.dm.id, "Please help");
   const caller = { ...x.agentIdentity, installationId: x.agent.identity.installationId };
-  const turn = await x.turn(dmTurn(x.dm.id));
+  const turn = await x.turn(threadTurn(x.dm.id, root.id));
   const reply = (input: { body: string; ask?: { question: string } }) =>
     executeAgentTool(f.db, caller, "reply", { requestId: crypto.randomUUID(), ...input }, turn);
   expect(scopes((await reply({ body: "Done" })).hints)).toEqual(["host"]);

@@ -12,7 +12,7 @@ import {
 } from "../../schema";
 import { agentWorkFixture } from "../../testing/agent-work/agent-work";
 import { insertAgentActor } from "../../testing/agent-work/agents";
-import { dmTurn } from "../../testing/agent-work/turns";
+import { threadTurn } from "../../testing/agent-work/turns";
 import { setupDatabase } from "../../testing/database/database";
 import { approveFixtureParticipants } from "../../testing/messaging";
 import { receivesChange } from "../../testing/realtime";
@@ -232,7 +232,8 @@ test("reader hints name each current reader of a record in one read, not the wor
 });
 
 test("removing a conversation with an agent request refreshes the owner's agent work", async () => {
-  const { dm, call } = await agentWorkFixture(fixture);
+  const { alice, dm, call } = await agentWorkFixture(fixture);
+  const root = await alice.sendMessage(dm.id, "Please help");
   const removal = (id: string) =>
     conversationRemovalHints(fixture.db, [{ id, organizationId: fixture.orgA }]);
   const agentWork: RealtimeHint = {
@@ -248,7 +249,7 @@ test("removing a conversation with an agent request refreshes the owner's agent 
       body: "Which week?",
       ask: { question: "Which week?", options: [{ label: "This week" }, { label: "Next week" }] },
     },
-    dmTurn(dm.id),
+    threadTurn(dm.id, root.id),
   );
   const hints = await removal(dm.id);
   expect(hints.filter((hint) => hint.domain === "agent-work")).toEqual([agentWork]);
