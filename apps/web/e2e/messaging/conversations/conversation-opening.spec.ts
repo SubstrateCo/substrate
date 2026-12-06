@@ -10,6 +10,14 @@ test("conversation opening follows the device preference and keeps unread naviga
   const { sender, member } = actors;
   const channel = await conversation(sender, [member.email]);
   const quiet = await conversation(sender, [member.email]);
+  // Channel chatter badges a number only at the "all" level; the default level only bolds the name.
+  for (const { id } of [channel, quiet]) {
+    const level = await member.request.patch(
+      `/api/v1/notifications/preferences/conversations/${id}`,
+      { data: { organizationId: member.organizationId, level: "all" } },
+    );
+    expect(level.ok()).toBe(true);
+  }
   const say = (conversationId: string, body: string) =>
     post<{ id: string }>(sender, "messaging/messages", { conversationId, body });
   // The first and last unread messages keep their places; the ones between land in any order.

@@ -1,4 +1,4 @@
-import { decodeAvatarCode, withAvatarChoices } from "@substrate/agent-avatars/config";
+import { BODY_EYES, decodeAvatarCode, withAvatarChoices } from "@substrate/agent-avatars/config";
 import { proposalActionHash } from "@substrate/contracts/agent-work";
 import { createInterface } from "@substrate/contracts/interfaces/definition";
 
@@ -333,9 +333,15 @@ test("the avatar migration gives existing agents valid looks with readable eyes"
   );
   expect(codes).toHaveLength(500);
   for (const code of codes) {
-    expect(decodeAvatarCode(code)).not.toBeNull();
-    // Choosing nothing keeps the code only when its eyes are readable on its colour.
-    expect(withAvatarChoices(code, {})).toBe(code);
+    const look = decodeAvatarCode(code);
+    expect(look).not.toBeNull();
+    if (!look) throw new Error("Expected a valid avatar code.");
+    // Choosing nothing keeps the eye colour only when it is readable on the body colour. The
+    // stored eye style is not shown: every surface draws the body shape's eyes.
+    expect(decodeAvatarCode(withAvatarChoices(code, {}) ?? "")).toEqual({
+      ...look,
+      eyes: BODY_EYES[look.body],
+    });
   }
   // The look depends on the agent ID, so existing agents do not all look alike.
   expect(new Set(codes).size).toBeGreaterThan(20);

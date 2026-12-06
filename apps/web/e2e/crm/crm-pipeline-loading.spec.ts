@@ -24,7 +24,7 @@ test("empty pipeline waits for its create-action dependencies at 390px and 1440p
       });
       try {
         const deals = page.waitForResponse(
-          (response) => new URL(response.url()).pathname === "/api/v1/crm/deals",
+          (response) => new URL(response.url()).pathname === "/api/v1/crm/board",
         );
         await page.goto(`/crm?workspaceId=${account.organizationId}`);
         await held.promise;

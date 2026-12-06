@@ -53,7 +53,10 @@ test("channels and groups add a person and owned agent together through Add peop
       await expect(
         user.page.getByRole("listitem").filter({ hasText: actors.member.name }),
       ).toBeVisible();
-      const row = user.page.getByRole("listitem").filter({ hasText: agent.name });
+      const row = user.page
+        .getByRole("list", { name: `Agents of ${actors.sender.name}`, exact: true })
+        .getByRole("listitem")
+        .filter({ hasText: agent.name });
       await expect(row.getByText("Agent", { exact: true })).toBeVisible();
       await user.page.keyboard.press("Escape");
       await user.page.getByRole("button", { name: "Add people and agents", exact: true }).click();

@@ -280,15 +280,12 @@ test("revoked conversation drafts do not return when access is granted again", a
   await visit(member, channel.id);
   const editor = page.getByRole("textbox", { name: /^Message / });
   await editor.fill("Private revoked draft");
-  const response = await actors.sender.request.get("/api/v1/messaging/conversations", {
-    params: { organizationId: actors.sender.organizationId },
+  const response = await actors.sender.request.get("/api/v1/messaging/conversations/members", {
+    params: { organizationId: actors.sender.organizationId, conversationId: channel.id },
   });
   expect(response.ok()).toBe(true);
   const { data } = await response.json();
-  const entry = data.find((item: { id: string }) => item.id === channel.id);
-  const actorId = entry.members.find(
-    (item: { name: string }) => item.name === actors.member.name,
-  ).actorId;
+  const actorId = data.find((item: { name: string }) => item.name === actors.member.name).actorId;
   const removed = await actors.sender.request.post("/api/v1/messaging/members/remove", {
     data: { organizationId: actors.sender.organizationId, conversationId: channel.id, actorId },
   });

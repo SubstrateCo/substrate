@@ -1,8 +1,5 @@
-import {
-  presenceClientMessage,
-  type PresenceClientMessage,
-  type PresenceMode,
-} from "@substrate/contracts/presence";
+import { type PresenceClientMessage, type PresenceMode } from "@substrate/contracts/presence";
+import { realtimeClientMessage } from "@substrate/contracts/realtime";
 
 import { result } from "../../../../server/integration/test-support/api";
 import { uploadPicture } from "../../../../server/integration/test-support/files";
@@ -105,7 +102,7 @@ test("DM avatars show live presence in the sidebar and header on desktop and mob
         viewer.page.on("websocket", (socket) => {
           if (new URL(socket.url()).pathname !== "/api/v1/realtime") return;
           socket.on("framesent", ({ payload }) => {
-            const frame = presenceClientMessage.parse(JSON.parse(payload.toString()));
+            const frame = realtimeClientMessage.parse(JSON.parse(payload.toString()));
             if (frame.type === "presence.watch") watches.push(frame);
           });
         });
