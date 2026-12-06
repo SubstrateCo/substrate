@@ -1,5 +1,9 @@
 import type { TurnContext, TurnPlace } from "@substrate/contracts/agent-tools";
-import { liveTurnStatuses, type AgentSessionKind } from "@substrate/contracts/agent-work";
+import {
+  liveTurnStatuses,
+  type AgentSessionKind,
+  type InboxStatus,
+} from "@substrate/contracts/agent-work";
 import type { TurnKind } from "@substrate/contracts/harness-runtime";
 
 import { userAgents } from "../../../core/actors/user-agents.schema";
@@ -9,8 +13,9 @@ import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { requirePlace } from "../../agent-work/place";
 import { agentSessions } from "../../agent-work/queue/sessions.schema";
+import { agentWorkItems } from "../../agent-work/queue/work-items.schema";
 import { agentTurns } from "../../agent-work/turns/turns.schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, notInArray } from "drizzle-orm";
 
 export interface ServerTurn {
   turnId: string;
@@ -70,6 +75,7 @@ export async function requireLiveTurn(
   }
   if (!liveTurnStatuses.includes(turn.status) || turn.attempt !== context.attempt)
     throw new ConflictError(turnEnded);
+  const origin = place(session.originConversationId, session.originThreadId);
   return {
     turnId: turn.id,
     attempt: turn.attempt,
@@ -78,10 +84,41 @@ export async function requireLiveTurn(
     sessionKey: session.key,
     sessionKind: session.kind,
     kind: turn.kind,
-    origin: place(session.originConversationId, session.originThreadId),
+    origin:
+      session.kind === "dm" && turn.kind === "interactive" && origin
+        ? { ...origin, threadId: await dmThreadAsked(db, turn.id, origin.conversationId) }
+        : origin,
     destination: place(session.destinationConversationId, session.destinationThreadId),
     handoff: turn.handoff,
   };
+}
+
+const unusedItemStatuses: readonly InboxStatus[] = ["dropped", "superseded", "expired"];
+
+/**
+ * The DM thread where the owner asked this turn's work, when every owner message of the turn is
+ * in that one thread. Otherwise null: the turn answers at the top level of the DM.
+ */
+async function dmThreadAsked(db: DatabaseExecutor, turnId: string, conversationId: string) {
+  const items = await db
+    .select({ sourceRef: agentWorkItems.sourceRef })
+    .from(agentWorkItems)
+    .where(
+      and(
+        eq(agentWorkItems.turnId, turnId),
+        eq(agentWorkItems.source, "owner_message"),
+        notInArray(agentWorkItems.status, [...unusedItemStatuses]),
+      ),
+    );
+  const threads = new Set(
+    items.map(({ sourceRef }) =>
+      sourceRef.source === "owner_message" && sourceRef.conversationId === conversationId
+        ? sourceRef.threadId
+        : null,
+    ),
+  );
+  const [thread] = threads;
+  return threads.size === 1 && thread ? thread : null;
 }
 
 export async function requireTurnPlaces(

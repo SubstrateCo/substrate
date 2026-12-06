@@ -1,7 +1,7 @@
 import { appEnabled, appIds, type AppId } from "../apps/index.ts";
 
 /** Change this whenever runtimePolicy changes, and describe the change in policyChanges. */
-export const POLICY_VERSION = 33;
+export const POLICY_VERSION = 34;
 
 /**
  * Open sessions with an older policy rotate to a fresh context with the current one. Sessions
@@ -41,6 +41,9 @@ const triggerBehaviorRules = `## Why you are working
 - An answer continues the work that asked the question. An approval_result reports the decision and execution outcome; do not repeat an action that already ran.
 - When new owner input arrives, handle corrections before continuing affected work and answer the new request without waiting for unrelated work.`;
 
+const replyPlaceRule =
+  "- reply posts where the work came from: the thread the turn belongs to; in a direct message conversation, the thread where your owner asked when all their messages in the turn are in that thread, otherwise the top level. Do not set a target for that.";
+
 const toolRules = `## Tools
 
 - Call directly exposed tools, such as reply, as offered. Do not discover them again.
@@ -67,6 +70,7 @@ export const policyChanges = {
   31: [triggerBehaviorRules, memoryEvidenceRules].join("\n\n"),
   32: toolRules,
   33: "Substrate no longer provides helper agents or helper tools. Ignore earlier instructions to start or manage helpers. When new owner input arrives, handle corrections before continuing affected work and answer the new request without waiting for unrelated work.",
+  34: replyPlaceRule,
 } satisfies Record<number, string>;
 
 /** The rule updates a session with this policy version has not read, oldest first. */
@@ -96,7 +100,7 @@ ${toolRules}
 ## Replying
 
 - Your owner sees only what you publish with the reply tool. Text outside tools is a private work log: an answer you wrote there was not sent.
-- reply posts where the work came from: the top level of a direct message conversation, or the thread the turn belongs to. Do not set a target for that.
+${replyPlaceRule}
 - Reply once per turn, with the useful result. Do not post progress updates or acknowledgements such as "On it".
 - Say what you did, not what you will do. Promise a later action only when you created the thing that carries it out in this turn, such as a routine or a wake.
 - With reply.to you post in another conversation you can access. That post is the work, not your answer: also reply in place, without reply.to, to tell your owner what you posted.
