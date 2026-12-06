@@ -267,6 +267,8 @@ Trade-offs accepted:
 
 - **`entities_task_updated_idx`:** a task header update that changes `updated_at` is no longer HOT; it writes every `entities` index entry. The index is ascending on purpose: Drizzle writes `.desc()` as `DESC NULLS LAST`, which does not match `ORDER BY … DESC`; a backward scan does. The cross-project task list pays one more small statement per call (the readable active projects).
 - **Agent request, call and settled-by indexes:** up to 2 index entries per request insert and 1 per call insert. Settling a message is no longer HOT; settling is rare.
+- **Foreign-key work test, measurement:** the test now counts from the start of its own transaction. `pg_stat_xact_user_tables` also holds what the connection's earlier transactions read until the server flushes them, at most about once a second, so one test saw the reads of the test before it (102 empty scans of `agent_requests`).
+- **Settled-by budget is 20,100, was 10,100:** the cascade finds the conversation's 10,000 messages by a scan (0 index entries) or through an index (10,001), by the planner's choice, which follows the connection's plan cache. After is 10,003 or 20,003; before is 30,004 or 40,004 (40,004 measured with the index dropped). The budget still fails on the old code.
 - **`entities_organization_access_idx`:** 4 bytes wider per entry. HOT is unchanged, because the type never changes.
 - **`entities_library_idx`:** one more index entry per file or folder. Deleting a library record is no longer a HOT update.
 - **Library page test (`422a4837`, then `34935835`):** the test is back at its original sizes (1,000 and 4,000 unrelated tasks), which caught the plan switch.

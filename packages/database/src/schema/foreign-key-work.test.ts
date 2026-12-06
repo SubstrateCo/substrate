@@ -20,15 +20,26 @@ async function deleteConversation<T>(
   let after: T | undefined;
   await f.db.$client
     .begin(async (sql) => {
+      const counts = async () => {
+        const [row] = await sql<{ seq_scan: string; seq_tup_read: string; entries: string }[]>`
+          SELECT seq_scan, seq_tup_read, (SELECT sum(pg_stat_get_xact_tuples_returned(indexrelid))
+            FROM pg_index WHERE indrelid = relid) AS entries
+          FROM pg_stat_xact_user_tables WHERE relname = ${table}`;
+        return {
+          seqScans: Number(row!.seq_scan),
+          seqRows: Number(row!.seq_tup_read),
+          indexEntries: Number(row!.entries),
+        };
+      };
+      // These counters also hold what this connection's earlier transactions read, until the
+      // server flushes them, which it does at most about once a second. Count from here.
+      const before = await counts();
       await sql`DELETE FROM messaging_conversations WHERE id = ${conversation}`;
-      const [row] = await sql<{ seq_scan: string; seq_tup_read: string; entries: string }[]>`
-        SELECT seq_scan, seq_tup_read, (SELECT sum(pg_stat_get_xact_tuples_returned(indexrelid))
-          FROM pg_index WHERE indrelid = relid) AS entries
-        FROM pg_stat_xact_user_tables WHERE relname = ${table}`;
+      const done = await counts();
       reads = {
-        seqScans: Number(row!.seq_scan),
-        seqRows: Number(row!.seq_tup_read),
-        indexEntries: Number(row!.entries),
+        seqScans: done.seqScans - before.seqScans,
+        seqRows: done.seqRows - before.seqRows,
+        indexEntries: done.indexEntries - before.indexEntries,
       };
       after = await check(sql);
       throw new Rollback();
@@ -144,7 +155,9 @@ test("deleting a conversation checks settled messages, not every message per mem
   );
 
   expect(after).toEqual({ left: 0 });
-  // Before the index each of the 2 members read all 10,000 messages of the conversation: 30,004
-  // index entries. After: one thread check per deleted message, 10,003.
-  expect(reads.indexEntries).toBeLessThan(10_100);
+  // One key check per deleted message: 10,003 index entries. The planner may also find the
+  // conversation's messages through an index instead of a scan, which reads 10,001 more: 20,003.
+  // Before the index each of the 2 members read all 10,000 messages on top of that: 30,004 or
+  // 40,004.
+  expect(reads.indexEntries).toBeLessThan(20_100);
 });
