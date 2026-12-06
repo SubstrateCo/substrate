@@ -23,6 +23,8 @@ test("the agent catalog stays usable while it loads, fails, recovers or is forbi
   account,
   client,
 }) => {
+  // Four steps, each with a fresh page: about 14 s alone, so the 15 s default fails under load.
+  test.setTimeout(30_000);
   // Each step opens its own page, so it starts with an empty query cache, cleared storage and no
   // route handlers from an earlier step.
   let user = await client(account);

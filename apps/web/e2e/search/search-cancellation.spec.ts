@@ -106,16 +106,21 @@ test("closing the task-link picker aborts even an empty browse query", async ({
   const user = await client(account);
   const { page } = user;
   await visit(user, undefined, "/tasks", { projectId: work.entityId, taskId: task.id });
+  // The task detail renders before the clock stops, so a paused timer cannot hold it back.
+  const link = page.getByRole("button", { name: "Link a task", exact: true });
+  await expect(link).toBeVisible();
   await pauseClock(page);
   await page.clock.runFor(200);
   const held = await holdSearch(page, "");
-  await page.getByRole("button", { name: "Link a task", exact: true }).click();
-  await page
-    .getByRole("dialog", { name: "Link a task", exact: true })
-    .getByRole("combobox", { name: "Task", exact: true })
-    .click();
+  await link.click();
+  const dialog = page.getByRole("dialog", { name: "Link a task", exact: true });
+  await dialog.getByRole("combobox", { name: "Task", exact: true }).click();
   await page.clock.runFor(200);
   const request = await held.ready;
+  // Escape closes the topmost layer. The picker's search moves focus on a timer that the paused
+  // clock holds, so focus it here: the first Escape then closes the picker, not the whole dialog.
+  const search = page.getByRole("combobox", { name: "Search tasks", exact: true });
+  await search.focus();
   try {
     const aborted = page.waitForEvent("requestfailed", {
       predicate: (failed) => failed === request,
@@ -125,7 +130,13 @@ test("closing the task-link picker aborts even an empty browse query", async ({
   } finally {
     await held.close();
   }
-  await expect(page.getByRole("dialog", { name: "Link a task", exact: true })).toHaveCount(0);
+  // Closing layers unmount after timers that the paused clock holds.
+  await page.clock.runFor(1_000);
+  await expect(search).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.clock.runFor(1_000);
+  await expect(dialog).toHaveCount(0);
 });
 
 test("CRM search waits for typing to settle and aborts the old request immediately", async ({

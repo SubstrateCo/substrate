@@ -8,6 +8,8 @@ test("organize files, preview, link records, and pick a file mention", async ({
   account,
   client,
 }) => {
+  // A long workflow: about 13 s alone, so the 15 s default fails under load.
+  test.setTimeout(30_000);
   const enabled = await account.request.patch("/api/v1/organizations/apps", {
     data: {
       organizationId: account.organizationId,
