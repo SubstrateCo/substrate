@@ -19,6 +19,7 @@ export function allowedMediaPermission(
     navigationTarget(details.requestingUrl, rendererURL) !== "internal"
   )
     return false;
+  if (permission === "fullscreen") return true;
   if (permission === "clipboard-sanitized-write") return true;
   if (permission === "display-capture") return allowDisplayCapture();
   if (permission !== "media") return false;

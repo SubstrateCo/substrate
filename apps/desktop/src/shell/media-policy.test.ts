@@ -5,6 +5,18 @@ const rendererURL = "https://desktop.substrate.local";
 const mainFrame = { isMainFrame: true, requestingUrl: `${rendererURL}/meetings` };
 
 describe("media permissions", () => {
+  test("allows video fullscreen only from the trusted main frame", () => {
+    expect(allowedMediaPermission("fullscreen", mainFrame, rendererURL)).toBe(true);
+    for (const details of [
+      { ...mainFrame, isMainFrame: false },
+      { ...mainFrame, requestingUrl: "https://attacker.example" },
+      { ...mainFrame, requestingUrl: "https://desktop.substrate.local.attacker.example" },
+      { ...mainFrame, requestingUrl: "bad url" },
+      { isMainFrame: true },
+    ])
+      expect(allowedMediaPermission("fullscreen", details, rendererURL)).toBe(false);
+  });
+
   test("allows only camera and microphone media types", () => {
     expect(
       allowedMediaPermission(
