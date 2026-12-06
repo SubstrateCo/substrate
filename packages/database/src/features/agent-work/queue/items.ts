@@ -95,8 +95,8 @@ export interface NewWorkItem {
   batch?: SubscriptionBatch;
 }
 
-/** How subscription events batch: no turn starts before earliestStart, which the interval sets. */
-export type SubscriptionBatch = { earliestStart: Date | null };
+/** How subscription events batch: no turn starts before earliestStart, which the rate limit sets. */
+export type SubscriptionBatch = { earliestStart: Date | null; agentHops: number };
 
 type SubscriptionRef = Extract<InboxSourceRef, { source: "subscription_event" }>;
 type EventIds = Pick<SubscriptionRef, "activityIds" | "messageIds" | "more">;
@@ -127,7 +127,7 @@ const latest = (...dates: Date[]) => new Date(Math.max(...dates.map((date) => da
 
 /**
  * A batch starts one debounce after its last event and at the latest one batch window after its
- * first. The minimum interval since the last turn can delay it further, but never drops events.
+ * first. The subscription's rate limit can delay it further, but never drops events.
  */
 function subscriptionTimes(now: Date, firstEventAt: Date, batch: SubscriptionBatch | undefined) {
   const window = later(firstEventAt, subscriptionTiming.batchWindowMs);
@@ -163,6 +163,7 @@ async function mergeSubscriptionEvents(
     .set({
       sourceRef: { ...open.sourceRef, ...ids },
       ...subscriptionTimes(now, open.createdAt, item.batch),
+      agentHops: Math.max(open.agentHops, item.batch?.agentHops ?? 0),
     })
     .where(and(eq(agentWorkItems.id, open.id), eq(agentWorkItems.status, "pending")))
     .returning();
@@ -238,6 +239,7 @@ export async function enqueue(db: DatabaseExecutor, item: NewWorkItem, now: Date
       dedupeKey: item.dedupeKey,
       availableAt,
       deadlineAt,
+      agentHops: item.batch?.agentHops ?? 0,
       createdAt: now,
     })
     .onConflictDoNothing()

@@ -167,6 +167,7 @@ export function subscription(fields: Partial<SubscriptionView> = {}): Subscripti
     },
     lastEventAt: null,
     lastFiredAt: null,
+    nextRun: null,
     createdAt: "2026-11-08T10:00:00Z",
     updatedAt: "2026-11-08T10:00:00Z",
     ...fields,

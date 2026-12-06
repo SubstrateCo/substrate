@@ -40,6 +40,7 @@ import {
 } from "@/lib/agent-work/subscriptions/draft";
 import {
   describeEventGroups,
+  describeNextRun,
   describeSubscriptionFigures,
   groupSubscriptions,
   subscriptionCreatorLabel,
@@ -170,6 +171,9 @@ function SubscriptionRow({
             ))}
             {subscription.lastFiredAt && (
               <ItemDescription>Last run {formatDateTime(subscription.lastFiredAt)}</ItemDescription>
+            )}
+            {subscription.nextRun && (
+              <ItemDescription>{describeNextRun(subscription.nextRun, agentName)}</ItemDescription>
             )}
           </div>
           {subscription.pauseReason === "quiet" && (

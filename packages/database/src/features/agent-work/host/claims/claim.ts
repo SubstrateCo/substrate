@@ -1,4 +1,9 @@
-import { inboxLaneAgingMs, inboxLanes, triggerRegistry } from "@substrate/contracts/agent-work";
+import {
+  inboxLaneAgingMs,
+  inboxLanes,
+  subscriptionTiming,
+  triggerRegistry,
+} from "@substrate/contracts/agent-work";
 import type { HostTurn } from "@substrate/contracts/agent-work/control";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
@@ -21,7 +26,7 @@ import { sweepExpiredLeases } from "../leases/lease";
 import { leaseUntil } from "../leases/lease-time";
 import { hostTurns } from "../views";
 import { availableSlots } from "./execution-slots";
-import { and, eq, exists, inArray, isNull, lte, ne } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, lte, ne, sql } from "drizzle-orm";
 
 export const deviceTurnCap = 3;
 const turnBatchLimit = 20;
@@ -30,6 +35,15 @@ export interface ClaimOptions {
   busySessionIds?: string[];
   deviceCap?: number;
   batchLimit?: number;
+}
+
+/** A subscription turn takes one turn of its burst: the burst is whole again one refill later. */
+function takeBurst(now: Date) {
+  const refill = Object.entries(subscriptionTiming.refillMs)
+    .map(([scope, ms]) => `WHEN '${scope}' THEN ${ms}`)
+    .join(" ");
+  return sql<Date>`GREATEST(${agentSubscriptions.burstFullAt}, ${now.toISOString()}::timestamptz)
+    + (CASE ${agentSubscriptions.scope} ${sql.raw(refill)} END) * interval '1 millisecond'`;
 }
 
 function effectiveLane(item: ItemRow, now: Date) {
@@ -340,7 +354,7 @@ export async function claimTurnIds(
       subscriptionFired = true;
       await db
         .update(agentSubscriptions)
-        .set({ lastFiredAt: now })
+        .set({ lastFiredAt: now, burstFullAt: takeBurst(now) })
         .where(
           and(
             eq(agentSubscriptions.id, fired.subscriptionId),

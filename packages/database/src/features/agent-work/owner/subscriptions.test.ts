@@ -1,5 +1,8 @@
+import { subscriptionTiming } from "@substrate/contracts/agent-work";
+
+import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { agentTurns, agentWorkItems, userAgents } from "../../../schema";
+import { agentSubscriptions, agentTurns, agentWorkItems, userAgents } from "../../../schema";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { subscriptionFixture } from "../../../testing/agent-work/subscriptions";
 import { insertTurn } from "../../../testing/agent-work/turns";
@@ -7,8 +10,9 @@ import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { finishTurn } from "../host/lifecycle/finish";
 import { approveProposalInTransaction, declineProposalInTransaction } from "../requests/decisions";
+import { admitSubscriptionMatches } from "../subscriptions/events/match";
 import { setupReviewBody } from "../subscriptions/review/review";
-import { requestSubscriptionReview } from "./subscriptions";
+import { requestSubscriptionReview, subscriptionViews } from "./subscriptions";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -104,6 +108,71 @@ test("a view counts its turns and decided proposals of the last 30 days", async 
     proposalsDeclined: 1,
     eventsMatched: 0,
     eventsSkipped: 0,
+  });
+});
+
+test("a view says when the queued run starts and what it waits for", async () => {
+  const x = await subscriptionFixture(f);
+  const subscription = await x.subscribe({
+    scope: "container",
+    recordId: x.project.entityId,
+    instructions: "Watch the project.",
+  });
+  const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
+  const nextRun = async (now: Date) =>
+    (await subscriptionViews(ctx, [await x.reload(subscription)], now))[0]!.nextRun;
+  const match = async (now: Date) => {
+    const current = await x.reload(subscription);
+    await x.run((tx) =>
+      admitSubscriptionMatches(
+        tx,
+        f.orgA,
+        [
+          {
+            subscription: current,
+            events: [{ activityId: crypto.randomUUID(), entityId: x.task.entityId }],
+          },
+        ],
+        now,
+      ),
+    );
+  };
+  const start = Date.now();
+  expect(await nextRun(new Date(start))).toBeNull();
+
+  await match(new Date(start));
+  const settles = new Date(start + subscriptionTiming.debounceMs);
+  expect(await nextRun(new Date(start))).toEqual({
+    startsAt: settles.toISOString(),
+    waitingFor: "events",
+  });
+  expect((await nextRun(settles))?.waitingFor).toBe("agent");
+
+  const [claimed] = await x.claim({}, settles);
+  expect(await nextRun(settles)).toBeNull();
+  await match(settles);
+  expect((await nextRun(settles))?.waitingFor).toBe("running_turn");
+
+  await f.db
+    .update(agentTurns)
+    .set({ status: "completed" })
+    .where(eq(agentTurns.id, claimed!.turn.id));
+  // The burst is spent: the next start is one refill away.
+  const burstFullAt = new Date(
+    start + subscriptionTiming.burst * subscriptionTiming.refillMs.container,
+  );
+  await f.db
+    .update(agentSubscriptions)
+    .set({ burstFullAt })
+    .where(eq(agentSubscriptions.id, subscription.id));
+  await f.db
+    .update(agentWorkItems)
+    .set({ status: "dropped" })
+    .where(eq(agentWorkItems.status, "pending"));
+  await match(settles);
+  expect(await nextRun(settles)).toEqual({
+    startsAt: new Date(start + subscriptionTiming.refillMs.container).toISOString(),
+    waitingFor: "rate_limit",
   });
 });
 

@@ -55,6 +55,8 @@ export const agentSubscriptions = pgTable(
     eventsSkipped: integer("events_skipped").notNull().default(0),
     lastEventAt: timestamp("last_event_at", { withTimezone: true }),
     lastFiredAt: timestamp("last_fired_at", { withTimezone: true }),
+    /** The rate limit's state: when the whole burst is back. Null: it is back. */
+    burstFullAt: timestamp("burst_full_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },

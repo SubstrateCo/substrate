@@ -3,7 +3,8 @@ import {
   parseSessionKey,
   liveTurnStatuses,
   sessionKeys,
-  subscriptionTiming,
+  subscriptionEarliestStart,
+  subscriptionLimits,
   wakeDedupeKeys,
   type InboxSource,
   type InboxSourceRef,
@@ -118,10 +119,12 @@ export type SubscriptionTrigger = {
     scope: SubscriptionScope;
     status: SubscriptionStatus;
     destination: TurnPlace;
-    lastFiredAt: Date | null;
+    burstFullAt: Date | null;
   };
   activityIds: string[];
   messageIds: string[];
+  /** The agent-to-agent hops that led to the events. 0: a person wrote them. */
+  agentHops: number;
 };
 
 /** A setup or weekly review of the agent's subscriptions, in the owner's DM with the agent. */
@@ -203,7 +206,8 @@ type AdmissionDenial =
   | "not_triggered"
   | "invalid_session"
   | "not_homed"
-  | "not_active";
+  | "not_active"
+  | "hop_limit";
 
 export type AdmissionDecision =
   | { type: "deny"; reason: AdmissionDenial }
@@ -360,11 +364,13 @@ function decideSubscription(trigger: SubscriptionTrigger): AdmissionDecision {
   if (subscription.status !== "active") return { type: "deny", reason: "not_active" };
   const first = trigger.activityIds[0] ?? trigger.messageIds[0];
   if (!first) return { type: "deny", reason: "not_triggered" };
+  // Agents that hear each other could wake each other without end.
+  if (trigger.agentHops > subscriptionLimits.agentHops)
+    return { type: "deny", reason: "hop_limit" };
   const listed = subscriptionEventIds(
     { activityIds: [], messageIds: [], more: 0 },
     { activityIds: trigger.activityIds, messageIds: trigger.messageIds },
   );
-  const interval = subscriptionTiming.minIntervalMs[subscription.scope];
   return {
     type: "admit",
     source: "subscription_event",
@@ -377,9 +383,8 @@ function decideSubscription(trigger: SubscriptionTrigger): AdmissionDecision {
     dedupeKey: wakeDedupeKeys.subscriptionEvent(subscription.id, first),
     body: null,
     batch: {
-      earliestStart: subscription.lastFiredAt
-        ? new Date(subscription.lastFiredAt.getTime() + interval)
-        : null,
+      earliestStart: subscriptionEarliestStart(subscription.scope, subscription.burstFullAt),
+      agentHops: trigger.agentHops,
     },
   };
 }

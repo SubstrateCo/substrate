@@ -14,6 +14,7 @@ import type { SessionIdentity } from "../../../core/session/identity";
 import { ValidationError } from "../../../errors";
 import { createMessagingService } from "../../messaging/service";
 import type { AgentRef } from "../queue/sessions";
+import { subscriptionNextRuns } from "../subscriptions/next-run";
 import { subscriptionFigures } from "../subscriptions/review/figures";
 import { admitSetupReview } from "../subscriptions/review/review";
 import {
@@ -45,6 +46,7 @@ export async function subscriptionViews(
 ): Promise<SubscriptionView[]> {
   const since = new Date(now.getTime() - subscriptionFiguresDays * 86_400_000);
   const figures = await subscriptionFigures(ctx.db, rows, since);
+  const nextRuns = await subscriptionNextRuns(ctx.db, rows, now);
   const scopeIds = [...new Set(rows.flatMap((row) => row.scopeEntityId ?? []))];
   const records = scopeIds.length
     ? await ctx.db
@@ -88,6 +90,7 @@ export async function subscriptionViews(
       figures: figures.get(row.id)!,
       lastEventAt: iso(row.lastEventAt),
       lastFiredAt: iso(row.lastFiredAt),
+      nextRun: nextRuns.get(row.id) ?? null,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };

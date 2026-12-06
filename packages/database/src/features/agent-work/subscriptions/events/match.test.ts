@@ -1,3 +1,5 @@
+import { subscriptionLimits } from "@substrate/contracts/agent-work";
+
 import { RepositoryContext } from "../../../../core/repository-context";
 import {
   agentSubscriptions,
@@ -13,7 +15,7 @@ import { setupDatabase } from "../../../../testing/database/database";
 import { recordQueries } from "../../../../testing/queries";
 import { recordActivities } from "../../../activity/activity";
 import { updateSubscription } from "../subscriptions";
-import { groupMatches, matchActivities } from "./match";
+import { admitSubscriptionMatches, groupMatches, matchActivities } from "./match";
 import { expect, test } from "bun:test";
 import { and, desc, eq } from "drizzle-orm";
 
@@ -65,6 +67,72 @@ test("an agent never hears its own changes, and other agents' only when its owne
       more: 0,
     },
   ]);
+});
+
+test("an agent-to-agent chain stops past three hops, and a person's event starts at none", async () => {
+  const x = await subscriptionFixture(f);
+  const subscription = await x.subscribe({
+    scope: "record",
+    recordId: x.task.entityId,
+    instructions: "Watch the launch task.",
+  });
+  await x.run((tx) => updateSubscription(tx, subscription, { includeAgents: true }, "owner"));
+  // A second agent runs a subscription turn that is already `hops` agent hops from a person.
+  const writer = await x.sibling("Writer");
+  const watched = await x.subscribe(
+    { scope: "record", recordId: x.project.entityId, instructions: "Watch the project." },
+    "owner",
+    {
+      organizationId: f.orgA,
+      userAgentId: writer.agentId,
+      agentActorEntityId: writer.actorId,
+      ownerUserId: "alice",
+    },
+  );
+  await x.run((tx) =>
+    admitSubscriptionMatches(
+      tx,
+      f.orgA,
+      [
+        {
+          subscription: watched,
+          events: [{ activityId: crypto.randomUUID(), entityId: x.project.entityId }],
+        },
+      ],
+      new Date(),
+      subscriptionLimits.agentHops,
+    ),
+  );
+  const [claimed] = await x.claim({}, new Date(Date.now() + 70_000));
+  const turnId = claimed!.turn.id;
+  const writeInTurn = () =>
+    x.run((tx) =>
+      recordActivities(
+        new RepositoryContext(tx, {
+          organizationId: f.orgA,
+          actorEntityId: writer.actorId,
+          turnId,
+        }),
+        [{ entityId: x.task.entityId, action: "title_changed" }],
+      ),
+    );
+  const heard = async () =>
+    (await x.items()).filter((item) => item.userAgentId === x.agent.agentId);
+
+  await writeInTurn();
+  expect(await heard()).toEqual([]);
+  expect(await x.reload(subscription)).toMatchObject({ eventsMatched: 0, eventsSkipped: 1 });
+
+  await f.forActor(f.alice).tasks.update(x.task.entityId, { title: "By a person" });
+  expect((await heard()).map((item) => item.agentHops)).toEqual([0]);
+
+  // One hop fewer is within the limit; the batch keeps its longest chain.
+  await f.db
+    .update(agentWorkItems)
+    .set({ agentHops: subscriptionLimits.agentHops - 1 })
+    .where(eq(agentWorkItems.turnId, turnId));
+  await writeInTurn();
+  expect((await heard()).map((item) => item.agentHops)).toEqual([subscriptionLimits.agentHops]);
 });
 
 test("a legacy assignment event wakes the agent once, through its record event", async () => {

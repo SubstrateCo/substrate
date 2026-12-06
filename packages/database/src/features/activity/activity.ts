@@ -174,6 +174,8 @@ export async function recordActivities(
           : [],
       ),
     ),
+    undefined,
+    ctx.scope.turnId,
   );
   for (const hint of subscribed) ctx.effects.hint(hint);
   for (const row of rows) {

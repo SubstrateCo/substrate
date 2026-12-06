@@ -9,6 +9,7 @@ import { messagingConversations, type messagingMessages } from "../../../messagi
 import {
   admitSubscriptionMatches,
   candidates,
+  eventAgentHops,
   groupMatches,
   subscriptionCovers,
   writerHeard,
@@ -65,7 +66,9 @@ async function admitComment(
       subscription,
       events: [{ messageId: message.id, entityId: record.entityId }],
     }));
-  return matches.length ? admitSubscriptionMatches(db, organizationId, matches) : [];
+  if (!matches.length) return [];
+  const hops = await eventAgentHops(db, writer, message.originTurnId);
+  return admitSubscriptionMatches(db, organizationId, matches, undefined, hops);
 }
 
 export async function routeMessage(

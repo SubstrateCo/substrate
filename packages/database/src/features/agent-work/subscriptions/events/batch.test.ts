@@ -1,36 +1,57 @@
 import { subscriptionLimits, subscriptionTiming } from "@substrate/contracts/agent-work";
 
-import { agentSubscriptions } from "../../../../schema";
+import { agentTurns } from "../../../../schema";
 import { subscriptionFixture } from "../../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../../testing/database/database";
+import type { SubscriptionRow } from "../subscriptions";
 import { admitSubscriptionMatches } from "./match";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 const ms = (date: Date) => date.getTime();
+const at = (time: number) => new Date(time);
 
-test("matched events wait as one item per subscription: debounced, then started by the batch window", async () => {
+async function watching(scope: "record" | "container") {
   const x = await subscriptionFixture(f);
   const subscription = await x.subscribe({
-    scope: "record",
-    recordId: x.task.entityId,
+    scope,
+    recordId: scope === "record" ? x.task.entityId : x.project.entityId,
     instructions: "Watch it.",
   });
-  const match = (activityIds: string[], now: Date) =>
-    x.run((tx) =>
+  /** Matches events as the matcher does: with the subscription as it is stored now. */
+  const match = async (activityIds: string[], now: Date) => {
+    const current: SubscriptionRow = await x.reload(subscription);
+    await x.run((tx) =>
       admitSubscriptionMatches(
         tx,
         f.orgA,
         [
           {
-            subscription,
+            subscription: current,
             events: activityIds.map((activityId) => ({ activityId, entityId: x.task.entityId })),
           },
         ],
         now,
       ),
     );
+  };
+  /** Claims the subscription's turn at `now` and ends it, so the session is free again. */
+  const run = async (now: Date) => {
+    const [claimed] = await x.claim({}, now);
+    expect(claimed?.session.kind).toBe("subscription");
+    await f.db
+      .update(agentTurns)
+      .set({ status: "completed" })
+      .where(eq(agentTurns.id, claimed!.turn.id));
+    return claimed!;
+  };
+  const pending = async () => (await x.items()).filter((item) => item.status === "pending");
+  return { x, subscription, match, run, pending };
+}
+
+test("matched events wait as one item per subscription: debounced, then started by the batch window", async () => {
+  const { x, subscription, match } = await watching("record");
   const start = new Date();
   const first = crypto.randomUUID();
   await match([first], start);
@@ -38,7 +59,7 @@ test("matched events wait as one item per subscription: debounced, then started 
   expect(ms(created!.availableAt)).toBe(ms(start) + subscriptionTiming.debounceMs);
   expect(ms(created!.deadlineAt)).toBe(ms(start) + subscriptionTiming.batchWindowMs);
 
-  const later = new Date(ms(start) + 4.5 * 60_000);
+  const later = at(ms(start) + subscriptionTiming.batchWindowMs - 5_000);
   const second = crypto.randomUUID();
   await match([second], later);
   const items = await x.items();
@@ -60,42 +81,40 @@ test("matched events wait as one item per subscription: debounced, then started 
   });
 });
 
-test("the minimum interval delays the next batch without dropping it, and a claim sets the last fire", async () => {
-  const x = await subscriptionFixture(f);
-  const subscription = await x.subscribe({
-    scope: "container",
-    recordId: x.project.entityId,
-    instructions: "Watch the project.",
-  });
-  const now = new Date();
-  const lastFiredAt = new Date(ms(now) - 60_000);
-  await f.db
-    .update(agentSubscriptions)
-    .set({ lastFiredAt })
-    .where(eq(agentSubscriptions.id, subscription.id));
-  await x.run((tx) =>
-    admitSubscriptionMatches(
-      tx,
-      f.orgA,
-      [
-        {
-          subscription: { ...subscription, lastFiredAt },
-          events: [{ activityId: crypto.randomUUID(), entityId: x.task.entityId }],
-        },
-      ],
-      now,
-    ),
-  );
-  const [item] = await x.items();
-  const earliestStart = ms(lastFiredAt) + subscriptionTiming.minIntervalMs.container;
-  expect(ms(item!.availableAt)).toBe(earliestStart);
-  expect(ms(item!.deadlineAt)).toBe(earliestStart);
+test("an event four minutes after a project subscription's last run starts after the debounce, not ten minutes after that run", async () => {
+  const { x, subscription, match, run, pending } = await watching("container");
+  const start = ms(new Date());
+  await match([crypto.randomUUID()], at(start));
+  const previous = at(start + subscriptionTiming.debounceMs);
+  await run(previous);
+  expect((await x.reload(subscription)).lastFiredAt).toEqual(previous);
 
-  // Nothing starts before the interval ends.
-  expect(await x.claim({}, new Date(earliestStart - 1_000))).toEqual([]);
-  const claimedAt = new Date(earliestStart + 1_000);
-  const [turn] = await x.claim({}, claimedAt);
-  expect(turn!.turn.kind).toBe("unattended");
-  expect(turn!.session.kind).toBe("subscription");
-  expect((await x.reload(subscription)).lastFiredAt).toEqual(claimedAt);
+  const event = at(ms(previous) + 4 * 60_000);
+  await match([crypto.randomUUID()], event);
+  const [item] = await pending();
+  expect(ms(item!.availableAt)).toBe(ms(event) + subscriptionTiming.debounceMs);
+  await run(item!.availableAt);
+});
+
+test("a subscription runs its burst back to back, then waits one refill without dropping events", async () => {
+  const { x, match, run, pending } = await watching("container");
+  const { burst, debounceMs, refillMs } = subscriptionTiming;
+  let now = ms(new Date());
+  const claims: number[] = [];
+  for (let index = 0; index < burst; index++) {
+    await match([crypto.randomUUID()], at(now));
+    now += debounceMs;
+    await run(at(now));
+    claims.push(now);
+  }
+
+  const held = crypto.randomUUID();
+  await match([held], at(now + 1_000));
+  const [item] = await pending();
+  // The first turn's share of the burst is back one refill after it started.
+  const earliestStart = claims[0]! + refillMs.container;
+  expect(ms(item!.availableAt)).toBe(earliestStart);
+  expect(item!.sourceRef).toMatchObject({ activityIds: [held] });
+  expect(await x.claim({}, at(earliestStart - 1_000))).toEqual([]);
+  await run(at(earliestStart));
 });

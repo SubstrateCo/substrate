@@ -15,6 +15,7 @@ import type { entityActivity } from "../../../activity/schema";
 import { admit, type SubscriptionTrigger } from "../../admission/admission";
 import { ownerDirectMessage } from "../../admission/facts";
 import { responsibleAgent } from "../../admission/record-events";
+import { agentWorkItems } from "../../queue/work-items.schema";
 import { pairKey, readablePairs } from "../access";
 import { ensureResponsibleSubscription, type SubscriptionRow } from "../subscriptions";
 import { agentSubscriptions } from "../subscriptions.schema";
@@ -189,6 +190,24 @@ async function writerOf(db: DatabaseExecutor, organizationId: string, actorEntit
   return { actorEntityId, kind: actor?.type ?? "human" } satisfies EventWriter;
 }
 
+/**
+ * How many agent-to-agent hops an event is from a person: 0 for a person's event, and one more
+ * than the turn that wrote it for an agent's. Called only for an agent's event that matched.
+ */
+export async function eventAgentHops(
+  db: DatabaseExecutor,
+  writer: EventWriter,
+  turnId: string | null | undefined,
+) {
+  if (writer.kind === "human") return 0;
+  if (!turnId) return 1;
+  const [turn] = await db
+    .select({ hops: sql<number>`coalesce(max(${agentWorkItems.agentHops}), 0)::int` })
+    .from(agentWorkItems)
+    .where(and(eq(agentWorkItems.turnId, turnId), eq(agentWorkItems.source, "subscription_event")));
+  return (turn?.hops ?? 0) + 1;
+}
+
 export type SubscriptionMatch = {
   subscription: SubscriptionRow;
   /** The matched events and messages, each with the record it is about. */
@@ -204,6 +223,7 @@ export async function admitSubscriptionMatches(
   organizationId: string,
   matches: SubscriptionMatch[],
   now = new Date(),
+  agentHops = 0,
 ): Promise<RealtimeHint[]> {
   const readable = await readablePairs(
     db,
@@ -236,6 +256,7 @@ export async function admitSubscriptionMatches(
         },
         activityIds: visible.flatMap((event) => event.activityId ?? []),
         messageIds: visible.flatMap((event) => event.messageId ?? []),
+        agentHops,
       },
     });
   }
@@ -270,7 +291,8 @@ export async function admitSubscriptionMatches(
 /**
  * Matches written activity events against the organization's subscriptions, in the writer's
  * transaction. `wakes` holds `userAgentId:activityId` for events that already woke that agent
- * through a record_event item, so they do not wake it twice.
+ * through a record_event item, so they do not wake it twice. `writerTurnId` is the agent turn
+ * that made the change, if any.
  */
 export async function matchActivities(
   db: DatabaseExecutor,
@@ -279,6 +301,7 @@ export async function matchActivities(
   written: MatchedActivity[],
   wakes: ReadonlySet<string>,
   now = new Date(),
+  writerTurnId?: string,
 ): Promise<RealtimeHint[]> {
   const events = written.filter((event) => activityEventGroup[event.action] !== null);
   // Only a covered record, or a new assignment that may need its system subscription, costs more.
@@ -310,5 +333,6 @@ export async function matchActivities(
       });
   }
   if (!matches.length) return [];
-  return admitSubscriptionMatches(db, organizationId, matches, now);
+  const hops = await eventAgentHops(db, writer, writerTurnId);
+  return admitSubscriptionMatches(db, organizationId, matches, now, hops);
 }

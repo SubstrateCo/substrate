@@ -33,23 +33,45 @@ export const subscriptionLimits = {
   instructions: 2000,
   /** Activity or message IDs one subscription_event item lists. More are counted, not listed. */
   eventIds: 50,
+  /**
+   * Agent-to-agent hops a chain of subscription turns may take. An event an agent wrote is one hop
+   * more than the turn that wrote it; past the limit it starts no turn.
+   */
+  agentHops: 3,
 } as const;
 
-const minute = 60_000;
+const second = 1000;
+const minute = 60 * second;
 
-/** How matched events become turns. The minimum interval delays a turn; it never drops events. */
+/**
+ * How matched events become turns. A quiet subscription starts soon after its event; the rate
+ * limit slows only sustained traffic. The rate limit delays a turn; it never drops events.
+ */
 export const subscriptionTiming = {
   /** A new event moves the item's start this far ahead, up to the batch deadline. */
-  debounceMs: minute,
-  /** The latest start after the batch's first event, unless the minimum interval is later. */
-  batchWindowMs: 5 * minute,
-  minIntervalMs: {
-    record: 2 * minute,
-    responsible: 2 * minute,
-    container: 10 * minute,
-    type: 30 * minute,
+  debounceMs: 10 * second,
+  /** The latest start after the batch's first event, unless the rate limit is later. */
+  batchWindowMs: minute,
+  /** Turns a subscription may start back to back before the rate limit slows it. */
+  burst: 3,
+  /** The time the rate limit takes to give back one turn of the burst. */
+  refillMs: {
+    record: minute,
+    responsible: minute,
+    container: 3 * minute,
+    type: 10 * minute,
   } satisfies Record<SubscriptionScope, number>,
 } as const;
+
+/**
+ * The rate limit is a GCRA over `burstFullAt`, the time the subscription's whole burst is back.
+ * A turn may start once all but one turn of the burst is still out.
+ */
+export function subscriptionEarliestStart(scope: SubscriptionScope, burstFullAt: Date | null) {
+  if (!burstFullAt) return null;
+  const { burst, refillMs } = subscriptionTiming;
+  return new Date(burstFullAt.getTime() - (burst - 1) * refillMs[scope]);
+}
 
 const groups = z.array(z.enum(eventGroups)).min(1).max(eventGroups.length);
 const changedFields = z.array(z.enum(activityFields)).max(activityFields.length);
@@ -75,6 +97,14 @@ export interface SubscriptionFigures {
   eventsSkipped: number;
 }
 
+/**
+ * What a subscription's queued run waits for. events: more events, up to the batch window.
+ * rate_limit: the subscription ran its burst. running_turn: its last run is still working.
+ * agent: nothing; it starts when the agent's desktop has a free slot.
+ */
+export const subscriptionWaits = ["events", "rate_limit", "running_turn", "agent"] as const;
+export type SubscriptionWait = (typeof subscriptionWaits)[number];
+
 /** A subscription as its owner and its agent see it. */
 export interface SubscriptionView {
   id: string;
@@ -96,6 +126,8 @@ export interface SubscriptionView {
   figures: SubscriptionFigures;
   lastEventAt: string | null;
   lastFiredAt: string | null;
+  /** The run its matched events queued. Null: no events wait. */
+  nextRun: { startsAt: string; waitingFor: SubscriptionWait } | null;
   createdAt: string;
   updatedAt: string;
 }

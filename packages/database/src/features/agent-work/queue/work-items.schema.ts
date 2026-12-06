@@ -15,6 +15,7 @@ import {
   check,
   foreignKey,
   index,
+  integer,
   jsonb,
   pgTable,
   text,
@@ -41,6 +42,8 @@ export const agentWorkItems = pgTable(
     held: boolean("held").notNull().default(false),
     steered: boolean("steered").notNull().default(false),
     reason: text("reason"),
+    /** Subscription items: the agent-to-agent hops that led to the events. 0: a person wrote them. */
+    agentHops: integer("agent_hops").notNull().default(0),
     turnId: uuid("turn_id").references(() => agentTurns.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },

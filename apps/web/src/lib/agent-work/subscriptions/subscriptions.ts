@@ -1,8 +1,9 @@
 import { eventGroups, type EventGroup } from "@substrate/contracts/activity";
-import type {
-  SubscriptionCreator,
-  SubscriptionFigures,
-  SubscriptionView,
+import {
+  subscriptionTiming,
+  type SubscriptionCreator,
+  type SubscriptionFigures,
+  type SubscriptionView,
 } from "@substrate/contracts/agent-work";
 import { contextEntityTypes, type ContextEntityType } from "@substrate/contracts/context/input";
 import {
@@ -11,6 +12,8 @@ import {
   type EntityType,
   type RecordType,
 } from "@substrate/contracts/records";
+
+import { formatDateTime } from "@/lib/format/date";
 
 export const hiddenSubscriptionRecord = "A record you can’t open";
 
@@ -100,6 +103,24 @@ export function describeSubscriptionFigures(figures: SubscriptionFigures) {
       ? [`${count(figures.eventsSkipped, "event", "events")} skipped`]
       : []),
   ];
+}
+
+/** When the run its events queued starts, and why it waits. */
+export function describeNextRun(
+  nextRun: NonNullable<SubscriptionView["nextRun"]>,
+  agentName: string,
+) {
+  const at = formatDateTime(nextRun.startsAt);
+  switch (nextRun.waitingFor) {
+    case "events":
+      return `Next run ${at}, after more events settle`;
+    case "rate_limit":
+      return `Next run ${at}: it ran ${subscriptionTiming.burst} times in a row, so it slows down`;
+    case "running_turn":
+      return "Next run after the current run ends";
+    case "agent":
+      return `Next run when ${agentName} has a free slot on its desktop`;
+  }
 }
 
 export type SubscriptionGroup = "active" | "paused";
