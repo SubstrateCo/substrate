@@ -1,14 +1,7 @@
 import { queryOptions, skipToken } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
-import { getProject, getTaskLocation, getTaskAttention, listProjects } from "@/api/tasks/requests";
-
-export const taskAttentionOptions = (organizationId: string, today: string) =>
-  queryOptions({
-    queryKey: queryKeys.taskAttention(organizationId, today),
-    queryFn: ({ signal }) => getTaskAttention({ data: { organizationId, today }, signal }),
-    retry: false,
-  });
+import { getProject, getTaskLocation, listProjects } from "@/api/tasks/requests";
 
 export const projectsQueryOptions = (organizationId: string) =>
   queryOptions({

@@ -2,7 +2,6 @@ import type {
   projectList,
   projectRequest,
   taskLocationRequest,
-  taskAttentionInput,
   tasksWrite,
 } from "@substrate/contracts/tasks/input";
 
@@ -14,9 +13,6 @@ import type { z } from "zod";
 
 export function createTasksService(deps: { publish: ReturnType<typeof createCommittedPublisher> }) {
   const publishCommitted = deps.publish;
-  function getAttention(scope: WorkspaceScope, input: z.output<typeof taskAttentionInput>) {
-    return serviceResult(() => scope.repositories.tasks.attention(input.today));
-  }
   function getAssigned(scope: WorkspaceScope) {
     return serviceResult(() => scope.repositories.tasks.assigned());
   }
@@ -113,7 +109,6 @@ export function createTasksService(deps: { publish: ReturnType<typeof createComm
   }
   return {
     export: exportProject,
-    getAttention,
     getAssigned,
     listProjects,
     getProject,

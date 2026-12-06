@@ -20,16 +20,6 @@ function toHex({ r, g, b }: Rgb): string {
   return `#${channel(r)}${channel(g)}${channel(b)}`;
 }
 
-export function mix(a: string, b: string, amount: number): string {
-  const from = parseHex(a);
-  const to = parseHex(b);
-  return toHex({
-    r: from.r + (to.r - from.r) * amount,
-    g: from.g + (to.g - from.g) * amount,
-    b: from.b + (to.b - from.b) * amount,
-  });
-}
-
 export function hslToHex(hue: number, saturation: number, lightness: number): string {
   const a = saturation * Math.min(lightness, 1 - lightness);
   const channel = (n: number) => {

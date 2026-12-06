@@ -128,7 +128,7 @@ export function publicChannel(
 }
 
 /** The conversation is shared with the organization, and the two organizations are connected. */
-export function sharedWithOrganization(
+function sharedWithOrganization(
   db: DatabaseExecutor,
   organizationId: string | SQLWrapper,
   conversation: typeof messagingConversations = messagingConversations,
@@ -506,7 +506,7 @@ export async function requireThreadRoot(
 
 export type Conversation = typeof messagingConversations.$inferSelect;
 /** Reads a conversation by ID. The caller authorizes. */
-export async function conversationRow(db: DatabaseExecutor, id: string): Promise<Conversation> {
+async function conversationRow(db: DatabaseExecutor, id: string): Promise<Conversation> {
   const [row] = await db
     .select()
     .from(messagingConversations)

@@ -62,7 +62,8 @@
       "name": "http",
       "files": [
         "apps/server/src/shared/{http,html-page}.ts",
-        "apps/server/src/shared/export/export.ts"
+        "apps/server/src/shared/export/export.ts",
+        "apps/server/src/v1/files/private-response.ts"
       ]
     },
     {

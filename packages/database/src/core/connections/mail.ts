@@ -37,7 +37,7 @@ export async function claimConnectionMail(db: DatabaseExecutor) {
 }
 
 /** Marks an invitation email delivered, or backs off its next attempt after a failure. */
-export function invitationMailOutcome(attempt: number, sent: boolean) {
+function invitationMailOutcome(attempt: number, sent: boolean) {
   return sent
     ? { deliveredAt: new Date() }
     : { nextDeliveryAt: new Date(Date.now() + Math.min(60, 2 ** attempt) * 60_000) };

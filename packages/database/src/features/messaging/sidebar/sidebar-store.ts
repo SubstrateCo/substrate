@@ -19,7 +19,7 @@ const duplicateName = {
   },
 };
 
-export const ownedBy = (person: SidebarOwner) =>
+const ownedBy = (person: SidebarOwner) =>
   and(
     eq(messagingSidebarSections.organizationId, person.organizationId),
     eq(messagingSidebarSections.actorEntityId, person.actorEntityId),

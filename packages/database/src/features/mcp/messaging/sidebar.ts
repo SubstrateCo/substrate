@@ -22,7 +22,7 @@ import {
 import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
 
 /** The person whose sidebar the caller organizes: the agent's owner, or the person themselves. */
-export async function sidebarOwner(
+async function sidebarOwner(
   db: DatabaseExecutor,
   identity: SessionIdentity,
 ): Promise<SidebarOwner> {

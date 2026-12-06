@@ -9,7 +9,7 @@ import { canShare, hosts, viewerOf, type Viewer } from "../policy";
 import { messagingConnections, messagingSharingEvents } from "../sharing.schema";
 import { and, eq, isNull } from "drizzle-orm";
 
-export async function hasSharingConnection(
+async function hasSharingConnection(
   db: DatabaseExecutor,
   conversationId: string,
   organizationId: string,

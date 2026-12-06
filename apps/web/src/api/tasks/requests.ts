@@ -3,7 +3,6 @@ import type {
   projectList,
   projectRequest,
   taskLocationRequest,
-  taskAttentionInput,
   TasksWrite,
 } from "@substrate/contracts/tasks/input";
 
@@ -13,8 +12,6 @@ import type { z } from "zod";
 
 export const listProjects = ({ data, signal }: ApiInput<z.input<typeof projectList>>) =>
   readResult(api.tasks.projects.$get({ query: data }, { init: { signal } }));
-export const getTaskAttention = ({ data, signal }: ApiInput<z.input<typeof taskAttentionInput>>) =>
-  readResult(api.tasks.attention.$get({ query: data }, { init: { signal } }));
 export const getAssignedTasks = ({ data, signal }: ApiInput<{ organizationId: string }>) =>
   readResult(api.tasks.assigned.$get({ query: data }, { init: { signal } }));
 export const getProject = ({ data, signal }: ApiInput<z.input<typeof projectRequest>>) =>

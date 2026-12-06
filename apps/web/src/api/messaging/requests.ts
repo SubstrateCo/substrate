@@ -64,7 +64,6 @@ export const listDiscussionAgents = ({
   signal,
 }: ApiInput<z.input<typeof discussionAgentsInput>>) =>
   readResult(api.messaging["discussion-agents"].$get({ query: data }, { init: { signal } }));
-export type DiscussionAgent = Awaited<ReturnType<typeof listDiscussionAgents>>[number];
 export const addDiscussionAgent = ({
   data,
   signal,

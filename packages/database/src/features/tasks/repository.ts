@@ -25,7 +25,7 @@ import { requireAssignee } from "./lifecycle/assignment";
 import { taskChanges } from "./lifecycle/changes";
 import { taskLifecycle } from "./lifecycle/lifecycle";
 import { addTaskLink, linksOfTask, removeTaskLink } from "./links";
-import { assignedTasks, tasksNeedingAttention } from "./queries/attention";
+import { assignedTasks } from "./queries/attention";
 import { queryTasks } from "./queries/queries";
 import { taskHeader, taskHeaderOn, taskRecord, type TaskRow } from "./record";
 import { tasks } from "./tasks.schema";
@@ -142,7 +142,6 @@ export function taskRepository(context: RepositoryContext) {
 
   return {
     ...taskLifecycle(context),
-    attention: (today: string) => tasksNeedingAttention(context, today),
     assigned: () => assignedTasks(context),
     get: requireTask,
     async exportPage(projectEntityId: string, afterEntityId?: string) {

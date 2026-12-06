@@ -234,8 +234,6 @@ export const queryKeys = {
     [...queryKeys.organization(organizationId), "invitations"] as const,
   invitation: (invitationId: string) => ["invitations", invitationId] as const,
   tasks: (organizationId: string) => [...queryKeys.organization(organizationId), "tasks"] as const,
-  taskAttention: (organizationId: string, today: string) =>
-    [...queryKeys.tasks(organizationId), "attention", today] as const,
   crm: (organizationId: string) => [...queryKeys.organization(organizationId), "crm"] as const,
   contacts: (organizationId: string) =>
     [...queryKeys.organization(organizationId), "contacts"] as const,

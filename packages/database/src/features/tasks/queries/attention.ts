@@ -70,10 +70,6 @@ export function listDueTasks(ctx: RepositoryContext, today: SQL, limit: number) 
     .limit(limit);
 }
 
-export function tasksNeedingAttention(ctx: RepositoryContext, today: string) {
-  return openAssignedTasks(ctx, 50, lte(tasks.dueDate, today));
-}
-
 export function assignedTasks(ctx: RepositoryContext) {
   return openAssignedTasks(ctx, 100);
 }

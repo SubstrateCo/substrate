@@ -3,7 +3,6 @@ import {
   projectList,
   projectRequest,
   taskLocationRequest,
-  taskAttentionInput,
   tasksWorkspace,
   tasksWrite,
 } from "@substrate/contracts/tasks/input";
@@ -16,9 +15,6 @@ import { Hono } from "hono";
 
 export function createTasksRoutes(services: TasksService, scopes: Scopes) {
   return new Hono<ScopeEnv>()
-    .get("/attention", v("query", taskAttentionInput), scopes.workspace("query"), async (c) =>
-      respond(c, await services.getAttention(c.var.scope, c.req.valid("query"))),
-    )
     .get("/assigned", v("query", tasksWorkspace), scopes.workspace("query"), async (c) =>
       respond(c, await services.getAssigned(c.var.scope)),
     )

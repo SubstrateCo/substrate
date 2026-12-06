@@ -26,7 +26,7 @@ export type AttentionAgent = Awaited<ReturnType<typeof ownedAgent>>;
 
 export const orgC = "org-c";
 export const orgD = "org-d";
-export const orgE = "org-e";
+const orgE = "org-e";
 
 const approval = {
   type: "approval" as const,

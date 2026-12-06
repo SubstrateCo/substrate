@@ -40,4 +40,6 @@ export const sharingDisconnectInput = conversationTargetInput.extend({
   partnerOrganizationId: organizationId,
 });
 export const sharingRemoveInput = conversationTargetInput.extend({ actorId: z.uuid() });
-export const sharingOrganizationInput = sharingDisconnectInput;
+export const sharingOrganizationInput = conversationTargetInput.extend({
+  partnerOrganizationId: organizationId,
+});

@@ -117,8 +117,8 @@ export function WorkDiscussions({
     })),
   });
   const contextOf = (item: Discussion) => {
-    const page = pages[conversationIds.indexOf(item.conversationId)];
-    return page ? pageMessageContext(page, item.messageId) : undefined;
+    const index = conversationIds.indexOf(item.conversationId);
+    return index < 0 ? undefined : pageMessageContext(pages[index], item.messageId);
   };
   const phase = listPhase({ items: uniqueRows, loading: related.isPending, error: related.error });
   const onRetry = () => void related.refetch();
@@ -174,12 +174,7 @@ export function WorkDiscussions({
         <CollapsibleContent>
           <div className="grid gap-2">
             {children}
-            <DiscussionsBody
-              phase={phase}
-              contextOf={contextOf}
-              onRetry={onRetry}
-              empty={null}
-            />
+            <DiscussionsBody phase={phase} contextOf={contextOf} onRetry={onRetry} empty={null} />
           </div>
         </CollapsibleContent>
       </RecordSection>
@@ -235,13 +230,7 @@ function DiscussionLoading() {
   );
 }
 
-function DiscussionItem({
-  item,
-  context,
-}: {
-  item: Discussion;
-  context?: MessageContextState;
-}) {
+function DiscussionItem({ item, context }: { item: Discussion; context?: MessageContextState }) {
   const descriptionId = useId();
   const conversation = discussionConversationName(item);
   // A record's own discussion is named after its record type, such as "Deal discussion".
