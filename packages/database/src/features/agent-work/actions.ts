@@ -76,7 +76,9 @@ export function agentActions(ctx: RepositoryContext, identity: SessionIdentity, 
       this: void,
       message: {
         conversationId: string;
-        threadId: string;
+        threadId?: string;
+        /** Set with no threadId: the message starts the thread of a background turn. */
+        startsAgentThread?: true;
         body: string;
         requestId: string;
         originTurnId: string;

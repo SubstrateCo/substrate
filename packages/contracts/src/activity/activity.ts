@@ -23,7 +23,12 @@ import {
 } from "../tasks/activity.ts";
 import type { ActivityEventGroup } from "./groups.ts";
 
-export { eventGroups, type ActivityEventGroup, type EventGroup } from "./groups.ts";
+export {
+  eventGroupMeanings,
+  eventGroups,
+  type ActivityEventGroup,
+  type EventGroup,
+} from "./groups.ts";
 import { utcTimestamp } from "../timestamps.ts";
 import { organizationId } from "../workspace.ts";
 import { z } from "zod";

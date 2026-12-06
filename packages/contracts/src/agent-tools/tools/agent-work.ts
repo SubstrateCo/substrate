@@ -80,6 +80,11 @@ const subscription = z.object({
     ),
   recordTypes: z.array(z.enum(entityTypes)),
   events: z.array(z.enum(eventGroups)),
+  notDelivered: z
+    .array(z.string())
+    .describe(
+      "The kinds of events that this subscription's filter leaves out, in words. Compare them with the instructions: when the instructions need one of them, add its kind to events with update_subscription.",
+    ),
   changedFields: z.array(z.enum(activityFields)),
   includeAgents: z
     .boolean()
@@ -277,7 +282,7 @@ export const agentWorkTools = {
     agentOnly: true,
     title: "Subscribe",
     description:
-      "Hear about changes to records: matching changes reach you later as background turns. Use it when your owner asks you to keep an eye on, watch or follow something, or when you keep coming back to the same record. scope record: one record. container: the record and every record inside it. type: every record of recordTypes that your owner can open. It is active at once and needs no approval. Each batch of events starts a background turn where you act on your instructions as in other background work. Subscribing again to the same target returns the existing subscription unchanged; change it with update_subscription.",
+      "Hear about changes to records: matching changes reach you later as background turns. Use it when your owner asks you to keep an eye on, watch or follow something, and on your own when your owner asks about the same record again. scope record: one record. container: the record and every record inside it. type: every record of recordTypes that your owner can open. It is active at once and needs no approval. Each batch of events starts a background turn where you act on your instructions as in other background work. Subscribing again to the same target returns the existing subscription unchanged; change it with update_subscription.",
     readOnly: false,
     idempotent: true,
     ownWork: true,
@@ -307,7 +312,7 @@ export const agentWorkTools = {
     agentOnly: true,
     title: "Update subscription",
     description:
-      "Change one of your subscriptions. Only the fields you supply change, at once. paused true stops its events; false resumes it, unless your owner paused it.",
+      "Change one of your subscriptions. Only the fields you supply change, at once. Use it in the same turn when your owner says which updates they do not want: leave those kinds out of events, or limit changedFields, so that such changes stop reaching you, and put the rule in instructions. paused true stops its events; false resumes it, unless your owner paused it.",
     readOnly: false,
     idempotent: true,
     ownWork: true,
@@ -327,7 +332,7 @@ export const agentWorkTools = {
     agentOnly: true,
     title: "Unsubscribe",
     description:
-      "Delete one of your subscriptions when it no longer helps. Its queued events are dropped; work it already did stays.",
+      "Delete one of your subscriptions when it no longer helps: what it watches is finished or archived, or your owner is done with it. Its queued events are dropped; work it already did stays.",
     readOnly: false,
     destructive: true,
     idempotent: true,

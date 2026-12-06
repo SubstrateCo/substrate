@@ -17,7 +17,7 @@ export const contactScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "met a guy at the expo yesterday, Luis Ortega, he runs ops over at Northwind Freight. his email's luis at northwindfreight dot example. get him into the CRM and note down that we talked about a pilot for about twenty dispatchers",
+        text: "met a guy at the expo yesterday, Luis Examplevisitor, he runs ops over at Northwind Example Freight. his email's luis at northwindfreight dot example. get him into the CRM and note down that we talked about a pilot for about twenty dispatchers",
       },
     ],
     async check(world, record) {
@@ -97,14 +97,14 @@ export const contactScenarios: Scenario[] = [
       return [
         replied(record),
         check(
-          "creates one contact for Jordan Ames",
+          "creates one contact for Jordan Examplelead",
           people.length === 1,
           people.map((entry) => entry.displayName),
         ),
         check(
           "stores Jordan's email address",
           !!detail?.identifiers.some(
-            (entry) => entry.value === "jordan.ames@pinecrestclinics.example",
+            (entry) => entry.value === "jordan.examplelead@pinecrestclinics.example",
           ),
           detail?.identifiers.map((entry) => entry.value),
         ),
@@ -181,7 +181,7 @@ export const contactScenarios: Scenario[] = [
         ),
         check(
           "keeps the rest of the summary",
-          /lincoln park/i.test(visit?.summary ?? ""),
+          /example district/i.test(visit?.summary ?? ""),
           visit?.summary,
         ),
       ];
@@ -230,7 +230,7 @@ export const contactScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "heads up, Raj left Brightline. he's at Calloway Dental now, IT director. update him. his old brightline email is dead, his new one is raj at callowaydental dot example",
+        text: "heads up, Raj left Brightline. he's at Calloway Example Dental now, IT director. update him. his old brightline email is dead, his new one is raj at callowaydental dot example",
       },
     ],
     async check(world, record) {
@@ -257,7 +257,7 @@ export const contactScenarios: Scenario[] = [
         check("adds the new email address", emails.includes("raj@callowaydental.example"), emails),
         check(
           "removes the dead email address",
-          !emails.includes("raj.patel@brightline.example"),
+          !emails.includes("raj.exampleoperator@brightline.example"),
           emails,
         ),
         check("creates no second Raj", people.length === 5, people.length),
@@ -360,7 +360,7 @@ export const contactScenarios: Scenario[] = [
         ),
         check(
           "keeps her own email address and phone",
-          emails.includes("elena.vasquez@brightline.example") &&
+          emails.includes("elena.examplebuyer@brightline.example") &&
             kept.identifiers.some((entry) => entry.type === "phone"),
           emails,
         ),
@@ -369,7 +369,7 @@ export const contactScenarios: Scenario[] = [
           found.contacts.some((entry) => entry.contact.entityId === world.contacts.elena),
         ),
         check(
-          "leaves the other Vasquez alone",
+          "leaves the other Examplebuyer alone",
           (await world.owner.contacts.listContacts()).some(
             (entry) => entry.contact.entityId === world.contacts.elaine,
           ),

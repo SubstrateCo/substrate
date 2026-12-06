@@ -163,3 +163,35 @@ test("list_subscriptions pages the agent's subscriptions, newest first", async (
     nextCursor: null,
   });
 });
+
+test("a subscription made in the owner's direct conversation reports in the thread that asked", async () => {
+  const x = await subscriber();
+  await x.subscribe({ scope: "record", recordId: x.task.entityId });
+  const [asked] = await f.messaging("alice").listMessages(x.dm.id);
+  const [row] = await f.db.select().from(agentSubscriptions);
+  expect(row).toMatchObject({ destinationConversationId: x.dm.id, destinationThreadId: asked!.id });
+});
+
+test("a subscription's result says in words which kinds of events its filter leaves out", async () => {
+  const x = await subscriber();
+  const created = await x.subscribe({
+    scope: "record",
+    recordId: x.task.entityId,
+    events: ["lifecycle", "responsibility", "content", "comments"],
+    instructions: "Tell me when the stage changes.",
+  });
+  expect(created.notDelivered).toEqual([
+    "progress: a status or a stage changes, including completed, won and lost",
+    "related: links, follow-ups and related items change",
+  ]);
+  const widened = await x.call(
+    "update_subscription",
+    {
+      requestId: crypto.randomUUID(),
+      subscriptionId: created.subscriptionId,
+      events: ["lifecycle", "responsibility", "progress", "content", "related", "comments"],
+    },
+    x.main,
+  );
+  expect(widened.notDelivered).toEqual([]);
+});

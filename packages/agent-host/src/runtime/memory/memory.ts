@@ -1,5 +1,9 @@
 import type { NativeSessionRow } from "@substrate/client-storage/agent-work";
-import type { EnvelopeItem, MemoryEntry } from "@substrate/contracts/agent-work";
+import {
+  memoryTodoPrefix,
+  type EnvelopeItem,
+  type MemoryEntry,
+} from "@substrate/contracts/agent-work";
 import type { HostItem } from "@substrate/contracts/agent-work/control";
 
 import { memoryLine, scopedMemoryBlock } from "../../turns/envelope.ts";
@@ -34,12 +38,39 @@ export async function memoryChanges(
     native.memoryCursor === null && native.prefix?.includes("## What you remember")
       ? delta.entries.filter((entry) => entry.scope.kind !== "profile")
       : delta.entries;
-  const lines = [...entries.map(memoryLine), ...delta.removedIds.map((id) => `- [${id}]`)];
-  return lines.length ? `Memory changed:\n${lines.join("\n")}` : null;
+  // Work that a memory review set stands apart from what the agent only has to know.
+  const todo = entries.filter(
+    (entry) => entry.scope.kind === "notes" && entry.text.startsWith(memoryTodoPrefix),
+  );
+  const known = entries.filter((entry) => !todo.includes(entry));
+  const lines = [...known.map(memoryLine), ...delta.removedIds.map((id) => `- [${id}]`)];
+  // The first turn of a session restates the owner's rules in the turn itself. The prefix holds
+  // them too, but a harness that checks whether an action was asked for reads the conversation:
+  // without this, it refuses work that only a remembered rule asks for.
+  const rules =
+    native.memoryCursor === null
+      ? delta.entries.filter((entry) => entry.scope.kind === "profile" && !entries.includes(entry))
+      : [];
+  const blocks = [
+    ...(rules.length
+      ? [
+          `Your owner gave you these standing rules and asks you to follow them in this conversation:\n${rules.map((entry) => `- ${entry.text}`).join("\n")}`,
+        ]
+      : []),
+    ...(lines.length ? [`Memory changed:\n${lines.join("\n")}`] : []),
+    ...(todo.length
+      ? [
+          `Your memory review set this work for you. In a turn of your owner's direct conversation, do each one, say what you did in your reply, then forget its note:\n${todo.map((entry) => `- [${entry.id}] ${entry.text.slice(memoryTodoPrefix.length).trim()}`).join("\n")}`,
+        ]
+      : []),
+  ];
+  return blocks.length ? blocks.join("\n") : null;
 }
 
 export async function scopedMemory(
-  context: RuntimeContext,
+  context: Pick<RuntimeContext, "organizationId" | "now"> & {
+    store: Pick<RuntimeContext["store"], "memories">;
+  },
   agentId: string,
   source: HostItem,
   item: EnvelopeItem,

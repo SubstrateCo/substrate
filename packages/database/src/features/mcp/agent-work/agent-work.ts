@@ -1,3 +1,4 @@
+import { eventGroupMeanings, eventGroups } from "@substrate/contracts/activity";
 import type { McpInput, McpOutput } from "@substrate/contracts/agent-tools/tools";
 import type { SubscriptionView } from "@substrate/contracts/agent-work";
 import { routineApprovalPath } from "@substrate/contracts/agent-work/routine-links";
@@ -86,6 +87,9 @@ function subscriptionResult(view: SubscriptionView): McpOutput<"update_subscript
     },
     recordTypes: view.entityTypes,
     events: view.groups,
+    notDelivered: eventGroups
+      .filter((group) => !view.groups.includes(group))
+      .map((group) => `${group}: ${eventGroupMeanings[group]}`),
     changedFields: view.changedFields,
     includeAgents: view.includeAgents,
     paused: view.status === "paused",
@@ -171,6 +175,9 @@ export function mcpAgentWorkTools(
       return { cancelled: true as const };
     },
     async subscribe(input: McpInput<"subscribe">): Promise<McpOutput<"subscribe">> {
+      // Agents reply only in threads: a subscription made in the owner's direct conversation
+      // reports in the thread where the owner asked, not at the conversation's top level.
+      const asked = turn.sessionKind === "dm" && turn.origin?.threadId ? turn.origin : undefined;
       const { subscription, created } = await createSubscription(
         db,
         agent,
@@ -181,6 +188,7 @@ export function mcpAgentWorkTools(
           groups: input.events,
           changedFields: input.changedFields,
           instructions: input.instructions,
+          destination: asked,
         },
         "agent",
       );

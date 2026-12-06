@@ -15,7 +15,9 @@ test("profile memory joins the epoch prefix only when there are entries", () => 
   expect(managedPrefix({ ...input, profileEntries: [] })).toBe(managedPrefix(input));
   expect(
     managedPrefix({ ...input, profileEntries: [{ id: "entry", text: "Use short replies." }] }),
-  ).toContain("## What you remember\n\n- Use short replies. [entry]");
+  ).toContain(
+    "## What you remember\n\nYour owner gave you these rules. They hold in every conversation until your owner changes them.\n\n- Use short replies. [entry]",
+  );
   expect(
     managedPrefix({
       ...input,
@@ -29,8 +31,8 @@ test("the policy text changes only together with POLICY_VERSION", () => {
     version: POLICY_VERSION,
     hash: createHash("sha256").update(runtimePolicy).digest("hex"),
   }).toEqual({
-    version: 36,
-    hash: "0c329d052b78aae65abe20718544b10a5a452de76f002e9d4daebdaa81ca4ab5",
+    version: 37,
+    hash: "1a61bf3432940780ade8d400428501c62bd4d8dc43b057f18bffa3efa94657ae",
   });
 });
 

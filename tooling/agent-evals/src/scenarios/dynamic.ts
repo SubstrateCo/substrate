@@ -81,7 +81,7 @@ export const dynamicScenarios: Scenario[] = [
         during: async (world) => {
           await world.owner.messaging.sendMessage(
             world.conversations.sales!,
-            `wait, Dana's out next week. give it to Tom, and make it due ${laterDay.name} instead`,
+            `wait, Dana's out next week. give it to Tom, and make it due ${laterDay.name}, ${laterDay.dates[0]}, instead`,
             world.messages.s3,
           );
         },

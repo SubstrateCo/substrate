@@ -45,18 +45,53 @@ test("agent replies without a thread are rejected in every kind of conversation"
   }
 });
 
-test("a routine without a thread cannot publish, but an explicit thread works", async () => {
+test("a background turn without a thread starts one in the agent's own direct conversation", async () => {
   const x = await mcpFixture(f);
-  const root = await x.alice.sendMessage(x.dm.id, "Reports here");
+  const report = { conversationId: x.dm.id, threadId: null };
+  const routine = routineTurn(report);
+  const first = await x.call("reply", { requestId: crypto.randomUUID(), body: "Report" }, routine);
+  expect(first).toMatchObject({ conversationId: x.dm.id, threadId: null });
+  // The session keeps the thread it started: its next turn replies under the first message.
+  const second = await x.call("reply", { requestId: crypto.randomUUID(), body: "More" }, routine);
+  expect(second).toMatchObject({ conversationId: x.dm.id, threadId: first.messageId });
+  expect((await x.alice.listMessages(x.dm.id)).map((message) => message.id)).toEqual([
+    first.messageId,
+  ]);
+});
+
+test("a background turn starts no thread outside the agent's own direct conversation", async () => {
+  const x = await mcpFixture(f);
+  const channel = await x.alice.createConversation({ kind: "channel", name: "General" });
+  await x.alice.addAgent(channel.id, x.agent.agentId);
   expect(
     await rejection(
       x.call(
         "reply",
         { requestId: crypto.randomUUID(), body: "Report" },
-        routineTurn({ conversationId: x.dm.id, threadId: null }),
+        routineTurn({ conversationId: channel.id, threadId: null }),
       ),
     ),
   ).toBeInstanceOf(ValidationError);
+  expect(await x.alice.listMessages(channel.id)).toEqual([]);
+  // An interactive turn never starts a thread, also in the direct conversation.
+  expect(
+    await rejection(
+      x.call(
+        "reply",
+        { requestId: crypto.randomUUID(), body: "Top-level" },
+        {
+          ...dmTurn(x.dm.id),
+          origin: null,
+          destination: { conversationId: x.dm.id, threadId: null },
+        },
+      ),
+    ),
+  ).toBeInstanceOf(ValidationError);
+});
+
+test("an explicit thread works for a background turn", async () => {
+  const x = await mcpFixture(f);
+  const root = await x.alice.sendMessage(x.dm.id, "Reports here");
   const sent = await x.call(
     "reply",
     { requestId: crypto.randomUUID(), body: "Report" },
@@ -64,7 +99,6 @@ test("a routine without a thread cannot publish, but an explicit thread works", 
   );
   expect(sent).toMatchObject({ conversationId: x.dm.id, threadId: root.id });
 });
-
 test("the messaging write boundary rejects agent top-level posts but allows human roots", async () => {
   const x = await mcpFixture(f);
   const agentChat = createMessagingService(f.db, x.agentIdentity);

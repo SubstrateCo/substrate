@@ -11,6 +11,12 @@ export const memoryLimits = {
   tombstoneRetentionMs: 30 * 24 * 60 * 60_000,
 } as const;
 
+/**
+ * How a note starts when a memory review sets work for the agent, such as a subscription to make.
+ * The host shows these notes apart from other memory, as work to do.
+ */
+export const memoryTodoPrefix = "To do:";
+
 export const memoryScopeSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("profile") }),
   z.strictObject({ kind: z.literal("notes") }),

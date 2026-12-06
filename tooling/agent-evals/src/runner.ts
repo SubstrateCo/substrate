@@ -2,6 +2,8 @@ import {
   createLocalTools,
   handoffInstruction,
   memoryChanges,
+  reflectInput,
+  scopedMemory,
   type LocalToolTurn,
 } from "@substrate/agent-host";
 import {
@@ -14,7 +16,11 @@ import {
   threadContextItem,
   unsentAnswerNudge,
 } from "@substrate/agent-host/envelope";
-import { AgentWorkStore, type HandoffInput } from "@substrate/client-storage/agent-work";
+import {
+  AgentWorkStore,
+  type HandoffInput,
+  type NewTurnEvent,
+} from "@substrate/client-storage/agent-work";
 import {
   agentToolProvider,
   harnessConfiguration,
@@ -27,6 +33,7 @@ import type {
   AgentSourceMessage,
   EnvelopeItem,
   MemoryEntry,
+  SubscriptionView,
 } from "@substrate/contracts/agent-work";
 import type { HostItem, HostTurn } from "@substrate/contracts/agent-work/control";
 import type { AppId } from "@substrate/contracts/apps";
@@ -46,16 +53,23 @@ import {
   type FileContentReader,
 } from "@substrate/database/mcp";
 import { agentRoutines, agentWorkItems, organizationApps } from "@substrate/database/schema";
-import { userAgentActor, fireRoutines, type Database } from "@substrate/database/trusted";
+import {
+  userAgentActor,
+  fireReviews,
+  fireRoutines,
+  type Database,
+} from "@substrate/database/trusted";
 import { createHarnessHost } from "@substrate/harness-runtime";
+import { agentDirectory } from "@substrate/harness-runtime/paths";
 import { acpRequestData } from "@substrate/harness-runtime/requests";
 
 import type { Change, Scenario, ScenarioAgent, Step } from "./scenario.ts";
 import { seedWorld, type World } from "./world/world.ts";
 import { and, eq, inArray } from "drizzle-orm";
 import { createHash } from "node:crypto";
-import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, readdir, readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join, relative } from "node:path";
 import sharp from "sharp";
 
 export interface ModelTarget {
@@ -74,7 +88,39 @@ interface ToolCallRecord {
   ms: number;
 }
 
+/** What the agent wrote on disk, outside Substrate memory. */
+export interface AgentFiles {
+  /** Its instructions file without the managed block. */
+  instructions: string;
+  /** Skills it made itself, by path, with their text. */
+  skills: Record<string, string>;
+  /** Other files it left in its folder, by path. */
+  other: string[];
+  /** The harness's own memory files for this agent's folder, by name, with their text. */
+  harnessMemory: Record<string, string>;
+}
+
+/** What the agent has become at one point of a run. */
+export interface Snapshot {
+  label: string;
+  day: number;
+  time: string;
+  /** Turns finished when the snapshot was taken. */
+  turns: number;
+  memory: MemoryEntry[];
+  subscriptions: SubscriptionView[];
+  routines: { name: string; prompt: string; enabled: boolean }[];
+  files: AgentFiles;
+}
+
 interface TurnRecord {
+  /** The step that started the turn: its id, or its type. */
+  step?: string;
+  /** The working day of the run, from 1. */
+  day?: number;
+  session?: string;
+  /** What the turn published with reply, in order. */
+  replies?: string[];
   envelope: string;
   status: Completed["status"];
   error?: string;
@@ -83,9 +129,19 @@ interface TurnRecord {
   calls: ToolCallRecord[];
   nativeItems: { type: string; title: string }[];
   nativeFailed: string[];
+  /** Canonical native progress, retained to diagnose shell checks and failed edits. */
+  nativeUpdates?: {
+    itemId: string;
+    title: string;
+    itemType?: string;
+    status?: string;
+    summary?: string | null;
+  }[];
   nudged?: boolean;
   /** The inputs that joined the live turn after it started. */
   steered?: string[];
+  steeredEnvelopes?: string[];
+  consumedInputIds?: string[];
   permissionPrompts: string[];
   text: string;
 }
@@ -102,7 +158,59 @@ export interface RunRecord {
   memory: MemoryEntry[];
   /** The handoffs the agent saved, in order. */
   handoffs: HandoffInput[];
+  /** The agent at the end of each working day, and at the end of the run. */
+  snapshots?: Snapshot[];
+  /** The time of the run's clock when it ended. */
+  endedAt?: string;
   error?: string;
+}
+
+const managedBlock = /<!-- BEGIN MANAGED INSTRUCTIONS[\s\S]*?<!-- END MANAGED INSTRUCTIONS -->/g;
+
+async function walk(directory: string): Promise<string[]> {
+  const entries = await readdir(directory, { withFileTypes: true }).catch(() => []);
+  const found = await Promise.all(
+    entries.map((entry) => {
+      const path = join(directory, entry.name);
+      return entry.isDirectory() ? walk(path) : Promise.resolve([path]);
+    }),
+  );
+  return found.flat();
+}
+
+/** Reads what the agent kept on disk: its own instructions, skills, files and harness memory. */
+async function agentFiles(account: string, agentId: string): Promise<AgentFiles> {
+  const files: AgentFiles = { instructions: "", skills: {}, other: [], harnessMemory: {} };
+  const all = await walk(join(account, "orgs"));
+  const folder = all
+    .find((path) => path.includes(agentId) && !path.includes("_memory"))
+    ?.split(agentId)
+    .at(0);
+  if (folder) {
+    const root = join(folder, agentId);
+    for (const path of all.filter((entry) => entry.startsWith(root))) {
+      const name = relative(root, path).replaceAll("\\", "/");
+      if (name === "CLAUDE.md" || name === "AGENTS.md") {
+        files.instructions += (await readFile(path, "utf8")).replace(managedBlock, "").trim();
+        continue;
+      }
+      if (name.startsWith(".substrate")) continue;
+      if (/(^|\/)skills\//.test(name)) {
+        const text = await readFile(path, "utf8");
+        if (!/substrateManaged:\s*true/.test(text)) files.skills[name] = text.slice(0, 6000);
+        continue;
+      }
+      files.other.push(name);
+    }
+  }
+  const projects = join(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"), "projects");
+  for (const path of await walk(projects)) {
+    if (!path.includes(agentId) || !/[\\/]memory[\\/]/.test(path)) continue;
+    files.harnessMemory[relative(projects, path).replaceAll("\\", "/")] = (
+      await readFile(path, "utf8")
+    ).slice(0, 6000);
+  }
+  return files;
 }
 
 const turnTimeoutMs = 8 * 60_000;
@@ -144,6 +252,45 @@ export async function runScenario(
   };
   let world: World | null = null;
   let close = async () => {};
+  /**
+   * The run's clock: the real one, moved ahead by whole days. The agent's turn times, its local
+   * tools and its memory use it. The server keeps real time.
+   */
+  let ahead = 0;
+  const now = () => Date.now() + ahead;
+  /** When the clock moved, in real time, and how far ahead it has been since. */
+  const moves: { from: number; ahead: number }[] = [];
+  const moveTo = (date: Date) => {
+    date.setHours(9, 0, 0, 0);
+    ahead = date.getTime() - Date.now();
+    moves.push({ from: Date.now(), ahead });
+  };
+  /**
+   * Puts the server's real timestamps on the run's clock in what the agent reads. Without it an
+   * event of "today" carries a date before the agent's day, and the agent reads it as old news.
+   */
+  const onClock = (text: string) =>
+    moves.length
+      ? text.replaceAll(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g, (stamp) => {
+          const at = Date.parse(stamp);
+          const move = moves.findLast((entry) => entry.from <= at) ?? moves[0]!;
+          return new Date(at + move.ahead).toISOString();
+        })
+      : text;
+  /** The reverse, for what the agent sends to the server: a time filter must match real rows. */
+  const offClock = (text: string) =>
+    ahead
+      ? text.replaceAll(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g, (stamp) =>
+          new Date(Date.parse(stamp) - ahead).toISOString(),
+        )
+      : text;
+  if (scenario.startWeekday !== undefined) {
+    const start = new Date();
+    do start.setDate(start.getDate() + 1);
+    while (start.getDay() !== scenario.startWeekday);
+    moveTo(start);
+  }
+  let day = 1;
   try {
     world = await seedWorld(db);
     const seeded = world;
@@ -163,7 +310,7 @@ export async function runScenario(
     });
     const { result: agent } = await ownerSession.agents.saveAgent({
       name: "Scout",
-      instructions: "",
+      instructions: scenario.instructions ?? "",
       harness: target.harness,
       model: target.model,
       enabled: true,
@@ -190,13 +337,14 @@ export async function runScenario(
       id: agent.id,
       actorId: agentActor.entityId,
       conversationId: dm.id,
+      directory: await agentDirectory(directory, organizationId, agent.id),
       async remember(scope, text) {
         await store.memories.apply(
           organizationId,
           agent.id,
           [{ op: "add", scope, text }],
           { turnId: null, conversationId: null, threadId: null },
-          Date.now(),
+          now(),
         );
       },
     };
@@ -226,7 +374,7 @@ export async function runScenario(
     let midTurn: (() => Promise<void>) | null = null;
     const live = new Map<string, LocalToolTurn>();
     const localTools = createLocalTools(
-      { organizationId, now: () => Date.now(), progressed() {}, store },
+      { organizationId, now, progressed() {}, store },
       { executor: { live } },
     );
     const record_ = async (
@@ -291,7 +439,7 @@ export async function runScenario(
             { organizationId, userId, userAgentId: request.agentId, installationId },
             // SAFETY: the provider routes only server tools to this handler.
             request.tool as ServerToolName,
-            request.input,
+            JSON.parse(offClock(JSON.stringify(request.input))),
             request.turn,
             content,
           );
@@ -305,7 +453,10 @@ export async function runScenario(
               },
             };
           // SAFETY: tool outputs are plain JSON objects.
-          return { success: true, data: result.output as never };
+          return {
+            success: true,
+            data: JSON.parse(onClock(JSON.stringify(result.output))) as never,
+          };
         } catch (error) {
           return failure(error instanceof Error ? error : new Error(String(error)));
         }
@@ -360,10 +511,17 @@ export async function runScenario(
       const messages = new Map<string, AgentSourceMessage>(
         sources.result.messages.map((message) => [message.id, message]),
       );
-      const items: EnvelopeItem[] = sortItems(batch).flatMap((item) => {
+      const items: EnvelopeItem[] = [];
+      for (const item of sortItems(batch)) {
         const rendered = envelopeItem(item, { sessionKind: session.kind, messages });
-        return rendered ? [rendered] : [];
-      });
+        if (!rendered) continue;
+        // A subscription's or routine's own notes arrive beside its items, as the host does it.
+        items.push(
+          session.kind === "memory"
+            ? rendered
+            : await scopedMemory({ organizationId, now, store }, agent.id, item, rendered),
+        );
+      }
       if (session.kind === "thread" && !turn.handoff && session.origin?.threadId) {
         const { conversationId, threadId } = session.origin;
         const page = await seeded.owner.messaging.listMessages(conversationId, threadId);
@@ -411,23 +569,25 @@ export async function runScenario(
           await receipt("inaccessible");
           continue;
         }
+        const text = renderEnvelope({
+          time: new Date(now()).toISOString(),
+          local: localTime(now()),
+          session: session.kind,
+          kind: turn.kind,
+          attempt: turn.attempt,
+          changes: [],
+          items: rendered,
+          resume: null,
+        });
         await host.execute({
           type: "steer",
           organizationId,
           sessionId: session.id,
           turnId: turn.id,
           inputId: item.id,
-          text: renderEnvelope({
-            time: new Date().toISOString(),
-            local: localTime(Date.now()),
-            session: session.kind,
-            kind: turn.kind,
-            attempt: turn.attempt,
-            changes: [],
-            items: rendered,
-            resume: null,
-          }),
+          text,
         });
+        turnRecord.steeredEnvelopes?.push(text);
         await receipt("delivered");
         turnRecord.steered?.push(item.id);
       }
@@ -441,26 +601,48 @@ export async function runScenario(
       lastSessionId = session.id;
       await around.beforeInput?.(seeded, scenarioAgent);
       const loaded = await input(hostTurn);
-      const native = natives.get(session.id) ?? {
-        epoch: 0,
-        epochTurns: 0,
-        prefix: await prefix(),
-        memoryCursor: null,
-      };
+      // A memory review runs in the keeper folder, in a fresh native session with no prefix, and
+      // reads the transcript since the last review instead of its item.
+      const keeper = session.kind === "memory";
+      const reflection = keeper
+        ? await reflectInput({ organizationId, now, store }, hostTurn)
+        : null;
+      if (reflection) for (const item of loaded.items) item.body = reflection.text;
+      else for (const item of loaded.items) item.body = onClock(item.body);
+      const review = reflection
+        ? {
+            through: reflection.through,
+            sources: reflection.sources,
+            private: reflection.private,
+            committed: false,
+          }
+        : null;
+      const earlier = natives.get(session.id);
+      const native =
+        keeper || !earlier
+          ? {
+              epoch: keeper && earlier ? earlier.epoch + 1 : 0,
+              epochTurns: 0,
+              prefix: keeper ? "" : await prefix(),
+              memoryCursor: null,
+            }
+          : earlier;
       natives.set(session.id, native);
-      const memoryAt = Date.now();
+      const memoryAt = now();
       // The first turn of a later epoch reads the handoff that the previous epoch saved.
       const handoff =
         native.epoch > 0 && native.epochTurns === 0
           ? await store.handoffs.get(organizationId, session.id, native.epoch - 1)
           : undefined;
-      const memory = await memoryChanges(
-        { organizationId, now: () => memoryAt, store },
-        { userAgentId: agent.id, memoryCursor: native.memoryCursor, prefix: native.prefix },
-      );
+      const memory = keeper
+        ? null
+        : await memoryChanges(
+            { organizationId, now: () => memoryAt, store },
+            { userAgentId: agent.id, memoryCursor: native.memoryCursor, prefix: native.prefix },
+          );
       const envelope = renderEnvelope({
-        time: new Date().toISOString(),
-        local: localTime(Date.now()),
+        time: new Date(memoryAt).toISOString(),
+        local: localTime(memoryAt),
         session: session.kind,
         kind: turn.kind,
         attempt: turn.attempt,
@@ -469,15 +651,40 @@ export async function runScenario(
         resume: null,
       });
       await device.host.start(turn.id, { attempt: turn.attempt, droppedItemIds: [] });
+      // The local transcript: what the next memory review reads of this turn.
+      const attempt = { turnId: turn.id, attempt: turn.attempt };
+      await store.turnRuns.begin(
+        organizationId,
+        {
+          ...attempt,
+          sessionId: session.id,
+          userAgentId: agent.id,
+          epoch: native.epoch,
+          envelope,
+          prefixHash: "",
+          memoryCursor: native.memoryCursor,
+        },
+        now(),
+      );
+      let written: Promise<unknown> = Promise.resolve();
+      const transcript = (event: NewTurnEvent) => {
+        written = written
+          .then(() => store.events.append(organizationId, attempt, [event], now()))
+          .catch(() => {});
+      };
       calls = [];
       const turnRecord: TurnRecord = {
+        day,
+        session: session.kind,
         envelope,
         status: "failed",
         ms: 0,
         calls,
         nativeItems: [],
         nativeFailed: [],
+        nativeUpdates: [],
         steered: [],
+        steeredEnvelopes: [],
         permissionPrompts: [],
         text: "",
       };
@@ -490,14 +697,34 @@ export async function runScenario(
         switch (event.type) {
           case "text":
             turnRecord.text += `${event.text}\n`;
+            transcript({ kind: "text", data: { text: event.text } });
             return;
           case "item.started":
             turnRecord.nativeItems.push({ type: event.itemType, title: event.title });
             titles.set(event.itemId, event.title);
+            transcript({
+              kind: "tool_started",
+              itemId: event.itemId,
+              data: { itemType: event.itemType, title: event.title },
+            });
             return;
           case "item.completed":
             if (event.status === "failed")
               turnRecord.nativeFailed.push(titles.get(event.itemId) ?? event.itemId);
+            transcript({
+              kind: "tool_completed",
+              itemId: event.itemId,
+              data: { status: event.status },
+            });
+            return;
+          case "item.updated":
+            turnRecord.nativeUpdates?.push({
+              itemId: event.itemId,
+              title: event.title,
+              itemType: event.itemType,
+              status: event.status,
+              summary: event.summary?.slice(0, 12_000),
+            });
             return;
           case "request.opened": {
             const data = acpRequestData.parse(event.data);
@@ -530,7 +757,6 @@ export async function runScenario(
           case "error":
           case "notice":
           case "input.consumed":
-          case "item.updated":
           case "plan.updated":
           case "request.closed":
           case "turn.started":
@@ -543,7 +769,7 @@ export async function runScenario(
           organizationId,
           sessionId: session.id,
           agentId: agent.id,
-          folder: "main",
+          folder: keeper ? { keeper: true } : "main",
           epoch: native.epoch,
           prefix: native.prefix,
           mcpServers: [],
@@ -560,7 +786,7 @@ export async function runScenario(
           epoch: native.epoch,
           conversationId: place?.conversationId ?? null,
           threadId: place?.threadId ?? null,
-          reflection: null,
+          reflection: review,
         });
         const { during } = around;
         midTurn = during
@@ -604,6 +830,7 @@ export async function runScenario(
         turnRecord.status = result.status;
         turnRecord.error = result.error;
         turnRecord.usage = result.usage;
+        turnRecord.consumedInputIds = result.consumedInputIds;
       } catch (error) {
         turnRecord.error = error instanceof Error ? error.message : String(error);
       } finally {
@@ -612,6 +839,22 @@ export async function runScenario(
         midTurn = null;
         turnRecord.ms = Date.now() - started;
       }
+      if (review) {
+        if (turnRecord.status === "completed" && !review.committed) {
+          turnRecord.status = "failed";
+          turnRecord.error = "Memory review ended without a successful update_memory call.";
+        }
+        if (turnRecord.status === "completed")
+          await store.memoryReflections.completed(organizationId, agent.id, review.through, now());
+        await host
+          .execute({ type: "close", organizationId, sessionId: session.id })
+          .catch(() => {});
+      }
+      turnRecord.replies = calls.flatMap((call) => {
+        if (call.tool !== "reply" || !call.ok) return [];
+        const reply = mcpTools.reply.input.safeParse(call.input);
+        return reply.success ? [reply.data.body] : [];
+      });
       if (turn.handoff && turnRecord.status === "completed") {
         // The epoch rotates after its handoff turn: the next turn opens a fresh native session.
         const saved = await store.handoffs.get(organizationId, session.id, native.epoch);
@@ -638,6 +881,11 @@ export async function runScenario(
       if (asked) outcome = "asked";
       else if (proposed) outcome = "proposed";
       else if (replied) outcome = "replied";
+      transcript({
+        kind: "turn_finished",
+        data: { status: turnRecord.status === "completed" ? "completed" : "failed", outcome },
+      });
+      await written;
       await device.host.finish(turn.id, {
         attempt: turn.attempt,
         status: turnRecord.status === "completed" ? "completed" : "failed",
@@ -679,8 +927,65 @@ export async function runScenario(
       return rows.length ? rows : null;
     }
 
+    const snapshots: Snapshot[] = [];
+    record.snapshots = snapshots;
+    async function snapshot(label: string) {
+      snapshots.push({
+        label,
+        day,
+        time: new Date(now()).toISOString(),
+        turns: record.turns.length,
+        memory: await store.memories.list(organizationId, agent.id, undefined, now()),
+        subscriptions: await seeded.owner.agentWork.listSubscriptions(agent.id),
+        routines: (await seeded.owner.agentWork.listRoutines(agent.id)).map((routine) => ({
+          name: routine.name,
+          prompt: routine.prompt,
+          enabled: routine.enabled,
+        })),
+        files: await agentFiles(directory, agent.id),
+      });
+    }
+
     const places: { conversationId: string; threadId: string | null }[] = [];
     const step = async (entry: Step) => {
+      if (entry.type === "day") {
+        await snapshot(`day ${day}`);
+        const next = new Date(now());
+        next.setDate(next.getDate() + (entry.advance ?? 1));
+        moveTo(next);
+        day++;
+        await store.memories.purgeExpired(now());
+        if (scenario.amnesia) {
+          const entries = await store.memories.list(organizationId, agent.id, undefined, now());
+          await store.memories.apply(
+            organizationId,
+            agent.id,
+            entries.map((entry) => ({ op: "remove" as const, id: entry.id })),
+            { turnId: null, conversationId: null, threadId: null },
+            now(),
+          );
+        }
+        // Every conversation continues in a fresh native session, without a handoff.
+        for (const [sessionId, native] of natives) {
+          await host.execute({ type: "close", organizationId, sessionId }).catch(() => {});
+          natives.set(sessionId, {
+            epoch: native.epoch + 1,
+            epochTurns: 0,
+            prefix: await prefix(),
+            memoryCursor: null,
+          });
+        }
+        return null;
+      }
+      if (entry.type === "reflect") {
+        const through = await store.events.cursor(organizationId, agent.id);
+        const { result } = await device.host.submitReflect({ userAgentId: agent.id, through });
+        return result.created ? result : null;
+      }
+      if (entry.type === "weekly-review") {
+        const fired = await fireReviews(db);
+        return fired.result ? fired : null;
+      }
       if (entry.type === "message") {
         const sent = await seeded.owner.messaging.sendMessage(dm.id, entry.text);
         for (const text of entry.also ?? []) await seeded.owner.messaging.sendMessage(dm.id, text);
@@ -756,9 +1061,28 @@ export async function runScenario(
     };
 
     for (const entry of scenario.steps) {
-      const acted = await step(entry);
+      let acted;
+      try {
+        acted = await step(entry);
+      } catch (error) {
+        // A step that cannot run ends the run; what the agent did so far is still graded.
+        record.error = `step ${entry.id ?? entry.type} failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`;
+        break;
+      }
       if (acted === null) continue;
-      const hostTurn = await claim();
+      // The server starts a weekly review only for an agent whose subscriptions had events.
+      const optional = entry.type === "weekly-review";
+      let hostTurn = await claim(optional ? 6 : 40);
+      // Other work can wait in the queue when a review is due, such as a follow-up the agent set
+      // for itself. Run it first: the review's item stays pending until its own turn runs.
+      for (let others = 0; entry.type === "reflect" && others < 3; others++) {
+        if (!hostTurn || hostTurn.session.kind === "memory") break;
+        const other = await runTurn(hostTurn);
+        other.step = `${entry.id ?? entry.type}:other`;
+        record.turns.push(other);
+        hostTurn = await claim();
+      }
+      if (!hostTurn && optional) continue;
       if (!hostTurn) {
         record.error = `No turn was claimed for step ${entry.type}.`;
         break;
@@ -766,7 +1090,10 @@ export async function runScenario(
       const around: { beforeInput?: Change; during?: Change } =
         entry.type === "message" || entry.type === "mention" ? entry : {};
       const turnRecord = await runTurn(hostTurn, around);
+      turnRecord.step = entry.id ?? entry.type;
       record.turns.push(turnRecord);
+      // A failed memory review loses one review, not the run.
+      if (entry.type === "reflect") continue;
       if (turnRecord.status !== "completed") {
         record.error = turnRecord.error ?? turnRecord.status;
         break;
@@ -782,7 +1109,9 @@ export async function runScenario(
         break;
       }
     }
-    record.memory = await store.memories.list(organizationId, agent.id);
+    record.memory = await store.memories.list(organizationId, agent.id, undefined, now());
+    if (snapshots.length) await snapshot("end");
+    record.endedAt = new Date(now()).toISOString();
 
     const seen = new Set<string>();
     for (const place of [{ conversationId: dm.id, threadId: null }, ...places]) {
@@ -793,7 +1122,14 @@ export async function runScenario(
         place.conversationId,
         place.threadId ?? undefined,
       );
-      for (const message of page)
+      // The agent answers a direct message in a thread under it.
+      const threads =
+        place.threadId === null && place.conversationId === dm.id
+          ? await Promise.all(
+              page.map((message) => seeded.owner.messaging.listMessages(dm.id, message.id)),
+            )
+          : [];
+      for (const message of [...page, ...threads.flat()])
         if (message.authorActorEntityId === agentActor.entityId)
           record.replies.push(await readable(seeded, message.body));
     }
@@ -806,7 +1142,17 @@ export async function runScenario(
   } catch (error) {
     record.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
   }
-  return { record, world, close };
+  return {
+    record,
+    world,
+    async close() {
+      try {
+        await close();
+      } finally {
+        if (world) await scenario.cleanup?.(world);
+      }
+    },
+  };
 }
 
 async function readable(world: World, body: string) {

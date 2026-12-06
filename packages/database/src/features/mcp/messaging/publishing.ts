@@ -1,16 +1,21 @@
 import type { McpInput, McpOutput } from "@substrate/contracts/agent-tools/tools";
-import { askRequestPayload } from "@substrate/contracts/agent-work";
+import { askRequestPayload, parseSessionKey } from "@substrate/contracts/agent-work";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { messageReferences } from "../../../core/text/references";
 import { AccessDeniedError, ValidationError } from "../../../errors";
+import { ownerDirectMessage } from "../../agent-work/admission/facts";
+import { agentSessions } from "../../agent-work/queue/sessions.schema";
 import { createAsyncRequest } from "../../agent-work/requests/async-requests";
+import { agentSubscriptions } from "../../agent-work/subscriptions/subscriptions.schema";
 import { ensureDiscussion } from "../../messaging/discussions";
-import { replyTarget, type ServerTurn } from "../execution/turn";
+import { messagingMessages } from "../../messaging/schema";
+import { replyTarget, turnPlace, type ServerTurn } from "../execution/turn";
 import { messageFiles } from "../files";
 import { agentWrites } from "../projects/writes";
+import { and, eq, isNull } from "drizzle-orm";
 
 type Agent = Parameters<typeof agentWrites>[2];
 
@@ -41,6 +46,60 @@ export function publishingTools(
     sessionKey: turn.sessionKey,
     turnId: turn.turnId,
   };
+  /**
+   * A background turn whose place has no thread, in the agent's own direct conversation with its
+   * owner: the reply starts a thread there, or joins the one this turn already started. Null for
+   * every other turn and place, where agents reply only in threads.
+   */
+  async function threadStart() {
+    const place = turnPlace(turn);
+    if (turn.kind !== "unattended" || !place || place.threadId) return null;
+    const direct = await ownerDirectMessage(ctx.db, {
+      actorId: agent.entityId,
+      organizationId: identity.organizationId,
+      ownerUserId: identity.userId,
+    });
+    if (direct !== place.conversationId) return null;
+    const [started] = await ctx.db
+      .select({ id: messagingMessages.id })
+      .from(messagingMessages)
+      .where(
+        and(
+          eq(messagingMessages.conversationId, place.conversationId),
+          eq(messagingMessages.originTurnId, turn.turnId),
+          isNull(messagingMessages.threadId),
+        ),
+      )
+      .limit(1);
+    return { conversationId: place.conversationId, threadId: started?.id ?? null };
+  }
+
+  /**
+   * The thread a background turn started stays the place of its subscription or routine session,
+   * and of the subscription itself: later reports go under the first one. A turn of the direct
+   * conversation's own session, such as a wake or a review, starts a thread of its own each time.
+   */
+  async function keepThread(conversationId: string, threadId: string) {
+    const kind = parseSessionKey(turn.sessionKey);
+    if (kind?.kind !== "subscription" && kind?.kind !== "routine") return;
+    await ctx.db
+      .update(agentSessions)
+      .set({ destinationConversationId: conversationId, destinationThreadId: threadId })
+      .where(eq(agentSessions.id, turn.sessionId));
+    if (kind.kind === "subscription")
+      await ctx.db
+        .update(agentSubscriptions)
+        .set({ destinationThreadId: threadId })
+        .where(
+          and(
+            eq(agentSubscriptions.id, kind.id),
+            eq(agentSubscriptions.userAgentId, agent.userAgentId),
+            eq(agentSubscriptions.destinationConversationId, conversationId),
+            isNull(agentSubscriptions.destinationThreadId),
+          ),
+        );
+  }
+
   return {
     async reply(input: McpInput<"reply">): Promise<McpOutput<"reply">> {
       if (input.ask && turn.kind === "unattended")
@@ -51,30 +110,37 @@ export function publishingTools(
         );
       if (!input.body.trim() && !input.attachments?.length)
         throw new ValidationError("Set body or include at least one attachment.");
-      const target = replyTarget(
-        turn,
-        input.to && {
-          conversationId: await replyConversation(ctx, input.to),
-          threadId: input.to.threadId,
-        },
-      );
+      const starts = input.to ? null : await threadStart();
+      const target = starts
+        ? { conversationId: starts.conversationId, threadId: starts.threadId ?? undefined }
+        : replyTarget(
+            turn,
+            input.to && {
+              conversationId: await replyConversation(ctx, input.to),
+              threadId: input.to.threadId,
+            },
+          );
+      const writes = agentWrites(ctx, identity, agent);
+      const post: Parameters<typeof writes.postMessage>[0] = {
+        conversationId: target.conversationId,
+        threadId: target.threadId,
+        body: input.body,
+        requestId: input.requestId,
+        originTurnId: turn.turnId,
+        attachmentSources: input.attachments,
+        // The tool call claimed the ledger row of this request ID in this transaction.
+        freshRequest: true,
+      };
+      if (starts && !starts.threadId) post.startsAgentThread = true;
       let message;
       try {
-        message = await agentWrites(ctx, identity, agent).postMessage({
-          conversationId: target.conversationId,
-          threadId: target.threadId,
-          body: input.body,
-          requestId: input.requestId,
-          originTurnId: turn.turnId,
-          attachmentSources: input.attachments,
-          // The tool call claimed the ledger row of this request ID in this transaction.
-          freshRequest: true,
-        });
+        message = await writes.postMessage(post);
       } catch (error) {
         if (error instanceof AccessDeniedError && !input.to && messageReferences(input.body).length)
           throw Object.assign(new ValidationError(mentionRejected), { cause: error });
         throw error;
       }
+      if (starts && !starts.threadId) await keepThread(message.conversationId, message.id);
       const questionId = input.ask
         ? await createAsyncRequest(ctx.db, {
             ...scope,

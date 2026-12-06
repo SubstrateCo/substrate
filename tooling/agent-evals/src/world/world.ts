@@ -19,11 +19,12 @@ export function day(offset: number) {
   return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
 }
 
+// Entirely authored synthetic fixtures: never import customer data, real chats or local files.
 const people = {
-  priya: { name: "Priya Raman", role: "owner" },
-  marcus: { name: "Marcus Feld", role: "member" },
-  dana: { name: "Dana Whitlock", role: "member" },
-  tom: { name: "Tom Okafor", role: "member" },
+  priya: { name: "Priya Exampleowner", role: "owner" },
+  marcus: { name: "Marcus Exampleengineer", role: "member" },
+  dana: { name: "Dana Exampleseller", role: "member" },
+  tom: { name: "Tom Exampleteammate", role: "member" },
 } as const;
 export type PersonKey = keyof typeof people;
 
@@ -32,7 +33,7 @@ export async function seedWorld(db: Database) {
   const organizationId = `eval-${run}`;
   await db
     .insert(organization)
-    .values({ id: organizationId, name: "Kestrel Labs", slug: organizationId });
+    .values({ id: organizationId, name: "Example Workspace", slug: organizationId });
   await db
     .insert(organizationApps)
     .values((["tasks", "crm"] as const).map((appId) => ({ organizationId, appId, enabled: true })));
@@ -45,7 +46,7 @@ export async function seedWorld(db: Database) {
   const users = await forPeople(async (key) => {
     const person = people[key];
     const userId = `${key}-${run}`;
-    const email = `${key}.${run}@kestrellabs.example`;
+    const email = `${key}.${run}@workspace.example`;
     await db.insert(user).values({
       id: userId,
       name: person.name,
@@ -130,7 +131,8 @@ export async function seedWorld(db: Database) {
       assignee: "marcus",
       due: day(-2),
       priority: "high",
-      description: "Apple Pay button does nothing on iOS Safari since the last deploy.",
+      description:
+        "Example Wallet button does nothing on the mobile browser since the last deploy.",
     },
     {
       key: "seoAudit",
@@ -285,25 +287,25 @@ export async function seedWorld(db: Database) {
   };
   await account(
     "brightline",
-    "Brightline Logistics",
+    "Brightline Example Logistics",
     "brightline.example",
     "Regional freight broker, 300 staff. Evaluating us for dispatcher scheduling.",
   );
   await account(
     "harbor",
-    "Harbor & Finch",
+    "Harbor & Finch Example Studio",
     "harborfinch.example",
     "Boutique architecture studio. Small pilot.",
   );
   await account(
     "calloway",
-    "Calloway Dental Group",
+    "Calloway Example Dental Group",
     "callowaydental.example",
     "Five dental practices in one group.",
   );
   await account(
     "brightside",
-    "Brightside Media",
+    "Brightside Example Media",
     "brightside.example",
     "Video agency. Old lead, went quiet in the autumn.",
   );
@@ -311,8 +313,8 @@ export async function seedWorld(db: Database) {
     "elena",
     {
       given: "Elena",
-      family: "Vasquez",
-      email: "elena.vasquez@brightline.example",
+      family: "Examplebuyer",
+      email: "elena.examplebuyer@brightline.example",
       phone: "+14155550134",
       notes: "Prefers short emails. Decision maker.",
     },
@@ -320,19 +322,19 @@ export async function seedWorld(db: Database) {
   );
   await contact(
     "raj",
-    { given: "Raj", family: "Patel", email: "raj.patel@brightline.example" },
+    { given: "Raj", family: "Exampleoperator", email: "raj.exampleoperator@brightline.example" },
     { account: "brightline", title: "IT Manager" },
   );
   await contact(
     "nora",
-    { given: "Nora", family: "Finch", email: "nora@harborfinch.example" },
+    { given: "Nora", family: "Examplestudio", email: "nora@harborfinch.example" },
     { account: "harbor", title: "Partner", primary: true },
   );
   await contact(
     "sam",
     {
       given: "Sam",
-      family: "Calloway",
+      family: "Exampledentist",
       email: "sam@callowaydental.example",
       phone: "+13125550177",
     },
@@ -340,7 +342,7 @@ export async function seedWorld(db: Database) {
   );
   await contact(
     "elaine",
-    { given: "Elaine", family: "Vasquez", email: "elaine@brightside.example" },
+    { given: "Elaine", family: "Examplebuyer", email: "elaine@brightside.example" },
     { account: "brightside", title: "Producer", primary: true },
   );
   const deal = async (
@@ -387,7 +389,7 @@ export async function seedWorld(db: Database) {
     summary: "Three month pilot for the studio team.",
   });
   await deal("calloway", {
-    title: "Calloway Dental rollout",
+    title: "Calloway Example Dental rollout",
     account: "calloway",
     contact: "sam",
     stage: "Negotiation",
@@ -396,7 +398,7 @@ export async function seedWorld(db: Database) {
     summary: "Rollout to all five locations.",
   });
   await deal("brightside", {
-    title: "Brightside Media starter",
+    title: "Brightside Example Media starter",
     account: "brightside",
     contact: "elaine",
     stage: "Lead",
@@ -443,7 +445,7 @@ export async function seedWorld(db: Database) {
     "sam",
     "meeting",
     7,
-    "On-site visit with Sam at the Lincoln Park practice. He wants all five locations live before summer.",
+    "On-site visit with Sam at the Example District practice. He wants all five locations live before summer.",
   );
   await interaction(
     "nora",
@@ -535,20 +537,20 @@ export async function seedWorld(db: Database) {
     "s3",
     "dana",
     "sales",
-    "Calloway Dental wants a reference customer in healthcare before they sign. Do we have one?",
+    "Calloway Example Dental wants a reference customer in healthcare before they sign. Do we have one?",
   );
   await say(
     "s4",
     "marcus",
     "sales",
-    "We could ask Lakeview Pediatrics, they have been happy since the spring.",
+    "We could ask Lakeview Example Pediatrics, they have been happy since the spring.",
     "s3",
   );
   await say(
     "s5",
     "dana",
     "sales",
-    "New inbound lead: Jordan Ames, Director of Operations at Pinecrest Clinics, asked for a demo. 8 clinics, about 120 front desk staff, scheduling is all spreadsheets today. Lakeview Pediatrics referred them. Email is jordan.ames@pinecrestclinics.example, direct line 617-555-0142. No budget discussed yet.",
+    "New inbound lead: Jordan Examplelead, Director of Operations at Pinecrest Example Clinics, asked for a demo. 8 clinics, about 120 front desk staff, scheduling is all spreadsheets today. Lakeview Example Pediatrics referred them. Email is jordan.examplelead@pinecrestclinics.example, direct line 617-555-0142. No budget discussed yet.",
   );
   const files = new Map<string, Uint8Array>();
   const attachments: Record<string, string> = {};
@@ -596,13 +598,13 @@ export async function seedWorld(db: Database) {
       type: "text/plain",
       bytes: text(
         [
-          "2026-11-24T09:12:03Z INFO  checkout session start platform=ios-safari",
-          "2026-11-24T09:12:04Z INFO  payment sheet requested method=apple_pay",
-          "2026-11-24T09:12:04Z WARN  sandbox credential check: key sk_sandbox_4f2a expires in 0 days",
+          "2026-11-24T09:12:03Z INFO  checkout session start platform=example-mobile",
+          "2026-11-24T09:12:04Z INFO  payment sheet requested method=example_wallet",
+          "2026-11-24T09:12:04Z WARN  sandbox credential check: key EXAMPLE_NONSECRET_KEY expires in 0 days",
           "2026-11-24T09:12:05Z ERROR PaymentSheetError: sandbox API key expired on 2026-11-20",
-          "2026-11-24T09:12:05Z ERROR merchant identifier merchant.example.kestrel.staging is not registered for this key",
+          "2026-11-24T09:12:05Z ERROR merchant identifier merchant.example.workspace.staging is not registered for this key",
           "2026-11-24T09:12:05Z INFO  payment sheet dismissed result=failed",
-          "2026-11-24T09:14:41Z INFO  checkout session start platform=android-chrome",
+          "2026-11-24T09:14:41Z INFO  checkout session start platform=example-desktop",
           "2026-11-24T09:14:43Z INFO  payment completed method=card",
         ].join("\n"),
       ),
@@ -612,14 +614,14 @@ export async function seedWorld(db: Database) {
     "b2",
     "marcus",
     "bugs",
-    "This is what customers see on iPhone when they tap the button.",
+    "This is the synthetic mobile error screen shown when the button is tapped.",
     {
-      name: "apple-pay-error.png",
+      name: "example-wallet-error.png",
       type: "image/png",
       bytes: new Uint8Array(
         await sharp(
           Buffer.from(
-            `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300"><rect width="640" height="300" fill="#ffffff"/><rect x="40" y="40" width="560" height="220" rx="16" fill="#fdecec" stroke="#c0392b" stroke-width="3"/><text x="320" y="120" font-family="Arial, sans-serif" font-size="30" font-weight="bold" fill="#c0392b" text-anchor="middle">Apple Pay is not available</text><text x="320" y="170" font-family="Arial, sans-serif" font-size="24" fill="#333333" text-anchor="middle">Please try another payment method.</text><text x="320" y="220" font-family="Arial, sans-serif" font-size="26" font-weight="bold" fill="#333333" text-anchor="middle">Error code PAY-4012</text></svg>`,
+            `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300"><rect width="640" height="300" fill="#ffffff"/><rect x="40" y="40" width="560" height="220" rx="16" fill="#fdecec" stroke="#c0392b" stroke-width="3"/><text x="320" y="120" font-family="Arial, sans-serif" font-size="30" font-weight="bold" fill="#c0392b" text-anchor="middle">Example Wallet is not available</text><text x="320" y="170" font-family="Arial, sans-serif" font-size="24" fill="#333333" text-anchor="middle">Please try another payment method.</text><text x="320" y="220" font-family="Arial, sans-serif" font-size="26" font-weight="bold" fill="#333333" text-anchor="middle">Error code PAY-4012</text></svg>`,
           ),
         )
           .png()
@@ -638,14 +640,14 @@ export async function seedWorld(db: Database) {
       bytes: text(
         [
           "clinic,city,front_desk_staff",
-          "Riverside,Springfield,31",
-          "Oak Hill,Springfield,18",
-          "Harbor View,Salem,16",
-          "Maple Court,Salem,14",
-          "Northgate,Dover,12",
-          "Lakeside,Dover,11",
-          "Elm Street,Concord,10",
-          "Pine Ridge,Concord,8",
+          "Example Riverside,Example City A,31",
+          "Example Oak Hill,Example City A,18",
+          "Example Harbor View,Example City B,16",
+          "Example Maple Court,Example City B,14",
+          "Example Northgate,Example City C,12",
+          "Example Lakeside,Example City C,11",
+          "Example Elm Street,Example City D,10",
+          "Example Pine Ridge,Example City D,8",
         ].join("\n"),
       ),
     },

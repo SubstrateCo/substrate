@@ -1,6 +1,7 @@
 import type { MemoryScope } from "@substrate/contracts/agent-work";
 
 import { agentId, CodeError, organizationId, runtimeFixture } from "../test-support.ts";
+import { memoryChanges } from "./memory.ts";
 import { reflectionIdleMs } from "./reflection.ts";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rejects } from "node:assert/strict";
@@ -28,7 +29,7 @@ test("profile prefix is stable and notes and deltas arrive once", async () => {
   const first = await f.message();
   const opened = f.commands.find((command) => command.type === "open");
   expect(opened?.type === "open" && opened.prefix).toContain(
-    "## What you remember\n\n- Use short answers.",
+    "## What you remember\n\nYour owner gave you these rules. They hold in every conversation until your owner changes them.\n\n- Use short answers.",
   );
   expect(f.turnCommand(first.turnId).input.text).toContain("(notes, expires");
   await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
@@ -140,6 +141,25 @@ test("main-folder memory write rules allow observe notes but not unattended prof
     input: { operations: [] },
   });
   expect(keeperOnly).toMatchObject({ success: false, error: { code: "FORBIDDEN" } });
+  // A main turn never shows turn IDs, so a turn source there is a guess. The host records the
+  // turn that wrote the entry itself.
+  const guessed = await f.runtime.handleLocalTool({
+    ...request,
+    tool: "remember",
+    input: {
+      scope: { kind: "notes" },
+      text: "Waiting for the owner's answer.",
+      sources: [{ kind: "turn", id: crypto.randomUUID() }],
+    },
+  });
+  expect(guessed.success).toBe(true);
+  const note = (
+    await f.store.memories.list(organizationId, agentId, [{ kind: "notes" }], f.now())
+  )[0];
+  expect(note).toMatchObject({
+    text: "Waiting for the owner's answer.",
+    originTurnId: turn.turn.id,
+  });
 });
 
 test("scoped notes accompany subscription and review items", async () => {
@@ -555,4 +575,48 @@ test("direct-conversation memories carry privacy markers and each local write no
     (await f.runtime.memoryList(agentId)).find((entry) => entry.text === "Merged privately.")
       ?.originPrivate,
   ).toBe(true);
+});
+
+test("work that a memory review set is shown apart from what the agent only has to know", async () => {
+  await f.store.memories.apply(
+    organizationId,
+    agentId,
+    [
+      { op: "add", scope: { kind: "notes" }, text: "Owner asked about the launch on 7 Dec." },
+      { op: "add", scope: { kind: "notes" }, text: "To do: subscribe to the launch project." },
+    ],
+    origin,
+    f.now(),
+  );
+  const entries = await f.store.memories.list(organizationId, agentId, undefined, f.now());
+  const known = entries.find((entry) => entry.text.startsWith("Owner asked"));
+  const todo = entries.find((entry) => entry.text.startsWith("To do:"));
+  const block = await memoryChanges(
+    { organizationId, now: f.now, store: f.store },
+    { userAgentId: agentId, memoryCursor: null, prefix: null },
+  );
+  const [memory, work] = block!.split("\nYour memory review set this work for you.");
+  expect(memory).toBe(
+    `Memory changed:\n+ [${known!.id}] (notes, expires ${known!.expiresAt}) Owner asked about the launch on 7 Dec.`,
+  );
+  expect(work).toEndWith(`then forget its note:\n- [${todo!.id}] subscribe to the launch project.`);
+});
+
+test("the first turn of a session restates the owner's rules, and later turns do not", async () => {
+  await f.store.memories.apply(
+    organizationId,
+    agentId,
+    [{ op: "add", scope: { kind: "profile" }, text: "Give Dana the demo task for a new lead." }],
+    origin,
+    f.now(),
+  );
+  const context = { organizationId, now: f.now, store: f.store };
+  const prefix = "## What you remember\n\n- Give Dana the demo task for a new lead.";
+  // The prefix holds the rule, so the memory list leaves it out; the turn still states it.
+  expect(await memoryChanges(context, { userAgentId: agentId, memoryCursor: null, prefix })).toBe(
+    "Your owner gave you these standing rules and asks you to follow them in this conversation:\n- Give Dana the demo task for a new lead.",
+  );
+  expect(
+    await memoryChanges(context, { userAgentId: agentId, memoryCursor: f.now() + 1, prefix }),
+  ).toBeNull();
 });

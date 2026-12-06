@@ -1,0 +1,33 @@
+name: substrate-evals
+services:
+  evals-db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: substrate_test
+      POSTGRES_PASSWORD: substrate_test
+      POSTGRES_DB: substrate_test
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U substrate_test -d substrate_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  evals:
+    build: .
+    depends_on:
+      evals-db:
+        condition: service_healthy
+    environment:
+      TEST_DATABASE_URL: postgres://substrate_test:substrate_test@evals-db:5432/substrate_test
+      TZ: America/New_York
+    volumes:
+      # EVALS_SRC: another checkout to measure, such as a worktree of an earlier commit.
+      - ${EVALS_SRC:-../../..}:/src:ro
+      - ${EVALS_OUT:-../../../.runtime/evals}:/out
+      - ${EVALS_SECRETS:?Start the container with bun run evals:docker}:/run/secrets/evals:ro
+      - evals_work:/work
+      - evals_bun_cache:/home/bun/.bun/install/cache
+volumes:
+  evals_work:
+  evals_bun_cache:

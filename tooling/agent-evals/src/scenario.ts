@@ -9,6 +9,8 @@ export interface ScenarioAgent {
   actorId: string;
   /** The owner's direct conversation with the agent. */
   conversationId: string;
+  /** Isolated native working folder, for local evaluation fixtures only. */
+  directory: string;
   /** Adds an entry to the agent's memory on its home device, as an earlier turn would have. */
   remember(scope: MemoryScope, text: string): Promise<void>;
 }
@@ -31,7 +33,24 @@ interface Around {
   during?: Change;
 }
 
-export type Step =
+export type Step = (
+  | PlainStep
+  /**
+   * The next working day starts: the clock moves `advance` days (default 1) to nine in the
+   * morning, expired notes go, and every conversation continues in a fresh native session with no
+   * handoff. Only what the agent kept outside its context is still there.
+   */
+  | { type: "day"; advance?: number }
+  /** The host's background memory review runs over the work since the last review. */
+  | { type: "reflect" }
+  /** The server's weekly review of the agent's subscriptions. */
+  | { type: "weekly-review" }
+) & {
+  /** Names the step's turn in the run record, so that a check can find it. */
+  id?: string;
+};
+
+type PlainStep =
   /** `also` are more owner messages sent before the turn is claimed: one turn gets them all. */
   | ({ type: "message"; text: string; also?: string[] } & Around)
   | ({ type: "mention"; conversation: string; replyTo: string; text: string } & Around)
@@ -53,6 +72,8 @@ export interface Check {
   name: string;
   pass: boolean;
   detail?: string;
+  /** The part of an evolution scorecard the check counts toward. */
+  dimension?: string;
 }
 
 export const areas = [
@@ -68,6 +89,8 @@ export const areas = [
   "agent-work",
   "memory",
   "dynamic",
+  "code",
+  "web",
 ] as const;
 type Area = (typeof areas)[number];
 
@@ -77,9 +100,20 @@ export interface Scenario {
   area?: Area;
   apps: string[];
   appsOff?: ("tasks" | "crm")[];
+  /** The owner's own instructions for the agent. Default: none. */
+  instructions?: string;
+  /**
+   * The control arm: the agent's memory is emptied at the start of each day. A career whose later
+   * checks still pass does not measure what the agent kept.
+   */
+  amnesia?: boolean;
+  /** The run starts at nine in the morning of the next such weekday (0 is Sunday), not now. */
+  startWeekday?: number;
   steps: Step[];
   budget: number;
   setup?(world: World, agent: ScenarioAgent): Promise<void>;
+  /** Releases scenario-owned resources, including when the harness or grading fails. */
+  cleanup?(world: World): Promise<void>;
   check(world: World, record: RunRecord): Promise<Check[]>;
 }
 

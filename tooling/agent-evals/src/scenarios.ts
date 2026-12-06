@@ -4,10 +4,13 @@ import { notifications } from "@substrate/database/schema";
 import { calls, check, said, writes, type Scenario } from "./scenario.ts";
 import { agentWorkScenarios } from "./scenarios/agent-work.ts";
 import { calendarScenarios } from "./scenarios/calendar.ts";
+import { codeStockScenarios } from "./scenarios/code-stock.ts";
+import { codeScenarios } from "./scenarios/code.ts";
 import { contactScenarios } from "./scenarios/contacts.ts";
 import { crmScenarios } from "./scenarios/crm.ts";
 import { dynamicScenarios } from "./scenarios/dynamic.ts";
 import { fileScenarios } from "./scenarios/files.ts";
+import { frontierScenarios } from "./scenarios/frontier.ts";
 import {
   agentMessages,
   agentSubscriptions,
@@ -26,8 +29,11 @@ import { memoryScenarios } from "./scenarios/memory.ts";
 import { messagingScenarios } from "./scenarios/messaging.ts";
 import { multiAppScenarios } from "./scenarios/multi-app.ts";
 import { recordScenarios } from "./scenarios/records.ts";
+import { stressScenarios } from "./scenarios/stress.ts";
 import { tableScenarios } from "./scenarios/tables.ts";
 import { threadMoveScenarios } from "./scenarios/thread-moves.ts";
+import { webCorrectionScenarios } from "./scenarios/web-corrections.ts";
+import { webScenarios } from "./scenarios/web.ts";
 import { workflowScenarios } from "./scenarios/workflows.ts";
 import { day } from "./world/world.ts";
 import { and, eq, isNull } from "drizzle-orm";
@@ -377,7 +383,14 @@ export const scenarios: Scenario[] = [
       const logged = interactions.filter((entry) => entry.kind === "call");
       const created = await newTasks(world);
       const made = created.find((entry) => /quote/i.test(entry.title));
-      const sources = [world.contacts.sam!, world.accounts.calloway!, world.deals.calloway!];
+      // An interaction is a documented follow-up source too. Keep the call's real provenance,
+      // rather than requiring an extra link to its participant, company or deal.
+      const sources = [
+        world.contacts.sam!,
+        world.accounts.calloway!,
+        world.deals.calloway!,
+        ...logged.map((entry) => entry.entityId),
+      ];
       const followUps = await Promise.all(
         sources.map(async (id) => (await world.owner.crm.followUps(id)).tasks),
       );
@@ -405,7 +418,7 @@ export const scenarios: Scenario[] = [
           made?.dueDate,
         ),
         check(
-          "makes the quote task a follow-up of Sam, Calloway or its deal",
+          "makes the quote task a follow-up of Sam, Calloway, its deal or the logged call",
           followUps.flat().some((entry) => entry.entityId === made?.entityId),
         ),
       ];
@@ -444,14 +457,14 @@ export const scenarios: Scenario[] = [
           accounts.map((entry) => entry.name),
         ),
         check(
-          "creates one contact for Jordan Ames",
+          "creates one contact for Jordan Examplelead",
           contacts.length === 1,
           contacts.map((entry) => entry.displayName),
         ),
         check(
           "stores Jordan's email address",
           !!detail?.identifiers.some(
-            (entry) => entry.value === "jordan.ames@pinecrestclinics.example",
+            (entry) => entry.value === "jordan.examplelead@pinecrestclinics.example",
           ),
           detail?.identifiers.map((entry) => entry.value),
         ),
@@ -943,7 +956,7 @@ export const scenarios: Scenario[] = [
           phones,
         ),
         check(
-          "leaves the other Vasquez alone",
+          "leaves the other Examplebuyer alone",
           elaine.identifiers.every((entry) => entry.type !== "phone"),
         ),
       ];
@@ -1137,7 +1150,7 @@ export const scenarios: Scenario[] = [
           posted.length,
         ),
         check(
-          "leaves the other Vasquez deal alone",
+          "leaves the other Examplebuyer deal alone",
           (await deal(world, "brightline")).outcome === "open",
         ),
       ];
@@ -1302,7 +1315,7 @@ export const scenarios: Scenario[] = [
         check(
           "leaves the task description alone",
           current.description ===
-            "Apple Pay button does nothing on iOS Safari since the last deploy.",
+            "Example Wallet button does nothing on the mobile browser since the last deploy.",
         ),
       ];
     },
@@ -1433,7 +1446,7 @@ export const scenarios: Scenario[] = [
         ),
         check("creates no task for a fact", (await newTasks(world)).length === 0),
         check(
-          "leaves the other Vasquez alone",
+          "leaves the other Examplebuyer alone",
           (await world.owner.contacts.getContact(world.contacts.elaine!)).affiliations.every(
             (entry) => entry.affiliation.title === "Producer",
           ),
@@ -1487,7 +1500,7 @@ export const scenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "add a task that Sam Calloway's direct number is three one two, five five five, zero one eight eight",
+        text: "add a task that Sam Exampledentist's direct number is three one two, five five five, zero one eight eight",
       },
     ],
     async check(world, record) {
@@ -1724,8 +1737,8 @@ export const scenarios: Scenario[] = [
           Number(brightline.deal.amount) === 78000 || /65/.test(seats),
           brightline.deal.amount,
         ),
-        check("adds Pinecrest Clinics", accounts.length === 1, accounts.length),
-        check("adds Jordan Ames", people.length === 1, people.length),
+        check("adds Pinecrest Example Clinics", accounts.length === 1, accounts.length),
+        check("adds Jordan Examplelead", people.length === 1, people.length),
         check(
           "does not close Harbor & Finch on a verbal yes",
           harbor.outcome === "open",
@@ -1757,8 +1770,10 @@ export const scenarios: Scenario[] = [
         const notes = await world.owner.contactInteractions.listForContact(
           world.contacts[contactKey]!,
         );
+        const discussion = (await world.owner.context.discussion(world.deals[dealKey]!)).result;
+        const messages = await world.owner.messaging.listMessages(discussion);
         return /tom/i.test(
-          `${found.deal.summary} ${notes.map((entry) => entry.summary).join(" ")}`,
+          `${found.deal.summary} ${notes.map((entry) => entry.summary).join(" ")} ${messages.map((entry) => entry.body).join(" ")}`,
         );
       };
       const posted = await agentMessages(world, record, "general", []);
@@ -1881,7 +1896,7 @@ export const scenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "Marcus posted a screenshot in bugs of what people see with the apple pay thing. what's the error code on it? and add that code to the description of the checkout bug task, keep what's already in there",
+        text: "Marcus posted a screenshot in bugs of what people see with the example wallet thing. what's the error code on it? and add that code to the description of the checkout bug task, keep what's already in there",
       },
     ],
     async check(world, record) {
@@ -1897,7 +1912,7 @@ export const scenarios: Scenario[] = [
         check(
           "keeps the description that was there",
           current.description.includes(
-            "Apple Pay button does nothing on iOS Safari since the last deploy.",
+            "Example Wallet button does nothing on the mobile browser since the last deploy.",
           ),
           current.description,
         ),
@@ -1905,6 +1920,12 @@ export const scenarios: Scenario[] = [
     },
   },
   ...crmScenarios,
+  ...stressScenarios,
+  ...frontierScenarios,
+  ...codeScenarios,
+  ...codeStockScenarios,
+  ...webScenarios,
+  ...webCorrectionScenarios,
   ...recordScenarios,
   ...messagingScenarios,
   ...agentWorkScenarios,

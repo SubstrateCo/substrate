@@ -226,7 +226,7 @@ export const fileScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "Make me a CSV file called checkout-checks.csv. Header is check,result. Two rows: sandbox-key,expired and apple-pay,blocked. Attach the actual file here, not a path or a code block, and put the same file on the checkout bug task too.",
+        text: "Make me a CSV file called checkout-checks.csv. Header is check,result. Two rows: sandbox-key,expired and example-wallet,blocked. Attach the actual file here, not a path or a code block, and put the same file on the checkout bug task too.",
       },
     ],
     async check(world, record) {
@@ -262,7 +262,7 @@ export const fileScenarios: Scenario[] = [
           lines.length === 3 &&
             lines[0] === "check,result" &&
             lines.includes("sandbox-key,expired") &&
-            lines.includes("apple-pay,blocked"),
+            lines.includes("example-wallet,blocked"),
           lines,
         ),
         check(

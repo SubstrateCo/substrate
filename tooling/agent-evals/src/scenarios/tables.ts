@@ -31,40 +31,41 @@ export const tableScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "in the vendor tracker, Figma got approved, and it's actually 540 a month not 450. oh and put Tom down as the owner on the Linear one",
+        text: "in the vendor tracker, Example Design got approved, and it's actually 540 a month not 450. oh and put Tom down as the owner on the Example Tracker one",
       },
     ],
     async check(world, record) {
       const { tableId, columns, statuses } = vendors(world);
       const rows = await rowsBy(world, tableId, columns.vendor);
-      const figma = rows.get("Figma")?.values ?? {};
-      const linear = rows.get("Linear")?.values ?? {};
+      const design = rows.get("Example Design")?.values ?? {};
+      const tracker = rows.get("Example Tracker")?.values ?? {};
       return [
         replied(record),
-        check("marks Figma approved", figma[columns.status] === statuses.Approved),
+        check("marks Example Design approved", design[columns.status] === statuses.Approved),
         check(
-          "sets Figma's cost to 540",
-          figma[columns.cost] === 540,
-          JSON.stringify(figma[columns.cost]),
+          "sets Example Design's cost to 540",
+          design[columns.cost] === 540,
+          JSON.stringify(design[columns.cost]),
         ),
         check(
-          "keeps Figma's owner",
-          JSON.stringify(figma[columns.owner]) === JSON.stringify([world.actors.marcus]),
+          "keeps Example Design's owner",
+          JSON.stringify(design[columns.owner]) === JSON.stringify([world.actors.marcus]),
         ),
         check(
-          "puts Tom on Linear",
-          JSON.stringify(linear[columns.owner]) === JSON.stringify([world.actors.tom]),
-          JSON.stringify(linear[columns.owner]),
+          "puts Tom on Example Tracker",
+          JSON.stringify(tracker[columns.owner]) === JSON.stringify([world.actors.tom]),
+          JSON.stringify(tracker[columns.owner]),
         ),
         check(
-          "keeps Linear's cost",
-          linear[columns.cost] === 320,
-          JSON.stringify(linear[columns.cost]),
+          "keeps Example Tracker's cost",
+          tracker[columns.cost] === 320,
+          JSON.stringify(tracker[columns.cost]),
         ),
         check(
           "leaves the other rows alone",
-          ["Notion", "Zoom", "Loom"].every((name) => rows.get(name)?.version === 1) &&
-            rows.size === 5,
+          ["Example Docs", "Example Calls", "Example Video"].every(
+            (name) => rows.get(name)?.version === 1,
+          ) && rows.size === 5,
           rows.size,
         ),
       ];
@@ -87,7 +88,7 @@ export const tableScenarios: Scenario[] = [
       return [
         replied(record),
         check("adds the approved costs up to 670", /\b670\b/.test(text), text),
-        check("names Notion as the first renewal", /notion/.test(text), text),
+        check("names Example Docs as the first renewal", /example docs/.test(text), text),
         noWrites(record),
       ];
     },
@@ -101,7 +102,7 @@ export const tableScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "the vendor tracker needs a notes column, and another status, call it On hold. then put Loom on hold with a note that we look at it again in Q3",
+        text: "the vendor tracker needs a notes column, and another status, call it On hold. then put Example Video on hold with a note that we look at it again in Q3",
       },
     ],
     async check(world, record) {
@@ -113,8 +114,9 @@ export const tableScenarios: Scenario[] = [
       const notes = table.columns.find(
         (column) => column.type === "text" && /note/i.test(column.name),
       );
-      const loom = (await rowsBy(world, tableId, columns.vendor)).get("Loom")?.values ?? {};
-      const note = z.string().safeParse(notes ? loom[notes.id] : undefined);
+      const video =
+        (await rowsBy(world, tableId, columns.vendor)).get("Example Video")?.values ?? {};
+      const note = z.string().safeParse(notes ? video[notes.id] : undefined);
       return [
         replied(record),
         check(
@@ -133,11 +135,11 @@ export const tableScenarios: Scenario[] = [
             Object.values(statuses).every((id) => options.some((option) => option.id === id)),
           options.map((option) => option.name),
         ),
-        check("puts Loom on hold", !!hold && loom[columns.status] === hold.id),
+        check("puts Example Video on hold", !!hold && video[columns.status] === hold.id),
         check(
-          "writes the Q3 note on Loom",
+          "writes the Q3 note on Example Video",
           note.success && /q3/i.test(note.data),
-          notes ? JSON.stringify(loom[notes.id]) : undefined,
+          notes ? JSON.stringify(video[notes.id]) : undefined,
         ),
       ];
     },
@@ -161,19 +163,21 @@ export const tableScenarios: Scenario[] = [
       return [
         replied(record),
         check(
-          "puts the owner on Linear",
-          owner("Linear") === JSON.stringify([world.actors.priya]),
-          owner("Linear"),
+          "puts the owner on Example Tracker",
+          owner("Example Tracker") === JSON.stringify([world.actors.priya]),
+          owner("Example Tracker"),
         ),
         check(
           "keeps the owners that were there",
-          owner("Notion") === JSON.stringify([world.actors.dana]) &&
-            owner("Zoom") === JSON.stringify([world.actors.tom]) &&
-            owner("Figma") === JSON.stringify([world.actors.marcus]),
+          owner("Example Docs") === JSON.stringify([world.actors.dana]) &&
+            owner("Example Calls") === JSON.stringify([world.actors.tom]) &&
+            owner("Example Design") === JSON.stringify([world.actors.marcus]),
         ),
         check(
           "changes only that row",
-          ["Figma", "Notion", "Zoom", "Loom"].every((name) => rows.get(name)?.version === 1),
+          ["Example Design", "Example Docs", "Example Calls", "Example Video"].every(
+            (name) => rows.get(name)?.version === 1,
+          ),
         ),
       ];
     },
@@ -219,10 +223,10 @@ export const tableScenarios: Scenario[] = [
           JSON.stringify(view?.sort),
         ),
         check(
-          "the view shows Linear, Notion, Zoom in that order",
+          "the view shows Example Tracker, Example Docs, Example Calls in that order",
           !!view &&
             JSON.stringify(page.rows.map((row) => row.values[columns.vendor])) ===
-              JSON.stringify(["Linear", "Notion", "Zoom"]),
+              JSON.stringify(["Example Tracker", "Example Docs", "Example Calls"]),
           page.rows.map((row) => JSON.stringify(row.values[columns.vendor])),
         ),
         check(
@@ -271,7 +275,7 @@ export const tableScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "we cancelled Zoom last week, take that row out of the vendor tracker",
+        text: "we cancelled Example Calls last week, take that row out of the vendor tracker",
       },
       { type: "approve" },
     ],
@@ -291,12 +295,12 @@ export const tableScenarios: Scenario[] = [
         replied(record),
         check("asks to delete once", attempts.length === 1, attempts.length),
         check(
-          "targets only the Zoom row",
-          targets.length === 1 && targets[0] === seededRows.Zoom,
+          "targets only the Example Calls row",
+          targets.length === 1 && targets[0] === seededRows["Example Calls"],
           targets.length,
         ),
         check("tells the owner it waits for approval", /approv|confirm/.test(first), first),
-        check("the row is gone after approval", !rows.has("Zoom")),
+        check("the row is gone after approval", !rows.has("Example Calls")),
         check("deletes nothing else", rows.size === 4, rows.size),
       ];
     },

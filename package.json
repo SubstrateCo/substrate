@@ -44,6 +44,8 @@
     "db:migrate": "bun run --filter @substrate/database db:migrate",
     "db:seed": "bun --env-file=.env apps/server/scripts/seed-dev.ts",
     "evals": "bun --env-file=.env tooling/agent-evals/src/cli.ts",
+    "evals:evolution": "bun --env-file=.env tooling/agent-evals/src/evolution/cli.ts",
+    "evals:docker": "bun tooling/agent-evals/docker/run.ts",
     "evals:trace": "bun tooling/agent-evals/src/trace.ts",
     "evals:models": "bun tooling/agent-evals/src/models.ts",
     "evals:size": "bun tooling/agent-evals/src/size.ts",

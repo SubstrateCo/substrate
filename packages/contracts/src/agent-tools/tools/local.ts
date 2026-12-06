@@ -11,7 +11,7 @@ export const localTools = {
   remember: {
     title: "Remember",
     description:
-      "Keep a lasting owner preference in profile, working state in notes, or learning in its subscription or routine scope. Notes expire after 14 days by default, at most 90 days. Use replaces to replace an entry in the same scope. When copying or merging memories, name their IDs in sources as {kind: 'memory', id}. If full, merge or replace entries first. Only the owner can ask you to remember or forget.",
+      "Keep what you learned, so that later conversations have it. profile: a lasting rule for how your owner wants things done, such as a preference, a default or a procedure; one rule per entry, with when it applies. notes: working state with an expiry, 14 days by default and at most 90. A subscription or routine scope: what you learned there. When your owner changes a rule, pass the old entry's ID in replaces; do not add a second entry. When your owner takes a rule back, call forget; do not replace it with an entry that says it ended. The host records this turn as the source: set sources only when you copy or merge entries, as {kind: 'memory', id}. If full, merge or replace entries first. Only the owner can ask you to remember or forget.",
     readOnly: false,
     idempotent: false,
     input: z.strictObject({
@@ -25,7 +25,8 @@ export const localTools = {
   },
   forget: {
     title: "Forget",
-    description: "Remove one memory entry by ID. Only the owner can ask you to forget.",
+    description:
+      "Remove one memory entry by ID: your owner took the rule back, or it no longer holds. Removing it is enough; do not add an entry that says it ended. Only the owner can ask you to forget.",
     readOnly: false,
     idempotent: true,
     input: z.strictObject({ id: z.uuid() }),

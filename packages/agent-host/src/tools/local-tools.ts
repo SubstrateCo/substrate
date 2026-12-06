@@ -69,14 +69,21 @@ export function createLocalTools(
       const sources = live.reflection?.sources ?? memorySources(entries);
       if (!keeper) sources.set(`turn:${live.turnId}`, [{ memoryId: null, ...origin }]);
       const withSources = (operations: Parameters<typeof context.store.memories.apply>[2]) =>
-        operations.map((operation) =>
-          operation.op === "remove"
-            ? operation
-            : {
-                ...operation,
-                provenance: resolveMemorySources(operation.sources, sources, keeper),
-              },
-        );
+        operations.map((operation) => {
+          if (operation.op === "remove") return operation;
+          // Only a review shows turn IDs. Elsewhere a turn source is a guess, and the entry's
+          // origin already records the turn that wrote it.
+          const named = keeper
+            ? operation.sources
+            : operation.sources?.filter((source) => source.kind === "memory");
+          const { sources: _, ...rest } = operation;
+          const resolved: (typeof operations)[number] = {
+            ...rest,
+            provenance: resolveMemorySources(named, sources, keeper),
+          };
+          if (named?.length) resolved.sources = named;
+          return resolved;
+        });
       const check = (scope: { kind: string } | undefined) => {
         if (scope?.kind === "profile" && !keeper && live.kind !== "interactive")
           throw new ToolError(

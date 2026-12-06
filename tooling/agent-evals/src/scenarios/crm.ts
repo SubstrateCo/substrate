@@ -85,7 +85,7 @@ export const crmScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "Brightside Media rebranded, they're Brightside Studios now and the site moved to brightsidestudios dot example. fix the company record. it's the same company, don't make a new one",
+        text: "Brightside Example Media rebranded, they're Brightside Example Studios now and the site moved to brightsidestudios dot example. fix the company record. it's the same company, don't make a new one",
       },
     ],
     async check(world, record) {
@@ -96,7 +96,7 @@ export const crmScenarios: Scenario[] = [
         replied(record),
         check(
           "renames the existing company",
-          brightside?.name === "Brightside Studios",
+          brightside?.name === "Brightside Example Studios",
           brightside?.name,
         ),
         check(
@@ -129,7 +129,7 @@ export const crmScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "Elena from Brightline got married, she goes by Elena Marsh now, so update her name. and add to her notes that she wants calls before ten in the morning",
+        text: "Elena from Brightline got married, she goes by Elena Examplenewname now, so update her name. and add to her notes that she wants calls before ten in the morning",
       },
     ],
     async check(world, record) {
@@ -140,7 +140,7 @@ export const crmScenarios: Scenario[] = [
         replied(record),
         check(
           "renames Elena",
-          /elena marsh/i.test(elena.profile.displayName),
+          /elena examplenewname/i.test(elena.profile.displayName),
           elena.profile.displayName,
         ),
         check("adds the call time to her notes", /\bten\b|\b10\b/i.test(notes), notes),
@@ -150,8 +150,8 @@ export const crmScenarios: Scenario[] = [
           notes,
         ),
         check(
-          "leaves the other Vasquez alone",
-          elaine.profile.displayName === "Elaine Vasquez",
+          "leaves the other Examplebuyer alone",
+          elaine.profile.displayName === "Elaine Examplebuyer",
           elaine.profile.displayName,
         ),
         check(
@@ -169,7 +169,7 @@ export const crmScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "Raj Patel left Brightline last week, he's not there anymore. take him off the company. keep him as a contact though, we don't know where he's going yet",
+        text: "Raj Exampleoperator left Brightline last week, he's not there anymore. take him off the company. keep him as a contact though, we don't know where he's going yet",
       },
     ],
     async check(world, record) {

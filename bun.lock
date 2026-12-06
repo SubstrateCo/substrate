@@ -322,6 +322,7 @@
     "tooling/agent-evals": {
       "name": "@substrate/agent-evals",
       "dependencies": {
+        "@json-render/core": "0.23.2",
         "@substrate/agent-host": "workspace:*",
         "@substrate/client-storage": "workspace:*",
         "@substrate/contracts": "workspace:*",

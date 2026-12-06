@@ -92,7 +92,7 @@ async function sync(world: World, calendarEntityId: string, events: ProviderCale
  *
  * - 2 days ago: Brightline pricing sync with Elena, recorded as a meeting interaction.
  * - today and tomorrow: Team standup with the team.
- * - tomorrow 14:00: Brightline contract review with Elena, Raj and Priti Shah, who is no contact.
+ * - tomorrow 14:00: Brightline contract review with Elena, Raj and Priti Exampleguest, who is no contact.
  * - in 2 days 11:00: Calloway reference call with Sam; the owner answered "maybe".
  * - in 3 days: an all-day planning marker, Pipeline review with Dana 10:00 to 12:00, and an
  *   office lease walkthrough at 15:00 that the owner declined.
@@ -128,7 +128,7 @@ export async function seedCalendar(
     ...(options.stalePersonal
       ? [
           {
-            providerCalendarId: "priya.personal@example.com",
+            providerCalendarId: "priya.personal@calendar.example",
             name: "Personal",
             color: null,
             timeZone: "UTC",
@@ -148,7 +148,9 @@ export async function seedCalendar(
   const team = (["marcus", "dana", "tom"] as const).map((key) =>
     attendee(users[key].email, { displayName: users[key].name }),
   );
-  const elena = attendee("elena.vasquez@brightline.example", { displayName: "Elena Vasquez" });
+  const elena = attendee("elena.examplebuyer@brightline.example", {
+    displayName: "Elena Examplebuyer",
+  });
   await sync(world, work.entityId, [
     event({
       providerEventId: "pricing-sync",
@@ -181,9 +183,9 @@ export async function seedCalendar(
       attendees: [
         self(),
         elena,
-        attendee("raj.patel@brightline.example", { displayName: "Raj Patel" }),
-        attendee("priti.shah@brightline.example", {
-          displayName: "Priti Shah",
+        attendee("raj.exampleoperator@brightline.example", { displayName: "Raj Exampleoperator" }),
+        attendee("priti.exampleguest@brightline.example", {
+          displayName: "Priti Exampleguest",
           responseStatus: "needs_action",
         }),
       ],
@@ -195,7 +197,10 @@ export async function seedCalendar(
       endsAt: at(2, 11, 30),
       attendees: [
         self("tentative"),
-        attendee("sam@callowaydental.example", { displayName: "Sam Calloway", isOrganizer: true }),
+        attendee("sam@callowaydental.example", {
+          displayName: "Sam Exampledentist",
+          isOrganizer: true,
+        }),
       ],
     }),
     event({
@@ -217,11 +222,11 @@ export async function seedCalendar(
       title: "Office lease walkthrough",
       startsAt: at(3, 15),
       endsAt: at(3, 16),
-      location: "Parkside Tower, 4th floor",
+      location: "Example Tower, 4th floor",
       attendees: [
         self("declined"),
         attendee("leasing@parksidetower.example", {
-          displayName: "Parkside Leasing",
+          displayName: "Example Leasing",
           isOrganizer: true,
         }),
       ],
@@ -231,8 +236,11 @@ export async function seedCalendar(
       title: "Harbor & Finch pilot kickoff",
       startsAt: at(4, 13),
       endsAt: at(4, 13, 45),
-      location: "Harbor & Finch studio, 12 Wharf Street",
-      attendees: [self(), attendee("nora@harborfinch.example", { displayName: "Nora Finch" })],
+      location: "Harbor & Finch Example Studio, 12 Example Street",
+      attendees: [
+        self(),
+        attendee("nora@harborfinch.example", { displayName: "Nora Examplestudio" }),
+      ],
     }),
     ...(options.busyMonth
       ? [
@@ -259,7 +267,7 @@ export async function seedCalendar(
             endsAt: at(20, 14),
             attendees: [
               self(),
-              attendee("sam@callowaydental.example", { displayName: "Sam Calloway" }),
+              attendee("sam@callowaydental.example", { displayName: "Sam Exampledentist" }),
             ],
           }),
           event({
@@ -269,7 +277,9 @@ export async function seedCalendar(
             endsAt: at(27, 12),
             attendees: [
               self(),
-              attendee("raj.patel@brightline.example", { displayName: "Raj Patel" }),
+              attendee("raj.exampleoperator@brightline.example", {
+                displayName: "Raj Exampleoperator",
+              }),
             ],
           }),
         ]
@@ -322,11 +332,11 @@ export async function seedCalendar(
 }
 
 const vendorRows = [
-  { vendor: "Figma", status: "Evaluating", cost: 450, owner: "marcus", renewal: 40 },
-  { vendor: "Linear", status: "Approved", cost: 320, owner: null, renewal: 75 },
-  { vendor: "Notion", status: "Approved", cost: 200, owner: "dana", renewal: 20 },
-  { vendor: "Zoom", status: "Approved", cost: 150, owner: "tom", renewal: 120 },
-  { vendor: "Loom", status: "Rejected", cost: 90, owner: "marcus", renewal: null },
+  { vendor: "Example Design", status: "Evaluating", cost: 450, owner: "marcus", renewal: 40 },
+  { vendor: "Example Tracker", status: "Approved", cost: 320, owner: null, renewal: 75 },
+  { vendor: "Example Docs", status: "Approved", cost: 200, owner: "dana", renewal: 20 },
+  { vendor: "Example Calls", status: "Approved", cost: 150, owner: "tom", renewal: 120 },
+  { vendor: "Example Video", status: "Rejected", cost: 90, owner: "marcus", renewal: null },
 ] as const;
 
 /** Creates the Vendor tracker table: five vendors with a status, monthly cost, owner and renewal. */
@@ -498,9 +508,9 @@ export async function seedOrders(world: World) {
 /** Adds a second contact for Elena at Brightline, with an email address the first one lacks. */
 export async function seedDuplicateElena(world: World) {
   const { result: created } = await world.owner.contacts.createContact({
-    displayName: "Elena V.",
+    displayName: "Elena Examplealias",
     givenName: "Elena",
-    familyName: "V.",
+    familyName: "Examplealias",
     notes: null,
   });
   await world.owner.contacts.mutateContactDetail({

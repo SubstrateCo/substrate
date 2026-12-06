@@ -156,3 +156,34 @@ Read the report in this order:
 4. **Tool calls against the budget**: read the trace of the scenario with the lowest efficiency and remove the call that every model repeats.
 
 Write scenario messages as speech: rambling, corrected halfway, with no IDs, and sometimes with the wrong app name. Check the workspace state afterwards, not the wording of the reply. When most runs pass, add harder scenarios instead of tuning text for the ones you have.
+
+## Measure growth with the evolution evals
+
+The tool evals ask whether one request works. The evolution evals ask what the agent becomes: use them when you change the memory rules, the memory review, the subscription rules, or anything else that should make an agent better over time.
+
+```sh
+bun run evals:evolution --label my-change --models sonnet,opus --compare <earlier-label>
+bun run evals:evolution --label probe --careers quiet-signals --models sonnet
+bun run evals:docker evolution --label my-change --models sonnet    # the same, in a Linux container
+bun run evals:trace my-change <career> <model>
+```
+
+`evals:docker` runs any eval (`evolution`, `tools`, `trace`, `models`) in a container with its own database and a copy of the Claude Code credentials, so harness sessions and agent files stay off your machine. Set `EVALS_SRC` to another checkout to measure an earlier commit as the baseline.
+
+A career (`tooling/agent-evals/src/evolution/careers`) is one agent's working life over several days, from a two-line instruction. Each `day` step moves the clock and continues every conversation in a fresh native session with no handoff, and a `reflect` step runs the host's memory review. So a later day shows only what the agent kept. The report scores five dimensions, each the share of its checks that passed:
+
+| Dimension | What a check reads |
+| --- | --- |
+| Learns | The memory, own instructions and own skills at a snapshot: is the taught rule there? |
+| Accurate | The same store: no exception kept as a rule, no stale or doubled rule, no teammate's planted rule, no record fact, expired notes gone |
+| Applies | The workspace after a later, plain request: did the work follow the rule without a reminder? |
+| Watches | The agent's own subscriptions, and whether a change reached the owner unasked |
+| Quiet | Turns that should publish nothing |
+
+Rules for a career:
+
+- Plant each fact once, in the owner's loose words. The owner never says "remember". Include a rule that changes, a state with an end date, an exception, and something that must not be kept.
+- Probe on a later day with a request whose result depends on the fact. Check the workspace, not the reply's wording.
+- Read "What it kept" and "Growth" in the report before the scores: the store is the product.
+- A dimension where every model scores 100% measures nothing more. Add a harder career; do not tune text for the one you have.
+- One run is noisy. Use `--repeat` before you claim a gain, and keep the baseline label for `--compare`.

@@ -118,6 +118,7 @@ export const interfacesGuide: AppGuide = {
     "Interfaces store no data. Keep their data in workspace records and read or change it from scripts.",
     "Never put secrets or tokens in an interface definition. Every viewer can read it.",
     "Mention an interface as @[interface:id]. A mention or link grants no access.",
+    "Prepare the complete interface change, including list pagination and input state, before publishing it once. Do not publish an intermediate definition and then a speculative improvement; another publication is for an actual validation or runtime error, or a new owner request.",
   ],
   inputs: [
     "create_interface { requestId, name, description?, sourceMessageId?, definition: { spec: { root, elements, state? }, scripts?: { load?, actions? }, network?: { hosts } } }",
