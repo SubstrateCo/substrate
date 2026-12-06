@@ -4,7 +4,10 @@ import { usePrefetchReferences } from "../../context/references/reference-search
 import { AttachFilesButton, ComposerDraftStrip } from "@/components/attachments/attachment-picker";
 import { FileDropZone } from "@/components/attachments/file-drop-zone";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
-import { ComposerSendRequests } from "@/components/messaging/composer/composer-draft-context";
+import {
+  composerDraftKey,
+  ComposerSendRequests,
+} from "@/components/messaging/composer/composer-draft-context";
 import { Composer as ComposerView } from "@/components/messaging/composer/composer-view";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useAttachmentUploads } from "@/queries/files/use-attachment-uploads";
@@ -28,7 +31,7 @@ function DestinationComposer({ conversationId, threadId, label }: ComposerProps)
   const prefetchReferences = usePrefetchReferences(conversationId);
   const requests = useContext(ComposerSendRequests);
   if (!requests) throw new Error("Composer requires ComposerDraftProvider");
-  const draftKey = `${organizationId}:${conversationId}:${threadId ?? "channel"}`;
+  const draftKey = composerDraftKey(organizationId, conversationId, threadId);
   const send = useSendMessage(organizationId, conversationId, threadId, () => uploads.clear());
   return (
     <div

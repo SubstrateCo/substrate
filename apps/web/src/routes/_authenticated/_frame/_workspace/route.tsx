@@ -1,5 +1,6 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 
+import { FirstAgentGate } from "@/components/onboarding/first-agent-gate";
 import { WorkspaceLinkBoundary } from "@/components/workspace/workspace-link-boundary";
 import { WorkspaceRecordSheet } from "@/components/workspace/workspace-record-sheet";
 import { requireActiveOrganization } from "@/route-guards/organizations";
@@ -36,9 +37,11 @@ function WorkspaceLayout() {
   const { workspaceId, contactId, interactionId, record } = Route.useSearch();
   return (
     <WorkspaceLinkBoundary organizationId={organizationId} workspaceId={workspaceId}>
-      <WorkspaceRecordSheet contactId={contactId} interactionId={interactionId} recordId={record}>
-        <Outlet />
-      </WorkspaceRecordSheet>
+      <FirstAgentGate>
+        <WorkspaceRecordSheet contactId={contactId} interactionId={interactionId} recordId={record}>
+          <Outlet />
+        </WorkspaceRecordSheet>
+      </FirstAgentGate>
     </WorkspaceLinkBoundary>
   );
 }
