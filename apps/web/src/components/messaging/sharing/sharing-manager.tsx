@@ -14,8 +14,8 @@ import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
-import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { PersonAvatar } from "@/components/people/person-avatar";
+import { PeopleList } from "@/components/people/people-list";
+import { PersonRow } from "@/components/people/person-row";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
@@ -28,10 +28,11 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
+import { actorIdentity } from "@/lib/actors/identity";
 import { resourceState, type ResourceStatus } from "@/lib/resource-state";
 import { useSharingAction } from "@/queries/messaging/sharing/mutations";
 import { sharingOptions } from "@/queries/messaging/sharing/options";
-import { Building2, UserMinus } from "lucide-react";
+import { Building2 } from "lucide-react";
 import { toast } from "sonner";
 
 const confirmCopy = {
@@ -284,31 +285,32 @@ function SharingDetailsView({
         </Section>
       )}
       {details.participants.length > 0 && (
-        <Section title="Partner members">
-          {details.participants.map((person) => {
-            const from = organizationName(person.organizationId) ?? "Partner";
-            return (
-              <Row
-                key={person.actorId}
-                icon={<PersonAvatar name={person.name} image={person.image} />}
-                title={person.name}
-                status={from}
-                actions={
-                  <RowActions label={`Actions for ${person.name}`}>
-                    <RowAction
-                      label={`Remove ${person.name}`}
-                      destructive
-                      disabled={pending}
-                      onClick={() => onRemove(person.actorId)}
-                    >
-                      <UserMinus />
-                    </RowAction>
-                  </RowActions>
-                }
+        <section className="grid gap-1">
+          <Heading level={3} variant="label">
+            Partner members
+            <span className="font-normal text-muted-foreground tabular-nums">
+              {" "}
+              · {details.participants.length}
+            </span>
+          </Heading>
+          <PeopleList
+            label="Partner members"
+            items={details.participants.toSorted((a, b) => a.name.localeCompare(b.name))}
+            itemKey={(person) => person.actorId}
+            searchable={(person) => person}
+            renderItem={(person) => (
+              <PersonRow
+                actor={actorIdentity(person)}
+                meta={organizationName(person.organizationId) ?? "Partner"}
+                disabled={pending}
+                remove={{
+                  label: `Remove ${person.name}`,
+                  onRemove: () => onRemove(person.actorId),
+                }}
               />
-            );
-          })}
-        </Section>
+            )}
+          />
+        </section>
       )}
       {details.events.length > 0 && (
         <section className="grid gap-1">

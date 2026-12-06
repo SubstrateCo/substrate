@@ -15,6 +15,8 @@ export type FilterOperator =
 export type FilterOption = {
   value: string;
   label: string;
+  /** A second line that search also matches, such as a person's email. */
+  detail?: string | null;
   icon?: ReactNode;
   group?: string;
 };

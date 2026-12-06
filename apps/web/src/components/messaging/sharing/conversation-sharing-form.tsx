@@ -3,23 +3,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
 import { ConnectOrganizationDialog } from "@/components/connections/connection-dialogs";
-import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { OptionSelect } from "@/components/forms/option-select";
+import { AccessSheet, AccessSheetBody } from "@/components/records/management/access-sheet";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Separator } from "@/components/ui/separator";
 import { useConnectionAction } from "@/queries/connections/mutations";
 import { connectionOptions } from "@/queries/connections/options";
 import { toast } from "sonner";
@@ -94,57 +84,68 @@ function ShareChannelDialog({
   const noPartners = !!data && !partners.length;
   return (
     <>
-      <FormDialog
+      <AccessSheet
         title={title}
         description="Share this channel with a connected organization. Its members can use it right away."
-        saveLabel="Share"
         pending={pending}
-        disabled={!available || !selected}
-        error={error}
-        errorDescription="We couldn’t share this channel. Try again."
         onClose={onClose}
         onRestoreFocus={onRestoreFocus}
-        onSubmit={() => onShare(selected, () => setSelected(""))}
       >
-        {available && (
-          <>
-            {connections.error && (
-              <ErrorState
-                variant="compact"
-                title="Couldn’t load connections"
-                onRetry={() => void connections.refetch()}
-              />
-            )}
-            {data && noPartners && (
-              <NoPartners
-                admin={data.admin}
-                connected={data.connections.length > 0}
-                onConnect={() => setConnecting(true)}
-              />
-            )}
-            {!connections.error && !noPartners && (
-              <Field>
-                <FieldLabel htmlFor="sharing-partner">Organization</FieldLabel>
-                <OptionSelect
-                  value={selected}
-                  onChange={setSelected}
-                  options={partners.map((partner) => ({
-                    value: partner.partnerOrganizationId,
-                    label: partner.name,
-                  }))}
-                  trigger={{ id: "sharing-partner", className: "w-full" }}
-                  placeholder={
-                    connections.isPending ? "Loading organizations" : "Choose an organization"
-                  }
-                  disabled={pending || connections.isPending}
+        <AccessSheetBody>
+          {available && (
+            <div className="grid gap-2">
+              {connections.error && (
+                <ErrorState
+                  variant="compact"
+                  title="Couldn’t load connections"
+                  onRetry={() => void connections.refetch()}
                 />
-              </Field>
-            )}
-            <Separator />
-          </>
-        )}
-        {children}
-      </FormDialog>
+              )}
+              {data && noPartners && (
+                <NoPartners
+                  admin={data.admin}
+                  connected={data.connections.length > 0}
+                  onConnect={() => setConnecting(true)}
+                />
+              )}
+              {!connections.error && !noPartners && (
+                <form
+                  className="flex flex-wrap items-end gap-3"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (selected && !pending) onShare(selected, () => setSelected(""));
+                  }}
+                >
+                  <Field className="min-w-0 flex-1 basis-48">
+                    <FieldLabel htmlFor="sharing-partner">Organization</FieldLabel>
+                    <OptionSelect
+                      value={selected}
+                      onChange={setSelected}
+                      options={partners.map((partner) => ({
+                        value: partner.partnerOrganizationId,
+                        label: partner.name,
+                      }))}
+                      trigger={{ id: "sharing-partner", className: "w-full" }}
+                      placeholder={
+                        connections.isPending ? "Loading organizations" : "Choose an organization"
+                      }
+                      disabled={pending || connections.isPending}
+                    />
+                  </Field>
+                  <PendingButton type="submit" pending={pending} disabled={!selected}>
+                    Share
+                  </PendingButton>
+                </form>
+              )}
+              <FormMessage
+                error={error}
+                errorDescription="We couldn’t share this channel. Try again."
+              />
+            </div>
+          )}
+          {children}
+        </AccessSheetBody>
+      </AccessSheet>
       {connecting && (
         <ConnectFromSharing organizationId={organizationId} onClose={() => setConnecting(false)} />
       )}
@@ -216,27 +217,18 @@ function SharingDetailsDialog({
   onRestoreFocus,
   children,
 }: SharingDialogProps) {
-  const modal = modalDialogProps({ pending, onClose, onRestoreFocus });
   return (
-    <Dialog {...modal.root}>
-      <DialogContent {...modal.content}>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>
-            This channel is shared with your organization. You can remove your people or stop
-            sharing it with your organization.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody>
-          {children}
-          <FormMessage error={error} />
-        </DialogBody>
-        <DialogFooter>
-          <Button variant="outline" disabled={pending} onClick={onClose}>
-            Close
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <AccessSheet
+      title={title}
+      description="This channel is shared with your organization. You can remove your people or stop sharing it with your organization."
+      pending={pending}
+      onClose={onClose}
+      onRestoreFocus={onRestoreFocus}
+    >
+      <AccessSheetBody>
+        {children}
+        <FormMessage error={error} />
+      </AccessSheetBody>
+    </AccessSheet>
   );
 }

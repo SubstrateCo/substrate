@@ -3,18 +3,16 @@ import type { PickedRecipient } from "@substrate/contracts/people/picker";
 
 import { useMutation } from "@tanstack/react-query";
 
-import { useId, useState, type ComponentProps, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useState, type ComponentProps, type ReactNode } from "react";
 
+import { AccessSheet } from "./access-sheet";
 import { SharePeopleForm } from "./share-people-form";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
-import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { AccessList, type AccessPerson } from "@/components/people/access-list";
 import { FieldDescription } from "@/components/ui/field";
 import { Heading } from "@/components/ui/heading";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 /** Another access section, such as a project's discussion agents, shown in its own tab. */
@@ -79,8 +77,6 @@ export function ShareAccessSheet({
   /** More access sections. With any, people and each section get their own tab. */
   tabs?: ShareAccessTab[];
 }) {
-  const descriptionId = useId();
-  const [layer, setLayer] = useState<HTMLDivElement | null>(null);
   const [recipients, setRecipients] = useState<PickedRecipient[]>([]);
   const [change, setChange] = useState<Change | null>(null);
   const [status, setStatus] = useState("");
@@ -117,7 +113,6 @@ export function ShareAccessSheet({
   const available = people.filter(
     (person) => !members.some((member) => member.actorEntityId === person.entityId),
   );
-  const modal = modalDialogProps({ pending: busy, onClose, onRestoreFocus });
   const review = (next: Change) => {
     mutation.reset();
     setStatus("");
@@ -221,30 +216,15 @@ export function ShareAccessSheet({
     );
   return (
     <>
-      {/* The sheet covers the whole app, top bar included, at the same layer as dialogs. */}
-      {createPortal(
-        <div ref={setLayer} className="pointer-events-none fixed inset-0 z-50" />,
-        document.body,
-      )}
-      {layer && (
-        <Sheet {...modal.root}>
-          <SheetContent
-            container={layer}
-            side="right"
-            aria-describedby={descriptionId}
-            className="w-full sm:w-2xl"
-            {...modal.content}
-          >
-            <div className="grid shrink-0 gap-1.5 border-b px-5 pt-5 pr-14 pb-4 max-sm:px-4">
-              <SheetTitle>{canManage ? `Share ${name}` : `${name} access`}</SheetTitle>
-              <p id={descriptionId} className="text-sm text-muted-foreground">
-                {description}
-              </p>
-            </div>
-            {body}
-          </SheetContent>
-        </Sheet>
-      )}
+      <AccessSheet
+        title={canManage ? `Share ${name}` : `${name} access`}
+        description={description}
+        pending={busy}
+        onClose={onClose}
+        onRestoreFocus={onRestoreFocus}
+      >
+        {body}
+      </AccessSheet>
       {change && (
         <ConfirmDialog
           title={change.level === null ? "Remove direct access?" : "Change access?"}

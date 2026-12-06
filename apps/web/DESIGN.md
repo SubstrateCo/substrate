@@ -82,7 +82,8 @@ flowchart LR
 - `ActorAvatar` shows anyone who may be an agent, from an `ActorIdentity` (`lib/actors/identity.ts`); `ActorKindTag` and `ActorKindSuffix` name an agent beside its name. `PersonAvatar` is for views that only show people; `Avatar` is for the user menu and picture upload. A person is a circle with initials. An agent draws its stored avatar code, never an uploaded picture; the Bot mark is only its fallback for a missing code. Use `ambient="off"` at `xs`, `subtle` in rows and lists, and `lively` only in the agent's own header and settings. An organization uses `WorkspaceTile`, never an `Avatar`.
 - `Tag` is the small label beside a name ("Agent", "External"). A status passes `tone` and an `icon`, so colour is never the only signal; a surface that carries a status reuses `toneBorder` and `toneFill`.
 - Choose one person or agent (assignee, owner, responsible person, a single People cell) with `ActorSelect`; choose several with `PeoplePicker`. Do not use a plain select or menu for people.
-- "Share" and "View access" open `ShareAccessSheet`, a side sheet, never a dialog. Extra access sections, such as a project's agents, are its `tabs`.
+- "Share" and "View access" open a side sheet (`AccessSheet`), never a dialog. People grants use `ShareAccessSheet`; extra access sections, such as a project's agents, are its `tabs`.
+- Filters by person use `actorFilterOptions`, laid out like `ActorSelect`.
 - `PeopleList` lists people and agents with access or membership, and `PersonRow` is one of them: avatar, name, Agent tag, one line of detail, the level, and a remove action.
 
 ### Dates

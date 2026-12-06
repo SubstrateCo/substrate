@@ -10,17 +10,11 @@ import {
 } from "./task-filters";
 import { TaskFilterLayout } from "./task-list-layout";
 import { IconAction } from "@/components/feedback/actions/icon-action";
-import {
-  FilterBar,
-  SortControl,
-  type FilterField,
-  type FilterOption,
-  type SortOption,
-} from "@/components/filters";
+import { FilterBar, SortControl, type FilterField, type SortOption } from "@/components/filters";
 import { ActorAvatar } from "@/components/people/actor-avatar";
+import { actorFilterOptions } from "@/components/people/actor-filter-options";
 import { Input } from "@/components/ui/input";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { actorIdentity } from "@/lib/actors/identity";
 import { ListTodo, Search, UserRound } from "lucide-react";
 
 const sortOptions: SortOption<TaskSort>[] = [
@@ -34,12 +28,6 @@ function taskFilterFields(
   assignees: ProjectDetail["actors"],
   assignee: TaskFilters["assignee"],
 ): FilterField<TaskFilterFieldId>[] {
-  const actorOption = (actor: ProjectDetail["actors"][number]): FilterOption => ({
-    value: actor.entityId,
-    label: actor.name,
-    icon: <ActorAvatar actor={actorIdentity(actor)} size="xs" />,
-    group: actor.type === "agent" ? "Agents" : "People",
-  });
   const former =
     assignee !== "any" &&
     assignee !== "unassigned" &&
@@ -63,8 +51,7 @@ function taskFilterFields(
       options: [
         { value: "unassigned", label: "Unassigned", icon: <ActorAvatar actor={null} size="xs" /> },
         ...(former ? [{ value: assignee, label: "Former member" }] : []),
-        ...assignees.filter((actor) => actor.type === "human").map(actorOption),
-        ...assignees.filter((actor) => actor.type === "agent").map(actorOption),
+        ...actorFilterOptions(assignees),
       ],
     },
   ];

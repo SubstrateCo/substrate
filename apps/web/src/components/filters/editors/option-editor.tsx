@@ -33,7 +33,10 @@ export function OptionEditor({
   const search = query.trim().toLocaleLowerCase();
   const leading = field.checks === "unchosen" ? [] : chosenOnOpen;
   const options = orderOptions(field.options, leading).filter(
-    (option) => !search || option.label.toLocaleLowerCase().includes(search),
+    (option) =>
+      !search ||
+      option.label.toLocaleLowerCase().includes(search) ||
+      !!option.detail?.toLocaleLowerCase().includes(search),
   );
   const groups = [...new Set(options.map((option) => option.group))];
   const choose = (option: FilterOption) => {
@@ -82,7 +85,16 @@ export function OptionEditor({
                       />
                     )}
                     {option.icon}
-                    <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                    {option.detail ? (
+                      <span className="grid min-w-0 flex-1">
+                        <span className="truncate">{option.label}</span>
+                        <span className="truncate text-xs text-muted-foreground">
+                          {option.detail}
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                    )}
                     {!field.multiple && checked && <Check aria-hidden="true" />}
                   </CommandItem>
                 );

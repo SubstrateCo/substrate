@@ -2,6 +2,7 @@ import type { TableColumn, TableFilter } from "@substrate/contracts/tables/input
 
 import type { TableActor } from "./types";
 import type { FilterClause, FilterField, FilterValue } from "@/components/filters/types";
+import { actorFilterOptions } from "@/components/people/actor-filter-options";
 import { CalendarDays, Check, Hash, ListFilter, Type, Users } from "lucide-react";
 
 /**
@@ -53,11 +54,7 @@ function filterField(column: TableColumn, actors: TableActor[]): FilterField | u
         kind: "option",
         multiple: true,
         operators: ["is", "is not"],
-        options: actors.map((actor) => ({
-          value: actor.entityId,
-          label: actor.name,
-          group: "People",
-        })),
+        options: actorFilterOptions(actors),
       };
     case "select":
     case "multi_select":
