@@ -5,7 +5,6 @@ import {
   decodeAvatarCode,
   EYE_COLOR_NAMES,
   EYE_COLORS,
-  EYE_STYLES,
   randomAvatarCode,
   readableEyeColors,
   withAvatarChoices,
@@ -13,7 +12,6 @@ import {
   type AvatarChoices,
   type BodyColorName,
   type EyeColorName,
-  type EyeStyle,
 } from "@substrate/agent-avatars/config";
 import type { AgentConfiguration } from "@substrate/contracts/agents";
 
@@ -63,15 +61,6 @@ const colorLabels: Record<BodyColorName, string> = {
   plum: "Plum",
   clay: "Clay",
   cloud: "Cloud",
-};
-
-const eyeLabels: Record<EyeStyle, string> = {
-  round: "Round",
-  tall: "Tall",
-  wide: "Wide",
-  dot: "Dot",
-  square: "Square",
-  curious: "Curious",
 };
 
 const eyeColorLabels: Record<EyeColorName, string> = {
@@ -218,18 +207,6 @@ export function AgentAppearance({ agent }: { agent: AgentConfiguration }) {
             renderOption={(color) => (
               <ChoiceTile key={color} value={color} label={colorLabels[color]}>
                 <Swatch color={BODY_COLORS[color].solid} />
-              </ChoiceTile>
-            )}
-          />
-          <ChoiceGrid<EyeStyle>
-            legend="Eyes"
-            options={EYE_STYLES}
-            value={look?.eyes}
-            disabled={!look}
-            onChoose={(eyes) => choose({ eyes })}
-            renderOption={(eyes) => (
-              <ChoiceTile key={eyes} value={eyes} label={eyeLabels[eyes]}>
-                {preview({ eyes })}
               </ChoiceTile>
             )}
           />

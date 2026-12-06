@@ -2,9 +2,9 @@ import { contrast, hslToHex } from "../color/color.ts";
 import { encodeAvatarCode } from "./code.ts";
 import {
   BODY_COLOR_NAMES,
+  BODY_EYES,
   EYE_COLOR_NAMES,
   EYE_COLORS,
-  EYE_STYLES,
   AVAILABLE_BODIES,
   type AvatarBody,
   type BodyColorName,
@@ -80,11 +80,12 @@ function readableEyeColor(random: () => number, config: AvatarConfig): string {
 export function generateAvatar(seed: string | number, options: GenerateOptions = {}) {
   const random = seededRandom(hashSeed(seed));
   const colors = options.colors ?? BODY_COLOR_NAMES;
+  const body = pick(random, options.bodies ?? AVAILABLE_BODIES);
   const config: AvatarConfig = {
-    body: pick(random, options.bodies ?? AVAILABLE_BODIES),
+    body,
     color: pick(random, colors),
     fill: "solid",
-    eyes: pick(random, options.eyes ?? EYE_STYLES),
+    eyes: options.eyes ? pick(random, options.eyes) : BODY_EYES[body],
     eyeColor: "white",
   };
   if (random() < (options.customColorShare ?? 0.3)) Object.assign(config, inventedColors(random));
@@ -104,9 +105,11 @@ export interface AgentLookChoices {
  */
 export function agentAvatarLook(seed: string, choices: AgentLookChoices = {}): AvatarConfig {
   const generated = generateAvatar(seed, { customColorShare: 0 });
+  const body = choices.body ?? generated.body;
   const config: AvatarConfig = {
     ...generated,
-    body: choices.body ?? generated.body,
+    body,
+    eyes: BODY_EYES[body],
     color: choices.color ?? generated.color,
   };
   if (config.color !== generated.color || config.body !== generated.body) {

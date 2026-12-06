@@ -17,6 +17,20 @@ export const AVAILABLE_BODIES = BODIES.filter((body) => body !== "lumen");
 export const EYE_STYLES = ["round", "tall", "wide", "dot", "square", "curious"] as const;
 export type EyeStyle = (typeof EYE_STYLES)[number];
 
+export const BODY_EYES: Record<AvatarBody, EyeStyle> = {
+  circle: "round",
+  squircle: "tall",
+  pill: "tall",
+  blob: "curious",
+  drop: "round",
+  hexagon: "square",
+  prism: "round",
+  lumen: "round",
+  heart: "round",
+  snowflake: "round",
+  crystal: "tall",
+};
+
 export const FILLS = ["gradient", "solid"] as const;
 export type AvatarFill = (typeof FILLS)[number];
 

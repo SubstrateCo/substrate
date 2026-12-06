@@ -2,6 +2,7 @@ import { contrast } from "../color/color.ts";
 import {
   BODIES,
   BODY_COLOR_NAMES,
+  BODY_EYES,
   EYE_COLOR_NAMES,
   EYE_STYLES,
   FILLS,
@@ -9,7 +10,6 @@ import {
   type AvatarFill,
   type BodyColorName,
   type EyeColorName,
-  type EyeStyle,
 } from "./presets.ts";
 import { eyeSurfaceColors, resolvePalette, type AvatarConfig } from "./resolve.ts";
 
@@ -77,7 +77,6 @@ export interface AvatarChoices {
   body?: AvatarBody;
   color?: BodyColorName;
   fill?: AvatarFill;
-  eyes?: EyeStyle;
   eyeColor?: EyeColorName;
 }
 
@@ -96,11 +95,12 @@ export function readableEyeColors(code: string): EyeColorName[] {
 export function withAvatarChoices(code: string, choices: AvatarChoices): string | null {
   const current = decodeAvatarCode(code);
   if (!current) return null;
+  const body = choices.body === "lumen" ? "circle" : (choices.body ?? current.body);
   const next: AvatarConfig = {
-    body: choices.body ?? current.body,
+    body,
     color: choices.color ?? current.color,
     fill: choices.fill ?? current.fill,
-    eyes: choices.eyes ?? current.eyes,
+    eyes: BODY_EYES[body],
     eyeColor: choices.eyeColor ?? current.eyeColor,
   };
   if (!eyesReadable(next)) {

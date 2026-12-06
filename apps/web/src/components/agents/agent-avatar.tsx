@@ -1,4 +1,4 @@
-import { AgentAvatar, decodeAvatarCode } from "@substrate/agent-avatars";
+import { AgentAvatar, BODY_EYES, decodeAvatarCode } from "@substrate/agent-avatars";
 import type { AmbientLevel, Mood } from "@substrate/agent-avatars/config";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 
@@ -70,6 +70,7 @@ export function AgentAvatarView({
     >
       <AgentAvatar
         {...look}
+        eyes={BODY_EYES[look.body]}
         mood={mood}
         size={Math.round(agentAvatarSizes[size] * DRAWING_SCALE)}
         // A conditional default parameter stops the React Compiler, so the default is set here.

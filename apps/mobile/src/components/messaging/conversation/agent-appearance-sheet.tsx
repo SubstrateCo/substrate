@@ -1,6 +1,7 @@
 import {
   AVAILABLE_BODIES,
   BODY_COLOR_NAMES,
+  BODY_EYES,
   decodeAvatarCode,
   withAvatarChoices,
   type AvatarChoices,
@@ -39,7 +40,16 @@ function ChoiceTile({
   const look = code ? decodeAvatarCode(code) : null;
   let face: ReactNode = null;
   if (look)
-    face = <AgentAvatar {...look} {...theme} size={TILE_SIZE} ambient="off" animated={false} />;
+    face = (
+      <AgentAvatar
+        {...look}
+        {...theme}
+        eyes={BODY_EYES[look.body]}
+        size={TILE_SIZE}
+        ambient="off"
+        animated={false}
+      />
+    );
   return (
     <Button
       variant="outline"
@@ -100,6 +110,7 @@ export function AgentAppearanceSheet({
         <AgentAvatar
           {...look}
           {...theme}
+          eyes={BODY_EYES[look.body]}
           size={PREVIEW_SIZE}
           ambient="lively"
           animated

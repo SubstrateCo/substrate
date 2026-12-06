@@ -6,7 +6,14 @@ import {
   withAvatarChoices,
 } from "./code.ts";
 import { agentAvatarLook, generateAvatarCode, randomAvatarCode } from "./generate.ts";
-import { BODIES, BODY_COLOR_NAMES, EYE_COLOR_NAMES, EYE_STYLES, FILLS } from "./presets.ts";
+import {
+  BODIES,
+  BODY_COLOR_NAMES,
+  BODY_EYES,
+  EYE_COLOR_NAMES,
+  EYE_STYLES,
+  FILLS,
+} from "./presets.ts";
 import { eyeSurfaceColors, resolvePalette, type AvatarConfig } from "./resolve.ts";
 import { describe, expect, test } from "bun:test";
 
@@ -111,7 +118,7 @@ describe("avatar codes", () => {
 });
 
 describe("withAvatarChoices", () => {
-  test("applies the body and colour, keeps the rest, and keeps the eyes readable", () => {
+  test("applies the body and colour with the shape's eyes and keeps them readable", () => {
     const start = generateAvatarCode("agent-1");
     const before = decodeAvatarCode(start);
     for (const body of BODIES) {
@@ -121,7 +128,7 @@ describe("withAvatarChoices", () => {
           body: body === "lumen" ? "circle" : body,
           color,
           fill: before?.fill,
-          eyes: before?.eyes,
+          eyes: BODY_EYES[body === "lumen" ? "circle" : body],
         });
         expect(after && readable(after)).toBe(true);
       }
@@ -139,7 +146,7 @@ describe("withAvatarChoices", () => {
     expect(withAvatarChoices("nope", { body: "blob" })).toBeNull();
   });
 
-  test("applies the fill, eye style and a readable eye colour", () => {
+  test("applies the fill and a readable eye colour with the shape's eyes", () => {
     const start = encodeAvatarCode({
       body: "circle",
       color: "ink",
@@ -148,14 +155,12 @@ describe("withAvatarChoices", () => {
       eyeColor: "white",
     });
     expect(
-      decodeAvatarCode(
-        withAvatarChoices(start, { fill: "solid", eyes: "curious", eyeColor: "amber" }) ?? "",
-      ),
+      decodeAvatarCode(withAvatarChoices(start, { fill: "solid", eyeColor: "amber" }) ?? ""),
     ).toMatchObject({
       body: "circle",
       color: "ink",
       fill: "solid",
-      eyes: "curious",
+      eyes: BODY_EYES.circle,
       eyeColor: "amber",
     });
   });
@@ -181,6 +186,8 @@ describe("randomAvatarCode", () => {
       const look = decodeAvatarCode(randomAvatarCode(seed));
       expect(look).not.toBeNull();
       expect(look && readable(look)).toBe(true);
+      if (!look) throw new Error("Expected a valid avatar code.");
+      expect(look.eyes).toBe(BODY_EYES[look.body]);
       expect(randomAvatarCode(seed)).toBe(randomAvatarCode(seed));
     }
     expect(new Set(["a", "b", "c", "d", "e"].map(randomAvatarCode)).size).toBeGreaterThan(1);

@@ -1,4 +1,4 @@
-import { decodeAvatarCode, type AmbientLevel } from "@substrate/agent-avatars/config";
+import { BODY_EYES, decodeAvatarCode, type AmbientLevel } from "@substrate/agent-avatars/config";
 import { AgentAvatar } from "@substrate/agent-avatars/native";
 
 import { View } from "react-native";
@@ -47,7 +47,15 @@ export function AgentFace({
   }
   return (
     <View className={cn(box, "items-center justify-center")}>
-      <AgentAvatar {...look} {...theme} size={px} ambient={ambient} animated label={name} />
+      <AgentAvatar
+        {...look}
+        {...theme}
+        eyes={BODY_EYES[look.body]}
+        size={px}
+        ambient={ambient}
+        animated
+        label={name}
+      />
     </View>
   );
 }
