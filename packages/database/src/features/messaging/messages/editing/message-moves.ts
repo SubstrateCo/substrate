@@ -15,15 +15,18 @@ import { messageChangeHints } from "../../../realtime/routing";
 import { loadConversation } from "../../access";
 import { hintDiscussionChange, requireDiscussionPost } from "../../discussions";
 import { messagingMessages } from "../../schema";
+import { planThreadTransfer, transferThreads } from "./thread-transfers";
 import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
 
-type MessageDestination = "thread" | "top_level" | "new_thread";
+type MessageDestination = "thread" | "top_level" | "new_thread" | "channel";
 
 export interface MessageMove {
   messageIds: string[];
   to: MessageDestination;
   /** The root message of the destination thread. Only with `to: "thread"`. */
   threadId?: string;
+  /** The destination channel. Only with `to: "channel"`. */
+  conversationId?: string;
 }
 
 const changed = "These messages changed. Read them again and retry.";
@@ -39,6 +42,17 @@ export async function messagePlaces(db: DatabaseExecutor, messageIds: string[]) 
         .where(inArray(messagingMessages.id, messageIds))
     : [];
   return Object.fromEntries(rows.map((row) => [row.id, row.threadId]));
+}
+
+/** Each message's conversation. The caller authorizes. */
+export async function messageConversations(db: DatabaseExecutor, messageIds: string[]) {
+  const rows = messageIds.length
+    ? await db
+        .select({ id: messagingMessages.id, conversationId: messagingMessages.conversationId })
+        .from(messagingMessages)
+        .where(inArray(messagingMessages.id, messageIds))
+    : [];
+  return Object.fromEntries(rows.map((row) => [row.id, row.conversationId]));
 }
 
 /** Fails while a message that would become a reply starts a thread or is a place of agent work. */
@@ -97,15 +111,27 @@ async function requireMovableRoots(db: DatabaseExecutor, conversationId: string,
 }
 
 /**
- * Checks a move and plans its writes, without writing. A proposed move runs this check when it
- * is proposed, so the agent learns at once what is wrong.
+ * Checks a move without writing. A proposed move runs this check when it is proposed, so the
+ * agent learns at once what is wrong.
  */
-export async function planMessageMove(
+export async function checkMessageMove(
+  ctx: RepositoryContext,
+  identity: SessionIdentity,
+  move: MessageMove,
+) {
+  if (move.to === "channel") await planThreadTransfer(ctx, identity, move);
+  else await planMessageMove(ctx, identity, move);
+}
+
+/** Checks a move inside one conversation and plans its writes, without writing. */
+async function planMessageMove(
   ctx: RepositoryContext,
   identity: SessionIdentity,
   move: MessageMove,
 ) {
   const { db } = ctx;
+  if (move.conversationId)
+    throw new ValidationError('Leave out conversationId unless to is "channel".');
   const ids = [...new Set(move.messageIds)];
   const rows = await db
     .select({
@@ -185,14 +211,16 @@ export async function planMessageMove(
 
 /**
  * Moves messages inside one conversation: into a thread, to the top level, or into a new thread
- * that starts at the earliest message. Messages keep their author, time, reactions, files and
- * references. A move wakes no agent and notifies no one.
+ * that starts at the earliest message. With `to: "channel"`, moves whole threads to another
+ * channel. Messages keep their author, time, reactions, files and references. A move wakes no
+ * agent and notifies no one.
  */
 export async function moveMessages(
   ctx: RepositoryContext,
   identity: SessionIdentity,
   move: MessageMove,
 ) {
+  if (move.to === "channel") return transferThreads(ctx, identity, move);
   const { db } = ctx;
   const { conversation, ids, source, steps, destination } = await planMessageMove(
     ctx,

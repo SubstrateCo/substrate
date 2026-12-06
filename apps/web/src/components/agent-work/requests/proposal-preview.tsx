@@ -145,6 +145,9 @@ export function ProposalPreview({ target }: { target: ProposalTarget }) {
         <PreviewFields>
           <Field label="Action">{moveActionLabels[target.input.to]}</Field>
           {target.thread && <RecordField label="Thread" record={target.thread} kind="thread" />}
+          {target.destination && (
+            <RecordField label="Move to" record={target.destination} kind="conversation" />
+          )}
           <Field label="Messages">
             <div className="grid gap-1">
               {target.messages.map((message, index) => (
@@ -283,6 +286,7 @@ const moveActionLabels = {
   thread: "Move messages into a thread",
   top_level: "Move messages out of their thread",
   new_thread: "Start a new thread with these messages; the earliest one starts it",
+  channel: "Move these threads, with all their replies, to another channel",
 };
 
 const recordLabels: Record<RecordVerbKind, string> = {

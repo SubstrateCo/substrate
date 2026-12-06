@@ -283,6 +283,12 @@ export function createContextRepository(context: RepositoryContext, scope: Sessi
       if (!target) throw new AccessDeniedError();
       return target;
     },
+    /** Where a live message is now. A link keeps naming a thread's channel after the thread moves. */
+    async messageLocation(messageId: string) {
+      const { message } = await requireMessage(db, scope, messageId);
+      if (message.deletedAt) throw new AccessDeniedError();
+      return { conversationId: message.conversationId, threadId: message.threadId };
+    },
     search: (input: Parameters<typeof contextSearch>[2], signal?: AbortSignal) =>
       contextSearch(context, scope, input, signal),
     recordLabels: (ids: string[]) => recordLabels(context, scope, ids),
@@ -316,6 +322,8 @@ export function createContextService(db: DatabaseExecutor, scope: SessionIdentit
       run((repo) => repo.messageTarget(...args)),
     messageTargets: (...args: Parameters<Repository["messageTargets"]>) =>
       run((repo) => repo.messageTargets(...args)),
+    messageLocation: (...args: Parameters<Repository["messageLocation"]>) =>
+      run((repo) => repo.messageLocation(...args)),
     search: (...args: Parameters<Repository["search"]>) => run((repo) => repo.search(...args)),
   };
 }

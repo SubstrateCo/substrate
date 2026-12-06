@@ -1,6 +1,7 @@
 import type {
   contextEntity,
   contextFollow,
+  contextMessage,
   contextRelated,
   contextMessagePage,
   contextTargets,
@@ -27,6 +28,9 @@ export const getRelatedContext = ({ data, signal }: ApiInput<z.input<typeof cont
 export const getMessageTargets = ({ data, signal }: ApiInput<z.input<typeof contextTargets>>) =>
   readResult(api.context["message-targets"].$post({ json: data }, { init: { signal } }));
 export type MessageTarget = Awaited<ReturnType<typeof getMessageTargets>>[number];
+/** Where a message is now, after its thread moved to another channel. */
+export const getMessageLocation = ({ data, signal }: ApiInput<z.input<typeof contextMessage>>) =>
+  readResult(api.context["message-location"].$get({ query: data }, { init: { signal } }));
 export const getRecordLabels = ({
   data,
   signal,

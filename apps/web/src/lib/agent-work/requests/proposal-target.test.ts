@@ -128,6 +128,32 @@ describe("message moves", () => {
     expect(target).toMatchObject({ type: "move_messages", thread: null });
     expect(proposalTargetHidden(target)).toBe(false);
   });
+
+  test("a move to another channel names the channel, and hides one the owner cannot open", () => {
+    const visible = proposalTarget(
+      call("move_messages", {
+        messageIds: [ids.question],
+        to: "channel",
+        conversationId: ids.general,
+      }),
+      lookups,
+    );
+    expect(visible).toMatchObject({
+      type: "move_messages",
+      destination: { access: "visible", label: "General" },
+    });
+    expect(proposalTargetHidden(visible)).toBe(false);
+    const secret = proposalTarget(
+      call("move_messages", {
+        messageIds: [ids.question],
+        to: "channel",
+        conversationId: ids.secretConversation,
+      }),
+      lookups,
+    );
+    expect(secret).toMatchObject({ type: "move_messages", destination: hidden });
+    expect(proposalTargetHidden(secret)).toBe(true);
+  });
 });
 
 describe("replies to another conversation", () => {

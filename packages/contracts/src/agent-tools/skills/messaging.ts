@@ -62,6 +62,12 @@ When you read messages, the same tokens appear in the text. Use the ID in a reco
 - A settled thread folds into one row for everyone. Later replies keep it settled. \`read_conversation\` and \`read_thread\` show \`settled\` with who settled it and when.
 - Settling posts nothing: report it in your reply. Settle only threads your owner points to.
 
+## Moving messages
+
+- To move a whole thread to another channel, call \`move_messages\` with \`requestId\`, the root message ID in \`messageIds\`, \`to: "channel"\` and the channel's \`conversationId\` from \`list_conversations\`. Its replies move with it. Do not repost the messages with \`reply\`: a move keeps authors, times, reactions and files.
+- To regroup messages inside one conversation, use \`to\` "thread", "top_level" or "new_thread" instead.
+- Your owner approves each move before it runs. Tell your owner what you proposed in your reply.
+
 ## Replying well
 
 - Your owner sees only what you publish with \`reply\`. Text you write outside tools is not posted.

@@ -152,11 +152,12 @@ export const messagingMessages = pgTable(
       columns: [table.conversationId, table.authorActorEntityId],
       foreignColumns: [messagingParticipants.conversationId, messagingParticipants.actorEntityId],
     }),
+    // A thread that moves to another conversation takes its replies along.
     foreignKey({
       name: "messaging_thread_root_fk",
       columns: [table.conversationId, table.threadId, table.threadRoot],
       foreignColumns: [table.conversationId, table.id, table.isRoot],
-    }),
+    }).onUpdate("cascade"),
     foreignKey({
       name: "messaging_message_settled_by_fk",
       columns: [table.conversationId, table.settledByActorEntityId],
@@ -201,7 +202,9 @@ export const messagingReactions = pgTable(
     foreignKey({
       columns: [table.conversationId, table.messageId],
       foreignColumns: [messagingMessages.conversationId, messagingMessages.id],
-    }).onDelete("cascade"),
+    })
+      .onDelete("cascade")
+      .onUpdate("cascade"),
     foreignKey({
       columns: [table.conversationId, table.actorEntityId],
       foreignColumns: [messagingParticipants.conversationId, messagingParticipants.actorEntityId],

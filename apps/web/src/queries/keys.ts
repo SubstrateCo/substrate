@@ -169,6 +169,8 @@ export const queryKeys = {
       "target",
       ...(conversationId ? [conversationId] : []),
     ] as const,
+  messageLocation: (organizationId: string, messageId: string) =>
+    [...queryKeys.context(organizationId), "message-location", messageId] as const,
   recordLabels: (organizationId: string, ids?: readonly string[]) =>
     [...queryKeys.context(organizationId), "record-labels", ...(ids ? [ids] : [])] as const,
   related: (organizationId: string, entityId?: string) =>

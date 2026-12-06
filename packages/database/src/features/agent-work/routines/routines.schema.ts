@@ -56,7 +56,9 @@ export const agentRoutines = pgTable(
       name: "agent_routines_destination_thread_fk",
       columns: [table.destinationConversationId, table.destinationThreadId],
       foreignColumns: [messagingMessages.conversationId, messagingMessages.id],
-    }).onDelete("cascade"),
+    })
+      .onDelete("cascade")
+      .onUpdate("cascade"),
     index("agent_routines_due_idx")
       .on(table.nextFireAt)
       .where(sql`${table.enabled} AND ${table.nextFireAt} IS NOT NULL`),

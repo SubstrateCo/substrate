@@ -15,7 +15,12 @@ import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import type { MessagingReader, MessagingSessionResolver } from "../../../core/session/messaging";
 import { storedFiles } from "../../../core/storage/schema";
-import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
+import {
+  AccessDeniedError,
+  ConflictError,
+  isForeignKeyViolation,
+  ValidationError,
+} from "../../../errors";
 import { routeMessage } from "../../agent-work/admission/messages/router";
 import { applyMessageEffects } from "../../context/message-references/message-effects";
 import { resolveAgentAttachments } from "../../files/agent-attachments";
@@ -29,6 +34,7 @@ import {
   loadConversation,
   requireThreadRoot,
   threadRoot,
+  threadRootError,
   visibleConversations,
 } from "../access";
 import { writeMembers } from "../conversations/members";
@@ -267,21 +273,29 @@ export async function sendMessageAs(
   const self = { ...actor, organizationId: scope.organizationId };
   if (actor.type === "agent") await writeMembers(tx, conversationId, [self], "author");
   else joined = (await writeMembers(tx, conversationId, [self], "join")).length > 0;
-  const [created] = await tx
-    .insert(messagingMessages)
-    .values({
-      conversationId,
-      authorActorEntityId: actor.entityId,
-      authorOrganizationId: scope.organizationId,
-      body,
-      threadId,
-      requestId,
-      originTurnId,
-    })
-    .onConflictDoNothing({
-      target: [messagingMessages.authorActorEntityId, messagingMessages.requestId],
-    })
-    .returning();
+  let created: typeof messagingMessages.$inferSelect | undefined;
+  try {
+    [created] = await tx
+      .insert(messagingMessages)
+      .values({
+        conversationId,
+        authorActorEntityId: actor.entityId,
+        authorOrganizationId: scope.organizationId,
+        body,
+        threadId,
+        requestId,
+        originTurnId,
+      })
+      .onConflictDoNothing({
+        target: [messagingMessages.authorActorEntityId, messagingMessages.requestId],
+      })
+      .returning();
+  } catch (error) {
+    // The thread moved to another channel after the check above.
+    if (error instanceof Error && isForeignKeyViolation(error, "messaging_thread_root_fk"))
+      throw new ValidationError(threadRootError);
+    throw error;
+  }
   if (!created) {
     const existing = requestId ? await findRequest(requestId) : undefined;
     if (!existing) throw new ConflictError("This request is being retried. Try again.");

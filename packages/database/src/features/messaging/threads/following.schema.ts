@@ -21,7 +21,9 @@ export const messagingThreadFollowers = pgTable(
       name: "messaging_thread_followers_thread_fk",
       columns: [table.conversationId, table.threadId],
       foreignColumns: [messagingMessages.conversationId, messagingMessages.id],
-    }).onDelete("cascade"),
+    })
+      .onDelete("cascade")
+      .onUpdate("cascade"),
     foreignKey({
       name: "messaging_thread_followers_actor_fk",
       columns: [table.organizationId, table.actorEntityId],

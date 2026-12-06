@@ -128,7 +128,9 @@ export const agentTurnSourceMessages = pgTable(
       name: "agent_turn_source_messages_message_fk",
       columns: [table.conversationId, table.messageId],
       foreignColumns: [messagingMessages.conversationId, messagingMessages.id],
-    }).onDelete("cascade"),
+    })
+      .onDelete("cascade")
+      .onUpdate("cascade"),
     unique("agent_turn_source_messages_unique").on(table.turnId, table.messageId),
     // Deleting a conversation removes its messages, and their rows here.
     index("agent_turn_source_messages_message_idx").on(table.conversationId, table.messageId),

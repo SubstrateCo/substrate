@@ -17,6 +17,7 @@ import { validateBody } from "../../policy";
 import { messagingMessages } from "../../schema";
 import { clearMessageMentions, releaseDeletedMessages } from "./message-release";
 import { setMessageSettled } from "./message-settlement";
+import { transferThreads } from "./thread-transfers";
 import { and, eq, isNull } from "drizzle-orm";
 
 const mentionedPeople = (body: string) =>
@@ -142,10 +143,22 @@ export function messageMutationOperations(
       return { id: messageId, settled };
     });
   }
+  /**
+   * Any person who can post in both channels may move a top-level message and all its replies to
+   * another channel. Agents use move_messages.
+   */
+  async function moveThread(messageId: string, conversationId: string) {
+    if (scope.actorEntityId) throw new AccessDeniedError();
+    return db.transaction(async (tx) => {
+      const { context } = await authenticate(tx);
+      return transferThreads(context, scope, { messageIds: [messageId], conversationId });
+    });
+  }
   return {
     editMessage: (messageId: string, body: string) => mutate(messageId, body),
     deleteMessage: (messageId: string) => mutate(messageId),
     settleMessage: (messageId: string) => setSettled(messageId, true),
     reopenMessage: (messageId: string) => setSettled(messageId, false),
+    moveThread,
   };
 }

@@ -73,7 +73,9 @@ export const messageAttachments = pgTable(
         messagingMessages.authorOrganizationId,
         messagingMessages.authorActorEntityId,
       ],
-    }).onDelete("cascade"),
+    })
+      .onDelete("cascade")
+      .onUpdate("cascade"),
     foreignKey({
       columns: [t.fileOrganizationId, t.fileId, t.filePurpose],
       foreignColumns: [storedFiles.organizationId, storedFiles.id, storedFiles.purpose],

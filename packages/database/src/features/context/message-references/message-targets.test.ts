@@ -203,6 +203,34 @@ test("batched message targets match single targets with constant reads and omit 
   ).toBeInstanceOf(ValidationError);
 });
 
+test("a link to a moved thread finds its new channel, only for people who can read it", async () => {
+  const { chat, reply, root, conversation } = await setup();
+  const destination = await chat.createConversation({
+    kind: "channel",
+    name: "Moved here",
+    private: true,
+  });
+  await chat.moveThread(root.id, destination.id);
+
+  // The old link names the thread's old channel; its target no longer matches.
+  expect(await rejection(context().messageTarget(conversation.id, reply.id))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  expect(await context().messageLocation(reply.id)).toEqual({
+    conversationId: destination.id,
+    threadId: root.id,
+  });
+  expect(await context().messageLocation(root.id)).toEqual({
+    conversationId: destination.id,
+    threadId: null,
+  });
+  expect(await rejection(context("bob").messageLocation(reply.id))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  await chat.deleteMessage(reply.id);
+  expect(await rejection(context().messageLocation(reply.id))).toBeInstanceOf(AccessDeniedError);
+});
+
 test("related discussions use current human names for local and partner authors", async () => {
   const { chat, conversation, root, project } = await setup();
   await chat.addMembers(conversation.id, ["outside@example.com"]);

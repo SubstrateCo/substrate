@@ -78,6 +78,8 @@ export const editMessageInput = messageTargetInput.extend({
   body: z.string().trim().max(messagingLimits.body),
 });
 export const settleMessageInput = messageTargetInput.extend({ settled: z.boolean() });
+/** Moves a top-level message and all its replies to the top level of another channel. */
+export const moveThreadInput = messageTargetInput.extend({ conversationId: id });
 export const leaveInput = conversationTargetInput.extend({
   newOwnerUserId: z.string().min(1).max(200).optional(),
 });

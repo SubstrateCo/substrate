@@ -87,6 +87,9 @@ export function createContextService({
     getMessageTargets(this: void, scope: WorkspaceScope, input: z.output<typeof contextTargets>) {
       return serviceResult(() => scope.repositories.context.messageTargets(input.targets));
     },
+    getMessageLocation(this: void, scope: WorkspaceScope, input: z.output<typeof contextMessage>) {
+      return serviceResult(() => scope.repositories.context.messageLocation(input.messageId));
+    },
     searchContext(
       this: void,
       scope: WorkspaceScope,

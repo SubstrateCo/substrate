@@ -20,6 +20,7 @@ import {
   messageTargetInput,
   editMessageInput,
   settleMessageInput,
+  moveThreadInput,
 } from "@substrate/contracts/messaging/input";
 import { conversationLinksInput } from "@substrate/contracts/urls/input";
 
@@ -71,6 +72,9 @@ export function createMessagingRoutes(services: MessagingService, scopes: Scopes
         v("json", settleMessageInput),
         scopes.workspace("json"),
         async (c) => respond(c, await services.settleMessage(c.var.scope, c.req.valid("json"))),
+      )
+      .post("/messages/move", v("json", moveThreadInput), scopes.workspace("json"), async (c) =>
+        respond(c, await services.moveThread(c.var.scope, c.req.valid("json"))),
       )
       .get("/reactions", v("query", reactionListInput), scopes.workspace("query"), async (c) =>
         respond(c, await services.listReactions(c.var.scope, c.req.valid("query"))),

@@ -1,6 +1,12 @@
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
-import { deleteMessage, editMessage, removeMember, settleMessage } from "@/api/messaging/requests";
+import {
+  deleteMessage,
+  editMessage,
+  moveThread,
+  removeMember,
+  settleMessage,
+} from "@/api/messaging/requests";
 import { queryKeys } from "@/queries/keys";
 import { messageHistoryCache } from "@/queries/messaging/options";
 import { domainTargets, invalidateTargets } from "@/queries/targets";
@@ -60,6 +66,22 @@ export function useMessageMutations(
       onSuccess: invalidate,
     }),
   };
+}
+
+/** Moves a top-level message and its replies to another channel. */
+export function useMoveThread(organizationId: string, conversationId: string, messageId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (destinationId: string) =>
+      moveThread({ data: { organizationId, messageId, conversationId: destinationId } }),
+    onSuccess: (_moved, destinationId) =>
+      invalidateTargets(client, [
+        // Both timelines change, and the destination may gain former members.
+        ...domainTargets("messaging", organizationId, conversationId),
+        ...domainTargets("messaging", organizationId, destinationId),
+        { queryKey: queryKeys.messageLocation(organizationId, messageId) },
+      ]),
+  });
 }
 
 export function useRemoveMember(organizationId: string, conversationId: string, actorId: string) {

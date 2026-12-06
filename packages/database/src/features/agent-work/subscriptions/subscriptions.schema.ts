@@ -84,7 +84,9 @@ export const agentSubscriptions = pgTable(
       name: "agent_subscriptions_destination_thread_fk",
       columns: [table.destinationConversationId, table.destinationThreadId],
       foreignColumns: [messagingMessages.conversationId, messagingMessages.id],
-    }).onDelete("cascade"),
+    })
+      .onDelete("cascade")
+      .onUpdate("cascade"),
     check(
       "agent_subscriptions_target_check",
       sql`(${table.scope} IN ('record', 'container')) = (${table.scopeEntityId} IS NOT NULL)

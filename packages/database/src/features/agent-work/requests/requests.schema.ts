@@ -79,11 +79,15 @@ export const agentRequests = pgTable(
     foreignKey({
       columns: [table.conversationId, table.anchorMessageId],
       foreignColumns: [messagingMessages.conversationId, messagingMessages.id],
-    }).onDelete("cascade"),
+    })
+      .onDelete("cascade")
+      .onUpdate("cascade"),
     foreignKey({
       columns: [table.conversationId, table.threadId],
       foreignColumns: [messagingMessages.conversationId, messagingMessages.id],
-    }).onDelete("cascade"),
+    })
+      .onDelete("cascade")
+      .onUpdate("cascade"),
     uniqueIndex("agent_requests_native_unique")
       .on(table.userAgentId, table.turnId, table.nativeRequestId)
       .where(sql`${table.nativeRequestId} IS NOT NULL`),

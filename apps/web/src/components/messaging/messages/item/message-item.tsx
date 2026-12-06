@@ -18,6 +18,7 @@ import {
   MessageReactions,
   MessageToolbar,
 } from "./message-interactions";
+import { MoveThreadDialog } from "./move-thread-dialog";
 import { messageAttachmentUrl, messageAttachmentPreviewUrl } from "@/api/files/attachments";
 import type { Message } from "@/api/messaging/requests";
 import {
@@ -62,7 +63,11 @@ import { cn } from "cn";
 import { CircleCheck, Ellipsis } from "lucide-react";
 import { toast } from "sonner";
 
-type MessageDialog = { kind: "link" } | { kind: "delete" } | { kind: "reactions"; emoji: string };
+type MessageDialog =
+  | { kind: "link" }
+  | { kind: "delete" }
+  | { kind: "move" }
+  | { kind: "reactions"; emoji: string };
 
 export function MessageItem({
   message,
@@ -73,6 +78,7 @@ export function MessageItem({
   unreadReplies,
   context,
   canPost = true,
+  canMoveThread = false,
 }: {
   message: Message;
   authorPresence?: PresenceState | "unknown";
@@ -82,6 +88,8 @@ export function MessageItem({
   unreadReplies?: number;
   context: MessageContextState;
   canPost?: boolean;
+  /** The conversation is a channel whose threads can move to another channel. */
+  canMoveThread?: boolean;
 }) {
   const { organizationId } = useWorkspaceScope();
   const linked = useSearch({ strict: false, select: (search) => search.messageId === message.id });
@@ -136,6 +144,7 @@ export function MessageItem({
       open({ kind: "delete" }, launcher());
     },
     onSettle: toggleSettled,
+    onMove: canMoveThread ? () => open({ kind: "move" }, launcher()) : undefined,
   });
   const react = (emoji: string) =>
     reaction.mutate(emoji, {
@@ -319,6 +328,9 @@ export function MessageItem({
               onClose={close}
               onRestoreFocus={restoreFocus}
             />
+          )}
+          {canPost && canMoveThread && dialog?.kind === "move" && (
+            <MoveThreadDialog message={message} onClose={close} onRestoreFocus={restoreFocus} />
           )}
           {dialog?.kind === "reactions" && (
             <ReactionPeopleDialog

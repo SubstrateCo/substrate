@@ -311,6 +311,7 @@ function standalone(
       "recordFollowing",
       "messageTarget",
       "messageTargets",
+      "messageLocation",
       "search",
       "recordLabels",
     ]),

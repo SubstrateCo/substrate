@@ -25,7 +25,9 @@ const version = utcTimestamp;
  * while they still match, so the owner approves what the agent saw. entities holds each named
  * task, project or CRM record and its last change; conversations holds each named conversation
  * and its audience. messages holds, for a call that moves messages, each message's thread root,
- * or null at the top level. Server-only; never sent to views.
+ * or null at the top level, and messageConversations each message's conversation. Proposals from
+ * before messages could change conversation have no messageConversations. Server-only; never
+ * sent to views.
  */
 export const proposalTargetBasis = z.strictObject({
   entities: z.record(id, version),
@@ -34,6 +36,7 @@ export const proposalTargetBasis = z.strictObject({
     z.strictObject({ kind: storedConversationKind, private: z.boolean() }),
   ),
   messages: z.record(id, id.nullable()).optional(),
+  messageConversations: z.record(id, id).optional(),
 });
 export type ProposalTargetBasis = z.infer<typeof proposalTargetBasis>;
 

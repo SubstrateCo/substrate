@@ -3,6 +3,7 @@ import { keepPreviousData, queryOptions, replaceEqualDeep, skipToken } from "@ta
 import { cachedQuery, startsInAnyOrganization } from "../cached-data";
 import { queryKeys } from "../keys";
 import {
+  getMessageLocation,
   getMessagePage,
   getRecordDiscussion,
   getRecordFollowing,
@@ -132,6 +133,19 @@ export const messageTargetOptions = (
       conversationId && messageId
         ? () => load(organizationId, conversationId, messageId)
         : skipToken,
+    retry: false,
+  });
+
+/**
+ * Where a message is now. A link names the conversation the message was in when it was copied,
+ * so a thread that moved to another channel is found here.
+ */
+export const messageLocationOptions = (organizationId: string, messageId: string | undefined) =>
+  queryOptions({
+    queryKey: queryKeys.messageLocation(organizationId, messageId ?? ""),
+    queryFn: messageId
+      ? ({ signal }) => getMessageLocation({ data: { organizationId, messageId }, signal })
+      : skipToken,
     retry: false,
   });
 

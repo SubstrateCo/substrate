@@ -20,6 +20,7 @@ import type {
   messageTargetInput,
   editMessageInput,
   settleMessageInput,
+  moveThreadInput,
 } from "@substrate/contracts/messaging/input";
 import type { conversationLinksInput } from "@substrate/contracts/urls/input";
 
@@ -52,6 +53,13 @@ export function createMessagingService({
           await (input.settled
             ? messaging.settleMessage(input.messageId)
             : messaging.reopenMessage(input.messageId)),
+        ),
+      );
+    },
+    moveThread(this: void, scope: WorkspaceScope, input: z.output<typeof moveThreadInput>) {
+      return serviceResult(async () =>
+        publish(
+          await scope.repositories.messaging.moveThread(input.messageId, input.conversationId),
         ),
       );
     },

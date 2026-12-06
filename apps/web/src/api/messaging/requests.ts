@@ -20,6 +20,7 @@ import type {
   messageTargetInput,
   editMessageInput,
   settleMessageInput,
+  moveThreadInput,
   workspaceInput,
 } from "@substrate/contracts/messaging/input";
 
@@ -82,6 +83,8 @@ export const deleteMessage = ({ data, signal }: ApiInput<z.input<typeof messageT
   readResult(api.messaging.messages.delete.$post({ json: data }, { init: { signal } }));
 export const settleMessage = ({ data, signal }: ApiInput<z.input<typeof settleMessageInput>>) =>
   readResult(api.messaging.messages.settle.$post({ json: data }, { init: { signal } }));
+export const moveThread = ({ data, signal }: ApiInput<z.input<typeof moveThreadInput>>) =>
+  readResult(api.messaging.messages.move.$post({ json: data }, { init: { signal } }));
 export const getProfile = ({ data, signal }: ApiInput<z.input<typeof profileInput>>) =>
   readResult(api.messaging.profiles.$get({ query: data }, { init: { signal } }));
 

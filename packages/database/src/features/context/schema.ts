@@ -28,7 +28,9 @@ export const messageEntityReferences = pgTable(
     foreignKey({
       columns: [table.conversationId, table.messageId],
       foreignColumns: [messagingMessages.conversationId, messagingMessages.id],
-    }).onDelete("cascade"),
+    })
+      .onDelete("cascade")
+      .onUpdate("cascade"),
     foreignKey({
       columns: [table.organizationId, table.entityId, table.entityType],
       foreignColumns: [entities.organizationId, entities.entityId, entities.entityType],

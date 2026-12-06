@@ -52,7 +52,9 @@ export const entityActivity = pgTable(
       name: "entity_activity_message_fk",
       columns: [t.conversationId, t.messageId],
       foreignColumns: [messagingMessages.conversationId, messagingMessages.id],
-    }).onDelete("set null"),
+    })
+      .onDelete("set null")
+      .onUpdate("cascade"),
     index("entity_activity_page_idx").on(t.organizationId, t.entityId, t.createdAt, t.id),
     // Deleting a conversation clears these references to its messages, one message at a time.
     index("entity_activity_message_idx")

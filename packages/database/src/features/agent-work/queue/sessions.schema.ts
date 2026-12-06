@@ -59,12 +59,16 @@ export const agentSessions = pgTable(
       name: "agent_sessions_origin_thread_fk",
       columns: [table.originConversationId, table.originThreadId],
       foreignColumns: [messagingMessages.conversationId, messagingMessages.id],
-    }).onDelete("cascade"),
+    })
+      .onDelete("cascade")
+      .onUpdate("cascade"),
     foreignKey({
       name: "agent_sessions_destination_thread_fk",
       columns: [table.destinationConversationId, table.destinationThreadId],
       foreignColumns: [messagingMessages.conversationId, messagingMessages.id],
-    }).onDelete("cascade"),
+    })
+      .onDelete("cascade")
+      .onUpdate("cascade"),
     index("agent_sessions_origin_idx").on(table.originConversationId),
     index("agent_sessions_destination_idx").on(table.destinationConversationId),
     check("agent_sessions_key_check", sql`length(${table.key}) BETWEEN 1 AND 200`),

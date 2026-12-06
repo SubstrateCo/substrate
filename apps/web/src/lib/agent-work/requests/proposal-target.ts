@@ -81,6 +81,8 @@ export type ProposalTarget =
       input: Input<"move_messages">;
       messages: ProposalRecord[];
       thread: ProposalRecord | null;
+      /** The channel a move to another channel takes the threads to. */
+      destination: ProposalRecord | null;
     }
   | {
       type: "create_task";
@@ -275,7 +277,7 @@ function namedRecords(target: ProposalTarget): (ProposalRecord | null)[] {
     case "reply":
       return [target.conversation, target.thread];
     case "move_messages":
-      return [...target.messages, target.thread];
+      return [...target.messages, target.thread, target.destination];
     case "create_task":
       return [target.project, target.parentTask, target.sourceMessage, target.assignee];
     case "update_task":
@@ -354,13 +356,14 @@ function typedTarget(action: TypedAction, lookups: ProposalLookups): ProposalTar
       };
     }
     case "move_messages": {
-      const { messageIds, threadId } = action.input;
+      const { messageIds, threadId, conversationId } = action.input;
       const message = (id: string) => labelRecord(lookups, id, ["message"]);
       return {
         type: "move_messages",
         input: action.input,
         messages: messageIds.map(message),
         thread: threadId ? message(threadId) : null,
+        destination: conversationId ? labelRecord(lookups, conversationId, ["conversation"]) : null,
       };
     }
     case "create_task": {

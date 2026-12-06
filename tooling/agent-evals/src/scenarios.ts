@@ -21,6 +21,7 @@ import {
 import { interfaceScenarios } from "./scenarios/interfaces.ts";
 import { multiAppScenarios } from "./scenarios/multi-app.ts";
 import { tableScenarios } from "./scenarios/tables.ts";
+import { threadMoveScenarios } from "./scenarios/thread-moves.ts";
 import { workflowScenarios } from "./scenarios/workflows.ts";
 import { day } from "./world/world.ts";
 import { and, eq, isNull } from "drizzle-orm";
@@ -1908,4 +1909,5 @@ export const scenarios: Scenario[] = [
   ...contactScenarios,
   ...workflowScenarios,
   ...multiAppScenarios,
+  ...threadMoveScenarios,
 ];

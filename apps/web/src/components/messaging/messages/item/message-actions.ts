@@ -5,6 +5,7 @@ import { useCopyText } from "@/hooks/use-copy-text";
 import { useRecordUrl } from "@/hooks/use-record-url";
 import { messageLink } from "@/lib/navigation/record-links";
 import {
+  ArrowRightLeft,
   CircleCheck,
   Copy,
   Link2,
@@ -36,6 +37,7 @@ export function useMessageActions({
   onEdit,
   onDelete,
   onSettle,
+  onMove,
 }: {
   message: Message;
   canPost: boolean;
@@ -47,6 +49,8 @@ export function useMessageActions({
   onDelete: () => void;
   /** Settles an open root message, or reopens a settled one. */
   onSettle: () => void;
+  /** Moves a root message and its replies to another channel. Set only in a channel. */
+  onMove?: () => void;
 }): MessageAction[][] {
   const { organizationId } = useWorkspaceScope();
   const recordUrl = useRecordUrl();
@@ -78,6 +82,10 @@ export function useMessageActions({
       (message.settledAt
         ? { label: "Reopen thread", icon: RotateCcw, onSelect: onSettle }
         : { label: "Settle thread", icon: CircleCheck, onSelect: onSettle }),
+    canPost &&
+      live &&
+      !message.threadId &&
+      onMove && { label: "Move to channel…", icon: ArrowRightLeft, onSelect: onMove },
     {
       label: "Copy message link",
       icon: Copy,

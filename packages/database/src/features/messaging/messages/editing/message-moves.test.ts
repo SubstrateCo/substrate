@@ -1,8 +1,13 @@
 import type { McpInput } from "@substrate/contracts/agent-tools/tools";
-import { staleProposalError } from "@substrate/contracts/agent-work";
+import { sessionKeys, staleProposalError } from "@substrate/contracts/agent-work";
 
 import { AccessDeniedError, ValidationError } from "../../../../errors";
-import { agentRequests } from "../../../../schema";
+import {
+  agentRequests,
+  agentRoutines,
+  agentSessions,
+  agentTurnSourceMessages,
+} from "../../../../schema";
 import { ownerAgentWork } from "../../../../testing/agent-work/agent-work";
 import { mcpFixture } from "../../../../testing/agent-work/mcp";
 import { dmTurn, threadTurn } from "../../../../testing/agent-work/turns";
@@ -10,6 +15,7 @@ import { setupDatabase } from "../../../../testing/database/database";
 import { rejection } from "../../../../testing/rejection";
 import { messagePlaces } from "./message-moves";
 import { expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 type Move = Omit<McpInput<"move_messages">, "requestId">;
@@ -108,6 +114,156 @@ test("approval fails as stale when a message moved after the agent proposed", as
   expect(await approve(intoSecond)).toMatchObject({ status: "executed" });
   expect(await approve(intoFirst)).toEqual({ status: "failed", error: staleProposalError });
   expect(await places([loose.id])).toEqual({ [loose.id]: second.id });
+});
+
+test("an approved channel move takes the whole thread and names its new place", async () => {
+  const { alice, bob, channel, move } = await moveFixture();
+  const destination = await alice.createConversation({ kind: "channel", name: "pricing" });
+  const root = await alice.sendMessage(channel.id, "Pricing for tier 2?");
+  const reply = await bob.sendMessage(channel.id, "Tier 2 stays at $20", root.id);
+  const other = await alice.sendMessage(channel.id, "Other topic");
+
+  expect(
+    await move({ messageIds: [root.id], to: "channel", conversationId: destination.id }),
+  ).toMatchObject({
+    status: "executed",
+    receipt: { kind: "message", id: root.id, conversationId: destination.id, threadId: null },
+  });
+  expect((await alice.listMessages(destination.id)).map((message) => message.id)).toEqual([
+    root.id,
+  ]);
+  expect((await alice.listMessages(destination.id, root.id)).map((message) => message.id)).toEqual([
+    reply.id,
+  ]);
+  expect((await alice.listMessages(channel.id)).map((message) => message.id)).toEqual([other.id]);
+});
+
+test("a channel move names a channel and only top-level messages", async () => {
+  const { alice, channel, propose } = await moveFixture();
+  const destination = await alice.createConversation({ kind: "channel", name: "pricing" });
+  const root = await alice.sendMessage(channel.id, "Root");
+  const reply = await alice.sendMessage(channel.id, "Reply", root.id);
+  const refused = async (input: Move, text: string) => {
+    const error = await rejection(propose(input));
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(error.message).toContain(text);
+  };
+  await refused({ messageIds: [root.id], to: "channel" }, "Set conversationId");
+  await refused(
+    { messageIds: [reply.id], to: "channel", conversationId: destination.id },
+    "top-level",
+  );
+  await refused(
+    { messageIds: [reply.id], to: "top_level", conversationId: destination.id },
+    "Leave out conversationId",
+  );
+  expect(await f.db.select().from(agentRequests)).toEqual([]);
+});
+
+test("approval fails as stale when the thread moved to another channel after the agent proposed", async () => {
+  const { alice, channel, propose, approve } = await moveFixture();
+  const first = await alice.createConversation({ kind: "channel", name: "first" });
+  const second = await alice.createConversation({ kind: "channel", name: "second" });
+  const root = await alice.sendMessage(channel.id, "Where does this go?");
+  const toFirst = await propose({ messageIds: [root.id], to: "channel", conversationId: first.id });
+  const toSecond = await propose({
+    messageIds: [root.id],
+    to: "channel",
+    conversationId: second.id,
+  });
+
+  expect(await approve(toFirst)).toMatchObject({ status: "executed" });
+  // The root is still at the top level, so only its conversation shows that it moved.
+  expect(await approve(toSecond)).toEqual({ status: "failed", error: staleProposalError });
+  expect((await alice.listMessages(first.id)).map((message) => message.id)).toEqual([root.id]);
+});
+
+test("agent work in a thread moves with it: sessions, requests, routines and turn sources", async () => {
+  const { agent, alice, channel, move, turn, pending } = await moveFixture();
+  const destination = await alice.createConversation({ kind: "channel", name: "pricing" });
+  const root = await alice.sendMessage(channel.id, "Agent, look at this");
+  const reply = await alice.sendMessage(channel.id, "More detail", root.id);
+  const inThread = threadTurn(channel.id, root.id);
+  const { turnId } = await turn(inThread);
+  const requestId = await pending(
+    "move_messages",
+    { requestId: crypto.randomUUID(), messageIds: [reply.id], to: "top_level" },
+    inThread,
+  );
+  // An anchor and a thread on one request: two foreign keys share its conversation column.
+  await f.db
+    .update(agentRequests)
+    .set({ anchorMessageId: reply.id })
+    .where(eq(agentRequests.id, requestId));
+  await f.db.insert(agentTurnSourceMessages).values({
+    organizationId: f.orgA,
+    turnId,
+    conversationId: channel.id,
+    messageId: reply.id,
+  });
+  const [routine] = await f.db
+    .insert(agentRoutines)
+    .values({
+      organizationId: f.orgA,
+      userAgentId: agent.agentId,
+      agentActorEntityId: agent.actorId,
+      ownerUserId: "alice",
+      name: "Digest",
+      prompt: "Summarize the thread.",
+      cron: "0 9 * * *",
+      timezone: "UTC",
+      destinationConversationId: channel.id,
+      destinationThreadId: root.id,
+    })
+    .returning();
+
+  expect(
+    await move({ messageIds: [root.id], to: "channel", conversationId: destination.id }),
+  ).toMatchObject({ status: "executed" });
+
+  expect(
+    await f.db
+      .select({
+        conversationId: agentSessions.originConversationId,
+        threadId: agentSessions.originThreadId,
+      })
+      .from(agentSessions)
+      .where(eq(agentSessions.key, sessionKeys.thread(root.id))),
+  ).toEqual([{ conversationId: destination.id, threadId: root.id }]);
+  expect(
+    await f.db
+      .select({
+        conversationId: agentRequests.conversationId,
+        threadId: agentRequests.threadId,
+        anchorMessageId: agentRequests.anchorMessageId,
+        status: agentRequests.status,
+      })
+      .from(agentRequests)
+      .where(eq(agentRequests.id, requestId)),
+  ).toEqual([
+    {
+      conversationId: destination.id,
+      threadId: root.id,
+      anchorMessageId: reply.id,
+      status: "pending",
+    },
+  ]);
+  // The routine now posts in the destination channel, without approval again.
+  expect(
+    await f.db
+      .select({
+        conversationId: agentRoutines.destinationConversationId,
+        threadId: agentRoutines.destinationThreadId,
+      })
+      .from(agentRoutines)
+      .where(eq(agentRoutines.id, routine!.id)),
+  ).toEqual([{ conversationId: destination.id, threadId: root.id }]);
+  expect(
+    await f.db
+      .select({ conversationId: agentTurnSourceMessages.conversationId })
+      .from(agentTurnSourceMessages)
+      .where(eq(agentTurnSourceMessages.turnId, turnId)),
+  ).toEqual([{ conversationId: destination.id }]);
 });
 
 test("a message that an agent works under cannot become a reply", async () => {

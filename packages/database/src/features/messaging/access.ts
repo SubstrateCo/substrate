@@ -490,6 +490,8 @@ export const threadRoot = (conversationId: string, threadId: string) =>
     isNull(messagingMessages.threadId),
   );
 
+export const threadRootError = "Thread must be a root message in this conversation.";
+
 export async function requireThreadRoot(
   db: DatabaseExecutor,
   conversationId: string,
@@ -499,7 +501,7 @@ export async function requireThreadRoot(
     .select({ id: messagingMessages.id })
     .from(messagingMessages)
     .where(threadRoot(conversationId, threadId));
-  if (!root) throw new ValidationError("Thread must be a root message in this conversation.");
+  if (!root) throw new ValidationError(threadRootError);
 }
 
 export type Conversation = typeof messagingConversations.$inferSelect;

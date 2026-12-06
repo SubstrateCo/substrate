@@ -69,6 +69,9 @@ export function createContextRoutes(services: ContextService, scopes: Scopes) {
     .post("/message-targets", v("json", contextTargets), scopes.workspace("json"), async (c) =>
       respond(c, await services.getMessageTargets(c.var.scope, c.req.valid("json"))),
     )
+    .get("/message-location", v("query", contextMessage), scopes.workspace("query"), async (c) =>
+      respond(c, await services.getMessageLocation(c.var.scope, c.req.valid("query"))),
+    )
     .post("/search", v("json", contextSearch), scopes.workspace("json"), async (c) =>
       respondCancellable(c, (signal) =>
         services.searchContext(c.var.scope, c.req.valid("json"), signal),

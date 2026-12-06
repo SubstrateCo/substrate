@@ -7,7 +7,7 @@ import {
 import { recordTypes } from "@substrate/contracts/records";
 
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Navigate, useNavigate } from "@tanstack/react-router";
 
 import { useState, type ReactNode } from "react";
 
@@ -55,7 +55,7 @@ import {
 } from "@/lib/messaging/conversations";
 import { messageLink, type MessageSource } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
-import { messageTargetOptions } from "@/queries/context/links";
+import { messageLocationOptions, messageTargetOptions } from "@/queries/context/links";
 import { useConversationManagement } from "@/queries/messaging/conversations/management";
 import { useConversationRead, useOpeningUnread } from "@/queries/messaging/unread/read-state";
 import { Hash, MessagesSquare, UserPlus } from "lucide-react";
@@ -98,6 +98,12 @@ export function ConversationPane({
   const { join } = useConversationManagement(organizationId);
   const { subject } = conversation;
   const target = useQuery(messageTargetOptions(organizationId, conversation.id, messageId));
+  // A link names the channel a thread was in when the link was copied. Find where it is now.
+  const location = useQuery(
+    messageLocationOptions(organizationId, target.error ? messageId : undefined),
+  );
+  const relocated =
+    location.data && location.data.conversationId !== conversation.id ? location.data : undefined;
   const dialog = useStateDialog<
     { kind: "addMembers" } | { kind: "removeMember"; member: HeaderMember }
   >();
@@ -195,13 +201,16 @@ export function ConversationPane({
     emptyTitle = `Welcome to ${conversationLabel({ kind: "channel", private: conversation.private, name: title })}`;
   let messageContent: ReactNode;
   if (target.error)
-    messageContent = (
-      <ErrorState
-        variant="compact"
-        title="Message unavailable"
-        onRetry={() => void target.refetch()}
-      />
-    );
+    messageContent =
+      relocated && messageId && !onNavigate ? (
+        <Navigate {...messageLink(organizationId, relocated.conversationId, messageId)} replace />
+      ) : (
+        <ErrorState
+          variant="compact"
+          title="Message unavailable"
+          onRetry={() => void target.refetch()}
+        />
+      );
   else if (timeline.length === 0)
     messageContent = (
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto p-4 wrap-anywhere">
@@ -229,6 +238,9 @@ export function ConversationPane({
         olderPage={history.hasPrevious}
         sending={history.sending}
         canPost={conversation.canPost}
+        canMoveThreads={
+          conversation.kind === "channel" && !conversation.partner && conversation.canPost
+        }
         older={history.older}
         newer={history.newer}
         beginning={

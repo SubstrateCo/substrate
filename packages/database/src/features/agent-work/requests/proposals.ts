@@ -31,7 +31,11 @@ import { folderSubtreeIds } from "../../files/library/folder-tree";
 import { requireProposalTargets } from "../../mcp/execution/targets";
 import { serverToolHandlers } from "../../mcp/handlers";
 import { requireMessage } from "../../messaging/access";
-import { messagePlaces, planMessageMove } from "../../messaging/messages/editing/message-moves";
+import {
+  checkMessageMove,
+  messageConversations,
+  messagePlaces,
+} from "../../messaging/messages/editing/message-moves";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
 import { projectRepository } from "../../projects/repository";
 import { tablesRepository } from "../../tables/repository";
@@ -181,7 +185,7 @@ async function precheck(
     messageReferences(reply.body);
     await requirePlace(ctx.db, identity, reply.to);
   } else if (tool === "move_messages") {
-    await planMessageMove(
+    await checkMessageMove(
       ctx,
       identity,
       mcpTools.move_messages.input.parse({ ...input, requestId }),
@@ -211,6 +215,7 @@ export async function checkProposalAccess(
       requestId: crypto.randomUUID(),
     });
     basis.messages = await messagePlaces(ctx.db, messageIds);
+    basis.messageConversations = await messageConversations(ctx.db, messageIds);
   }
   return basis;
 }
@@ -256,7 +261,12 @@ function bindConversation(
   );
 }
 
-function bindMessage(ctx: RepositoryContext, id: string, threadId: string | null) {
+function bindMessage(
+  ctx: RepositoryContext,
+  id: string,
+  threadId: string | null,
+  conversationId: string | undefined,
+) {
   return bindTarget(
     ctx.db
       .update(messagingMessages)
@@ -267,6 +277,9 @@ function bindMessage(ctx: RepositoryContext, id: string, threadId: string | null
           threadId === null
             ? isNull(messagingMessages.threadId)
             : eq(messagingMessages.threadId, threadId),
+          conversationId === undefined
+            ? undefined
+            : eq(messagingMessages.conversationId, conversationId),
         ),
       )
       .returning({ id: messagingMessages.id }),
@@ -278,7 +291,7 @@ async function bindTargets(ctx: RepositoryContext, basis: ProposalTargetBasis) {
   for (const [id, audience] of Object.entries(basis.conversations))
     await bindConversation(ctx, id, audience);
   for (const [id, threadId] of Object.entries(basis.messages ?? {}))
-    await bindMessage(ctx, id, threadId);
+    await bindMessage(ctx, id, threadId, basis.messageConversations?.[id]);
 }
 
 const deletedResult = z.object({ deleted: z.literal(true) });

@@ -222,10 +222,11 @@ export const messagingTools = {
     targets: [
       { field: "messageIds[]", access: "message" },
       { field: "threadId", access: "message" },
+      { field: "conversationId", access: "conversation" },
     ],
     title: "Move messages",
     description:
-      'Move messages inside one conversation: into an existing thread (to "thread" with threadId), out of a thread to the top level (to "top_level"), or into a new thread that starts at the earliest message (to "new_thread"). Messages keep their author, time, reactions and files. Get message IDs from read_conversation and read_thread. All messages must be in the same place: the top level or one thread. A message that has replies cannot move into a thread; move its replies first. Messages never move to another conversation. Your owner approves each move before it runs.',
+      'Move messages inside one conversation: into an existing thread (to "thread" with threadId), out of a thread to the top level (to "top_level"), or into a new thread that starts at the earliest message (to "new_thread"). To move whole threads to another channel, use to "channel" with conversationId from list_conversations: each top-level message moves with all its replies to the top level of that channel. Both channels must be in this workspace and not shared with another organization. Messages keep their author, time, reactions and files. Get message IDs from read_conversation and read_thread. All messages must be in the same place: the top level or one thread. A message that has replies cannot move into a thread; move its replies first. Your owner approves each move before it runs.',
     readOnly: false,
     idempotent: true,
     input: z
@@ -235,12 +236,19 @@ export const messagingTools = {
           .array(id)
           .min(1)
           .max(100)
-          .describe("The messages to move, all from the top level or all from one thread."),
-        to: z.enum(["thread", "top_level", "new_thread"]),
+          .describe(
+            'The messages to move, all from the top level or all from one thread. With to "channel", only top-level messages: their replies move with them.',
+          ),
+        to: z.enum(["thread", "top_level", "new_thread", "channel"]),
         threadId: id
           .optional()
           .describe(
             'The root message ID of the thread to move into. Required when to is "thread"; leave it out otherwise.',
+          ),
+        conversationId: id
+          .optional()
+          .describe(
+            'The channel to move the threads to, from list_conversations. Required when to is "channel"; leave it out otherwise.',
           ),
       })
       .strict(),

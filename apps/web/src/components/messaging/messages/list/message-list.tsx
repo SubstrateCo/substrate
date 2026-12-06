@@ -31,6 +31,7 @@ export function MessageList({
   olderPage = false,
   sending = false,
   canPost = true,
+  canMoveThreads = false,
   firstUnreadMessageId,
   unreadReplies,
   positionReady = true,
@@ -56,6 +57,8 @@ export function MessageList({
   olderPage?: boolean;
   sending?: boolean;
   canPost?: boolean;
+  /** Top-level messages can move, with their replies, to another channel. */
+  canMoveThreads?: boolean;
   firstUnreadMessageId?: string | null;
   unreadReplies?: ReadonlyMap<string, number>;
   positionReady?: boolean;
@@ -247,6 +250,7 @@ export function MessageList({
       onThread={onThread}
       unreadReplies={unreadReplies?.get(message.id)}
       canPost={canPost}
+      canMoveThread={canMoveThreads}
       context={contextById.get(message.id)}
       contextLoading={
         context.isPending || (context.isPlaceholderData && !contextById.has(message.id))
