@@ -13,7 +13,8 @@ export const screenCaptureFailure = z.enum([
   "unavailable",
 ]);
 export const methods = {
-  beginScreenCapture: { input: z.undefined() },
+  /** False when another screen capture request is still pending. */
+  beginScreenCapture: { input: z.undefined(), output: z.boolean() },
   getScreenCaptureFailure: { input: z.undefined(), output: screenCaptureFailure.nullable() },
   selectScreenCapture: {
     input: z.strictObject({

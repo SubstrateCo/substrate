@@ -1,7 +1,10 @@
 import type { ScreenCaptureFailure } from "@substrate/contracts/desktop/media";
 
-export function screenCaptureError(failure: Exclude<ScreenCaptureFailure, "cancelled">): Error {
+export function screenCaptureError(
+  failure: Exclude<ScreenCaptureFailure, "cancelled"> | "busy",
+): Error {
   const messages = {
+    busy: "Another screen share is being set up. Finish or cancel it, then try again.",
     interrupted: "Screen sharing was interrupted. Click Share screen to try again.",
     "invalid-source":
       "The selected screen or window is no longer available. Choose another source.",

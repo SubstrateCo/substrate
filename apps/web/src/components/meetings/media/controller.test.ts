@@ -456,12 +456,12 @@ test("explicit reconnect replaces the SDK without reacquiring capture", async ()
 
 test("screen picker is single-flight while the desktop handshake is pending", async () => {
   const f = fixture();
-  const handshake = deferred<void>();
+  const handshake = deferred<boolean>();
   const begin = mock(() => handshake.promise);
   f.environment.beginScreenCapture = begin;
   const first = f.controller.startScreenShare();
   await f.controller.startScreenShare();
-  handshake.resolve();
+  handshake.resolve(true);
   await first;
   expect(begin).toHaveBeenCalledTimes(1);
   expect(f.devices.getDisplayMedia).toHaveBeenCalledTimes(1);
@@ -479,6 +479,19 @@ test("screen picker is single-flight while selection is pending", async () => {
   await first;
   expect(f.devices.getDisplayMedia).toHaveBeenCalledTimes(1);
   expect(track.stops).toBe(0);
+});
+
+test("a busy desktop picker shows an actionable error and allows a later retry", async () => {
+  const f = fixture();
+  const begin = mock(async () => false);
+  f.environment.beginScreenCapture = begin;
+  const error = await f.controller.startScreenShare().catch((error: Error) => error);
+  if (!(error instanceof Error)) throw new Error("Expected busy failure");
+  expect(error.message).toContain("Finish or cancel it");
+  expect(f.devices.getDisplayMedia).not.toHaveBeenCalled();
+  begin.mockImplementation(async () => true);
+  await f.controller.startScreenShare();
+  expect(f.controller.getSnapshot().local.screen.track).toBe(f.captures[0]!.asTrack());
 });
 
 test("leaving while choosing a screen stops the late stream and never publishes it", async () => {

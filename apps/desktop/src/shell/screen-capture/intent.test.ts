@@ -29,6 +29,17 @@ describe("screen capture intent", () => {
     expect(intent.take(frame)).toBe(true);
   });
 
+  test("a frame can retry when its earlier request never reached the display handler", () => {
+    const intent = createScreenCaptureIntent<object>();
+    const frame = {};
+    intent.begin(frame);
+    intent.permit(frame);
+    expect(intent.begin(frame)).toBe(true);
+    expect(intent.take(frame)).toBe(false);
+    expect(intent.permit(frame)).toBe(true);
+    expect(intent.take(frame)).toBe(true);
+  });
+
   test("expired and lifecycle-cancelled intents cannot permit or grant capture", () => {
     let now = 0;
     const intent = createScreenCaptureIntent<object>(() => now);

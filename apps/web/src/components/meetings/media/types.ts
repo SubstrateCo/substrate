@@ -51,6 +51,6 @@ export interface MeetingMediaEnvironment {
     | "addEventListener"
     | "removeEventListener"
   >;
-  beginScreenCapture?(): Promise<void>;
+  beginScreenCapture?(): Promise<boolean>;
   getScreenCaptureFailure?(): Promise<ScreenCaptureFailure | null>;
 }

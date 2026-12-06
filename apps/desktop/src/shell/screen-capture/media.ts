@@ -40,8 +40,7 @@ export function configureScreenCapture(
       throw new Error("Untrusted media request.");
     return handleBridge(mediaIPC.channel, mediaIPC.methods, {
       beginScreenCapture: () => {
-        if (!event.senderFrame || choosing || !intent.begin(event.senderFrame))
-          throw new Error("Screen capture already pending.");
+        if (!event.senderFrame || choosing || !intent.begin(event.senderFrame)) return false;
         failures.delete(event.senderFrame);
         releaseIntent();
         const contents = event.sender;
@@ -64,6 +63,7 @@ export function configureScreenCapture(
         contents.on("did-start-navigation", onNavigation);
         contents.once("destroyed", cancel);
         contents.once("render-process-gone", cancel);
+        return true;
       },
       getScreenCaptureFailure: () =>
         event.senderFrame ? (failures.get(event.senderFrame) ?? null) : null,

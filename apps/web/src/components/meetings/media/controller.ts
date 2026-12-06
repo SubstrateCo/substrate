@@ -304,8 +304,9 @@ export class MeetingMediaController {
     const revision = ++this.captures.screen;
     try {
       if (this.environment.beginScreenCapture) {
-        await this.environment.beginScreenCapture();
+        const started = await this.environment.beginScreenCapture();
         if (this.isLeft() || revision !== this.captures.screen) return;
+        if (!started) throw screenCaptureError("busy");
       }
       let stream: MediaStream;
       try {
