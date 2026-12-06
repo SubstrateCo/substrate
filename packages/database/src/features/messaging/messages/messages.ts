@@ -190,7 +190,7 @@ export async function messageViews(
       !meetings.has(message.id) &&
       !scope.actorEntityId &&
       !message.deletedAt &&
-      message.authorActorEntityId === viewerActorEntityId,
+      (message.authorActorEntityId === viewerActorEntityId || authorOwnerUserId === scope.userId),
     body: message.deletedAt ? "" : message.body,
     attachments: message.deletedAt
       ? []
@@ -577,7 +577,8 @@ export function messageOperations(
                     !meeting &&
                     !scope.actorEntityId &&
                     !message.deletedAt &&
-                    message.authorActorEntityId === actor.entityId,
+                    (message.authorActorEntityId === actor.entityId ||
+                      authorOwnerUserId === scope.userId),
                   body: message.deletedAt ? "" : message.body,
                   originTurnId: authorOwnerUserId === scope.userId ? message.originTurnId : null,
                   ...view,

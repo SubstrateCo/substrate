@@ -7,7 +7,8 @@ import type {
 } from "@substrate/contracts/messaging/input";
 import type { ServiceResult } from "@substrate/contracts/result";
 
-import { concurrently } from "../test-support/api";
+import { claimOne, host, registerDevice } from "../test-support/agent-work";
+import { concurrently, result } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { test, type Actor } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
@@ -104,6 +105,91 @@ test("edit/delete enforce author and organization boundaries, and tombstones pre
     },
   });
   expect((await thread.json()).data.map((item: { id: string }) => item.id)).toEqual([reply.id]);
+});
+
+test("an agent's owner edits and deletes its messages, and other members cannot", async ({
+  actors,
+  workspace,
+}) => {
+  const [owner, member] = await workspace(actors.owner, actors.member);
+  const installationId = crypto.randomUUID();
+  await registerDevice(owner.request, installationId);
+  const headers = { origin: appOrigin, "x-substrate-installation": installationId };
+  const agent = await result<{ id: string }>(
+    await owner.request.post("/api/v1/agents/actors/save", {
+      headers,
+      data: { name: "Research", instructions: "Help", harness: "claude", enabled: true },
+    }),
+  );
+  const channel = await create(owner, "conversations", {
+    kind: "channel",
+    name: "agent-messages",
+    emails: [member.email],
+  });
+  await result(
+    await owner.request.post("/api/v1/messaging/agents/add", {
+      headers,
+      data: { organizationId: owner.organizationId, conversationId: channel.id, agentId: agent.id },
+    }),
+  );
+  const root = await create(owner, "messages", { conversationId: channel.id, body: "Status?" });
+  const dm = await create(owner, "conversations", { kind: "agent_dm", agentIds: [agent.id] });
+  await create(owner, "messages", { conversationId: dm.id, body: "Post the status" });
+  const home = host(owner.request, owner.organizationId, installationId);
+  const claimed = await claimOne(home);
+  const turn = { turnId: claimed.turn.id, attempt: claimed.turn.attempt };
+  expect((await home(`host/turns/${turn.turnId}/start`, { attempt: turn.attempt })).ok()).toBe(
+    true,
+  );
+  const posted = await result<{ messageId: string }>(
+    await owner.request.post("/api/v1/mcp/call", {
+      headers,
+      data: {
+        organizationId: owner.organizationId,
+        agentId: agent.id,
+        turn,
+        tool: "reply",
+        input: {
+          requestId: crypto.randomUUID(),
+          to: { conversationId: channel.id, threadId: root.id },
+          body: "All green",
+        },
+      },
+    }),
+  );
+  const read = async (actor: Actor) =>
+    (
+      await result<{ id: string; body: string; canModify: boolean; deletedAt: string | null }[]>(
+        await actor.request.get("/api/v1/messaging/messages", {
+          params: {
+            organizationId: actor.organizationId,
+            conversationId: channel.id,
+            threadId: root.id,
+          },
+        }),
+      )
+    ).find((item) => item.id === posted.messageId);
+
+  expect(await read(member)).toMatchObject({ body: "All green", canModify: false });
+  await concurrently(
+    async () =>
+      expect(
+        (
+          await write(member, "messages/edit", { messageId: posted.messageId, body: "No" })
+        ).status(),
+      ).toBe(404),
+    async () =>
+      expect(
+        (await write(member, "messages/delete", { messageId: posted.messageId })).status(),
+      ).toBe(404),
+  );
+
+  expect(await read(owner)).toMatchObject({ canModify: true });
+  await create(owner, "messages/edit", { messageId: posted.messageId, body: "All green, shipped" });
+  expect(await read(member)).toMatchObject({ body: "All green, shipped", deletedAt: null });
+  await create(owner, "messages/delete", { messageId: posted.messageId });
+  expect(await read(member)).toMatchObject({ body: "", deletedAt: expect.any(String) });
+  expect(await read(owner)).toMatchObject({ canModify: false });
 });
 
 test("internal member removal revokes private access but not public read access", async ({

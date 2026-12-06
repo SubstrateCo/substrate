@@ -11,7 +11,7 @@ import { iso } from "../formatting";
 export async function editOwnMessage(
   ctx: RepositoryContext,
   identity: SessionIdentity,
-  agent: { entityId: string },
+  agent: { entityId: string; type: "human" | "agent" },
   input: McpInput<"edit_message">,
 ): Promise<McpOutput<"edit_message">> {
   const { message } = await requireMessage(ctx.db, identity, input.messageId);

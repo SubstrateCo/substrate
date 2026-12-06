@@ -1,5 +1,7 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
+import { actors } from "../../../../core/actors/schema";
+import { userAgents } from "../../../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { RepositoryContext } from "../../../../core/repository-context";
 import type { SessionIdentity } from "../../../../core/session/identity";
@@ -25,22 +27,50 @@ const mentionedPeople = (body: string) =>
     reference.kind === "person" ? [reference.id] : [],
   );
 
+/** Whether the person in scope owns the agent whose actor wrote a message. */
+async function ownsAgentAuthor(
+  tx: DatabaseExecutor,
+  scope: Readonly<SessionIdentity>,
+  authorActorEntityId: string,
+) {
+  const [owned] = await tx
+    .select({ id: userAgents.id })
+    .from(actors)
+    .innerJoin(userAgents, eq(userAgents.id, actors.userAgentId))
+    .where(
+      and(
+        eq(actors.organizationId, scope.organizationId),
+        eq(actors.entityId, authorActorEntityId),
+        eq(actors.type, "agent"),
+        eq(userAgents.organizationId, scope.organizationId),
+        eq(userAgents.userId, scope.userId),
+      ),
+    )
+    .limit(1);
+  return !!owned;
+}
+
 /**
- * Edits a message, or deletes it when body is undefined. Only its author can, and only while the
- * author can post in the conversation. People call it through the messaging service; agents edit
- * their own replies with the edit_message tool.
+ * Edits a message, or deletes it when body is undefined. Its author can, and so can the person
+ * who owns the agent that wrote it, while they can post in the conversation. People call it
+ * through the messaging service; agents edit their own replies with the edit_message tool.
  */
 export async function mutateMessageAs(
   context: RepositoryContext,
   scope: Readonly<SessionIdentity>,
-  actor: { entityId: string },
+  actor: { entityId: string; type: "human" | "agent" },
   messageId: string,
   body?: string,
 ) {
   const { db: tx } = context;
   const { message, conversation } = await requireMessage(tx, scope, messageId);
   await requireDiscussionPost(context, conversation);
-  if (message.authorActorEntityId !== actor.entityId || message.deletedAt)
+  if (message.deletedAt) throw new AccessDeniedError();
+  // Only a person acts as an owner. An agent shares its owner's user but changes only its own.
+  if (
+    message.authorActorEntityId !== actor.entityId &&
+    (actor.type !== "human" || !(await ownsAgentAuthor(tx, scope, message.authorActorEntityId)))
+  )
     throw new AccessDeniedError();
   await requireMutableMeetingMessages(tx, [messageId]);
   const deleting = body === undefined;
@@ -55,7 +85,7 @@ export async function mutateMessageAs(
     .where(
       and(
         eq(messagingMessages.id, messageId),
-        eq(messagingMessages.authorActorEntityId, actor.entityId),
+        eq(messagingMessages.authorActorEntityId, message.authorActorEntityId),
         isNull(messagingMessages.deletedAt),
       ),
     )

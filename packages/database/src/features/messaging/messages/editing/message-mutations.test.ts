@@ -1,4 +1,5 @@
 import { commit } from "../../../../core/effects";
+import { RepositoryContext } from "../../../../core/repository-context";
 import { workspaceContext } from "../../../../core/session/workspace";
 import { AccessDeniedError, ConflictError } from "../../../../errors";
 import { member, notifications, entityActivity, user } from "../../../../schema";
@@ -12,6 +13,7 @@ import { messageEntityReferences } from "../../../context/schema";
 import { createContextService } from "../../../context/service";
 import { messagingMessages } from "../../schema";
 import { createMessagingRepository, createMessagingService } from "../../service";
+import { mutateMessageAs } from "./message-mutations";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -186,25 +188,98 @@ test("only the current human author can edit or delete, even against organizatio
   );
 });
 
-test("agent scopes cannot mutate messages, and owners cannot edit an agent's publications", async () => {
-  const agent = await ownedAgent(f);
-  const chat = f.messaging("alice");
-  const channel = await chat.createConversation({ kind: "channel", name: "agent" });
+async function agentPublication(owner = "alice", members: string[] = []) {
+  const agent = await ownedAgent(f, owner);
+  const chat = f.messaging(owner);
+  const channel = await chat.createConversation({
+    kind: "channel",
+    name: "agent",
+    emails: members,
+  });
   const automation = createAcceptedMessagingService(f.db, {
-    userId: "alice",
+    userId: owner,
     organizationId: f.orgA,
     actorEntityId: agent.actorId,
   });
   const human = await chat.sendMessage(channel.id, "Human text");
   const published = await automation.sendMessage(channel.id, "Agent text", human.id);
+  return { agent, channel, automation, human, published };
+}
+
+const threadMessage = async (
+  userId: string,
+  conversationId: string,
+  threadId: string,
+  id: string,
+) =>
+  (await f.messaging(userId).listMessages(conversationId, threadId)).find((item) => item.id === id);
+
+test("agent scopes cannot mutate messages, but owners edit and delete their agent's publications", async () => {
+  const { channel, automation, human, published } = await agentPublication();
+  const chat = f.messaging("alice");
   expect(await rejection(automation.editMessage(published.id, "edit"))).toBeInstanceOf(
     AccessDeniedError,
   );
   expect(await rejection(automation.deleteMessage(human.id))).toBeInstanceOf(AccessDeniedError);
-  expect(await rejection(chat.editMessage(published.id, "owner edit"))).toBeInstanceOf(
+  expect(await threadMessage("alice", channel.id, human.id, published.id)).toMatchObject({
+    canModify: true,
+  });
+
+  await chat.editMessage(published.id, "owner edit");
+  expect(await threadMessage("alice", channel.id, human.id, published.id)).toMatchObject({
+    body: "owner edit",
+    editedAt: expect.any(Date),
+    canModify: true,
+  });
+
+  await chat.deleteMessage(published.id);
+  expect(await threadMessage("alice", channel.id, human.id, published.id)).toMatchObject({
+    body: "",
+    deletedAt: expect.any(Date),
+    canModify: false,
+  });
+});
+
+test("people cannot edit or delete another owner's agent's publications", async () => {
+  await f.verifyEmails();
+  const { channel, human, published } = await agentPublication("alice", ["bob@example.com"]);
+  const bob = f.messaging("bob");
+  expect(await threadMessage("bob", channel.id, human.id, published.id)).toMatchObject({
+    canModify: false,
+  });
+  expect(await rejection(bob.editMessage(published.id, "taken over"))).toBeInstanceOf(
     AccessDeniedError,
   );
-  expect(await rejection(chat.deleteMessage(published.id))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(bob.deleteMessage(published.id))).toBeInstanceOf(AccessDeniedError);
+  expect(await threadMessage("alice", channel.id, human.id, published.id)).toMatchObject({
+    body: "Agent text",
+    editedAt: null,
+    deletedAt: null,
+  });
+});
+
+test("an agent cannot use its owner's rights over a sibling agent's publications", async () => {
+  const { channel, human, published } = await agentPublication();
+  const sibling = await ownedAgent(f, "alice", "Sibling");
+  const scope = { userId: "alice", organizationId: f.orgA, actorEntityId: sibling.actorId };
+  for (const body of ["rewritten", undefined])
+    expect(
+      await rejection(
+        commit(f.db, (tx) =>
+          mutateMessageAs(
+            new RepositoryContext(tx, scope),
+            scope,
+            { entityId: sibling.actorId, type: "agent" },
+            published.id,
+            body,
+          ),
+        ),
+      ),
+    ).toBeInstanceOf(AccessDeniedError);
+  expect(await threadMessage("alice", channel.id, human.id, published.id)).toMatchObject({
+    body: "Agent text",
+    deletedAt: null,
+  });
 });
 
 test("host admins cannot change private membership; the resource owner removes members", async () => {
