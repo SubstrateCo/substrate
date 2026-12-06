@@ -23,7 +23,10 @@ type SectionDialog =
   | { kind: "delete"; section: SidebarSection };
 
 /** The person's own sidebar sections: their data, their changes and their dialogs. */
-export function useSidebarOrganizer(organizationId: string) {
+export function useSidebarOrganizer(
+  organizationId: string,
+  onRemoved: SidebarOrganizer["onRemoved"],
+) {
   const sections = useQuery(sidebarSectionsOptions(organizationId));
   const actions = useSidebarSectionActions(organizationId);
   const dialog = useStateDialog<SectionDialog>(focusConversationSidebar);
@@ -45,6 +48,7 @@ export function useSidebarOrganizer(organizationId: string) {
       actions.reorder.mutate(sectionIds, {
         onError: failed("We couldn’t reorder your sections. Try again."),
       }),
+    onRemoved,
   };
   const open = dialog.value;
   const state = {

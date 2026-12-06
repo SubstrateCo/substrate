@@ -5,14 +5,15 @@ import type { SidebarSection } from "@substrate/contracts/messaging/sidebar";
 import { useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps } from "@tanstack/react-router";
 
-import { useState, type KeyboardEvent, type ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 
 import { ConversationAvatar } from "../conversation-avatar";
 import { ConversationKindIcon } from "../conversation-kind-icon";
 import { conversationPresenceActor } from "../conversation-presence";
+import { ConversationRowActions } from "./conversation-row-actions";
 import { sidebarId } from "./conversation-sidebar-focus";
 import { SectionDropZone, SidebarDrag, type SectionTarget } from "./sidebar-drag";
-import { ConversationRowMenu, NewSectionAction, SectionHeaderMenu } from "./sidebar-menus";
+import { NewSectionAction, SectionHeaderMenu } from "./sidebar-menus";
 import { useConversationDrag } from "./use-conversation-drag";
 import { WorkIndicator } from "@/components/agent-work/work-ui";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
@@ -58,6 +59,8 @@ export type SidebarOrganizer = {
   onRename: (section: SidebarSection) => void;
   onDelete: (section: SidebarSection) => void;
   onReorder: (sectionIds: string[]) => void;
+  /** A conversation the person left or deleted from its row. */
+  onRemoved: (conversationId: string) => Promise<void> | void;
 };
 
 type ConversationLinks = {
@@ -354,48 +357,45 @@ function ConversationSidebarItem({
   organizer,
   filed = false,
 }: ConversationLinks & { conversation: Conversation; filed?: boolean }) {
-  const [menuOpen, setMenuOpen] = useState(false);
   const drag = useConversationDrag(conversation.id);
-  const name = conversationName(conversation);
   return (
-    <div
-      ref={drag.ref}
-      className={cn("group/row relative", drag.isDragging && "opacity-40")}
-      onContextMenu={(event) => {
-        event.preventDefault();
-        setMenuOpen(true);
-      }}
-    >
-      <Button asChild variant="sidebar" className="w-full justify-start">
-        <Link
-          {...conversationLink(conversation.id)}
-          {...drag.listeners}
-          draggable={false}
-          data-conversation-item=""
-          aria-current={selectedId === conversation.id ? "page" : undefined}
-          onClickCapture={(event) => {
-            // A drag that ends on its own row must not also open the conversation.
-            if (!drag.endsDrag()) return;
-            event.preventDefault();
-            event.stopPropagation();
-          }}
-          onClick={() => onSelect(conversation.id)}
-        >
-          <ConversationItemContent conversation={conversation} viewerId={viewerId} filed={filed} />
-        </Link>
-      </Button>
-      <div className="absolute inset-y-0 right-1 flex items-center opacity-0 transition-opacity duration-150 group-focus-within/row:opacity-100 group-hover/row:opacity-100 has-aria-expanded:opacity-100 motion-reduce:transition-none any-pointer-coarse:opacity-100">
-        <ConversationRowMenu
-          name={name}
-          sections={organizer.sections}
-          sectionId={filed ? (conversation.sidebarSectionId ?? null) : null}
-          open={menuOpen}
-          onOpenChange={setMenuOpen}
-          onMove={(sectionId) => organizer.onMove(conversation.id, sectionId)}
-          onCreate={() => organizer.onCreate(conversation)}
-        />
-      </div>
-    </div>
+    <ConversationRowActions
+      conversation={conversation}
+      sections={organizer.sections}
+      sectionId={filed ? (conversation.sidebarSectionId ?? null) : null}
+      onMove={(sectionId) => organizer.onMove(conversation.id, sectionId)}
+      onCreate={() => organizer.onCreate(conversation)}
+      onRemoved={() => organizer.onRemoved(conversation.id)}
+      renderRow={(menuButton) => (
+        <div ref={drag.ref} className={cn("group/row relative", drag.isDragging && "opacity-40")}>
+          <Button asChild variant="sidebar" className="w-full justify-start">
+            <Link
+              {...conversationLink(conversation.id)}
+              {...drag.listeners}
+              draggable={false}
+              data-conversation-item=""
+              aria-current={selectedId === conversation.id ? "page" : undefined}
+              onClickCapture={(event) => {
+                // A drag that ends on its own row must not also open the conversation.
+                if (!drag.endsDrag()) return;
+                event.preventDefault();
+                event.stopPropagation();
+              }}
+              onClick={() => onSelect(conversation.id)}
+            >
+              <ConversationItemContent
+                conversation={conversation}
+                viewerId={viewerId}
+                filed={filed}
+              />
+            </Link>
+          </Button>
+          <div className="absolute inset-y-0 right-1 flex items-center opacity-0 transition-opacity duration-150 group-focus-within/row:opacity-100 group-hover/row:opacity-100 has-aria-expanded:opacity-100 motion-reduce:transition-none any-pointer-coarse:opacity-100">
+            {menuButton}
+          </div>
+        </div>
+      )}
+    />
   );
 }
 

@@ -152,7 +152,11 @@ export function MessagingWorkspace({
     restoreFocus,
   } = useStateDialog<StartableConversationKind>(focusConversationSidebar);
   const state = resource.status;
-  const sidebar = useSidebarOrganizer(organizationId);
+  const sidebar = useSidebarOrganizer(organizationId, async (removedId) => {
+    // Leaving or deleting the open conversation from its row also closes it, as the header does.
+    if (removedId === selected?.id)
+      await navigate({ to: "/messages", search: { workspaceId: organizationId } });
+  });
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <PageLayout

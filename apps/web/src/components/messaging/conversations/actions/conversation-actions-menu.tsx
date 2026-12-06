@@ -3,19 +3,13 @@ import {
   type NotificationLevel,
 } from "@substrate/contracts/notifications/preferences";
 
+import { hasConversationActions } from "./use-conversation-actions";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { dropdownMenuKit, type MenuKit } from "@/components/layout/actions/menu-kit";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { formatDateTime } from "@/lib/format/date";
@@ -34,16 +28,7 @@ type ConversationNotificationMenu = {
   onMute: (choice: MuteChoice) => void;
 };
 
-export function ConversationActionsMenu({
-  leaveLabel = "Leave conversation",
-  deleteLabel,
-  notifications,
-  onIntent,
-  onLeave,
-  onTransfer,
-  onDelete,
-  onSharing,
-}: {
+export type ConversationActionItemsProps = {
   onIntent?: () => void;
   leaveLabel?: string;
   deleteLabel: string;
@@ -52,9 +37,11 @@ export function ConversationActionsMenu({
   onTransfer?: () => void;
   onDelete?: () => void;
   onSharing?: () => void;
-}) {
-  const hasActions = [notifications, onLeave, onTransfer, onDelete, onSharing].some(Boolean);
-  if (!hasActions) return null;
+};
+
+export function ConversationActionsMenu(props: ConversationActionItemsProps) {
+  const { onIntent } = props;
+  if (!hasConversationActions(props)) return null;
   return (
     <DropdownMenu onOpenChange={(open) => open && onIntent?.()}>
       <ActionTooltip label="Conversation actions">
@@ -70,63 +57,83 @@ export function ConversationActionsMenu({
         </DropdownMenuTrigger>
       </ActionTooltip>
       <DropdownMenuContent align="end">
-        {notifications && (
-          <>
-            <NotificationItems {...notifications} />
-            {(onSharing || onLeave || onTransfer || onDelete) && <DropdownMenuSeparator />}
-          </>
-        )}
-        {onSharing && (
-          <DropdownMenuItem onSelect={onSharing}>
-            <Globe />
-            Share with organization
-          </DropdownMenuItem>
-        )}
-        {onLeave && (
-          <DropdownMenuItem onSelect={onLeave}>
-            <LogOut />
-            {leaveLabel}
-          </DropdownMenuItem>
-        )}
-        {onTransfer && (
-          <DropdownMenuItem onSelect={onTransfer}>
-            <Crown />
-            Change owner
-          </DropdownMenuItem>
-        )}
-        {onDelete && (
-          <>
-            {(onSharing || onLeave || onTransfer) && <DropdownMenuSeparator />}
-            <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-              <Trash2 />
-              {deleteLabel}
-            </DropdownMenuItem>
-          </>
-        )}
+        <ConversationActionItems {...props} />
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
 
+/** The conversation's own actions, for any menu that shows them. */
+export function ConversationActionItems({
+  kit = dropdownMenuKit,
+  leaveLabel = "Leave conversation",
+  deleteLabel,
+  notifications,
+  onLeave,
+  onTransfer,
+  onDelete,
+  onSharing,
+}: ConversationActionItemsProps & { kit?: MenuKit }) {
+  const { Item, Separator } = kit;
+  return (
+    <>
+      {notifications && (
+        <>
+          <NotificationItems kit={kit} {...notifications} />
+          {(onSharing || onLeave || onTransfer || onDelete) && <Separator />}
+        </>
+      )}
+      {onSharing && (
+        <Item onSelect={onSharing}>
+          <Globe />
+          Share with organization
+        </Item>
+      )}
+      {onLeave && (
+        <Item onSelect={onLeave}>
+          <LogOut />
+          {leaveLabel}
+        </Item>
+      )}
+      {onTransfer && (
+        <Item onSelect={onTransfer}>
+          <Crown />
+          Change owner
+        </Item>
+      )}
+      {onDelete && (
+        <>
+          {(onSharing || onLeave || onTransfer) && <Separator />}
+          <Item variant="destructive" onSelect={onDelete}>
+            <Trash2 />
+            {deleteLabel}
+          </Item>
+        </>
+      )}
+    </>
+  );
+}
+
 function NotificationItems({
+  kit: { Sub, SubTrigger, SubContent, RadioGroup, RadioItem, Label },
   defaultLevel: fallback,
   level,
   mute,
   pending,
   onLevel,
   onMute,
-}: ConversationNotificationMenu) {
+}: ConversationNotificationMenu & { kit: MenuKit }) {
   const loading = level === undefined || mute === undefined;
   const muted = mute !== undefined && mute.kind !== "off";
   return (
     <>
-      <DropdownMenuSub>
-        <DropdownMenuSubTrigger disabled={loading}>
+      <Sub>
+        <SubTrigger disabled={loading}>
           <Bell />
           Notifications
-        </DropdownMenuSubTrigger>
-        <DropdownMenuSubContent>
-          <DropdownMenuRadioGroup
+        </SubTrigger>
+        <SubContent>
+          <RadioGroup
             value={level ?? defaultLevel}
             onValueChange={(value) => {
               if (value === defaultLevel) return onLevel(null);
@@ -134,27 +141,25 @@ function NotificationItems({
               if (next) onLevel(next);
             }}
           >
-            <DropdownMenuRadioItem value={defaultLevel} disabled={pending}>
+            <RadioItem value={defaultLevel} disabled={pending}>
               Default ({levelLabels[fallback]})
-            </DropdownMenuRadioItem>
+            </RadioItem>
             {notificationLevels.map((option) => (
-              <DropdownMenuRadioItem key={option} value={option} disabled={pending}>
+              <RadioItem key={option} value={option} disabled={pending}>
                 {levelLabels[option]}
-              </DropdownMenuRadioItem>
+              </RadioItem>
             ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuSubContent>
-      </DropdownMenuSub>
-      <DropdownMenuSub>
-        <DropdownMenuSubTrigger disabled={loading}>
+          </RadioGroup>
+        </SubContent>
+      </Sub>
+      <Sub>
+        <SubTrigger disabled={loading}>
           <BellOff />
           {muted ? "Muted" : "Mute"}
-        </DropdownMenuSubTrigger>
-        <DropdownMenuSubContent>
-          {mute?.kind === "until" && (
-            <DropdownMenuLabel>Muted until {formatDateTime(mute.until)}</DropdownMenuLabel>
-          )}
-          <DropdownMenuRadioGroup
+        </SubTrigger>
+        <SubContent>
+          {mute?.kind === "until" && <Label>Muted until {formatDateTime(mute.until)}</Label>}
+          <RadioGroup
             value={mute?.kind === "until" ? "" : (mute?.kind ?? "")}
             onValueChange={(value) => {
               const choice = muteChoices.find((option) => option === value);
@@ -162,13 +167,13 @@ function NotificationItems({
             }}
           >
             {muteChoices.map((choice) => (
-              <DropdownMenuRadioItem key={choice} value={choice} disabled={pending}>
+              <RadioItem key={choice} value={choice} disabled={pending}>
                 {muteLabels[choice]}
-              </DropdownMenuRadioItem>
+              </RadioItem>
             ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuSubContent>
-      </DropdownMenuSub>
+          </RadioGroup>
+        </SubContent>
+      </Sub>
     </>
   );
 }
