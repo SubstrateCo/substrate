@@ -80,10 +80,15 @@ test("ended call rows remain history and expected call IDs cannot restart them",
   const channel = await conversation();
   const joined = await meetings().join(channel.id);
   const callId = joined.snapshot.call!.id;
+  const input = { organizationId: fixture.orgA, conversationId: channel.id, callId };
+  const bob = await meetings("bob").join(channel.id, undefined, undefined, callId);
+  await meetings("bob").leave({ ...input, participantId: bob.participantId });
+  const rejoined = await meetings("bob").join(channel.id, undefined, undefined, callId);
+  await meetings("bob").leave({ ...input, participantId: rejoined.participantId });
   await meetings().end({ conversationId: channel.id, callId });
   const rows = await fixture.messaging("alice").listMessages(channel.id);
   expect(rows[0]!.meeting!.endedAt).not.toBeNull();
-  expect(rows[0]!.meeting!.participantCount).toBe(0);
+  expect(rows[0]!.meeting!.participantCount).toBe(2);
   expect(await rejection(meetings().join(channel.id, undefined, undefined, callId))).toBeInstanceOf(
     ConflictError,
   );

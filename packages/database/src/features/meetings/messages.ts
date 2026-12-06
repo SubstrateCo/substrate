@@ -1,7 +1,7 @@
 import type { DatabaseExecutor } from "../../core/executor";
 import { ValidationError } from "../../errors";
 import { meetingCalls, meetingEndpoints } from "./schema";
-import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { eq, inArray, or, sql } from "drizzle-orm";
 
 export type MessageMeeting = {
   id: string;
@@ -20,17 +20,11 @@ export async function messageMeetings(
   const rows = await db
     .select({
       call: meetingCalls,
-      participantCount: sql<number>`count(distinct ${meetingEndpoints.actorEntityId})::int`,
+      // Ended calls count everyone who took part; live calls count who is present now.
+      participantCount: sql<number>`(count(distinct ${meetingEndpoints.actorEntityId}) filter (where ${meetingCalls.endedAt} is not null or (${meetingEndpoints.endedAt} is null and ${meetingEndpoints.heartbeatAt} > now() - interval '20 seconds')))::int`,
     })
     .from(meetingCalls)
-    .leftJoin(
-      meetingEndpoints,
-      and(
-        eq(meetingEndpoints.callId, meetingCalls.id),
-        isNull(meetingEndpoints.endedAt),
-        sql`${meetingEndpoints.heartbeatAt} > now() - interval '20 seconds'`,
-      ),
-    )
+    .leftJoin(meetingEndpoints, eq(meetingEndpoints.callId, meetingCalls.id))
     .where(inArray(meetingCalls.messageId, messageIds))
     .groupBy(meetingCalls.id);
   return new Map(
@@ -46,7 +40,7 @@ export async function messageMeetings(
                   scopeThreadId: call.scopeThreadId ?? undefined,
                   startedAt: call.startedAt.toISOString(),
                   endedAt: call.endedAt?.toISOString() ?? null,
-                  participantCount: call.endedAt ? 0 : participantCount,
+                  participantCount,
                 },
               },
             ] as const,
