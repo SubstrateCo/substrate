@@ -55,6 +55,8 @@ export type RealtimeDomain = z.infer<typeof realtimeDomain>;
  * `settles`: a root was settled or reopened.
  * `sidebar`: the person's own sidebar changed: a section, or where a conversation sits or hides.
  * `removed`: the named conversation was deleted; its readers drop what they show of it.
+ * `agent-presence`: an agent started, paused, resumed or ended work in the named conversation.
+ * Only the conversation's agent-work read shows it; no message, unread count or list changed.
  */
 const messagingScopes = [
   "messages",
@@ -65,6 +67,7 @@ const messagingScopes = [
   "settles",
   "sidebar",
   "removed",
+  "agent-presence",
 ] as const;
 /**
  * `activity`: only a turn's activity text or sources changed. `host`: the agent's home host caused

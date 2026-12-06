@@ -46,6 +46,8 @@ function messagingTargets(scope: QueryScope, event: RealtimeChange): RealtimeTar
   if (event.scope === "read") return [{ queryKey: messagingKeys.unread(scope) }];
   // Conversation members get their own hint; the workspace sees membership in its lists.
   if (event.scope === "members") return [{ queryKey: [...all, "conversations"] }];
+  // Mobile shows no agent work in conversations; no message, count or list changed.
+  if (event.scope === "agent-presence") return [];
   if (!conversationId)
     return [{ queryKey: all }, searchTarget(scope, { refetch: true }), relatedMessages(scope)];
   const histories = [...all, "messages", conversationId];

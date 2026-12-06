@@ -320,7 +320,16 @@ test("progress hints say when only the activity text changed, and repeat nothing
   };
   const reading = { activity: "Reading the thread" };
   expect([await report(reading), await report(reading)]).toEqual([[activity], []]);
-  expect(await report({ state: "waiting", activity: "Waiting for approval" })).toEqual([owner]);
+  // The state change also changes the agent's presence in its conversation.
+  const presence: RealtimeHint = {
+    audience: realtimeKeys.conversation(x.dm.id),
+    domain: "messaging",
+    scope: "agent-presence",
+    conversationId: x.dm.id,
+  };
+  const waiting = await report({ state: "waiting", activity: "Waiting for approval" });
+  expect(waiting).toHaveLength(2);
+  expect(waiting).toEqual(expect.arrayContaining([owner, presence]));
   expect((await x.turnRow(x.claimed.turn.id)).activity).toBe("Waiting for approval");
 });
 

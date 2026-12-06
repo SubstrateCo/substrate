@@ -188,7 +188,14 @@ const domainPolicy = {
     lane: batched,
   },
   messaging: {
-    targets: inOrganization("messaging"),
+    targets: (event, userId) => {
+      if (event.scope !== "agent-presence") return inOrganization("messaging")(event);
+      // Only the conversation's agent-work read shows who works there; its key is the reader's.
+      const { organizationId, conversationId } = event;
+      return organizationId && conversationId
+        ? [{ queryKey: queryKeys.agentWorkConversation(userId, organizationId, conversationId) }]
+        : [];
+    },
     // Attention counts unread direct notifications: a new message or a read changes it only
     // through the notifications hint that the write sends too.
     attention: (event) =>
@@ -199,6 +206,8 @@ const domainPolicy = {
       event.scope !== "members" &&
       event.scope !== "settles" &&
       event.scope !== "sidebar" &&
+      // Another person's agent working here never needs this person.
+      event.scope !== "agent-presence" &&
       // A deletion's notifications go with it, and their own hint refreshes attention.
       event.scope !== "removed",
     route: false,

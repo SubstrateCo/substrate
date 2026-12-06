@@ -62,7 +62,7 @@
 
 ## Agent work
 
-- Show agent work only to the agent's owner. Other members see only the agent's published messages, not the owner's work or approvals.
+- Show agent work and approvals only to the agent's owner. Other members who can open a conversation see only a read-only presence of agents working there: the agent, and whether it works or waits, from the `presence` field of the conversation-work read. Never show them activity, controls, transcripts, requests, the queue or errors.
 - Read and change agent work over HTTP on every device: activity, conversation work, turn summaries, routines, Needs you, and every command. Realtime `agent-work` hints refresh the server keys.
 - Read only transcripts, the agents homed here and their memory through the `substrateAgentWork` bridge on the home desktop. Memory edits also go through the bridge. Keep their query keys apart from server keys; bridge change hints refresh only them. Elsewhere, show where to open the transcript.
 - Place work under its outputs, then under its newest accessible source message. Work without an anchor appears only in the Agents app.

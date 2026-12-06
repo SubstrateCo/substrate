@@ -153,6 +153,22 @@ test("a membership change outside the conversation refreshes only conversation l
   expect(invalidated(timeline)).toBe(false);
 });
 
+test("an agent that starts or ends work in a conversation refreshes nothing", async () => {
+  const { cache, afterReads } = setup();
+  const conversations = messagingKeys.conversations(scope);
+  client.setQueryData(conversations, []);
+  client.setQueryData(messagingKeys.unread(scope), []);
+  client.setQueryData(timeline, history([[row("m1")]]));
+
+  cache.receive(change({ scope: "agent-presence", conversationId: "c1" }));
+  await settle();
+
+  expect(invalidated(conversations)).toBe(false);
+  expect(invalidated(messagingKeys.unread(scope))).toBe(false);
+  expect(invalidated(timeline)).toBe(false);
+  expect(afterReads).toEqual([]);
+});
+
 test("an edit refreshes the message's conversation, and a settlement leaves unread alone", async () => {
   const { cache } = setup();
   const conversations = messagingKeys.conversations(scope);

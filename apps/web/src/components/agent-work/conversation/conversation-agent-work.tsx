@@ -11,6 +11,7 @@ import { Link } from "@tanstack/react-router";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { RequestCard } from "../requests/request-card";
+import { PresenceReply } from "../turns/pending-reply";
 import { InboxReceipt, TurnLabel, TurnStatus, TurnWork } from "../turns/turn-work";
 import { WorkIndicator } from "../work-ui";
 import { AgentWorkContext, type AgentWorkRenderer } from "./agent-work-context";
@@ -34,6 +35,11 @@ import {
   requestPlacements,
   turnPlacements,
 } from "@/lib/agent-work/conversation/placement";
+import {
+  presencePlacements,
+  presenceStatus,
+  presenceThread,
+} from "@/lib/agent-work/conversation/presence";
 import { proposalSourceLink } from "@/lib/agent-work/links";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
 import {
@@ -193,6 +199,8 @@ export function ConversationAgentWork({
   const turns = work.data?.turns ?? [];
   const sessions = new Map((work.data?.sessions ?? []).map((session) => [session.id, session]));
   const items = work.data?.items ?? [];
+  // Agents working here whose work is not in this reader's owner views: every reader gets them.
+  const presence = work.data?.presence ?? [];
 
   const agents = conversationAgents({
     conversationId: conversation.id,
@@ -226,10 +234,16 @@ export function ConversationAgentWork({
       agentOf,
     );
     const queuedReplies = queuedReplyItems(items);
+    const { anchored: presenceAt, unanchored: presenceElsewhere } = presencePlacements(
+      presence,
+      messageIds,
+      threadId,
+    );
     const replyTurn = (messageId: string) =>
       outputs.has(messageId) ? placements.get(messageId)?.at(-1) : undefined;
     const pendingReply = (messageId: string) =>
       !!placements.get(messageId)?.length ||
+      presenceAt.has(messageId) ||
       (waitingItems.get(messageId) ?? []).some((item) => queuedReplies.has(item.id));
 
     const notice = (threadId: string | null) => (
@@ -320,7 +334,21 @@ export function ConversationAgentWork({
             mood: status.tone === "working" ? "working" : null,
           };
         });
-      return <ComposerNotice lines={lines} attention={attention} />;
+      // Other people's agents whose anchor this pane does not list.
+      const present = presenceElsewhere
+        .filter((entry) => presenceThread(entry) === threadId)
+        .map((entry): ComposerNoticeLine => {
+          const { tone, mood, label } = presenceStatus(entry);
+          return {
+            key: `presence:${entry.agent.actorId}:${entry.anchorMessageId ?? ""}`,
+            agentName: entry.agent.name,
+            avatar: entry.agent.avatar,
+            tone,
+            mood,
+            label,
+          };
+        });
+      return <ComposerNotice lines={[...lines, ...present]} attention={attention} />;
     };
 
     return {
@@ -330,7 +358,10 @@ export function ConversationAgentWork({
         const requestCards = cards.get(message.id) ?? [];
         const waiting = waitingItems.get(message.id) ?? [];
         const created = backlinks.get(message.id) ?? [];
-        const empty = [placed, requestCards, waiting, created].every((list) => !list.length);
+        const present = presenceAt.get(message.id) ?? [];
+        const empty = [placed, requestCards, waiting, created, present].every(
+          (list) => !list.length,
+        );
         if (empty) return null;
         return (
           <>
@@ -402,6 +433,9 @@ export function ConversationAgentWork({
                 body
               );
             })}
+            {present.map((entry) => (
+              <PresenceReply key={`p${entry.agent.actorId}`} presence={entry} />
+            ))}
             {requestCards.map((request) => (
               <div key={request.id} className="pr-4 pl-16">
                 <AttentionTarget
@@ -438,7 +472,7 @@ export function ConversationAgentWork({
         return turn ? turnMood(turn, openRequest(turn.id)) : null;
       },
       pendingReply,
-      pendingKey: [...new Set([...placements.keys(), ...waitingItems.keys()])]
+      pendingKey: [...new Set([...placements.keys(), ...waitingItems.keys(), ...presenceAt.keys()])]
         .filter(pendingReply)
         .sort()
         .join("\n"),
@@ -474,6 +508,7 @@ export function ConversationAgentWork({
               uncertainItemsForTurn(entry, uncertainIds)?.join(" "),
             ]),
             ...(cards.get(messageId) ?? []),
+            ...(presenceAt.get(messageId) ?? []),
           ],
         };
       },

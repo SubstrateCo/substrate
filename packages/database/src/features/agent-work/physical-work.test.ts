@@ -1,4 +1,5 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
+import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { registerDevice } from "../../core/devices/repository";
 import { RepositoryContext } from "../../core/repository-context";
@@ -186,8 +187,16 @@ test("host start and progress return the turn status from their writes", async (
     host.start(turnId, { attempt: 1, droppedItemIds: [] }),
   );
   expect(started.result.result).toEqual({ status: "running" });
-  // BEGIN, the device turn, the submitted items, the guarded update, the hint's outbox row and
-  // COMMIT. Baseline: 7, with a second read of the submitted items for a routine.
+  // The conversation's presence hint comes from the turn's read with its session: no statement.
+  const presence: RealtimeHint = {
+    audience: realtimeKeys.conversation(x.dm.id),
+    domain: "messaging",
+    scope: "agent-presence",
+    conversationId: x.dm.id,
+  };
+  expect(started.result.hints).toContainEqual(presence);
+  // BEGIN, the device turn with its session, the submitted items, the guarded update, the hints'
+  // outbox row and COMMIT. Baseline: 7, with a second read of the submitted items for a routine.
   expect(started.statements).toBe(6);
   const report = (input: { activity?: string; state?: "waiting" | "running" }) =>
     measureDatabaseWork(() => host.progress(turnId, { attempt: 1, consumedItemIds: [], ...input }));
@@ -222,6 +231,7 @@ test("host start and progress return the turn status from their writes", async (
     }),
   );
   expect(finished.result.result).toMatchObject({ status: "completed" });
+  expect(finished.result.hints).toContainEqual(presence);
   // BEGIN, the turn with its session, its items, the turn update, the item update, the passive
   // items, the session update, the hint's outbox row and COMMIT. Baseline: 10, with a separate
   // session read.

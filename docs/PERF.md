@@ -479,6 +479,29 @@ Trade-offs accepted:
 - **`get_record` of a deal** no longer answers "This is a company/contact" from the CRM reader; only `get_record` calls it, after it resolved the type.
 - **CRM report:** `closedDeals` and `closedDealsTruncated` are gone from the response.
 
+### Agent presence in conversations
+
+Every reader of a conversation sees other people's agents that work there (`presence` on the conversation-work read). Tests: `packages/database/src/features/agent-work/presence/presence.test.ts`, `physical-work.test.ts`.
+
+| Decision                                                                                                                          | Why                                                                      | Conditions                                                                | Metric                                           | Before        | After                                            | Evidence                              | Commit      |
+| --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------- | ------------------------------------------------ | ------------- | ------------------------------------------------ | ------------------------------------- | ----------- |
+| Presence comes with the conversation-work read, in one statement                                                                  | Members need it when they open the conversation; the read already runs   | member with no sessions there / owner with one turn there                 | statements / extra requests per open             | 3 / 11        | 4 / 12; 0 extra requests                         | statements measured; requests derived | this change |
+| The presence read starts from live turns (`agent_turns_live_session_unique`) and the session's conversation indexes; no new index | Only running and waiting turns count                                     | 6,002 turns (3,001 in the conversation's session, 2 live), 3,003 sessions | rows visited in `agent_turns` / `agent_sessions` | —             | under 10 / under 10                              | measured (`EXPLAIN ANALYZE`)          | this change |
+| Presence hints (`messaging`/`agent-presence`, conversation audience) only on lifecycle changes                                    | Activity text is not presence; activity posts come up to every 2 s       | one turn: start and end, plus each pause and resume                       | presence hints per turn; per activity post       | —             | 2 (4 with one pause and resume); 0               | measured rule; per-turn count derived | this change |
+| Start, finish and the activity fast path send presence hints at no statement cost                                                 | Start now reads the turn with its session (`requireHeldTurnWithSession`) | start / finish / activity post / unchanged activity                       | statements                                       | 6 / 9 / 4 / 3 | 6 / 9 / 4 / 3                                    | measured                              | this change |
+| State flip, stop, lease sweep and agent move read the sessions of the changed turns once                                          | They do not read the session today                                       | a call that changes presence of 1 or more turns                           | statements                                       | n             | n + 1 (none when no turn was running or waiting) | derived                               | this change |
+
+Rejected:
+
+- **A separate presence endpoint:** +1 request and +2 statements (access check and the read) per conversation open (derived).
+- **Activity text for other members:** a hint to every member of the conversation up to every 2 s per running turn (derived).
+
+Trade-offs accepted:
+
+- **Presence and the owner:** a person's own agents of the workspace they view show in `turns`, never as presence. Their agents of another workspace show as presence in a shared channel, because the owner views hold only the viewed workspace's work.
+- **Presence hints and the owner:** the owner's client also gets the conversation hint, on top of the owner's `agent-work` hint for the same change.
+- **Recovery races:** a recovery of a running or waiting turn hints even when a concurrent change already ended the turn; the extra hint costs one read for the readers.
+
 ## 6. Messaging
 
 | Decision                                                    | Why                                                                        | Conditions                                             | Metric                             | Before                       | After                                | Evidence                            | Commit                 |

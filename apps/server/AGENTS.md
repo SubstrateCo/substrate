@@ -23,7 +23,8 @@
 - MCP calls require a `TurnContext` (`turnId`, `attempt`) for every tool, read or write. The turn must be live, in that attempt, and leased by the agent's home device, which must be the installation in the request header.
 - Heartbeats renew the device's turn leases. A one-minute timer in `main.ts` ends turns whose host went away. A 30-second timer fires due routines; their work waits in the queue until the home host claims it.
 - Owner work routes (`work-routes.ts`: activity, conversation work, turns, routines, and the turn, item and new-topic commands) are workspace scoped and reach only the caller's own agents. Their views and inputs live in `@substrate/contracts/agent-work`.
-- Publish agent-work hints without data, to the owner's audience. The home host syncs on these hints, so owner commands reach it the same way.
+- The conversation-work read also returns `presence` to every member who can open the conversation: other people's agents working there, with safe fields only (agent, anchor message, thread, running or waiting).
+- Publish agent-work hints without data, to the owner's audience. The home host syncs on these hints, so owner commands reach it the same way. A turn's start, pause, resume and end also send a `messaging`/`agent-presence` hint to its session's conversations.
 
 ## Integration tests
 

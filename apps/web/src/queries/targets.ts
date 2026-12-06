@@ -549,6 +549,9 @@ export function domainTargets(
         ];
       if (scope === "reactions" && conversationId)
         return reactionTargets(organizationId, conversationId, detail);
+      // No message, unread count or list changed. The messaging policy refreshes the reader's
+      // agent-work read of the conversation, whose key this workspace-only list cannot name.
+      if (scope === "agent-presence") return [];
       const changed = changedMessageTargets(organizationId, conversationId, scope, detail);
       if (changed) return changed;
       return [

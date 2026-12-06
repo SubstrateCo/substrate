@@ -614,6 +614,37 @@ test("a sidebar change refreshes only the person's conversation list and section
   expect(changePolicy(event).attention(event)).toBe(false);
 });
 
+test("an agent-presence change refreshes only the reader's agent work of that conversation", () => {
+  const event = {
+    ...change("messaging"),
+    scope: "agent-presence" as const,
+    conversationId: "conversation",
+  };
+  const refreshed = [queryKeys.agentWorkConversation("user", "org", "conversation")];
+  const untouched = [
+    queryKeys.agentWorkConversation("user", "org", "other"),
+    queryKeys.agentWorkConversation("user", "other-org", "conversation"),
+    queryKeys.agentWorkStatus("user", "org"),
+    queryKeys.agentWorkNeedsYou("user", "org"),
+    queryKeys.messageUnread("org"),
+    queryKeys.messages("org", "conversation"),
+    queryKeys.conversationList("org"),
+    queryKeys.conversationList("org", "conversation"),
+    queryKeys.conversationLinks("org", "conversation"),
+    queryKeys.conversationReactions("org", "conversation"),
+    queryKeys.messageTargets("org", "conversation"),
+    queryKeys.messagePage("org", "conversation", ["message"]),
+    queryKeys.threadFollowing("org", "conversation", "root"),
+    queryKeys.related("org", "task"),
+    queryKeys.attention("user"),
+  ];
+  expect(matchedKeys(event, [...refreshed, ...untouched])).toEqual(refreshed);
+  expect(changePolicy(event).attention(event)).toBe(false);
+  // Without its conversation the change names nothing to read.
+  const { conversationId: _, ...unnamed } = event;
+  expect(matchedKeys(unnamed, [...refreshed, ...untouched])).toEqual([]);
+});
+
 test("a read refreshes no follow state; a follow change refreshes only its thread's", () => {
   const open = queryKeys.threadFollowing("org", "conversation", "root");
   const other = queryKeys.threadFollowing("org", "conversation", "other");

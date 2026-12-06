@@ -10,6 +10,7 @@ import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
 import { inStates } from "../../machine-sql";
+import { hintPresence, hintTurnPresence, isPresent } from "../../presence/presence";
 import { setItemStatus, type ItemRow } from "../../queue/items";
 import { setSessionStatus } from "../../queue/sessions";
 import { agentWorkItems } from "../../queue/work-items.schema";
@@ -84,7 +85,7 @@ export async function startTurn(
   input: Omit<HostStartInput, "organizationId" | "installationId">,
   now = new Date(),
 ) {
-  const turn = await requireHeldTurn(db, identity, turnId, input.attempt);
+  const { turn, session } = await requireHeldTurnWithSession(db, identity, turnId, input.attempt);
   if (input.droppedItemIds.length) {
     const owned = await db
       .select({ id: agentWorkItems.id })
@@ -158,6 +159,8 @@ export async function startTurn(
   // The start's hint already refreshes what shows them.
   if (input.sourceMessages?.length && (started === "running" || started === "waiting"))
     await recordTurnSources(db, turn, input.sourceMessages);
+  // The turn began to run in this call: its conversations show the agent at work.
+  if (turn.status === "assigned" && status === "running") hintPresence(db, [session]);
   changed(db, turn, routineRun ? "host-attention" : "host");
   return { status: started };
 }
@@ -247,8 +250,11 @@ export async function progressTurn(
     await consumeEvidence(db, turn, input.consumedItemIds, now);
     return { status: turn.status };
   }
-  if (input.state === "waiting") await fire(db, turn, "wait");
-  if (input.state === "running" && turn.status === "waiting") await fire(db, turn, "run");
+  // Whether the state moved between running and waiting, which changes presence.
+  let flipped = false;
+  if (input.state === "waiting") flipped = (await fire(db, turn, "wait")) !== null;
+  if (input.state === "running" && turn.status === "waiting")
+    flipped = (await fire(db, turn, "run")) !== null;
   const [updated] = await db
     .update(agentTurns)
     .set(values)
@@ -263,6 +269,7 @@ export async function progressTurn(
   const sourced =
     !!input.sourceMessages && (await recordTurnSources(db, turn, input.sourceMessages));
   await consumeEvidence(db, turn, input.consumedItemIds, now);
+  if (flipped) await hintTurnPresence(db, [turn]);
   if (input.state) changed(db, turn);
   else if (sourced || (input.activity !== undefined && input.activity !== turn.activity))
     effectsFor(db).hint({
@@ -285,6 +292,8 @@ export async function finishHeldTurn(
   const { turn, session } = await requireHeldTurnWithSession(db, identity, turnId, input.attempt);
   await receiveInline(db, turn, input.decidedRequestIds);
   const result = await finishTurn(db, turn, input, identity.deviceId, now, { session });
+  // A stopping turn left presence when it was stopped.
+  if (result && isPresent(turn.status)) hintPresence(db, [session]);
   changed(db, turn, "host-attention");
   if (!result)
     return { status: await statusOf(db, turn.id), consumed: [], requeued: [], uncertain: [] };
@@ -314,8 +323,10 @@ export async function recoverHeldTurn(
   input: { attempt: number; unfinishedTool: boolean; unfinishedToolReplayable?: boolean },
   now = new Date(),
 ) {
-  const turn = await requireHeldTurn(db, identity, turnId, input.attempt);
+  const { turn, session } = await requireHeldTurnWithSession(db, identity, turnId, input.attempt);
   const decision = await recoverTurn(db, turn, input, identity.deviceId, now);
+  // Every recovery of a running or waiting turn ends it, sends it to the owner, or reassigns it.
+  if (isPresent(turn.status)) hintPresence(db, [session]);
   changed(db, turn, "host-attention");
   return decision;
 }

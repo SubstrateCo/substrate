@@ -1,4 +1,5 @@
 import type { TurnPlace } from "../../agent-tools/turn-context.ts";
+import type { AgentAvatarCode } from "../../agents/avatar.ts";
 import type { TurnKind, Usage } from "../../harness-runtime/runtime.ts";
 import type { AgentRequestView } from "../requests/request-views.ts";
 import type {
@@ -123,6 +124,20 @@ export interface AgentActivityView {
   refreshInMs: number | null;
 }
 
+/**
+ * An agent that works in a conversation now, as its readers see it. Every member who can open the
+ * conversation reads it, across organizations. It names no turn, session, request, queue item,
+ * activity, error or transcript: those stay owner-only.
+ */
+export interface AgentPresenceView {
+  agent: { actorId: string; name: string; avatar: AgentAvatarCode };
+  /** The newest message of this conversation that the work answers, or null when it has none. */
+  anchorMessageId: string | null;
+  /** The thread of the work in this conversation, or null at the top level. */
+  threadId: string | null;
+  status: "running" | "waiting";
+}
+
 /** GET /agent-work/conversations/:id/work: the owner's agent work in one conversation. */
 export interface AgentConversationWorkView {
   conversationId: string;
@@ -134,6 +149,11 @@ export interface AgentConversationWorkView {
   items: AgentWorkItemView[];
   /** The owner's requests that come from or post to this conversation. */
   requests: AgentRequestView[];
+  /**
+   * Agents that work here now and are not in the reader's owner work above: other people's, and
+   * the reader's own agents of another workspace. Every reader of the conversation gets it.
+   */
+  presence: AgentPresenceView[];
 }
 
 /** POST /agent-work/turns/:id/stop|retry|dismiss|start-fresh: the turn after the command. */

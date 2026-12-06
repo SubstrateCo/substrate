@@ -1,4 +1,8 @@
-import { turnMachine, type TurnInterruption } from "@substrate/contracts/agent-work";
+import {
+  turnMachine,
+  type TurnInterruption,
+  type TurnStatus,
+} from "@substrate/contracts/agent-work";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { effectsFor } from "../../../core/effects";
@@ -6,12 +10,13 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import { liveStatuses, type TurnRow } from "../host/held-turn";
 import { neverStarted, requeueTurn } from "../host/lifecycle/recovery";
 import { inStates } from "../machine-sql";
+import { hintTurnPresence, isPresent } from "../presence/presence";
 import { claimableStatuses, setItemStatus } from "../queue/items";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentRoutines } from "../routines/routines.schema";
 import { deleteAgentSubscriptions } from "../subscriptions/subscriptions";
 import { agentTurns } from "./turns.schema";
-import { and, eq, inArray, ne, type SQL } from "drizzle-orm";
+import { and, eq, getTableColumns, inArray, ne, sql, type SQL } from "drizzle-orm";
 
 export async function stopTurns(
   db: DatabaseExecutor,
@@ -28,13 +33,21 @@ export async function stopTurns(
         ne(agentTurns.status, "stopping"),
       ),
     )
-    .returning();
+    .returning({
+      ...getTableColumns(agentTurns),
+      previous: sql<TurnStatus>`old.status`,
+    });
   for (const turn of stopped)
     effectsFor(db).hint({
       audience: realtimeKeys.user(turn.ownerUserId),
       domain: "agent-work",
       workOrganizationId: turn.organizationId,
     });
+  // A stopping turn no longer shows as presence; its later end does not hint again.
+  await hintTurnPresence(
+    db,
+    stopped.filter((turn) => isPresent(turn.previous)),
+  );
   return stopped;
 }
 

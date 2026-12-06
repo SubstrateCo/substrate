@@ -3,6 +3,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { userAgents } from "../../../../core/actors/user-agents.schema";
 import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
+import { hintTurnPresence, isPresent } from "../../presence/presence";
 import { agentTurns } from "../../turns/turns.schema";
 import { liveStatuses } from "../held-turn";
 import { endLostTurn } from "../lifecycle/recovery";
@@ -62,6 +63,10 @@ export async function sweepExpiredLeases(
     .limit(scope.limit ?? 100);
   for (const { turn, homeDeviceId } of rows)
     await endLostTurn(db, turn, homeDeviceId === turn.leaseDeviceId ? "app" : "moved", now);
+  await hintTurnPresence(
+    db,
+    rows.flatMap(({ turn }) => (isPresent(turn.status) ? [turn] : [])),
+  );
   hint(
     db,
     rows.map(({ turn }) => turn),
@@ -86,6 +91,10 @@ export async function endMovedLeases(
       ),
     );
   for (const turn of turns) await endLostTurn(db, turn, "moved", now);
+  await hintTurnPresence(
+    db,
+    turns.filter((turn) => isPresent(turn.status)),
+  );
   if (turns.length) hint(db, [turns[0]!]);
   return turns.length;
 }

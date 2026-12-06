@@ -20,6 +20,7 @@ import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { messagingMessages } from "../../messaging/schema";
 import type { TurnRow } from "../host/held-turn";
+import { conversationPresence } from "../presence/presence";
 import { openStatuses, ownerBatchWindowMs, type ItemRow } from "../queue/items";
 import type { SessionRow } from "../queue/sessions";
 import { agentSessions } from "../queue/sessions.schema";
@@ -546,7 +547,17 @@ export async function conversationWork(
     .orderBy(desc(agentSessions.updatedAt), desc(agentSessions.id));
   const ids = rows.map((session) => session.id);
   const requests = await queryConversationRequests(db, identity, conversationId);
-  if (!ids.length) return { conversationId, sessions: [], turns: [], items: [], requests };
+  // The access check above covers presence: every reader of the conversation gets it.
+  const presence = () => conversationPresence(db, identity, conversationId);
+  if (!ids.length)
+    return {
+      conversationId,
+      sessions: [],
+      turns: [],
+      items: [],
+      requests,
+      presence: await presence(),
+    };
   const items = await db
     .select()
     .from(agentWorkItems)
@@ -568,6 +579,7 @@ export async function conversationWork(
     turns: await turnViews(ctx, identity, turns, sessions, visible),
     items: items.map((item) => itemView(item, visible(sessions.get(item.sessionId)!))),
     requests,
+    presence: await presence(),
   };
 }
 
