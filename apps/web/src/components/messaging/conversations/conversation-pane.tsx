@@ -20,6 +20,7 @@ import { ConversationActions } from "./actions/conversation-actions";
 import {
   ConversationRecordSheet,
   ConversationSource,
+  DiscussionOrigin,
   DiscussionSubjectIcon,
   DiscussionSubjectLink,
 } from "./conversation-source";
@@ -288,24 +289,27 @@ export function ConversationPane({
             header={header}
             defaultHeader={
               subject ? (
-                <PageHeader
-                  variant="pane"
-                  title={<DiscussionSubjectLink subject={subject} />}
-                  icon={<DiscussionSubjectIcon subject={subject} />}
-                  actions={
-                    <>
-                      {agentMembers.length > 0 && (
-                        <MembersButton
-                          members={agentMembers}
-                          organizations={conversation.organizations}
-                          memberRemoval={memberRemoval}
-                        />
-                      )}
-                      {canManageOwnAgents(conversation) && addMembers}
-                      {actions}
-                    </>
-                  }
-                />
+                <>
+                  <PageHeader
+                    variant="pane"
+                    title={<DiscussionSubjectLink subject={subject} />}
+                    icon={<DiscussionSubjectIcon subject={subject} />}
+                    actions={
+                      <>
+                        {agentMembers.length > 0 && (
+                          <MembersButton
+                            members={agentMembers}
+                            organizations={conversation.organizations}
+                            memberRemoval={memberRemoval}
+                          />
+                        )}
+                        {canManageOwnAgents(conversation) && addMembers}
+                        {actions}
+                      </>
+                    }
+                  />
+                  <DiscussionOrigin subject={subject} />
+                </>
               ) : (
                 <>
                   <ConversationHeader

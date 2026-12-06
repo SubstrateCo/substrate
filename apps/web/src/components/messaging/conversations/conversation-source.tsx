@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
+import { discussionConversationName } from "@/components/context/discussions/conversation-name";
 import { entityKinds } from "@/components/context/entity-kinds";
 import { CrmRecordSheet } from "@/components/crm/deals/deal-detail";
 import { RecordOverlayLink } from "@/components/interactions/interaction-link";
@@ -8,9 +9,12 @@ import { TaskRecordSheet } from "@/components/tasks/detail/task-record-sheet";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import type { Conversation } from "@/lib/messaging/conversations";
-import { recordLink, type MessageSource } from "@/lib/navigation/record-links";
+import { messageLink, recordLink, type MessageSource } from "@/lib/navigation/record-links";
 import { companyOptions, contactOptions } from "@/queries/contacts/options";
+import { relatedContextOptions } from "@/queries/context/links";
 import { dealOptions } from "@/queries/crm/options";
+import { conversationsQueryOptions } from "@/queries/messaging/options";
+import { MessagesSquare } from "lucide-react";
 
 const linkClassName =
   "underline decoration-muted-foreground underline-offset-4 hover:text-muted-foreground";
@@ -119,6 +123,36 @@ export function DiscussionSubjectLink({ subject }: { subject: Subject }) {
     <Link {...recordLink(organizationId, subject)} className={linkClassName}>
       {subject.title}
     </Link>
+  );
+}
+
+/**
+ * The message a record discussion's record was created from, with a link that opens its thread.
+ * Shown only when the reader can open that message.
+ */
+export function DiscussionOrigin({ subject }: { subject: Subject }) {
+  const { organizationId } = useWorkspaceScope();
+  const related = useQuery(relatedContextOptions(organizationId, subject.entityId));
+  const conversations = useQuery(conversationsQueryOptions(organizationId));
+  const origin = related.data?.find((item) => item.purpose === "source");
+  if (!origin) return null;
+  const conversation = conversations.data?.find((entry) => entry.id === origin.conversationId);
+  return (
+    <nav
+      aria-label="Created from"
+      className="flex h-9 shrink-0 items-center gap-1.5 border-b px-4 text-xs text-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0"
+    >
+      <MessagesSquare aria-hidden="true" />
+      <span className="shrink-0">Created from</span>
+      <span className="min-w-0 truncate text-foreground">
+        <Link
+          {...messageLink(organizationId, origin.conversationId, origin.messageId)}
+          className={linkClassName}
+        >
+          {discussionConversationName({ ...origin, conversationKind: conversation?.kind })}
+        </Link>
+      </span>
+    </nav>
   );
 }
 
