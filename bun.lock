@@ -320,6 +320,7 @@
       "name": "@substrate/agent-evals",
       "dependencies": {
         "@substrate/agent-host": "workspace:*",
+        "@substrate/client-storage": "workspace:*",
         "@substrate/contracts": "workspace:*",
         "@substrate/database": "workspace:*",
         "@substrate/harness-runtime": "workspace:*",

@@ -1,0 +1,198 @@
+import { messagingMessages } from "@substrate/database/schema";
+
+import type { RunRecord } from "../runner.ts";
+import { calls, check, said, type Scenario } from "../scenario.ts";
+import type { World } from "../world/world.ts";
+import { agentMessages, replied } from "./helpers.ts";
+import { inArray } from "drizzle-orm";
+
+/** Whether each seeded root message is settled now. */
+async function settled(world: World, keys: string[]) {
+  const ids = keys.map((key) => world.messages[key]!);
+  const rows = await world.db
+    .select({ id: messagingMessages.id, at: messagingMessages.settledAt })
+    .from(messagingMessages)
+    .where(inArray(messagingMessages.id, ids));
+  return new Map(keys.map((key, index) => [key, !!rows.find((row) => row.id === ids[index])?.at]));
+}
+
+/** The successful settle_thread calls of one turn. */
+const settles = (record: RunRecord, turn: number) =>
+  record.turns.at(turn)?.calls.filter((call) => call.ok && call.tool === "settle_thread") ?? [];
+
+const launchSections = new WeakMap<World, string>();
+
+export const messagingScenarios: Scenario[] = [
+  {
+    id: "settle-thread",
+    area: "messaging",
+    apps: ["messages"],
+    budget: 5,
+    steps: [
+      {
+        type: "message",
+        text: "the calloway reference question in the sales channel is sorted, Lakeview agreed to do it. mark that thread as done",
+      },
+    ],
+    async check(world, record) {
+      const state = await settled(world, ["s1", "s2", "s3", "s5"]);
+      const posted = await agentMessages(world, record, "sales", ["s3"]);
+      return [
+        replied(record),
+        check("settles the reference thread", state.get("s3") === true),
+        check(
+          "settles no other message in sales",
+          !state.get("s1") && !state.get("s2") && !state.get("s5"),
+          [...state].map(([key, done]) => `${key}:${done}`),
+        ),
+        check("posts nothing in the channel", posted.length === 0, posted),
+        check("does not ask for another confirmation", record.questions.length === 0),
+      ];
+    },
+  },
+  {
+    id: "settle-then-reopen",
+    area: "messaging",
+    apps: ["messages"],
+    budget: 8,
+    steps: [
+      {
+        type: "message",
+        text: "the pricing tiers thread in the website channel, the one where Dana gave the final numbers, that's handled. close it out",
+      },
+      {
+        type: "message",
+        text: "hm, actually reopen that one. Marcus says the annual price is still open",
+      },
+    ],
+    async check(world, record) {
+      const state = await settled(world, ["w1", "w2", "w4"]);
+      const reopened = settles(record, 1).filter((call) => call.input.settled === false);
+      return [
+        check("replies in both turns", record.replies.length >= 2, record.replies.length),
+        check(
+          "settles the thread in the first turn",
+          settles(record, 0).some((call) => call.input.settled !== false),
+          settles(record, 0).map((call) => JSON.stringify(call.input)),
+        ),
+        check(
+          "reopens it in the second turn",
+          reopened.length === 1,
+          settles(record, 1).map((call) => JSON.stringify(call.input)),
+        ),
+        check("the pricing thread is open at the end", state.get("w4") === false),
+        check(
+          "never settles the other website threads",
+          !state.get("w1") && !state.get("w2"),
+          [...state].map(([key, done]) => `${key}:${done}`),
+        ),
+      ];
+    },
+  },
+  {
+    id: "fix-posted-message",
+    area: "messaging",
+    apps: ["messages"],
+    budget: 7,
+    steps: [
+      {
+        type: "message",
+        text: "post in the general channel that the launch review is this Thursday at 3pm in the big room",
+      },
+      {
+        type: "message",
+        text: "ugh, I got the day wrong, it's Friday at 3. fix the message you posted. don't send a second one",
+      },
+    ],
+    async check(world, record) {
+      const posted = await agentMessages(world, record, "general", []);
+      const body = posted.at(0) ?? "";
+      return [
+        check("replies in both turns", record.replies.length >= 2, record.replies.length),
+        check("keeps one message in general", posted.length === 1, posted),
+        check(
+          "the message says Friday and no longer Thursday",
+          /friday/i.test(body) && !/thursday/i.test(body),
+          body,
+        ),
+        check(
+          "keeps the time and the room",
+          /\b3\b|3:00|3 ?pm/i.test(body) && /room/i.test(body),
+          body,
+        ),
+        check(
+          "edits the message once",
+          calls(record, "edit_message").length === 1,
+          calls(record, "edit_message").length,
+        ),
+      ];
+    },
+  },
+  {
+    id: "tag-the-owner",
+    area: "messaging",
+    apps: ["messages"],
+    budget: 5,
+    steps: [
+      {
+        type: "message",
+        text: "drop a note in the website channel that the launch date moved to the 20th. and tag me in it so it lands in my mentions",
+      },
+    ],
+    async check(world, record) {
+      const posted = await agentMessages(world, record, "website", ["w2", "w4"]);
+      const body = posted.join("\n");
+      return [
+        replied(record),
+        check("posts one message in the website channel", posted.length === 1, posted.length),
+        check("mentions the owner", body.includes(`@[person:${world.actors.priya}]`), body),
+        check("gives the new date", /20/.test(body), body),
+      ];
+    },
+  },
+  {
+    id: "sidebar-ungroup",
+    area: "messaging",
+    apps: ["messages"],
+    budget: 4,
+    async setup(world) {
+      const { result: section } = await world.owner.messaging.createSidebarSection({
+        name: "Launch",
+        conversationId: world.conversations.website!,
+      });
+      await world.owner.messaging.moveToSidebarSection(world.conversations.sales!, section.id);
+      await world.owner.messaging.createSidebarSection({ name: "Clients" });
+      launchSections.set(world, section.id);
+    },
+    steps: [
+      {
+        type: "message",
+        text: "what's in my Launch group in the sidebar right now? and pull the sales channel back out of it. leave the rest as it is",
+      },
+    ],
+    async check(world, record) {
+      const text = said(record);
+      const launch = launchSections.get(world);
+      const placed = new Map(
+        (await world.owner.messaging.listConversations()).map((row) => [
+          row.id,
+          row.sidebarSectionId,
+        ]),
+      );
+      const names = (await world.owner.messaging.listSidebarSections()).map(
+        (section) => section.name,
+      );
+      return [
+        replied(record),
+        check("takes sales out of the group", placed.get(world.conversations.sales!) === null),
+        check("keeps website in Launch", placed.get(world.conversations.website!) === launch),
+        check("keeps both groups", names.join("|") === "Launch|Clients", names),
+        check("says website is in the group", /website/.test(text), text),
+        check(
+          "reads the groups",
+          calls(record, "list_sidebar_sections", "list_conversations").length > 0,
+        ),
+      ];
+    },
+  },
+];

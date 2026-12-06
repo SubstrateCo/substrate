@@ -1,11 +1,20 @@
 import {
+  createLocalTools,
+  handoffInstruction,
+  memoryChanges,
+  type LocalToolTurn,
+} from "@substrate/agent-host";
+import {
   envelopeItem,
+  envelopeItems,
+  handoffChange,
   localTime,
   renderEnvelope,
   sortItems,
   threadContextItem,
   unsentAnswerNudge,
 } from "@substrate/agent-host/envelope";
+import { AgentWorkStore, type HandoffInput } from "@substrate/client-storage/agent-work";
 import {
   agentToolProvider,
   harnessConfiguration,
@@ -14,7 +23,11 @@ import {
 } from "@substrate/contracts/agent-tools";
 import type { WorkspaceApiRequest, WorkspaceApiResult } from "@substrate/contracts/agent-tools/mcp";
 import { mcpTools, type ServerToolName } from "@substrate/contracts/agent-tools/tools";
-import type { AgentSourceMessage, EnvelopeItem } from "@substrate/contracts/agent-work";
+import type {
+  AgentSourceMessage,
+  EnvelopeItem,
+  MemoryEntry,
+} from "@substrate/contracts/agent-work";
 import type { HostItem, HostTurn } from "@substrate/contracts/agent-work/control";
 import type { AppId } from "@substrate/contracts/apps";
 import type { HarnessEvent, HarnessKind, Usage } from "@substrate/contracts/harness-runtime";
@@ -32,12 +45,12 @@ import {
   executeUserAgentTool,
   type FileContentReader,
 } from "@substrate/database/mcp";
-import { agentRoutines, organizationApps } from "@substrate/database/schema";
+import { agentRoutines, agentWorkItems, organizationApps } from "@substrate/database/schema";
 import { userAgentActor, fireRoutines, type Database } from "@substrate/database/trusted";
 import { createHarnessHost } from "@substrate/harness-runtime";
 import { acpRequestData } from "@substrate/harness-runtime/requests";
 
-import type { Scenario, Step } from "./scenario.ts";
+import type { Change, Scenario, ScenarioAgent, Step } from "./scenario.ts";
 import { seedWorld, type World } from "./world/world.ts";
 import { and, eq, inArray } from "drizzle-orm";
 import { createHash } from "node:crypto";
@@ -71,6 +84,8 @@ interface TurnRecord {
   nativeItems: { type: string; title: string }[];
   nativeFailed: string[];
   nudged?: boolean;
+  /** The inputs that joined the live turn after it started. */
+  steered?: string[];
   permissionPrompts: string[];
   text: string;
 }
@@ -83,6 +98,10 @@ export interface RunRecord {
   turns: TurnRecord[];
   replies: string[];
   questions: string[];
+  /** The agent's memory on its home device when the run ended. */
+  memory: MemoryEntry[];
+  /** The handoffs the agent saved, in order. */
+  handoffs: HandoffInput[];
   error?: string;
 }
 
@@ -120,6 +139,8 @@ export async function runScenario(
     turns: [],
     replies: [],
     questions: [],
+    memory: [],
+    handoffs: [],
   };
   let world: World | null = null;
   let close = async () => {};
@@ -130,7 +151,11 @@ export async function runScenario(
     const userId = seeded.users.priya.userId;
     const installationId = crypto.randomUUID();
     const repositories = createRepositories(db);
-    const ownerSession = await repositories.forOwnerSession({ userId, installationId });
+    const ownerSession = await repositories.forOwnerSession({
+      userId,
+      installationId,
+      organizationId,
+    });
     await ownerSession.devices.register({
       installationId,
       name: "Priya's laptop",
@@ -148,7 +173,34 @@ export async function runScenario(
     });
     record.agentId = agent.id;
     const device = await repositories.forDeviceSession({ userId, organizationId, installationId });
-    await scenario.setup?.(seeded);
+    const agentActor = await userAgentActor(db, {
+      organizationId,
+      userId,
+      userAgentId: agent.id,
+    });
+    record.agentActorId = agentActor.entityId;
+    // The home device's local store: memory and handoffs live here, not on the server.
+    const store = await AgentWorkStore.open(":memory:");
+    close = async () => store.close();
+    const { result: dm } = await seeded.owner.messaging.createConversation({
+      kind: "agent_dm",
+      agentIds: [agent.id],
+    });
+    const scenarioAgent: ScenarioAgent = {
+      id: agent.id,
+      actorId: agentActor.entityId,
+      conversationId: dm.id,
+      async remember(scope, text) {
+        await store.memories.apply(
+          organizationId,
+          agent.id,
+          [{ op: "add", scope, text }],
+          { turnId: null, conversationId: null, threadId: null },
+          Date.now(),
+        );
+      },
+    };
+    await scenario.setup?.(seeded, scenarioAgent);
     const appsOff = scenario.appsOff ?? [];
     if (appsOff.length)
       await db
@@ -170,6 +222,13 @@ export async function runScenario(
       },
     };
     let calls: ToolCallRecord[] = [];
+    /** What a step makes happen after the agent's first tool call. It runs once. */
+    let midTurn: (() => Promise<void>) | null = null;
+    const live = new Map<string, LocalToolTurn>();
+    const localTools = createLocalTools(
+      { organizationId, now: () => Date.now(), progressed() {}, store },
+      { executor: { live } },
+    );
     const record_ = async (
       tool: string,
       input: WorkspaceApiRequest["input"],
@@ -189,6 +248,15 @@ export async function runScenario(
         call.message = result.error.message;
       }
       calls.push(call);
+      // The tool result waits for the change, so that the agent gets both before its next step.
+      const arrive = midTurn;
+      midTurn = null;
+      if (arrive)
+        try {
+          await arrive();
+        } catch (error) {
+          record.error = `mid-turn change failed: ${error instanceof Error ? error.message : String(error)}`;
+        }
       return result;
     };
     const workspace = (request: WorkspaceApiRequest) =>
@@ -244,21 +312,16 @@ export async function runScenario(
       });
     const provider = agentToolProvider({
       workspace,
-      local: (request) =>
-        record_(request.tool, request.input, async () => {
-          const message = `The eval harness does not execute ${request.tool}. No local state was changed.`;
-          record.error = message;
-          return {
-            success: false,
-            error: { code: "EVAL_UNSUPPORTED_LOCAL_TOOL", message },
-          };
-        }),
+      local: (request) => record_(request.tool, request.input, () => localTools(request)),
     });
     const host = await createHarnessHost<TurnContext>({
       accountDirectory: directory,
       tools: provider,
     });
-    close = () => host.dispose();
+    close = async () => {
+      await host.dispose();
+      store.close();
+    };
     await host.configure(
       harnessConfiguration({
         organizationId,
@@ -266,32 +329,33 @@ export async function runScenario(
         enabledApps,
       }),
     );
-    const prefix = managedPrefix({
-      agentName: agent.name,
-      agentId: agent.id,
-      organizationId,
-      enabledApps,
-    });
+    /** The prefix of a new native session. It carries the profile memory, as the host builds it. */
+    const prefix = async () =>
+      managedPrefix({
+        agentName: agent.name,
+        agentId: agent.id,
+        organizationId,
+        enabledApps,
+        profileEntries: await store.memories.list(organizationId, agent.id, [{ kind: "profile" }]),
+      });
+    /** What the host keeps for each session: its epoch, its prefix and what memory it has read. */
+    const natives = new Map<
+      string,
+      { epoch: number; epochTurns: number; prefix: string; memoryCursor: number | null }
+    >();
+    let lastSessionId: string | null = null;
 
-    const { result: dm } = await seeded.owner.messaging.createConversation({
-      kind: "agent_dm",
-      agentIds: [agent.id],
-    });
-    const agentActor = await userAgentActor(db, {
-      organizationId,
-      userId,
-      userAgentId: agent.id,
-    });
-    record.agentActorId = agentActor.entityId;
-
-    async function input(hostTurn: HostTurn) {
-      const { session, turn } = hostTurn;
-      const batch = hostTurn.items.filter((item) => !item.steered && item.status === "submitted");
-      const ids = batch.flatMap((item: HostItem) => {
+    const sourceIds = (items: HostItem[]) =>
+      items.flatMap((item) => {
         if (item.sourceRef.source === "owner_message") return [item.sourceRef.messageId];
         if (item.sourceRef.source === "thread_context") return item.sourceRef.messageIds;
         return [];
       });
+
+    async function input(hostTurn: HostTurn) {
+      const { session, turn } = hostTurn;
+      const batch = hostTurn.items.filter((item) => !item.steered && item.status === "submitted");
+      const ids = sourceIds(batch);
       const sources = await device.agentWork.loadSources(ids);
       const messages = new Map<string, AgentSourceMessage>(
         sources.result.messages.map((message) => [message.id, message]),
@@ -312,16 +376,95 @@ export async function runScenario(
       return { items, batch };
     }
 
-    async function runTurn(hostTurn: HostTurn): Promise<TurnRecord> {
+    /**
+     * Makes a change while the turn runs, then steers the input it produced into the turn: the
+     * server chooses the items, and each one reaches the harness as its own small envelope.
+     */
+    async function arrive(
+      hostTurn: HostTurn,
+      turnRecord: TurnRecord,
+      harnessCanSteer: boolean,
+      change: Change,
+    ) {
       const { turn, session } = hostTurn;
+      await change(seeded, scenarioAgent);
+      // Passive thread context becomes available half a second after its message.
+      await sleep(800);
+      const { result } = await device.host.steer(turn.id, {
+        attempt: turn.attempt,
+        harnessCanSteer,
+        awaitingRequestIds: [],
+      });
+      const sources = await device.agentWork.loadSources(sourceIds(result.items));
+      const messages = new Map<string, AgentSourceMessage>(
+        sources.result.messages.map((message) => [message.id, message]),
+      );
+      for (const item of result.items) {
+        const rendered = envelopeItems(item, { sessionKind: session.kind, messages });
+        const receipt = (outcome: "delivered" | "inaccessible") =>
+          device.host.receipt({
+            turnId: turn.id,
+            attempt: turn.attempt,
+            receipt: { kind: "item", id: item.id, result: outcome },
+          });
+        if (!rendered.length) {
+          await receipt("inaccessible");
+          continue;
+        }
+        await host.execute({
+          type: "steer",
+          organizationId,
+          sessionId: session.id,
+          turnId: turn.id,
+          inputId: item.id,
+          text: renderEnvelope({
+            time: new Date().toISOString(),
+            local: localTime(Date.now()),
+            session: session.kind,
+            kind: turn.kind,
+            attempt: turn.attempt,
+            changes: [],
+            items: rendered,
+            resume: null,
+          }),
+        });
+        await receipt("delivered");
+        turnRecord.steered?.push(item.id);
+      }
+    }
+
+    async function runTurn(
+      hostTurn: HostTurn,
+      around: { beforeInput?: Change; during?: Change } = {},
+    ): Promise<TurnRecord> {
+      const { turn, session } = hostTurn;
+      lastSessionId = session.id;
+      await around.beforeInput?.(seeded, scenarioAgent);
       const loaded = await input(hostTurn);
+      const native = natives.get(session.id) ?? {
+        epoch: 0,
+        epochTurns: 0,
+        prefix: await prefix(),
+        memoryCursor: null,
+      };
+      natives.set(session.id, native);
+      const memoryAt = Date.now();
+      // The first turn of a later epoch reads the handoff that the previous epoch saved.
+      const handoff =
+        native.epoch > 0 && native.epochTurns === 0
+          ? await store.handoffs.get(organizationId, session.id, native.epoch - 1)
+          : undefined;
+      const memory = await memoryChanges(
+        { organizationId, now: () => memoryAt, store },
+        { userAgentId: agent.id, memoryCursor: native.memoryCursor, prefix: native.prefix },
+      );
       const envelope = renderEnvelope({
         time: new Date().toISOString(),
         local: localTime(Date.now()),
         session: session.kind,
         kind: turn.kind,
         attempt: turn.attempt,
-        changes: [],
+        changes: [...(handoff ? [handoffChange(handoff)] : []), ...(memory ? [memory] : [])],
         items: loaded.items,
         resume: null,
       });
@@ -334,6 +477,7 @@ export async function runScenario(
         calls,
         nativeItems: [],
         nativeFailed: [],
+        steered: [],
         permissionPrompts: [],
         text: "",
       };
@@ -394,16 +538,34 @@ export async function runScenario(
         }
       });
       try {
-        await host.execute({
+        const opened = await host.execute({
           type: "open",
           organizationId,
           sessionId: session.id,
           agentId: agent.id,
           folder: "main",
-          epoch: 0,
-          prefix,
+          epoch: native.epoch,
+          prefix: native.prefix,
           mcpServers: [],
         });
+        const place = session.destination ?? session.origin;
+        live.set(turn.id, {
+          turnId: turn.id,
+          attempt: turn.attempt,
+          released: false,
+          sessionId: session.id,
+          userAgentId: agent.id,
+          session,
+          kind: turn.kind,
+          epoch: native.epoch,
+          conversationId: place?.conversationId ?? null,
+          threadId: place?.threadId ?? null,
+          reflection: null,
+        });
+        const { during } = around;
+        midTurn = during
+          ? () => arrive(hostTurn, turnRecord, opened.capabilities.steer, during)
+          : null;
         const prompt = (text: string) =>
           host.execute({
             type: "turn",
@@ -416,6 +578,8 @@ export async function runScenario(
             context: { turnId: turn.id, attempt: turn.attempt },
           });
         await prompt(envelope);
+        native.memoryCursor = memoryAt;
+        native.epochTurns++;
         const timeout = setTimeout(() => {
           void host
             .execute({ type: "interrupt", organizationId, sessionId: session.id, turnId: turn.id })
@@ -444,7 +608,28 @@ export async function runScenario(
         turnRecord.error = error instanceof Error ? error.message : String(error);
       } finally {
         unsubscribe();
+        live.delete(turn.id);
+        midTurn = null;
         turnRecord.ms = Date.now() - started;
+      }
+      if (turn.handoff && turnRecord.status === "completed") {
+        // The epoch rotates after its handoff turn: the next turn opens a fresh native session.
+        const saved = await store.handoffs.get(organizationId, session.id, native.epoch);
+        if (saved)
+          record.handoffs.push({
+            objectives: saved.objectives,
+            openWork: saved.openWork,
+            references: saved.references,
+          });
+        await host
+          .execute({ type: "close", organizationId, sessionId: session.id })
+          .catch(() => {});
+        natives.set(session.id, {
+          epoch: native.epoch + 1,
+          epochTurns: 0,
+          prefix: await prefix(),
+          memoryCursor: null,
+        });
       }
       const asked = calls.some((call) => call.tool === "reply" && call.ok && call.input.ask);
       const proposed = calls.some((call) => call.code === "APPROVAL_PENDING");
@@ -460,15 +645,16 @@ export async function runScenario(
         error: turnRecord.error?.slice(0, 2000) ?? null,
         attentionReason: null,
         interruption: null,
-        consumedItemIds: loaded.batch.map((item) => item.id),
+        // The harness acknowledged each steered input, so the run counts it as read.
+        consumedItemIds: [...loaded.batch.map((item) => item.id), ...(turnRecord.steered ?? [])],
         stillQueuedItemIds: [],
         usage: null,
       });
       return turnRecord;
     }
 
-    async function claim() {
-      for (let attempt = 0; attempt < 40; attempt++) {
+    async function claim(attempts = 40) {
+      for (let attempt = 0; attempt < attempts; attempt++) {
         const claimed = await device.host.claim({});
         const first = claimed.result.at(0);
         if (first) return first;
@@ -477,12 +663,51 @@ export async function runScenario(
       return null;
     }
 
+    /** Makes the agent's waiting items of a source due now, as the passing of time would. */
+    async function due(source: "self_wake" | "subscription_event") {
+      const rows = await db
+        .update(agentWorkItems)
+        .set({ availableAt: new Date(Date.now() - 1_000) })
+        .where(
+          and(
+            eq(agentWorkItems.userAgentId, agent.id),
+            eq(agentWorkItems.source, source),
+            eq(agentWorkItems.status, "pending"),
+          ),
+        )
+        .returning({ id: agentWorkItems.id });
+      return rows.length ? rows : null;
+    }
+
     const places: { conversationId: string; threadId: string | null }[] = [];
     const step = async (entry: Step) => {
       if (entry.type === "message") {
         const sent = await seeded.owner.messaging.sendMessage(dm.id, entry.text);
+        for (const text of entry.also ?? []) await seeded.owner.messaging.sendMessage(dm.id, text);
         places.push({ conversationId: dm.id, threadId: null });
         return sent;
+      }
+      if (entry.type === "change") {
+        await entry.run(seeded, scenarioAgent);
+        return null;
+      }
+      if (entry.type === "wake") {
+        const woken = await due("self_wake");
+        if (!woken) record.error = "No wake was waiting when the wake step ran.";
+        return woken;
+      }
+      if (entry.type === "event") {
+        await entry.change(seeded, scenarioAgent);
+        // A change that matches no subscription starts no turn.
+        return due("subscription_event");
+      }
+      if (entry.type === "handoff") {
+        if (!lastSessionId) return null;
+        return device.host.submitEpoch({
+          sessionId: lastSessionId,
+          fromEpoch: natives.get(lastSessionId)?.epoch ?? 0,
+          body: handoffInstruction,
+        });
       }
       if (entry.type === "subscription-setup")
         return seeded.owner.agentWork.requestSubscriptionReview(agent.id);
@@ -538,13 +763,26 @@ export async function runScenario(
         record.error = `No turn was claimed for step ${entry.type}.`;
         break;
       }
-      const turnRecord = await runTurn(hostTurn);
+      const around: { beforeInput?: Change; during?: Change } =
+        entry.type === "message" || entry.type === "mention" ? entry : {};
+      const turnRecord = await runTurn(hostTurn, around);
       record.turns.push(turnRecord);
       if (turnRecord.status !== "completed") {
         record.error = turnRecord.error ?? turnRecord.status;
         break;
       }
+      if (!around.during) continue;
+      // Input that could not join the live turn waits, and starts the session's next turn.
+      const held = await claim(6);
+      if (!held) continue;
+      const followUp = await runTurn(held);
+      record.turns.push(followUp);
+      if (followUp.status !== "completed") {
+        record.error = followUp.error ?? followUp.status;
+        break;
+      }
     }
+    record.memory = await store.memories.list(organizationId, agent.id);
 
     const seen = new Set<string>();
     for (const place of [{ conversationId: dm.id, threadId: null }, ...places]) {

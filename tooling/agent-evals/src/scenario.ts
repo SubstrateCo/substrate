@@ -1,14 +1,53 @@
+import type { MemoryScope } from "@substrate/contracts/agent-work";
+
 import type { RunRecord } from "./runner.ts";
 import type { World } from "./world/world.ts";
 
+/** The agent of a run, for setup and for changes that name it. */
+export interface ScenarioAgent {
+  id: string;
+  actorId: string;
+  /** The owner's direct conversation with the agent. */
+  conversationId: string;
+  /** Adds an entry to the agent's memory on its home device, as an earlier turn would have. */
+  remember(scope: MemoryScope, text: string): Promise<void>;
+}
+
+/** Something that happens in the workspace without the agent: a teammate or the owner acts. */
+export type Change = (world: World, agent: ScenarioAgent) => Promise<void>;
+
+/** What happens around the turn that a message starts. */
+interface Around {
+  /**
+   * Runs after the turn is claimed and before the agent reads its input. Thread replies posted
+   * here are in the turn's input; other changes are in the workspace when the agent looks.
+   */
+  beforeInput?: Change;
+  /**
+   * Runs once, after the agent's first tool call. Owner messages and thread replies posted here
+   * are steered into the live turn, as the host does it. Other changes make what the agent
+   * already read stale.
+   */
+  during?: Change;
+}
+
 export type Step =
-  | { type: "message"; text: string }
-  | { type: "mention"; conversation: string; replyTo: string; text: string }
+  /** `also` are more owner messages sent before the turn is claimed: one turn gets them all. */
+  | ({ type: "message"; text: string; also?: string[] } & Around)
+  | ({ type: "mention"; conversation: string; replyTo: string; text: string } & Around)
   | { type: "routine"; prompt: string }
   | { type: "subscription-setup" }
   | { type: "answer"; text: string }
   | { type: "approve" }
-  | { type: "decline" };
+  | { type: "decline" }
+  /** A change between turns. It starts no turn. */
+  | { type: "change"; run: Change }
+  /** The agent's waiting wake becomes due and starts its background turn. */
+  | { type: "wake" }
+  /** A change that the agent's subscriptions match. Its events start a background turn. */
+  | { type: "event"; change: Change }
+  /** The host asks for a handoff, and the conversation continues in a fresh native session. */
+  | { type: "handoff" };
 
 export interface Check {
   name: string;
@@ -16,7 +55,20 @@ export interface Check {
   detail?: string;
 }
 
-export const areas = ["calendar", "tables", "interfaces", "contacts", "workflows"] as const;
+export const areas = [
+  "calendar",
+  "tables",
+  "interfaces",
+  "contacts",
+  "workflows",
+  "crm",
+  "records",
+  "messaging",
+  "files",
+  "agent-work",
+  "memory",
+  "dynamic",
+] as const;
 type Area = (typeof areas)[number];
 
 export interface Scenario {
@@ -27,7 +79,7 @@ export interface Scenario {
   appsOff?: ("tasks" | "crm")[];
   steps: Step[];
   budget: number;
-  setup?(world: World): Promise<void>;
+  setup?(world: World, agent: ScenarioAgent): Promise<void>;
   check(world: World, record: RunRecord): Promise<Check[]>;
 }
 

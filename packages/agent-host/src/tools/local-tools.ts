@@ -2,8 +2,27 @@ import type { LocalToolRequest, WorkspaceApiResult } from "@substrate/contracts/
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 
 import type { LiveTurn, RuntimeContext } from "../runtime/context.ts";
-import type { TurnExecutor } from "../runtime/turn-executor.ts";
 import { memorySources, resolveMemorySources } from "./memory-sources.ts";
+
+/** What the local tools read of the host. A runner without the full runtime can supply it. */
+export type LocalToolContext = Pick<RuntimeContext, "organizationId" | "now" | "progressed"> & {
+  store: Pick<RuntimeContext["store"], "memories" | "handoffs">;
+};
+/** What the local tools read of a live turn. They write only `reflection.committed`. */
+export type LocalToolTurn = Pick<
+  LiveTurn,
+  | "turnId"
+  | "attempt"
+  | "released"
+  | "sessionId"
+  | "userAgentId"
+  | "session"
+  | "kind"
+  | "epoch"
+  | "conversationId"
+  | "threadId"
+  | "reflection"
+>;
 
 class ToolError extends Error {
   readonly code: string;
@@ -13,8 +32,11 @@ class ToolError extends Error {
   }
 }
 
-export function createLocalTools(context: RuntimeContext, deps: { executor: TurnExecutor }) {
-  function liveTurn(request: LocalToolRequest): LiveTurn {
+export function createLocalTools(
+  context: LocalToolContext,
+  deps: { executor: { live: ReadonlyMap<string, LocalToolTurn> } },
+) {
+  function liveTurn(request: LocalToolRequest): LocalToolTurn {
     const live = deps.executor.live.get(request.turn.turnId);
     const sameAttempt = live?.attempt === request.turn.attempt && !live.released;
     const sameScope =

@@ -1,3 +1,5 @@
+import { mcpTools } from "@substrate/contracts/agent-tools/tools";
+
 import type { RunRecord } from "./runner.ts";
 import type { Check, Scenario } from "./scenario.ts";
 
@@ -183,6 +185,24 @@ export function markdown(
       .sort((a, b) => b[1] - a[1])
       .map(([tool, count]) => `${tool} ${count}`)
       .join(", "),
+  );
+  const worked = new Set(
+    runs.flatMap((run) =>
+      run.record.turns.flatMap((turn) =>
+        turn.calls
+          .filter((call) => call.ok || call.code === "APPROVAL_PENDING")
+          .map((call) => call.tool),
+      ),
+    ),
+  );
+  const unused = Object.keys(mcpTools).filter((tool) => !worked.has(tool));
+  lines.push(
+    "",
+    "## Tools no run called with success",
+    "",
+    "A tool listed after a run of every scenario has no eval. A run of a few scenarios lists most tools.",
+    "",
+    unused.join(", ") || "None.",
   );
   return `${lines.join("\n")}\n`;
 }

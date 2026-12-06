@@ -60,4 +60,21 @@ export const coreScenarios = [
   "thread-follow-up",
   "file-screenshot",
   "ask-when-unclear",
+  // Input and changes that arrive while the agent works
+  "thread-grows-before-reply",
+  "owner-corrects-mid-turn",
+  "teammate-edits-mid-turn",
+  "list-goes-stale",
+  "delete-declined",
+  // The agent's own work and memory
+  "wake-follows-up",
+  "watch-reports-change",
+  "routine-retime",
+  "remember-preference",
+  "handoff-continues",
+  // Records and messages
+  "contact-rename-keep-notes",
+  "unblock-task",
+  "settle-thread",
+  "fix-posted-message",
 ];

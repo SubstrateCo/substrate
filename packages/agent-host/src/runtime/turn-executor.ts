@@ -25,6 +25,7 @@ import {
 import type { CatalogAgent, HostFinish, HostProgress } from "../ports.ts";
 import {
   envelopeItem,
+  handoffChange,
   localTime,
   renderEnvelope,
   sortItems,
@@ -346,15 +347,7 @@ export function createTurnExecutor(
     if (native.epoch === 0 || native.epochTurns > 0) return policy;
     const handoff = await context.store.handoffs.get(org, native.sessionId, native.epoch - 1);
     if (!handoff) return policy;
-    return [
-      [
-        "Handoff from the previous session of this conversation.",
-        `Objectives: ${handoff.objectives}`,
-        `Open work: ${handoff.openWork || "(none)"}`,
-        `References: ${handoff.references.join(", ") || "(none)"}`,
-      ].join("\n"),
-      ...policy,
-    ];
+    return [handoffChange(handoff), ...policy];
   }
 
   async function nativeSession(hostTurn: HostTurn, harness: NativeSessionRow["harness"]) {

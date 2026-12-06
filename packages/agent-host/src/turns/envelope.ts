@@ -31,6 +31,20 @@ export function scopedMemoryBlock(
   return `Your notes for this ${kind} (id ${id}):\n${entries.map((entry) => `- ${entry.originPrivate ? "(private) " : ""}${entry.text} [${entry.id}]`).join("\n") || "(none)"}`;
 }
 
+/** The handoff of the previous epoch, as the first turn of the next epoch reads it. */
+export function handoffChange(handoff: {
+  objectives: string;
+  openWork: string;
+  references: readonly string[];
+}) {
+  return [
+    "Handoff from the previous session of this conversation.",
+    `Objectives: ${handoff.objectives}`,
+    `Open work: ${handoff.openWork || "(none)"}`,
+    `References: ${handoff.references.join(", ") || "(none)"}`,
+  ].join("\n");
+}
+
 /** Read only host-rendered opening attributes, never text inside an item. */
 export function envelopeKinds(envelope: string) {
   const opening = /^<turn\s[^>]*>/.exec(envelope)?.[0] ?? "";

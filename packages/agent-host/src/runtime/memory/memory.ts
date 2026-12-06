@@ -5,7 +5,12 @@ import type { HostItem } from "@substrate/contracts/agent-work/control";
 import { memoryLine, scopedMemoryBlock } from "../../turns/envelope.ts";
 import type { RuntimeContext } from "../context.ts";
 
-export async function memoryChanges(context: RuntimeContext, native: NativeSessionRow) {
+export async function memoryChanges(
+  context: Pick<RuntimeContext, "organizationId" | "now"> & {
+    store: Pick<RuntimeContext["store"], "memories">;
+  },
+  native: Pick<NativeSessionRow, "userAgentId" | "memoryCursor" | "prefix">,
+) {
   const org = context.organizationId;
   const now = context.now();
   const scopes = [{ kind: "profile" }, { kind: "notes" }] as const;

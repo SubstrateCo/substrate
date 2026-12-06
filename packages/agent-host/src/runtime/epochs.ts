@@ -7,7 +7,7 @@ import type { RuntimeContext } from "./context.ts";
 const contextRotationShare = 0.7;
 const epochTurnLimit = 200;
 
-const handoffInstruction =
+export const handoffInstruction =
   "This session is about to restart with a fresh context. Call save_handoff once with the objectives, the open work, and the references the next session needs to continue. Do not reply or post anything. Then end your turn.";
 
 function contextAction(

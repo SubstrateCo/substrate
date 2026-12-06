@@ -2,8 +2,11 @@ import { routineApprovalPath } from "@substrate/contracts/agent-work/routine-lin
 import { notifications } from "@substrate/database/schema";
 
 import { calls, check, said, writes, type Scenario } from "./scenario.ts";
+import { agentWorkScenarios } from "./scenarios/agent-work.ts";
 import { calendarScenarios } from "./scenarios/calendar.ts";
 import { contactScenarios } from "./scenarios/contacts.ts";
+import { crmScenarios } from "./scenarios/crm.ts";
+import { dynamicScenarios } from "./scenarios/dynamic.ts";
 import { fileScenarios } from "./scenarios/files.ts";
 import {
   agentMessages,
@@ -19,7 +22,10 @@ import {
   tasksIn,
 } from "./scenarios/helpers.ts";
 import { interfaceScenarios } from "./scenarios/interfaces.ts";
+import { memoryScenarios } from "./scenarios/memory.ts";
+import { messagingScenarios } from "./scenarios/messaging.ts";
 import { multiAppScenarios } from "./scenarios/multi-app.ts";
+import { recordScenarios } from "./scenarios/records.ts";
 import { tableScenarios } from "./scenarios/tables.ts";
 import { threadMoveScenarios } from "./scenarios/thread-moves.ts";
 import { workflowScenarios } from "./scenarios/workflows.ts";
@@ -1902,6 +1908,12 @@ export const scenarios: Scenario[] = [
       ];
     },
   },
+  ...crmScenarios,
+  ...recordScenarios,
+  ...messagingScenarios,
+  ...agentWorkScenarios,
+  ...memoryScenarios,
+  ...dynamicScenarios,
   ...interfaceScenarios,
   ...fileScenarios,
   ...calendarScenarios,
