@@ -21,6 +21,7 @@ import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "cn";
 import { Bold, Code, Italic, Send } from "lucide-react";
 
@@ -123,6 +124,9 @@ export function Composer({
   };
   const [references, setReferences] = useState(false);
   const dismissedAt = useRef<number>(undefined);
+  // A soft keyboard has no Shift key, so Return must insert a new line on touch devices.
+  // The Send button sends there.
+  const coarsePointer = useMediaQuery("(pointer: coarse)");
   const pickerListId = useId();
   const picker = useRef<ReferencePickerHandle>(null);
   const [activeOptionId, setActiveOptionId] = useState<string>();
@@ -257,7 +261,7 @@ export function Composer({
                         insert(shortcut.prefix, shortcut.suffix);
                         return;
                       }
-                      if (event.key === "Enter" && !event.shiftKey) {
+                      if (event.key === "Enter" && !event.shiftKey && !coarsePointer) {
                         event.preventDefault();
                         submit();
                       }
