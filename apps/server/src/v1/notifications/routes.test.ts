@@ -26,7 +26,7 @@ test("account settings use the verified account without an active workspace", as
       },
     },
     repositories: {
-      forOwnerSession: async ({ userId }) => ({
+      forVerifiedOwner: ({ userId }) => ({
         ...scope.owner,
         notifications: {
           get: async () => ({

@@ -60,6 +60,50 @@ test("read enforces byte limits", async () => {
   }
 });
 
+test("readHead asks for a byte range and reports the whole object's size", async () => {
+  const ranges: (string | null)[] = [];
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request) {
+      const path = new URL(request.url).pathname;
+      ranges.push(request.headers.get("range"));
+      if (path.endsWith("/empty"))
+        return new Response(
+          "<Error><Code>InvalidRange</Code><Message>The requested range is not satisfiable</Message></Error>",
+          { status: 416, headers: { "content-type": "application/xml" } },
+        );
+      // This server ignores ranges and sends the whole object.
+      if (path.endsWith("/whole")) return new Response("whole object");
+      return new Response("obj", {
+        status: 206,
+        headers: { "content-range": "bytes 0-2/6", "content-length": "3" },
+      });
+    },
+  });
+  try {
+    const storage = createS3Storage({
+      endpoint: server.url.href,
+      region: "us-east-1",
+      bucket: "test",
+      accessKeyId: "test",
+      secretAccessKey: "test",
+    });
+    expect(await storage.readHead("key", 3)).toEqual({
+      bytes: new TextEncoder().encode("obj"),
+      size: 6,
+    });
+    expect(await storage.readHead("whole", 5)).toEqual({
+      bytes: new TextEncoder().encode("whole"),
+      size: 12,
+    });
+    expect(await storage.readHead("empty", 3)).toEqual({ bytes: new Uint8Array(), size: 0 });
+    expect(ranges).toEqual(["bytes=0-2", "bytes=0-4", "bytes=0-2"]);
+  } finally {
+    await server.stop(true);
+  }
+});
+
 test("batch cleanup returns only requested keys whose deletion succeeded", async () => {
   let requests = 0;
   const server = Bun.serve({

@@ -3,7 +3,6 @@ import { recordTypesWith, type EntityType } from "../records/registry.ts";
 import { organizationId } from "../workspace.ts";
 import { z } from "zod";
 
-export const tableRowLimit = 10_000;
 export const tableColumnLimit = 50;
 const unique = (values: readonly string[]) => new Set(values).size === values.length;
 const ids = z.array(z.uuid()).max(100).refine(unique, "Use each ID once.");
@@ -87,9 +86,6 @@ export const columnsSchema = z
   .array(columnDefinition)
   .max(tableColumnLimit)
   .refine((columns) => unique(columns.map((column) => column.id)), "Use each column ID once.");
-export function validateColumns(input: z.input<typeof columnsSchema>) {
-  return columnsSchema.parse(input);
-}
 
 export const cellValue = z.union([z.string().max(10_000), z.number(), z.boolean(), ids]);
 export type CellValue = z.output<typeof cellValue>;
@@ -201,6 +197,8 @@ export type TableView = z.output<typeof viewDefinition>;
 export const tableList = z.object({ organizationId });
 export const tableRequest = tableList.extend({ tableId: z.uuid() });
 export const tableRowRequest = tableList.extend({ rowId: z.uuid() });
+/** The people who can be assigned in a table's actor cells. */
+export const tablePeopleRequest = tableList.extend({ tableEntityId: z.uuid() });
 export const tableQueryFields = {
   tableId: z.uuid(),
   filters: z.array(tableFilter).max(tableColumnLimit).default([]),
@@ -263,12 +261,6 @@ export const shareTable = z.strictObject({
   level: z.enum(permissionLevels).nullable(),
 });
 export type ShareTable = z.output<typeof shareTable>;
-export const tablesWrite = z.discriminatedUnion("action", [
-  createTable.extend({ action: z.literal("createTable") }),
-  updateTable.extend({ action: z.literal("updateTable") }),
-  mutateRows.extend({ action: z.literal("mutateRows") }),
-  shareTable.extend({ action: z.literal("shareTable") }),
-]);
 export const tablesMutation = z.discriminatedUnion("action", [
   createTable.extend({ organizationId, action: z.literal("createTable") }),
   updateTable.extend({ organizationId, action: z.literal("updateTable") }),

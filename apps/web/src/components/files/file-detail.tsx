@@ -82,7 +82,8 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
   const sharing = useMutation({
     mutationFn: ({ actorId, level }: { actorId: string; level: PermissionLevel | null }) =>
       shareFileRecord(organizationId, record.entityId, actorId, level),
-    onSuccess: () => invalidateFileLibrary(client, organizationId),
+    onSuccess: () =>
+      invalidateFileLibrary(client, organizationId, { recordIds: [record.entityId] }),
   });
   const owner = atLeast(record.level, "owner");
   const canEdit = atLeast(record.level, "edit");

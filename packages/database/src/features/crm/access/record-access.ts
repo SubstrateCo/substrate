@@ -11,10 +11,11 @@ import { actors } from "../../../core/actors/schema";
 import { archiveFilter } from "../../../core/entities/archive";
 import { entities } from "../../../core/entities/schema";
 import { RepositoryContext, entityCursor } from "../../../core/repository-context";
+import { containsText } from "../../../core/search/matching";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import type { dealHeader } from "../deals/record";
 import type { crmDeals } from "../schema";
-import { and, eq, gt, ilike, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 export type ListOptions = {
@@ -78,9 +79,7 @@ export function crmRecordAccess(context: RepositoryContext) {
       context.readable(table.entityId),
       afterEntityId ? gt(table.entityId, afterEntityId) : undefined,
       archiveFilter(header, options.archived),
-      options.search
-        ? ilike(header.title, `%${options.search.replace(/[\\%_]/g, "\\$&")}%`)
-        : undefined,
+      options.search ? containsText(header.title, options.search) : undefined,
     );
   }
   return { changed, target, requireDeal, owner, listWhere };

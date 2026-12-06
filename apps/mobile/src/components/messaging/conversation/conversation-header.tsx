@@ -33,7 +33,7 @@ export function ConversationHeader({
     ? `${recordTypes[subject.entityType].label} discussion`
     : [
         conversation.kind !== "dm"
-          ? countLabel(conversation.members.length, "member", "members")
+          ? countLabel(conversation.memberCount, "member", "members")
           : undefined,
         partners.length ? `With ${partners.join(", ")}` : undefined,
       ]

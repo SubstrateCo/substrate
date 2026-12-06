@@ -3,6 +3,8 @@ import type { RealtimeEvent } from "@substrate/contracts/realtime";
 import type { Query, QueryClient, QueryKey } from "@tanstack/react-query";
 
 import type { CachedShows } from "./cached-data";
+import { calendarEventCache } from "./calendar/options";
+import { companyRecordCache, contactRecordCache } from "./contacts/options";
 import {
   messagePageCache,
   messageTargetCache,
@@ -10,6 +12,7 @@ import {
   relatedContextCache,
 } from "./context/links";
 import type { SearchInput } from "./context/search";
+import { dealRecordCache } from "./crm/options";
 import { queryKeys } from "./keys";
 import { conversationListCache, messageHistoryCache } from "./messaging/options";
 import { tableRowCache, tableRowsCache } from "./tables/options";
@@ -29,9 +32,16 @@ export interface QueryTarget {
   withId?: string;
   /** Row details whose cached parent is this table, including details not loaded yet. */
   inTable?: string;
+  /**
+   * Table rows pages and row details that can show one of these rows: a page in the default
+   * order that lists one, any filtered or sorted page, and the details of these rows.
+   */
+  withRows?: string[];
   linksTo?: string[];
   discussesWork?: { projectId: string; taskIds?: string[] };
   searchesMessages?: true;
+  /** Only meeting snapshots that a joined call session observes. */
+  inCall?: true;
 }
 
 type Change = Extract<RealtimeEvent, { type: "change" }>;
@@ -48,7 +58,21 @@ const cachedQueries = [
   conversationListCache,
   messageHistoryCache,
   messageTargetCache,
+  tableRowsCache,
+  tableRowCache,
+  calendarEventCache,
+  dealRecordCache,
+  contactRecordCache,
+  companyRecordCache,
 ];
+
+/** Table rows and open rows whose record cells name one of `ids`, which show their titles. */
+export function referencingRowTargets(organizationId: string, ids: string[]): QueryTarget[] {
+  return [
+    { queryKey: [...queryKeys.tables(organizationId), "rows"], linksTo: ids },
+    { queryKey: [...queryKeys.tables(organizationId), "row"], linksTo: ids },
+  ];
+}
 
 /** What a loaded query shows, as declared beside its options. Undeclared queries show nothing. */
 function cachedShows(query: Query): CachedShows {
@@ -122,6 +146,27 @@ function showsReactionMessage(query: Query, messageId: string) {
   return !!cachedShows(query).messages?.includes(messageId);
 }
 
+/**
+ * Whether a rows page or row detail can show a changed row. Only cells changed, so a page in the
+ * default (ID) order keeps its rows; a filtered or sorted page may gain or lose one.
+ */
+function showsRows(query: Query, rowIds: readonly string[]) {
+  if (!loaded(query)) return true;
+  const detail = tableRowCache.read(query);
+  if (detail) return rowIds.includes(detail.entityId);
+  const page = tableRowsCache.read(query);
+  if (!page) return true;
+  // SAFETY: rows page keys end with their query input.
+  const input = query.queryKey.at(-1) as { filters?: unknown[]; sort?: unknown } | undefined;
+  if (input?.filters?.length || input?.sort) return true;
+  return page.rows.some((row) => rowIds.includes(row.entityId));
+}
+
+/** A joined call session marks its snapshot observer with `meetingParticipant`. */
+function observedInCall(query: Query) {
+  return query.observers.some((observer) => !!observer.options.meta?.meetingParticipant);
+}
+
 export function queryTargetFilter(
   target: QueryTarget,
   predicate: (query: Query) => boolean = () => true,
@@ -135,9 +180,11 @@ export function queryTargetFilter(
     inThread,
     withId,
     inTable,
+    withRows,
     linksTo,
     discussesWork: work,
     searchesMessages: messagesOnly,
+    inCall,
     ...filter
   } = target;
   const matchesLink = linksTo && entityIdMatcher(linksTo);
@@ -152,9 +199,11 @@ export function queryTargetFilter(
       (!inConversation || showsConversation(query, inConversation, inThread)) &&
       (!withId || query.queryKey.slice(filter.queryKey.length).includes(withId)) &&
       (!inTable || !loaded(query) || tableRowCache.read(query)?.tableEntityId === inTable) &&
+      (!withRows || showsRows(query, withRows)) &&
       (!matchesLink || linksWork(query, matchesLink)) &&
       (!work || discussesWork(query, work.projectId, matchesTask)) &&
-      (!messagesOnly || searchesMessages(query, filter.queryKey.length)),
+      (!messagesOnly || searchesMessages(query, filter.queryKey.length)) &&
+      (!inCall || observedInCall(query)),
   };
 }
 
@@ -177,6 +226,49 @@ function historyTargets(
       : [timeline];
   const thread = { queryKey: queryKeys.messages(organizationId, conversationId, threadId) };
   return scope === "messages" ? [thread, timeline] : [thread];
+}
+
+/**
+ * An edit, deletion or settlement of one message: the pages and previews that show it, and for a
+ * root its thread, whose replies a deletion takes with it. A settlement changes no unread count,
+ * link or search excerpt.
+ */
+function changedMessageTargets(
+  organizationId: string,
+  conversationId: string | undefined,
+  scope: Change["scope"],
+  { messageId, threadId }: ChangeDetail,
+): QueryTarget[] | undefined {
+  if (scope !== "edits" && scope !== "settles") return undefined;
+  if (!conversationId || !messageId || threadId === undefined) return undefined;
+  const settled = scope === "settles";
+  const rootId = threadId ?? messageId;
+  return [
+    {
+      queryKey: queryKeys.conversationMessages(organizationId, conversationId),
+      withReactionMessage: messageId,
+    },
+    ...(threadId ? [] : [{ queryKey: queryKeys.messages(organizationId, conversationId, rootId) }]),
+    {
+      queryKey: queryKeys.messageTargets(organizationId, conversationId),
+      withReactionMessage: messageId,
+    },
+    {
+      queryKey: queryKeys.related(organizationId),
+      inConversation: conversationId,
+      inThread: rootId,
+    },
+    // A root's context pages may show the replies it deleted.
+    messagePagesTarget(organizationId, conversationId, threadId ? messageId : undefined),
+    ...(settled
+      ? []
+      : [
+          { queryKey: queryKeys.messageUnread(organizationId) },
+          { queryKey: queryKeys.conversationLinks(organizationId, conversationId) },
+          { queryKey: queryKeys.messageReactions(organizationId, conversationId, messageId) },
+          ...searchTargets(organizationId),
+        ]),
+  ];
 }
 
 export function reactionTargets(
@@ -226,18 +318,24 @@ function workTargets(
       { queryKey: queryKeys.activity(organizationId, projectId) },
       { queryKey: queryKeys.messagePages(organizationId), linksTo: [projectId] },
       { queryKey: queryKeys.recordLabels(organizationId), linksTo: [projectId] },
+      ...referencingRowTargets(organizationId, [projectId]),
       { queryKey: queryKeys.notifications(organizationId) },
       ...shared,
     ];
   return [
     { queryKey: queryKeys.project(organizationId, projectId) },
+    // Archived tasks are read apart from the project: its Archived tab and a task opened alone.
+    { queryKey: queryKeys.projectArchivedTasks(organizationId, projectId) },
     ...taskIds.flatMap((taskId) => [
+      { queryKey: queryKeys.projectTask(organizationId, projectId, taskId) },
       { queryKey: queryKeys.taskLocation(organizationId, taskId) },
+      { queryKey: queryKeys.task(organizationId, taskId) },
       { queryKey: queryKeys.recordAttachments(organizationId, taskId) },
       { queryKey: queryKeys.activity(organizationId, taskId) },
     ]),
     { queryKey: queryKeys.messagePages(organizationId), linksTo: taskIds },
     { queryKey: queryKeys.recordLabels(organizationId), linksTo: taskIds },
+    ...referencingRowTargets(organizationId, taskIds),
     { queryKey: queryKeys.notificationGroupLists(organizationId) },
     { queryKey: queryKeys.notificationEvents(organizationId) },
     ...shared,
@@ -281,11 +379,18 @@ export function searchTargets(organizationId: string): QueryTarget[] {
   }));
 }
 
-export function tableDataTargets(organizationId: string, tableId: string): QueryTarget[] {
-  return [
+export function tableDataTargets(
+  organizationId: string,
+  tableId: string,
+  /** Only these rows changed, and no row came or went. */
+  rowIds?: string[],
+): QueryTarget[] {
+  const targets: QueryTarget[] = [
     { queryKey: [...queryKeys.tables(organizationId), "rows", { tableId }] },
     { queryKey: [...queryKeys.tables(organizationId), "row"], inTable: tableId },
   ];
+  if (rowIds) for (const target of targets) target.withRows = rowIds;
+  return targets;
 }
 
 export function invalidateTableViews(
@@ -345,6 +450,77 @@ export function invalidateTableViews(
   ]);
 }
 
+/**
+ * The follow states a change can alter: one thread's when it names the thread, none when it names
+ * only its conversation, and every one when it names no conversation.
+ */
+function followTargets(
+  organizationId: string,
+  conversationId: string | undefined,
+  threadId: string | null,
+): QueryTarget[] {
+  if (!conversationId) return [{ queryKey: queryKeys.threadFollowing(organizationId) }];
+  if (!threadId) return [];
+  return [{ queryKey: queryKeys.threadFollowing(organizationId, conversationId, threadId) }];
+}
+
+/**
+ * The lists that show a conversation's membership: when the change names the conversation, the
+ * Messages list, which reads only that conversation again, and its own members, sharing and
+ * cleanup views; otherwise every conversation list.
+ */
+function membershipTargets(organizationId: string, conversationId?: string): QueryTarget[] {
+  if (!conversationId) return [{ queryKey: queryKeys.conversations(organizationId) }];
+  return [
+    { queryKey: queryKeys.conversationList(organizationId), exact: true },
+    { queryKey: queryKeys.conversationList(organizationId, conversationId) },
+    { queryKey: queryKeys.conversationMembers(organizationId, conversationId) },
+    { queryKey: queryKeys.managedConversations(organizationId) },
+    { queryKey: queryKeys.conversationSharing(organizationId) },
+    { queryKey: queryKeys.deleteImpact(organizationId, conversationId) },
+    // An agent that joins or leaves changes how its mentions read in the conversation.
+    { queryKey: queryKeys.messagePages(organizationId, conversationId) },
+    // Search results show whether the reader joined a channel.
+    ...searchTargets(organizationId),
+  ];
+}
+
+/**
+ * A deleted conversation: its own views drop their data, the Messages list and unread list drop its row
+ * (each reads only that conversation), and views that show its messages elsewhere refresh: record
+ * feeds that show it, activity, and the context pages of other conversations, whose channel and
+ * thread chips name it.
+ */
+function removedTargets(organizationId: string, conversationId: string): QueryTarget[] {
+  return [
+    // Reset, not removed: an open view reads again and shows the conversation unavailable.
+    ...[
+      queryKeys.conversationMessages(organizationId, conversationId),
+      queryKeys.conversationLinks(organizationId, conversationId),
+      queryKeys.messagePages(organizationId, conversationId),
+      queryKeys.messageTargets(organizationId, conversationId),
+      queryKeys.conversationMembers(organizationId, conversationId),
+      queryKeys.deleteImpact(organizationId, conversationId),
+      queryKeys.conversationList(organizationId, conversationId),
+    ].map((queryKey) => ({ queryKey, mode: "reset" as const })),
+    { queryKey: queryKeys.conversationList(organizationId), exact: true },
+    { queryKey: queryKeys.messageUnread(organizationId) },
+    { queryKey: queryKeys.managedConversations(organizationId) },
+    { queryKey: queryKeys.conversationSharing(organizationId) },
+    { queryKey: queryKeys.related(organizationId), inConversation: conversationId },
+    { queryKey: queryKeys.activity(organizationId) },
+    { queryKey: queryKeys.messagePages(organizationId) },
+    ...searchTargets(organizationId),
+  ];
+}
+
+/** The message a change shows in previews. A new message changes only its thread's root. */
+function previewedMessage(scope: Change["scope"], { messageId, threadId }: ChangeDetail) {
+  if (scope !== "messages") return messageId;
+  if (threadId === undefined) return undefined;
+  return threadId ?? messageId;
+}
+
 export function domainTargets(
   domain: RecordDomain,
   organizationId: string,
@@ -357,14 +533,31 @@ export function domainTargets(
       if (scope === "read")
         return [
           { queryKey: queryKeys.messageUnread(organizationId) },
-          { queryKey: queryKeys.threadFollowing(organizationId) },
+          // A follow change names its thread. A read that names only its conversation changes
+          // no follow state.
+          ...followTargets(organizationId, conversationId, detail.threadId ?? null),
+        ];
+      // Conversation members get their own hint; the workspace sees membership in its lists.
+      if (scope === "members") return membershipTargets(organizationId, conversationId);
+      if (scope === "removed" && conversationId)
+        return removedTargets(organizationId, conversationId);
+      // Sections and placements show only in the person's list and sections.
+      if (scope === "sidebar")
+        return [
+          { queryKey: queryKeys.conversationList(organizationId), exact: true },
+          { queryKey: queryKeys.sidebarSections(organizationId) },
         ];
       if (scope === "reactions" && conversationId)
         return reactionTargets(organizationId, conversationId, detail);
+      const changed = changedMessageTargets(organizationId, conversationId, scope, detail);
+      if (changed) return changed;
       return [
         { queryKey: queryKeys.messageUnread(organizationId) },
-        // Writing in a thread, or a mention in it, makes the person follow it.
-        { queryKey: queryKeys.threadFollowing(organizationId) },
+        // Writing in a thread, or a mention in it, makes the person follow it. A new message
+        // changes only its own thread's state; a new top-level message changes none.
+        ...(scope !== "messages" || detail.threadId === undefined
+          ? [{ queryKey: queryKeys.threadFollowing(organizationId) }]
+          : followTargets(organizationId, conversationId, detail.threadId)),
         ...(scope !== "messages" ? [{ queryKey: queryKeys.conversations(organizationId) }] : []),
         ...historyTargets(organizationId, conversationId, scope, detail),
         { queryKey: queryKeys.conversationLinks(organizationId, conversationId) },
@@ -386,7 +579,8 @@ export function domainTargets(
           : []),
         {
           queryKey: queryKeys.messageTargets(organizationId, conversationId),
-          withReactionMessage: scope === "messages" ? undefined : detail.messageId,
+          // A new message changes only its thread's root, whose reply count it raises.
+          withReactionMessage: previewedMessage(scope, detail),
         },
         ...searchTargets(organizationId).map((target) =>
           scope === "messages"
@@ -395,11 +589,7 @@ export function domainTargets(
         ),
       ];
     case "tasks":
-      if (detail.projectId)
-        return [
-          ...workTargets(organizationId, detail.projectId, detail.taskIds),
-          { queryKey: [...queryKeys.tasks(organizationId), "attention"] },
-        ];
+      if (detail.projectId) return workTargets(organizationId, detail.projectId, detail.taskIds);
       return [
         { queryKey: [...queryKeys.crm(organizationId), "follow-ups"] },
         { queryKey: queryKeys.tasks(organizationId) },

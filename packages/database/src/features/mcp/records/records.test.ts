@@ -9,6 +9,7 @@ import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { mcpFixture } from "../../../testing/agent-work/mcp";
 import { dmTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
+import { recordQueries } from "../../../testing/queries";
 import { recordFixtures } from "../../../testing/records";
 import { rejection } from "../../../testing/rejection";
 import { mcpRecordTools } from "./records";
@@ -22,6 +23,26 @@ const ownerContext = () =>
     actorEntityId: f.alice,
     userId: "alice",
   });
+
+test.each(["deal", "table"] as const)(
+  "get_record of a %s checks its access once in get_record and once in the domain read",
+  async (recordType) => {
+    await f.verifyEmails();
+    const made = await recordFixtures[recordType](ownerContext());
+    const tracked = recordQueries();
+    const ctx = new RepositoryContext(tracked.db, {
+      organizationId: f.orgA,
+      actorEntityId: f.alice,
+      userId: "alice",
+    });
+    const record = await mcpRecordTools(ctx, { userId: "alice", organizationId: f.orgA }).get({
+      recordId: made.entityId,
+    });
+    expect([record.type, record.title]).toEqual([recordType, made.title]);
+    const probes = tracked.queries.filter((query) => query.includes('"entities"."access_version"'));
+    expect(probes).toHaveLength(2);
+  },
+);
 
 test.each(["file", "file_folder"] as const)(
   "a %s batch waits for approval and deletes every selected record",

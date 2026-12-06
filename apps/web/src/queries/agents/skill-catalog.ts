@@ -1,6 +1,14 @@
 import type { HarnessKind, SkillUpdateFrequency } from "@substrate/contracts/harness-runtime";
 
-import { queryOptions, skipToken, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  skipToken,
+  useMutation,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
+
+import { useEffect } from "react";
 
 import { queryKeys } from "../keys";
 import { invalidateLocalConfiguration } from "./local-configuration";
@@ -49,8 +57,34 @@ export const skillPackagesOptions = (
     queryKey: queryKeys.skillPackages(userId, organizationId, agentId, harness),
     queryFn: controller ? controller.scan : skipToken,
     retry: false,
-    refetchInterval: controller ? 60_000 : false,
   });
+
+/**
+ * The desktop announces each change of an agent's skill packages (install, remove, update, a
+ * scheduled update, frequency); this refreshes that agent's local configuration and packages.
+ * Returns the unsubscribe function, or undefined outside the desktop.
+ */
+export function subscribeSkillChanges(
+  client: QueryClient,
+  userId: string,
+  organizationId: string,
+  bridge = harnessBridge(),
+) {
+  return bridge?.onSkillsChange((change) => {
+    if (change.organizationId !== organizationId) return;
+    void client.invalidateQueries({
+      queryKey: [...queryKeys.localAgentConfigurations(userId), organizationId, change.agentId],
+    });
+  });
+}
+
+export function useSkillChangeSync(userId: string, organizationId: string) {
+  const client = useQueryClient();
+  useEffect(
+    () => subscribeSkillChanges(client, userId, organizationId),
+    [client, userId, organizationId],
+  );
+}
 
 export const skillSourceOptions = (
   userId: string,

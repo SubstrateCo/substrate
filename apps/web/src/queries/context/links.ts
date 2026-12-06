@@ -4,6 +4,7 @@ import { keepPreviousData, queryOptions, replaceEqualDeep, skipToken } from "@ta
 
 import { cachedQuery, startsInAnyOrganization } from "../cached-data";
 import { queryKeys } from "../keys";
+import { takeEmptyContext } from "./empty-context";
 import {
   getMessageLocation,
   getMessagePage,
@@ -38,6 +39,18 @@ export const messagePageOptions = (
             cached.set(row.messageId, row);
         }
       }
+      for (const id of messageIds)
+        if (!refetch && !cached.has(id) && takeEmptyContext(client, id))
+          cached.set(
+            id,
+            replaceEqualDeep(previous.get(id), {
+              messageId: id,
+              messaging: [],
+              links: [],
+              people: [],
+              agents: [],
+            }),
+          );
       const missing = messageIds.filter((id) => !cached.has(id));
       // A window holds several history pages, but one request names only a limited number.
       const batches = Array.from(

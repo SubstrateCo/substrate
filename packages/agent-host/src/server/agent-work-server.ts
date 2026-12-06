@@ -12,13 +12,8 @@ import { z } from "zod";
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 const id = z.string().min(1);
-const threadMessageSchema = z.object({
-  id,
-  body: z.string(),
-  createdAt: z.string(),
-  authorType: z.enum(["human", "agent"]),
-  originTurnId: id.nullable(),
-});
+/** A thread page entry: the host compares it with its cursor and reads bodies as sources. */
+const threadMessageSchema = z.object({ id, createdAt: z.string() });
 export type ThreadMessage = z.output<typeof threadMessageSchema>;
 
 const result = z.union([

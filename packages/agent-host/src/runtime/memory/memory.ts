@@ -1,5 +1,5 @@
 import type { NativeSessionRow } from "@substrate/client-storage/agent-work";
-import type { EnvelopeItem } from "@substrate/contracts/agent-work";
+import type { EnvelopeItem, MemoryEntry } from "@substrate/contracts/agent-work";
 import type { HostItem } from "@substrate/contracts/agent-work/control";
 
 import { memoryLine, scopedMemoryBlock } from "../../turns/envelope.ts";
@@ -10,6 +10,8 @@ export async function memoryChanges(
     store: Pick<RuntimeContext["store"], "memories">;
   },
   native: Pick<NativeSessionRow, "userAgentId" | "memoryCursor" | "prefix">,
+  /** The live profile and notes entries, when the caller already read them. */
+  profileAndNotes?: () => Promise<MemoryEntry[]>,
 ) {
   const org = context.organizationId;
   const now = context.now();
@@ -17,7 +19,8 @@ export async function memoryChanges(
   const delta =
     native.memoryCursor === null
       ? {
-          entries: await context.store.memories.list(org, native.userAgentId, scopes, now),
+          entries: await (profileAndNotes?.() ??
+            context.store.memories.list(org, native.userAgentId, scopes, now)),
           removedIds: [],
         }
       : await context.store.memories.changedSince(

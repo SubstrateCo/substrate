@@ -639,12 +639,13 @@ export async function admit(
       await supersedeOlderTicks(db, item);
       items.push(item);
     }
-  const owners = new Set(items.map((item) => item.ownerUserId));
+  // The effects set keeps one hint per owner and workspace.
   return {
     items,
-    hints: [...owners].map((userId) => ({
-      audience: realtimeKeys.user(userId),
+    hints: items.map((item) => ({
+      audience: realtimeKeys.user(item.ownerUserId),
       domain: "agent-work",
+      workOrganizationId: item.organizationId,
     })),
   };
 }

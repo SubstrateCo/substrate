@@ -5,6 +5,7 @@ import {
   projectIcon,
 } from "@substrate/contracts/files/pictures";
 import type { TaskStatus } from "@substrate/contracts/tasks";
+import { compactProjectLink } from "@substrate/contracts/tasks/links";
 
 import {
   activeActorCondition,
@@ -33,7 +34,7 @@ import { messagingConversations } from "../messaging/schema";
 import { workHint } from "../realtime/routing";
 import { liveProjectTasks } from "../tasks/access";
 import { requireUnassignedProjectActor } from "../tasks/lifecycle/assignment";
-import { projectTaskLinkRows, toLinkView } from "../tasks/links";
+import { namedTaskLinkRows, projectTaskLinkRows, toLinkView } from "../tasks/links";
 import { firstTaskExportPage } from "../tasks/queries/export-query";
 import { taskHeader, taskHeaderOn, type TaskRow } from "../tasks/record";
 import { tasks } from "../tasks/tasks.schema";
@@ -42,8 +43,47 @@ import { deleteArchivedProject, setProjectArchived } from "./lifecycle";
 import { queryProjects } from "./queries";
 import { projectHeader, projectHeaderOn, projectRecord } from "./record";
 import { projects } from "./schema";
-import { and, count, eq, inArray, isNull, or, sql, type SQLWrapper } from "drizzle-orm";
-import { type SelectedFields } from "drizzle-orm/pg-core";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  exists,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  sql,
+  type SQL,
+  type SQLWrapper,
+} from "drizzle-orm";
+import { alias, type PgSelect, type SelectedFields } from "drizzle-orm/pg-core";
+
+/** A task as the project lists it. */
+export type ProjectTaskItem = Pick<
+  TaskRow,
+  | "entityId"
+  | "parentTaskEntityId"
+  | "title"
+  | "status"
+  | "priority"
+  | "assigneeActorEntityId"
+  | "dueDate"
+> & {
+  discussionConversationId?: string;
+  archivedAt?: string;
+  archivedByActorEntityId?: string;
+};
+
+/** An archived task that an open subtask names as its parent. */
+export interface ArchivedParent {
+  entityId: string;
+  title: string;
+  archivedAt: string;
+}
+
+const archivedPageSize = 50;
+const archivedCursor = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z)\|([0-9a-f-]{36})$/;
 
 export function projectRepository(context: RepositoryContext) {
   const { db, scope } = context;
@@ -171,43 +211,30 @@ export function projectRepository(context: RepositoryContext) {
         ),
       );
   }
-  function projectTasks(projectEntityId: string) {
-    return db
-      .select({
-        items: sql<
-          (Pick<
-            TaskRow,
-            | "entityId"
-            | "projectEntityId"
-            | "parentTaskEntityId"
-            | "title"
-            | "description"
-            | "status"
-            | "priority"
-            | "assigneeActorEntityId"
-            | "dueDate"
-          > & {
-            discussionConversationId: string | null;
-            /** The project lists archived tasks too; its default views leave them out. */
-            archivedAt: string | null;
-            archivedByActorEntityId: string | null;
-          })[]
-        >`coalesce(json_agg(json_build_object(${jsonObject({
-          entityId: tasks.entityId,
-          projectEntityId: tasks.projectEntityId,
-          parentTaskEntityId: tasks.parentTaskEntityId,
-          title: taskHeader.title,
-          description: tasks.description,
-          status: tasks.status,
-          priority: tasks.priority,
-          assigneeActorEntityId: taskHeader.responsibleActorEntityId,
-          dueDate: tasks.dueDate,
-          discussionConversationId: messagingConversations.id,
-          archivedAt: taskHeader.archivedAt,
-          archivedByActorEntityId: taskHeader.archivedByActorEntityId,
-        })}) ORDER BY ${tasks.entityId}), '[]'::json)`,
-      })
-      .from(tasks)
+  /**
+   * A project task without its description, which loads with that task alone. The item leaves
+   * out its project, which the reader names, and the optional fields it lacks.
+   */
+  const taskItem = sql<ProjectTaskItem>`(jsonb_build_object(${jsonObject({
+    entityId: tasks.entityId,
+    parentTaskEntityId: tasks.parentTaskEntityId,
+    title: taskHeader.title,
+    status: tasks.status,
+    priority: tasks.priority,
+    assigneeActorEntityId: taskHeader.responsibleActorEntityId,
+    dueDate: tasks.dueDate,
+  })}) || jsonb_strip_nulls(jsonb_build_object(${jsonObject({
+    discussionConversationId: messagingConversations.id,
+    archivedAt: taskHeader.archivedAt,
+    archivedByActorEntityId: taskHeader.archivedByActorEntityId,
+  })})))`;
+  /** Joins what a task item reads to a select from `tasks`, and keeps the project's live tasks. */
+  function taskItems<T extends PgSelect>(
+    query: T,
+    projectEntityId: string,
+    where: SQL | undefined,
+  ) {
+    return query
       .innerJoin(taskHeader, taskHeaderOn)
       .leftJoin(
         messagingConversations,
@@ -216,7 +243,71 @@ export function projectRepository(context: RepositoryContext) {
           eq(messagingConversations.subjectEntityId, tasks.entityId),
         ),
       )
-      .where(liveProjectTasks(scope, projectEntityId));
+      .where(and(liveProjectTasks(scope, projectEntityId), where));
+  }
+  /** The tasks that `where` selects, in ID order. */
+  function projectTasks(projectEntityId: string, where: SQL | undefined) {
+    return taskItems(
+      db
+        .select({
+          items: sql<
+            ProjectTaskItem[]
+          >`coalesce(jsonb_agg(${taskItem} ORDER BY ${tasks.entityId}), '[]'::jsonb)`,
+        })
+        .from(tasks)
+        .$dynamic(),
+      projectEntityId,
+      where,
+    );
+  }
+  /** How many tasks of the project are archived, without reading them. */
+  function archivedCount(projectEntityId: string) {
+    const archived = db
+      .select({ total: count() })
+      .from(tasks)
+      .innerJoin(taskHeader, taskHeaderOn)
+      .where(and(liveProjectTasks(scope, projectEntityId), isNotNull(taskHeader.archivedAt)));
+    return sql<number>`(${archived})`.mapWith(Number);
+  }
+  /** Each archived task with an open subtask, so the subtask can name its parent. */
+  function archivedParents(projectEntityId: string) {
+    const child = alias(tasks, "open_child");
+    const childHeader = alias(entities, "open_child_header");
+    return db
+      .select({
+        items: sql<
+          ArchivedParent[]
+        >`coalesce(jsonb_agg(jsonb_build_object('entityId', ${tasks.entityId}, 'title', ${taskHeader.title}, 'archivedAt', ${taskHeader.archivedAt}) ORDER BY ${tasks.entityId}), '[]'::jsonb)`,
+      })
+      .from(tasks)
+      .innerJoin(taskHeader, taskHeaderOn)
+      .where(
+        and(
+          liveProjectTasks(scope, projectEntityId),
+          isNotNull(taskHeader.archivedAt),
+          exists(
+            db
+              .select({ id: child.entityId })
+              .from(child)
+              .innerJoin(
+                childHeader,
+                and(
+                  eq(childHeader.organizationId, child.organizationId),
+                  eq(childHeader.entityId, child.entityId),
+                ),
+              )
+              .where(
+                and(
+                  eq(child.organizationId, tasks.organizationId),
+                  eq(child.projectEntityId, tasks.projectEntityId),
+                  eq(child.parentTaskEntityId, tasks.entityId),
+                  isNull(childHeader.deletedAt),
+                  isNull(childHeader.archivedAt),
+                ),
+              ),
+          ),
+        ),
+      );
   }
   function scalar<T>(query: SQLWrapper & PromiseLike<{ items: T }[]>) {
     return sql<T>`(${query})`;
@@ -237,6 +328,8 @@ export function projectRepository(context: RepositoryContext) {
     entityId: string,
     change: Partial<Pick<typeof projects.$inferInsert, "image" | "description">>,
     header: EntityHeader = {},
+    /** Write only when this holds; otherwise the project is returned unchanged, with no hint. */
+    differs?: SQL,
   ) {
     return context.transaction(async (ctx) => {
       await ctx.requireAccess(entityId, "edit");
@@ -244,8 +337,10 @@ export function projectRepository(context: RepositoryContext) {
       const [project] = await ctx.db
         .update(projects)
         .set(change)
-        .where(projectWhere(entityId))
+        .where(and(projectWhere(entityId), differs))
         .returning();
+      // The edit check above found the project, so no row means nothing would change.
+      if (!project && differs) return readProject(ctx, entityId);
       if (!project) throw new AccessDeniedError();
       await ctx.updateHeader(entityId, header);
       ctx.effects.hint(workHint(scope.organizationId, entityId));
@@ -355,7 +450,10 @@ export function projectRepository(context: RepositoryContext) {
       const [row] = await selectWithLevel(projectEntityId, {
         members: scalar(members(projectEntityId)),
         actors: scalar(availableActors(projectEntityId)),
-        tasks: scalar(projectTasks(projectEntityId)),
+        // Archived tasks load on demand (archivedTasks); open subtasks still name their parent.
+        tasks: scalar(projectTasks(projectEntityId, isNull(taskHeader.archivedAt))),
+        archivedParents: scalar(archivedParents(projectEntityId)),
+        archivedCount: archivedCount(projectEntityId),
         links: projectTaskLinkRows(context, projectEntityId),
       });
       if (!row) return context.deny(projectEntityId, "view", { type: "project" });
@@ -366,7 +464,62 @@ export function projectRepository(context: RepositoryContext) {
         members: withPictures(row.members),
         actors: withPictures(row.actors),
         tasks: row.tasks,
-        links: row.links.map(toLinkView),
+        archivedParents: row.archivedParents,
+        archivedCount: row.archivedCount,
+        // Ends in this project leave out its ID and name, which the detail carries once.
+        links: row.links.map((link) => compactProjectLink(toLinkView(link), projectEntityId)),
+      };
+    },
+    /**
+     * The named tasks of the project, archived or not, and every link that touches them: what a
+     * change to those tasks can change in the project detail. A task that is not in the project
+     * any more is left out.
+     */
+    async getTasks(projectEntityId: string, taskEntityIds: string[]) {
+      const ids = [...new Set(taskEntityIds)];
+      const named = inArray(tasks.entityId, ids);
+      const [row] = await selectWithLevel(projectEntityId, {
+        tasks: scalar(projectTasks(projectEntityId, named)),
+        links: namedTaskLinkRows(context, projectEntityId, ids),
+      });
+      if (!row) return context.deny(projectEntityId, "view", { type: "project" });
+      return {
+        tasks: row.tasks,
+        links: row.links.map((link) => compactProjectLink(toLinkView(link), projectEntityId)),
+      };
+    },
+    /** The project's archived tasks, most recently archived first, a page at a time. */
+    async archivedTasks(projectEntityId: string, cursor?: string) {
+      let before: RegExpExecArray | null = null;
+      if (cursor !== undefined) {
+        before = archivedCursor.exec(cursor);
+        if (!before) throw new ValidationError("Invalid cursor.");
+      }
+      const [project] = await selectWithLevel(projectEntityId, {});
+      if (!project) return context.deny(projectEntityId, "view", { type: "project" });
+      const rows = await taskItems(
+        db
+          .select({
+            item: taskItem,
+            cursor: sql<string>`to_char(${taskHeader.archivedAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+          })
+          .from(tasks)
+          .$dynamic(),
+        projectEntityId,
+        and(
+          isNotNull(taskHeader.archivedAt),
+          before
+            ? sql`(${taskHeader.archivedAt}, ${tasks.entityId}) < (${before[1]}::timestamptz, ${before[2]}::uuid)`
+            : undefined,
+        ),
+      )
+        .orderBy(desc(taskHeader.archivedAt), desc(tasks.entityId))
+        .limit(archivedPageSize + 1);
+      const page = rows.slice(0, archivedPageSize);
+      const last = rows.length > archivedPageSize ? page.at(-1) : undefined;
+      return {
+        items: page.map((row) => row.item),
+        nextCursor: last ? `${last.cursor}|${last.item.entityId}` : null,
       };
     },
     async create(input: { name: string; description?: string }) {
@@ -393,7 +546,23 @@ export function projectRepository(context: RepositoryContext) {
     },
     async update(entityId: string, input: { name: string; description: string }) {
       const name = requiredText(input.name, 200);
-      return editProject(entityId, { description: input.description }, { title: name });
+      // Saving the same name and description writes nothing and tells nobody.
+      const differs = or(
+        sql`${projects.description} IS DISTINCT FROM ${input.description}`,
+        exists(
+          db
+            .select({ one: sql`1` })
+            .from(entities)
+            .where(
+              and(
+                eq(entities.organizationId, scope.organizationId),
+                eq(entities.entityId, entityId),
+                sql`${entities.title} IS DISTINCT FROM ${name}`,
+              ),
+            ),
+        ),
+      );
+      return editProject(entityId, { description: input.description }, { title: name }, differs);
     },
   };
 }

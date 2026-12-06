@@ -39,6 +39,8 @@ export const hostStartInput = z.strictObject({
   attempt,
   /** Batch items whose source the owner cannot see any more. They are dropped first. */
   droppedItemIds: itemIds(20),
+  /** The turn's visible source messages, for placement. Recorded when the turn starts running. */
+  sourceMessages: z.array(turnSourceMessageSchema).max(100).optional(),
 });
 
 /** POST /host/turns/:id/progress */
@@ -139,5 +141,6 @@ export const hostSubmitReflectInput = z.strictObject({
 });
 
 export type HostFinishInput = z.output<typeof hostFinishInput>;
+export type HostStartInput = z.output<typeof hostStartInput>;
 export type HostProgressInput = z.output<typeof hostProgressInput>;
 export type HostReconcileInput = z.output<typeof hostReconcileInput>;

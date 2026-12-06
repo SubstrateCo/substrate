@@ -169,3 +169,47 @@ test("native profile updates use the main auth client without exposing credentia
   ).toBe(403);
   expect(forwarded).toBeUndefined();
 });
+
+test("kept image previews go through the session cache with only the session token", async () => {
+  const cached: { url: string; headers: Headers }[] = [];
+  const node: string[] = [];
+  const transport = desktopAPITransport({
+    getCookie: () => "better-auth.session_token=t; better-auth.session_data=refreshed",
+    authFetch: async () => {},
+    fetchUpstream: async (url) => {
+      node.push(new URL(url).pathname);
+      return Response.json({});
+    },
+    previewCache: {
+      fetch: async (url, init) => {
+        cached.push({ url, headers: new Headers(init.headers) });
+        return new Response("webp");
+      },
+      cookie: () => "better-auth.session_token=t",
+    },
+  });
+  const api = "https://api.example.com/api/v1";
+  const query = "?organizationId=org&recordId=r";
+  await transport(`${api}/file-library/image${query}`, { method: "GET" });
+  await transport(`${api}/files/attachments/messages/preview${query}`, {});
+  // Originals, other reads and writes keep Node fetch, which has no cache.
+  await transport(`${api}/files/attachments/messages/content${query}`, { method: "GET" });
+  await transport(`${api}/file-library/record${query}`, { method: "GET" });
+  await transport(`${api}/file-library/image${query}`, { method: "HEAD" });
+  expect(cached.map((request) => new URL(request.url).pathname)).toEqual([
+    "/api/v1/file-library/image",
+    "/api/v1/files/attachments/messages/preview",
+  ]);
+  // The cache varies by cookie: the session cache cookie, which changes, would miss every time.
+  expect(cached.map((request) => request.headers.get("cookie"))).toEqual([
+    "better-auth.session_token=t",
+    "better-auth.session_token=t",
+  ]);
+  // Chromium's network stack rejects a set Origin.
+  expect(cached.some((request) => request.headers.has("origin"))).toBe(false);
+  expect(node).toEqual([
+    "/api/v1/files/attachments/messages/content",
+    "/api/v1/file-library/record",
+    "/api/v1/file-library/image",
+  ]);
+});

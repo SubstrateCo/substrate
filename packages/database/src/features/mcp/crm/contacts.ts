@@ -17,7 +17,7 @@ import { contextContactInteractionRepository } from "../../context/interactions/
 import { presentInteractions } from "../../context/interactions/present";
 import { createCrmFromMessageInContext } from "../../crm/from-message";
 import { crmRepository } from "../../crm/repository";
-import { afterEntityCursor, jsonCursor } from "../pagination";
+import { afterEntityCursor, jsonCursor, pageAfterEntity } from "../pagination";
 import { linkSummary } from "../records/links";
 import { z } from "zod";
 
@@ -150,13 +150,14 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
       }
       const limit = input.limit ?? 25;
       const position = afterEntityCursor(context, "list_contacts", { ...input, cursor });
-      const rows = await contacts.listContacts({ ...input, afterEntityId: position.value, limit });
-      const last = rows.at(-1)?.contact.entityId;
-      const more =
-        rows.length === limit &&
-        last !== undefined &&
-        (await contacts.listContacts({ ...input, afterEntityId: last, limit: 1 })).length > 0;
-      return { items: rows, nextCursor: position.next(more ? last : null) };
+      const page = await pageAfterEntity(
+        limit,
+        (take) => contacts.listContacts({ ...input, afterEntityId: position.value, limit: take }),
+        async (last) =>
+          (await contacts.listContacts({ ...input, afterEntityId: last, limit: 1 })).length > 0,
+        (row) => row.contact.entityId,
+      );
+      return { items: page.items, nextCursor: position.next(page.next) };
     },
     async get(input: { entityId: string }) {
       const record = await contacts.getContact(input.entityId);

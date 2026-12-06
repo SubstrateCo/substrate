@@ -1,4 +1,4 @@
-import { realtimeKeys } from "@substrate/contracts/realtime";
+import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { user } from "../../core/authentication/schema";
 import { RepositoryEffects } from "../../core/effects";
@@ -88,28 +88,39 @@ test("an inaccessible mention rolls back the discussion message and its effects"
   expect(await f.messaging("alice").listMessages(conversationId)).toEqual([]);
 });
 
-test("moving tasks and deleting projects emit access hints; deleting a task refreshes its project", async () => {
+test("moving and deleting tasks and projects hint access to the projects' readers, not the workspace", async () => {
   const repos = f.forActor(f.alice);
   const first = await repos.projects.create({ name: "First" });
   const second = await repos.projects.create({ name: "Second" });
+  await repos.permissions.grant({ entityId: first.entityId, actorEntityId: f.bob, level: "view" });
   const task = await repos.tasks.create({ projectEntityId: first.entityId, title: "Move" });
-  const access = { audience: realtimeKeys.organization(f.orgA), domain: "access" as const };
+  const access = (audience: RealtimeHint["audience"]) => ({ audience, domain: "access" as const });
+  const workspace = access(realtimeKeys.organization(f.orgA));
   const moved = await repos.transaction((tx) =>
     tx.tasks.move(task.entityId, first.entityId, second.entityId, null),
   );
-  expect(moved.hints).toContainEqual(access);
+  expect(moved.hints).toContainEqual(access(realtimeKeys.entity(f.orgA, first.entityId)));
+  expect(moved.hints).toContainEqual(access(realtimeKeys.entity(f.orgA, second.entityId)));
+  expect(moved.hints).not.toContainEqual(workspace);
   const deleted = await repos.transaction((tx) => tx.tasks.delete(task.entityId, second.entityId));
   expect(deleted.hints).toEqual([
-    access,
+    access(realtimeKeys.entity(f.orgA, second.entityId)),
     {
       audience: realtimeKeys.entity(f.orgA, second.entityId),
       domain: "tasks",
       projectId: second.entityId,
     },
   ]);
+  // A deleted project has no readers after commit, so each one is named before the delete.
   await repos.projects.archive(first.entityId);
   const projectDeleted = await repos.transaction((tx) => tx.projects.delete(first.entityId));
-  expect(projectDeleted.hints).toEqual([access]);
+  expect(projectDeleted.hints).toEqual(
+    expect.arrayContaining([
+      access(realtimeKeys.actor(f.orgA, f.alice)),
+      access(realtimeKeys.actor(f.orgA, f.bob)),
+    ]),
+  );
+  expect(projectDeleted.hints).not.toContainEqual(workspace);
 });
 
 test("project edits name only their own project", async () => {

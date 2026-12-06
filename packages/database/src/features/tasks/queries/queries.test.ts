@@ -10,7 +10,7 @@ import { entityActivity } from "../../activity/schema";
 import { messageEntityReferences } from "../../context/schema";
 import { queryTaskDetail, queryTasks } from "./queries";
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -43,6 +43,32 @@ test("task export pages use stable IDs and exclude deleted tasks and other proje
   });
   expect([...first, ...second].map((row) => row.task.entityId)).toEqual(expected);
   expect(f.forActor(f.bob).tasks.exportPage(project.entityId)).rejects.toThrow();
+});
+
+test("newest-first task pages keep their place among tasks changed within one millisecond", async () => {
+  const alice = f.forActor(f.alice);
+  const project = await alice.projects.create({ name: "Ties" });
+  const made = [];
+  for (let index = 0; index < 4; index++)
+    made.push(await alice.tasks.create({ projectEntityId: project.entityId, title: `T${index}` }));
+  // One millisecond, microseconds apart, newest first in ID order: the older tasks have larger IDs.
+  for (const [index, task] of made.entries())
+    await f.db
+      .update(entities)
+      .set({
+        updatedAt: sql`'2026-01-01T00:00:00.000Z'::timestamptz + ${3 - index} * interval '1 microsecond'`,
+      })
+      .where(eq(entities.entityId, task.entityId));
+  const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
+  const seen: string[] = [];
+  let before: { at: string; id: string } | undefined;
+  for (let page = 0; page < 5; page++) {
+    const [row] = await queryTasks(ctx, { projectEntityId: project.entityId, limit: 1, before });
+    if (!row) break;
+    seen.push(row.task.entityId);
+    before = { at: row.cursorUpdatedAt, id: row.task.entityId };
+  }
+  expect(seen).toEqual(made.map((task) => task.entityId));
 });
 
 test("task activity shows current person names and agents on behalf of their owner", async () => {

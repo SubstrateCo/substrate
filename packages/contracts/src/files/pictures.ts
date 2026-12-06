@@ -37,7 +37,3 @@ export const managedPicture = z
     /^\/api\/v1\/files\/(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/content|pictures\/(?:avatar|organization-logo)\/[A-Za-z0-9%_.~-]+\?v=[0-9a-f-]{36})$/,
   )
   .nullable();
-
-export function managedPicturePath(fileId: string | null) {
-  return fileId === null ? null : `/api/v1/files/${fileId}/content`;
-}

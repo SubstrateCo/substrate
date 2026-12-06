@@ -1,6 +1,7 @@
 import {
   interactionPeriod,
   interactionTimeline,
+  type InteractionKind,
   type InteractionPeriod,
   type InteractionTimeline,
 } from "@substrate/contracts/context/interactions";
@@ -73,45 +74,51 @@ export function interactionWorkspaceRepository(context: RepositoryContext) {
     async workspaceActivity(input: InteractionPeriod, extraCondition?: SQL) {
       const value = parseInput(interactionPeriod, input);
       const condition = and(readableInteractionPeriod(context, value), extraCondition);
-      const [contactCount] = await db
-        .select({
-          contacts: sql<number>`count(distinct ${interactionParticipants.contactEntityId})`.mapWith(
-            Number,
-          ),
-        })
-        .from(contactInteractions)
-        .innerJoin(interactionParticipants, participantOf(contactInteractions))
-        .where(condition);
-      const [summary] = await db
+      // One statement: the readable interactions of the period, then the summary, the distinct
+      // contacts and the activity by local day over that one set.
+      const period = db.$with("period_interactions").as(
+        db
+          .select({
+            organizationId: contactInteractions.organizationId,
+            entityId: contactInteractions.entityId,
+            kind: contactInteractions.kind,
+            origin: contactInteractions.origin,
+            occurredAt: contactInteractions.occurredAt,
+            endedAt: contactInteractions.endedAt,
+          })
+          .from(contactInteractions)
+          .where(condition),
+      );
+      const day = sql`to_char(period_day.occurred_at at time zone ${value.timeZone}, 'YYYY-MM-DD')`;
+      const [row] = await db
+        .with(period)
         .select({
           total: sql<number>`count(*)`.mapWith(Number),
           meetingsAndCalls:
-            sql<number>`count(*) filter (where ${contactInteractions.kind} in ('meeting', 'call'))`.mapWith(
+            sql<number>`count(*) filter (where ${period.kind} in ('meeting', 'call'))`.mapWith(
               Number,
             ),
           recordedMinutes:
-            sql<number>`coalesce(sum(extract(epoch from (${contactInteractions.endedAt} - ${contactInteractions.occurredAt})) / 60) filter (where ${contactInteractions.kind} in ('meeting', 'call')), 0)`.mapWith(
+            sql<number>`coalesce(sum(extract(epoch from (${period.endedAt} - ${period.occurredAt})) / 60) filter (where ${period.kind} in ('meeting', 'call')), 0)`.mapWith(
               Number,
             ),
           published:
-            sql<number>`count(*) filter (where ${contactInteractions.origin} = 'message_publication')`.mapWith(
+            sql<number>`count(*) filter (where ${period.origin} = 'message_publication')`.mapWith(
               Number,
             ),
+          contacts:
+            sql<number>`(SELECT count(DISTINCT p.contact_entity_id) FROM period_interactions period_contact
+            JOIN ${interactionParticipants} p ON p.organization_id = period_contact.organization_id
+              AND p.interaction_entity_id = period_contact.entity_id)`.mapWith(Number),
+          activity: sql<{ day: string; kind: InteractionKind; count: number }[]>`(
+            SELECT coalesce(json_agg(json_build_object('day', d.day, 'kind', d.kind, 'count', d.count)
+              ORDER BY d.day, d.kind), '[]'::json)
+            FROM (SELECT ${day} AS day, period_day.kind, count(*) AS count
+              FROM period_interactions period_day GROUP BY 1, 2) d)`,
         })
-        .from(contactInteractions)
-        .where(condition);
-      const day = sql<string>`to_char(${contactInteractions.occurredAt} at time zone ${value.timeZone}, 'YYYY-MM-DD')`;
-      const activity = await db
-        .select({
-          day: day.as("day"),
-          kind: contactInteractions.kind,
-          count: sql<number>`count(*)`.mapWith(Number),
-        })
-        .from(contactInteractions)
-        .where(condition)
-        .groupBy(sql`"day"`, contactInteractions.kind)
-        .orderBy(sql`"day"`);
-      return { summary: { ...summary!, contacts: contactCount!.contacts }, activity };
+        .from(period);
+      const { activity, ...summary } = row!;
+      return { summary, activity };
     },
     async workspaceTimeline(input: InteractionTimeline, condition?: SQL) {
       const value = parseInput(interactionTimeline, input);

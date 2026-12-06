@@ -7,6 +7,7 @@ import {
   ComposerDrafts,
   ComposerSendRequests,
 } from "./composer-draft-context";
+import { createDraftStore } from "./draft-store";
 import type { WorkspaceReference } from "@/components/messaging/references/entity-reference";
 import { subscribeDraftAccess } from "@/queries/messaging/draft-access";
 
@@ -18,7 +19,8 @@ export function ComposerDraftProvider({
   children: ReactNode;
 }) {
   const client = useQueryClient();
-  const [drafts, setDrafts] = useState(() => new Map<string, string>());
+  // A store, not state: a keystroke re-renders only its own composer, not this provider.
+  const [drafts] = useState(createDraftStore);
   const [references] = useState(() => new Map<string, WorkspaceReference[]>());
   const [requests] = useState(() => new Map<string, { id: string; body: string }>());
   useEffect(() => {
@@ -30,32 +32,11 @@ export function ComposerDraftProvider({
       for (const draftKey of requests.keys()) {
         if (!accessible(draftKey)) requests.delete(draftKey);
       }
-      setDrafts((current) => {
-        if ([...current.keys()].every(accessible)) return current;
-        return new Map([...current].filter(([draftKey]) => accessible(draftKey)));
-      });
+      drafts.keep(accessible);
     });
-  }, [client, organizationId, references, requests]);
+  }, [client, drafts, organizationId, references, requests]);
   return (
-    <ComposerDrafts
-      value={{
-        get: (key) => drafts.get(key),
-        set: (key, value) =>
-          setDrafts((current) => {
-            if (current.get(key) === value) return current;
-            const next = new Map(current);
-            next.set(key, value);
-            return next;
-          }),
-        clear: (key, expected) =>
-          setDrafts((current) => {
-            if (current.get(key) !== expected) return current;
-            const next = new Map(current);
-            next.set(key, "");
-            return next;
-          }),
-      }}
-    >
+    <ComposerDrafts value={drafts}>
       <ComposerDraftReferences value={references}>
         <ComposerSendRequests value={requests}>{children}</ComposerSendRequests>
       </ComposerDraftReferences>

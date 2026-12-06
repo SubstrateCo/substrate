@@ -77,6 +77,47 @@ test("a private shared channel needs a participant in the viewer workspace; a pu
   }
 });
 
+test("a public shared channel's audience reaches the shared workspace in one statement", async () => {
+  const [conversation] = await fixture.db
+    .insert(messagingConversations)
+    .values({
+      organizationId: fixture.orgA,
+      kind: "channel",
+      private: false,
+      name: "Open",
+      createdBy: "alice",
+    })
+    .returning();
+  if (!conversation) throw new Error("Missing conversation");
+  await fixture.db.insert(messagingParticipants).values([
+    {
+      conversationId: conversation.id,
+      actorEntityId: fixture.alice,
+      actorType: "human",
+      organizationId: fixture.orgA,
+    },
+    {
+      conversationId: conversation.id,
+      actorEntityId: fixture.outsider,
+      actorType: "human",
+      organizationId: fixture.orgB,
+    },
+  ]);
+  await approveFixtureParticipants(fixture.db, conversation.id);
+  // Only the share with organization B, not a membership, lets the outsider receive it.
+  await fixture.db
+    .update(messagingParticipants)
+    .set({ leftAt: new Date() })
+    .where(eq(messagingParticipants.actorEntityId, fixture.outsider));
+  const { db, queries } = recordQueries();
+  const receives = await audienceRecipients(db, realtimeKeys.conversation(conversation.id));
+  expect(queries).toHaveLength(1);
+  const receivers = await Promise.all(
+    [alice, bob, external].map((identity) => resolveReceiver(fixture.db, identity)),
+  );
+  expect(receivers.map((receiver) => receives(receiver!))).toEqual([true, true, true]);
+});
+
 test("actor notifications, organization and user audiences do not cross identity or workspace", async () => {
   const audience = realtimeKeys.actor(fixture.orgA, fixture.alice);
   expect(await receivesChange(fixture.db, alice, audience)).toBe(true);
@@ -341,6 +382,119 @@ test("a contact audience reaches every member, like contact access", async () =>
     realtimeKeys.entity(fixture.orgA, contact.entityId),
   );
   expect(receivers.map((receiver) => receives(receiver!))).toEqual([true, true, false]);
+});
+
+async function returnedRows(recorded: ReturnType<typeof recordQueries>) {
+  let rows = 0;
+  // Replay the exact read statements to count the rows each one transferred.
+  for (const [index, query] of recorded.queries.entries())
+    // SAFETY: These parameters were recorded with this exact read query.
+    rows += (await fixture.db.$client.unsafe(query, recorded.parameters[index] as never[])).length;
+  return rows;
+}
+
+async function addMembers(count: number) {
+  const ids = Array.from({ length: count }, (_, index) => `member-${index}`);
+  await fixture.db
+    .insert(user)
+    .values(ids.map((id) => ({ id, name: id, email: `${id}@example.com`, emailVerified: true })));
+  await fixture.db
+    .insert(member)
+    .values(ids.map((id) => ({ id, userId: id, organizationId: fixture.orgA })));
+  for (const userId of ids)
+    await ensureHumanActor(fixture.db, { userId, organizationId: fixture.orgA });
+}
+
+test("an entity audience reads only its connected candidates, with the same access", async () => {
+  await addMembers(40);
+  const contact = await fixture.forActor(fixture.alice).contacts.create({ displayName: "Shared" });
+  const audience = realtimeKeys.entity(fixture.orgA, contact.entityId);
+  const candidates = (await resolveReceivers(fixture.db, [alice, external])).map((r) => r!);
+  const everyone = recordQueries();
+  const unfiltered = await audienceRecipients(everyone.db, audience);
+  const connected = recordQueries();
+  const receives = await audienceRecipients(connected.db, audience, candidates);
+  const decisions = candidates.map(receives);
+  expect(decisions).toEqual(candidates.map(unfiltered));
+  expect(decisions).toEqual([true, false]);
+  expect(await returnedRows(everyone)).toBe(42);
+  expect(await returnedRows(connected)).toBe(1);
+  const elsewhere = recordQueries();
+  expect((await audienceRecipients(elsewhere.db, audience, [candidates[1]!]))(candidates[1]!)).toBe(
+    false,
+  );
+  expect(elsewhere.queries).toEqual([]);
+});
+
+test("a record discussion audience reads only its connected candidates, with the same access", async () => {
+  await addMembers(10);
+  const project = await fixture.forActor(fixture.alice).projects.create({ name: "Discussed" });
+  const task = await fixture
+    .forActor(fixture.alice)
+    .tasks.create({ projectEntityId: project.entityId, title: "Discuss" });
+  const id = await fixture.forActor(fixture.alice).tasks.ensureDiscussion(task.entityId);
+  for (let index = 0; index < 10; index++)
+    await fixture.forActor(fixture.alice).permissions.grant({
+      entityId: project.entityId,
+      actorEntityId: (await resolveReceiver(fixture.db, {
+        userId: `member-${index}`,
+        organizationId: fixture.orgA,
+      }))!.actorId!,
+      level: "view",
+    });
+  const audience = realtimeKeys.conversation(id);
+  const candidates = (await resolveReceivers(fixture.db, [bob, external, alice])).map((r) => r!);
+  const everyone = recordQueries();
+  const unfiltered = await audienceRecipients(everyone.db, audience);
+  const connected = recordQueries();
+  const receives = await audienceRecipients(connected.db, audience, candidates);
+  const decisions = candidates.map(receives);
+  expect(decisions).toEqual(candidates.map(unfiltered));
+  expect(decisions).toEqual([false, false, true]);
+  // The conversation row, then its readers: 11 people can view the task, 1 of them is connected.
+  expect(await returnedRows(everyone)).toBe(1 + 11);
+  expect(await returnedRows(connected)).toBe(1 + 1);
+});
+
+test("a channel audience reads only the participant rows of its connected candidates", async () => {
+  const [conversation] = await fixture.db
+    .insert(messagingConversations)
+    .values({
+      organizationId: fixture.orgA,
+      kind: "channel",
+      private: true,
+      name: "Big",
+      createdBy: "alice",
+    })
+    .returning();
+  await addMembers(20);
+  const members = await resolveReceivers(
+    fixture.db,
+    Array.from({ length: 20 }, (_, index) => ({
+      userId: `member-${index}`,
+      organizationId: fixture.orgA,
+    })),
+  );
+  await fixture.db.insert(messagingParticipants).values(
+    [fixture.alice, ...members.map((m) => m!.actorId!)].map((actorEntityId) => ({
+      conversationId: conversation!.id,
+      actorEntityId,
+      actorType: "human" as const,
+      organizationId: fixture.orgA,
+    })),
+  );
+  await approveFixtureParticipants(fixture.db, conversation!.id);
+  const audience = realtimeKeys.conversation(conversation!.id);
+  const candidates = (await resolveReceivers(fixture.db, [alice, bob])).map((r) => r!);
+  const everyone = recordQueries();
+  const unfiltered = await audienceRecipients(everyone.db, audience);
+  const connected = recordQueries();
+  const receives = await audienceRecipients(connected.db, audience, candidates);
+  const decisions = candidates.map(receives);
+  expect(decisions).toEqual(candidates.map(unfiltered));
+  expect(decisions).toEqual([true, false]);
+  expect(await returnedRows(everyone)).toBe(21);
+  expect(await returnedRows(connected)).toBe(1);
 });
 
 test("an entity audience reaches no one once the entity is deleted", async () => {

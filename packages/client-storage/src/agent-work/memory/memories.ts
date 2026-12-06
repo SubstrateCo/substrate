@@ -11,7 +11,7 @@ import {
 
 import type { LocalTransaction, RunTransaction } from "../../database.ts";
 import { memories } from "../../schema/index.ts";
-import { and, asc, eq, inArray, isNull, lt } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lt, min, sql } from "drizzle-orm";
 
 type MemoryRow = typeof memories.$inferSelect;
 export interface MemoryOrigin {
@@ -91,6 +91,13 @@ async function remove(tx: LocalTransaction, row: MemoryRow, now: number) {
 }
 
 export function memoryRepository(run: RunTransaction) {
+  /**
+   * When purgeExpired next has work: the first expiry of a live entry or end of a tombstone's
+   * retention. Undefined until a purge reads it; every apply clears it.
+   */
+  let purgeDue: number | undefined;
+  /** Counts applies, so that a purge does not keep a due time an apply made stale. */
+  let applies = 0;
   return {
     /** Omit scopes to read every scope, as the keeper and owner do. */
     list: (
@@ -149,6 +156,8 @@ export function memoryRepository(run: RunTransaction) {
       now: number,
     ) =>
       run(async (tx) => {
+        applies++;
+        purgeDue = undefined;
         const createdIds: string[] = [];
         for (const { provenance, ...input } of operations) {
           const operation = memoryOperationSchema.parse(
@@ -265,8 +274,11 @@ export function memoryRepository(run: RunTransaction) {
         }
         return { applied: operations.length, createdIds };
       }),
-    purgeExpired: (now: number) =>
-      run(async (tx) => {
+    /** Erases expired entries and deletes old tombstones. Runs no statement before it is due. */
+    purgeExpired: async (now: number) => {
+      if (purgeDue !== undefined && now < purgeDue) return;
+      const seen = applies;
+      const due = await run(async (tx) => {
         await tx
           .update(memories)
           .set({ text: "", removedAt: memories.expiresAt, updatedAt: memories.expiresAt })
@@ -274,6 +286,22 @@ export function memoryRepository(run: RunTransaction) {
         await tx
           .delete(memories)
           .where(lt(memories.removedAt, now - memoryLimits.tombstoneRetentionMs));
-      }),
+        const next = await tx
+          .select({
+            expiry: sql<
+              number | null
+            >`min(CASE WHEN ${memories.removedAt} IS NULL THEN ${memories.expiresAt} END)`,
+            tombstone: min(memories.removedAt),
+          })
+          .from(memories)
+          .get();
+        return Math.min(
+          Number(next?.expiry ?? Infinity),
+          Number(next?.tombstone ?? Infinity) + memoryLimits.tombstoneRetentionMs + 1,
+        );
+      });
+      // Set after the commit, and only when no apply ran since this purge began.
+      if (applies === seen) purgeDue = due;
+    },
   };
 }

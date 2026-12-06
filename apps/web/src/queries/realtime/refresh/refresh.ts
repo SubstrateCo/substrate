@@ -1,7 +1,8 @@
 import { CancelledError, matchQuery, type Query, type QueryClient } from "@tanstack/react-query";
 
-import { isHarnessKey } from "../../keys";
+import { isHarnessKey, isLinkMetadataKey } from "../../keys";
 import { markStaleAfterInflight, queryTargetFilter } from "../../targets";
+import { writtenAlongRead } from "../access/private-access";
 import type { RealtimeQueryTarget } from "../domain-policy";
 import type { OptimisticHolds } from "./optimistic-holds";
 import type { WorkJob } from "./work-queue";
@@ -43,9 +44,12 @@ export function createRefresh({
 }) {
   const targetFilter = (target: RealtimeQueryTarget, predicate: (query: Query) => boolean) => {
     const { exceptHarness, ...rest } = target;
+    // The broad refresh also skips link titles: each read fetches a third-party page.
+    const skipped = (query: Query) =>
+      keepsHarnessRead(query, userId) || isLinkMetadataKey(query.queryKey);
     return queryTargetFilter(
       rest,
-      (query) => (!exceptHarness || !keepsHarnessRead(query, userId)) && predicate(query),
+      (query) => (!exceptHarness || !skipped(query)) && predicate(query),
     );
   };
   return async function refresh(
@@ -54,8 +58,11 @@ export function createRefresh({
     { since, isCurrentRead, inflightReads = "await" }: RefreshOptions = {},
   ): Promise<void> {
     const holders = holds.holders();
-    const fetchedSince = (query: Query) =>
+    const readSince = (query: Query) =>
       (since !== undefined && (fetchStarts.get(query) ?? 0) > since) || !!isCurrentRead?.(query);
+    // Another mounted query that this refresh reads, or read since, writes this one's data.
+    const fetchedSince = (query: Query) =>
+      readSince(query) || writtenAlongRead(queryClient, query, (carrier) => refetched(carrier));
     const matching = (predicate: (query: Query) => boolean) =>
       new Map(
         targets

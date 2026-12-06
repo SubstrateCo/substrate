@@ -2,6 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
 import { queryAt } from "../test-support";
+import { appendedMessages, messageContextChanged } from "./empty-context";
 import {
   messagePageCache,
   messagePageOptions,
@@ -51,6 +52,56 @@ test("a new message's context page requests only the IDs no cached page covers",
     const after = await client.query(page("conversation", ["a", "b", "c"]));
     expect(requests).toEqual([["a", "b"], ["c"]]);
     expect(after.map((row) => row.messageId)).toEqual(["a", "b", "c"]);
+  } finally {
+    client.clear();
+  }
+});
+
+const emptyRow = (messageId: string) => ({
+  messageId,
+  messaging: [],
+  links: [],
+  people: [],
+  agents: [],
+});
+
+test("a new message appended without a reference token shows empty context without a request", async () => {
+  const client = new QueryClient();
+  const { requests, page } = fakeMessagePageServer();
+  try {
+    await client.query(page("conversation", ["a", "b"]));
+    appendedMessages(client, [
+      { id: "c", body: "plain" },
+      { id: "d", body: `@[task:${crypto.randomUUID()}] mentioned` },
+    ]);
+    const after = await client.query(page("conversation", ["a", "b", "c", "d"]));
+    expect(requests).toEqual([["a", "b"], ["d"]]);
+    expect<unknown>(after).toEqual([pageRow("a"), pageRow("b"), emptyRow("c"), pageRow("d")]);
+    // From then on the row is cached with its page; a refetch asks the server for every ID.
+    await client.query({ ...page("conversation", ["a", "b", "c", "d"]), staleTime: 0 });
+    expect(requests.at(-1)).toEqual(["a", "b", "c", "d"]);
+  } finally {
+    client.clear();
+  }
+});
+
+test("a context change that names a new message, before or after it is appended, reads it", async () => {
+  const client = new QueryClient();
+  const { requests, page } = fakeMessagePageServer();
+  try {
+    messageContextChanged(client, "early");
+    appendedMessages(client, [
+      { id: "early", body: "plain" },
+      { id: "late", body: "plain" },
+      { id: "missed", body: "plain" },
+    ]);
+    messageContextChanged(client, "late");
+    await client.query(page("conversation", ["early", "late"]));
+    expect(requests).toEqual([["early", "late"]]);
+    // A reconnect may have missed changes to any message.
+    messageContextChanged(client);
+    await client.query(page("conversation", ["missed"]));
+    expect(requests.at(-1)).toEqual(["missed"]);
   } finally {
     client.clear();
   }

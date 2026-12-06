@@ -1,8 +1,10 @@
 import {
   agentStatusState,
+  earliestRefresh,
   liveTurnStatuses,
   type AgentStatusView,
   type AgentWorkPlace,
+  type InboxSource,
 } from "@substrate/contracts/agent-work";
 
 import { actors } from "../../../core/actors/schema";
@@ -24,10 +26,12 @@ import {
   asc,
   desc,
   eq,
+  gt,
   inArray,
   isNull,
   lte,
   max,
+  min,
   ne,
   notInArray,
   or,
@@ -47,6 +51,13 @@ function countMatching(
   return sql<number>`(${query})`.mapWith(Number);
 }
 
+/** Items that count as queued only once due. */
+const dueGatedSources: InboxSource[] = ["self_wake", "subscription_event"];
+
+/** Milliseconds from `now` until `at`, or null when there is no such time. */
+const msUntil = (at: Date | null, now: Date) =>
+  at ? Math.max(0, at.getTime() - now.getTime()) : null;
+
 export function workPlace(
   session: Pick<
     typeof agentSessions.$inferSelect,
@@ -65,34 +76,60 @@ export function workPlace(
   return place && visible.has(place.conversationId) ? place : null;
 }
 
+/**
+ * The conversations among `conversationIds` that the owner can open now. `known` names
+ * conversations this request already found visible: they are not read again, and they are part
+ * of the result.
+ */
 export async function visibleAmong(
   db: DatabaseExecutor,
   identity: SessionIdentity,
   conversationIds: (string | null)[],
+  known: ReadonlySet<string> = new Set(),
 ) {
-  const ids = [...new Set(conversationIds.filter((id): id is string => id !== null))];
-  if (!ids.length) return new Set<string>();
+  const ids = [
+    ...new Set(conversationIds.filter((id): id is string => id !== null && !known.has(id))),
+  ];
+  if (!ids.length) return new Set(known);
   const rows = await db
     .select({ id: messagingConversations.id })
     .from(messagingConversations)
     .where(and(inArray(messagingConversations.id, ids), visibleConversations(db, identity)));
-  return new Set(rows.map((row) => row.id));
+  return new Set([...known, ...rows.map((row) => row.id)]);
 }
 
 export async function statusViews(
   db: DatabaseExecutor,
   identity: SessionIdentity,
 ): Promise<AgentStatusView[]> {
+  const now = new Date();
   const owned = <T extends typeof agentTurns | typeof agentWorkItems>(table: T) =>
     and(
       eq(table.ownerUserId, identity.userId),
       eq(table.organizationId, identity.organizationId),
       eq(table.userAgentId, userAgents.id),
     );
+  const pending = and(
+    owned(agentWorkItems),
+    inArray(agentWorkItems.status, claimableStatuses),
+    inArray(agentWorkItems.source, startingSources),
+    ne(agentWorkItems.source, "reflect"),
+  );
+  const nextDue = db
+    .select({ at: min(agentWorkItems.availableAt) })
+    .from(agentWorkItems)
+    .where(
+      and(
+        pending,
+        inArray(agentWorkItems.source, dueGatedSources),
+        gt(agentWorkItems.availableAt, now),
+      ),
+    );
   const requests = db
     .select({
       userAgentId: agentRequests.userAgentId,
       count: sql<number>`count(*)`.mapWith(Number).as("open_request_count"),
+      expiresAt: min(agentRequests.expiresAt).as("open_request_expiry"),
     })
     .from(agentRequests)
     .where(
@@ -111,6 +148,7 @@ export async function statusViews(
       agent: { actorId: actors.entityId, name: userAgents.name },
       device: { id: desktopDevices.id, name: desktopDevices.name, online: deviceOnline },
       openRequests: sql<number>`coalesce(${requests.count}, 0)`.mapWith(Number),
+      requestExpiresAt: requests.expiresAt,
       needsAttentionTurns: countMatching(
         db,
         agentTurns,
@@ -120,17 +158,15 @@ export async function statusViews(
         db,
         agentWorkItems,
         and(
-          owned(agentWorkItems),
-          inArray(agentWorkItems.status, claimableStatuses),
-          inArray(agentWorkItems.source, startingSources),
-          ne(agentWorkItems.source, "reflect"),
+          pending,
           // Scheduled wakes and subscription batches are queued work only when due.
           or(
-            notInArray(agentWorkItems.source, ["self_wake", "subscription_event"]),
-            lte(agentWorkItems.availableAt, new Date()),
+            notInArray(agentWorkItems.source, dueGatedSources),
+            lte(agentWorkItems.availableAt, now),
           ),
         ),
       ),
+      nextDueAt: sql<Date | null>`(${nextDue})`.mapWith(agentWorkItems.availableAt),
     })
     .from(userAgents)
     .innerJoin(
@@ -169,8 +205,18 @@ export async function statusViews(
     .select({
       userAgentId: updated.userAgentId,
       at: updated.at,
-      turn: agentTurns,
-      session: agentSessions,
+      turn: {
+        userAgentId: agentTurns.userAgentId,
+        kind: agentTurns.kind,
+        activity: agentTurns.activity,
+      },
+      session: {
+        kind: agentSessions.kind,
+        originConversationId: agentSessions.originConversationId,
+        originThreadId: agentSessions.originThreadId,
+        destinationConversationId: agentSessions.destinationConversationId,
+        destinationThreadId: agentSessions.destinationThreadId,
+      },
     })
     .from(updated)
     .leftJoin(
@@ -194,9 +240,18 @@ export async function statusViews(
       session.destinationConversationId,
     ]),
   );
-  const now = new Date().toISOString();
+  const fallbackUpdatedAt = now.toISOString();
   return agents.map(
-    ({ userAgentId, agent, device, openRequests, needsAttentionTurns, pendingItems }) => {
+    ({
+      userAgentId,
+      agent,
+      device,
+      openRequests,
+      requestExpiresAt,
+      needsAttentionTurns,
+      pendingItems,
+      nextDueAt,
+    }) => {
       const turns = live.filter(
         ({ turn, session }) => turn.userAgentId === userAgentId && session.kind !== "memory",
       );
@@ -218,8 +273,11 @@ export async function statusViews(
         liveConversationId: place?.conversationId ?? null,
         liveThreadId: place?.threadId ?? null,
         activity: current && (place || !hasPlace) ? current.turn.activity : null,
-        updatedAt: rows.find((row) => row.userAgentId === userAgentId)?.at?.toISOString() ?? now,
+        updatedAt:
+          rows.find((row) => row.userAgentId === userAgentId)?.at?.toISOString() ??
+          fallbackUpdatedAt,
         device: device?.id ? device : null,
+        refreshInMs: earliestRefresh([msUntil(nextDueAt, now), msUntil(requestExpiresAt, now)]),
       };
     },
   );

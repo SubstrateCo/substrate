@@ -19,6 +19,7 @@ import type {
 import type { crmReportDeals } from "@substrate/contracts/crm/report-input";
 import { readResult } from "@substrate/contracts/http-result";
 import type { TasksWrite } from "@substrate/contracts/tasks/input";
+import { expandProjectLink } from "@substrate/contracts/tasks/links";
 
 import { api } from "@/api/client";
 import { z } from "zod";
@@ -76,8 +77,21 @@ export const recordRequests = {
 
   projects: (data: Workspace & { archived?: RecordArchiveFilter }, options: Init = {}) =>
     readResult(api.tasks.projects.$get({ query: data }, init(options))),
-  project: (data: Workspace & { projectEntityId: string }, options: Init = {}) =>
-    readResult(api.tasks.project.$get({ query: data }, init(options))),
+  project: async (data: Workspace & { projectEntityId: string }, options: Init = {}) => {
+    const detail = await readResult(api.tasks.project.$get({ query: data }, init(options)));
+    // Link ends in this project leave out its ID and name; the screens read them.
+    return {
+      ...detail,
+      links: detail.links.map((link) => expandProjectLink(link, detail.project)),
+    };
+  },
+  /** Named tasks of the project, archived ones too, which the project leaves out. */
+  projectTasks: (
+    data: Workspace & { projectEntityId: string; taskEntityIds: string },
+    options: Init = {},
+  ) => readResult(api.tasks["project-tasks"].$get({ query: data }, init(options))),
+  task: (data: Workspace & { taskEntityId: string }, options: Init = {}) =>
+    readResult(api.tasks.task.$get({ query: data }, init(options))),
   taskLocation: (data: Workspace & { taskEntityId: string }, options: Init = {}) =>
     readResult(api.tasks["task-location"].$get({ query: data }, init(options))),
   mutateTasks: (data: TasksWrite) => readResult(api.tasks.mutations.$post({ json: data })),

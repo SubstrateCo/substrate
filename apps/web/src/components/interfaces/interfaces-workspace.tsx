@@ -40,8 +40,11 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { formatDateTime } from "@/lib/format/date";
 import { interfaceLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
-import { interfaceQueryOptions, interfacesQueryOptions } from "@/queries/interfaces/options";
-import { queryKeys } from "@/queries/keys";
+import {
+  interfacePeopleQueryOptions,
+  interfaceQueryOptions,
+  interfacesQueryOptions,
+} from "@/queries/interfaces/options";
 import {
   ActionProvider,
   Renderer,
@@ -202,6 +205,11 @@ function InterfacePane({
   const client = useQueryClient();
   const [reloads, setReloads] = useState(0);
   const [sharing, setSharing] = useState(false);
+  // Read only while the share sheet is open: no other view shows the workspace's people.
+  const people = useQuery({
+    ...interfacePeopleQueryOptions(organizationId, detail.entityId),
+    enabled: sharing,
+  });
   const share = useMutation({
     mutationFn: (input: { actorId: string; level: PermissionLevel | null }) =>
       mutateInterfaces({
@@ -214,7 +222,11 @@ function InterfacePane({
           level: input.level,
         },
       }),
-    onSettled: () => client.invalidateQueries({ queryKey: queryKeys.interfaces(organizationId) }),
+    // Sharing changes only this interface's members.
+    onSettled: () =>
+      client.invalidateQueries({
+        queryKey: interfaceQueryOptions(organizationId, detail.entityId).queryKey,
+      }),
   });
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-6" aria-label={detail.name}>
@@ -303,7 +315,10 @@ function InterfacePane({
           effect={(person, level) =>
             `${person} will ${level ? `be able to ${permissionVerbs[level]}` : "lose their direct access to"} ${detail.name}. They still see only the records their own access allows.`
           }
-          people={response.people}
+          people={people.data ?? []}
+          loading={people.isPending}
+          loadError={people.error}
+          onRetry={() => void people.refetch()}
           members={detail.members}
           pending={share.isPending}
           onSave={async (actorId, level) => {

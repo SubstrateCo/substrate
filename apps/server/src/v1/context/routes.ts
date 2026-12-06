@@ -1,7 +1,6 @@
 import { activityList } from "@substrate/contracts/activity";
 import {
   contextWorkspace,
-  contextResponsible,
   contextEntity,
   contextFollow,
   contextRelated,
@@ -13,7 +12,6 @@ import {
   contextSearch,
   contextRecordLabels,
   contextSourceTask,
-  contextNotification,
   contextNotificationPage,
 } from "@substrate/contracts/context/input";
 import {
@@ -30,17 +28,8 @@ import { Hono } from "hono";
 
 export function createContextRoutes(services: ContextService, scopes: Scopes) {
   return new Hono<ScopeEnv>()
-    .get("/responsible", v("query", contextResponsible), scopes.workspace("query"), async (c) =>
-      respond(c, await services.getResponsible(c.var.scope, c.req.valid("query"))),
-    )
     .post("/message-page", v("json", contextMessagePage), scopes.workspace("json"), async (c) =>
       respond(c, await services.getMessagePage(c.var.scope, c.req.valid("json"))),
-    )
-    .get("/message-links", v("query", contextMessage), scopes.workspace("query"), async (c) =>
-      respond(c, await services.getMessageLinks(c.var.scope, c.req.valid("query"))),
-    )
-    .get("/message-people", v("query", contextMessage), scopes.workspace("query"), async (c) =>
-      respond(c, await services.getMessagePeople(c.var.scope, c.req.valid("query"))),
     )
     .get("/related", v("query", contextRelated), scopes.workspace("query"), async (c) =>
       respond(c, await services.getRelatedContext(c.var.scope, c.req.valid("query"))),
@@ -92,9 +81,6 @@ export function createContextRoutes(services: ContextService, scopes: Scopes) {
     .get("/activity", v("query", activityList), scopes.workspace("query"), async (c) =>
       respond(c, await services.getActivity(c.var.scope, c.req.valid("query"))),
     )
-    .get("/notifications", v("query", contextWorkspace), scopes.workspace("query"), async (c) =>
-      respond(c, await services.getNotifications(c.var.scope, c.req.valid("query"))),
-    )
     .get(
       "/notifications/groups",
       v("query", notificationGroupsInput),
@@ -135,12 +121,6 @@ export function createContextRoutes(services: ContextService, scopes: Scopes) {
       v("json", contextWorkspace),
       scopes.workspace("json"),
       async (c) => respond(c, await services.markAllRead(c.var.scope, c.req.valid("json"))),
-    )
-    .post(
-      "/notifications/read",
-      v("json", contextNotification),
-      scopes.workspace("json"),
-      async (c) => respond(c, await services.markRead(c.var.scope, c.req.valid("json"))),
     )
     .post(
       "/notifications/read-entity",

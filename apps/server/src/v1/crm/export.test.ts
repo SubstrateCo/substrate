@@ -67,7 +67,6 @@ test("contact and deal exports select named public fields, not private row data"
           expectedCloseDate: "2026-12-01",
           archivedAt,
           closedAt: null,
-          stageEnteredAt: archivedAt,
           summary: "PRIVATE SOURCE BODY",
           lostReason: null,
           version: 1,

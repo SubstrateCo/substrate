@@ -1,0 +1,104 @@
+import { createAgentNotifications } from "./agent-notifications.ts";
+import { createMessageNotifications } from "./message-notifications.ts";
+import type { AlertPreferences } from "./native-alerts.ts";
+import { readNotificationFeed, sharedRead } from "./notification-feed.ts";
+import { expect, test } from "bun:test";
+
+const row = (index: number) => ({
+  id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+  createdAt: "2026-12-01T10:00:00.000Z",
+  readAt: null,
+  kind: "message",
+  alert: true,
+  conversationId: "00000000-0000-4000-9000-000000000001",
+  messageId: "00000000-0000-4000-9000-000000000002",
+  entityId: null,
+  entityType: null,
+  location: null,
+  title: "New message",
+  actorName: "Maya",
+  excerpt: "Ready",
+  source: { name: "Launch" },
+});
+
+test("reads only unread notifications, a page at a time, up to 100", async () => {
+  const requests: URLSearchParams[] = [];
+  const rows = await readNotificationFeed(
+    {
+      backend: "https://api.example.com",
+      fetchAPI: async (url) => {
+        const { pathname, searchParams } = new URL(url);
+        expect(pathname).toBe("/api/v1/context/notifications/page");
+        requests.push(searchParams);
+        const start = requests.length * 20 - 20;
+        const items = Array.from({ length: 20 }, (_, index) => row(start + index));
+        // The server always has another page.
+        return Response.json({ success: true, data: { items, nextCursor: items.at(-1)!.id } });
+      },
+    },
+    "org",
+  );
+  expect(rows).toHaveLength(100);
+  expect(rows[0]).toMatchObject({ id: row(0).id, sourceName: "Launch" });
+  expect(requests.map((params) => Object.fromEntries(params))).toEqual([
+    { organizationId: "org", filter: "unread", limit: "20" },
+    ...[19, 39, 59, 79].map((index) => ({
+      organizationId: "org",
+      filter: "unread",
+      limit: "20",
+      after: row(index).id,
+    })),
+  ]);
+});
+
+test("one page answers a feed with few unread notifications", async () => {
+  let requests = 0;
+  const rows = await readNotificationFeed(
+    {
+      backend: "https://api.example.com",
+      fetchAPI: async () => {
+        requests++;
+        return Response.json({ success: true, data: { items: [row(1)], nextCursor: null } });
+      },
+    },
+    "org",
+  );
+  expect([rows.length, requests]).toEqual([1, 1]);
+});
+
+test("message and agent alerts share one settings read at ready and one per settings hint", async () => {
+  let reads = 0;
+  let settings: AlertPreferences = { preview: "full", sound: true, flash: "idle" };
+  const preferences = sharedRead(async () => {
+    reads++;
+    await Promise.resolve();
+    return settings;
+  });
+  const common = {
+    readPreferences: () => preferences.read(),
+    sessionKey: () => "account",
+    show: () => () => {},
+    open: () => {},
+  };
+  const messages = createMessageNotifications({ ...common, read: async () => [] });
+  const agents = createAgentNotifications({ ...common, read: async () => [] });
+  // As composition.ts delivers a socket's `ready` to both.
+  preferences.restart();
+  await Promise.all([agents.reconcile(), messages.connect("org")]);
+  expect(reads).toBe(1);
+  settings = { preview: "hidden", sound: false, flash: "never" };
+  const changed = {
+    version: 1,
+    type: "change",
+    id: "00000000-0000-4000-8000-000000000001",
+    organizationId: "org",
+    domain: "notification-preferences",
+  } as const;
+  preferences.restart();
+  await Promise.all([agents.receive(changed), messages.receive(changed)]);
+  expect(reads).toBe(2);
+  // A later read never reuses one that began before a change.
+  preferences.restart();
+  await preferences.read();
+  expect(reads).toBe(3);
+});

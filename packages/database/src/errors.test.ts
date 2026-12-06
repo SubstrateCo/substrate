@@ -3,8 +3,6 @@ import {
   ConflictError,
   ValidationError,
   isForeignKeyViolation,
-  isInvalidTextRepresentation,
-  isUniqueViolation,
   mapPostgresError,
   postgresErrorCode,
   violatedConstraint,
@@ -28,16 +26,13 @@ describe("postgres error helpers", () => {
 
     expect(postgresErrorCode(direct)).toBe("23505");
     expect(violatedConstraint(direct)).toBe("entity_links_pair_unique");
-    expect(isUniqueViolation(direct)).toBe(true);
-    expect(isUniqueViolation(direct, "entity_links_pair_unique")).toBe(true);
-    expect(isUniqueViolation(direct, "other_unique")).toBe(false);
 
     expect(postgresErrorCode(err)).toBe("23503");
     expect(violatedConstraint(err)).toBe("user_agent_picture_file_owner_fk");
     expect(isForeignKeyViolation(err, "user_agent_picture_file_owner_fk")).toBe(true);
     expect(isForeignKeyViolation(err, "other_fk")).toBe(false);
 
-    expect(isInvalidTextRepresentation(wrapped("22P02"))).toBe(true);
+    expect(postgresErrorCode(wrapped("22P02"))).toBe("22P02");
     expect(postgresErrorCode(new Error("plain"))).toBeUndefined();
     expect(violatedConstraint(new Error("plain"))).toBeUndefined();
   });

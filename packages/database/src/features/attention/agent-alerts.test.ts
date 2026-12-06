@@ -116,3 +116,18 @@ test("the agent alert statements do not grow with the agent work that needs the 
   expect(after.count).toBe(before.count + 3);
   expect(after.statements).toBe(before.statements);
 });
+
+test("a person without agents reads agent alerts with one statement; with an agent the reads stay bounded", async () => {
+  await f.verifyEmails();
+  const count = async (userId: string) => {
+    const recorded = recordQueries();
+    const alerts = await agentWorkAlerts(recorded.db, userId);
+    return { alerts, statements: recorded.queries.length };
+  };
+  // Bob owns no agent: was 9 statements for one workspace.
+  expect(await count("bob")).toEqual({ alerts: [], statements: 1 });
+  await agentWorkFixture(f);
+  const owner = await count("alice");
+  expect(owner.alerts).toEqual([]);
+  expect(owner.statements).toBe(10);
+});

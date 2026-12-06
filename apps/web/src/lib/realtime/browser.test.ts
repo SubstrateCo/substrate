@@ -1,4 +1,4 @@
-import type { RealtimeUpdate } from "@substrate/contracts/realtime";
+import { realtimeSilenceMs, type RealtimeUpdate } from "@substrate/contracts/realtime";
 
 import { createBrowserRealtime, type BrowserRealtimeSocket } from "./browser";
 import { afterEach, expect, jest, test } from "bun:test";
@@ -10,7 +10,14 @@ function fixture() {
   const urls: string[] = [];
   const updates: RealtimeUpdate[] = [];
   const retries: { callback: () => void; delay: number }[] = [];
+  let wakeCheck: (() => void) | undefined;
   const api = createBrowserRealtime({
+    watchWake: (check) => {
+      wakeCheck = check;
+      return () => {
+        wakeCheck = undefined;
+      };
+    },
     origin: "https://app.example.test",
     createSocket: (url) => {
       urls.push(url.href);
@@ -37,7 +44,17 @@ function fixture() {
   const message = (data: string | ArrayBuffer) =>
     sockets.at(-1)!.onmessage?.(new MessageEvent("message", { data }));
   const close = (code: number) => sockets.at(-1)!.onclose?.(new CloseEvent("close", { code }));
-  return { api, sockets, urls, updates, retries, message, close };
+  return {
+    api,
+    sockets,
+    urls,
+    updates,
+    retries,
+    message,
+    close,
+    wake: () => wakeCheck?.(),
+    watchingWake: () => wakeCheck !== undefined,
+  };
 }
 
 afterEach(() => {
@@ -113,4 +130,17 @@ test("a socket that is not ready within 10 seconds is closed", async () => {
   jest.advanceTimersByTime(1);
   expect(f.sockets[0]!.closed).toBe(true);
   expect(f.retries).toHaveLength(1);
+});
+
+test("when the page shows again after a silent sleep, the socket is replaced", async () => {
+  jest.useFakeTimers();
+  const f = fixture();
+  await f.api.connect({ organizationId: "org" });
+  f.message(ready);
+  jest.setSystemTime(Date.now() + realtimeSilenceMs);
+  f.wake();
+  expect(f.sockets[0]!.closed).toBe(true);
+  expect(f.updates.at(-1)).toEqual({ type: "status", status: "disconnected" });
+  await f.api.disconnect();
+  expect(f.watchingWake()).toBe(false);
 });

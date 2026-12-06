@@ -48,7 +48,7 @@ export function readOperations(
   scope: Readonly<SessionIdentity>,
   authenticate: MessagingSessionResolver,
 ) {
-  async function unreadConditions() {
+  async function unreadConditions(conversationId?: string) {
     const { actor } = await authenticate(db);
     if (scope.actorEntityId) throw new AccessDeniedError();
     const mention = `@[person:${actor.entityId.toLowerCase()}]`;
@@ -82,6 +82,7 @@ export function readOperations(
           db.select({ id: actors.entityId }).from(actors).where(eq(actors.userId, scope.userId)),
         ),
         isNull(messagingMessages.deletedAt),
+        conversationId ? eq(messagingConversations.id, conversationId) : undefined,
       );
     const membership = and(
       eq(messagingParticipants.conversationId, messagingConversations.id),
@@ -102,31 +103,52 @@ export function readOperations(
             (${messagingMessages.createdAt}, ${messagingMessages.id}) >
             (${messagingReadPositions.messageCreatedAt}, ${messagingReadPositions.messageId}))`,
     );
-    // A reply that mentions the reader counts even in a thread they unfollowed.
-    const followed = or(
-      mentions(messagingMessages.body),
-      threadFollowed(
-        db,
-        {
-          conversationId: messagingMessages.conversationId,
-          threadId: messagingMessages.threadId,
-          kind: messagingConversations.kind,
-        },
-        actor.entityId,
-      ),
-    );
     const replyPosition = and(
       eq(messagingThreadReadPositions.threadId, messagingMessages.threadId),
       eq(messagingThreadReadPositions.actorEntityId, actor.entityId),
     );
-    const replies = and(
-      unreadFromOthers(),
-      isNotNull(messagingMessages.threadId),
-      sql`(${messagingThreadReadPositions.messageCreatedAt} IS NULL OR
+    const unreadReply = () =>
+      and(
+        unreadFromOthers(),
+        isNotNull(messagingMessages.threadId),
+        sql`(${messagingThreadReadPositions.messageCreatedAt} IS NULL OR
             (${messagingMessages.createdAt}, ${messagingMessages.id}) >
             (${messagingThreadReadPositions.messageCreatedAt}, ${messagingThreadReadPositions.messageId}))`,
-      followed,
+      );
+    // Check each thread with unread replies once. An uncorrelated set is read once and hashed;
+    // a check correlated with the reply would scan its thread again for every unread reply.
+    const candidates = db
+      .selectDistinct({
+        threadId: messagingMessages.threadId,
+        conversationId: messagingMessages.conversationId,
+        kind: messagingConversations.kind,
+      })
+      .from(messagingConversations)
+      .innerJoin(messagingParticipants, membership)
+      .innerJoin(messagingMessages, eq(messagingMessages.conversationId, messagingConversations.id))
+      .leftJoin(messagingThreadReadPositions, replyPosition)
+      .where(unreadReply())
+      .as("candidate");
+    const followedThreads = db
+      .select({ threadId: candidates.threadId })
+      .from(candidates)
+      .where(
+        threadFollowed(
+          db,
+          {
+            conversationId: candidates.conversationId,
+            threadId: candidates.threadId,
+            kind: candidates.kind,
+          },
+          actor.entityId,
+        ),
+      );
+    // A reply that mentions the reader counts even in a thread they unfollowed.
+    const followed = or(
+      mentions(messagingMessages.body),
+      inArray(messagingMessages.threadId, followedThreads),
     );
+    const replies = and(unreadReply(), followed);
     return {
       timeline,
       replies,
@@ -138,8 +160,8 @@ export function readOperations(
       replyPosition,
     };
   }
-  async function unreadRows() {
-    const conditions = await unreadConditions();
+  async function unreadRows(conversationId?: string) {
+    const conditions = await unreadConditions(conversationId);
     const timeline = await db
       .select({
         conversationId: messagingConversations.id,
@@ -209,8 +231,9 @@ export function readOperations(
       .getSQL();
   }
   return {
-    async unreadCounts(): Promise<UnreadCount[]> {
-      return unreadRows();
+    /** Every conversation with unread messages, or only the one named. */
+    async unreadCounts(conversationId?: string): Promise<UnreadCount[]> {
+      return unreadRows(conversationId);
     },
     // Composable IDs for callers that count or deduplicate without loading the backlog.
     unreadMessageQuery,
@@ -221,12 +244,13 @@ export function readOperations(
     /**
      * Reads the main timeline through a top-level message, or a thread through one of its replies.
      * Name the thread to read a thread through its root, which marks a thread with no replies.
-     * `viewing` starts or ends the reader's viewing lease on that timeline or thread.
+     * `viewing` starts or ends the reader's viewing lease on that timeline or thread. A `renewal`
+     * repeats an earlier read of the message, which cleared its notifications.
      */
     async markRead(
       conversationId: string,
       messageId: string,
-      options: { threadId?: string; viewing?: boolean } = {},
+      options: { threadId?: string; viewing?: boolean; renewal?: boolean } = {},
     ) {
       if (scope.actorEntityId) throw new AccessDeniedError();
       const work = async (tx: DatabaseExecutor) => {
@@ -247,7 +271,11 @@ export function readOperations(
             audience: realtimeKeys.actor(scope.organizationId, actor.entityId),
             domain: "messaging",
             scope: "read",
+            conversationId,
           });
+        // A message that arrives later moves the position, or is read under the lease with its
+        // notification. Nothing at or before the position became unread since the first read.
+        if (options.renewal && !moved) return { read: true, moved, cleared: false };
         // Keep a later statement snapshot: the position upsert can wait for a sender
         // whose notification must be visible here, even when the position did not move.
         const cleared = await tx
@@ -292,7 +320,8 @@ export function readOperations(
 /**
  * Runs in the transaction that sends a message, before its notifications. Readers whose viewing
  * lease covers the message's timeline or thread read it as it arrives, so it never shows as unread
- * for them. Returns those readers' actors.
+ * for them. An author who views it reads their own message too, so their next read moves nothing.
+ * Returns the other readers' actors.
  */
 export async function readForViewers(
   db: DatabaseExecutor,
@@ -311,7 +340,6 @@ export async function readForViewers(
           and(
             eq(messagingThreadReadPositions.threadId, message.threadId),
             gt(messagingThreadReadPositions.viewingUntil, sql`now()`),
-            ne(messagingThreadReadPositions.actorEntityId, message.authorActorEntityId),
             before(messagingThreadReadPositions, at, message.id),
           ),
         )
@@ -323,10 +351,12 @@ export async function readForViewers(
           and(
             eq(messagingReadPositions.conversationId, message.conversationId),
             gt(messagingReadPositions.viewingUntil, sql`now()`),
-            ne(messagingReadPositions.actorEntityId, message.authorActorEntityId),
             before(messagingReadPositions, at, message.id),
           ),
         )
         .returning({ actorEntityId: messagingReadPositions.actorEntityId }));
-  return viewers.map((viewer) => viewer.actorEntityId);
+  // The author is never notified of their own message.
+  return viewers.flatMap(({ actorEntityId }) =>
+    actorEntityId === message.authorActorEntityId ? [] : [actorEntityId],
+  );
 }

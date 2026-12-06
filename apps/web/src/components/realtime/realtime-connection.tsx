@@ -16,6 +16,9 @@ import { createRealtimeRelaySource, createRelayedRealtime } from "@/lib/realtime
 import { refreshSession } from "@/queries/auth/session";
 import { createPresenceSubscription } from "@/queries/presence/subscription";
 import { createRealtimeCache, type RealtimeHealth } from "@/queries/realtime/cache";
+import { realtimeHealth } from "@/queries/realtime/health";
+import { createReturnReconcile } from "@/queries/realtime/sync/return-reconcile";
+import { realtimeViewing } from "@/queries/realtime/viewing";
 
 type LiveState = { socket: RealtimeStatus; health: RealtimeHealth };
 
@@ -95,6 +98,13 @@ function RealtimeConnectionContent({
     let socketStatus: RealtimeStatus = "connecting";
     const relay = relayed ? undefined : createRealtimeRelaySource(() => socketStatus);
     const detachPresence = presence?.attach(bridge);
+    // The relayed meeting window shows no conversation, so it tells the server nothing.
+    const setViewing = bridge.setViewing?.bind(bridge);
+    const detachViewing = setViewing
+      ? realtimeViewing.bind(organizationId, (views) => {
+          void setViewing({ views }).catch(() => {});
+        })
+      : undefined;
     const activity =
       !nativeBridge && !relayed
         ? createBrowserPresenceActivity({
@@ -106,7 +116,10 @@ function RealtimeConnectionContent({
     let active = true;
     const controller = new AbortController();
     let connected = false;
+    let everConnected = false;
+    let status: RealtimeStatus | undefined;
     let accessRevision = 0;
+    const tracked = realtimeHealth.open(organizationId);
     const cache = createRealtimeCache({
       queryClient,
       organizationId,
@@ -116,8 +129,13 @@ function RealtimeConnectionContent({
         if (active) await router.invalidate();
       },
       onHealth: (health) => {
-        if (active) dispatch({ health });
+        if (!active) return;
+        tracked.update({ health });
+        dispatch({ health });
       },
+    });
+    const returning = createReturnReconcile(({ continuous }) => {
+      if (active && connected) void cache.reconcile({ continuous }).catch(() => {});
     });
     const unsubscribe = bridge.onEvent((event) => {
       if (!active) return;
@@ -138,31 +156,42 @@ function RealtimeConnectionContent({
           })
           .catch(() => {});
       } else {
+        if (everConnected && event.status !== status) returning.statusChange();
+        status = event.status;
         connected = event.status === "connected";
+        // Not `||=`: the React Compiler does not support it and would skip this component.
+        if (connected) everConnected = true;
+        tracked.update({ socket: event.status });
         dispatch({ socket: event.status });
         if (event.status === "forbidden") void cache.forbidden().catch(() => {});
       }
     });
-    const reconcile = () => {
-      if (active && connected) void cache.reconcile().catch(() => {});
-    };
     const onVisibility = () => {
-      if (document.visibilityState === "visible") reconcile();
+      if (document.visibilityState === "visible") returning.back();
+      else returning.leave();
     };
-    window.addEventListener("focus", reconcile);
+    const leave = () => returning.leave();
+    const back = () => returning.back();
+    window.addEventListener("blur", leave);
+    window.addEventListener("focus", back);
     document.addEventListener("visibilitychange", onVisibility);
     void bridge.connect({ organizationId }).catch(() => {
-      if (active) dispatch({ socket: "disconnected" });
+      if (!active) return;
+      tracked.update({ socket: "disconnected" });
+      dispatch({ socket: "disconnected" });
     });
     return () => {
       active = false;
+      tracked.close();
       controller.abort();
-      window.removeEventListener("focus", reconcile);
+      window.removeEventListener("blur", leave);
+      window.removeEventListener("focus", back);
       document.removeEventListener("visibilitychange", onVisibility);
       unsubscribe();
       relay?.close();
       activity?.stop();
       detachPresence?.();
+      detachViewing?.();
       cache.dispose();
       void bridge.disconnect().catch(() => {});
     };

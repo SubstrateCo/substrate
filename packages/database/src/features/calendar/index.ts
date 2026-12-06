@@ -1,6 +1,7 @@
 export {
   calendarSyncClaim,
   claimCalendarSync,
+  nextCalendarWorkAt,
   commitCalendarSync,
   failCalendarSync,
   resumeRelinkedCalendars,

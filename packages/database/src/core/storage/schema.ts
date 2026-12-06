@@ -37,7 +37,6 @@ export const fileUploads = pgTable(
     size: integer("size").notNull(),
     temporaryKey: text("temporary_key").notNull().unique(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-    temporaryCleanedAt: timestamp("temporary_cleaned_at", { withTimezone: true }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
@@ -47,9 +46,7 @@ export const fileUploads = pgTable(
       sql`(${t.purpose} = 'avatar' AND ${t.ownerUserId} IS NOT NULL AND ${t.organizationId} IS NULL AND ${t.uploadedBy} = ${t.ownerUserId}) OR (${t.purpose} IN ('organization-logo', 'file') AND ${t.organizationId} IS NOT NULL AND ${t.ownerUserId} IS NULL)`,
     ),
     check("file_upload_size", sql`${t.size} > 0 AND ${t.size} <= 5242880`),
-    index("file_upload_expiry_idx")
-      .on(t.expiresAt)
-      .where(sql`${t.temporaryCleanedAt} IS NULL`),
+    index("file_upload_expiry_idx").on(t.expiresAt),
     index("file_upload_uploader_idx")
       .on(t.uploadedBy, t.expiresAt)
       .where(sql`${t.purpose} = 'file' AND ${t.deletedAt} IS NULL`),

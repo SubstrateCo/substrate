@@ -31,7 +31,6 @@ export const agentRoutines = pgTable(
     approvedRevision: integer("approved_revision"),
     destinationConversationId: uuid("destination_conversation_id").notNull(),
     destinationThreadId: uuid("destination_thread_id"),
-    catchUp: text("catch_up").$type<"latest">().notNull().default("latest"),
     enabled: boolean("enabled").notNull().default(true),
     expiresAt: timestamp("expires_at", { withTimezone: true }),
     maxRuns: integer("max_runs"),

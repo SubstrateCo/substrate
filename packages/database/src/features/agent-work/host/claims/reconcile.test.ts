@@ -1,6 +1,7 @@
 import { hostFixture, soon } from "../../../../testing/agent-work/host";
 import { setupDatabase } from "../../../../testing/database/database";
 import { startTurn } from "../lifecycle/lifecycle";
+import { createHostRepository } from "../repository";
 import { ownerPreemptGraceMs } from "../steering/steer";
 import { reconcileHost } from "./reconcile";
 import { expect, test } from "bun:test";
@@ -124,7 +125,34 @@ test("reconciliation ignores foreign reported turns without exposing their work"
       },
     ),
   );
-  expect(result).toEqual({ turns: [], inputs: [] });
+  expect(result).toEqual({ turns: [], inputs: [], nextAvailableAt: null });
+});
+
+test("reconciliation says when the next delayed item becomes available", async () => {
+  const x = await hostFixture(f);
+  const session = await x.session({ key: sessionKeys.dm(x.dm.id), kind: "dm" });
+  const later = new Date(Date.now() + 120_000);
+  await x.item(
+    session,
+    {
+      source: "owner_message",
+      messageId: crypto.randomUUID(),
+      conversationId: x.dm.id,
+      threadId: null,
+    },
+    { availableAt: later },
+  );
+  const host = createHostRepository(f.db, x.identity);
+  const idle = await host.reconcile({ busySessionIds: [], turns: [] });
+  expect(idle.result).toEqual({ turns: [], inputs: [], nextAvailableAt: later.toISOString() });
+  await x.alice.sendMessage(x.dm.id, "Now");
+  // Work available now that the host holds back: the full reconciliation still reports the time.
+  const held = await host.reconcile({ busySessionIds: [session.id], turns: [] });
+  expect(held.result).toEqual({ turns: [], inputs: [], nextAvailableAt: later.toISOString() });
+  // A host with live turns cycles anyway and gets no time.
+  const busy = await host.reconcile({ busySessionIds: [], turns: [] });
+  expect(busy.result.turns).toHaveLength(1);
+  expect(busy.result.nextAvailableAt).toBeNull();
 });
 
 test("reconciliation honors locally held sessions", async () => {

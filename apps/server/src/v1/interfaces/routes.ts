@@ -18,6 +18,9 @@ export function createInterfacesRoutes(service: InterfacesService, scopes: Scope
     .get("/interface", v("query", interfaceRequest), scopes.workspace("query"), async (c) =>
       respond(c, await service.get(c.var.scope, c.req.valid("query"))),
     )
+    .get("/people", v("query", interfaceRequest), scopes.workspace("query"), async (c) =>
+      respond(c, await service.people(c.var.scope, c.req.valid("query"))),
+    )
     .post("/mutations", v("json", interfacesMutation), scopes.workspace("json"), async (c) =>
       respond(c, await service.mutate(c.var.scope, c.req.valid("json"))),
     )

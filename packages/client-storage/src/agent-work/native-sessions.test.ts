@@ -1,5 +1,6 @@
 import { openTestStore } from "./test-support.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { rejects } from "node:assert/strict";
 
 let fixture: Awaited<ReturnType<typeof openTestStore>>;
 beforeEach(async () => {
@@ -96,6 +97,29 @@ test("memory delivery advances once and rotation and reset clear its cursor", as
   await nativeSessions.advanceMemoryCursor("org-1", id, 200, 200);
   await nativeSessions.applyReset("org-1", id, 1, 201);
   expect((await nativeSessions.get("org-1", id))!.memoryCursor).toBeNull();
+});
+
+test("epoch bookkeeping fails for a session of another organization and returns the turn count", async () => {
+  const id = await session();
+  const { nativeSessions } = fixture.store;
+  for (const write of [
+    () => nativeSessions.countTurn("org-2", id, 1),
+    () => nativeSessions.advanceMemoryCursor("org-2", id, 1, 1),
+    () => nativeSessions.advanceThreadCursor("org-2", id, new Date(1).toISOString(), 1),
+    () =>
+      nativeSessions.setPrefix("org-2", id, { prefix: "p", policyVersion: 1, workspace: null }, 1),
+  ])
+    await rejects(write(), /Session not found/);
+  await nativeSessions.advanceMemoryCursor("org-1", id, 5, 5);
+  await nativeSessions.advanceMemoryCursor("org-1", id, 5, 6);
+  expect(await nativeSessions.countTurn("org-1", id, 2)).toEqual({ epochTurns: 1, rotation: null });
+  await open(id);
+  await nativeSessions.requestRotation("org-1", id, "turns", 3);
+  expect(await nativeSessions.countTurn("org-1", id, 4)).toEqual({
+    epochTurns: 2,
+    rotation: "turns",
+  });
+  expect(await nativeSessions.get("org-1", id)).toMatchObject({ epochTurns: 2, memoryCursor: 5 });
 });
 
 test("outdated policy lists open sessions of one organization that do not rotate yet", async () => {

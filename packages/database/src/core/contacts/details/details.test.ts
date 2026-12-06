@@ -30,7 +30,11 @@ describe("contact details", () => {
       value: "+1 415 555 0123",
       isPrimary: true,
     });
-    await repo.setPrimaryIdentifier(contact.entityId, home.id);
+    await repo.updateIdentifier(contact.entityId, home.id, {
+      type: "email",
+      value: "jane@home.com",
+      isPrimary: true,
+    });
     const detail = await repo.getDetail(contact.entityId);
     expect(detail.profile.familyName).toBe("Doe");
     expect(detail.identifiers).toHaveLength(3);
@@ -193,8 +197,16 @@ describe("contact details", () => {
       value: "four@example.com",
     });
     const switched = await Promise.allSettled([
-      repo.setPrimaryIdentifier(contact.entityId, one.id),
-      repo.setPrimaryIdentifier(contact.entityId, two.id),
+      repo.updateIdentifier(contact.entityId, one.id, {
+        type: "email",
+        value: "three@example.com",
+        isPrimary: true,
+      }),
+      repo.updateIdentifier(contact.entityId, two.id, {
+        type: "email",
+        value: "four@example.com",
+        isPrimary: true,
+      }),
     ]);
     for (const result of switched)
       if (result.status === "rejected") expect(result.reason).toBeInstanceOf(ConflictError);
@@ -249,7 +261,11 @@ describe("contact details", () => {
     const clears = (rows: { parameters: unknown[] }[], id: string) =>
       rows.filter(({ parameters }) => parameters[0] === false && parameters.includes(id));
 
-    await repo.setPrimaryIdentifier(contact.entityId, work.id);
+    await repo.updateIdentifier(contact.entityId, work.id, {
+      type: "email",
+      value: "work@example.com",
+      isPrimary: true,
+    });
     expect(updates("contact_identifiers")).toHaveLength(1);
     await repo.updateIdentifier(contact.entityId, work.id, {
       type: "email",
@@ -257,7 +273,11 @@ describe("contact details", () => {
       label: "work",
     });
     expect(updates("contact_identifiers")).toHaveLength(1);
-    await repo.setPrimaryIdentifier(contact.entityId, home.id);
+    await repo.updateIdentifier(contact.entityId, home.id, {
+      type: "email",
+      value: "home@example.com",
+      isPrimary: true,
+    });
     const switched = updates("contact_identifiers");
     expect(switched).toHaveLength(2);
     expect(clears(switched, home.id)).toHaveLength(1);
@@ -314,7 +334,6 @@ describe("contact details", () => {
           value: "b@example.com",
           isPrimary: true,
         }),
-      () => repo.setPrimaryIdentifier(contact.entityId, missing),
       () => repo.updateAddress(contact.entityId, missing, { city: "Paris", isPrimary: true }),
       () =>
         repo.updateUrl(contact.entityId, missing, { url: "https://b.example", isPrimary: true }),

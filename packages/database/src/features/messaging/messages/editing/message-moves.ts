@@ -252,10 +252,10 @@ export async function moveMessages(
     throw error;
   }
 
-  for (const hint of messageChangeHints(
-    { conversationId: conversation.id, organizationId: conversation.organizationId },
-    { joined: false },
-  ))
+  for (const hint of messageChangeHints({
+    conversationId: conversation.id,
+    organizationId: conversation.organizationId,
+  }))
     ctx.effects.hint(hint);
   await hintDiscussionChange(ctx, conversation);
   return { conversationId: conversation.id, threadId: destination, messageIds: ids };

@@ -5,7 +5,7 @@ import { canHideConversation, type SidebarSection } from "@substrate/contracts/m
 import { useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps } from "@tanstack/react-router";
 
-import type { KeyboardEvent, ReactNode } from "react";
+import { memo, type KeyboardEvent, type ReactNode } from "react";
 
 import { ConversationAvatar } from "../conversation-avatar";
 import { ConversationKindIcon } from "../conversation-kind-icon";
@@ -41,6 +41,7 @@ import { preferences, usePreference } from "@/lib/device-preferences";
 import type { Conversation } from "@/lib/messaging/conversations";
 import type { ResourceStatus } from "@/lib/resource-state";
 import { agentStatusOptions } from "@/queries/agent-work/server";
+import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
 import { ChevronRight, Globe } from "lucide-react";
 
@@ -110,6 +111,11 @@ function sidebarGroups(conversations: Conversation[], sections: SidebarSection[]
       builtIn,
     })),
   ];
+}
+
+/** A row's links: it gets whether it is selected, not the selected ID that every row would share. */
+function rowLinks({ selectedId, ...links }: ConversationLinks, conversation: Conversation) {
+  return { ...links, selected: selectedId === conversation.id };
 }
 
 function moveBetweenConversations(event: KeyboardEvent<HTMLDivElement>) {
@@ -221,7 +227,7 @@ export function ConversationSidebar({
                         <ConversationSidebarItem
                           key={conversation.id}
                           conversation={conversation}
-                          {...links}
+                          {...rowLinks(links, conversation)}
                         />
                       ))}
                     </div>
@@ -305,7 +311,11 @@ function ConversationSection({
           </div>
           {pinned && (
             <div className="mt-0.5">
-              <ConversationSidebarItem conversation={pinned} filed={!!group.section} {...links} />
+              <ConversationSidebarItem
+                conversation={pinned}
+                filed={!!group.section}
+                {...rowLinks(links, pinned)}
+              />
             </div>
           )}
           <CollapsibleContent className="-mx-1 -my-0.5">
@@ -325,7 +335,7 @@ function ConversationSection({
                     key={conversation.id}
                     conversation={conversation}
                     filed={!!group.section}
-                    {...links}
+                    {...rowLinks(links, conversation)}
                   />
                 ))}
               </div>
@@ -378,15 +388,23 @@ function ConversationSidebarLoadingRow() {
   );
 }
 
-function ConversationSidebarItem({
+/**
+ * One conversation row. Its props stay equal while its conversation is unchanged, so a list
+ * render, such as an unread change in another conversation, skips it.
+ */
+const ConversationSidebarItem = memo(function ConversationSidebarItem({
   conversation,
   viewerId,
-  selectedId,
+  selected,
   onSelect,
   conversationLink,
   organizer,
   filed = false,
-}: ConversationLinks & { conversation: Conversation; filed?: boolean }) {
+}: Omit<ConversationLinks, "selectedId"> & {
+  conversation: Conversation;
+  selected: boolean;
+  filed?: boolean;
+}) {
   const drag = useConversationDrag(conversation.id);
   return (
     <ConversationRowActions
@@ -417,7 +435,7 @@ function ConversationSidebarItem({
               {...drag.listeners}
               draggable={false}
               data-conversation-item=""
-              aria-current={selectedId === conversation.id ? "page" : undefined}
+              aria-current={selected ? "page" : undefined}
               onClickCapture={(event) => {
                 // A drag that ends on its own row must not also open the conversation.
                 if (!drag.endsDrag()) return;
@@ -440,7 +458,7 @@ function ConversationSidebarItem({
       )}
     />
   );
-}
+});
 
 function ConversationDragPreview({
   conversation,
@@ -549,9 +567,15 @@ function AgentSidebarAvatar({
   name: string;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
-  const statuses = useQuery(agentStatusOptions(userId, organizationId));
-  const status = statuses.data?.find((entry) => entry.userAgentId === agentId);
-  const working = status && agentStatus(status).tone === "working";
+  const realtimeLive = useRealtimeLive(organizationId);
+  // Only whether it works: status activity updates every few seconds while it does.
+  const { data: working } = useQuery({
+    ...agentStatusOptions(userId, organizationId, realtimeLive),
+    select: (statuses) => {
+      const status = statuses.find((entry) => entry.userAgentId === agentId);
+      return !!status && agentStatus(status).tone === "working";
+    },
+  });
   return (
     <span className="relative -mx-0.5 inline-flex shrink-0">
       <ActorAvatar actor={{ kind: "agent", name, avatar }} size="xs" />

@@ -11,7 +11,7 @@ import { archivedByName, useProjectRestore } from "../archive/archive-actions";
 import { ArchivedNotice } from "../archive/archived-notice";
 import { ArchivedTaskList } from "../archive/archived-task-list";
 import { TaskDetail, TaskSheet } from "../detail/task-detail";
-import { UnavailableTask } from "../detail/task-record-sheet";
+import { OpenedTaskState } from "../detail/task-record-sheet";
 import { TaskCreateForm } from "../editor/task-form";
 import { TaskList } from "../list/task-list";
 import { isProjectTab, projectTabs, type ProjectDetail, type ProjectTab } from "../types";
@@ -38,6 +38,7 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { workLink } from "@/lib/navigation/record-links";
 import type { ResourceStatus } from "@/lib/resource-state";
 import { useProject } from "@/queries/tasks/use-project";
+import { useProjectTask } from "@/queries/tasks/use-project-task";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 
@@ -65,11 +66,13 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
   } | null>(null);
   const newTaskButton = useRef<HTMLButtonElement>(null);
   const creationFocus = useFocusReturn(newTaskButton);
+  const openTaskId = taskId ?? null;
+  // The open list has open tasks only; an archived task opens through its own read.
+  const opened = useProjectTask(organizationId, projectEntityId, detail, openTaskId);
   if (!detail)
     return <ProjectPaneState state={resource.status} onRetry={() => void project.refetch()} />;
   const { canEdit } = capabilities;
-  const openTaskId = taskId ?? null;
-  const selected = detail.tasks.find((task) => task.entityId === openTaskId);
+  const selected = opened?.state.status === "ready" ? opened.state.task : undefined;
   const archivedAt = detail.project.archivedAt;
   const exportUrl = (format: NonNullable<ProjectExport["format"]>) =>
     projectExportUrl({ organizationId, projectEntityId, format });
@@ -236,7 +239,14 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
             onSelectTask={selectTask}
           />
         ) : (
-          <UnavailableTask description="This task was removed or you no longer have access. Choose another task." />
+          opened &&
+          opened.state.status !== "ready" && (
+            <OpenedTaskState
+              state={opened.state}
+              description="This task was removed or you no longer have access. Choose another task."
+              onRetry={opened.refetch}
+            />
+          )
         )}
       </TaskSheet>
       {creating && canEdit && (

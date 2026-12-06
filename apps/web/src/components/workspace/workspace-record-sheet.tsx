@@ -2,33 +2,21 @@ import { contextTargetTypes, type ContextTargetType } from "@substrate/contracts
 import { recordTypes } from "@substrate/contracts/records";
 
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 
-import { CalendarEventSheetContent } from "@/components/calendar/event/calendar-event-panel";
-import { CompanyDetail } from "@/components/contacts/company-detail";
-import { ContactDetail } from "@/components/contacts/contact-detail";
-import { DealDetail } from "@/components/crm/deals/deal-detail";
-import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
-import { FileDetail } from "@/components/files/file-detail";
-import { InteractionDetail } from "@/components/interactions/interaction-detail";
 import { PageSheet, PageSheetHeader, PageSheetBody } from "@/components/layout/sheet/page-sheet";
 import { PageSheetSuspendedContext } from "@/components/layout/sheet/page-sheet-context";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { RecordDetailLoading } from "@/components/records/detail/record-detail-layout";
-import { RowDetailsContent } from "@/components/tables/row-details";
-import { TaskRecordContent } from "@/components/tasks/detail/task-record-sheet";
-import { Button } from "@/components/ui/button";
+// Every record type's detail view loads only once a sheet opens, not with the workspace shell.
+import { LazyRecordSheetContent } from "@/components/workspace/lazy-surfaces";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useNow } from "@/hooks/timing/use-now";
-import { recordLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { recordLabelsOptions } from "@/queries/context/links";
-import { tableQueryOptions } from "@/queries/tables/options";
 
-type SheetRecord = { kind: ContextTargetType; id: string; location?: string | null };
+export type SheetRecord = { kind: ContextTargetType; id: string; location?: string | null };
 
 function sheetRecord(contactId?: string, interactionId?: string): SheetRecord | null {
   if (interactionId) return { kind: "contact_interaction", id: interactionId };
@@ -57,7 +45,12 @@ export function WorkspaceRecordSheet({
   if (recordId) record = kind && label ? { kind, id: recordId, location: label.location } : null;
   const open = !!(recordId || record);
   let content;
-  if (record) content = <RecordSheetContent key={record.id} record={record} />;
+  if (record)
+    content = (
+      <Suspense fallback={<RecordDetailLoading label="record" />}>
+        <LazyRecordSheetContent key={record.id} record={record} />
+      </Suspense>
+    );
   else if (state.status === "loading") content = <RecordDetailLoading label="record" />;
   else
     content = (
@@ -83,69 +76,7 @@ export function WorkspaceRecordSheet({
   );
 }
 
-function RecordSheetContent({ record }: { record: SheetRecord }) {
-  const { organizationId } = useWorkspaceScope();
-  const now = useNow(record.kind === "calendar_event", 60_000);
-  if (record.kind === "contact") return <ContactDetail entityId={record.id} />;
-  if (record.kind === "file" || record.kind === "file_folder")
-    return <FileDetail recordId={record.id} />;
-  if (record.kind === "company") return <CompanyDetail entityId={record.id} />;
-  if (record.kind === "deal") return <DealDetail entityId={record.id} />;
-  if (record.kind === "calendar_event")
-    return <CalendarEventSheetContent eventId={record.id} now={now} />;
-  if (record.kind === "task" && record.location)
-    return <TaskRecordContent projectEntityId={record.location} taskEntityId={record.id} />;
-  if (record.kind === "task") return <RecordUnavailable />;
-  if (record.kind === "table_row")
-    return <RowSheetContent rowId={record.id} tableId={record.location ?? undefined} />;
-  if (record.kind === "contact_interaction")
-    return (
-      <InteractionDetail
-        key={record.id}
-        entityId={record.id}
-        renderContact={(contact) => (
-          <Link
-            to="."
-            search={(previous) => ({
-              ...previous,
-              record: contact.entityId,
-              contactId: undefined,
-              interactionId: undefined,
-            })}
-            resetScroll={false}
-            className="min-w-0 truncate underline-offset-4 hover:underline"
-          >
-            {contact.name}
-          </Link>
-        )}
-      />
-    );
-  return (
-    <>
-      <PageSheetHeader title={recordTypes[record.kind].label} />
-      <PageSheetBody>
-        <ContentNotice
-          title="Open this record in its app"
-          action={
-            <Button asChild size="sm">
-              <Link
-                {...recordLink(organizationId, {
-                  entityType: record.kind,
-                  entityId: record.id,
-                  location: record.location,
-                })}
-              >
-                Open record
-              </Link>
-            </Button>
-          }
-        />
-      </PageSheetBody>
-    </>
-  );
-}
-
-function RecordUnavailable({ onRetry }: { onRetry?: () => void }) {
+export function RecordUnavailable({ onRetry }: { onRetry?: () => void }) {
   return (
     <>
       <PageSheetHeader title="Record" />
@@ -153,19 +84,5 @@ function RecordUnavailable({ onRetry }: { onRetry?: () => void }) {
         <ErrorState title="Record unavailable" onRetry={onRetry} />
       </PageSheetBody>
     </>
-  );
-}
-
-function RowSheetContent({ rowId, tableId }: { rowId: string; tableId?: string }) {
-  const { organizationId } = useWorkspaceScope();
-  const query = useQuery(tableQueryOptions(organizationId, tableId));
-  const state = resourceState(query);
-  if (state.data)
-    return <RowDetailsContent organizationId={organizationId} rowId={rowId} detail={state.data} />;
-  if (state.status === "loading") return <RecordDetailLoading label="row" />;
-  return (
-    <RecordUnavailable
-      onRetry={state.status === "error" ? () => void query.refetch() : undefined}
-    />
   );
 }

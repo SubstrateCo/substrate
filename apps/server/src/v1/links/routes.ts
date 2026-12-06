@@ -10,6 +10,6 @@ export function createLinkMetadataRoutes(service: LinkMetadataService, scopes: S
     "/metadata",
     v("json", linkMetadataInput),
     scopes.workspace("json"),
-    async (c) => respond(c, await service.metadata(c.var.scope, c.req.valid("json"))),
+    async (c) => respond(c, await service.titles(c.var.scope, c.req.valid("json"))),
   );
 }

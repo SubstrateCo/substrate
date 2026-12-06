@@ -20,7 +20,7 @@ import {
 import { callInterfaceTool, type InterfaceDetail } from "@/api/interfaces/requests";
 import { interfaceFetch } from "@/lib/interfaces/fetch";
 import { createScriptRunner } from "@/lib/interfaces/script-runner";
-import { queryKeys } from "@/queries/keys";
+import { refreshAfterInterfaceWrite } from "@/queries/interfaces/tool-writes";
 import { createStateStore, type ActionProvider } from "@json-render/react";
 
 type ActionHandlers = NonNullable<ComponentProps<typeof ActionProvider>["handlers"]>;
@@ -52,8 +52,7 @@ export function useInterfaceRuntime(organizationId: string, detail: InterfaceDet
             input: parsed.data,
           },
         });
-        if (isInterfaceWriteTool(tool))
-          await client.invalidateQueries({ queryKey: queryKeys.organization(organizationId) });
+        if (isInterfaceWriteTool(tool)) await refreshAfterInterfaceWrite(client, organizationId);
         return interfaceState.parse(result);
       },
       fetch: (url, init) => interfaceFetch(opened.definition.network.hosts, url, init),

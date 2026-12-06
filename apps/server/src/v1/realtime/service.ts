@@ -1,9 +1,14 @@
 import { audienceRecipients, resolveReceivers } from "@substrate/database/realtime";
-import type { Database } from "@substrate/database/trusted";
+import { endHeldViews, extendHeldViews, type Database } from "@substrate/database/trusted";
 
 import { createRealtimeAuthenticator } from "../../auth/realtime/session";
 import type { Auth } from "../../auth/server";
-import { createPresenceRealtime, type PresenceRealtime } from "../presence/realtime";
+import { createWakeLoop } from "../../shared/wake-loop";
+import {
+  changesPresenceVisibility,
+  createPresenceRealtime,
+  type PresenceRealtime,
+} from "../presence/realtime";
 import { createPresenceStore } from "../presence/store/store";
 import { createPresenceSubscription } from "../presence/subscription";
 import { createRealtimeSubscription } from "./fanout/subscription";
@@ -19,9 +24,7 @@ export async function dispatchRealtimeChanges(
     if (change.domain === "presence-preferences" && change.audience[0] === "user")
       await presence.preferencesChanged(change.audience[1]);
   await hub.publish(...changes.filter((change) => change.domain !== "presence-preferences"));
-  const authorizationChanges = changes.filter((change) =>
-    ["access", "organization", "session"].includes(change.domain),
-  );
+  const authorizationChanges = changes.filter(changesPresenceVisibility);
   if (authorizationChanges.length) await presence.reauthorize(authorizationChanges);
 }
 
@@ -50,11 +53,15 @@ export function createRealtimeService({
   const presence = createPresenceRealtime(db, store, presenceSubscription);
   const hub = createRealtimeHub({
     presence,
+    viewing: {
+      extend: (views) => extendHeldViews(db, views),
+      end: (views) => endHeldViews(db, views),
+    },
     authenticate: createRealtimeAuthenticator(
       auth.api,
       coalesceReceivers((identities) => resolveReceivers(db, identities)),
     ),
-    recipients: (audience) => audienceRecipients(db, audience),
+    recipients: (audience, candidates) => audienceRecipients(db, audience, candidates),
     reportFailure: () => {
       failures++;
       console.warn("Realtime operation failed; client resync required", { failures });
@@ -63,22 +70,25 @@ export function createRealtimeService({
   function updateAvailability() {
     hub.setAvailable(changesAvailable && presenceAvailable && storeAvailable);
   }
-  let sweeping = false;
-  let sweepTimer: ReturnType<typeof setInterval> | undefined;
-  async function sweep() {
-    if (sweeping) return;
-    sweeping = true;
-    try {
-      await store.sweep();
-      storeAvailable = true;
-      updateAvailability();
-    } catch {
-      storeAvailable = false;
-      updateAvailability();
-    } finally {
-      sweeping = false;
-    }
-  }
+  // Sweeps when the next presence deadline is due. New deadlines are at least 75 s away (a lease)
+  // or user-chosen (an away status), so a 60 s backstop that rereads the earliest one finds them.
+  // While the store is unavailable it retries every 5 s, so availability returns promptly.
+  const sweeper = createWakeLoop(
+    async () => {
+      try {
+        const next = await store.sweep();
+        storeAvailable = true;
+        updateAvailability();
+        return next;
+      } catch {
+        storeAvailable = false;
+        updateAvailability();
+        return Date.now() + 5_000;
+      }
+    },
+    { backstopMs: 60_000 },
+  );
+  let stopSweeper: (() => Promise<void>) | undefined;
   const subscription = createRealtimeSubscription({
     receive: async (changes) => {
       onChanges?.(changes);
@@ -95,12 +105,11 @@ export function createRealtimeService({
     async start() {
       await presenceSubscription.start();
       await subscription.start();
-      sweepTimer = setInterval(() => void sweep(), 5_000);
-      sweepTimer.unref();
+      stopSweeper = sweeper.start();
       hub.start();
     },
     stop() {
-      clearInterval(sweepTimer);
+      void stopSweeper?.();
       presenceSubscription.stop();
       subscription.stop();
       hub.stop();

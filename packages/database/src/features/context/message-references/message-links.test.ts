@@ -70,7 +70,7 @@ test("source creation is atomic, concurrent-idempotent, and preserves the exact 
   expect((await context().related(a.entityId)).messages!.items).toMatchObject([
     { messageId: reply.id, threadId: root.id, purpose: "source" },
   ]);
-  expect(await context().messageLinks(reply.id)).toMatchObject([
+  expect((await context().messagePage([reply.id]))[0]!.links).toMatchObject([
     { entityId: a.entityId, title: "Ship request", status: "in_review", statusName: "In review" },
   ]);
   expect(await f.db.select().from(entityGrants)).toEqual(before);
@@ -102,10 +102,10 @@ test("both endpoints are required, membership revocation hides context, and link
     level: "edit",
   });
   expect((await context("bob").related(task.entityId)).messages!.items).toEqual([]);
-  expect(await rejection(context("bob").messageLinks(reply.id))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(context("bob").messagePage([reply.id]))).toBeInstanceOf(AccessDeniedError);
   await chat.addMembers(conversation.id, ["bob@example.com", "outside@example.com"]);
   expect((await context("bob").related(task.entityId)).messages!.items).toHaveLength(1);
-  expect(await context("outsider", f.orgB).messageLinks(reply.id)).toEqual([]);
+  expect((await context("outsider", f.orgB).messagePage([reply.id]))[0]!.links).toEqual([]);
   expect(
     await rejection(context("outsider", f.orgB).attach(reply.id, task.entityId)),
   ).toBeInstanceOf(AccessDeniedError);
@@ -124,9 +124,11 @@ test("source provenance survives explicit unlinking and caller rollback removes 
     title: "Work",
   });
   await context().attach(reply.id, task.entityId);
-  expect(await context().messageLinks(reply.id)).toHaveLength(2);
+  expect((await context().messagePage([reply.id]))[0]!.links).toHaveLength(2);
   await context().detach(reply.id, task.entityId);
-  expect(await context().messageLinks(reply.id)).toMatchObject([{ purpose: "source" }]);
+  expect((await context().messagePage([reply.id]))[0]!.links).toMatchObject([
+    { purpose: "source" },
+  ]);
   expect(
     await rejection(
       f.db.transaction(async (tx) => {
@@ -198,11 +200,11 @@ test("a link on archived work reports no removal, matching the detach that refus
   const { project, repos, reply } = await setup();
   const task = await repos.tasks.create({ projectEntityId: project.entityId, title: "Linked" });
   await context().attach(reply.id, task.entityId);
-  expect(await context().messageLinks(reply.id)).toMatchObject([
+  expect((await context().messagePage([reply.id]))[0]!.links).toMatchObject([
     { entityId: task.entityId, purpose: "association", canRemove: true },
   ]);
   await repos.projects.archive(project.entityId);
-  expect(await context().messageLinks(reply.id)).toMatchObject([
+  expect((await context().messagePage([reply.id]))[0]!.links).toMatchObject([
     { entityId: task.entityId, purpose: "association", canRemove: false },
   ]);
   expect(await rejection(context().detach(reply.id, task.entityId))).toBeInstanceOf(
@@ -218,15 +220,14 @@ test("mention and explicit relationships remain independent and target rename an
     `Please review @[task:${task.entityId}] @[task:${task.entityId}]`,
   );
   await context().attach(sent.id, task.entityId);
-  expect((await context().messageLinks(sent.id)).map((item) => item.purpose).sort()).toEqual([
-    "association",
-    "mention",
-  ]);
+  expect(
+    (await context().messagePage([sent.id]))[0]!.links.map((item) => item.purpose).sort(),
+  ).toEqual(["association", "mention"]);
   await context().detach(sent.id, task.entityId);
   await repos.tasks.update(task.entityId, { title: "After" });
-  expect(await context().messageLinks(sent.id)).toMatchObject([
+  expect((await context().messagePage([sent.id]))[0]!.links).toMatchObject([
     { purpose: "mention", title: "After" },
   ]);
   await repos.entities.softDelete(task.entityId);
-  expect(await context().messageLinks(sent.id)).toEqual([]);
+  expect((await context().messagePage([sent.id]))[0]!.links).toEqual([]);
 });

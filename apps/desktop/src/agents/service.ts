@@ -1,5 +1,6 @@
 import {
   createAgentWorkRuntime,
+  createTranscriptRetention,
   createAgentWorkServer,
   createHostApi,
   createServerCall,
@@ -43,7 +44,22 @@ interface Active {
   organizationId: string;
   store: AgentWorkStore;
   runtimes: Map<string, AgentWorkRuntime>;
+  /** Stops the installation's heartbeat and the account's transcript retention. */
+  stopTimers: () => void;
 }
+
+/** The device is the installation's, so one heartbeat renews the leases of every organization. */
+const heartbeatMs = 60_000;
+/**
+ * Agent-work scopes that never give a host new work: activity text, a home host's own calls on its
+ * own turns (that host acts on the call's result), and a desktop coming online or going offline.
+ */
+const scopesWithoutHostWork: ReadonlySet<string> = new Set([
+  "activity",
+  "host",
+  "host-attention",
+  "devices",
+]);
 
 async function storePath(accountDirectory: string) {
   await mkdir(accountDirectory, { recursive: true });
@@ -110,6 +126,14 @@ export function createAgentWorkService(options: {
   let ensuring: Promise<Active | undefined> | undefined;
   let stopping: Promise<void> | undefined;
   let state: AgentWorkServiceState = "stopped";
+  /** Realtime is live from its ready message until its connection changes. */
+  let realtimeLive = false;
+  /** Waits for an organization's next agent-work change. A change without one wakes them all. */
+  const changeWaiters = new Set<{ organizationId: string; wake: () => void }>();
+  function wakeChangeWaiters(organizationId?: string) {
+    for (const waiter of changeWaiters)
+      if (!organizationId || waiter.organizationId === organizationId) waiter.wake();
+  }
 
   function transition(event: keyof typeof agentWorkServiceMachine.events) {
     const next = agentWorkServiceMachine.next(state, event);
@@ -131,6 +155,7 @@ export function createAgentWorkService(options: {
 
   async function retire(current: Active) {
     transition("retire");
+    current.stopTimers();
     await Promise.all([...current.runtimes.values()].map(stopRuntime));
     current.runtimes.clear();
     if (active === current) active = undefined;
@@ -162,6 +187,7 @@ export function createAgentWorkService(options: {
           const timer = setTimeout(callback, milliseconds);
           return () => clearTimeout(timer);
         },
+        realtimeLive: () => realtimeLive,
       },
     );
   }
@@ -212,14 +238,33 @@ export function createAgentWorkService(options: {
       return undefined;
     }
     authority.invalidateCatalog();
+    const runtimes = new Map<string, AgentWorkRuntime>();
+    const heartbeat = setInterval(() => {
+      if (runtimes.size) void server.heartbeat().catch(() => log("Could not reach the server."));
+    }, heartbeatMs);
+    const retention = createTranscriptRetention({
+      store,
+      later(callback, milliseconds) {
+        const timer = setTimeout(callback, milliseconds);
+        return () => clearTimeout(timer);
+      },
+      now: () => Date.now(),
+      liveTurnIds: () => [...runtimes.values()].flatMap((runtime) => runtime.liveTurnIds()),
+      log,
+    });
     active = {
       identity,
       generation,
       organizationId: auth.organizationId,
       store,
-      runtimes: new Map<string, AgentWorkRuntime>(),
+      runtimes,
+      stopTimers: () => {
+        clearInterval(heartbeat);
+        retention.stop();
+      },
     };
     await reconcileRuntimes(active, generation);
+    void retention.start();
     return active;
   }
 
@@ -345,15 +390,28 @@ export function createAgentWorkService(options: {
       return stopping;
     },
     onRealtime(event: RealtimeUpdate) {
+      if (event.type === "status") realtimeLive &&= event.status === "connected";
+      if (event.type === "ready") realtimeLive = true;
+      // A connection change may have lost hints: waiters read now, then poll if it is down.
+      if (event.type === "status" || event.type === "ready") wakeChangeWaiters();
+      if (event.type === "change" && event.domain === "agent-work" && event.scope !== "activity")
+        wakeChangeWaiters(event.workOrganizationId);
       if (!accepting()) return;
       if (event.type === "status" && event.status === "forbidden") {
         sessionChanged();
         void ensure();
       }
-      // Hints carry no organization, so every organization's runtime takes them.
+      // A hint without a workspace reaches every organization's runtime.
       const each = (run: (runtime: AgentWorkRuntime) => void) => (current?: Active) => {
         if (available(current)) for (const runtime of runtimesOf(current)) run(runtime);
       };
+      const of =
+        (organizationId: string | undefined, run: (runtime: AgentWorkRuntime) => void) =>
+        (current?: Active) => {
+          if (!organizationId) return each(run)(current);
+          const runtime = available(current)?.runtimes.get(organizationId);
+          if (runtime) run(runtime);
+        };
       const resync = async (current?: Active) => {
         if (!available(current)) return;
         await Promise.all(
@@ -383,8 +441,10 @@ export function createAgentWorkService(options: {
           )
           .catch(() => log("Could not check where agents run."));
       }
-      if (event.domain === "agent-work" && event.scope !== "activity")
-        void ensure().then(each((runtime) => runtime.hint()));
+      const createsHostWork =
+        event.domain === "agent-work" && !(event.scope && scopesWithoutHostWork.has(event.scope));
+      if (createsHostWork)
+        void ensure().then(of(event.workOrganizationId, (runtime) => runtime.hint()));
       if (event.domain === "session" || appsChanged) void ensure().then(resync);
     },
     onHarnessEvent(event: HarnessEvent) {
@@ -401,6 +461,25 @@ export function createAgentWorkService(options: {
     },
     requestStatus(organizationId: string, requestId: string) {
       return server.requestStatus(organizationId, requestId);
+    },
+    /**
+     * Resolves at the organization's next agent-work change, or after milliseconds. Null while
+     * realtime is not live, as a hint may not arrive.
+     */
+    nextChange(organizationId: string, milliseconds: number) {
+      if (!realtimeLive) return null;
+      return new Promise<void>((resolve) => {
+        const waiter = {
+          organizationId,
+          wake() {
+            clearTimeout(timer);
+            changeWaiters.delete(waiter);
+            resolve();
+          },
+        };
+        const timer = setTimeout(() => waiter.wake(), milliseconds);
+        changeWaiters.add(waiter);
+      });
     },
     awaitApproval(request: WorkspaceApiRequest, requestId: string) {
       return runtimeFor(request.organizationId)?.awaitApproval(request, requestId) ?? null;

@@ -76,8 +76,15 @@ const ownerOf = (agent: Pick<AgentRef, "organizationId" | "ownerUserId">): Owner
 const sameSet = (left: readonly string[], right: readonly string[]) =>
   left.length === right.length && left.every((value) => right.includes(value));
 
-function changed(db: DatabaseExecutor, row: Pick<SubscriptionRow, "ownerUserId">) {
-  effectsFor(db).hint({ audience: realtimeKeys.user(row.ownerUserId), domain: "agent-work" });
+function changed(
+  db: DatabaseExecutor,
+  row: Pick<SubscriptionRow, "ownerUserId" | "organizationId">,
+) {
+  effectsFor(db).hint({
+    audience: realtimeKeys.user(row.ownerUserId),
+    domain: "agent-work",
+    workOrganizationId: row.organizationId,
+  });
 }
 
 function checkText(input: { instructions?: string }) {
@@ -234,7 +241,6 @@ export async function createSubscription(
       instructions: input.instructions,
       destinationConversationId: destination.conversationId,
       destinationThreadId: destination.threadId,
-      noiseSince: now,
       createdAt: now,
       updatedAt: now,
     })
@@ -275,7 +281,6 @@ export async function ensureResponsibleSubscription(
       createdBy: "system",
       destinationConversationId: destination.conversationId,
       destinationThreadId: destination.threadId,
-      noiseSince: now,
       createdAt: now,
       updatedAt: now,
     })
@@ -323,7 +328,6 @@ export async function updateSubscription(
   if (fields.groups) values.groups = [...new Set(fields.groups)];
   if (fields.changedFields) values.changedFields = [...new Set(fields.changedFields)];
   if (fields.entityTypes) values.entityTypes = [...new Set(fields.entityTypes)];
-  if (fields.level !== undefined && fields.level !== row.level) values.noiseSince = now;
   if (destination !== undefined) {
     const target = await destinationOf(db, row, destination);
     values.destinationConversationId = target.conversationId;
@@ -341,7 +345,6 @@ export async function updateSubscription(
     event = "resume";
     values.status = subscriptionMachine.events.resume.to;
     values.pauseReason = null;
-    values.noiseSince = now;
   }
   const [updated] = await db
     .update(agentSubscriptions)

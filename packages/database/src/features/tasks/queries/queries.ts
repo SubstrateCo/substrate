@@ -30,8 +30,6 @@ import {
   isNull,
   lt,
   sql,
-  type SQL,
-  type SQLWrapper,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
@@ -62,10 +60,13 @@ const assigneeOn = (organizationId: string) =>
     eq(actors.organizationId, organizationId),
   );
 const parentHeader = headerAlias("parent_task_header");
-// Whole milliseconds, so the order and a JavaScript cursor agree on equal times.
-const updatedMs = sql`date_trunc('milliseconds', ${entities.updatedAt})`;
-const olderThan = (time: SQL, id: SQLWrapper, before?: { at: string; id: string }) =>
-  before ? sql`(${time}, ${id}) < (${before.at}::timestamptz, ${before.id}::uuid)` : undefined;
+// The newest-first order is on the stored time, not an expression of it, so an index can serve
+// it. The cursor keeps the microseconds of that order.
+const cursorUpdatedAt = sql<string>`to_char(${entities.updatedAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+const olderThan = (before?: { at: string; id: string }) =>
+  before
+    ? sql`(${entities.updatedAt}, ${entities.entityId}) < (${before.at}::timestamptz, ${before.id}::uuid)`
+    : undefined;
 
 export async function queryTasks(
   ctx: RepositoryContext,
@@ -87,13 +88,30 @@ export async function queryTasks(
   if (input.projectEntityId)
     await ctx.requireAccess(input.projectEntityId, "view", { type: "project" });
   if (input.createdFromEntityId) await ctx.requireAccess(input.createdFromEntityId, "view");
+  // The readable active projects are read first: as a join, the planner estimates the access
+  // check at one row and sorts every task instead of walking `entities_task_updated_idx`.
+  const projectIds = input.projectEntityId
+    ? []
+    : (
+        await ctx.db
+          .select({ id: projectHeader.entityId })
+          .from(projectHeader)
+          .where(
+            and(
+              eq(projectHeader.organizationId, ctx.scope.organizationId),
+              eq(projectHeader.entityType, "project"),
+              isNull(projectHeader.archivedAt),
+              ctx.readable(projectHeader.entityId, "view", "project"),
+            ),
+          )
+      ).map((row) => row.id);
+  if (!input.projectEntityId && !projectIds.length) return [];
   const inScope = input.projectEntityId
     ? liveProjectTasks(ctx.scope, input.projectEntityId)
     : and(
         eq(tasks.organizationId, ctx.scope.organizationId),
+        inArray(tasks.projectEntityId, projectIds),
         liveTask(),
-        isNull(projectHeader.archivedAt),
-        ctx.readable(projectHeader.entityId, "view", "project"),
       );
   const afterEntityId = entityCursor(input.afterEntityId);
   if (afterEntityId && !input.ascending) throw new ValidationError("Invalid cursor.");
@@ -109,6 +127,7 @@ export async function queryTasks(
         assignee: assigneeColumns,
         projectName: projectHeader.title,
         updatedAt: entities.updatedAt,
+        cursorUpdatedAt,
         archivedAt: entities.archivedAt,
       })
       .from(tasks)
@@ -120,6 +139,9 @@ export async function queryTasks(
     .where(
       and(
         inScope,
+        // Implied by the join; stated so the order can come from an index of task headers.
+        eq(entities.organizationId, ctx.scope.organizationId),
+        eq(entities.entityType, "task"),
         archiveFilter(entities, input.archived),
         input.statuses ? inArray(tasks.status, input.statuses) : undefined,
         input.dueBefore ? lt(tasks.dueDate, input.dueBefore) : undefined,
@@ -141,11 +163,13 @@ export async function queryTasks(
             )
           : undefined,
         afterEntityId ? gt(tasks.entityId, afterEntityId) : undefined,
-        olderThan(updatedMs, tasks.entityId, input.before),
+        olderThan(input.before),
       ),
     )
     .orderBy(
-      ...(input.ascending ? [asc(tasks.entityId)] : [desc(updatedMs), desc(tasks.entityId)]),
+      ...(input.ascending
+        ? [asc(tasks.entityId)]
+        : [desc(entities.updatedAt), desc(entities.entityId)]),
     );
   return input.limit === undefined ? query : query.limit(input.limit);
 }

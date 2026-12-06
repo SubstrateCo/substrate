@@ -12,12 +12,15 @@ import { UserMinus } from "lucide-react-native";
 
 export function MembersSection({
   conversation,
+  members: everyone,
   viewerId,
   canRemove,
   onRemove,
   onProfile,
 }: {
   conversation: Conversation;
+  /** Every member, which the list leaves out for a channel. */
+  members: ConversationMember[];
   viewerId: string;
   canRemove: (member: ConversationMember) => boolean;
   onRemove: (member: ConversationMember) => void;
@@ -27,9 +30,9 @@ export function MembersSection({
     (a, b) => Number(b.own) - Number(a.own),
   );
   return (
-    <SheetSection title={`Members (${conversation.members.length})`}>
+    <SheetSection title={`Members (${conversation.memberCount})`}>
       {organizations.map((org) => {
-        const members = conversation.members.filter((member) => member.organizationId === org.id);
+        const members = everyone.filter((member) => member.organizationId === org.id);
         if (!members.length) return null;
         return (
           <View key={org.id}>

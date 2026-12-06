@@ -159,8 +159,9 @@ export const queryKeys = {
     [...queryKeys.agentWorkLocal(userId, organizationId), "memory", agentId] as const,
   agentWorkTurnEvents: (userId: string, organizationId: string, turnId: string) =>
     [...queryKeys.agentWorkLocal(userId, organizationId), "turn", turnId] as const,
+  /** Not under the turn's events: a run appears only when an attempt begins, not per event. */
   agentWorkTurnRuns: (userId: string, organizationId: string, turnId: string) =>
-    [...queryKeys.agentWorkTurnEvents(userId, organizationId, turnId), "runs"] as const,
+    [...queryKeys.agentWorkLocal(userId, organizationId), "turn-runs", turnId] as const,
   context: (organizationId: string) =>
     [...queryKeys.organization(organizationId), "context"] as const,
   messageTargets: (organizationId: string, conversationId?: string) =>
@@ -177,7 +178,6 @@ export const queryKeys = {
     [...queryKeys.context(organizationId), "related", ...(entityId ? [entityId] : [])] as const,
   responsible: (organizationId: string) =>
     [...queryKeys.context(organizationId), "responsible"] as const,
-  relatedEntityId: (queryKey: readonly unknown[]) => queryKey[queryKeys.related("").length],
   recordDiscussion: (organizationId: string, entityId?: string) =>
     [...queryKeys.context(organizationId), "discussion", ...(entityId ? [entityId] : [])] as const,
   // Under the discussion, so the record's discussion changes also reread whether it is followed.
@@ -273,8 +273,17 @@ export const queryKeys = {
   project: (organizationId: string, projectEntityId: string) =>
     [...queryKeys.projectDetails(organizationId), projectEntityId] as const,
   projectEntityId: (queryKey: readonly unknown[]) => queryKey[queryKeys.projectDetails("").length],
+  /** A project's archived tasks, which its detail leaves out; not under the detail's key. */
+  projectArchivedTasks: (organizationId: string, projectEntityId: string) =>
+    [...queryKeys.tasks(organizationId), "archived-tasks", projectEntityId] as const,
+  /** Tasks the project detail does not list, read by ID, such as an archived task opened. */
+  projectTask: (organizationId: string, projectEntityId: string, taskEntityId: string) =>
+    [...queryKeys.tasks(organizationId), "project-task", projectEntityId, taskEntityId] as const,
   taskLocation: (organizationId: string, taskEntityId: string) =>
     [...queryKeys.tasks(organizationId), "location", taskEntityId] as const,
+  /** One task's own read: its description, which the project detail leaves out. */
+  task: (organizationId: string, taskEntityId: string) =>
+    [...queryKeys.tasks(organizationId), "task", taskEntityId] as const,
   recordAttachments: (organizationId: string, entityId?: string) =>
     [
       ...queryKeys.organization(organizationId),
@@ -298,6 +307,8 @@ export const queryKeys = {
     ] as const,
   managedConversations: (organizationId: string) =>
     [...queryKeys.conversations(organizationId), "managed"] as const,
+  conversationMembers: (organizationId: string, conversationId: string) =>
+    [...queryKeys.conversations(organizationId), "members", conversationId] as const,
   /** Under the conversations, so every list refresh also refreshes the person's sections. */
   sidebarSections: (organizationId: string) =>
     [...queryKeys.conversations(organizationId), "sidebar-sections"] as const,
@@ -346,6 +357,11 @@ export function isPresencePreferencesKey(queryKey: QueryKey) {
     queryKey[2] === "presence" &&
     queryKey[3] === "preferences"
   );
+}
+
+/** A link's page title: the server reads a third-party page, which no realtime change touches. */
+export function isLinkMetadataKey(queryKey: QueryKey) {
+  return queryKey[0] === "organizations" && queryKey[2] === "link-metadata";
 }
 
 export function isHarnessKey(queryKey: QueryKey, userId: string) {

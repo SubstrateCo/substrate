@@ -1,5 +1,5 @@
 import { generateAvatarCode } from "@substrate/agent-avatars/config";
-import { realtimeKeys } from "@substrate/contracts/realtime";
+import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { userAgentActor } from "../../core/actors/provisioning/provisioning";
 import { actors } from "../../core/actors/schema";
@@ -222,10 +222,19 @@ test("deleting an agent removes its DMs but keeps shared conversations", async (
   ]);
   expect(hints).toEqual(
     expect.arrayContaining([
-      { audience: realtimeKeys.user("alice"), domain: "messaging" },
-      { audience: realtimeKeys.organization(f.orgA), domain: "messaging" },
+      {
+        audience: realtimeKeys.user("alice"),
+        domain: "messaging",
+        scope: "removed",
+        conversationId: dm.id,
+      },
+      { audience: realtimeKeys.user("alice"), domain: "context" },
     ]),
   );
+  // Only its participants could read the agent's DM; the workspace's lists do not change.
+  expect(
+    hints.some((hint) => hint.audience[0] === "organization" && hint.domain === "messaging"),
+  ).toBe(false);
 });
 
 test("agent deletion and DM cleanup roll back together", async () => {
@@ -244,4 +253,38 @@ test("agent deletion and DM cleanup roll back together", async () => {
   ).toBe(failure);
   expect((await agents().list()).agents.map(({ id }) => id)).toContain(agent.agentId);
   expect((await alice.listMessages(dm.id)).map(({ body }) => body)).toEqual(["Keep this"]);
+});
+
+test("a save refreshes names across the workspace only when the name or enabled state changes", async () => {
+  const { agentId } = await ownedAgent(f);
+  const [row] = await f.db.select().from(userAgents).where(eq(userAgents.id, agentId));
+  const base = { ...agent, id: agentId, name: row!.name, enabled: row!.enabled };
+  const owner = await createRepositories(f.db).forOwnerSession({ userId: "alice" });
+  const save = async (changes: Partial<typeof agent>) =>
+    (await owner.agents.saveAgent({ ...base, ...changes })).hints;
+  const ownerOnly: RealtimeHint[] = [{ audience: realtimeKeys.user("alice"), domain: "agents" }];
+  const workspace: RealtimeHint = {
+    audience: realtimeKeys.organization(f.orgA),
+    domain: "profile",
+  };
+  const hidden = [await save({}), await save({ instructions: "Help more", maxConcurrentTurns: 2 })];
+  const renamed = await save({ name: "Renamed" });
+  const disabled = await save({ name: "Renamed", enabled: false });
+  const repeated = await save({ name: "Renamed", enabled: false });
+  // Baseline: every save sent the org-wide profile hint, so every member reread names.
+  expect(hidden).toEqual([ownerOnly, ownerOnly]);
+  expect(renamed).toContainEqual(workspace);
+  expect(disabled).toContainEqual(workspace);
+  expect(repeated).toEqual(ownerOnly);
+});
+
+test("run settings refresh only the owner's agents, not names across the workspace", async () => {
+  const agent = await ownedAgent(f);
+  const owner = await createRepositories(f.db).forOwnerSession({ userId: "alice" });
+  const { hints } = await owner.agents.saveTriggers({
+    agentId: agent.agentId,
+    triggers: [{ kind: "mention", enabled: false }],
+  });
+  // Other members see the agent's name and picture; its triggers show only in the owner's list.
+  expect(hints).toEqual([{ audience: realtimeKeys.user("alice"), domain: "agents" }]);
 });

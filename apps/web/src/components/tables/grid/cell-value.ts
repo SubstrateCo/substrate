@@ -9,6 +9,7 @@ import {
 } from "@substrate/contracts/tables/input";
 
 import type { TableActor } from "../types";
+import { numberFormat } from "@/components/table/columns/number-format";
 import { formatDateTime, formatDueDate } from "@/lib/format/date";
 import { z } from "zod";
 
@@ -37,7 +38,7 @@ function storedCellText(
     case "number": {
       const parsed = z.number().safeParse(value);
       if (!parsed.success) return "Invalid number";
-      return new Intl.NumberFormat(undefined, {
+      return numberFormat(undefined, {
         style: column.format === "number" ? "decimal" : column.format,
         currency: column.format === "currency" ? column.currency : undefined,
         minimumFractionDigits: column.decimals,

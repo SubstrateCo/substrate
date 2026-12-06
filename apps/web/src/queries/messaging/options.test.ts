@@ -2,7 +2,13 @@ import { QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
 import { queryAt } from "../test-support";
-import { conversationListCache, messageHistoryCache, messagesQueryOptions } from "./options";
+import {
+  conversationListCache,
+  conversationsQueryOptions,
+  loadConversation,
+  messageHistoryCache,
+  messagesQueryOptions,
+} from "./options";
 import { expect, test } from "bun:test";
 
 test("conversation lists show what their discussions are about; other conversation queries are not lists", () => {
@@ -46,4 +52,15 @@ test("every history page shows its messages, and only history keys are histories
   expect(messageHistoryCache.shows(queryAt(client, queryKeys.messages("org", "unloaded")))).toEqual(
     {},
   );
+});
+
+test("one conversation in the loaded Messages list needs no read of its own", async () => {
+  const client = new QueryClient();
+  // SAFETY: the loader only finds conversations by ID.
+  const row = (id: string) => ({ id }) as NonNullable<Awaited<ReturnType<typeof loadConversation>>>;
+  client.setQueryData(conversationsQueryOptions("org").queryKey, [row("listed")]);
+  expect(await loadConversation(client, "org", "listed")).toEqual(row("listed"));
+  expect(
+    client.getQueryCache().find({ queryKey: conversationsQueryOptions("org", "listed").queryKey }),
+  ).toBeUndefined();
 });

@@ -18,13 +18,11 @@ import { referenceChangeHints } from "../realtime/routing";
 import type { CreateTaskInput } from "../tasks/contracts";
 import { createTaskInProject, taskRepository } from "../tasks/repository";
 import { requireContextTarget } from "./access";
-import { messagePeople, messageWorkLinks } from "./message-references/message-metadata";
 import { messagePage } from "./message-references/message-page";
 import { requireReferenceUnarchived } from "./message-references/reference-archive";
 import { recordLabels } from "./records/labels";
 import { contextRecordLinks } from "./records/links";
 import { related, type RelatedOptions } from "./records/related";
-import { responsibleRecords, type ResponsibleOptions } from "./records/responsible";
 import { messageEntityReferences } from "./schema";
 import { contextSearch } from "./search";
 import { recordSource, type SourceMessage } from "./source";
@@ -200,10 +198,11 @@ export function createContextRepository(context: RepositoryContext, scope: Sessi
         (view) => [view.id, view],
       ),
     );
-    return [...found.values()].map(({ target, root }) => ({
-      message: views.get(target.message.id)!,
-      root: views.get(root.message.id)!,
-    }));
+    // A root message is its own root: it is sent once, and `root` is left out.
+    return [...found.values()].map(({ target, root }) => {
+      const message = views.get(target.message.id)!;
+      return root === target ? { message } : { message, root: views.get(root.message.id)! };
+    });
   }
   return {
     messagePage: (messageIds: string[]) => messagePage(context, scope, messageIds),
@@ -253,16 +252,6 @@ export function createContextRepository(context: RepositoryContext, scope: Sessi
         return detachReference(ctx, scope, { messageId }, { id: entityId });
       });
     },
-    async messageLinks(messageId: string) {
-      const ctx = context;
-      const { conversation } = await requireMessage(db, scope, messageId);
-      if (conversation.organizationId !== scope.organizationId) return [];
-      return (await messageWorkLinks(ctx, [messageId])).get(messageId) ?? [];
-    },
-    async messagePeople(messageId: string) {
-      const { message } = await requireMessage(db, scope, messageId);
-      return (await messagePeople(db, scope, [message])).get(messageId)!;
-    },
     related: (entityId: string, options?: RelatedOptions) =>
       related(context, scope, entityId, options),
     /** Opens the record's discussion on first use and returns its conversation ID. */
@@ -292,7 +281,6 @@ export function createContextRepository(context: RepositoryContext, scope: Sessi
     search: (input: Parameters<typeof contextSearch>[2], signal?: AbortSignal) =>
       contextSearch(context, scope, input, signal),
     recordLabels: (ids: string[]) => recordLabels(context, scope, ids),
-    responsible: (input: ResponsibleOptions) => responsibleRecords(context, input),
   };
 }
 
@@ -311,13 +299,7 @@ export function createContextService(db: DatabaseExecutor, scope: SessionIdentit
       run((repo) => repo.createTaskFromMessage(...args)),
     attach: (...args: Parameters<Repository["attach"]>) => run((repo) => repo.attach(...args)),
     detach: (...args: Parameters<Repository["detach"]>) => run((repo) => repo.detach(...args)),
-    messageLinks: (...args: Parameters<Repository["messageLinks"]>) =>
-      run((repo) => repo.messageLinks(...args)),
-    messagePeople: (...args: Parameters<Repository["messagePeople"]>) =>
-      run((repo) => repo.messagePeople(...args)),
     related: (...args: Parameters<Repository["related"]>) => run((repo) => repo.related(...args)),
-    responsible: (...args: Parameters<Repository["responsible"]>) =>
-      run((repo) => repo.responsible(...args)),
     messageTarget: (...args: Parameters<Repository["messageTarget"]>) =>
       run((repo) => repo.messageTarget(...args)),
     messageTargets: (...args: Parameters<Repository["messageTargets"]>) =>

@@ -40,7 +40,7 @@ export function recordListKey(
       return [...queryKeys.fileLibrary(organizationId), "list"];
     case "calendar":
     case "calendar_event":
-      return queryKeys.calendar(organizationId);
+      return queryKeys.calendarEvents(organizationId);
     case "actor":
       return [...queryKeys.organization(organizationId), "actors"];
   }
@@ -104,5 +104,11 @@ export function recordAspectKey(
       return queryKeys.recordDiscussion(organizationId, entityId);
     case "attachments":
       return queryKeys.recordAttachments(organizationId, entityId);
+    // A table's rows pages; record targets add its open rows.
+    case "rows":
+      return [...queryKeys.tables(organizationId), "rows", { tableId: entityId }];
+    // The row count shows in the table's detail; record targets add the table list.
+    case "count":
+      return recordDetailKey(organizationId, entityType, entityId, location);
   }
 }

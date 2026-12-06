@@ -18,6 +18,7 @@ import {
   addDiscussionAgentInput,
   removeDiscussionAgentInput,
   messageTargetInput,
+  messageSummaryInput,
   editMessageInput,
   settleMessageInput,
   moveThreadInput,
@@ -50,7 +51,13 @@ export function createMessagingRoutes(services: MessagingService, scopes: Scopes
       )
       // The desktop host reads thread context for agents of any organization it is home for.
       .get("/host/messages", v("query", messageListInput), scopes.member("query"), async (c) =>
-        respond(c, await services.listMessages(c.var.scope, c.req.valid("query"))),
+        respond(c, await services.listMessageTimes(c.var.scope, c.req.valid("query"))),
+      )
+      .get(
+        "/messages/summary",
+        v("query", messageSummaryInput),
+        scopes.workspace("query"),
+        async (c) => respond(c, await services.messageSummary(c.var.scope, c.req.valid("query"))),
       )
       .get("/links", v("query", conversationLinksInput), scopes.workspace("query"), async (c) =>
         respond(c, await services.listLinks(c.var.scope, c.req.valid("query"))),
@@ -95,6 +102,12 @@ export function createMessagingRoutes(services: MessagingService, scopes: Scopes
         respond(c, await services.removeAgent(c.var.scope, c.req.valid("json"))),
       )
       .get(
+        "/conversations/members",
+        v("query", conversationTargetInput),
+        scopes.workspace("query"),
+        async (c) => respond(c, await services.listMembers(c.var.scope, c.req.valid("query"))),
+      )
+      .get(
         "/discussion-agents",
         v("query", discussionAgentsInput),
         scopes.workspace("query"),
@@ -121,6 +134,13 @@ export function createMessagingRoutes(services: MessagingService, scopes: Scopes
         scopes.workspace("query"),
         async (c) =>
           respond(c, await services.listManagedConversations(c.var.scope, c.req.valid("query"))),
+      )
+      .get(
+        "/conversations/managed/members",
+        v("query", conversationTargetInput),
+        scopes.workspace("query"),
+        async (c) =>
+          respond(c, await services.listManagedMembers(c.var.scope, c.req.valid("query"))),
       )
       .get(
         "/conversations/delete-impact",

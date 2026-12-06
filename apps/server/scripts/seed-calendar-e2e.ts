@@ -138,6 +138,7 @@ try {
         syncCursor: null,
         syncWindowStart: windowStart,
         leaseToken,
+        scheduled: false,
       },
       result: {
         fullSync: true,

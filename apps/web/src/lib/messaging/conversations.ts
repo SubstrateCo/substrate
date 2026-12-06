@@ -10,15 +10,6 @@ export type Conversation = Awaited<ReturnType<typeof listConversations>>[number]
   badgeCount?: number;
 };
 
-export type ConversationMember = Omit<
-  Conversation["members"][number],
-  "agentId" | "ownerUserId" | "external" | "organizationId"
-> & {
-  agentId?: string | null;
-  ownerUserId?: string | null;
-  external?: boolean;
-};
-
 export type ConversationVisibility = {
   kind: ConversationKind;
   private?: boolean;

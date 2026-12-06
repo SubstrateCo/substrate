@@ -1,3 +1,4 @@
+import { liveTurnStatuses } from "@substrate/contracts/agent-work";
 import type { AgentConfiguration } from "@substrate/contracts/agents";
 
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
@@ -39,6 +40,7 @@ import {
   routineOverviewOptions,
   routinesOptions,
 } from "@/queries/agent-work/server";
+import { useRealtimeLive } from "@/queries/realtime/health";
 import { Bot, CalendarDays, Check, ChevronDown, Clock, Hand, ListTodo, Repeat } from "lucide-react";
 
 export function RoutinesOverview({
@@ -59,8 +61,10 @@ export function RoutinesOverview({
   const search = filters.query ?? "";
   const agentId = filters.agentFilter ?? "all";
   const dateRange: RoutineDateRange = filters.dateRange ?? "all";
-  const now = useNow(true);
-  const since = routineHistorySince(dateRange, now);
+  // The date range and routine ends need minutes; only a running turn's label counts seconds.
+  const minute = useNow(true, 60_000);
+  const since = routineHistorySince(dateRange, minute);
+  const realtimeLive = useRealtimeLive(organizationId);
   const selectedAgents = agents.filter((agent) => agentId === "all" || agent.id === agentId);
   const activity = useInfiniteQuery(
     routineOverviewOptions(
@@ -68,6 +72,7 @@ export function RoutinesOverview({
       organizationId,
       selectedAgents.map((agent) => agent.id).sort(),
       since,
+      realtimeLive,
     ),
   );
   const schedules = useQueries({
@@ -89,6 +94,12 @@ export function RoutinesOverview({
     ({ entry }) => entry.group === "History",
   );
   const entries = [...current, ...history];
+  const second = useNow(
+    entries.some(
+      ({ entry }) => entry.kind === "turn" && liveTurnStatuses.includes(entry.turn.status),
+    ),
+  );
+  const now = Math.max(minute, second);
   const needle = search.trim().toLowerCase();
   const visible = entries.filter(({ agentId: id, entry }) => {
     const agent = agents.find((agent) => agent.id === id);

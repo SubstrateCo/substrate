@@ -5,7 +5,7 @@ import { entities } from "../entities/schema";
 import { organization } from "../organizations/schema";
 import {
   foreignKey,
-  integer,
+  index,
   jsonb,
   pgTable,
   primaryKey,
@@ -35,9 +35,6 @@ export const idempotentRequests = pgTable(
     entityId: uuid("entity_id"),
     /** A tool call's output, or the proposal the call waits on. Null for a domain write. */
     result: jsonb("result").$type<JsonValue>(),
-    /** The agent turn and attempt of a tool call. Core does not reference agent work. */
-    turnId: uuid("turn_id"),
-    attempt: integer("attempt"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
@@ -52,5 +49,8 @@ export const idempotentRequests = pgTable(
       columns: [t.organizationId, t.entityId],
       foreignColumns: [entities.organizationId, entities.entityId],
     }),
+    // Retention deletes the oldest rows. Rows arrive in time order, so a BRIN index finds them at
+    // almost no write cost; a btree would add an entry to every ledger insert.
+    index("idempotent_request_created_brin").using("brin", t.createdAt),
   ],
 );

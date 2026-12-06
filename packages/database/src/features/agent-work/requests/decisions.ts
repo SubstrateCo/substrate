@@ -47,6 +47,34 @@ async function requireOwnedRequest(
   return request;
 }
 
+/**
+ * Decides one of the owner's proposals in one guarded update. When it matches nothing, the owner
+ * check decides the error: access denied for another's request, conflict for a closed one.
+ */
+async function decideOwnedProposal(
+  tx: DatabaseExecutor,
+  identity: SessionIdentity,
+  requestId: string,
+  event: "approve" | "decline",
+  values: Partial<typeof agentRequests.$inferInsert>,
+) {
+  const [decided] = await tx
+    .update(agentRequests)
+    .set({ status: requestMachine.events[event].to, ...values })
+    .where(
+      and(
+        eq(agentRequests.id, requestId),
+        ownedRequests(identity),
+        eq(agentRequests.kind, "proposal"),
+        answerableBy(event),
+      ),
+    )
+    .returning();
+  if (decided) return decided;
+  await requireOwnedRequest(tx, identity, requestId, ["proposal"]);
+  throw new ConflictError(closed);
+}
+
 export async function respondToRequestInTransaction(
   tx: DatabaseExecutor,
   identity: SessionIdentity,
@@ -62,14 +90,17 @@ export async function respondToRequestInTransaction(
       status: requestMachine.events.answer.to,
       response,
       resolvedAt: sql`now()`,
-      resolvedByUserId: identity.userId,
     })
     .where(and(eq(agentRequests.id, requestId), answerableBy("answer")))
     .returning();
   if (!resolved) throw new ConflictError(closed);
   if (resolved.mode === "async")
     await admit(tx, [{ type: "request", source: "answer", request: resolved }]);
-  effectsFor(tx).hint({ audience: realtimeKeys.user(identity.userId), domain: "agent-work" });
+  effectsFor(tx).hint({
+    audience: realtimeKeys.user(identity.userId),
+    domain: "agent-work",
+    workOrganizationId: identity.organizationId,
+  });
   return { status: resolved.status };
 }
 
@@ -79,21 +110,17 @@ export async function declineProposalInTransaction(
   requestId: string,
   now = new Date(),
 ) {
-  await requireOwnedRequest(tx, identity, requestId, ["proposal"]);
   const outcome: ProposalOutcome = { status: "declined" };
-  const [resolved] = await tx
-    .update(agentRequests)
-    .set({
-      status: requestMachine.events.decline.to,
-      outcome,
-      resolvedAt: now,
-      resolvedByUserId: identity.userId,
-    })
-    .where(and(eq(agentRequests.id, requestId), answerableBy("decline")))
-    .returning();
-  if (!resolved) throw new ConflictError(closed);
+  const resolved = await decideOwnedProposal(tx, identity, requestId, "decline", {
+    outcome,
+    resolvedAt: now,
+  });
   await admit(tx, [{ type: "request", source: "approval_result", request: resolved }]);
-  effectsFor(tx).hint({ audience: realtimeKeys.user(identity.userId), domain: "agent-work" });
+  effectsFor(tx).hint({
+    audience: realtimeKeys.user(identity.userId),
+    domain: "agent-work",
+    workOrganizationId: identity.organizationId,
+  });
   return { status: resolved.status, outcome };
 }
 
@@ -115,17 +142,9 @@ export async function approveProposalInTransaction(
   requestId: string,
   now = new Date(),
 ) {
-  await requireOwnedRequest(tx, identity, requestId, ["proposal"]);
-  const [claimed] = await tx
-    .update(agentRequests)
-    .set({
-      status: requestMachine.events.approve.to,
-      resolvedAt: now,
-      resolvedByUserId: identity.userId,
-    })
-    .where(and(eq(agentRequests.id, requestId), answerableBy("approve")))
-    .returning();
-  if (!claimed) throw new ConflictError(closed);
+  const claimed = await decideOwnedProposal(tx, identity, requestId, "approve", {
+    resolvedAt: now,
+  });
   let outcome: ProposalOutcome;
   const parsed = proposalAction.safeParse(claimed.proposedAction);
   if (!parsed.success || (await proposalActionHash(parsed.data)) !== claimed.actionHash)
@@ -171,6 +190,10 @@ export async function approveProposalInTransaction(
     )
     .returning();
   await admit(tx, [{ type: "request", source: "approval_result", request: finished! }]);
-  effectsFor(tx).hint({ audience: realtimeKeys.user(identity.userId), domain: "agent-work" });
+  effectsFor(tx).hint({
+    audience: realtimeKeys.user(identity.userId),
+    domain: "agent-work",
+    workOrganizationId: identity.organizationId,
+  });
   return { status: finished!.status, outcome };
 }

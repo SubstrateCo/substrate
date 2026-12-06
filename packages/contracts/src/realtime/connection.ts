@@ -1,11 +1,21 @@
-import type { PresenceClientMessage } from "../presence/index.ts";
 import {
   realtimeConnectionMachine,
   type RealtimeConnectionEvent,
   type RealtimeConnectionState,
 } from "./connection-machine.ts";
-import { presenceActivityInput, presenceWatchInput, realtimeConnectInput } from "./ipc.ts";
-import { realtimeEvent, type RealtimeUpdate } from "./protocol.ts";
+import {
+  presenceActivityInput,
+  presenceWatchInput,
+  realtimeConnectInput,
+  viewingInput,
+} from "./ipc.ts";
+import {
+  realtimeMessage,
+  realtimeSilenceMs,
+  type RealtimeClientMessage,
+  type RealtimeUpdate,
+  type RealtimeView,
+} from "./protocol.ts";
 
 /** Callbacks a transport reports through. Calls from a replaced or ended socket are ignored. */
 export interface RealtimeTransportHandlers {
@@ -23,7 +33,7 @@ export interface RealtimeTransport {
 /**
  * Owns the realtime connection lifecycle independent of the socket implementation:
  * state transitions, connect epochs, stale-socket fencing, bounded retry with jitter,
- * and event validation.
+ * event validation, and ending a connected socket that stays silent for `realtimeSilenceMs`.
  */
 export function createRealtimeConnection({
   origin,
@@ -50,23 +60,36 @@ export function createRealtimeConnection({
   let socket: RealtimeTransport | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let timeout: ReturnType<typeof setTimeout> | undefined;
+  let silence: ReturnType<typeof setTimeout> | undefined;
+  let heardAt = 0;
   let failTransport: (() => void) | undefined;
   let activity: "active" | "away" | undefined;
   let actorIds: string[] = [];
+  let views: RealtimeView[] = [];
   let hasConnected = false;
-  function send(value: PresenceClientMessage) {
-    if (!presence || state !== "connected") return;
+  function send(value: RealtimeClientMessage) {
+    if (state !== "connected") return;
+    if (!presence && value.type !== "viewing") return;
     try {
       socket?.send?.(JSON.stringify(value));
     } catch {
       failTransport?.();
     }
   }
+  function sendViews() {
+    send({ type: "viewing", views });
+  }
   function sendActivity() {
     if (activity !== undefined) send({ type: "presence.activity", activity });
   }
-  function sendWatch() {
-    send({ type: "presence.watch", actorIds });
+  /** 
+efresh asks the server to resend every watched state; otherwise it sends what changed. */
+  function sendWatch(refresh = false) {
+    send(
+      refresh
+        ? { type: "presence.watch", actorIds, refresh }
+        : { type: "presence.watch", actorIds },
+    );
   }
   function transition(event: RealtimeConnectionEvent) {
     const next = realtimeConnectionMachine.next(state, event);
@@ -76,17 +99,40 @@ export function createRealtimeConnection({
   }
   function stop(clearWatch = true) {
     epoch++;
-    if (clearWatch) actorIds = [];
+    if (clearWatch) {
+      actorIds = [];
+      views = [];
+    }
     transition("disconnect");
     clearTimeout(retry);
     clearTimeout(timeout);
+    clearTimeout(silence);
+    silence = undefined;
     retry = undefined;
     const previous = socket;
     socket = undefined;
     failTransport = undefined;
     previous?.close();
   }
+  /** Ends the socket as lost when nothing arrived for `realtimeSilenceMs`; the retry resyncs. */
+  function watchSilence() {
+    if (state !== "connected") return;
+    const left = heardAt + realtimeSilenceMs - Date.now();
+    if (left <= 0) failTransport?.();
+    else
+      silence ??= setTimeout(() => {
+        silence = undefined;
+        watchSilence();
+      }, left);
+  }
   return {
+    /**
+     * Checks at once that a connected socket heard from the server recently. Call it when timers
+     * may have stopped: on wake, when the page shows again, or when the network returns.
+     */
+    checkLiveness() {
+      watchSilence();
+    },
     setPresenceActivity(value: { activity: "active" | "away" }) {
       const next = presenceActivityInput.strict().parse(value).activity;
       if (activity === next) return;
@@ -98,7 +144,17 @@ export function createRealtimeConnection({
       const next = [...new Set(input.actorIds)].sort();
       if (!input.refresh && JSON.stringify(actorIds) === JSON.stringify(next)) return;
       actorIds = next;
-      sendWatch();
+      sendWatch(input.refresh);
+    },
+    /**
+     * Sets what this connection views in front. Each connection announces it again once ready,
+     * so a server that kept no state for the new socket learns it.
+     */
+    setViewing(value: { views: RealtimeView[] }) {
+      const next = viewingInput.strict().parse(value).views;
+      if (JSON.stringify(views) === JSON.stringify(next)) return;
+      views = next;
+      sendViews();
     },
     disconnect() {
       stop();
@@ -110,6 +166,9 @@ export function createRealtimeConnection({
       hasConnected = true;
       const generation = epoch;
       let attempts = 0;
+      // The last cursor received in this generation: a reconnect asks to resume from it. A new
+      // `connect` starts a new generation, whose first connection reads everything.
+      let cursor: string | undefined;
       function open() {
         if (generation !== epoch || !transition("connect")) return;
         const currentAttempt = ++attempt;
@@ -119,10 +178,13 @@ export function createRealtimeConnection({
         url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
         if (organizationId !== null) url.searchParams.set("organizationId", organizationId);
         if (presence) url.searchParams.set("presence", "1");
+        if (cursor) url.searchParams.set("resume", cursor);
         function end(forbidden = false) {
           if (!live()) return;
           if (!transition(forbidden ? "forbidden" : "lost")) return;
           clearTimeout(timeout);
+          clearTimeout(silence);
+          silence = undefined;
           emit({ type: "status", status: forbidden ? "forbidden" : "disconnected" });
           if (!forbidden) {
             const delay =
@@ -133,9 +195,15 @@ export function createRealtimeConnection({
         function message(text: string) {
           if (!live() || !realtimeConnectionMachine.canFire(state, "ready")) return;
           try {
-            const result = realtimeEvent.safeParse(JSON.parse(text));
+            const result = realtimeMessage.safeParse(JSON.parse(text));
             if (!result.success) return;
             const event = result.data;
+            heardAt = Date.now();
+            if (event.type === "heartbeat") {
+              if (event.cursor) cursor = event.cursor;
+              watchSilence();
+              return;
+            }
             if (
               (event.type === "change" || event.type === "presence") &&
               event.organizationId !== organizationId
@@ -143,6 +211,8 @@ export function createRealtimeConnection({
               return;
             emit(event);
             if (!live()) return;
+            // Taken only once the event reached the listener, which then holds what came before.
+            if (event.type !== "presence" && event.cursor) cursor = event.cursor;
             if (event.type === "ready") {
               const wasConnected = state === "connected";
               if (!transition("ready")) return;
@@ -151,10 +221,12 @@ export function createRealtimeConnection({
               if (!wasConnected) {
                 sendActivity();
                 if (actorIds.length > 0) sendWatch();
+                if (views.length > 0) sendViews();
               }
               if (live() && state === "connected" && socket === current)
                 emit({ type: "status", status: "connected" });
             }
+            if (live()) watchSilence();
           } catch {
             /* Ignore malformed wire data. */
           }

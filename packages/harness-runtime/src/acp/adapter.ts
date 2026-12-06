@@ -121,7 +121,11 @@ class AcpSession {
   private readonly commands = new Set<string>();
   private readonly started = new Set<string>();
   private readonly finished = new Set<string>();
-  private readonly toolCalls = new Map<string, { call: ToolCall; target?: string | null }>();
+  /** shown: the last item update emitted for the call, so an unchanged one is not sent again. */
+  private readonly toolCalls = new Map<
+    string,
+    { call: ToolCall; target?: string | null; shown?: string }
+  >();
   private early: { sessionId: string; update: AcpUpdate }[] | undefined = [];
   private commandsSeen = Promise.withResolvers<void>();
   private live: AcpLiveConnection | undefined;
@@ -215,7 +219,11 @@ class AcpSession {
         };
         if (update.status) progress.status = update.status;
         if (update.summary !== undefined) progress.summary = update.summary;
-        this.context.emit(progress, this.scope());
+        const shown = JSON.stringify(progress);
+        if (shown !== state.shown) {
+          state.shown = shown;
+          this.context.emit(progress, this.scope());
+        }
         if (
           (update.status === "completed" ||
             update.status === "failed" ||

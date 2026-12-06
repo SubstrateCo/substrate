@@ -176,10 +176,14 @@ export function createStorageRepository(
           throw new AccessDeniedError();
         await requireScope(tx, scope, upload.purpose);
         if (upload.deletedAt) throw new ConflictError("File was deleted. Start a new upload.");
-        const [existing] = await tx.select().from(storedFiles).where(eq(storedFiles.id, id));
-        if (existing) return existing;
-        if (upload.expiresAt <= new Date())
+        const stored = () => tx.select().from(storedFiles).where(eq(storedFiles.id, id));
+        // A completed upload stays completed after it expires. Otherwise the insert below finds
+        // an earlier completion through its conflict, so it needs no read first.
+        if (upload.expiresAt <= new Date()) {
+          const [existing] = await stored();
+          if (existing) return existing;
           throw new ConflictError("Upload expired. Start a new upload.");
+        }
         const [file] = await tx
           .insert(storedFiles)
           .values({
@@ -196,9 +200,7 @@ export function createStorageRepository(
           })
           .onConflictDoNothing()
           .returning();
-        const [completed] = file
-          ? [file]
-          : await tx.select().from(storedFiles).where(eq(storedFiles.id, id));
+        const [completed] = file ? [file] : await stored();
         const [current] = await tx
           .select({ deletedAt: fileUploads.deletedAt })
           .from(fileUploads)

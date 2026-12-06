@@ -62,6 +62,7 @@ import { useReadRecordNotifications } from "@/queries/context/notifications/muta
 import { taskSourceAttachmentsOptions } from "@/queries/files/attachments";
 import { useRecordSectionsPending } from "@/queries/records/detail-readiness";
 import { useTaskUpdate } from "@/queries/tasks/mutations";
+import { projectTaskOptions, taskQueryOptions } from "@/queries/tasks/options";
 import { useLoadedProject } from "@/queries/tasks/use-project";
 import { ChevronRight, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -110,7 +111,23 @@ export function TaskDetail({
   );
   const archive = useTaskArchive(organizationId);
   const detail = resource.data;
-  const task = detail?.tasks.find((candidate) => candidate.entityId === taskId);
+  const listed = detail?.tasks.find((candidate) => candidate.entityId === taskId);
+  // The project lists open tasks; an archived task opens through its own read.
+  const unlisted = useQuery({
+    ...projectTaskOptions(organizationId, projectEntityId, taskId),
+    enabled: visible && !!detail && !listed,
+  });
+  const task = listed ?? unlisted.data ?? undefined;
+  // An archived parent with no open subtask is neither listed nor a parent label: read it too.
+  const parentId = task?.parentTaskEntityId ?? null;
+  const parentKnown =
+    !!parentId &&
+    !!detail &&
+    [...detail.tasks, ...detail.archivedParents].some((row) => row.entityId === parentId);
+  const unlistedParent = useQuery({
+    ...projectTaskOptions(organizationId, projectEntityId, parentId ?? ""),
+    enabled: visible && !!parentId && !parentKnown,
+  });
   const sectionsPending = useRecordSectionsPending(
     organizationId,
     taskId,
@@ -118,6 +135,12 @@ export function TaskDetail({
     visible && !!task,
   );
   useReadRecordNotifications(organizationId, taskId, visible && !!task);
+  // The project lists tasks without descriptions; this task's own read has its description.
+  const taskRead = useQuery({
+    ...taskQueryOptions(organizationId, taskId),
+    enabled: visible && !!task,
+  });
+  const descriptionPending = visible && !!task && taskRead.isPending;
   const update = useTaskUpdate(organizationId, projectEntityId);
   const [editDirty, setEditDirty] = useState(false);
   const active = useContext(TaskInspectorActive);
@@ -128,8 +151,11 @@ export function TaskDetail({
   const focusAfterRender = useFocusAfterRender();
   // The editor closes while the task is hidden or loading, as the details unmount.
   if (editing && (!task || sectionsPending)) setEditing(false);
+  // An archived task opened by a link shows its loading state while its own read runs.
+  const unlistedLoading = !!detail && !listed && unlisted.isPending;
+  if (visible && unlistedLoading) return <RecordDetailLoading label="task" />;
   if (!detail || !task) return null;
-  if (sectionsPending) return <RecordDetailLoading label="task" />;
+  if (sectionsPending || descriptionPending) return <RecordDetailLoading label="task" />;
   // An archived task is read-only like a task in an archived project, until an editor restores it.
   const archived = isArchivedTask(task);
   const { canEdit } = archived
@@ -154,9 +180,14 @@ export function TaskDetail({
     setEditing(false);
     focusAfterRender(() => document.getElementById(editButtonId));
   };
-  const startEditing = canEdit ? () => setEditing(true) : undefined;
+  const description = taskRead.data?.description;
+  const startEditing = canEdit && description !== undefined ? () => setEditing(true) : undefined;
   const parent = task.parentTaskEntityId
-    ? detail.tasks.find((candidate) => candidate.entityId === task.parentTaskEntityId)
+    ? ([...detail.tasks, ...detail.archivedParents].find(
+        (candidate) => candidate.entityId === task.parentTaskEntityId,
+      ) ??
+      unlistedParent.data ??
+      undefined)
     : undefined;
   const subtasks = detail.tasks.filter(
     (candidate) => candidate.parentTaskEntityId === task.entityId,
@@ -246,16 +277,20 @@ export function TaskDetail({
             ),
           }}
           title={
-            editing && startEditing ? (
+            editing && startEditing && description !== undefined ? (
               <TaskEditForm
                 detail={detail}
-                task={task}
+                task={{ ...task, description }}
                 onDirtyChange={setEditDirty}
                 onDone={stopEditing}
               />
             ) : (
               <RecordTitle name={task.title} archived={archived}>
-                <RecordDescription description={task.description} onAdd={startEditing} />
+                {taskRead.isError ? (
+                  <ContentNotice variant="inline" title="Couldn't load the description" />
+                ) : (
+                  <RecordDescription description={description} onAdd={startEditing} />
+                )}
               </RecordTitle>
             )
           }

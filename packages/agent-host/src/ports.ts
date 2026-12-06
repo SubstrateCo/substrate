@@ -160,12 +160,3 @@ export interface Logger {
 export interface ChangeSink {
   notify(change: AgentWorkChange): void;
 }
-
-export interface HostHints {
-  /** An agent-work hint: a burst within the hint window runs one cycle. */
-  hint(): void;
-  /** A reconnect, or a session or app change: run the cycle and deliver answers at once. */
-  sync(): Promise<void>;
-  /** Agents changed, or hints may have been missed: the next turn synchronizes the harness. */
-  agentsChanged(): void;
-}

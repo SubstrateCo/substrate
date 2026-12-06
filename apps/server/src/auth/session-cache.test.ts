@@ -1,0 +1,180 @@
+import { realtimeKeys } from "@substrate/contracts/realtime";
+
+import { changesWorkspace } from "../shared/workspace-changes";
+import { cacheSessions } from "./session-cache";
+import { sessionFixture } from "./test-support";
+import { expect, mock, test } from "bun:test";
+
+const query = { disableRefresh: true } as const;
+const headers = (cookie = "better-auth.session_token=test-token.signature") =>
+  new Headers({ cookie });
+
+function setup(session = sessionFixture()) {
+  let now = Date.parse("2026-01-01T00:00:00Z");
+  // Each lookup returns a new object, so a kept session is recognised by identity.
+  const getSession = mock(async () => structuredClone(session));
+  const sessions = cacheSessions(
+    { getSession, getActiveMemberRole: async () => ({ role: "owner" }) },
+    { ttlMs: 60_000, now: () => now },
+  );
+  const read = (cookie?: string) => sessions.api.getSession({ headers: headers(cookie), query });
+  return { sessions, getSession, read, advance: (ms: number) => (now += ms) };
+}
+
+test("a burst of requests with one session cookie reads the session once", async () => {
+  const { getSession, read } = setup();
+  const [first, second] = await Promise.all([read(), read()]);
+  expect(await read()).toBe(first);
+  expect(second).toEqual(sessionFixture());
+  expect(getSession).toHaveBeenCalledTimes(1);
+});
+
+test("a cached session is read again after the cache time or the session's expiry", async () => {
+  const { getSession, read, advance } = setup();
+  const first = await read();
+  advance(59_999);
+  expect(await read()).toBe(first);
+  advance(1);
+  expect(await read()).not.toBe(first);
+  expect(getSession).toHaveBeenCalledTimes(2);
+
+  const expiring = sessionFixture();
+  expiring.session.expiresAt = new Date("2026-01-01T00:00:10Z");
+  const soon = setup(expiring);
+  const kept = await soon.read();
+  soon.advance(9_999);
+  expect(await soon.read()).toBe(kept);
+  soon.advance(1);
+  expect(await soon.read()).not.toBe(kept);
+  expect(soon.getSession).toHaveBeenCalledTimes(2);
+});
+
+test("a sign-out or access hint ends the user's cached session at once; other hints keep it", async () => {
+  let signedIn = true;
+  const getSession = mock(async () => (signedIn ? sessionFixture() : null));
+  const sessions = cacheSessions(
+    { getSession, getActiveMemberRole: async () => ({ role: "owner" }) },
+    { ttlMs: 60_000, now: () => Date.parse("2026-01-01T00:00:00Z") },
+  );
+  const read = () => sessions.api.getSession({ headers: headers(), query });
+  const forget = (filter?: { userId?: string; organizationId?: string }) => sessions.forget(filter);
+  expect(await read()).toEqual(sessionFixture());
+  signedIn = false;
+  changesWorkspace([{ domain: "session", audience: realtimeKeys.user("other") }], forget);
+  expect(await read()).toEqual(sessionFixture());
+  changesWorkspace([{ domain: "session", audience: realtimeKeys.user("user-1") }], forget);
+  expect(await read()).toBeNull();
+  signedIn = true;
+  await read();
+  signedIn = false;
+  changesWorkspace([{ domain: "access", audience: realtimeKeys.user("user-1") }], forget);
+  expect(await read()).toBeNull();
+  signedIn = true;
+  await read();
+  signedIn = false;
+  forget();
+  expect(await read()).toBeNull();
+  expect(getSession).toHaveBeenCalledTimes(6);
+});
+
+test("access and profile hints that do not name the person keep every cached session", async () => {
+  const getSession = mock(async () => sessionFixture());
+  const sessions = cacheSessions(
+    { getSession, getActiveMemberRole: async () => ({ role: "owner" }) },
+    { ttlMs: 60_000, now: () => Date.parse("2026-01-01T00:00:00Z") },
+  );
+  const read = () => sessions.api.getSession({ headers: headers(), query });
+  const forget = mock((filter?: { userId?: string; organizationId?: string }) =>
+    sessions.forget(filter),
+  );
+  await read();
+  const changed = changesWorkspace(
+    [
+      { domain: "access", audience: realtimeKeys.organization("organization-1") },
+      { domain: "access", audience: realtimeKeys.actor("organization-1", "actor-1") },
+      { domain: "access", audience: realtimeKeys.entity("organization-1", "project-1") },
+      { domain: "tasks", audience: realtimeKeys.organization("organization-1") },
+      // A person's rename also names the person; these only refresh labels.
+      { domain: "profile", audience: realtimeKeys.organization("organization-1") },
+      { domain: "profile", audience: realtimeKeys.conversation("conversation-1") },
+      // An invitation changes nobody's membership until it is accepted.
+      {
+        domain: "organization",
+        scope: "invitations",
+        audience: realtimeKeys.actor("organization-1", "admin-1"),
+      },
+      { domain: "organization", scope: "invitations", audience: realtimeKeys.user("user-1") },
+    ],
+    forget,
+  );
+  await read();
+  expect(changed).toBe(false);
+  expect(forget).not.toHaveBeenCalled();
+  expect(getSession).toHaveBeenCalledTimes(1);
+  // Membership changes name the person, and an organization change may be its deletion.
+  changesWorkspace(
+    [
+      { domain: "access", audience: realtimeKeys.user("user-1") },
+      { domain: "organization", audience: realtimeKeys.organization("organization-1") },
+    ],
+    forget,
+  );
+  expect(forget.mock.calls).toEqual([
+    [{ userId: "user-1" }],
+    [{ organizationId: "organization-1" }],
+  ]);
+});
+
+test("an expired session is never served from the cache, so pruning expired rows cannot leave a stale entry", async () => {
+  const expired = sessionFixture();
+  expired.session.expiresAt = new Date(Date.now() - 2 * 24 * 60 * 60_000);
+  const getSession = mock(async () => structuredClone(expired));
+  const sessions = cacheSessions(
+    { getSession, getActiveMemberRole: async () => ({ role: "owner" }) },
+    { ttlMs: 60_000 },
+  );
+  const read = () => sessions.api.getSession({ headers: headers(), query });
+  const first = await read();
+  // Each read asks Better Auth again, which has deleted or will delete the row.
+  expect(await read()).not.toBe(first);
+  expect(getSession).toHaveBeenCalledTimes(2);
+});
+
+test("a missing, failed or mismatched session is never kept", async () => {
+  const signedOut = mock(async () => null);
+  const missing = cacheSessions(
+    { getSession: signedOut, getActiveMemberRole: async () => ({ role: "owner" }) },
+    { ttlMs: 60_000 },
+  );
+  await missing.api.getSession({ headers: headers(), query });
+  expect(await missing.api.getSession({ headers: headers(), query })).toBeNull();
+  expect(signedOut).toHaveBeenCalledTimes(2);
+
+  let fail = true;
+  const flaky = mock(async () => {
+    if (fail) throw new Error("Database unavailable");
+    return sessionFixture();
+  });
+  const failing = cacheSessions(
+    { getSession: flaky, getActiveMemberRole: async () => ({ role: "owner" }) },
+    { ttlMs: 60_000 },
+  );
+  const outcome = await failing.api.getSession({ headers: headers(), query }).then(
+    () => "read",
+    () => "failed",
+  );
+  expect(outcome).toBe("failed");
+  fail = false;
+  expect(await failing.api.getSession({ headers: headers(), query })).toEqual(sessionFixture());
+  expect(flaky).toHaveBeenCalledTimes(2);
+
+  // A cookie that does not name the session Better Auth read is not a cache key for it.
+  const { getSession, read } = setup();
+  await read("better-auth.session_token=other-token.signature");
+  await read("better-auth.session_token=other-token.signature");
+  expect(getSession).toHaveBeenCalledTimes(2);
+  // Without a session cookie nothing is cached.
+  await read("unrelated=1");
+  await read("unrelated=1");
+  expect(getSession).toHaveBeenCalledTimes(4);
+});

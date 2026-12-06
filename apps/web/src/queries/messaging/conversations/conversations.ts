@@ -2,7 +2,7 @@ import { agentDirectMessage } from "@substrate/contracts/messaging/conversations
 import type { StartableConversationKind } from "@substrate/contracts/messaging/input";
 import type { PickedRecipient } from "@substrate/contracts/people/picker";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../../keys";
 import {
@@ -10,6 +10,7 @@ import {
   invalidateConversationLists,
   invalidateDirectMessage,
 } from "../mutations";
+import { conversationMembersOptions } from "../options";
 import { addAgent, addMembers, createConversation } from "@/api/messaging/requests";
 import { addConversationRecipients } from "@/lib/messaging/add-members";
 import type { Conversation } from "@/lib/messaging/conversations";
@@ -18,6 +19,22 @@ type ConversationInput = Omit<
   Parameters<typeof createConversation>[0]["data"],
   "organizationId" | "kind" | "private"
 > & { private?: boolean };
+
+/**
+ * Every member of a conversation. The conversation list carries them, except a channel's people,
+ * which load when a view needs them. Undefined while they load.
+ */
+export function useConversationMembers(
+  organizationId: string,
+  conversation: Pick<Conversation, "id" | "kind" | "members">,
+) {
+  const channel = conversation.kind === "channel";
+  const members = useQuery({
+    ...conversationMembersOptions(organizationId, conversation.id),
+    enabled: channel,
+  });
+  return channel ? members.data : conversation.members;
+}
 
 export function useDirectMessage(organizationId: string) {
   const client = useQueryClient();

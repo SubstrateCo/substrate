@@ -67,6 +67,8 @@ export function publishingTools(
           requestId: input.requestId,
           originTurnId: turn.turnId,
           attachmentSources: input.attachments,
+          // The tool call claimed the ledger row of this request ID in this transaction.
+          freshRequest: true,
         });
       } catch (error) {
         if (error instanceof AccessDeniedError && !input.to && messageReferences(input.body).length)
@@ -84,14 +86,25 @@ export function publishingTools(
             request: { kind: "question", payload: askRequestPayload(input.ask) },
           })
         : null;
-      ctx.effects.hint({ audience: realtimeKeys.user(identity.userId), domain: "agent-work" });
+      // The home host made this call on its own live turn: it has the result, so it needs no
+      // reconcile. Admission of the message hints separately when it queues work. A question
+      // needs the owner.
+      ctx.effects.hint({
+        audience: realtimeKeys.user(identity.userId),
+        domain: "agent-work",
+        scope: questionId ? "host-attention" : "host",
+        workOrganizationId: identity.organizationId,
+      });
       return {
         messageId: message.id,
         conversationId: message.conversationId,
         threadId: message.threadId,
         questionId,
         createdAt: message.createdAt.toISOString(),
-        attachments: (await messageFiles(ctx.db, [message.id])).get(message.id) ?? [],
+        // A reply without attachment sources posted none.
+        attachments: input.attachments?.length
+          ? ((await messageFiles(ctx.db, [message.id])).get(message.id) ?? [])
+          : [],
       };
     },
   };

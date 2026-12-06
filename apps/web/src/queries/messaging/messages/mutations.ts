@@ -1,5 +1,6 @@
-import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { hashKey, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
+import { unreadCounts } from "@/api/messaging/read-state";
 import {
   deleteMessage,
   editMessage,
@@ -9,13 +10,27 @@ import {
 } from "@/api/messaging/requests";
 import { queryKeys } from "@/queries/keys";
 import { messageHistoryCache } from "@/queries/messaging/options";
+import { canPatchUnread, patchConversationUnread } from "@/queries/messaging/unread/read-state";
 import { domainTargets, invalidateTargets } from "@/queries/targets";
 
-export function invalidateChangedMessage(
+/** What an edit, deletion or settlement of a message changes, as its realtime hint names it. */
+export type MessageChange = "edits" | "settles";
+
+/** The mutation key of this client's change of a message, which its realtime echo matches. */
+export const messageChangeKey = (
+  organizationId: string,
+  conversationId: string,
+  change: MessageChange,
+  messageId: string,
+) => [...queryKeys.messages(organizationId, conversationId), change, messageId] as const;
+
+export async function invalidateChangedMessage(
   client: QueryClient,
   organizationId: string,
   conversationId: string,
   messageId?: string,
+  change?: MessageChange,
+  { loadUnread = unreadCounts }: { loadUnread?: typeof unreadCounts } = {},
 ) {
   // Callers have the message ID, but not its thread. Reuse the loaded message when available.
   const message = messageId
@@ -25,21 +40,43 @@ export function invalidateChangedMessage(
         .flatMap((query) => messageHistoryCache.read(query) ?? [])
         .find((row) => row.id === messageId)
     : undefined;
-  return invalidateTargets(client, [
-    ...domainTargets("messaging", organizationId, conversationId, undefined, {
-      messageId,
-      threadId: message ? (message.threadId ?? null) : undefined,
-    }),
-    ...client
-      .getQueryCache()
-      .findAll({
-        queryKey: queryKeys.recordLabels(organizationId),
-        predicate: (query) => {
-          const ids = query.queryKey[queryKeys.recordLabels(organizationId).length];
-          return !messageId || !Array.isArray(ids) || ids.includes(messageId);
-        },
-      })
-      .map(({ queryKey }) => ({ queryKey, exact: true })),
+  // Without the loaded message, its thread is unknown, so the whole conversation refreshes.
+  const targets = domainTargets(
+    "messaging",
+    organizationId,
+    conversationId,
+    message ? change : undefined,
+    { messageId, threadId: message ? (message.threadId ?? null) : undefined },
+  );
+  // A change of one message changes only its conversation's unread row.
+  const unread = hashKey(queryKeys.messageUnread(organizationId));
+  const recount =
+    !!message &&
+    targets.some((target) => hashKey(target.queryKey) === unread) &&
+    canPatchUnread(client, organizationId);
+  const recounted =
+    recount &&
+    patchConversationUnread(client, { organizationId, conversationId }, { load: loadUnread }).then(
+      async (applied) => {
+        if (!applied)
+          await invalidateTargets(client, [{ queryKey: queryKeys.messageUnread(organizationId) }]);
+      },
+    );
+  await Promise.all([
+    recounted,
+    invalidateTargets(client, [
+      ...(recount ? targets.filter((target) => hashKey(target.queryKey) !== unread) : targets),
+      ...client
+        .getQueryCache()
+        .findAll({
+          queryKey: queryKeys.recordLabels(organizationId),
+          predicate: (query) => {
+            const ids = query.queryKey[queryKeys.recordLabels(organizationId).length];
+            return !messageId || !Array.isArray(ids) || ids.includes(messageId);
+          },
+        })
+        .map(({ queryKey }) => ({ queryKey, exact: true })),
+    ]),
   ]);
 }
 
@@ -49,21 +86,26 @@ export function useMessageMutations(
   messageId: string,
 ) {
   const client = useQueryClient();
-  const invalidate = () =>
-    invalidateChangedMessage(client, organizationId, conversationId, messageId);
+  const invalidate = (change: MessageChange) => () =>
+    invalidateChangedMessage(client, organizationId, conversationId, messageId, change);
+  const key = (change: MessageChange) =>
+    messageChangeKey(organizationId, conversationId, change, messageId);
   return {
     edit: useMutation({
+      mutationKey: key("edits"),
       mutationFn: (body: string) => editMessage({ data: { organizationId, messageId, body } }),
-      onSuccess: invalidate,
+      onSuccess: invalidate("edits"),
     }),
     remove: useMutation({
+      mutationKey: key("edits"),
       mutationFn: () => deleteMessage({ data: { organizationId, messageId } }),
-      onSuccess: invalidate,
+      onSuccess: invalidate("edits"),
     }),
     settle: useMutation({
+      mutationKey: key("settles"),
       mutationFn: (settled: boolean) =>
         settleMessage({ data: { organizationId, messageId, settled } }),
-      onSuccess: invalidate,
+      onSuccess: invalidate("settles"),
     }),
   };
 }

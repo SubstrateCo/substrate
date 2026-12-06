@@ -14,6 +14,7 @@ import type { DatabaseExecutor } from "../../core/executor";
 import { routinesAwaitingApproval } from "../agent-work/routines/awaiting-approval";
 import { agentRoutines } from "../agent-work/routines/routines.schema";
 import { queryNeedsYou } from "../agent-work/status/needs-you";
+import { statusViews } from "../agent-work/status/status";
 import {
   accountColumns,
   accountJoin,
@@ -26,7 +27,7 @@ import {
   notificationWorkspacePreferences,
 } from "../notifications/preferences/preferences.schema";
 import { attentionWorkspaces } from "./summary";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 
 type Alert = Omit<AgentAlert, "organizationId" | "alert">;
 /** An operating system alert shows a line or two; longer text stays in the Needs you list. */
@@ -73,15 +74,26 @@ const recovery = (key: string, agentName: string, body: string, createdAt: strin
  * workspaces, never on the amount of work.
  */
 export async function agentWorkAlerts(db: DatabaseExecutor, userId: string): Promise<AgentAlert[]> {
+  // Every alert is about one of the person's agents: without one there is nothing to read.
+  const [agent] = await db
+    .select({ id: userAgents.id })
+    .from(userAgents)
+    .where(and(eq(userAgents.userId, userId), isNull(userAgents.deletedAt)))
+    .limit(1);
+  if (!agent) return [];
   const workspaces = await attentionWorkspaces(db, userId);
   if (!workspaces.length) return [];
   const organizationIds = workspaces.map((workspace) => workspace.organizationId);
   const [lists, routines, [account], workspacePreferences] = await Promise.all([
     Promise.all(
-      organizationIds.map(async (organizationId) => ({
-        organizationId,
-        list: needsYouItems(await queryNeedsYou(db, { userId, organizationId })),
-      })),
+      organizationIds.map(async (organizationId) => {
+        const identity = { userId, organizationId };
+        const [needsYou, statuses] = await Promise.all([
+          queryNeedsYou(db, identity),
+          statusViews(db, identity),
+        ]);
+        return { organizationId, list: needsYouItems(needsYou, statuses) };
+      }),
     ),
     routinesAwaitingApproval(db, userId, organizationIds, {
       organizationId: agentRoutines.organizationId,

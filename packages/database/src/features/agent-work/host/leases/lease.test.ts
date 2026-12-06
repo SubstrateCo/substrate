@@ -1,12 +1,17 @@
 import { interruptionNote } from "@substrate/contracts/agent-work/control";
+import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { registerDevice } from "../../../../core/devices/repository";
+import { AccessDeniedError } from "../../../../errors";
+import { measureDatabaseWork } from "../../../../measurement";
 import { createRepositories } from "../../../../repositories";
-import { agentTurns, agentWorkItems, userAgents } from "../../../../schema";
+import { agentTurns, agentWorkItems, desktopDevices, user, userAgents } from "../../../../schema";
 import { hostFixture } from "../../../../testing/agent-work/host";
 import { setupDatabase } from "../../../../testing/database/database";
+import { rejection } from "../../../../testing/rejection";
 import { sweepExpiredLeases } from "./lease";
 import { leaseGraceMs, leaseMs } from "./lease-time";
+import { nextAgentSweepAt, sweepAgentLeases, sweepOfflineDevices } from "./sweep";
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 
@@ -104,7 +109,11 @@ test("moving the agent ends its live turns on the old device at once", async () 
   await registerDevice(f.db, "alice", { installationId, name: "Desktop", platform: "linux" });
   const owner = await createRepositories(f.db).forOwnerSession({ userId: "alice", installationId });
   const moved = await owner.agents.setHomeDevice(x.agent.agentId);
-  expect(moved.hints).toContainEqual({ audience: ["user", "alice"], domain: "agent-work" });
+  expect(moved.hints).toContainEqual({
+    audience: ["user", "alice"],
+    domain: "agent-work",
+    workOrganizationId: f.orgA,
+  });
   expect(await x.turnRow(x.claimed.turn.id)).toMatchObject({
     status: "interrupted",
     interruption: "moved",
@@ -137,14 +146,96 @@ test("an expired lease after a move ends even within the grace period", async ()
   expect((await x.turnRow(x.claimed.turn.id)).status).toBe("cancelled");
 });
 
+test("an idle lease sweep is one read, and an expired lease is still ended", async () => {
+  const x = await claimedTurn();
+  const idle = await measureDatabaseWork(() => sweepAgentLeases(f.db));
+  expect(idle.result.result).toBe(0);
+  expect(idle.statements).toBe(1);
+  const gone = new Date(Date.now() + leaseMs + leaseGraceMs + 60_000);
+  expect((await sweepAgentLeases(f.db, gone)).result).toBe(1);
+  expect((await x.turnRow(x.claimed.turn.id)).status).not.toBe("assigned");
+});
+
 test("a heartbeat renews the leases of the device's live turns", async () => {
   const x = await claimedTurn();
   await f.db
     .update(agentTurns)
     .set({ leaseExpiresAt: new Date(Date.now() - 1_000) })
     .where(eq(agentTurns.id, x.claimed.turn.id));
-  const owner = await createRepositories(f.db).forOwnerSession(x.agent.identity);
-  await owner.devices.touch(x.agent.identity.installationId);
+  const measured = await measureDatabaseWork(() =>
+    createRepositories(f.db)
+      .forOwnerDevices(x.agent.identity)
+      .touch(x.agent.identity.installationId),
+  );
   const { leaseExpiresAt } = await x.turnRow(x.claimed.turn.id);
   expect(leaseExpiresAt!.getTime()).toBeGreaterThan(Date.now() + leaseMs - 10_000);
+  // BEGIN, the owner check, the device touch, the lease renewal and COMMIT.
+  expect(measured.statements).toBe(5);
+});
+
+test("a desktop coming online or going offline hints its owner once", async () => {
+  const x = await claimedTurn();
+  // The `devices` scope refreshes the owner's views and agents list; no host acts on it.
+  const ownerHint: RealtimeHint = {
+    audience: realtimeKeys.user("alice"),
+    domain: "agent-work",
+    scope: "devices",
+  };
+  const touch = () =>
+    createRepositories(f.db)
+      .forOwnerDevices(x.agent.identity)
+      .touch(x.agent.identity.installationId);
+  await f.db
+    .update(desktopDevices)
+    .set({ lastSeenAt: new Date(Date.now() - 5 * 60_000) })
+    .where(eq(desktopDevices.id, x.agent.device.id));
+  expect((await touch()).hints).toContainEqual(ownerHint);
+  expect((await touch()).hints).toEqual([]);
+
+  const seen = new Date(Date.now() - 100_000);
+  await f.db
+    .update(desktopDevices)
+    .set({ lastSeenAt: seen })
+    .where(eq(desktopDevices.id, x.agent.device.id));
+  const now = new Date();
+  const swept = await sweepOfflineDevices(f.db, new Date(now.getTime() - 60_000), now);
+  expect(swept.hints).toEqual([ownerHint]);
+  // The next sweep window starts where this one ended.
+  const next = await sweepOfflineDevices(f.db, now, new Date(now.getTime() + 60_000));
+  expect(next.hints).toEqual([]);
+});
+
+test("a heartbeat of an owner whose email is no longer verified renews nothing", async () => {
+  const x = await claimedTurn();
+  const expired = new Date(Date.now() - 1_000);
+  await f.db
+    .update(agentTurns)
+    .set({ leaseExpiresAt: expired })
+    .where(eq(agentTurns.id, x.claimed.turn.id));
+  await f.db.update(user).set({ emailVerified: false }).where(eq(user.id, "alice"));
+  const touch = createRepositories(f.db)
+    .forOwnerDevices(x.agent.identity)
+    .touch(x.agent.identity.installationId);
+  expect(await rejection(touch)).toBeInstanceOf(AccessDeniedError);
+  expect((await x.turnRow(x.claimed.turn.id)).leaseExpiresAt).toEqual(expired);
+});
+
+test("the next sweep is due when a lease counts as expired or a desktop leaves its online window", async () => {
+  const x = await claimedTurn();
+  const later = new Date(Date.now() + 60 * 60_000);
+  // After the desktop's online window below, whatever the day the test runs.
+  const leaseEnd = new Date(Date.now() + 2 * 60 * 60_000);
+  await f.db
+    .update(agentTurns)
+    .set({ leaseExpiresAt: leaseEnd })
+    .where(eq(agentTurns.id, x.claimed.turn.id));
+  // The home device holds the lease: it counts as expired after the grace period.
+  expect(await nextAgentSweepAt(f.db, later)).toEqual(new Date(leaseEnd.getTime() + leaseGraceMs));
+  const seen = new Date(Date.now() - 30_000);
+  await f.db.update(desktopDevices).set({ lastSeenAt: seen });
+  expect(await nextAgentSweepAt(f.db, new Date())).toEqual(new Date(seen.getTime() + 90_000));
+  // A desktop whose window ended before the last sweep is not due again.
+  expect(await nextAgentSweepAt(f.db, new Date(seen.getTime() + 90_000))).toEqual(
+    new Date(leaseEnd.getTime() + leaseGraceMs),
+  );
 });

@@ -18,7 +18,6 @@ import type { DatabaseExecutor } from "../../core/executor";
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import { workspaceContext } from "../../core/session/workspace";
-import { AccessDeniedError } from "../../errors";
 import { entityActivity } from "../activity/schema";
 import { messageExcerpts } from "../context/message-references/message-excerpt";
 import { crmDeals } from "../crm/schema";
@@ -254,7 +253,11 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
         SELECT EXISTS (SELECT 1 FROM updated) AS changed
       `);
       if (result?.changed)
-        effectsFor(db).hint({ audience: realtimeKeys.user(scope.userId), domain: "notifications" });
+        effectsFor(db).hint({
+          audience: realtimeKeys.user(scope.userId),
+          domain: "notifications",
+          scope: "read",
+        });
     },
     /** Reads the caller's notifications about a record, as opening the record does. */
     async markEntityRead(entityId: string) {
@@ -271,26 +274,11 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
         )
         .returning({ id: notifications.id });
       if (updated.length)
-        effectsFor(db).hint({ audience: realtimeKeys.user(scope.userId), domain: "notifications" });
-    },
-    async markRead(id: string) {
-      const key = and(
-        eq(notifications.id, id),
-        eq(notifications.organizationId, scope.organizationId),
-        eq(notifications.recipientActorEntityId, ctx.scope.actorEntityId),
-      );
-      const [result] = await db.execute<{ allowed: boolean; changed: boolean }>(sql`
-        WITH updated AS (
-          UPDATE ${notifications} SET read_at = now()
-          WHERE ${key} AND ${notifications.readAt} IS NULL RETURNING id
-        )
-        SELECT EXISTS (SELECT 1 FROM ${notifications} WHERE ${key}) AS allowed,
-          EXISTS (SELECT 1 FROM updated) AS changed
-      `);
-      if (!result?.allowed) throw new AccessDeniedError();
-      if (result.changed)
-        effectsFor(db).hint({ audience: realtimeKeys.user(scope.userId), domain: "notifications" });
-      return { id };
+        effectsFor(db).hint({
+          audience: realtimeKeys.user(scope.userId),
+          domain: "notifications",
+          scope: "read",
+        });
     },
   };
   return {
@@ -310,8 +298,6 @@ export function createFeedService(db: DatabaseExecutor, scope: SessionIdentity) 
   return {
     list: (...args: Parameters<Repository["list"]>) => run((repo) => repo.list(...args)),
     markAllRead: () => run((repo) => repo.markAllRead()),
-    markRead: (...args: Parameters<Repository["markRead"]>) =>
-      run((repo) => repo.markRead(...args)),
     markEntityRead: (...args: Parameters<Repository["markEntityRead"]>) =>
       run((repo) => repo.markEntityRead(...args)),
     groups: (...args: Parameters<Repository["groups"]>) => run((repo) => repo.groups(...args)),

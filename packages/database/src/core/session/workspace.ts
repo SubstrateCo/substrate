@@ -11,10 +11,54 @@ import { adminRoleCondition } from "../organizations/roles";
 import { member } from "../organizations/schema";
 import { RepositoryContext } from "../repository-context";
 import type { SessionIdentity, WorkspaceScope } from "./identity";
-import { and, eq, isNull, sql, type SQLWrapper } from "drizzle-orm";
+import { and, eq, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 
 const actorSelection = { entityId: actors.entityId, name: actorDisplayName(), type: actors.type };
 const adminSelection = sql<boolean>`${adminRoleCondition(member.role)}`;
+
+/**
+ * An agent's workspace: its verified owner's membership and the agent's active actor. Read from
+ * `user`, with these joins and condition; `actor` names the agent's actor row.
+ */
+export const agentWorkspace = {
+  selection: { userName: user.name, actor: actorSelection, admin: adminSelection },
+  member: eq(member.userId, user.id),
+  actors: (actor: SQL | undefined) =>
+    and(actor, eq(actors.organizationId, member.organizationId), eq(actors.type, "agent")),
+  userAgents: and(eq(userAgents.id, actors.userAgentId), eq(userAgents.userId, user.id)),
+  entities: and(
+    eq(entities.entityId, actors.entityId),
+    eq(entities.organizationId, actors.organizationId),
+  ),
+  where: (scope: { userId: string; organizationId: string }) =>
+    and(
+      eq(user.id, scope.userId),
+      eq(user.emailVerified, true),
+      eq(member.organizationId, scope.organizationId),
+      activeActorCondition(),
+      isNull(entities.deletedAt),
+    ),
+};
+
+/** The workspace of an agent whose row `agentWorkspace` read. */
+export function resolvedAgentWorkspace(
+  db: DatabaseExecutor,
+  scope: { userId: string; organizationId: string },
+  row: {
+    userName: string;
+    actor: { entityId: string; name: string; type: "human" | "agent" };
+    admin: boolean;
+  },
+) {
+  const { actor, userName, admin } = row;
+  const resolved: WorkspaceScope = {
+    userId: scope.userId,
+    organizationId: scope.organizationId,
+    actorEntityId: actor.entityId,
+    admin,
+  };
+  return { context: new RepositoryContext(db, resolved), actor, userName, admin };
+}
 
 export type ResolvedWorkspace = Awaited<ReturnType<typeof workspaceContext>>;
 
@@ -101,35 +145,14 @@ export async function workspaceContext(db: DatabaseExecutor, scope: SessionIdent
   let userName: string;
   let admin: boolean;
   if (scope.actorEntityId) {
-    const identity = and(
-      eq(user.id, scope.userId),
-      eq(user.emailVerified, true),
-      eq(member.organizationId, scope.organizationId),
-    );
     const [row] = await db
-      .select({ userName: user.name, actor: actorSelection, admin: adminSelection })
+      .select(agentWorkspace.selection)
       .from(user)
-      .innerJoin(member, eq(member.userId, user.id))
-      .innerJoin(
-        actors,
-        and(
-          eq(actors.entityId, scope.actorEntityId),
-          eq(actors.organizationId, member.organizationId),
-          eq(actors.type, "agent"),
-        ),
-      )
-      .innerJoin(
-        userAgents,
-        and(eq(userAgents.id, actors.userAgentId), eq(userAgents.userId, user.id)),
-      )
-      .innerJoin(
-        entities,
-        and(
-          eq(entities.entityId, actors.entityId),
-          eq(entities.organizationId, actors.organizationId),
-        ),
-      )
-      .where(and(identity, activeActorCondition(), isNull(entities.deletedAt)));
+      .innerJoin(member, agentWorkspace.member)
+      .innerJoin(actors, agentWorkspace.actors(eq(actors.entityId, scope.actorEntityId)))
+      .innerJoin(userAgents, agentWorkspace.userAgents)
+      .innerJoin(entities, agentWorkspace.entities)
+      .where(agentWorkspace.where(scope));
     if (!row) throw new AccessDeniedError();
     ({ actor, userName, admin } = row);
   } else {

@@ -17,7 +17,6 @@ import xDark from "./icons/x-dark.svg";
 import xLight from "./icons/x-light.svg";
 import youtube from "./icons/youtube.svg";
 import zoom from "./icons/zoom.svg";
-import { getLinkMetadata } from "@/api/links/metadata";
 import { CopyButton } from "@/components/feedback/actions/copy-button";
 import { Button } from "@/components/ui/button";
 import { Image } from "@/components/ui/image";
@@ -31,7 +30,7 @@ import {
 } from "@/components/ui/item";
 import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { queryKeys } from "@/queries/keys";
+import { linkTitleOptions } from "@/queries/links/titles";
 import { FileText, Globe, Link2, PenTool, Play, Video } from "lucide-react";
 
 const brands = {
@@ -78,13 +77,10 @@ function LinkIcon({ link }: { link: RecognizedUrl }) {
 function useLinkTitle(href: string, enabled = true) {
   const { organizationId } = useWorkspaceScope();
   const query = useQuery({
-    queryKey: queryKeys.linkMetadata(organizationId, href),
-    queryFn: ({ signal }) => getLinkMetadata({ data: { organizationId, href }, signal }),
-    staleTime: 5 * 60_000,
-    retry: false,
+    ...linkTitleOptions(organizationId, href),
     enabled: enabled && /^https?:\/\//i.test(href),
   });
-  return query.data?.title;
+  return query.data ?? undefined;
 }
 
 /** Custom labels stay intact; the destination is always available on hover and focus. */

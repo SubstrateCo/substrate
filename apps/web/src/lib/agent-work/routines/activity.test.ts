@@ -12,6 +12,7 @@ function activity(fields: Partial<AgentActivityView> = {}): AgentActivityView {
     subjects: {},
     turns: [],
     nextCursor: null,
+    refreshInMs: null,
     ...fields,
   };
 }

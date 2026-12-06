@@ -1,9 +1,16 @@
 import type { ActivityPageOptions } from "@substrate/contracts/activity";
 import type { CrmFromMessageInput } from "@substrate/contracts/crm/from-message";
+import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { connectionRepository } from "./core/connections/repository";
-import { registerDevice, touchDevice } from "./core/devices/repository";
-import { RepositoryEffects, collectedEffects, commit, commitWrites } from "./core/effects";
+import { deviceOnlineMs, registerDevice, touchDevice } from "./core/devices/repository";
+import {
+  RepositoryEffects,
+  collectedEffects,
+  commit,
+  commitWrites,
+  effectsFor,
+} from "./core/effects";
 import type { Committed } from "./core/effects";
 import { entityRepository } from "./core/entities/repository";
 import type { DatabaseExecutor } from "./core/executor";
@@ -70,10 +77,67 @@ function activityRepository(context: RepositoryContext) {
   };
 }
 
+/**
+ * A desktop coming online changes its agents' status and the agents list: the owner's views read
+ * them again. No host acts on it.
+ */
+function deviceOnlineHint(db: DatabaseExecutor, userId: string) {
+  effectsFor(db).hint({
+    audience: realtimeKeys.user(userId),
+    domain: "agent-work",
+    scope: "devices",
+  });
+}
+
 async function touchHost(db: DatabaseExecutor, userId: string, installationId: string) {
+  // The device as it was before this heartbeat.
   const device = await touchDevice(db, userId, installationId);
   await renewLeases(db, device.id);
+  if (device.lastSeenAt.getTime() <= Date.now() - deviceOnlineMs) deviceOnlineHint(db, userId);
   return device;
+}
+
+function ownerRepositories(db: DatabaseExecutor, owner: Readonly<OwnerSessionIdentity>) {
+  function domain<T extends object, Reads extends keyof T>(
+    create: (db: DatabaseExecutor) => T,
+    reads: readonly Reads[],
+  ) {
+    return commitWrites(create(db), reads, (work) =>
+      commit(db, async (tx) => {
+        await ownerSession(tx, owner);
+        return work(create(tx));
+      }),
+    );
+  }
+  const devices = (db: DatabaseExecutor) => ({
+    register: async (input: Parameters<typeof registerDevice>[2]) => {
+      const device = await registerDevice(db, owner.userId, input);
+      deviceOnlineHint(db, owner.userId);
+      return device;
+    },
+  });
+  const sharing = (db: DatabaseExecutor) => ({
+    invitation: (id: string) => readSharingInvitation(db, owner.userId, id),
+    decline: (id: string) => declineSharingInvitation(db, owner.userId, id),
+    accept: (id: string, organizationId: string) =>
+      createSharingService(db, { userId: owner.userId, organizationId }).accept(id),
+  });
+  return {
+    attention: () => accountAttention(db, owner.userId),
+    agentAlerts: () => agentWorkAlerts(db, owner.userId),
+    notifications: domain(
+      (db: DatabaseExecutor) => accountNotificationRepository(db, owner.userId),
+      ["get"],
+    ),
+    push: domain((db) => pushSubscriptionRepository(db, owner.userId), []),
+    agents: domain(
+      (db: DatabaseExecutor) =>
+        createAgentRepository(db, owner.userId, owner.installationId, owner.organizationId),
+      ["list"],
+    ),
+    devices: domain(devices, []),
+    sharing: domain(sharing, ["invitation"]),
+  };
 }
 
 export class ActorRepositories {
@@ -234,7 +298,16 @@ function standalone(
       },
     },
     resources: domain("resources", ["list"]),
-    tables: domain("tables", ["list", "get", "query", "getRow", "rowLocation", "availableActors"]),
+    tables: domain("tables", [
+      "list",
+      "columnsOfTables",
+      "get",
+      "query",
+      "getRow",
+      "row",
+      "availableActors",
+      "workspaceActors",
+    ]),
     interfaces: domain("interfaces", ["list", "get", "people", "requireVersion"]),
     library: domain("library", ["list", "get", "content", "access"]),
     contacts: domain("contacts", [
@@ -243,12 +316,15 @@ function standalone(
       "list",
       "findByIdentifier",
       "listContacts",
+      "contactListPage",
       "getContact",
     ]),
-    companies: domain("companies", ["listCompanies", "getCompany"]),
+    companies: domain("companies", ["listCompanies", "companyListPage", "getCompany"]),
     crm: domain("crm", [
       "pipeline",
       "listDeals",
+      "dealListPage",
+      "boardDeals",
       "getDeal",
       "report",
       "reportDeals",
@@ -285,17 +361,24 @@ function standalone(
       "getPicture",
       "assignableActors",
       "getDetail",
+      "getTasks",
+      "archivedTasks",
       "list",
       "exportStart",
     ]),
     tasks: domain("tasks", ["get", "list", "listLinks", "exportPage", "assigned"]),
     messaging: domain("messaging", [
       "listConversations",
+      "listMembers",
       "unreadCounts",
       "threadFollowing",
       "deleteImpact",
       "listManagedConversations",
+      "listManagedMembers",
       "listMessages",
+      "sentMessageRow",
+      "listMessageTimes",
+      "messageSummary",
       "listLinkSources",
       "getProfile",
       "listReactions",
@@ -304,8 +387,6 @@ function standalone(
     ]),
     context: domain("context", [
       "messagePage",
-      "messageLinks",
-      "messagePeople",
       "related",
       "findDiscussion",
       "recordFollowing",
@@ -345,6 +426,7 @@ export function createRepositories(
   } = {},
 ) {
   const workspaces = createWorkspaceCache(db, options.workspaceCacheMs ?? 0, options.now);
+  const built = new WeakMap<ResolvedWorkspace, ReturnType<typeof standalone>>();
   return {
     forgetWorkspaces: (filter?: { userId?: string; organizationId?: string }) =>
       workspaces.forget(filter),
@@ -357,55 +439,40 @@ export function createRepositories(
       };
     },
     async forOwnerSession(identity: OwnerSessionIdentity) {
-      const owner = await ownerSession(db, identity);
-      function domain<T extends object, Reads extends keyof T>(
-        create: (db: DatabaseExecutor) => T,
-        reads: readonly Reads[],
-      ) {
-        return commitWrites(create(db), reads, (work) =>
+      return ownerRepositories(db, await ownerSession(db, identity));
+    },
+    /**
+     * The owner repositories of a session whose verified email the caller has read in this
+     * request, without reading it again. Writes still check the owner inside their transaction.
+     */
+    forVerifiedOwner(identity: OwnerSessionIdentity) {
+      return ownerRepositories(db, Object.freeze({ ...identity }));
+    },
+    /** The desktop heartbeat only writes, so it checks the owner once, inside its transaction. */
+    forOwnerDevices(identity: OwnerSessionIdentity) {
+      return {
+        touch: (installationId: string) =>
           commit(db, async (tx) => {
             await ownerSession(tx, identity);
-            return work(create(tx));
+            return touchHost(tx, identity.userId, installationId);
           }),
-        );
-      }
-      const devices = (db: DatabaseExecutor) => ({
-        register: (input: Parameters<typeof registerDevice>[2]) =>
-          registerDevice(db, owner.userId, input),
-        touch: (installationId: string) => touchHost(db, owner.userId, installationId),
-      });
-      const sharing = (db: DatabaseExecutor) => ({
-        invitation: (id: string) => readSharingInvitation(db, owner.userId, id),
-        decline: (id: string) => declineSharingInvitation(db, owner.userId, id),
-        accept: (id: string, organizationId: string) =>
-          createSharingService(db, { userId: owner.userId, organizationId }).accept(id),
-      });
-      return {
-        attention: () => accountAttention(db, owner.userId),
-        agentAlerts: () => agentWorkAlerts(db, owner.userId),
-        notifications: domain(
-          (db: DatabaseExecutor) => accountNotificationRepository(db, owner.userId),
-          ["get"],
-        ),
-        push: domain((db) => pushSubscriptionRepository(db, owner.userId), []),
-        agents: domain(
-          (db: DatabaseExecutor) =>
-            createAgentRepository(db, owner.userId, owner.installationId, owner.organizationId),
-          ["list"],
-        ),
-        devices: domain(devices, []),
-        sharing: domain(sharing, ["invitation"]),
       };
     },
     async forSession(identity: SessionIdentity) {
       const resolved = await workspaces.resolve(identity);
+      // A cached workspace keeps its repositories: they hold no state of their own, and the cache
+      // entry's lifetime and forgetting already bound them.
+      const kept = built.get(resolved);
+      if (kept) return kept;
       const session = Object.freeze({ ...identity });
-      return standalone(
+      const repositories = standalone(
         db,
         session,
         new WorkspaceRepositories(resolved.context, session, resolved),
         resolved,
       );
+      built.set(resolved, repositories);
+      return repositories;
     },
   };
 }

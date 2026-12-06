@@ -63,7 +63,6 @@ export async function openRequestForDevice(
       agentActorEntityId: turn.agentActorEntityId,
       sessionKey: session!.key,
       turnId: input.turnId,
-      epoch: input.epoch,
       kind: input.kind,
       mode: input.mode,
       nativeRequestId: input.nativeRequestId,
@@ -74,7 +73,11 @@ export async function openRequestForDevice(
     .onConflictDoNothing()
     .returning({ id: agentRequests.id, status: agentRequests.status });
   if (created) {
-    effectsFor(tx).hint({ audience: realtimeKeys.user(identity.userId), domain: "agent-work" });
+    effectsFor(tx).hint({
+      audience: realtimeKeys.user(identity.userId),
+      domain: "agent-work",
+      workOrganizationId: identity.organizationId,
+    });
     return created;
   }
   const [existing] = await tx
@@ -129,7 +132,11 @@ export async function closeRequestForDevice(
       )
       .returning({ id: agentRequests.id });
     if (changed.length) {
-      effectsFor(tx).hint({ audience: realtimeKeys.user(identity.userId), domain: "agent-work" });
+      effectsFor(tx).hint({
+        audience: realtimeKeys.user(identity.userId),
+        domain: "agent-work",
+        workOrganizationId: identity.organizationId,
+      });
       return { changed: true };
     }
   }

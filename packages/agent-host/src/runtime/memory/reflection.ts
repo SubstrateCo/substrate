@@ -185,48 +185,25 @@ export function createReflection(
           check.readyAt = last.readyAt;
           continue;
         }
-        const { events, runs } = await transcript(context, agent.id, through, after);
-        const memoryTurns = new Set(
-          runs
-            .filter((run) => envelopeKinds(run.envelope).session === "memory")
-            .map((run) => run.turnId),
-        );
-        const lastReviewEnd = events
-          .filter(
-            (event) =>
-              event.kind === "turn_finished" &&
-              event.data.status !== "completed" &&
-              memoryTurns.has(event.turnId),
-          )
+        // Only the turn ends in the range and their attempts' opening tags decide the check.
+        const ends = (
+          await context.store.events.finishedForAgent(org, agent.id, { after, through })
+        ).map((end) => ({ ...end, ...envelopeKinds(end.opening) }));
+        const lastReviewEnd = ends
+          .filter((end) => end.session === "memory" && end.status !== "completed")
           .at(-1);
-        if (lastReviewEnd && now - Date.parse(lastReviewEnd.createdAt) < reflectionBackoffMs) {
-          check.readyAt = Date.parse(lastReviewEnd.createdAt) + reflectionBackoffMs;
+        if (lastReviewEnd && now - lastReviewEnd.createdAt < reflectionBackoffMs) {
+          check.readyAt = lastReviewEnd.createdAt + reflectionBackoffMs;
           continue;
         }
-        const main = new Map(
-          runs
-            .filter((run) => {
-              const { session } = envelopeKinds(run.envelope);
-              return session !== null && session !== "memory";
-            })
-            .map((run) => [`${run.turnId}:${run.attempt}`, run]),
-        );
-        const finished = events.filter(
-          (event) => event.kind === "turn_finished" && main.has(`${event.turnId}:${event.attempt}`),
-        );
+        const finished = ends.filter((end) => end.session !== null && end.session !== "memory");
         const newest = finished.at(-1);
         if (!newest) continue;
-        const interactive = finished.some(
-          (event) =>
-            envelopeKinds(main.get(`${event.turnId}:${event.attempt}`)!.envelope).kind ===
-            "interactive",
-        );
-        const backlog =
-          completed &&
-          finished.some((event) => Date.parse(event.createdAt) <= completed.reflectedAt);
+        const interactive = finished.some((end) => end.kind === "interactive");
+        const backlog = completed && finished.some((end) => end.createdAt <= completed.reflectedAt);
         if (!interactive && !backlog && finished.length < reflectionUnattendedTurns) continue;
-        if (now - Date.parse(newest.createdAt) < reflectionIdleMs) {
-          check.readyAt = Date.parse(newest.createdAt) + reflectionIdleMs;
+        if (now - newest.createdAt < reflectionIdleMs) {
+          check.readyAt = newest.createdAt + reflectionIdleMs;
           continue;
         }
         check.readyAt = now + reflectionBackoffMs;

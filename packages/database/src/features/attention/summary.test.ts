@@ -26,10 +26,18 @@ const f = setupDatabase();
 const day = 86_400_000;
 const dateIn = (timeZone: string, offsetDays = 0) =>
   new Date(Date.now() + offsetDays * day).toLocaleDateString("en-CA", { timeZone });
-const inA = (count: number) => ({ count, organizations: [{ organizationId: f.orgA, count }] });
+const inA = (count: number, timeZone: string | null = null) => ({
+  count,
+  organizations: [{ organizationId: f.orgA, count }],
+  timeZone,
+});
 
 test("an account without workspace memberships has no attention", async () => {
-  expect(await accountAttention(f.db, "missing")).toEqual({ count: 0, organizations: [] });
+  expect(await accountAttention(f.db, "missing")).toEqual({
+    count: 0,
+    organizations: [],
+    timeZone: null,
+  });
 });
 
 test("a mention in a channel counts until its Inbox group is read", async () => {
@@ -232,10 +240,11 @@ test("a task due today counts in the account's own time zone", async () => {
       .insert(notificationPreferences)
       .values({ userId: "bob", timeZone })
       .onConflictDoUpdate({ target: notificationPreferences.userId, set: { timeZone } });
+  // The summary also carries the stored zone, so a client compares it without a settings read.
   await zone("Pacific/Kiritimati");
-  expect(await accountAttention(f.db, "bob")).toEqual(inA(1));
+  expect(await accountAttention(f.db, "bob")).toEqual(inA(1, "Pacific/Kiritimati"));
   await zone("Pacific/Honolulu");
-  expect(await accountAttention(f.db, "bob")).toEqual(inA(0));
+  expect(await accountAttention(f.db, "bob")).toEqual(inA(0, "Pacific/Honolulu"));
 });
 
 test("an overdue open deal counts and a won deal does not", async () => {
@@ -335,6 +344,7 @@ test("a workspace invitation counts in the account total only", async () => {
   expect(await accountAttention(f.db, "bob")).toEqual({
     count: 1,
     organizations: [{ organizationId: f.orgA, count: 0 }],
+    timeZone: null,
   });
   // Alice is already a member of A.
   expect(await accountAttention(f.db, "alice")).toEqual(inA(0));
@@ -382,6 +392,7 @@ test("shared messages deduplicate across workspaces while retaining each workspa
       { organizationId: f.orgA, count: 0 },
       { organizationId: f.orgB, count: 1 },
     ],
+    timeZone: null,
   });
   await f.db.update(messagingConnections).set({ disconnectedAt: new Date() });
   expect(await accountAttention(f.db, "bob")).toEqual({
@@ -390,6 +401,7 @@ test("shared messages deduplicate across workspaces while retaining each workspa
       { organizationId: f.orgA, count: 0 },
       { organizationId: f.orgB, count: 0 },
     ],
+    timeZone: null,
   });
 });
 

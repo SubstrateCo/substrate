@@ -25,7 +25,7 @@ test("project tasks expose only their own existing discussion without creating o
   ).toBe(discussionId);
   expect(
     detail.tasks.find((task) => task.entityId === second.entityId)?.discussionConversationId,
-  ).toBeNull();
+  ).toBeUndefined();
 });
 
 test("project members and available actors join current names, pictures and agent avatars", async () => {
@@ -159,17 +159,12 @@ test("project detail preserves protected output in one SELECT statement", async 
   );
   expect(actual.tasks.find((task) => task.entityId === visible.entityId)).toEqual({
     entityId: visible.entityId,
-    projectEntityId: project.entityId,
     parentTaskEntityId: null,
     title: "Visible",
-    description: "",
     status: visible.status,
     priority: "high",
     assigneeActorEntityId: f.alice,
     dueDate: "2026-12-01",
-    discussionConversationId: null,
-    archivedAt: null,
-    archivedByActorEntityId: null,
   });
   expect(actual.actors.map((actor) => actor.entityId)).toEqual([f.alice, f.bob]);
   expect(actual.members).toEqual([
@@ -213,6 +208,36 @@ test("single-statement getters retain minimum levels", async () => {
   expect<typeof task>(await bob.tasks.get(task.entityId, "comment")).toEqual(task);
   expect(await rejection(bob.tasks.get(task.entityId, "edit"))).toBeInstanceOf(AccessDeniedError);
   expect(await bob.projects.get(project.entityId)).toEqual(project);
+});
+
+test("project detail leaves task descriptions to the task read, so its size does not grow with them", async () => {
+  const alice = f.forActor(f.alice);
+  const bob = f.forActor(f.bob);
+  const long = "d".repeat(2000);
+  const bytes = async (description: string) => {
+    const project = await alice.projects.create({ name: "Sized" });
+    const created = [];
+    for (let index = 0; index < 10; index++)
+      created.push(
+        await alice.tasks.create({
+          projectEntityId: project.entityId,
+          title: `Task ${index}`,
+          description,
+        }),
+      );
+    const detail = await alice.projects.getDetail(project.entityId);
+    for (const task of detail.tasks) expect(task).not.toHaveProperty("description");
+    return { size: JSON.stringify(detail).length, task: created[0]! };
+  };
+  const short = await bytes("");
+  const described = await bytes(long);
+  // 10 descriptions add 20,000 characters when the detail carries them.
+  expect(described.size - short.size).toBeLessThan(100);
+  expect((await alice.tasks.get(described.task.entityId)).description).toBe(long);
+  expect(await rejection(bob.tasks.get(described.task.entityId))).toBeInstanceOf(AccessDeniedError);
+  expect(
+    await rejection(f.forActor(f.outsider, f.orgB).tasks.get(described.task.entityId)),
+  ).toBeInstanceOf(AccessDeniedError);
 });
 
 test("project detail denies revoked, deleted and foreign access", async () => {

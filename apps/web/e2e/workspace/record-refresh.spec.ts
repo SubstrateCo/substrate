@@ -11,7 +11,11 @@ const detailPaths = {
   companies: "/api/v1/contacts/company",
   deals: "/api/v1/crm/deal",
 } as const;
-const listPaths = { companies: "/api/v1/contacts/companies", deals: "/api/v1/crm/deals" } as const;
+// The deal list and the pipeline board are separate reads.
+const listPaths = {
+  companies: ["/api/v1/contacts/companies"],
+  deals: ["/api/v1/crm/deals", "/api/v1/crm/board"],
+} as const;
 
 async function record(actor: Actor, kind: Kind, view: "detail" | "collection") {
   const name = `Private ${kind} ${view} refresh`;
@@ -88,10 +92,10 @@ async function record(actor: Actor, kind: Kind, view: "detail" | "collection") {
   };
 }
 
-async function failReads(page: Page, pathname: string) {
+async function failReads(page: Page, pathnames: string | readonly string[]) {
   let status = 500;
   await page.route(
-    (url) => url.pathname === pathname,
+    (url) => [pathnames].flat().includes(url.pathname),
     (route) =>
       status === 200
         ? route.continue()

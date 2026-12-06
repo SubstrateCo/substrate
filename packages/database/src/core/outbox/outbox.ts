@@ -2,7 +2,7 @@ import type { RealtimeHint } from "@substrate/contracts/realtime";
 
 import type { DatabaseExecutor } from "../executor";
 import { realtimeOutbox, type RealtimeChange } from "./schema";
-import { eq, gte, lt, or, sql } from "drizzle-orm";
+import { gte, lt, or, sql } from "drizzle-orm";
 
 export interface OutboxBatch {
   id: string;
@@ -32,19 +32,13 @@ export async function claimOutbox(
   db: DatabaseExecutor,
   limit = outboxClaimLimit,
 ): Promise<OutboxBatch[]> {
-  await db
-    .delete(realtimeOutbox)
-    .where(
-      or(
-        gte(realtimeOutbox.attempts, outboxMaxAttempts),
-        lt(realtimeOutbox.createdAt, sql`now() - ${outboxMaxAge}::interval`),
-      ),
-    );
+  // Spent and expired batches are never claimed; pruneOutbox deletes them.
   const rows = await db.execute<{ id: string; changes: RealtimeChange[] }>(sql`
     WITH due AS (
       SELECT ${realtimeOutbox.id} AS id FROM ${realtimeOutbox}
       WHERE ${realtimeOutbox.nextAttemptAt} <= now()
         AND ${realtimeOutbox.attempts} < ${outboxMaxAttempts}
+        AND ${realtimeOutbox.createdAt} >= now() - ${outboxMaxAge}::interval
       ORDER BY ${realtimeOutbox.createdAt}
       FOR UPDATE SKIP LOCKED LIMIT ${limit}
     )
@@ -57,6 +51,21 @@ export async function claimOutbox(
   return [...rows];
 }
 
-export async function finishOutbox(db: DatabaseExecutor, id: string) {
-  await db.delete(realtimeOutbox).where(eq(realtimeOutbox.id, id));
+/** Deletes batches that the relay will no longer claim. */
+export async function pruneOutbox(db: DatabaseExecutor) {
+  const deleted = await db
+    .delete(realtimeOutbox)
+    .where(
+      or(
+        gte(realtimeOutbox.attempts, outboxMaxAttempts),
+        lt(realtimeOutbox.createdAt, sql`now() - ${outboxMaxAge}::interval`),
+      ),
+    )
+    .returning({ id: realtimeOutbox.id });
+  return deleted.length;
+}
+
+export async function finishOutbox(db: DatabaseExecutor, ids: readonly string[]) {
+  if (!ids.length) return;
+  await db.delete(realtimeOutbox).where(sql`${realtimeOutbox.id} = ANY(${sql.param(ids)}::uuid[])`);
 }

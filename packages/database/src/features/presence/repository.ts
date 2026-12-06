@@ -98,6 +98,14 @@ export async function readPresencePreferences(
   identity: PresenceIdentity,
 ): Promise<StoredPresencePreferences> {
   await requirePerson(db, identity);
+  return storedPresencePreferences(db, identity);
+}
+
+/** The stored preferences of a person the caller has checked. */
+async function storedPresencePreferences(
+  db: DatabaseExecutor,
+  identity: PresenceIdentity,
+): Promise<StoredPresencePreferences> {
   const [row] = await db
     .select({
       account: presenceAccountPreferences,
@@ -134,12 +142,8 @@ export async function writePresencePreferences(
 > {
   return commit(db, async (tx) => {
     const person = await requirePerson(tx, identity);
-    await tx
-      .insert(presenceAccountPreferences)
-      .values({ userId: identity.userId })
-      .onConflictDoNothing();
-    await tx.insert(presencePreferences).values(identity).onConflictDoNothing();
-    const current = await readPresencePreferences(tx, identity);
+    // Defaults stand in for rows that do not exist yet; the rows are created only to change them.
+    const current = await storedPresencePreferences(tx, identity);
     const preferences: PresencePreferences = { ...current.preferences };
     if (input.mode !== undefined) preferences.mode = input.mode;
     if (input.sharing !== undefined) preferences.sharing = input.sharing;
@@ -151,8 +155,30 @@ export async function writePresencePreferences(
     }
     if (input.expiresAt && new Date(input.expiresAt).getTime() <= Date.now())
       throw new ValidationError("Away expiration must be in the future.");
-    const globalChanged = input.mode !== undefined || input.expiresAt !== undefined;
-    let revision = current.revision;
+    const expiry = (value: string | null) => (value === null ? null : Date.parse(value));
+    // A save that repeats the stored values writes nothing and tells no one.
+    const globalChanged =
+      preferences.mode !== current.preferences.mode ||
+      expiry(preferences.expiresAt) !== expiry(current.preferences.expiresAt);
+    const visibilityChanged =
+      preferences.sharing !== current.preferences.sharing ||
+      preferences.partnerSharing !== current.preferences.partnerSharing;
+    if (!globalChanged && !visibilityChanged)
+      return {
+        preferences,
+        revision: current.revision,
+        person,
+        globalChanged,
+        checkedAt: Date.now(),
+      };
+    const [created] = await tx
+      .insert(presenceAccountPreferences)
+      .values({ userId: identity.userId })
+      .onConflictDoNothing()
+      .returning({ revision: presenceAccountPreferences.revision });
+    await tx.insert(presencePreferences).values(identity).onConflictDoNothing();
+    // A row created just now starts at its own revision, not the read's default.
+    let revision = created?.revision ?? current.revision;
     if (globalChanged) {
       const [row] = await tx
         .update(presenceAccountPreferences)
@@ -164,14 +190,14 @@ export async function writePresencePreferences(
         .where(
           and(
             eq(presenceAccountPreferences.userId, identity.userId),
-            eq(presenceAccountPreferences.revision, current.revision),
+            eq(presenceAccountPreferences.revision, revision),
           ),
         )
         .returning({ revision: presenceAccountPreferences.revision });
       if (!row) throw new ConflictError("Presence preferences changed. Try again.");
       revision = row.revision;
     }
-    if (input.sharing !== undefined || input.partnerSharing !== undefined) {
+    if (visibilityChanged) {
       // Write only supplied visibility fields, so concurrent partial edits do not clobber each other.
       const visibility: Partial<Pick<PresencePreferences, "sharing" | "partnerSharing">> = {};
       if (input.sharing !== undefined) visibility.sharing = input.sharing;

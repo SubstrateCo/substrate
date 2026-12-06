@@ -1,11 +1,11 @@
-import { realtimeKeys } from "@substrate/contracts/realtime";
+import { attentionHint, realtimeKeys } from "@substrate/contracts/realtime";
 
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { user } from "../authentication/schema";
 import { requireVerifiedUser } from "../authentication/verified-user";
 import { effectsFor } from "../effects";
 import type { DatabaseExecutor } from "../executor";
-import { isOrganizationAdmin } from "../organizations/roles";
+import { humanAdminActors, isOrganizationAdmin } from "../organizations/roles";
 import { organization } from "../organizations/schema";
 import type { SessionIdentity } from "../session/identity";
 import { workspaceContext } from "../session/workspace";
@@ -14,17 +14,37 @@ import { connectionInvitations, organizationConnections } from "./schema";
 import { and, eq, gt, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { SelectedFields } from "drizzle-orm/pg-core";
 
+/**
+ * Tells the people who see an invitation that it changed. A pending invitation shows only to the
+ * admins of both workspaces, in their connection lists and Focus, and to its recipient. Only an
+ * accepted one, which connects the workspaces, changes what every member can reach.
+ */
 export async function connectionInvitationHints(
   db: DatabaseExecutor,
   invite: typeof connectionInvitations.$inferSelect,
+  { connected = false }: { connected?: boolean } = {},
 ) {
   const effects = effectsFor(db);
-  effects.hint({ audience: realtimeKeys.organization(invite.organizationId), domain: "access" });
-  if (invite.targetOrganizationId)
-    effects.hint({
-      audience: realtimeKeys.organization(invite.targetOrganizationId),
-      domain: "access",
-    });
+  const organizationIds = [invite.organizationId, invite.targetOrganizationId].filter(
+    (id): id is string => !!id,
+  );
+  const target = invite.targetOrganizationId;
+  let admins: Awaited<ReturnType<typeof humanAdminActors>> = [];
+  if (connected) {
+    for (const organizationId of organizationIds)
+      effects.hint({ audience: realtimeKeys.organization(organizationId), domain: "access" });
+    if (target) admins = await humanAdminActors(db, [target]);
+  } else {
+    admins = await humanAdminActors(db, organizationIds);
+    for (const admin of admins)
+      effects.hint({
+        audience: realtimeKeys.actor(admin.organizationId, admin.actorId),
+        domain: "access",
+      });
+  }
+  // The target's admins see the request in Focus, also from their other workspaces.
+  for (const admin of admins)
+    if (admin.organizationId === target) effects.hint(attentionHint(admin.userId, target));
   const people = await db.select({ id: user.id }).from(user).where(eq(user.email, invite.email));
   for (const person of people)
     effects.hint({ audience: realtimeKeys.user(person.id), domain: "access" });
@@ -163,7 +183,6 @@ export async function acceptConnectionInvitation(
       .values({
         ...organizationPair(invite.organizationId, scope.organizationId),
         approval: "active",
-        approvedBy: scope.userId,
       })
       .onConflictDoUpdate({
         target: [
@@ -172,7 +191,6 @@ export async function acceptConnectionInvitation(
         ],
         set: {
           approval: "active",
-          approvedBy: scope.userId,
           disconnectedAt: null,
           version: sql`${organizationConnections.version} + 1`,
         },
@@ -184,7 +202,7 @@ export async function acceptConnectionInvitation(
       .returning();
     if (!connected)
       throw new ValidationError("A new connection invitation is required after disconnecting.");
-    await connectionInvitationHints(tx, accepted);
+    await connectionInvitationHints(tx, accepted, { connected: true });
     return {
       status: "accepted" as const,
       organizationId: scope.organizationId,

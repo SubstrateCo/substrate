@@ -1,6 +1,7 @@
 import { entities } from "../../core/entities/schema";
 import { entityLinks } from "../../core/links/schema";
 import { AccessDeniedError, ValidationError } from "../../errors";
+import { measureDatabaseWork } from "../../measurement";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { entityActivity } from "../activity/schema";
@@ -48,6 +49,26 @@ test("a link reads from both tasks and stores one row for each direction rule", 
     blocks!.id,
     relates!.id,
   ]);
+});
+
+test("a new link reads each task once and reads existing pairs only when the insert conflicts", async () => {
+  const { alice, open, second } = await twoProjects();
+  const added = await measureDatabaseWork(() =>
+    alice.tasks.addLink(open.entityId, "related_to", second.entityId),
+  );
+  expect((await alice.tasks.listLinks(open.entityId)).map((link) => link.id)).toEqual([
+    added.result.id,
+  ]);
+  // BEGIN, each task once, the link, both events in one insert, the task's touch, COMMIT.
+  expect(added.statements).toBe(7);
+  // Existing pairs still name what already exists.
+  await alice.tasks.addLink(open.entityId, "duplicates", second.entityId);
+  expect(
+    await rejection(alice.tasks.addLink(second.entityId, "duplicated_by", open.entityId)),
+  ).toEqual(new ValidationError("These tasks already have this link."));
+  expect(
+    await rejection(alice.tasks.addLink(open.entityId, "duplicated_by", second.entityId)),
+  ).toEqual(new ValidationError("These tasks are already marked as duplicates."));
 });
 
 test("a finished or canceled blocker stops blocking", async () => {

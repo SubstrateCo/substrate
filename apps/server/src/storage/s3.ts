@@ -65,13 +65,42 @@ export function createS3Storage(
       } finally {
         await reader.cancel();
       }
-      const bytes = new Uint8Array(length);
-      let offset = 0;
-      for (const chunk of chunks) {
-        bytes.set(chunk, offset);
-        offset += chunk.length;
+      return joinChunks(chunks, length);
+    },
+    async readHead(key, maxBytes) {
+      let object: GetObjectCommandOutput;
+      try {
+        object = await client.send(
+          new GetObjectCommand({ Bucket, Key: key, Range: `bytes=0-${maxBytes - 1}` }),
+        );
+      } catch (error) {
+        if (error instanceof Error && ["NoSuchKey", "NotFound"].includes(error.name))
+          throw new ObjectNotFoundError("Object not found.", { cause: error });
+        // An empty object has no first byte, so no range of it can be satisfied.
+        if (error instanceof Error && error.name === "InvalidRange")
+          return { bytes: new Uint8Array(), size: 0 };
+        throw error;
       }
-      return bytes;
+      if (!object.Body) throw new Error("Object has no body.");
+      // A ranged response names the whole size after the slash: "bytes 0-99/1234".
+      const total = object.ContentRange?.split("/")[1];
+      const size = total === undefined ? (object.ContentLength ?? 0) : Number(total);
+      const reader = object.Body.transformToWebStream().getReader();
+      const chunks: Uint8Array[] = [];
+      let length = 0;
+      try {
+        // A server that ignores the range sends the whole object; stop at the limit.
+        while (length < maxBytes) {
+          const result = await reader.read();
+          if (result.done) break;
+          const chunk = result.value.subarray(0, maxBytes - length);
+          length += chunk.length;
+          chunks.push(chunk);
+        }
+      } finally {
+        await reader.cancel();
+      }
+      return { bytes: joinChunks(chunks, length), size };
     },
     async put(key, bytes, contentType) {
       await client.send(
@@ -125,4 +154,14 @@ export function createS3Storage(
       return (result.Deleted ?? []).flatMap(({ Key }) => (Key && requested.has(Key) ? [Key] : []));
     },
   };
+}
+
+function joinChunks(chunks: Uint8Array[], length: number) {
+  const bytes = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return bytes;
 }

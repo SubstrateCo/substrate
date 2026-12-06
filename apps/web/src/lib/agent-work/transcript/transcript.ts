@@ -3,6 +3,7 @@ import type {
   TurnEventView,
   TurnOutputView,
 } from "@substrate/contracts/agent-work";
+import { turnTranscriptRetentionMs } from "@substrate/contracts/agent-work/desktop";
 import type { HarnessPlan, ToolProgress } from "@substrate/contracts/harness-runtime";
 
 import { transcriptNotice } from "../status";
@@ -168,6 +169,7 @@ export function groupTranscriptEntries(entries: readonly TranscriptEntry[]): Tra
 export type TranscriptBodyState =
   | { kind: "unavailable"; reason: string }
   | { kind: "elsewhere"; notice: string }
+  | { kind: "removed" }
   | { kind: "timeline" }
   | { kind: "loading" }
   | { kind: "error"; error: Error };
@@ -179,16 +181,24 @@ export function transcriptBody({
   local,
   events,
   error,
+  now,
 }: {
   unavailable?: string;
   device?: string;
-  turn: { loading: boolean; loaded: boolean };
+  /** finishedAt: when the turn ended, if it did. Desktops delete older steps after a while. */
+  turn: { loading: boolean; loaded: boolean; finishedAt?: string | null };
   local: boolean | undefined;
   events: { loaded: boolean; pending: boolean };
   error: Error | null;
+  now?: number;
 }): TranscriptBodyState {
   if (unavailable) return { kind: "unavailable", reason: unavailable };
   if (turn.loaded && events.loaded) return { kind: "timeline" };
+  const removed =
+    !!turn.finishedAt &&
+    (now ?? Date.now()) - Date.parse(turn.finishedAt) > turnTranscriptRetentionMs;
+  // A desktop keeps a turn's steps for a limited time; a read still under way may find some.
+  if (removed && local !== undefined && !(local && events.pending)) return { kind: "removed" };
   if (local === false) return { kind: "elsewhere", notice: transcriptNotice(device) };
   if (turn.loading || (turn.loaded && (local === undefined || events.pending)))
     return { kind: "loading" };

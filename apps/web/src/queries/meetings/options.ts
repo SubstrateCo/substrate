@@ -6,12 +6,26 @@ import { isAccessFailure } from "@/api/access-failure";
 import { getMeeting } from "@/api/meetings/requests";
 import { queryKeys } from "@/queries/keys";
 import { shareMeetingSnapshot } from "@/queries/meetings/snapshot-order";
+import { realtimeStaleTime } from "@/queries/realtime/stale-time";
 
-export function meetingPollInterval(snapshot: MeetingSnapshot | undefined, participantId?: string) {
+/**
+ * An admitted participant keeps safety polling for stalled signaling. Otherwise meeting hints
+ * refresh the snapshot while realtime is `live`, so it polls only as a fallback.
+ */
+export function meetingPollInterval(
+  snapshot: MeetingSnapshot | undefined,
+  participantId?: string,
+  live = false,
+) {
   const active =
     participantId &&
     snapshot?.call?.participants.some((participant) => participant.id === participantId);
-  return active ? 15_000 : 30_000;
+  if (active) return 15_000;
+  return live ? false : 30_000;
+}
+
+function knownWithoutCall(snapshot: MeetingSnapshot | undefined) {
+  return snapshot?.availability === "available" && !snapshot.call;
 }
 
 export const meetingQueryOptions = (
@@ -19,6 +33,7 @@ export const meetingQueryOptions = (
   conversationId: string,
   activeParticipantId?: string,
   threadId?: string,
+  live = false,
 ) =>
   queryOptions({
     queryKey: queryKeys.meeting(organizationId, conversationId, threadId),
@@ -34,9 +49,17 @@ export const meetingQueryOptions = (
       ),
     // One failed read is not an outage; lost access is final.
     retry: (failures, error) => failures < 1 && !isAccessFailure(error),
+    // Hints about the people and media of a call refresh only the session of someone in it.
+    meta: activeParticipantId ? { meetingParticipant: activeParticipantId } : undefined,
+    // A call that starts sends every viewer of the conversation a hint, so while realtime is live
+    // a known "no call" stays true until one arrives: a conversation switch reads nothing.
+    staleTime: (query) =>
+      live && !activeParticipantId && knownWithoutCall(query.state.data)
+        ? Infinity
+        : realtimeStaleTime(query),
     refetchInterval: (query) => {
       if (isAccessFailure(query.state.error)) return false;
-      return meetingPollInterval(query.state.data, activeParticipantId);
+      return meetingPollInterval(query.state.data, activeParticipantId, live);
     },
     refetchIntervalInBackground: Boolean(activeParticipantId),
   });

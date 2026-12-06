@@ -29,7 +29,8 @@ export interface Project {
   level?: PermissionLevel;
 }
 export type TaskDraft = z.output<typeof taskFields>;
-export interface Task extends TaskDraft {
+/** A project's task item. Its description loads with the task's own read. */
+export interface Task extends Omit<TaskDraft, "description"> {
   entityId: string;
   projectEntityId: string;
   parentTaskEntityId: string | null;
@@ -55,6 +56,10 @@ export interface ProjectDetail {
     assignable: boolean;
     email: string | null;
   }[];
+  /** Open tasks only: archived ones load with the Archived tab or the task's own read. */
   tasks: Task[];
+  /** Each archived task that an open subtask names as its parent. */
+  archivedParents: { entityId: string; title: string; archivedAt: string }[];
+  archivedCount: number;
   links: TaskLinkView[];
 }

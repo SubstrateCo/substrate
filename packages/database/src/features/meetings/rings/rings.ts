@@ -67,7 +67,9 @@ async function ringContext(db: DatabaseExecutor, ring: Ring, preloaded?: Preload
     (await db.select().from(meetingCalls).where(eq(meetingCalls.id, ring.callId)))[0];
   const members =
     preloaded?.members ??
-    (call?.conversationId ? await meetingMembers(db, call.conversationId) : []);
+    (call?.conversationId
+      ? await meetingMembers(db, call.conversationId, { callId: ring.callId })
+      : []);
   const endpoints =
     preloaded?.endpoints ??
     (await db.select().from(meetingEndpoints).where(eq(meetingEndpoints.callId, ring.callId)));
@@ -117,7 +119,9 @@ async function loadRingContext(
 ): Promise<PreloadedRingContext | undefined> {
   const [call] = await db.select().from(meetingCalls).where(eq(meetingCalls.id, callId));
   if (!call) return undefined;
-  const members = call.conversationId ? await meetingMembers(db, call.conversationId) : [];
+  const members = call.conversationId
+    ? await meetingMembers(db, call.conversationId, { callId })
+    : [];
   const endpoints = await db
     .select()
     .from(meetingEndpoints)
@@ -239,7 +243,13 @@ export function createMeetingRingRepository(
       if (contexts.has(callId)) continue;
       const [call] = await tx.select().from(meetingCalls).where(eq(meetingCalls.id, callId));
       if (!call?.conversationId) throw new AccessDeniedError();
-      contexts.set(callId, { call, members: await meetingMembers(tx, call.conversationId) });
+      contexts.set(callId, {
+        call,
+        members: await meetingMembers(tx, call.conversationId, {
+          actorIds: [actorId],
+          callId,
+        }),
+      });
     }
     return rings.map((ring) => {
       const { call, members } = contexts.get(ring.callId)!;
@@ -289,7 +299,9 @@ export function createMeetingRingRepository(
         if (!candidate?.conversationId) throw new AccessDeniedError();
         const call = await claimCall(tx, candidate);
         if (!call.conversationId) throw new AccessDeniedError();
-        const members = await meetingMembers(tx, call.conversationId);
+        const members = await meetingMembers(tx, call.conversationId, {
+          actorIds: [actorId, input.targetActorId],
+        });
         const caller = members.find(
           (m) => m.actorId === actorId && m.organizationId === identity.organizationId,
         );
@@ -419,7 +431,9 @@ export function createMeetingRingRepository(
               eq(meetingCalls.conversationId, input.conversationId),
             ),
           );
-        const members = call?.conversationId ? await meetingMembers(tx, call.conversationId) : [];
+        const members = call?.conversationId
+          ? await meetingMembers(tx, call.conversationId, { actorIds: [actorId], callId: call.id })
+          : [];
         if (!call?.conversationId || !members.some((m) => m.actorId === actorId))
           throw new AccessDeniedError();
         const rings = await tx
@@ -450,7 +464,13 @@ export function createMeetingRingRepository(
         if (!candidate) throw new AccessDeniedError();
         const call = await claimCall(tx, candidate);
         const currentRing = await owned(tx, input.ringId, actorId, "target");
-        const members = call.conversationId ? await meetingMembers(tx, call.conversationId) : [];
+        // A ring that is no longer pending still names its caller.
+        const members = call.conversationId
+          ? await meetingMembers(tx, call.conversationId, {
+              actorIds: [actorId, currentRing.callerActorEntityId],
+              callId: call.id,
+            })
+          : [];
         const endpoints =
           currentRing.state === "pending" && currentRing.expiresAt.getTime() > Date.now()
             ? await tx.select().from(meetingEndpoints).where(eq(meetingEndpoints.callId, call.id))

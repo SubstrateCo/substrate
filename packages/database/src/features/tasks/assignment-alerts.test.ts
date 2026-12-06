@@ -68,6 +68,7 @@ for (const status of ["completed", "canceled"] as const)
       expect(closed.hints).toContainEqual({
         audience: realtimeKeys.actor(f.orgA, actor),
         domain: "notifications",
+        scope: "read",
       });
   });
 

@@ -1,6 +1,14 @@
 import { outboxClaimLimit, type OutboxBatch } from "@substrate/database/trusted";
 
-const outboxRelayMs = 5_000;
+import { createWakeLoop, systemTimers, type Timers } from "../../../shared/wake-loop";
+
+/**
+ * Finds batches that no publish failure announced: a crash, or another instance's failure. Clients
+ * of a crashed instance resync when they reconnect elsewhere, so only the rest wait this long.
+ */
+const outboxBackstopMs = 5 * 60_000;
+/** A stored batch is due 10 seconds after its commit; the relay looks a moment later. */
+const outboxRetryMs = 11_000;
 
 interface Dependencies {
   claim: () => Promise<OutboxBatch[]>;
@@ -11,7 +19,11 @@ interface Dependencies {
 
 export function createOutboxRelay(
   dependencies: Dependencies,
-  { claimLimit = outboxClaimLimit, maxRounds = 50 } = {},
+  {
+    claimLimit = outboxClaimLimit,
+    maxRounds = 50,
+    timers = systemTimers,
+  }: { claimLimit?: number; maxRounds?: number; timers?: Timers } = {},
 ) {
   let running: Promise<void> | undefined;
   async function flush() {
@@ -37,15 +49,11 @@ export function createOutboxRelay(
       });
     return running;
   }
+  const loop = createWakeLoop(trigger, { backstopMs: outboxBackstopMs, timers });
   return {
     trigger,
-    start(intervalMs = outboxRelayMs) {
-      const timer = setInterval(() => void trigger(), intervalMs);
-      timer.unref();
-      return async () => {
-        clearInterval(timer);
-        await running;
-      };
-    },
+    /** Called after a publish failure: the relay runs once the stored batch is due. */
+    retry: () => loop.wake(timers.now() + outboxRetryMs),
+    start: () => loop.start(),
   };
 }

@@ -9,7 +9,7 @@ import { ownerBatchWindowMs, type ItemRow } from "../queue/items";
 import type { SessionRow } from "../queue/sessions";
 import { agentRoutines } from "../routines/routines.schema";
 import { visibleAmong } from "../status/status";
-import { turnSourceMessages } from "../turns/turn-sources";
+import type { turnSourceMessages } from "../turns/turn-sources";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 export function queueBlocker({
@@ -57,12 +57,9 @@ export async function activitySubjects(
   items: ItemRow[],
   turns: TurnRow[],
   sessions: Map<string, SessionRow>,
-  visible: (session: SessionRow) => boolean,
+  visible: ((session: SessionRow) => boolean) & { conversations: ReadonlySet<string> },
+  sources: Awaited<ReturnType<typeof turnSourceMessages>>,
 ) {
-  const sources = await turnSourceMessages(
-    db,
-    turns.map((turn) => turn.id),
-  );
   const shown = items.filter((item) => {
     const session = sessions.get(item.sessionId);
     return session && visible(session);
@@ -103,10 +100,15 @@ export async function activitySubjects(
           ),
         )
     : [];
-  const readable = await visibleAmong(db, identity, [
-    ...messages.map((message) => message.conversationId),
-    ...routines.map((routine) => routine.destinationConversationId),
-  ]);
+  const readable = await visibleAmong(
+    db,
+    identity,
+    [
+      ...messages.map((message) => message.conversationId),
+      ...routines.map((routine) => routine.destinationConversationId),
+    ],
+    visible.conversations,
+  );
   const subjects: Record<string, string> = {};
   for (const message of messages)
     if (readable.has(message.conversationId) && message.text.trim())

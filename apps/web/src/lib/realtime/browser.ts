@@ -16,17 +16,33 @@ export interface BrowserRealtimeSocket {
   send(text: string): void;
 }
 
+/** Calls `check` when the page shows again or the network returns; returns a function that stops. */
+function watchPageWake(check: () => void) {
+  const visible = () => {
+    if (document.visibilityState === "visible") check();
+  };
+  document.addEventListener("visibilitychange", visible);
+  window.addEventListener("online", check);
+  return () => {
+    document.removeEventListener("visibilitychange", visible);
+    window.removeEventListener("online", check);
+  };
+}
+
 export function createBrowserRealtime({
   origin = window.location.origin,
   createSocket = (url) => new WebSocket(url),
   random,
   schedule,
+  watchWake = watchPageWake,
 }: {
   origin?: string;
   createSocket?: (url: URL) => BrowserRealtimeSocket;
   random?: () => number;
   schedule?: (callback: () => void, delay: number) => ReturnType<typeof setTimeout>;
+  watchWake?: (check: () => void) => () => void;
 } = {}): RealtimeAPI {
+  let stopWake: (() => void) | undefined;
   const listeners = new Set<(event: RealtimeUpdate) => void>();
   const connection = createRealtimeConnection({
     origin,
@@ -59,9 +75,13 @@ export function createBrowserRealtime({
       };
     },
     async disconnect() {
+      stopWake?.();
+      stopWake = undefined;
       connection.disconnect();
     },
     async connect(input) {
+      // Timers may not run while the page is hidden or the machine sleeps.
+      stopWake ??= watchWake(() => connection.checkLiveness());
       connection.connect(input);
     },
     async setPresenceActivity(input) {
@@ -69,6 +89,9 @@ export function createBrowserRealtime({
     },
     async watchPresence(input) {
       connection.watchPresence(input);
+    },
+    async setViewing(input) {
+      connection.setViewing(input);
     },
   };
 }

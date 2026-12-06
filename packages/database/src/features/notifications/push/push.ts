@@ -184,16 +184,18 @@ export async function loadPushDelivery(
   };
 }
 
+/** How long a failed push waits before its next attempt; null after the last attempt. */
+export const pushRetryDelayMs = (attempt: number) =>
+  attempt < pushAttemptLimit ? 2 ** attempt * 30_000 : null;
+
 /** Ends a claimed attempt. A retry waits longer after each failure, up to the attempt limit. */
 export async function finishPush(
   db: DatabaseExecutor,
   claimed: Pick<ClaimedPush, "kind" | "id" | "attempt">,
   retry: boolean,
 ) {
-  const pushDueAt =
-    retry && claimed.attempt < pushAttemptLimit
-      ? new Date(Date.now() + 2 ** claimed.attempt * 30_000)
-      : null;
+  const delay = retry ? pushRetryDelayMs(claimed.attempt) : null;
+  const pushDueAt = delay === null ? null : new Date(Date.now() + delay);
   if (claimed.kind === "agent")
     await db
       .update(agentPushes)

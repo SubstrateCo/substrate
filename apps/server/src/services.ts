@@ -48,6 +48,8 @@ import { createTasksService } from "./v1/tasks/service";
 
 export function createServices(deps: {
   db: Database;
+  /** Read-only connections for audited read-only agent tools; without it they use `db`. */
+  readOnlyDb?: Database;
   storage: ObjectStorage;
   images: ImageCodec;
   publish: CommittedPublisher;

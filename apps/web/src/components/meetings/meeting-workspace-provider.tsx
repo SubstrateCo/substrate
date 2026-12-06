@@ -6,16 +6,14 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { sameMeetingScope } from "@/components/meetings/conversation/meeting-scope";
 import { MeetingWorkspaceContext } from "@/components/meetings/meeting-context";
-import { createMeetingSoundController } from "@/components/meetings/sounds";
+import { useMeetingSounds } from "@/components/meetings/sounds/use-meeting-sounds";
 import {
-  meetingWindowHeartbeatMs,
   meetingWindowStaleMs,
+  meetingWindowWatchMs,
   meetingWindowURL,
   openMeetingWindow,
   openMeetingWindowChannel,
 } from "@/components/meetings/window/meeting-window-channel";
-import { useDisposeOnUnmount } from "@/hooks/use-dispose-on-unmount";
-import { useMeetingRingPreferences } from "@/lib/device-preferences/meeting-ring";
 import type { MessageLocation } from "@/queries/messaging/messages/new-messages";
 import { toast } from "sonner";
 
@@ -29,7 +27,8 @@ export function MeetingWorkspaceProvider({
   const [selection, setSelection] = useState<MessageLocation | null>(null);
   const meetingWindow = useRef<Window | null>(null);
   const lastAnnounced = useRef(0);
-  const [sounds] = useState(createMeetingSoundController);
+  const closeWatched = useRef<() => void>(undefined);
+  const sounds = useMeetingSounds(userId);
   const router = useRouter();
   useEffect(() => {
     const closed = () => {
@@ -41,7 +40,10 @@ export function MeetingWorkspaceProvider({
     const channel = openMeetingWindowChannel((message) => {
       if (message.type === "active") {
         lastAnnounced.current = Date.now();
-        setSelection(message.scope);
+        // A repeated announcement keeps the same selection, so consumers do not render again.
+        setSelection((current) =>
+          current && sameMeetingScope(current, message.scope) ? current : message.scope,
+        );
       }
       if (message.type === "closed") closed();
       // Links opened in the call window open here, in the workspace.
@@ -56,27 +58,26 @@ export function MeetingWorkspaceProvider({
     });
     // A meeting window that outlived a reload of this window reports itself.
     channel.post({ type: "query" });
+    closeWatched.current = closed;
+    return () => {
+      closeWatched.current = undefined;
+      channel.close();
+    };
+  }, [router, sounds]);
+  const open = selection !== null;
+  useEffect(() => {
+    if (!open) return;
     // A closing or crashed meeting window cannot always report that it closed. Without a handle,
     // as after this window reloads, the window counts as closed once it stops announcing itself.
+    // Only an open meeting is watched.
     const watch = setInterval(() => {
       const opened = meetingWindow.current;
       const silent =
         lastAnnounced.current > 0 && Date.now() - lastAnnounced.current > meetingWindowStaleMs;
-      if (opened ? opened.closed : silent) closed();
-    }, meetingWindowHeartbeatMs);
-    return () => {
-      clearInterval(watch);
-      channel.close();
-    };
-  }, [router, sounds]);
-  const preferences = useMeetingRingPreferences(userId);
-  useEffect(() => {
-    void sounds.setOutputDevice(preferences.speakerId);
-  }, [preferences.speakerId, sounds]);
-  useEffect(() => {
-    sounds.setRingVolume(preferences.volume);
-  }, [preferences.volume, sounds]);
-  useDisposeOnUnmount(sounds, (controller) => controller.dispose());
+      if (opened ? opened.closed : silent) closeWatched.current?.();
+    }, meetingWindowWatchMs);
+    return () => clearInterval(watch);
+  }, [open]);
   return (
     <MeetingWorkspaceContext
       value={{

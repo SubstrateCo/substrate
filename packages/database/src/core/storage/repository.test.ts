@@ -62,12 +62,16 @@ describe("stored file relationships", () => {
       queries.length = 0;
       expect(await repo.getUpload(scope, id)).toEqual({ upload, completed: null });
       expect(queries).toHaveLength(1);
+      queries.length = 0;
       const completed = await repo.complete(scope, id, {
         objectKey: `objects/${id}/hash`,
         contentType: "image/webp",
         size: 5,
         sha256: "a".repeat(64),
       });
+      // Upload, scope (not for avatars), insert and deletion recheck: the insert's conflict finds
+      // an earlier completion, so no read comes first. Before: one more read.
+      expect(queries).toHaveLength(purpose === "avatar" ? 3 : 4);
       await db
         .update(fileUploads)
         .set({ expiresAt: new Date(0) })
@@ -203,12 +207,11 @@ describe("stored file relationships", () => {
     const id = crypto.randomUUID();
     const input = Object.assign(
       { purpose: "file" as const, filename: "report.txt", contentType: "text/plain", size: 5 },
-      { createdAt: new Date(0), deletedAt: new Date(0), temporaryCleanedAt: new Date(0) },
+      { createdAt: new Date(0), deletedAt: new Date(0) },
     );
     const upload = await repo.createUpload(scope, input, id, new Date(Date.now() + 60_000));
     expect(upload.createdAt.getTime()).toBeGreaterThan(0);
     expect(upload.deletedAt).toBeNull();
-    expect(upload.temporaryCleanedAt).toBeNull();
     const verified = Object.assign(
       {
         objectKey: `objects/${id}/hash`,

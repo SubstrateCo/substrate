@@ -9,6 +9,11 @@ export const listDeals = ({
   signal,
 }: ApiInput<RecordListInput & { outcome?: DealOutcome }>) =>
   readResult(api.crm.deals.$get({ query: { ...data, limit: "100" } }, { init: { signal } }));
+export const getBoardDeals = ({
+  data,
+  signal,
+}: ApiInput<{ organizationId: string; search?: string }>) =>
+  readResult(api.crm.board.$get({ query: data }, { init: { signal } }));
 export const getDeal = ({ data, signal }: ApiInput<{ organizationId: string; entityId: string }>) =>
   readResult(api.crm.deal.$get({ query: data }, { init: { signal } }));
 export const getPipeline = ({ data, signal }: ApiInput<{ organizationId: string }>) =>

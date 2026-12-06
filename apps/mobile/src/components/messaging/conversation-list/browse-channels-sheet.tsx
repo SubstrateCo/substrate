@@ -44,7 +44,7 @@ export function BrowseChannelsSheet({
                 {conversationName(item)}
               </Text>
               <Text className="text-xs text-muted-foreground">
-                {countLabel(item.members.length, "member", "members")}
+                {countLabel(item.memberCount, "member", "members")}
               </Text>
             </View>
             <Button variant="ghost" size="sm" onPress={() => onOpen(item.id)}>

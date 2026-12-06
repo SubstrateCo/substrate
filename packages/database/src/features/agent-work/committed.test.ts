@@ -111,7 +111,6 @@ test("answers roll back the decision if creating its work item fails", async () 
     status: "pending",
     response: null,
     resolvedAt: null,
-    resolvedByUserId: null,
   });
   expect(
     await f.db.select().from(agentWorkItems).where(eq(agentWorkItems.source, "answer")),

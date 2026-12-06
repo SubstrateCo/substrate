@@ -17,18 +17,16 @@ export function mcpTableTools(ctx: RepositoryContext, identity: SessionIdentity)
         (table) => !query || table.name.toLowerCase().includes(query),
       );
       if (found.length > tablesWithColumns) return { tables: found };
+      // The list holds only tables the agent can view, so their columns need no second check.
+      const columns = await tables.columnsOfTables(found.map((table) => table.entityId));
       return {
-        tables: await Promise.all(
-          found.map(async (table) => ({
-            ...table,
-            columns: (await tables.get(table.entityId)).columns,
-          })),
-        ),
+        tables: found.map((table) => ({ ...table, columns: columns.get(table.entityId) ?? [] })),
       };
     },
     get: async ({ tableId }: { tableId: string }) => ({
       table: await tables.get(tableId),
-      actors: await tables.availableActors(tableId),
+      // get checked that the agent can view the table.
+      actors: await tables.workspaceActors(),
     }),
     query: (input: McpInput<"query_table_rows">) => tables.query(input),
     row: async (input: { tableId: string; rowId: string }) => ({

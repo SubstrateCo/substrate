@@ -9,6 +9,7 @@ import type { HostFinish } from "../ports.ts";
 import {
   agentId,
   CodeError,
+  deferred,
   organizationId,
   permissionRequest,
   runtimeFixture,
@@ -40,7 +41,11 @@ test("a claimed turn runs with its server turn context, records its transcript a
   expect(turn.context).toEqual({ turnId: sent.turnId, attempt: 1 });
   expect(turn.input.text).toContain(">Status?</item>");
   expect(f.hostCalls("start").map((call) => call.body)).toEqual([
-    { attempt: 1, droppedItemIds: [] },
+    {
+      attempt: 1,
+      droppedItemIds: [],
+      sourceMessages: [expect.objectContaining({ messageId: sent.messageId })],
+    },
   ]);
 
   await f.emit(turn.turnId, { type: "turn.started" });
@@ -67,7 +72,10 @@ test("a claimed turn runs with its server turn context, records its transcript a
   expect(f.status(turn.turnId)).toBe("completed");
   const [run] = await f.runtime.turnRuns(turn.turnId);
   expect(run).toMatchObject({ attempt: 1, sessionId: sent.sessionId, epoch: 0, eventCount: 4 });
-  expect(run!.envelope).toBe(turn.input.text);
+  // The renderer's view leaves out the envelope; the local store keeps it.
+  expect(run).not.toHaveProperty("envelope");
+  const [stored] = await f.store.turnRuns.forTurn(organizationId, turn.turnId);
+  expect(stored!.envelope).toBe(turn.input.text);
 });
 
 test("a tool start reports the activity once the report window passes, without a host cycle", async () => {
@@ -81,7 +89,8 @@ test("a tool start reports the activity once the report window passes, without a
     itemType: "mcp",
     title: "search",
   });
-  expect(f.hostCalls("progress").filter((call) => call.turnId === turn.turnId)).toHaveLength(1);
+  // The start carried the sources, so nothing is posted until the report window passes.
+  expect(f.hostCalls("progress").filter((call) => call.turnId === turn.turnId)).toHaveLength(0);
   await f.advance(2_000);
   expect(f.hostCalls("progress").at(-1)!.body).toMatchObject({ attempt: 1, activity: "search" });
   expect(f.hostCalls("reconcile")).toHaveLength(cycles);
@@ -194,17 +203,20 @@ test("a thread turn reports only its input messages as sources, not thread conte
   f.threadReply({ ...thread, body: "Earlier reply" });
   const sent = await f.message({ ...thread, body: "Ask" });
   expect(f.turnCommand(sent.turnId).input.text).toContain(">Earlier reply</item>");
-  const reported = f
-    .hostCalls("progress")
-    .filter((call) => call.turnId === sent.turnId)
-    .flatMap(
-      // SAFETY: the fixture records each progress call with the host's progress input as its body.
-      (call) =>
-        (call.body as { sourceMessages?: { messageId: string }[] }).sourceMessages?.map(
-          (source) => source.messageId,
-        ) ?? [],
-    );
-  expect(reported).toEqual([sent.messageId]);
+  const sources = (method: "start" | "progress") =>
+    f
+      .hostCalls(method)
+      .filter((call) => call.turnId === sent.turnId)
+      .flatMap(
+        // SAFETY: the fixture records each start and progress call with the host's input as body.
+        (call) =>
+          (call.body as { sourceMessages?: { messageId: string }[] }).sourceMessages?.map(
+            (source) => source.messageId,
+          ) ?? [],
+      );
+  // The start carries the sources. Baseline: a progress post right after the start.
+  expect(sources("start")).toEqual([sent.messageId]);
+  expect(sources("progress")).toEqual([]);
 });
 
 test("an open session keeps its context across a policy update and reads the update once", async () => {
@@ -324,6 +336,33 @@ test("a new message for the live session is steered, delivered, and read", async
   expect(f.hostCalls("progress").at(-1)!.body).toMatchObject({ consumedItemIds: [next.item.id] });
   await f.emit(turn.turnId, { type: "turn.completed", result: { status: "completed" } });
   expect(f.status(turn.turnId)).toBe("completed");
+});
+
+test("a turn start reconciles again only when a cycle ran while it started", async () => {
+  const f = await started({ capabilities: { steer: true } });
+  const reconciles = () => f.hostCalls("reconcile").length;
+  const before = reconciles();
+  const sent = await f.message();
+  // Only the claim: nothing could wait for the turn while it started.
+  expect(reconciles() - before).toBe(1);
+  await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
+
+  const opening = deferred<void>();
+  f.hooks.command = (command, next) =>
+    command.type === "open" ? opening.promise.then(next) : undefined;
+  const second = f.ownerItem({ conversationId: sent.conversationId, body: "Next" });
+  const queued = f.control.queueTurn({ session: second.session, items: [second.item] });
+  await f.hint();
+  const late = f.ownerItem({ conversationId: sent.conversationId, body: "Also this" });
+  f.control.waiting.push(late.item);
+  await f.hint();
+  expect(f.commands.some((command) => command.type === "steer")).toBe(false);
+  opening.resolve();
+  await f.settle();
+  expect(f.commands.find((command) => command.type === "steer")).toMatchObject({
+    turnId: queued.turn.id,
+    inputId: late.item.id,
+  });
 });
 
 test("a background turn is told to wrap up as soon as owner work waits behind it", async () => {
@@ -692,12 +731,177 @@ test("transcripts and runs are read only for turns that ran here", async () => {
   ]);
 });
 
-test("the desktop sends a heartbeat every minute, which keeps its leases", async () => {
+test("transcript progress names only its turn, so the renderer does not reread the agent's memory", async () => {
   const f = await started();
-  const beats = () => f.requestPosts.filter((post) => post.method === "heartbeat").length;
-  const before = beats();
-  await f.heartbeat();
-  expect(beats()).toBe(before + 1);
+  await f.message();
+  const turn = f.turns()[0]!;
+  const before = f.changes.length;
+  await f.emit(turn.turnId, { type: "item.started", itemId: "i1", itemType: "mcp", title: "a" });
+  await f.emit(turn.turnId, {
+    type: "item.updated",
+    itemId: "i1",
+    itemType: "mcp",
+    title: "b",
+    status: "in_progress",
+  });
+  await f.emit(turn.turnId, { type: "plan.updated", plan: { id: "p", steps: [] } });
+  const progress = f.changes.slice(before);
+  expect(progress).toHaveLength(3);
+  expect(progress).toEqual(progress.map(() => ({ turnId: turn.turnId })));
+});
+
+test("a turn reads its native session's row, with the prefix, only once", async () => {
+  const f = await started();
+  const fullRow = (statements: string[]) =>
+    statements.filter((statement) => /^select .*"native_session_id", "epoch"/.test(statement));
+  const start = await f.storeStatements(() => f.message());
+  const turn = f.turns()[0]!;
+  expect(fullRow(start.statements)).toHaveLength(1);
+  // No attempt's input is read back to find the first attempt's memory cursor.
+  expect(
+    start.statements.filter((s) => s.startsWith("select") && s.includes('"envelope"')),
+  ).toEqual([]);
+  // A new epoch reads its memory once, and writes its prefix once (setPrefix, not again on open).
+  expect(start.statements.filter((s) => s.includes('from "memories"'))).toHaveLength(1);
+  expect(
+    start.statements.filter((s) => /^update "native_sessions" set .*"prefix"/.test(s)),
+  ).toHaveLength(1);
+  const end = await f.storeStatements(() =>
+    f.emit(turn.turnId, { type: "turn.completed", result: { status: "completed" } }),
+  );
+  expect(fullRow(end.statements)).toEqual([]);
+  // The turn_finished event (4: its number is known) and the turn count with the epoch's state (3).
+  expect(end.statements).toHaveLength(7);
+  expect(await f.store.nativeSessions.get(organizationId, turn.sessionId)).toMatchObject({
+    epochTurns: 1,
+    rotation: null,
+  });
+});
+
+test("a usage update writes nothing locally, and the finished row keeps the last usage", async () => {
+  const f = await started();
+  await f.message();
+  const turn = f.turns()[0]!;
+  const update = await f.storeStatements(() =>
+    f.emit(turn.turnId, {
+      type: "usage.updated",
+      usage: { contextUsed: 40, contextWindow: 100 },
+    }),
+  );
+  expect(update.statements).toEqual([]);
+  await f.emit(turn.turnId, {
+    type: "usage.updated",
+    usage: { contextUsed: 50, contextWindow: 100 },
+  });
+  await f.emit(turn.turnId, { type: "turn.completed", result: { status: "completed" } });
+  const events = await f.runtime.turnEvents(turn.turnId);
+  expect(events.some((event) => event.kind === "usage")).toBe(false);
+  expect(events.at(-1)).toMatchObject({
+    kind: "turn_finished",
+    data: { status: "completed", usage: { contextUsed: 50, contextWindow: 100 } },
+  });
+});
+
+test("a transcript page is one store transaction that never reads the attempt's input", async () => {
+  const f = await started();
+  await f.message();
+  const turn = f.turns()[0]!;
+  const page = await f.storeStatements(() => f.runtime.turnEvents(turn.turnId));
+  expect(page.result.map((event) => event.kind)).toEqual(["turn_started"]);
+  // BEGIN, the event page and COMMIT.
+  expect(page.statements).toHaveLength(3);
+  const after = await f.storeStatements(() => f.runtime.turnEvents(turn.turnId, 1));
+  expect(after.result).toEqual([]);
+  for (const statement of [...page.statements, ...after.statements])
+    expect(statement).not.toContain("envelope");
+});
+
+test("an idle host with live realtime reconciles when queued work is due and on a slow backstop", async () => {
+  const f = await started();
+  f.realtime.live = true;
+  const reconciles = () => f.hostCalls("reconcile").length;
+  f.control.queue.nextAvailableAt = new Date(f.now() + 90_000).toISOString();
+  f.runtime.hint();
+  await f.advance(300);
+  const before = reconciles();
+  f.control.queue.nextAvailableAt = null;
+  for (let tick = 0; tick < 2; tick++) {
+    await f.advance(29_900);
+    await f.tick();
+  }
+  expect(reconciles()).toBe(before);
+  // The item became available: one reconciliation at its time.
+  await f.advance(30_000);
+  expect(reconciles()).toBe(before + 1);
+  for (let tick = 0; tick < 9; tick++) {
+    await f.advance(30_000);
+    await f.tick();
+  }
+  expect(reconciles()).toBe(before + 1);
+  // Five minutes after the last reconciliation, the backstop runs.
+  await f.advance(30_000);
+  await f.tick();
+  expect(reconciles()).toBe(before + 2);
+  // Without realtime, the regular cycle runs again.
+  f.realtime.live = false;
+  await f.advance(30_000);
+  await f.tick();
+  expect(reconciles()).toBe(before + 3);
+});
+
+test("a live turn with live realtime reconciles on a 2-minute backstop, and every 30 s without realtime", async () => {
+  const f = await started();
+  f.realtime.live = true;
+  await f.message();
+  const reconciles = () => f.hostCalls("reconcile").length;
+  const before = reconciles();
+  for (let tick = 0; tick < 3; tick++) {
+    await f.advance(30_000);
+    await f.tick();
+  }
+  expect(reconciles()).toBe(before);
+  await f.advance(30_000);
+  await f.tick();
+  expect(reconciles()).toBe(before + 1);
+  f.realtime.live = false;
+  await f.advance(30_000);
+  await f.tick();
+  expect(reconciles()).toBe(before + 2);
+});
+
+test("an awaited answer is read on the backstop, and every cycle once its request nears expiry", async () => {
+  const f = await started();
+  f.realtime.live = true;
+  await f.message();
+  const turn = f.turns()[0]!;
+  await f.emit(turn.turnId, {
+    type: "request.opened",
+    requestId: "n1",
+    kind: "permission",
+    data: permissionRequest,
+  });
+  const reads = () => f.requestPosts.filter((post) => post.method === "requestAnswers").length;
+  const before = reads();
+  const minute = async () => {
+    for (let tick = 0; tick < 2; tick++) {
+      await f.advance(30_000);
+      await f.tick();
+    }
+  };
+  // 8 minutes before expiry: one read per 2 minutes (was one per 30 s).
+  for (let index = 0; index < 8; index++) await minute();
+  expect(reads() - before).toBe(4);
+  // In the last 2 minutes, every cycle: a lost hint never lets the request expire unread.
+  f.answer({
+    requestId: "server-1",
+    userAgentId: agentId,
+    turnId: turn.turnId,
+    nativeRequestId: "n1",
+    response: { type: "approval", optionId: "allow" },
+  });
+  await f.advance(30_000);
+  await f.tick();
+  expect(f.commands.at(-1)).toMatchObject({ type: "respond", requestId: "n1", response: "allow" });
 });
 
 test("native output outside our turns is a note on the session's latest turn", async () => {

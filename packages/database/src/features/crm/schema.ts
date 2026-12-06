@@ -20,6 +20,7 @@ import {
   unique,
   check,
   index,
+  primaryKey,
 } from "drizzle-orm/pg-core";
 
 export const crmStages = pgTable(
@@ -48,7 +49,6 @@ export const crmDeals = pgTable(
     currency: text("currency"),
     expectedCloseDate: date("expected_close_date"),
     closedAt: timestamp("closed_at", { withTimezone: true }),
-    stageEnteredAt: timestamp("stage_entered_at", { withTimezone: true }).defaultNow().notNull(),
     summary: text("summary").default("").notNull(),
     lostReason: text("lost_reason"),
     version: integer("version").default(1).notNull(),
@@ -79,7 +79,6 @@ export const crmDeals = pgTable(
 export const crmDealContacts = pgTable(
   "crm_deal_contacts",
   {
-    id: idColumn(),
     organizationId: text("organization_id").notNull(),
     dealEntityId: uuid("deal_entity_id").notNull(),
     contactEntityId: uuid("contact_entity_id").notNull(),
@@ -94,6 +93,6 @@ export const crmDealContacts = pgTable(
       columns: [t.organizationId, t.contactEntityId],
       foreignColumns: [contacts.organizationId, contacts.entityId],
     }),
-    unique().on(t.organizationId, t.dealEntityId, t.contactEntityId),
+    primaryKey({ columns: [t.organizationId, t.dealEntityId, t.contactEntityId] }),
   ],
 );

@@ -1,4 +1,3 @@
-import type { RecordArchiveFilter } from "@substrate/contracts/crm/input";
 import { recordHint } from "@substrate/contracts/realtime";
 
 import { companies, contactAffiliations } from "../../core/contacts/companies.schema";
@@ -15,15 +14,28 @@ import {
   type PermissionLevel,
   type RepositoryContext,
 } from "../../core/repository-context";
+import { containsText } from "../../core/search/matching";
 import { AccessDeniedError } from "../../errors";
 import { recordActivity } from "../activity/activity";
 import { affiliationRepository } from "./affiliations";
+import type { RecordListOptions } from "./companies";
 import { mutateContactDetail } from "./contact-detail-actions";
-import { and, asc, eq, gt, ilike, sql } from "drizzle-orm";
+import { and, asc, eq, gt, sql } from "drizzle-orm";
 
 export function contactApplicationRepository(context: RepositoryContext) {
   const { db, scope } = context;
   const org = scope.organizationId;
+  /** The readable contacts of a list page, after the cursor. Order by ID and limit the page. */
+  function listWhere(options: RecordListOptions) {
+    const afterEntityId = entityCursor(options.afterEntityId);
+    return and(
+      eq(contacts.organizationId, org),
+      context.readable(contacts.entityId, "view", "contact"),
+      afterEntityId ? gt(contacts.entityId, afterEntityId) : undefined,
+      options.search ? containsText(contactHeader.title, options.search) : undefined,
+      archiveFilter(contactHeader, options.archived),
+    );
+  }
   function changed(ctx: RepositoryContext, id: string) {
     ctx.effects.hint(
       recordHint(org, { entityId: id, entityType: "contact" }, ["detail", "activity", "related"]),
@@ -37,7 +49,12 @@ export function contactApplicationRepository(context: RepositoryContext) {
     createContact: (input: ContactInput) =>
       context.transaction(async (ctx) => {
         const row = await contactRepository(ctx).create(input);
-        await recordActivity(ctx, { entityId: row.entityId, action: "created" });
+        // The contact was just created in this transaction, so its access needs no second read.
+        await recordActivity(
+          ctx,
+          { entityId: row.entityId, action: "created" },
+          { entityId: row.entityId, entityType: "contact", accessEntityId: row.entityId },
+        );
         changed(ctx, row.entityId);
         return row;
       }),
@@ -64,33 +81,33 @@ export function contactApplicationRepository(context: RepositoryContext) {
         return row;
       });
     },
-    async listContacts(
-      options: {
-        limit?: number;
-        afterEntityId?: string;
-        search?: string;
-        archived?: RecordArchiveFilter;
-      } = {},
-    ) {
-      const afterEntityId = entityCursor(options.afterEntityId);
-      return db
+    /** Every field of each contact, for export and agent tools. */
+    listContacts: async (options: RecordListOptions = {}) =>
+      db
         .select({ contact: contactRecord, archivedAt: contactHeader.archivedAt })
         .from(contacts)
         .innerJoin(contactHeader, contactHeaderOn)
-        .where(
-          and(
-            eq(contacts.organizationId, org),
-            context.readable(contacts.entityId, "view", "contact"),
-            afterEntityId ? gt(contacts.entityId, afterEntityId) : undefined,
-            options.search
-              ? ilike(contactHeader.title, `%${options.search.replace(/[\\%_]/g, "\\$&")}%`)
-              : undefined,
-            archiveFilter(contactHeader, options.archived),
-          ),
-        )
+        .where(listWhere(options))
         .orderBy(asc(contacts.entityId))
-        .limit(pageSize(options.limit));
-    },
+        .limit(pageSize(options.limit)),
+    /** The fields the contact lists show: name, name parts and notes. */
+    contactListPage: async (options: RecordListOptions = {}) =>
+      db
+        .select({
+          contact: {
+            entityId: contacts.entityId,
+            displayName: contactHeader.title,
+            givenName: contacts.givenName,
+            familyName: contacts.familyName,
+            notes: contacts.notes,
+          },
+          archivedAt: contactHeader.archivedAt,
+        })
+        .from(contacts)
+        .innerJoin(contactHeader, contactHeaderOn)
+        .where(listWhere(options))
+        .orderBy(asc(contacts.entityId))
+        .limit(pageSize(options.limit)),
     async getContact(id: string) {
       const [row] = await db
         .select({

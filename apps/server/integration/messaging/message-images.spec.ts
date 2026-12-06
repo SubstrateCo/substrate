@@ -53,7 +53,7 @@ test("message image previews enforce access, validate bytes, and stop after dele
   expect(preview.headers()).toMatchObject({
     "content-type": "image/webp",
     "content-disposition": "inline",
-    "cache-control": "private, no-store",
+    "cache-control": "private, max-age=86400, immutable",
     "x-content-type-options": "nosniff",
   });
   expect((await sharp(await preview.body()).metadata()).width).toBe(10);

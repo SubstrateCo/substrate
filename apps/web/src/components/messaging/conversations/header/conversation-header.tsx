@@ -246,7 +246,11 @@ export function ConversationHeader({
             presence={actorId ? (presence[actorId] ?? "unknown") : undefined}
           />
         ) : (
-          visibility && <ConversationKindIcon {...visibility} />
+          visibility && (
+            // Only these two: the pane passes the whole conversation, whose other fields would
+            // reach the icon's <svg> as attributes.
+            <ConversationKindIcon kind={visibility.kind} private={visibility.private} />
+          )
         )
       }
       actions={

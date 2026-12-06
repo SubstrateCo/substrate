@@ -1,7 +1,7 @@
 import type { PresenceClientMessage } from "@substrate/contracts/presence";
 import { realtimeKeys } from "@substrate/contracts/realtime";
-import type { RealtimeEvent } from "@substrate/contracts/realtime";
-import { realtimeEvent } from "@substrate/contracts/realtime";
+import type { RealtimeMessage } from "@substrate/contracts/realtime";
+import { realtimeMessage } from "@substrate/contracts/realtime";
 
 import { createApp } from "../../app";
 import { appFixture } from "../../test-support";
@@ -62,10 +62,10 @@ function fixture(
       },
     );
     cleanup.push(() => socket.close());
-    const messages: RealtimeEvent[] = [];
-    const pending: ((event: RealtimeEvent) => void)[] = [];
+    const messages: RealtimeMessage[] = [];
+    const pending: ((event: RealtimeMessage) => void)[] = [];
     socket.addEventListener("message", (event) => {
-      const message = realtimeEvent.parse(JSON.parse(String(event.data)));
+      const message = realtimeMessage.parse(JSON.parse(String(event.data)));
       const resolve = pending.shift();
       if (resolve) resolve(message);
       else messages.push(message);
@@ -77,7 +77,7 @@ function fixture(
       next: () =>
         messages.length
           ? Promise.resolve(messages.shift()!)
-          : new Promise<RealtimeEvent>((resolve) => pending.push(resolve)),
+          : new Promise<RealtimeMessage>((resolve) => pending.push(resolve)),
     };
   }
   return {
@@ -150,6 +150,7 @@ test.each(["/api/v1", "/api/mobile"])(
       organizationId: "org",
       domain: "messaging",
       conversationId: "shared-conversation",
+      cursor: expect.any(String),
     });
     first.socket.close();
     await first.closed;
@@ -167,6 +168,7 @@ test.each(["/api/v1", "/api/mobile"])(
       id: profile.id,
       organizationId: null,
       domain: "profile",
+      cursor: expect.any(String),
     });
     const normal = await fetch(new URL("/missing", f.server.url));
     expect(normal.status).toBe(404);
@@ -215,7 +217,7 @@ test("real sockets close on unexpected client data, revocation, oversized payloa
   const revoked = f.connect();
   await revoked.next();
   f.revoke();
-  await f.hub.tick(Date.now() + 60_000);
+  await f.hub.tick(Date.now() + 5 * 60_000);
   expect((await revoked.closed).code).toBe(1008);
   expect(f.hub.size).toBe(0);
 });
@@ -264,5 +266,16 @@ test("raw Bun pong callbacks keep a live peer eligible for the next heartbeat", 
   await f.hub.tick(15_001);
   await f.hub.publish(row);
   expect(f.hub.size).toBe(1);
+  // Each heartbeat also sends a message the client can see.
+  const heartbeats = [await peer.next(), await peer.next()];
+  expect(heartbeats.map((event) => event.type)).toEqual(["heartbeat", "heartbeat"]);
   expect(await peer.next()).toMatchObject({ type: "change", id: row.id });
+});
+
+test("an unknown resume cursor still connects, without resuming", async () => {
+  const f = fixture();
+  const socket = f.connect("?organizationId=org&resume=not-a-cursor", "/api/v1");
+  const ready = await socket.next();
+  expect(ready).toMatchObject({ version: 1, type: "ready", cursor: expect.any(String) });
+  expect(ready).not.toHaveProperty("resumed");
 });

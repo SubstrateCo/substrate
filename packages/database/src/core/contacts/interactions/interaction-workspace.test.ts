@@ -1,3 +1,4 @@
+import { measureDatabaseWork } from "../../../measurement";
 import { fourAtATime } from "../../../testing/concurrent";
 import { setupDatabase } from "../../../testing/database/database";
 import { describe, expect, test } from "bun:test";
@@ -143,4 +144,44 @@ describe("interaction workspace", () => {
       (await repo.contactInteractions.workspaceTimeline({ ...period, search: "100_" })).items,
     ).toHaveLength(0);
   });
+});
+
+test("the workspace summary reads the filtered interactions in one statement", async () => {
+  const repo = f.forActor(f.alice);
+  const [first, second] = [
+    await repo.contacts.create({ displayName: "First" }),
+    await repo.contacts.create({ displayName: "Second" }),
+  ];
+  for (const [kind, occurredAt, minutes, participants] of [
+    ["call", "2026-11-10T15:00:00Z", 30, [first.entityId, second.entityId]],
+    ["meeting", "2026-11-10T16:00:00Z", 45, [first.entityId]],
+    ["note", "2026-11-12T15:00:00Z", 0, [second.entityId]],
+  ] as const)
+    await repo.contactInteractions.createInteraction({
+      participants: [...participants],
+      kind,
+      occurredAt: new Date(occurredAt),
+      endedAt: minutes ? new Date(Date.parse(occurredAt) + minutes * 60_000) : undefined,
+      summary: kind,
+    });
+  const measured = await measureDatabaseWork(() =>
+    repo.contactInteractions.workspaceActivity(period),
+  );
+  expect(measured.result.summary).toEqual({
+    total: 3,
+    contacts: 2,
+    meetingsAndCalls: 2,
+    recordedMinutes: 75,
+    published: 0,
+  });
+  // Kinds of one day come in no set order.
+  const byDayAndKind = measured.result.activity.toSorted((left, right) =>
+    `${left.day} ${left.kind}`.localeCompare(`${right.day} ${right.kind}`),
+  );
+  expect(byDayAndKind).toEqual([
+    { day: "2026-11-10", kind: "call", count: 1 },
+    { day: "2026-11-10", kind: "meeting", count: 1 },
+    { day: "2026-11-12", kind: "note", count: 1 },
+  ]);
+  expect(measured.statements).toBe(1);
 });

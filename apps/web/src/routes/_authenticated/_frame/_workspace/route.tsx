@@ -17,6 +17,7 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace")({
     const { organizationId } = await requireActiveOrganization(
       context.queryClient,
       context.session.session.activeOrganizationId,
+      { userId: context.session.user.id },
     );
     if (!search.workspaceId)
       throw redirect({

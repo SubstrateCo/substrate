@@ -34,8 +34,12 @@ function requestSubject(request: AgentRequestView) {
   return workSubject(payload.title);
 }
 
-export function attentionEntries(data: AgentNeedsYou | undefined): AttentionEntry[] {
-  const { requests, turns, items, agents } = needsYouItems(data);
+/** `statuses`: the agent status list, or the held agents of `useNeedsYouAgents`. */
+export function attentionEntries(
+  data: AgentNeedsYou | undefined,
+  statuses: readonly AgentStatusView[] | undefined,
+): AttentionEntry[] {
+  const { requests, turns, items, agents } = needsYouItems(data, statuses);
   const entries: AttentionEntry[] = [
     ...requests.map((request): AttentionEntry => ({
       id: `request:${request.id}`,

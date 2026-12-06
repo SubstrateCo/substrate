@@ -13,16 +13,32 @@ type AuthFetchOptions = {
   onResponse: (context: { response: Response }) => Promise<void>;
 };
 
+/** Image previews the server lets clients keep privately for a day (D13). */
+const keptPreviews = new Set([
+  "/api/v1/files/attachments/messages/preview",
+  "/api/v1/file-library/image",
+]);
+
 export function desktopAPITransport({
   getCookie,
   authFetch,
   fetchUpstream = fetch,
   installationId,
+  previewCache,
 }: {
   getCookie: () => string;
   authFetch: (path: string, options: AuthFetchOptions) => Promise<object | void>;
   fetchUpstream?: (url: string, init: RequestInit) => Promise<Response>;
   installationId?: string;
+  /**
+   * Node fetch has no HTTP cache, so previews go through the app session's network stack, whose
+   * disk cache keeps them across restarts and which sign-out clears. `cookie` is the session token
+   * alone: previews vary by cookie, and the session cache cookie changes every few minutes.
+   */
+  previewCache?: {
+    fetch: (url: string, init: RequestInit) => Promise<Response>;
+    cookie: () => string;
+  };
 }) {
   return async (value: string, init: RequestInit) => {
     const url = new URL(value);
@@ -64,8 +80,15 @@ export function desktopAPITransport({
       });
       return result;
     }
-    headers.set("cookie", getCookie());
-    const response = await fetchUpstream(value, { ...init, headers });
+    const keptPreview =
+      previewCache && (init.method ?? "GET") === "GET" && keptPreviews.has(url.pathname);
+    // Chromium rejects a set Origin; the server checks it only on writes.
+    if (keptPreview) headers.delete("origin");
+    headers.set("cookie", keptPreview ? previewCache.cookie() : getCookie());
+    const response = await (keptPreview ? previewCache.fetch : fetchUpstream)(value, {
+      ...init,
+      headers,
+    });
     const responseHeaders = new Headers(response.headers);
     responseHeaders.delete("set-cookie");
     return new Response(response.body, { status: response.status, headers: responseHeaders });

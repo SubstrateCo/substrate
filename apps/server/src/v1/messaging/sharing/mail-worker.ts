@@ -14,6 +14,9 @@ interface Dependencies {
   reportFailure: (message: string) => void;
 }
 
+/** The most invitations one run attempts. */
+export const sharingMailBatch = 30;
+
 export class SharingMailWorker {
   private running: Promise<void> | undefined;
 
@@ -36,7 +39,7 @@ export class SharingMailWorker {
   }
 
   private async flush() {
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < sharingMailBatch; i++) {
       const invitation = await this.dependencies.claim();
       if (!invitation) return;
       let sent = false;

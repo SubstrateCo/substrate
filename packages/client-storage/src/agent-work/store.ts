@@ -1,4 +1,9 @@
-import { openLocalDatabase, serialTransactions, type RunTransaction } from "../database.ts";
+import {
+  openLocalDatabase,
+  serialTransactions,
+  type RunTransaction,
+  type StatementObserver,
+} from "../database.ts";
 import { handoffRepository } from "./handoffs.ts";
 import { mcpConnectionRepository } from "./mcp-connections.ts";
 import { memoryRepository } from "./memory/memories.ts";
@@ -36,8 +41,12 @@ export class AgentWorkStore {
     this.close = close;
   }
 
-  static async open(path: string, migrationsDirectory?: string): Promise<AgentWorkStore> {
-    const { database, close } = await openLocalDatabase(path, migrationsDirectory);
+  static async open(
+    path: string,
+    migrationsDirectory?: string,
+    observe?: StatementObserver,
+  ): Promise<AgentWorkStore> {
+    const { database, close } = await openLocalDatabase(path, migrationsDirectory, observe);
     return new AgentWorkStore(serialTransactions(database), close);
   }
 }

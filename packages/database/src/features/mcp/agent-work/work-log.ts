@@ -18,7 +18,16 @@ export async function listMyWork(
   const p = newestFirstPagination(ctx.scope, "list_my_work", input);
   const time = newest(agentTurns.finishedAt);
   const rows = await ctx.db
-    .select({ turn: agentTurns, session: agentSessions })
+    .select({
+      turn: {
+        id: agentTurns.id,
+        kind: agentTurns.kind,
+        status: agentTurns.status,
+        outcome: agentTurns.outcome,
+        finishedAt: agentTurns.finishedAt,
+      },
+      session: agentSessions,
+    })
     .from(agentTurns)
     .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
     .where(
@@ -49,6 +58,7 @@ export async function listMyWork(
     ctx,
     identity,
     page.items.map((row) => row.turn.id),
+    visible.conversations,
   );
   const places = await visibleAmong(
     ctx.db,
@@ -57,6 +67,7 @@ export async function listMyWork(
       session.originConversationId,
       session.destinationConversationId,
     ]),
+    visible.conversations,
   );
   return {
     nextCursor: page.nextCursor,

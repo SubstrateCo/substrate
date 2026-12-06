@@ -1,0 +1,33 @@
+import { createDraftStore } from "./draft-store";
+import { expect, test } from "bun:test";
+
+test("a keystroke in one composer notifies that composer, not the thread composer beside it", () => {
+  const drafts = createDraftStore();
+  const notified: string[] = [];
+  drafts.subscribe("org:c1:channel", () => notified.push("channel"));
+  drafts.subscribe("org:c1:t1", () => notified.push("thread"));
+
+  for (const text of ["H", "He", "Hel", "Hell", "Hello"]) drafts.set("org:c1:channel", text);
+  expect(notified).toEqual(["channel", "channel", "channel", "channel", "channel"]);
+  expect(drafts.get("org:c1:channel")).toBe("Hello");
+
+  // Writing the same text, or clearing a draft that changed meanwhile, changes nothing.
+  drafts.set("org:c1:channel", "Hello");
+  drafts.clear("org:c1:channel", "Hel");
+  expect(notified).toHaveLength(5);
+  drafts.clear("org:c1:channel", "Hello");
+  expect(drafts.get("org:c1:channel")).toBe("");
+  expect(notified).toHaveLength(6);
+});
+
+test("a draft the person lost access to is dropped and its composer is told", () => {
+  const drafts = createDraftStore();
+  const notified: string[] = [];
+  drafts.set("org:c1:channel", "kept");
+  drafts.set("org:c2:channel", "dropped");
+  drafts.subscribe("org:c2:channel", () => notified.push("c2"));
+  drafts.keep((key) => !key.includes(":c2:"));
+  expect(drafts.get("org:c1:channel")).toBe("kept");
+  expect(drafts.get("org:c2:channel")).toBeUndefined();
+  expect(notified).toEqual(["c2"]);
+});

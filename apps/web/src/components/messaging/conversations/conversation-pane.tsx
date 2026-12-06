@@ -55,6 +55,7 @@ import {
 import { messageLink, type MessageSource } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { messageLocationOptions, messageTargetOptions } from "@/queries/context/links";
+import { useConversationMembers } from "@/queries/messaging/conversations/conversations";
 import { useConversationManagement } from "@/queries/messaging/conversations/management";
 import { useConversationRead, useOpeningUnread } from "@/queries/messaging/unread/read-state";
 import { Hash, MessagesSquare, UserPlus } from "lucide-react";
@@ -135,6 +136,7 @@ export function ConversationPane({
   const unavailable = resource.status === "unavailable";
   const title = unavailable ? "Conversation unavailable" : conversationName(conversation);
   const agentMembers = conversation.members.filter((member) => member.type === "agent");
+  const members = useConversationMembers(organizationId, conversation);
   const memberRemoval = (member: HeaderMember) =>
     canRemoveMember(conversation, userId, member)
       ? {
@@ -310,7 +312,7 @@ export function ConversationPane({
                     title={title}
                     visibility={conversation}
                     viewerId={userId}
-                    members={conversation.members}
+                    members={members ?? agentMembers}
                     memberRemoval={memberRemoval}
                     organizations={conversation.organizations}
                     addMembers={

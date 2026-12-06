@@ -1,10 +1,7 @@
 import { taskPriorityValues, taskStatusValues } from "@substrate/contracts/tasks";
 import type { TaskLinkRelation } from "@substrate/contracts/tasks/links";
 
-import {
-  requireUnarchived as requireUnarchivedRecord,
-  requireUnarchivedId,
-} from "../../core/entities/archive";
+import { requireUnarchived as requireUnarchivedRecord } from "../../core/entities/archive";
 import {
   RepositoryContext,
   type Authorized,
@@ -72,10 +69,10 @@ export async function createTaskInProject(
   await validate(ctx, input.projectEntityId, input);
   if (input.parentTaskEntityId) {
     if (!input.assigneeActorEntityId) await claimProjectChange(ctx, input.projectEntityId);
-    const parent = await taskRepository(ctx).get(input.parentTaskEntityId);
-    if (parent.projectEntityId !== input.projectEntityId)
+    const parent = await taskRepository(ctx).getWithArchiveState(input.parentTaskEntityId);
+    if (parent.task.projectEntityId !== input.projectEntityId)
       throw new ValidationError("Subtasks must belong to their parent's project.");
-    await requireUnarchivedId(ctx, parent.entityId, "Restore the parent task first.");
+    requireUnarchivedRecord(parent, "Restore the parent task first.");
   }
   const title = requiredText(input.title, 300);
   const assigneeActorEntityId = input.assigneeActorEntityId ?? null;
@@ -119,11 +116,8 @@ export function taskRepository(context: RepositoryContext) {
   const taskWhere = (id: string) =>
     and(eq(tasks.organizationId, scope.organizationId), eq(tasks.entityId, id));
 
-  async function requireTask<Level extends PermissionLevel = "view">(
-    entityId: string,
-    // SAFETY: Level defaults to "view", so the omitted argument is "view".
-    level: Level = "view" as Level,
-  ): Promise<Authorized<TaskRow, Level>> {
+  /** The task readable at `level`, whether its project is archived, and when it was archived. */
+  async function readTask(entityId: string, level: PermissionLevel) {
     const [row] = await db
       .select({
         task: taskRecord,
@@ -134,6 +128,15 @@ export function taskRepository(context: RepositoryContext) {
       .innerJoin(taskHeader, taskHeaderOn)
       .where(and(taskWhere(entityId), context.readable(tasks.entityId, level, "task")));
     if (!row) return context.deny(entityId, level, { type: "task" });
+    return row;
+  }
+
+  async function requireTask<Level extends PermissionLevel = "view">(
+    entityId: string,
+    // SAFETY: Level defaults to "view", so the omitted argument is "view".
+    level: Level = "view" as Level,
+  ): Promise<Authorized<TaskRow, Level>> {
+    const row = await readTask(entityId, level);
     if (level !== "view" && row.archived) throw new ValidationError(archivedProjectMessage);
     if (level !== "view") requireUnarchivedRecord(row, archivedTaskMessage);
     // SAFETY: the task is readable at `level`, which is what Authorized records.
@@ -144,6 +147,8 @@ export function taskRepository(context: RepositoryContext) {
     ...taskLifecycle(context),
     assigned: () => assignedTasks(context),
     get: requireTask,
+    /** A readable task with its archive state, for writes that check it in their own order. */
+    getWithArchiveState: (entityId: string) => readTask(entityId, "view"),
     async exportPage(projectEntityId: string, afterEntityId?: string) {
       return queryTasks(context, {
         projectEntityId,
@@ -236,10 +241,10 @@ export function taskRepository(context: RepositoryContext) {
         const task = await repository.get(entityId, "edit");
         if (expectedProjectEntityId && task.projectEntityId !== expectedProjectEntityId)
           throw new AccessDeniedError();
-        const other = await repository.get(otherEntityId);
-        await requireUnarchived(ctx, [otherEntityId]);
-        await requireUnarchivedId(ctx, otherEntityId, "Restore the other task first.");
-        return addTaskLink(ctx, task, other, relation);
+        const other = await repository.getWithArchiveState(otherEntityId);
+        if (other.archived) throw new ValidationError(archivedProjectMessage);
+        requireUnarchivedRecord(other, "Restore the other task first.");
+        return addTaskLink(ctx, task, other.task, relation);
       });
     },
     async removeLink(entityId: string, linkId: string, expectedProjectEntityId?: string) {

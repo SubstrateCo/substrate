@@ -157,7 +157,7 @@ export function createSteering(
           }
           if (result.items.length) {
             await deliver(state, result.items);
-            context.progressed({ userAgentId: state.userAgentId, turnId: state.turnId });
+            context.progressed({ turnId: state.turnId });
           }
           if (result.waiting) await wrapUp(state);
         }),

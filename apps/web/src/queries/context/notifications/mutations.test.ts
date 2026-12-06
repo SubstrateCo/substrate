@@ -1,10 +1,19 @@
-import { MutationObserver, QueryClient, QueryObserver } from "@tanstack/react-query";
+import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
+
+import {
+  InfiniteQueryObserver,
+  MutationObserver,
+  QueryClient,
+  QueryObserver,
+} from "@tanstack/react-query";
 
 import { queryKeys } from "../../keys";
+import { realtimeHealth } from "../../realtime/health";
+import { testRealtimeCache } from "../../realtime/test-support";
 import { expectInvalidates } from "../../test-support";
-import { notificationUnreadOptions } from "./groups";
-import { readNotificationsOptions } from "./mutations";
-import { expect, test } from "bun:test";
+import { notificationGroupsOptions, notificationUnreadOptions } from "./groups";
+import { readNotificationsOptions, setNotificationReadOptions } from "./mutations";
+import { expect, test, vi } from "bun:test";
 
 test("a committed group read asks the server for the dot again instead of waiting for a realtime hint", async () => {
   const client = new QueryClient();
@@ -106,3 +115,105 @@ test("a notification read refreshes that organization's notifications only", () 
     [queryKeys.notificationUnread("org"), queryKeys.notifications("org")],
     [queryKeys.messageUnread("org"), queryKeys.notificationUnread("other")],
   ));
+
+for (const kind of ["read", "set"] as const) {
+  test(`while realtime is live, a notification ${kind === "read" ? "read" : "read toggle"} leaves the refresh to its echo, so each loaded page is read once`, async () => {
+    vi.useFakeTimers();
+    const client = new QueryClient();
+    const connection = realtimeHealth.open("org");
+    connection.update({ socket: "connected", health: "fresh" });
+    const cache = testRealtimeCache(client, { batchMs: 5 });
+    let pageReads = 0;
+    const feed = new InfiniteQueryObserver(client, {
+      ...notificationGroupsOptions("org", "all"),
+      queryFn: async ({ pageParam }) => {
+        pageReads++;
+        return { items: [], nextCursor: pageParam ? null : "second" };
+      },
+      staleTime: Infinity,
+    });
+    const unsubscribe = feed.subscribe(() => {});
+    const through = JSON.stringify({ at: "2026-11-10T10:00:00.000001Z", id: "event" });
+    try {
+      await feed.refetch();
+      await feed.fetchNextPage();
+      pageReads = 0;
+      const write =
+        kind === "read"
+          ? new MutationObserver(
+              client,
+              readNotificationsOptions(client, "org", {
+                markGroupRead: async () => null,
+                markAllRead: async () => null,
+              }),
+            ).mutate({ groupKey: "thread:last", through })
+          : new MutationObserver(client, {
+              ...setNotificationReadOptions(client, "org"),
+              mutationFn: async () => null,
+            }).mutate({ groupKey: "thread:last", through, read: true });
+      await write;
+      await cache.receive({
+        version: 1,
+        type: "change",
+        id: crypto.randomUUID(),
+        organizationId: "org",
+        domain: "notifications",
+        scope: "read",
+      });
+      await advanceTimersAsync(25);
+      expect(pageReads).toBe(2);
+    } finally {
+      cache.dispose();
+      connection.close();
+      unsubscribe();
+      client.clear();
+      vi.useRealTimers();
+    }
+  });
+}
+
+for (const read of [true, false]) {
+  test(`the read toggle (${read ? "read" : "unread"}) flips the group at once and a failed write restores it`, async () => {
+    const client = new QueryClient();
+    const through = JSON.stringify({
+      at: "2026-11-10T10:00:00.000001Z",
+      id: "01000000-0000-7000-8000-000000000001",
+    });
+    const group = {
+      groupKey: "thread:one",
+      newestCursor: through,
+      count: 3,
+      unreadCount: read ? 2 : 0,
+      readAt: read ? null : "2026-11-10T11:00:00.000Z",
+    };
+    // The untyped key lets the feed hold only the fields the toggle reads and writes.
+    const feedKey: readonly unknown[] = notificationGroupsOptions("org", "all").queryKey;
+    client.setQueryData(feedKey, {
+      pages: [{ items: [group], nextCursor: null }],
+      pageParams: [undefined],
+    });
+    client.setQueryData(notificationUnreadOptions("org").queryKey, { unread: false });
+    const shown = () =>
+      // SAFETY: the test wrote this feed above with one page of one group.
+      (client.getQueryData(feedKey) as { pages: { items: (typeof group)[] }[] }).pages[0]!
+        .items[0]!;
+    const response = Promise.withResolvers<null>();
+    try {
+      const write = new MutationObserver(client, {
+        ...setNotificationReadOptions(client, "org"),
+        mutationFn: () => response.promise,
+      }).mutate({ groupKey: group.groupKey, through, read });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(shown().unreadCount).toBe(read ? 0 : 3);
+      if (!read)
+        expect(client.getQueryData(notificationUnreadOptions("org").queryKey)).toEqual({
+          unread: true,
+        });
+      response.reject(new Error("Rejected"));
+      await write.catch(() => {});
+      expect(shown()).toMatchObject({ unreadCount: group.unreadCount, readAt: group.readAt });
+    } finally {
+      client.clear();
+    }
+  });
+}

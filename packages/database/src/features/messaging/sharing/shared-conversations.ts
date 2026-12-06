@@ -20,9 +20,9 @@ type ListedConversation = {
 /**
  * Adds names, partner organizations, counts and status to the shareable conversations.
  *
- * Participant names and counts need read access, or host admin management access. Other rows
- * keep only their stored name. A partner organization sees its own sharing state, never the
- * state of other partners.
+ * The name, participant names and counts need read access, or host admin management access.
+ * Other rows, such as a private channel a partner admin is not in, show only that the channel
+ * exists. A partner organization sees its own sharing state, never the state of other partners.
  */
 export async function describeSharedConversations(
   db: DatabaseExecutor,
@@ -93,11 +93,14 @@ export async function describeSharedConversations(
     );
     const status: SharedConversationStatus | null = connected ? "connected" : null;
     const people = accessible(row) ? (members.get(row.id) ?? []) : undefined;
+    // A channel the viewer cannot open shows only that it exists: no name, people or count.
+    const name = people ? row.name : null;
     return {
       ...row,
+      name,
       accessible: !!people,
       displayName:
-        row.name ??
+        name ??
         (people
           ?.filter((person) => person.userId !== scope.userId)
           .map((person) => person.name)

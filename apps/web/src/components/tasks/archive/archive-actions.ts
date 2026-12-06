@@ -12,38 +12,56 @@ export function archivedByName(detail: ProjectDetail | undefined, actorEntityId?
   );
 }
 
+type TasksMutation = ReturnType<typeof useTasksMutation>;
+
+/**
+ * Archives or restores a task. It is outside the hook because Undo calls it again, and a function
+ * that calls itself stops the React Compiler from memoising the hook.
+ */
+function runArchive(
+  mutation: TasksMutation,
+  organizationId: string,
+  task: Task,
+  archived: boolean,
+  undo: boolean,
+) {
+  mutation.mutate(
+    {
+      action: archived ? "archiveTask" : "restoreTask",
+      organizationId,
+      projectEntityId: task.projectEntityId,
+      taskEntityId: task.entityId,
+    },
+    {
+      onSuccess: () =>
+        toast.success(archived ? "Task archived" : "Task restored", {
+          description: task.title,
+          action: undo
+            ? {
+                label: "Undo",
+                onClick: () => runArchive(mutation, organizationId, task, !archived, false),
+              }
+            : undefined,
+        }),
+      onError: (error) =>
+        toast.error(
+          actionErrorMessage(
+            error,
+            archived
+              ? "Couldn't archive this task. Try again."
+              : "Couldn't restore this task. Try again.",
+          ),
+        ),
+    },
+  );
+}
+
 /** Archives and restores tasks at once. Both are reversible, so the toast offers Undo. */
 export function useTaskArchive(organizationId: string) {
   const mutation = useTasksMutation(organizationId);
   const variables = mutation.variables;
-  function run(task: Task, archived: boolean, undo: boolean) {
-    mutation.mutate(
-      {
-        action: archived ? "archiveTask" : "restoreTask",
-        organizationId,
-        projectEntityId: task.projectEntityId,
-        taskEntityId: task.entityId,
-      },
-      {
-        onSuccess: () =>
-          toast.success(archived ? "Task archived" : "Task restored", {
-            description: task.title,
-            action: undo
-              ? { label: "Undo", onClick: () => run(task, !archived, false) }
-              : undefined,
-          }),
-        onError: (error) =>
-          toast.error(
-            actionErrorMessage(
-              error,
-              archived
-                ? "Couldn't archive this task. Try again."
-                : "Couldn't restore this task. Try again.",
-            ),
-          ),
-      },
-    );
-  }
+  const run = (task: Task, archived: boolean, undo: boolean) =>
+    runArchive(mutation, organizationId, task, archived, undo);
   return {
     pendingId:
       mutation.isPending && variables && "taskEntityId" in variables

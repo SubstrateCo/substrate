@@ -45,56 +45,74 @@ export function idleCallReducer(state: IdleCallState, event: IdleCallEvent): Idl
   return event.now >= state.deadline ? { phase: "expired" } : state;
 }
 
+/** What the meeting shows of the idle state: the prompt's deadline, or nothing. */
+export function idlePromptDeadline(state: IdleCallState) {
+  return state.phase === "prompt" ? state.deadline : null;
+}
+
+/**
+ * Samples the call's audio every 5 s, one sample at a time, until stopped. It is outside the hook
+ * because its `try/finally` and reassigned values stop the React Compiler.
+ */
+function sampleAudio(
+  controller: MeetingMediaController,
+  busy: { current: boolean },
+  onSample: (audible: boolean) => void,
+) {
+  let stopped = false;
+  let previous: AudioEnergySample[] = [];
+  const sample = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      const next = await controller.sampleAudioEnergy();
+      if (stopped) return;
+      const audible = hasAudibleAudio(previous, next);
+      previous = next;
+      onSample(audible);
+    } finally {
+      busy.current = false;
+    }
+  };
+  void sample();
+  const timer = setInterval(() => void sample(), 5_000);
+  return () => {
+    stopped = true;
+    clearInterval(timer);
+  };
+}
+
 export function useIdleCallGuard(
   controller: MeetingMediaController,
   enabled: boolean,
   onExpire: () => void,
 ) {
-  const [state, setState] = useState<IdleCallState>({ phase: "active", lastActivityAt: 0 });
-  const current = useRef(state);
+  // The full state lives in the ref. Only the deadline renders, so an audible sample every 5 s,
+  // which moves the last activity time, does not re-render the meeting.
+  const current = useRef<IdleCallState>({ phase: "active", lastActivityAt: 0 });
+  const [deadline, setDeadline] = useState<number | null>(null);
   const busy = useRef(false);
   const apply = useCallback((event: IdleCallEvent) => {
     const next = idleCallReducer(current.current, event);
     current.current = next;
-    setState(next);
+    setDeadline(idlePromptDeadline(next));
     return next;
   }, []);
   const expire = useEffectEvent(onExpire);
   useEffect(() => {
     apply({ type: "reset", now: Date.now() });
     if (!enabled) return;
-    let stopped = false;
-    let previous: AudioEnergySample[] = [];
-    const sample = async () => {
-      if (busy.current) return;
-      busy.current = true;
-      try {
-        const next = await controller.sampleAudioEnergy();
-        if (stopped) return;
-        const before = current.current.phase;
-        const after = apply({
-          type: "sample",
-          audible: hasAudibleAudio(previous, next),
-          now: Date.now(),
-        }).phase;
-        previous = next;
-        if (before !== "expired" && after === "expired") expire();
-      } finally {
-        busy.current = false;
-      }
-    };
-    void sample();
-    const timer = setInterval(() => void sample(), 5_000);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-    };
+    return sampleAudio(controller, busy, (audible) => {
+      const before = current.current.phase;
+      const after = apply({ type: "sample", audible, now: Date.now() }).phase;
+      if (before !== "expired" && after === "expired") expire();
+    });
   }, [apply, controller, enabled]);
   const stay = useCallback(() => {
     apply({ type: "stay", now: Date.now() });
   }, [apply]);
   return {
-    prompt: enabled && state.phase === "prompt" ? { deadline: state.deadline } : null,
+    prompt: enabled && deadline !== null ? { deadline } : null,
     stay,
   };
 }

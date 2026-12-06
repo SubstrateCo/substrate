@@ -21,13 +21,26 @@ export function useConnectionAction(organizationId: string) {
           return revokeConnection({ data: { organizationId, invitationId: action.id } });
       }
     },
-    onSuccess: () => invalidateConnections(client, organizationId),
+    onSuccess: (_result, action) =>
+      invalidateConnections(client, organizationId, action.kind === "disconnect"),
   });
 }
 
-export function invalidateConnections(client: QueryClient, organizationId: string) {
+/**
+ * An invitation changes only the connection list and the invitations. A disconnect also ends
+ * what the partner shared, so it rechecks the workspace's data.
+ */
+export function invalidateConnections(
+  client: QueryClient,
+  organizationId: string,
+  disconnected = true,
+) {
   return invalidateTargets(client, [
-    { queryKey: queryKeys.organization(organizationId) },
+    {
+      queryKey: disconnected
+        ? queryKeys.organization(organizationId)
+        : queryKeys.connections(organizationId),
+    },
     { queryKey: queryKeys.sharingInvitations },
   ]);
 }

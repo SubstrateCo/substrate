@@ -7,7 +7,7 @@ import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { formatDuration } from "@/lib/agent-work/time";
-import { conversationsQueryOptions } from "@/queries/messaging/options";
+import { loadConversation } from "@/queries/messaging/options";
 import { Video } from "lucide-react";
 
 export function CallMessage({
@@ -29,10 +29,7 @@ export function CallMessage({
     });
   const join = useMutation({
     mutationFn: async () => {
-      const conversations = await client.query(
-        conversationsQueryOptions(organizationId, message.conversationId),
-      );
-      const conversation = conversations.find((item) => item.id === message.conversationId);
+      const conversation = await loadConversation(client, organizationId, message.conversationId);
       if (!conversation) throw new Error("This conversation is no longer available.");
       workspace?.openMeeting(organizationId, conversation, call.scopeThreadId, call.id);
     },

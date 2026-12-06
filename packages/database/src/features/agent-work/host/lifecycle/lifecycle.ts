@@ -1,12 +1,16 @@
 import { inboxItemMachine, turnMachine } from "@substrate/contracts/agent-work";
-import type { HostFinishInput, HostProgressInput } from "@substrate/contracts/agent-work/control";
+import type {
+  HostFinishInput,
+  HostProgressInput,
+  HostStartInput,
+} from "@substrate/contracts/agent-work/control";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
 import { inStates } from "../../machine-sql";
-import { setItemStatus } from "../../queue/items";
+import { setItemStatus, type ItemRow } from "../../queue/items";
 import { setSessionStatus } from "../../queue/sessions";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { reserveRoutineRun } from "../../routines/limits";
@@ -14,19 +18,34 @@ import { recordTurnSources } from "../../turns/turn-sources";
 import { agentTurns } from "../../turns/turns.schema";
 import {
   holds,
+  homedTurn,
   liveStatuses,
   requireDeviceTurn,
   requireHeldTurn,
+  requireHeldTurnWithSession,
   type TurnRow,
 } from "../held-turn";
 import { leaseUntil } from "../leases/lease-time";
 import { finishTurn, noLease } from "./finish";
 import { neverStarted, recoverTurn, requeueTurn } from "./recovery";
 import { settleUncertainTurn } from "./uncertain";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
-function changed(db: DatabaseExecutor, turn: Pick<TurnRow, "ownerUserId">) {
-  effectsFor(db).hint({ audience: realtimeKeys.user(turn.ownerUserId), domain: "agent-work" });
+/**
+ * Hints a change the home host made on its own turn. `host-attention` when it can change what
+ * needs the owner or a routine (a turn's end or recovery, a routine run's start).
+ */
+function changed(
+  db: DatabaseExecutor,
+  turn: Pick<TurnRow, "ownerUserId" | "organizationId">,
+  scope: "host" | "host-attention" = "host",
+) {
+  effectsFor(db).hint({
+    audience: realtimeKeys.user(turn.ownerUserId),
+    domain: "agent-work",
+    scope,
+    workOrganizationId: turn.organizationId,
+  });
 }
 
 async function statusOf(db: DatabaseExecutor, turnId: string) {
@@ -37,13 +56,14 @@ async function statusOf(db: DatabaseExecutor, turnId: string) {
   return row!.status;
 }
 
+/** The turn's new status, or null when the turn was no longer in a state the event leaves. */
 async function fire(
   db: DatabaseExecutor,
   turn: TurnRow,
   event: keyof typeof turnMachine.events,
   values: Partial<typeof agentTurns.$inferInsert> = {},
 ) {
-  const updated = await db
+  const [updated] = await db
     .update(agentTurns)
     .set({ status: turnMachine.events[event].to, ...values })
     .where(
@@ -53,15 +73,15 @@ async function fire(
         inStates(agentTurns.status, turnMachine.from(event)),
       ),
     )
-    .returning({ id: agentTurns.id });
-  return updated.length > 0;
+    .returning({ status: agentTurns.status });
+  return updated?.status ?? null;
 }
 
 export async function startTurn(
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
   turnId: string,
-  input: { attempt: number; droppedItemIds: string[] },
+  input: Omit<HostStartInput, "organizationId" | "installationId">,
   now = new Date(),
 ) {
   const turn = await requireHeldTurn(db, identity, turnId, input.attempt);
@@ -79,37 +99,40 @@ export async function startTurn(
       { reason: "source_inaccessible" },
     );
   }
-  if (turn.status === "assigned" && turn.attempt === 1) {
-    const remaining = await db
-      .select({ id: agentWorkItems.id })
+  // The status this transaction wrote or read; null when a write found the turn changed.
+  let status: TurnRow["status"] | null = turn.status;
+  // The turn's submitted items, read once after the drop above; nothing below changes them before
+  // the routine check.
+  let read: Pick<ItemRow, "id" | "source" | "sourceRef">[] | undefined;
+  const submitted = async () =>
+    (read ??= await db
+      .select({
+        id: agentWorkItems.id,
+        source: agentWorkItems.source,
+        sourceRef: agentWorkItems.sourceRef,
+      })
       .from(agentWorkItems)
-      .where(and(eq(agentWorkItems.turnId, turn.id), eq(agentWorkItems.status, "submitted")))
-      .limit(1);
-    if (!remaining.length) {
-      await fire(db, turn, "cancel", { finishedAt: now, ...noLease });
+      .where(and(eq(agentWorkItems.turnId, turn.id), eq(agentWorkItems.status, "submitted"))));
+  if (turn.status === "assigned" && turn.attempt === 1) {
+    if (!(await submitted()).length) {
+      status = await fire(db, turn, "cancel", { finishedAt: now, ...noLease });
       await setSessionStatus(db, turn.sessionId, "rest", now);
       changed(db, turn);
-      return { status: await statusOf(db, turn.id) };
+      return { status: status ?? (await statusOf(db, turn.id)) };
     }
   }
+  // A routine run's start counts the run, which the routine views show.
+  let routineRun = false;
   if (turn.status === "assigned") {
-    const started = await fire(db, turn, "run", {
+    status = await fire(db, turn, "run", {
       startedAt: turn.startedAt ?? now,
       leaseExpiresAt: leaseUntil(now),
     });
-    if (started && !turn.startedAt) {
-      const items = await db
-        .select({ id: agentWorkItems.id, sourceRef: agentWorkItems.sourceRef })
-        .from(agentWorkItems)
-        .where(
-          and(
-            eq(agentWorkItems.turnId, turn.id),
-            eq(agentWorkItems.status, "submitted"),
-            eq(agentWorkItems.source, "routine"),
-          ),
-        );
+    if (status && !turn.startedAt) {
+      const items = (await submitted()).filter((item) => item.source === "routine");
       const ref = items[0]?.sourceRef;
       if (ref?.source === "routine") {
+        routineRun = true;
         const reserved = await reserveRoutineRun(
           db,
           ref.routineId,
@@ -118,7 +141,7 @@ export async function startTurn(
           now,
         );
         if (!reserved) {
-          await fire(db, turn, "cancel", { startedAt: null, finishedAt: now, ...noLease });
+          status = await fire(db, turn, "cancel", { startedAt: null, finishedAt: now, ...noLease });
           await setItemStatus(
             db,
             items.map((item) => item.id),
@@ -130,8 +153,13 @@ export async function startTurn(
       }
     }
   }
-  changed(db, turn);
-  return { status: await statusOf(db, turn.id) };
+  const started = status ?? (await statusOf(db, turn.id));
+  // Sources of a turn that runs, sent with the start instead of a progress post right after it.
+  // The start's hint already refreshes what shows them.
+  if (input.sourceMessages?.length && (started === "running" || started === "waiting"))
+    await recordTurnSources(db, turn, input.sourceMessages);
+  changed(db, turn, routineRun ? "host-attention" : "host");
+  return { status: started };
 }
 
 async function consumeEvidence(db: DatabaseExecutor, turn: TurnRow, ids: string[], now: Date) {
@@ -181,6 +209,39 @@ export async function progressTurn(
   input: Omit<HostProgressInput, "organizationId" | "installationId">,
   now = new Date(),
 ) {
+  const values: Partial<typeof agentTurns.$inferInsert> = { leaseExpiresAt: leaseUntil(now) };
+  if (input.activity !== undefined) values.activity = input.activity;
+  if (input.usage) values.usage = input.usage;
+  if (input.wrappedUp) values.autoContinue = false;
+  // Most posts carry only activity or usage: one guarded update checks what `requireDeviceTurn`
+  // and `holds` check, and returns the activity it replaced. Anything else, or a turn the update
+  // does not match, takes the full path below.
+  if (!input.state && !input.sourceMessages && !input.consumedItemIds.length) {
+    const [updated] = await db
+      .update(agentTurns)
+      .set(values)
+      .where(
+        homedTurn(
+          db,
+          identity,
+          eq(agentTurns.id, turnId),
+          eq(agentTurns.leaseDeviceId, identity.deviceId),
+          eq(agentTurns.attempt, input.attempt),
+          inArray(agentTurns.status, liveStatuses),
+        ),
+      )
+      .returning({ status: agentTurns.status, replaced: sql<string | null>`old.activity` });
+    if (updated) {
+      if (input.activity !== undefined && input.activity !== updated.replaced)
+        effectsFor(db).hint({
+          audience: realtimeKeys.user(identity.userId),
+          domain: "agent-work",
+          scope: "activity",
+          workOrganizationId: identity.organizationId,
+        });
+      return { status: updated.status };
+    }
+  }
   const turn = await requireDeviceTurn(db, identity, turnId);
   if (!holds(turn, identity.deviceId, input.attempt)) {
     await consumeEvidence(db, turn, input.consumedItemIds, now);
@@ -188,11 +249,7 @@ export async function progressTurn(
   }
   if (input.state === "waiting") await fire(db, turn, "wait");
   if (input.state === "running" && turn.status === "waiting") await fire(db, turn, "run");
-  const values: Partial<typeof agentTurns.$inferInsert> = { leaseExpiresAt: leaseUntil(now) };
-  if (input.activity !== undefined) values.activity = input.activity;
-  if (input.usage) values.usage = input.usage;
-  if (input.wrappedUp) values.autoContinue = false;
-  await db
+  const [updated] = await db
     .update(agentTurns)
     .set(values)
     .where(
@@ -201,7 +258,8 @@ export async function progressTurn(
         eq(agentTurns.attempt, turn.attempt),
         inArray(agentTurns.status, liveStatuses),
       ),
-    );
+    )
+    .returning({ status: agentTurns.status });
   const sourced =
     !!input.sourceMessages && (await recordTurnSources(db, turn, input.sourceMessages));
   await consumeEvidence(db, turn, input.consumedItemIds, now);
@@ -211,8 +269,10 @@ export async function progressTurn(
       audience: realtimeKeys.user(turn.ownerUserId),
       domain: "agent-work",
       scope: "activity",
+      workOrganizationId: turn.organizationId,
     });
-  return { status: await statusOf(db, turn.id) };
+  // Evidence settles only a turn that needs attention, never the live turn the update matched.
+  return { status: updated?.status ?? (await statusOf(db, turn.id)) };
 }
 
 export async function finishHeldTurn(
@@ -222,10 +282,10 @@ export async function finishHeldTurn(
   input: Omit<HostFinishInput, "organizationId" | "installationId">,
   now = new Date(),
 ) {
-  const turn = await requireHeldTurn(db, identity, turnId, input.attempt);
+  const { turn, session } = await requireHeldTurnWithSession(db, identity, turnId, input.attempt);
   await receiveInline(db, turn, input.decidedRequestIds);
-  const result = await finishTurn(db, turn, input, identity.deviceId, now);
-  changed(db, turn);
+  const result = await finishTurn(db, turn, input, identity.deviceId, now, { session });
+  changed(db, turn, "host-attention");
   if (!result)
     return { status: await statusOf(db, turn.id), consumed: [], requeued: [], uncertain: [] };
   return result;
@@ -256,6 +316,6 @@ export async function recoverHeldTurn(
 ) {
   const turn = await requireHeldTurn(db, identity, turnId, input.attempt);
   const decision = await recoverTurn(db, turn, input, identity.deviceId, now);
-  changed(db, turn);
+  changed(db, turn, "host-attention");
   return decision;
 }

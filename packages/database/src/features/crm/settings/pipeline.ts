@@ -1,4 +1,5 @@
 import { crmWrite } from "@substrate/contracts/crm/input";
+import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { requireAppEnabled } from "../../../core/apps/access";
 import { parseInput } from "../../../core/contacts/inputs";
@@ -18,6 +19,10 @@ export function crmPipelineRepository(context: RepositoryContext) {
       .from(crmStages)
       .where(eq(crmStages.organizationId, org))
       .orderBy(asc(crmStages.position));
+  }
+  /** Stages show in the pipeline, the deal lists and every deal; readers refresh CRM views. */
+  function pipelineChanged(ctx: RepositoryContext) {
+    ctx.effects.hint({ audience: realtimeKeys.organization(org), domain: "context" });
   }
   async function claimPipeline(ctx: RepositoryContext) {
     const [settings] = await ctx.db
@@ -95,6 +100,7 @@ export function crmPipelineRepository(context: RepositoryContext) {
               position: stage.position,
             })),
           );
+        pipelineChanged(ctx);
         return ctx.db
           .select()
           .from(crmStages)
@@ -119,6 +125,9 @@ export function crmPipelineRepository(context: RepositoryContext) {
         const rows = await stages(ctx);
         if (rows.length) return rows;
         if (!claimed) throw new ConflictError("The pipeline changed. Reload and try again.");
+        // No hint: nobody can hold stale CRM data. Every pipeline read creates the stages first,
+        // no deal exists without a stage, and the settings read the same before the claim. A hint
+        // would only make the reader re-read what it just read.
         return ctx.db
           .insert(crmStages)
           .values(

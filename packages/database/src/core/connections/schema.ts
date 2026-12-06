@@ -17,7 +17,6 @@ export const organizationConnections = pgTable(
     // Personal legacy shares do not establish organization-wide approval.
     approval: text("approval").$type<"active" | "limited">().notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-    approvedBy: text("approved_by").references(() => user.id),
     disconnectedAt: timestamp("disconnected_at", { withTimezone: true }),
     version: integer("version").default(0).notNull(),
   },

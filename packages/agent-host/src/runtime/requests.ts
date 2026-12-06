@@ -30,6 +30,8 @@ interface OpenRequest {
   payload: AgentRequestPayload;
   live: LiveTurn;
   timer: () => void;
+  /** When the request expires into its fallback answer. */
+  expiresAt: number;
 }
 
 function fallbackResponse(payload: AgentRequestPayload): AgentRequestResponse {
@@ -88,7 +90,7 @@ export function createRequestBridge(
       },
     ]);
     if (!stillWaits(request.turnId)) turns.report(request.live, "running");
-    context.progressed({ userAgentId: request.userAgentId, turnId: request.turnId });
+    context.progressed({ turnId: request.turnId });
   }
 
   return {
@@ -133,6 +135,7 @@ export function createRequestBridge(
         payload,
         live,
         timer: () => {},
+        expiresAt: context.now() + blockingRequestTimeoutMs,
       };
       if (live.kind === "unattended") {
         await respond(request, fallbackResponse(payload)).catch(() => {});
@@ -174,7 +177,7 @@ export function createRequestBridge(
             data: { code: "request_failed", message: "Could not show the request. Denied it." },
           },
         ]);
-        context.progressed({ userAgentId: live.userAgentId, turnId: live.turnId });
+        context.progressed({ turnId: live.turnId });
         return;
       }
       if (open.get(entry) !== request || !turns.isLive(live)) {
@@ -198,7 +201,7 @@ export function createRequestBridge(
         },
       ]);
       turns.report(live, "waiting");
-      context.progressed({ userAgentId: live.userAgentId, turnId: live.turnId });
+      context.progressed({ turnId: live.turnId });
     },
     async deliver() {
       const answers = await context.server.requestAnswers(context.organizationId);
@@ -226,7 +229,7 @@ export function createRequestBridge(
         { kind: "request_resolved", data: { requestId: request.serverId } },
       ]);
       if (!stillWaits(request.turnId)) turns.report(live, "running");
-      context.progressed({ userAgentId: request.userAgentId, turnId: request.turnId });
+      context.progressed({ turnId: request.turnId });
     },
     async closeTurn(turnId: string, status: "cancelled" | "orphaned" = "cancelled") {
       for (const [entry, request] of open) {
@@ -272,6 +275,10 @@ export function createRequestBridge(
     },
     waiting() {
       return open.size > 0;
+    },
+    /** When the first open request expires, or Infinity with none open. */
+    nextExpiry() {
+      return Math.min(...[...open.values()].map((request) => request.expiresAt));
     },
     dispose() {
       for (const request of open.values()) request.timer();

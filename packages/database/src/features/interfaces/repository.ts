@@ -35,6 +35,7 @@ function changed(ctx: RepositoryContext, interfaceId: string) {
   ctx.effects.hint({
     audience: realtimeKeys.entity(ctx.scope.organizationId, interfaceId),
     domain: "interfaces",
+    entityId: interfaceId,
   });
 }
 

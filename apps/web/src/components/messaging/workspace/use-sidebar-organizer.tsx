@@ -3,7 +3,7 @@ import type { SidebarSection } from "@substrate/contracts/messaging/sidebar";
 
 import { useQuery } from "@tanstack/react-query";
 
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 import type { SidebarOrganizer } from "../conversations/sidebar/conversation-sidebar";
 import { focusConversationSidebar } from "../conversations/sidebar/conversation-sidebar-focus";
@@ -30,6 +30,13 @@ export function useSidebarOrganizer(
   const sections = useQuery(sidebarSectionsOptions(organizationId));
   const actions = useSidebarSectionActions(organizationId);
   const dialog = useStateDialog<SectionDialog>(focusConversationSidebar);
+  // The caller's handler changes with its selection. Reading it through a ref keeps one organizer,
+  // so the sidebar rows that receive it skip rendering.
+  const latestOnRemoved = useRef(onRemoved);
+  useLayoutEffect(() => {
+    latestOnRemoved.current = onRemoved;
+  });
+  const removed = (conversationId: string) => latestOnRemoved.current(conversationId);
   const failed = (fallback: string) => (error: Error) =>
     toast.error(actionErrorMessage(error, fallback));
   const organizer: SidebarOrganizer = {
@@ -61,11 +68,11 @@ export function useSidebarOrganizer(
                 void hide(false).catch(failed("We couldn’t show this conversation again.")),
             },
           });
-          return onRemoved(conversation.id);
+          return removed(conversation.id);
         })
         .catch(failed("We couldn’t hide this conversation. Try again."));
     },
-    onRemoved,
+    onRemoved: removed,
   };
   const open = dialog.value;
   const state = {

@@ -3,6 +3,7 @@ import type {
   tablesQuery,
   tableRequest,
   tableRowRequest,
+  tablePeopleRequest,
 } from "@substrate/contracts/tables/input";
 
 import type { CommittedPublisher } from "../../shared/committed";
@@ -14,10 +15,9 @@ export function createTablesService(deps: { publish: CommittedPublisher }) {
   return {
     list: (scope: WorkspaceScope) => serviceResult(() => scope.repositories.tables.list()),
     get: (scope: WorkspaceScope, input: z.output<typeof tableRequest>) =>
-      serviceResult(async () => ({
-        table: await scope.repositories.tables.get(input.tableId),
-        actors: await scope.repositories.tables.availableActors(input.tableId),
-      })),
+      serviceResult(async () => ({ table: await scope.repositories.tables.get(input.tableId) })),
+    people: (scope: WorkspaceScope, input: z.output<typeof tablePeopleRequest>) =>
+      serviceResult(() => scope.repositories.tables.availableActors(input.tableEntityId)),
     query: (scope: WorkspaceScope, input: z.output<typeof tablesQuery>) =>
       serviceResult(() =>
         scope.repositories.tables.query({
@@ -30,10 +30,7 @@ export function createTablesService(deps: { publish: CommittedPublisher }) {
         }),
       ),
     row: (scope: WorkspaceScope, input: z.output<typeof tableRowRequest>) =>
-      serviceResult(async () => {
-        const { tableId } = await scope.repositories.tables.rowLocation(input.rowId);
-        return scope.repositories.tables.getRow(tableId, input.rowId);
-      }),
+      serviceResult(() => scope.repositories.tables.row(input.rowId)),
     mutate: (scope: WorkspaceScope, input: z.output<typeof tablesMutation>) =>
       serviceResult(async () =>
         deps.publish(

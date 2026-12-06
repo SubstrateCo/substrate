@@ -11,7 +11,7 @@ import { createCrmFromMessageInContext } from "../../crm/from-message";
 import { crmRepository } from "../../crm/repository";
 import { requireCrmAdmin } from "../../crm/settings/settings";
 import { supplied } from "../formatting";
-import { afterEntityCursor } from "../pagination";
+import { afterEntityCursor, pageAfterEntity } from "../pagination";
 import { linkSummary } from "../records/links";
 import { form } from "./contacts";
 
@@ -83,21 +83,17 @@ export function mcpCrmTools(context: RepositoryContext, identity: SessionIdentit
             return dealsWithStage(options);
         }
       };
-      const rows = await list({ ...input, afterEntityId: position.value, limit });
-      const last = rows.at(-1);
-      const lastId = last && ("contact" in last ? last.contact.entityId : last.entityId);
-      const more =
-        rows.length === limit &&
-        lastId !== undefined &&
-        (await list({ ...input, afterEntityId: lastId, limit: 1 })).length > 0;
-      return { items: rows, nextCursor: position.next(more ? lastId : null) };
+      const page = await pageAfterEntity<Awaited<ReturnType<typeof list>>[number]>(
+        limit,
+        (take) => list({ ...input, afterEntityId: position.value, limit: take }),
+        async (last) => (await list({ ...input, afterEntityId: last, limit: 1 })).length > 0,
+        (row) => ("contact" in row ? row.contact.entityId : row.entityId),
+      );
+      return { items: page.items, nextCursor: position.next(page.next) };
     },
+    /** A deal for get_record, which has already resolved the record's type. */
     async get(input: { entityId: string }) {
-      const { entity } = await context.requireAccess(input.entityId, "view");
-      if (entity.entityType === "company" || entity.entityType === "contact")
-        throw new ValidationError(
-          `This is a ${entity.entityType}. Read it with get_${entity.entityType}.`,
-        );
+      // getDeal checks access to the deal.
       const record = await readDeal(input.entityId);
       return { record, linked: await linkSummary(context, identity, input.entityId) };
     },

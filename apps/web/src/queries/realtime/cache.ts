@@ -9,12 +9,19 @@ import {
   hashKey,
   matchQuery,
   partialMatchKey,
+  type Mutation,
   type Query,
   type QueryClient,
   type QueryKey,
 } from "@tanstack/react-query";
 
-import { queryKeys } from "../keys";
+import { messageContextChanged } from "../context/empty-context";
+import { isLinkMetadataKey, queryKeys } from "../keys";
+import {
+  canPatchConversationList,
+  patchListedConversation,
+} from "../messaging/conversations/list-patch";
+import { messageChangeKey } from "../messaging/messages/mutations";
 import {
   appendNewMessages,
   canAppendNewMessages,
@@ -22,9 +29,22 @@ import {
   replyCountUpdate,
   type MessageLocation,
 } from "../messaging/messages/new-messages";
+import {
+  canPatchReactions,
+  patchMessageReactions,
+  reactionChangeKey,
+} from "../messaging/messages/reactions";
+import { messageHistoryCache } from "../messaging/options";
+import {
+  canPatchUnread,
+  conversationReadKey,
+  patchConversationUnread,
+} from "../messaging/unread/read-state";
+import { writtenAlongBy } from "../organizations/options";
 import { queryTargetFilter } from "../targets";
+import { canPatchProject, createProjectPatcher } from "../tasks/realtime-patch";
 import { privateQueries, recheckPrivate, resetPrivate } from "./access/private-access";
-import { changePolicy, type Change, type RealtimeQueryTarget } from "./domain-policy";
+import { changePolicy, readsRoute, type Change, type RealtimeQueryTarget } from "./domain-policy";
 import { createChangeBatch, type BatchedChanges } from "./refresh/change-batch";
 import { createOptimisticHolds } from "./refresh/optimistic-holds";
 import { createRefresh, everything, keepsHarnessRead } from "./refresh/refresh";
@@ -35,8 +55,9 @@ import {
   type RealtimeSyncState,
 } from "./sync/sync-machine";
 import { isAccessFailure } from "@/api/access-failure";
-import { loadMessageTarget } from "@/api/context/message-targets";
-import { listMessages } from "@/api/messaging/requests";
+import { unreadCounts } from "@/api/messaging/read-state";
+import { listConversations, listMessages, loadMessageSummary } from "@/api/messaging/requests";
+import { getProjectTasks } from "@/api/tasks/requests";
 
 export type RealtimeHealth = "syncing" | "fresh" | "stale";
 
@@ -56,6 +77,18 @@ export function realtimeQueryTargets(event: Change, userId: string): RealtimeQue
   return changePolicy(event).targets(event, userId);
 }
 
+/** The project and tasks a task change names: a work hint with tasks, or a task record hint. */
+function changedWork(event: Change) {
+  const { organizationId } = event;
+  if (!organizationId) return undefined;
+  if (event.domain === "tasks" && event.projectId && event.taskIds)
+    return { organizationId, projectId: event.projectId, taskIds: event.taskIds };
+  const taskRecord = event.domain === "records" && event.entityType === "task";
+  if (taskRecord && event.entityId && event.location)
+    return { organizationId, projectId: event.location, taskIds: [event.entityId] };
+  return undefined;
+}
+
 function newMessageLocation(event: Change): MessageLocation | undefined {
   const { organizationId, conversationId, messageId, threadId } = event;
   const newMessage = event.domain === "messaging" && event.scope === "messages";
@@ -65,11 +98,43 @@ function newMessageLocation(event: Change): MessageLocation | undefined {
 }
 
 /**
- * What a sender's own refresh already read for a new message it sent: `invalidateSentMessage`
- * starts once the send succeeds, after the message commits. Unread counts, related feeds and
- * attention stay, since the sender's refresh skips or narrows them.
+ * The conversation whose unread row a new, edited or deleted message, a read, or the deletion of
+ * the conversation can change, and no other.
  */
-function refreshedBySender(client: QueryClient, event: Change): QueryKey[] {
+function unreadConversation(event: Change) {
+  const { organizationId, conversationId, messageId } = event;
+  if (event.domain !== "messaging" || !organizationId || !conversationId) return undefined;
+  if (event.scope === "messages" || event.scope === "edits")
+    return messageId ? { organizationId, conversationId } : undefined;
+  return event.scope === "read" || event.scope === "removed"
+    ? { organizationId, conversationId }
+    : undefined;
+}
+
+/** The conversation whose membership changed, or which was deleted, when the change names it. */
+function membershipChange(event: Change) {
+  const { organizationId, conversationId } = event;
+  if (event.domain !== "messaging") return undefined;
+  if (event.scope !== "members" && event.scope !== "removed") return undefined;
+  if (!organizationId || !conversationId) return undefined;
+  return { organizationId, conversationId };
+}
+
+function reactionMessage(event: Change) {
+  const { organizationId, conversationId, messageId } = event;
+  if (event.domain !== "messaging" || event.scope !== "reactions") return undefined;
+  if (!organizationId || !conversationId || !messageId) return undefined;
+  return { organizationId, conversationId, messageId };
+}
+
+/**
+ * What the echo of a new message this client sent need not read: what `invalidateSentMessage`
+ * already read once the send succeeded, after the message committed, and the sender's unread
+ * counts and attention, which the sender's own message never changes. A send that joins the
+ * conversation hints without a message, so it still refreshes them. Related feeds stay, since the
+ * sender's refresh narrows them.
+ */
+function refreshedBySender(client: QueryClient, event: Change, userId: string): QueryKey[] {
   const { organizationId, conversationId, messageId } = event;
   const created = event.domain === "messaging" && event.scope === "messages" && !!messageId;
   if (!created || !organizationId || !conversationId) return [];
@@ -88,7 +153,97 @@ function refreshedBySender(client: QueryClient, event: Change): QueryKey[] {
     queryKeys.conversationLinks(organizationId, conversationId),
     queryKeys.messageTargets(organizationId, conversationId),
     ...queryKeys.searches(organizationId),
+    queryKeys.messageUnread(organizationId),
+    queryKeys.attention(userId),
   ];
+}
+
+/** How long after it started an own edit, deletion or settlement still waits for its echo. */
+const echoWindowMs = 30_000;
+
+/**
+ * Whether a change is the echo of this client's own edit, deletion or settlement, which refreshed
+ * what the change touches once it succeeded. Each such mutation takes at most one echo: the first
+ * change of its message and kind that arrives within `echoWindowMs` after it started. An echo
+ * that arrives before the mutation succeeded refreshes as usual, and so does any later change of
+ * the message, such as another person's after an echo that never came. A resync or a new
+ * connection expects no more echoes.
+ */
+function ownMessageChange(client: QueryClient, echoed: WeakSet<Mutation>, event: Change) {
+  const { organizationId, conversationId, messageId, scope } = event;
+  if (event.domain !== "messaging" || (scope !== "edits" && scope !== "settles")) return false;
+  if (!organizationId || !conversationId || !messageId) return false;
+  const mutation = client
+    .getMutationCache()
+    .findAll({ mutationKey: messageChangeKey(organizationId, conversationId, scope, messageId) })
+    .find(
+      (candidate) =>
+        !echoed.has(candidate) &&
+        Date.now() - candidate.state.submittedAt < echoWindowMs &&
+        (candidate.state.status === "pending" || candidate.state.status === "success"),
+    );
+  if (!mutation) return false;
+  echoed.add(mutation);
+  return mutation.state.status === "success";
+}
+
+/**
+ * Whether a reaction hint is the echo of this client's own toggle, whose response already wrote
+ * the message's reactions. The hint names the actor and the emoji, so another person's reaction,
+ * or another emoji, never matches. Each toggle takes at most one echo within `echoWindowMs`; an
+ * echo that arrives before the toggle succeeded refreshes as usual.
+ */
+function ownReaction(client: QueryClient, echoed: WeakSet<Mutation>, event: Change) {
+  const { organizationId, conversationId, messageId, actorId, emoji } = event;
+  if (event.domain !== "messaging" || event.scope !== "reactions") return false;
+  if (!organizationId || !conversationId || !messageId) return false;
+  // Servers before reaction hints named the actor send neither.
+  if (!actorId || !emoji) return false;
+  const mutation = client
+    .getMutationCache()
+    .findAll({ mutationKey: reactionChangeKey(organizationId, conversationId, messageId) })
+    .find(
+      (candidate) =>
+        !echoed.has(candidate) &&
+        Date.now() - candidate.state.submittedAt < echoWindowMs &&
+        candidate.state.variables === emoji &&
+        (candidate.state.status === "pending" ||
+          (candidate.state.status === "success" &&
+            // SAFETY: a successful `reactionMutationOptions` toggle resolves to its response.
+            (candidate.state.data as { actorId?: string } | undefined)?.actorId === actorId)),
+    );
+  if (!mutation) return false;
+  echoed.add(mutation);
+  return mutation.state.status === "success";
+}
+
+/**
+ * Whether a read hint is the echo of this client's first read of a pane that already wrote the
+ * conversation's unread row from its response. Each read takes at most one echo, the first read
+ * hint of its conversation within `echoWindowMs`; an echo that arrives before the read succeeded
+ * reads the row as usual.
+ */
+function ownRead(client: QueryClient, echoed: WeakSet<Mutation>, event: Change) {
+  const { organizationId, conversationId } = event;
+  if (event.domain !== "messaging" || event.scope !== "read") return false;
+  if (!organizationId || !conversationId) return false;
+  const mutation = client
+    .getMutationCache()
+    .findAll({ mutationKey: conversationReadKey(organizationId), exact: true })
+    .find(
+      (candidate) =>
+        !echoed.has(candidate) &&
+        Date.now() - candidate.state.submittedAt < echoWindowMs &&
+        // SAFETY: only `conversationReadOptions` uses this key; its variables name the conversation.
+        (candidate.state.variables as { conversationId?: string } | undefined)?.conversationId ===
+          conversationId &&
+        (candidate.state.status === "pending" || candidate.state.status === "success"),
+    );
+  if (!mutation) return false;
+  echoed.add(mutation);
+  // SAFETY: a successful `conversationReadOptions` mutation resolves to its read result.
+  const result = mutation.state.data as { patched?: boolean } | undefined;
+  return mutation.state.status === "success" && result?.patched === true;
 }
 
 export function createRealtimeCache({
@@ -98,9 +253,14 @@ export function createRealtimeCache({
   revalidate,
   onHealth,
   batchMs = 50,
+  activityWindowMs = 3_000,
   reconcileEveryMs = 5 * 60_000,
+  fullSyncEveryMs = 60 * 60_000,
   loadMessages = listMessages,
-  loadTarget = loadMessageTarget,
+  loadSummary = loadMessageSummary,
+  loadUnread = unreadCounts,
+  loadConversations = listConversations,
+  loadProjectTasks = getProjectTasks,
   now = () => performance.now(),
 }: {
   queryClient: QueryClient;
@@ -109,9 +269,16 @@ export function createRealtimeCache({
   revalidate: (refreshSession?: boolean) => Promise<void>;
   onHealth?: (health: RealtimeHealth) => void;
   batchMs?: number;
+  /** A running turn's activity hints refresh at most once per window, then once after it. */
+  activityWindowMs?: number;
   reconcileEveryMs?: number;
+  /** While the socket stays live, a return reads everything again only this long after a full read. */
+  fullSyncEveryMs?: number;
   loadMessages?: typeof listMessages;
-  loadTarget?: typeof loadMessageTarget;
+  loadSummary?: typeof loadMessageSummary;
+  loadUnread?: typeof unreadCounts;
+  loadConversations?: typeof listConversations;
+  loadProjectTasks?: typeof getProjectTasks;
   /**
    * Milliseconds since the page started, on a monotonic clock. The query cache holds only what
    * this page read, so a read the cache did not see started at 0 or later.
@@ -119,11 +286,18 @@ export function createRealtimeCache({
   now?: () => number;
 }) {
   const seen = new Set<string>();
+  const echoed = new WeakSet<Mutation>();
+  /** A full read covers the echoes still expected, which may never arrive. */
+  const expectNoEchoes = () => {
+    for (const mutation of queryClient.getMutationCache().getAll()) echoed.add(mutation);
+  };
   const queue = createWorkQueue();
   const batch = createChangeBatch();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let state: RealtimeSyncState = "idle";
   let syncedAt: number | undefined;
+  /** When the last read of everything started: an initial sync, a resync or a reconcile. */
+  let fullSyncAt: number | undefined;
   let readyCount = 0;
   // Private values loaded under an older trust epoch must not be written back.
   let trust = 0;
@@ -136,6 +310,16 @@ export function createRealtimeCache({
   const isPrivate = privateQueries(organizationId, userId);
   const holds = createOptimisticHolds(queryClient);
   const refresh = createRefresh({ queryClient, userId, fetchStarts, holds, tick: () => ++clock });
+  const projects =
+    organizationId === null
+      ? undefined
+      : createProjectPatcher({
+          client: queryClient,
+          organizationId,
+          delayMs: batchMs,
+          readStartedAfter: (query, at) => (fetchStarts.get(query) ?? 0) > at,
+          load: loadProjectTasks,
+        });
 
   function transition(event: RealtimeSyncEvent, at?: number) {
     const next = realtimeSyncMachine.next(state, event);
@@ -156,8 +340,17 @@ export function createRealtimeCache({
     }
     const { query, action } = event;
     const denied = action.type === "error" && isAccessFailure(action.error);
-    if (denied && query.state.data !== undefined && isPrivate(query))
-      query.setState({ ...query.state, data: undefined, dataUpdatedAt: 0 });
+    if (!denied || !isPrivate(query)) return;
+    // What this read writes along with its own data was not read separately: it goes too.
+    const along = queryClient.getQueryCache().findAll({
+      predicate: (other) => {
+        const carrier = writtenAlongBy(other.queryKey);
+        return !!carrier && hashKey(carrier) === query.queryHash;
+      },
+    });
+    for (const cleared of [query, ...along])
+      if (cleared.state.data !== undefined)
+        cleared.setState({ ...cleared.state, data: undefined, dataUpdatedAt: 0 });
   });
 
   function takeBatch() {
@@ -177,6 +370,34 @@ export function createRealtimeCache({
         });
     }, batchMs);
   }
+  let activity:
+    | { timer: ReturnType<typeof setTimeout>; targets: RealtimeQueryTarget[]; at?: number }
+    | undefined;
+  /**
+   * Refreshes the first activity change at once and opens a window. Changes inside it wait for
+   * its end and refresh together, so the last change is never dropped.
+   */
+  function addActivity(targets: RealtimeQueryTarget[], at: number) {
+    if (activity) {
+      activity.targets.push(...targets);
+      activity.at = at;
+      return;
+    }
+    batch.add(targets, at);
+    schedule();
+    activity = {
+      targets: [],
+      timer: setTimeout(() => {
+        const ended = activity;
+        activity = undefined;
+        if (ended?.at !== undefined && !disposed()) addActivity(ended.targets, ended.at);
+      }, activityWindowMs),
+    };
+  }
+  function dropActivity() {
+    clearTimeout(activity?.timer);
+    activity = undefined;
+  }
   function restore({ targets, route, since }: BatchedChanges) {
     if (since === undefined || disposed()) return;
     batch.add(targets, since, route);
@@ -193,7 +414,11 @@ export function createRealtimeCache({
   /** Rechecks private values now and returns the rest of the recheck, to run as queued work. */
   function recheckAccess() {
     const epoch = ++trust;
-    const reset = recheckPrivate(queryClient, isPrivate);
+    // Link titles stay: no access change alters a third-party page, and revocation clears them.
+    const reset = recheckPrivate(
+      queryClient,
+      (query) => isPrivate(query) && !isLinkMetadataKey(query.queryKey),
+    );
     return async (job: WorkJob) => {
       await reset;
       if (!trusted(epoch)) return;
@@ -219,6 +444,7 @@ export function createRealtimeCache({
   function revoke() {
     trust++;
     takeBatch();
+    dropActivity();
     // Held refreshes belong to the work that revocation cancels.
     holds.releaseAll();
     transition("forbidden");
@@ -241,13 +467,40 @@ export function createRealtimeCache({
     });
   }
 
-  function ready(replay: RealtimeReplay | undefined) {
+  function ready(replay: RealtimeReplay | undefined, resumed: boolean) {
     const count = ++readyCount;
+    // The server replayed every hint since this cache's last cursor, and the cache was current
+    // then: apply the hints as they would have arrived live, instead of reading everything.
+    if (resumed && count > 1 && state === "live") return resume(replay?.changes ?? [], count);
+    expectNoEchoes();
+    messageContextChanged(queryClient);
     const startedAt = Date.now();
     const readyAt = now();
     transition("ready");
     const work =
       count === 1 ? queue.enqueue("sync", (job) => initialSync(job, readyAt, replay)) : resync();
+    return work.then(
+      () => {
+        if (count !== readyCount) return;
+        fullSyncAt = startedAt;
+        transition("synced", startedAt);
+      },
+      (error: Error) => {
+        if (count === readyCount) transition("syncFailed");
+        throw error;
+      },
+    );
+  }
+  /**
+   * Applies replayed hints in order, through the live path: access hints still recheck access,
+   * and hints this cache already received are skipped by id.
+   */
+  function resume(changes: RealtimeReplay["changes"], count: number) {
+    const startedAt = Date.now();
+    transition("ready");
+    const work = (async () => {
+      for (const { ageMs: _ageMs, ...change } of changes) await api.receive(change);
+    })();
     return work.then(
       () => {
         if (count === readyCount) transition("synced", startedAt);
@@ -296,7 +549,7 @@ export function createRealtimeCache({
         touches: (query) => targets.some((target) => matchQuery(queryTargetFilter(target), query)),
       });
       access ||= lane.kind === "access" && readBefore(cutoff, isPrivate);
-      route ||= policy.route && readBefore(cutoff);
+      route ||= readsRoute(policy, event) && readBefore(cutoff);
     }
     return { marks, access, route };
   }
@@ -349,6 +602,8 @@ export function createRealtimeCache({
     if (disposed()) return Promise.resolve();
     const pending = queue.pending("resync");
     if (pending) return pending;
+    expectNoEchoes();
+    messageContextChanged(queryClient);
     const since = ++clock;
     const recheck = recheckAccess();
     // Reading everything again covers the batched changes and any queued recheck.
@@ -368,12 +623,20 @@ export function createRealtimeCache({
       ["access", "flush"],
     );
   }
-  function reconcile() {
+  /**
+   * Reads everything again unless the cache synced recently. `continuous` means the socket stayed
+   * ready the whole time away, with no heartbeat gap (a gap ends the socket), so every hint
+   * arrived: then only a full read an hour old or more is repeated, as the repair path for a hint
+   * the server never sent.
+   */
+  function reconcile({ continuous = false }: { continuous?: boolean } = {}) {
     if (disposed()) return Promise.resolve();
     const pending = queue.pending("reconcile");
     if (pending) return pending;
     const startedAt = Date.now();
     if (syncedAt !== undefined && startedAt - syncedAt < reconcileEveryMs) return Promise.resolve();
+    const fullyRead = fullSyncAt !== undefined && startedAt - fullSyncAt < fullSyncEveryMs;
+    if (continuous && state === "live" && fullyRead) return Promise.resolve();
     return queue.enqueue("reconcile", (job) => reconcileAll(job, startedAt));
   }
   const failedReads = () =>
@@ -390,7 +653,9 @@ export function createRealtimeCache({
       const failed = failedReads();
       if (failed.some((query) => isAccessFailure(query.state.error))) await recheckAccess()(job);
       else await revalidate();
-      if (!job.cancelled()) transition(failed.length ? "failed" : "reconciled", startedAt);
+      if (job.cancelled()) return;
+      if (!failed.length) fullSyncAt = startedAt;
+      transition(failed.length ? "failed" : "reconciled", startedAt);
     } catch (error) {
       if (!job.cancelled()) {
         if (failedReads().some((query) => isAccessFailure(query.state.error)))
@@ -401,7 +666,7 @@ export function createRealtimeCache({
     }
   }
 
-  return {
+  const api = {
     forbidden: revoke,
     resync,
     reconcile,
@@ -409,7 +674,7 @@ export function createRealtimeCache({
       const parsed = realtimeEvent.safeParse(value);
       if (disposed() || !parsed.success) return;
       const event = parsed.data;
-      if (event.type === "ready") return ready(event.replay);
+      if (event.type === "ready") return ready(event.replay, !!event.resumed);
       if (event.type === "presence") return;
       const policy = changePolicy(event);
       const lane = policy.lane(event);
@@ -420,16 +685,31 @@ export function createRealtimeCache({
       if (event.organizationId !== organizationId || seen.has(event.id)) return;
       seen.add(event.id);
       if (seen.size > 1000) seen.delete(seen.values().next().value!);
+      if (event.domain === "context" || (event.domain === "messaging" && event.scope === "edits"))
+        messageContextChanged(queryClient, event.messageId);
       const attention = policy.attention(event) ? [{ queryKey: queryKeys.attention(userId) }] : [];
       if (lane.kind === "access") {
         for (const target of attention) void queryClient.invalidateQueries(target);
         return accessChange();
       }
-      const refreshed = refreshedBySender(queryClient, event);
-      let targets = [...policy.targets(event, userId), ...attention].filter(
-        ({ queryKey }) => !refreshed.some((prefix) => partialMatchKey(queryKey, prefix)),
-      );
+      const refreshed = [
+        ...refreshedBySender(queryClient, event, userId),
+        ...(ownRead(queryClient, echoed, event)
+          ? [queryKeys.messageUnread(event.organizationId ?? "")]
+          : []),
+      ];
+      const own =
+        ownMessageChange(queryClient, echoed, event) || ownReaction(queryClient, echoed, event);
+      let targets: RealtimeQueryTarget[] = own
+        ? attention
+        : [...policy.targets(event, userId), ...attention].filter(
+            ({ queryKey }) => !refreshed.some((prefix) => partialMatchKey(queryKey, prefix)),
+          );
       const at = ++clock;
+      if (event.domain === "agent-work" && event.scope === "activity") {
+        addActivity(targets, at);
+        return;
+      }
       const epoch = trust;
       const location = newMessageLocation(event);
       const narrow = (
@@ -454,13 +734,83 @@ export function createRealtimeCache({
             shouldApply,
           }),
         );
+      const reaction = reactionMessage(event);
+      const reactionPages = targets.filter(
+        (target) => !!target.withReactionMessage && messageHistoryCache.owns(target.queryKey),
+      );
+      if (reaction && canPatchReactions(queryClient, reactionPages)) {
+        targets = targets.filter((target) => !reactionPages.includes(target));
+        void patchMessageReactions(queryClient, reaction, reactionPages, {
+          load: loadSummary,
+          shouldApply: () => trusted(epoch),
+        }).then((applied) => {
+          if (applied || !trusted(epoch)) return;
+          batch.add(reactionPages, at);
+          schedule();
+        });
+      }
+      const unread = unreadConversation(event);
+      const unreadKey = unread && hashKey(queryKeys.messageUnread(unread.organizationId));
+      const unreadTargets = targets.filter((target) => hashKey(target.queryKey) === unreadKey);
+      // A held list waits for its read to settle, then reads whole.
+      const patchable =
+        !!unread &&
+        canPatchUnread(queryClient, unread.organizationId) &&
+        !holds.holders().has(unreadKey!);
+      if (unread && unreadTargets.length && patchable) {
+        targets = targets.filter((target) => !unreadTargets.includes(target));
+        void patchConversationUnread(queryClient, unread, {
+          load: loadUnread,
+          shouldApply: () => trusted(epoch),
+        }).then((applied) => {
+          if (applied || !trusted(epoch)) return;
+          batch.add(unreadTargets, at);
+          schedule();
+        });
+      }
+      const member = membershipChange(event);
+      const listKey = member && hashKey(queryKeys.conversationList(member.organizationId));
+      const listTargets = targets.filter(
+        (target) => target.exact && hashKey(target.queryKey) === listKey,
+      );
+      if (
+        member &&
+        listTargets.length &&
+        canPatchConversationList(queryClient, member.organizationId)
+      ) {
+        targets = targets.filter((target) => !listTargets.includes(target));
+        void patchListedConversation(queryClient, member, {
+          load: loadConversations,
+          shouldApply: () => trusted(epoch),
+        }).then((applied) => {
+          if (applied || !trusted(epoch)) return;
+          batch.add(listTargets, at);
+          schedule();
+        });
+      }
+      // A change of named tasks patches the cached project detail with a read of those tasks.
+      const work = changedWork(event);
+      const projectKey = work && hashKey(queryKeys.project(work.organizationId, work.projectId));
+      const projectTargets = targets.filter((target) => hashKey(target.queryKey) === projectKey);
+      const projectPatchable =
+        !!work &&
+        projectTargets.length > 0 &&
+        canPatchProject(queryClient, work.organizationId, work.projectId);
+      if (work && projects && projectPatchable) {
+        targets = targets.filter((target) => !projectTargets.includes(target));
+        void projects.patch(work.projectId, work.taskIds, at).then((applied) => {
+          if (applied || !trusted(epoch)) return;
+          batch.add(projectTargets, at);
+          schedule();
+        });
+      }
       const replyUpdate = location?.threadId && replyCountUpdate(queryClient, location);
       if (replyUpdate === "none") narrow(undefined);
       if (replyUpdate === "root")
         narrow(undefined, (shouldApply) =>
-          refreshReplyCount(queryClient, location!, { load: loadTarget, shouldApply }),
+          refreshReplyCount(queryClient, location!, { load: loadSummary, shouldApply }),
         );
-      batch.add(targets, at, policy.route);
+      batch.add(targets, at, readsRoute(policy, event));
       schedule();
     },
     dispose() {
@@ -469,10 +819,13 @@ export function createRealtimeCache({
       queue.clear();
       holds.releaseAll();
       takeBatch();
+      dropActivity();
+      projects?.dispose();
       unsubscribeCache();
       void queryClient.cancelQueries({ predicate: isPrivate });
       void queryClient.cancelQueries({ queryKey: queryKeys.session });
       void queryClient.cancelQueries({ queryKey: queryKeys.agents(userId) });
     },
   };
+  return api;
 }

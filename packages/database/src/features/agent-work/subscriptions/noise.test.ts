@@ -74,7 +74,6 @@ test.each(["propose", "act"] as const)(
       expect(decided).toMatchObject({
         outcome: { status: "declined" },
         resolvedAt: now,
-        resolvedByUserId: x.owner.userId,
       });
     }
     expect(await x.reload(subscription)).toMatchObject({ level, status: "active" });

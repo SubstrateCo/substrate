@@ -72,7 +72,7 @@ export type NotificationEvent = Awaited<
 >["items"][number];
 export type GroupRead = { groupKey: string; through: string } | null;
 
-function atOrBefore(cursor: string, through: string) {
+export function atOrBefore(cursor: string, through: string) {
   const event = notificationPosition(cursor);
   const cutoff = notificationPosition(through);
   return event.at < cutoff.at || (event.at === cutoff.at && event.id <= cutoff.id);

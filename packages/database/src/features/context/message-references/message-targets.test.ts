@@ -135,10 +135,10 @@ test("message targets retain timeline reaction and reply summaries for roots and
   const target = createContextService(db, { userId: "alice", organizationId: f.orgA });
   for (const message of [timelineRoot!, timelineReply!]) {
     queries.length = 0;
-    expect(await target.messageTarget(conversation.id, message.id)).toEqual({
-      message,
-      root: timelineRoot!,
-    });
+    // A root message is sent once: it is its own root.
+    expect(await target.messageTarget(conversation.id, message.id)).toEqual(
+      message === timelineRoot ? { message } : { message, root: timelineRoot! },
+    );
     expect(queries.filter((query) => query.includes('from "messaging_reactions"'))).toHaveLength(1);
     expect(
       queries.filter(

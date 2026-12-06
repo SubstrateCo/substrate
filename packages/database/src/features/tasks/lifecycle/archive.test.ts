@@ -1,6 +1,7 @@
 import { entities } from "../../../core/entities/schema";
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../../errors";
+import { measureDatabaseWork } from "../../../measurement";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { queryTasks } from "../queries/queries";
@@ -45,6 +46,20 @@ test("editors archive and restore one task; its status and subtasks stay as they
 
   await bob.tasks.setArchived(parent.entityId, false);
   expect(await archivedState(parent.entityId)).toEqual({ at: null, by: null });
+});
+
+test("archiving a task checks it once, and only in the project the caller names", async () => {
+  const { alice, project: made, parent } = await project();
+  const other = await alice.projects.create({ name: "Other" });
+  expect(
+    await rejection(alice.tasks.setArchived(parent.entityId, true, other.entityId)),
+  ).toBeInstanceOf(AccessDeniedError);
+  const measured = await measureDatabaseWork(() =>
+    alice.tasks.setArchived(parent.entityId, true, made.entityId),
+  );
+  expect((await archivedState(parent.entityId)).by).toBe(f.alice);
+  // BEGIN, the access check, the project's archive check, the update, the event, COMMIT.
+  expect(measured.statements).toBe(6);
 });
 
 test("viewers and other organizations cannot archive a task", async () => {
@@ -112,14 +127,13 @@ test("task lists leave archived tasks out unless asked; the project detail marks
   expect(await ids("archived")).toEqual([parent.entityId]);
   expect(await ids("all")).toEqual([parent.entityId, child.entityId].sort());
 
+  // The detail lists open tasks and names the archived parent; the archive read lists it.
   const detail = await alice.projects.getDetail(made.entityId);
-  const archivedAt = (id: string) =>
-    detail.tasks.find((task) => task.entityId === id)?.archivedAt ?? null;
-  expect(archivedAt(parent.entityId)).not.toBeNull();
-  expect(archivedAt(child.entityId)).toBeNull();
-  expect(
-    detail.tasks.find((task) => task.entityId === parent.entityId)?.archivedByActorEntityId,
-  ).toBe(f.alice);
+  expect(detail.tasks.map((task) => task.entityId)).toEqual([child.entityId]);
+  expect(detail.archivedParents.map((task) => task.entityId)).toEqual([parent.entityId]);
+  expect((await alice.projects.archivedTasks(made.entityId)).items).toMatchObject([
+    { entityId: parent.entityId, archivedByActorEntityId: f.alice },
+  ]);
 
   const { taskCounts } = await alice.projects.getWithTaskCounts(made.entityId);
   expect(taskCounts).toEqual([{ status: "not_started", total: 1 }]);

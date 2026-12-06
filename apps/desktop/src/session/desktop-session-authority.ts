@@ -25,6 +25,12 @@ const isAppId = (app: string): app is AppId => appIds.some((known) => known === 
 
 export class HarnessAccessDenied extends Error {}
 
+/**
+ * Owner decision D8: how long a verified session serves local agent work without a new check.
+ * Session, access and organization hints, socket ready and any denied server call clear it at once.
+ */
+export const sessionVerificationMs = 5 * 60_000;
+
 const deniedStatuses = new Set([401, 403, 404]);
 
 async function readVerifiedSession(
@@ -143,7 +149,7 @@ export class DesktopSessionAuthority {
   }
 
   verify(): Promise<Authorization> {
-    if (this.verified && Date.now() - this.verifiedAt < 60_000) return this.verified;
+    if (this.verified && Date.now() - this.verifiedAt < sessionVerificationMs) return this.verified;
     const generation = this.generation;
     this.verifiedAt = Date.now();
     const pending = this.readAuthorization(this.invalidated, this.lifetime.signal).then((auth) => {

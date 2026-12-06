@@ -21,6 +21,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -82,9 +83,6 @@ export const agentTurns = pgTable(
     uniqueIndex("agent_turns_live_device_slot_unique")
       .on(table.leaseDeviceId, table.deviceSlot)
       .where(sql`${table.status} IN ${liveStates}`),
-    index("agent_turns_live_lease_idx")
-      .on(table.leaseDeviceId)
-      .where(sql`${table.status} IN ${liveStates}`),
     index("agent_turns_session_idx").on(table.sessionId, table.createdAt),
     index("agent_turns_agent_idx").on(table.userAgentId, table.createdAt, table.id),
     index("agent_turns_attention_idx")
@@ -112,7 +110,6 @@ export const agentTurns = pgTable(
 export const agentTurnSourceMessages = pgTable(
   "agent_turn_source_messages",
   {
-    id: idColumn(),
     organizationId: text("organization_id").notNull(),
     turnId: uuid("turn_id").notNull(),
     conversationId: uuid("conversation_id").notNull(),
@@ -131,7 +128,7 @@ export const agentTurnSourceMessages = pgTable(
     })
       .onDelete("cascade")
       .onUpdate("cascade"),
-    unique("agent_turn_source_messages_unique").on(table.turnId, table.messageId),
+    primaryKey({ columns: [table.turnId, table.messageId] }),
     // Deleting a conversation removes its messages, and their rows here.
     index("agent_turn_source_messages_message_idx").on(table.conversationId, table.messageId),
   ],

@@ -5,7 +5,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 
-import { invalidateSentMessage, updateSentMessageHistory } from "../mutations";
+import { invalidateSentMessage, updateSentMessageHistory, type SentMessage } from "../mutations";
 import { sendMessage } from "@/api/messaging/requests";
 import { queryKeys } from "@/queries/keys";
 import { toast } from "sonner";
@@ -69,15 +69,15 @@ export function sendMessageMutationOptions(
         },
       });
     },
-    onSuccess: (sent: { id: string }, { body }: { body: string }) => {
+    onSuccess: (sent: SentMessage, { body }: { body: string }) => {
       onSent?.();
       // Delivery is confirmed. Refresh failures must not keep the sent draft or offer a resend.
       void Promise.all([
         Promise.resolve().then(() =>
-          updateSentMessageHistory(client, { organizationId, conversationId, threadId }, sent.id),
+          updateSentMessageHistory(client, { organizationId, conversationId, threadId }, sent),
         ),
         Promise.resolve().then(() =>
-          invalidateSentMessage(client, organizationId, conversationId, body, threadId),
+          invalidateSentMessage(client, organizationId, conversationId, body, threadId, sent.id),
         ),
       ]).catch(() => {
         toast.error("Message sent, but some content couldn’t refresh. Reload to update it.");

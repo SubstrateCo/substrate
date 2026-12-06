@@ -162,6 +162,9 @@ test("a sidebar change refreshes only the person's own devices", async () => {
       name: "Mine",
     }),
   );
-  expect(hints).toEqual([{ audience: realtimeKeys.actor(f.orgA, f.alice), domain: "messaging" }]);
+  // The sidebar scope refreshes only the person's list and sections.
+  expect(hints).toEqual([
+    { audience: realtimeKeys.actor(f.orgA, f.alice), domain: "messaging", scope: "sidebar" },
+  ]);
   expect(await f.db.select().from(messagingSidebarSections)).toHaveLength(1);
 });

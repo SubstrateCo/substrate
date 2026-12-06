@@ -10,8 +10,8 @@ import type { CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { ServiceError, serviceResult } from "../../shared/service-result";
 import type { ObjectStorage } from "../../storage/types";
+import { imagePreview } from "./agent-file-reader";
 import type { ImageCodec } from "./images/codec";
-import { previewAttachmentImage } from "./images/policy";
 import type { z } from "zod";
 
 export function createAttachmentService({
@@ -77,10 +77,7 @@ export function createAttachmentService({
     ) {
       return serviceResult(async () => {
         const file = await scope.repositories.files.messageContent(input);
-        const bytes = await previewAttachmentImage(
-          images,
-          await storage.read(file.objectKey, MAX_FILE_BYTES),
-        );
+        const bytes = await imagePreview(storage, images, file.objectKey);
         if (!bytes) throw new ServiceError("INVALID_INPUT", "This file cannot be previewed.");
         return { bytes };
       });

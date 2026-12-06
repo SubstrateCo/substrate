@@ -259,3 +259,38 @@ test("committed no-op company, contact, and archive writes publish no hints or o
     }
   }
 });
+
+test("contact, company and deal creation reuse the created record for its activity", async () => {
+  const repos = new ActorRepositories(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
+  const [stage] = await f.forActor(f.alice).crm.ensurePipeline();
+  const created: { kind: string; statements: number; entityId: string }[] = [];
+  const measure = async (kind: string, create: () => Promise<{ result: { entityId: string } }>) => {
+    const work = await measureDatabaseWork(create);
+    created.push({ kind, statements: work.statements, entityId: work.result.result.entityId });
+  };
+  await measure("contact", () =>
+    repos.transaction((tx) => tx.contacts.createContact({ displayName: "Buyer" })),
+  );
+  await measure("company", () =>
+    repos.transaction((tx) => tx.companies.createCompany({ name: "Customer" })),
+  );
+  await measure("deal", () =>
+    repos.transaction((tx) =>
+      tx.crm.createDeal({
+        title: "Renewal",
+        stageId: stage!.id,
+        contactEntityIds: [created[0]!.entityId],
+      }),
+    ),
+  );
+  // No savepoint inside the caller's transaction, and no second access read for the activity.
+  expect(created.map(({ kind, statements }) => [kind, statements])).toEqual([
+    ["contact", 6],
+    ["company", 6],
+    ["deal", 12],
+  ]);
+  for (const { entityId } of created)
+    expect((await f.forActor(f.alice).activity.list(entityId)).items).toMatchObject([
+      { action: "created", actor: { displayName: "Alice" } },
+    ]);
+});

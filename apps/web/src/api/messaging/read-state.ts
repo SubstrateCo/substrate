@@ -3,12 +3,13 @@ import type {
   conversationReadInput,
   threadFollowInput,
   threadFollowingInput,
+  unreadInput,
 } from "@substrate/contracts/messaging/read-state";
 
 import { api } from "../client";
 import type { z } from "zod";
 
-export const unreadCounts = ({ data, signal }: ApiInput<{ organizationId: string }>) =>
+export const unreadCounts = ({ data, signal }: ApiInput<z.input<typeof unreadInput>>) =>
   readResult(api.messaging.unread.$get({ query: data }, { init: { signal } }));
 export const markConversationRead = ({
   data,

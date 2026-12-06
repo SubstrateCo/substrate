@@ -3,6 +3,7 @@ import { needsYouItems } from "@substrate/contracts/agent-work/needs-you";
 import { attentionScenario, orgC } from "../../testing/agent-work/attention";
 import { setupDatabase } from "../../testing/database/database";
 import { queryNeedsYou } from "../agent-work/status/needs-you";
+import { statusViews } from "../agent-work/status/status";
 import { accountAttentionKeys } from "./summary";
 import { expect, test } from "bun:test";
 
@@ -12,6 +13,7 @@ const f = setupDatabase();
 async function shownKeys(userId: string, organizationId: string) {
   const { requests, turns, items, agents } = needsYouItems(
     await queryNeedsYou(f.db, { userId, organizationId }),
+    await statusViews(f.db, { userId, organizationId }),
   );
   const focus = await (await f.forSession(userId, organizationId)).focus.list();
   return [

@@ -6,6 +6,7 @@ import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
 import { Button } from "@/components/ui/button";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { meetingQueryOptions } from "@/queries/meetings/options";
+import { useRealtimeLive } from "@/queries/realtime/health";
 import { Video } from "lucide-react";
 
 export function ChannelMeetingAction({
@@ -22,8 +23,9 @@ export function ChannelMeetingAction({
   threadHeader?: boolean;
 }) {
   const meetings = useMeetingWorkspace();
+  const live = useRealtimeLive(organizationId);
   const snapshot = useQuery(
-    meetingQueryOptions(organizationId, conversation.id, undefined, threadId),
+    meetingQueryOptions(organizationId, conversation.id, undefined, threadId, live),
   );
   if (!meetings) return null;
   const selected = meetings.selection;

@@ -24,7 +24,7 @@ test("CRM discussions require both endpoints and hide restricted backlink metada
   });
   const before = await f.db.select().from(entityGrants);
   await f.context().attach(reply.id, account.entityId);
-  expect(await f.context().messageLinks(reply.id)).toMatchObject([
+  expect((await f.context().messagePage([reply.id]))[0]!.links).toMatchObject([
     { entityId: account.entityId, entityType: "deal", title: "Private customer" },
   ]);
   expect((await f.context().related(account.entityId)).messages!.items).toMatchObject([
@@ -40,7 +40,7 @@ test("CRM discussions require both endpoints and hide restricted backlink metada
   expect((await f.context("bob").related(account.entityId)).messages!.items).toEqual([]);
   await f.db.update(member).set({ role: "admin" }).where(eq(member.userId, "bob"));
   expect((await f.context("bob").related(account.entityId)).messages!.items).toEqual([]);
-  expect(await rejection(f.context("bob").messageLinks(reply.id))).toBeInstanceOf(
+  expect(await rejection(f.context("bob").messagePage([reply.id]))).toBeInstanceOf(
     AccessDeniedError,
   );
   await f.db.update(member).set({ role: "member" }).where(eq(member.userId, "bob"));
@@ -55,12 +55,12 @@ test("CRM discussions require both endpoints and hide restricted backlink metada
   const contact = await repos.contacts.create({ displayName: "Shared customer" });
   expect(await f.context("bob").attach(reply.id, contact.entityId)).toBe(true);
   await repos.permissions.revoke({ entityId: account.entityId, actorEntityId: f.bob });
-  expect(await f.context("bob").messageLinks(reply.id)).toMatchObject([
+  expect((await f.context("bob").messagePage([reply.id]))[0]!.links).toMatchObject([
     { entityId: contact.entityId, entityType: "contact" },
   ]);
   expect(await f.context("bob").search({ query: "Private", kind: "deal" })).toEqual([]);
   await f.db.delete(messagingParticipants).where(eq(messagingParticipants.actorEntityId, f.bob));
-  expect(await rejection(f.context("bob").messageLinks(reply.id))).toBeInstanceOf(
+  expect(await rejection(f.context("bob").messagePage([reply.id]))).toBeInstanceOf(
     AccessDeniedError,
   );
   expect((await f.context("bob").related(contact.entityId)).messages!.items).toEqual([]);
@@ -90,7 +90,7 @@ test("interaction associations use real inherited entities and unlink preserves 
     createdByActorEntityId: f.alice,
   });
   await f.context().detach(reply.id, interaction.entityId);
-  expect(await f.context().messageLinks(reply.id)).toMatchObject([
+  expect((await f.context().messagePage([reply.id]))[0]!.links).toMatchObject([
     {
       entityType: "contact_interaction",
       title: "Approved call summary",
@@ -99,7 +99,7 @@ test("interaction associations use real inherited entities and unlink preserves 
     },
   ]);
   await repos.entities.softDelete(interaction.entityId);
-  expect(await f.context().messageLinks(reply.id)).toEqual([]);
+  expect((await f.context().messagePage([reply.id]))[0]!.links).toEqual([]);
   expect(await rejection(f.context().related(interaction.entityId))).toBeInstanceOf(
     AccessDeniedError,
   );

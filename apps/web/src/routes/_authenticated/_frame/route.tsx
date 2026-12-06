@@ -10,8 +10,12 @@ export const Route = createFileRoute("/_authenticated/_frame")({
   loader: async ({ context }) => {
     const { session, user } = context.session;
     if (session.activeOrganizationId)
+      // A workspace route already seeded them from the current-workspace read.
       await context.queryClient
-        .query(organizationAppsOptions(session.activeOrganizationId, user.id))
+        .query({
+          ...organizationAppsOptions(session.activeOrganizationId, user.id),
+          staleTime: "static",
+        })
         .catch(() => {
           // The provider keeps the existing unavailable-app error and retry controls.
         });

@@ -3,7 +3,6 @@ import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
 import { QueryClient, QueryObserver, type QueryKey } from "@tanstack/react-query";
 
-import { staleSearches } from "./context/mutations";
 import { queryKeys } from "./keys";
 import {
   forgetRemovedConversation,
@@ -13,7 +12,7 @@ import {
   updateSentMessageHistory,
 } from "./messaging/mutations";
 import { messagesQueryOptions } from "./messaging/options";
-import { firstLoadsInFlight } from "./targets";
+import { firstLoadsInFlight, invalidateTargets, searchTargets } from "./targets";
 import { invalidateTasksWrite } from "./tasks/mutations";
 import type { listMessages, Message } from "@/api/messaging/requests";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
@@ -52,33 +51,77 @@ test("archive and restore refresh project lists, details, discussions, backlinks
   }
 });
 
-test("task archive and restore move the cached task at once, then refresh the project, history and backlinks", async () => {
+test("task archive and restore move the cached task at once, then refresh the project, archive, history and backlinks", async () => {
   const projectKey = queryKeys.project("org", "source");
-  const cachedTask = (client: QueryClient) =>
-    client.getQueryData<{
-      tasks: { archivedAt: string | null; archivedByActorEntityId: string | null }[];
-    }>(projectKey)?.tasks[0];
+  const archiveKey = queryKeys.projectArchivedTasks("org", "source");
+  type Detail = { tasks: { entityId: string }[]; archivedCount: number };
+  const detail = (client: QueryClient) => client.getQueryData<Detail>(projectKey)!;
   const client = new QueryClient();
   const keys = [
-    projectKey,
     queryKeys.activity("org", taskId),
     queryKeys.related("org", taskId),
     ...queryKeys.searches("org").map((key) => [...key, "task"]),
   ];
   for (const key of keys) client.setQueryData(key, { title: "Cached" });
+  const task = { entityId: taskId, title: "Ship", parentTaskEntityId: null };
   client.setQueryData(projectKey, {
     currentActorEntityId: "alice",
-    tasks: [{ entityId: taskId, archivedAt: null, archivedByActorEntityId: null }],
+    tasks: [task],
+    archivedParents: [],
+    archivedCount: 0,
+    links: [],
   });
   const input = { organizationId: "org", projectEntityId: "source", taskEntityId: taskId };
   try {
     await invalidateTasksWrite(client, { ...input, action: "archiveTask" }, taskId);
-    expect(cachedTask(client)?.archivedAt).not.toBeNull();
-    expect(cachedTask(client)?.archivedByActorEntityId).toBe("alice");
-    for (const key of keys) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    // The task leaves the open list for the Archived tab, which reads it again.
+    expect(detail(client)).toMatchObject({ tasks: [], archivedCount: 1 });
+    for (const key of [projectKey, ...keys])
+      expect(client.getQueryState(key)?.isInvalidated).toBe(true);
 
+    const archived = { ...task, archivedAt: "2026-12-01T00:00:00.000Z" };
+    client.setQueryData(archiveKey, {
+      pages: [{ items: [archived], nextCursor: null }],
+      pageParams: [undefined],
+    });
     await invalidateTasksWrite(client, { ...input, action: "restoreTask" }, taskId);
-    expect(cachedTask(client)).toMatchObject({ archivedAt: null, archivedByActorEntityId: null });
+    expect(detail(client)).toMatchObject({ tasks: [{ entityId: taskId }], archivedCount: 0 });
+    expect(detail(client).tasks[0]).not.toHaveProperty("archivedAt", archived.archivedAt);
+    expect(
+      client.getQueryData<{ pages: { items: unknown[] }[] }>(archiveKey)?.pages[0]?.items,
+    ).toEqual([]);
+  } finally {
+    client.clear();
+  }
+});
+
+test("archiving the open task keeps it readable as archived, and restoring it from its details lists it again", async () => {
+  const projectKey = queryKeys.project("org", "source");
+  const taskKey = queryKeys.projectTask("org", "source", taskId);
+  const client = new QueryClient();
+  const task = { entityId: taskId, title: "Ship", parentTaskEntityId: null };
+  client.setQueryData(projectKey, {
+    currentActorEntityId: "alice",
+    tasks: [task, { entityId: "other", title: "Other", parentTaskEntityId: null }],
+    archivedParents: [],
+    archivedCount: 0,
+    links: [],
+  });
+  const input = { organizationId: "org", projectEntityId: "source", taskEntityId: taskId };
+  try {
+    await invalidateTasksWrite(client, { ...input, action: "archiveTask" }, taskId, false);
+    // The details that showed it read it from here instead of the open list.
+    expect(client.getQueryData(taskKey)).toMatchObject({
+      entityId: taskId,
+      archivedByActorEntityId: "alice",
+    });
+    // No Archived tab is loaded: the restore takes the task from its own read.
+    await invalidateTasksWrite(client, { ...input, action: "restoreTask" }, taskId, false);
+    expect(
+      client
+        .getQueryData<{ tasks: { entityId: string }[] }>(projectKey)
+        ?.tasks.map((row) => row.entityId),
+    ).toContain(taskId);
   } finally {
     client.clear();
   }
@@ -119,6 +162,7 @@ test("project deletion and task moves clear cached work and references without t
       queryKeys.taskSourceAttachments("org", "source", taskId),
       queryKeys.recordDiscussion("org", taskId),
       queryKeys.taskLocation("org", taskId),
+      queryKeys.task("org", taskId),
       queryKeys.conversations("org"),
       queryKeys.conversationList("org", "discussion"),
       queryKeys.messages("org", "discussion"),
@@ -240,6 +284,7 @@ test("task deletion preserves projects while removing its subtree and clearing p
     queryKeys.recordAttachments("org", taskId),
     queryKeys.recordDiscussion("org", taskId),
     queryKeys.taskLocation("org", taskId),
+    queryKeys.task("org", taskId),
     queryKeys.messages("org", "discussion"),
     queryKeys.related("org", taskId),
     queryKeys.activity("org", taskId),
@@ -372,8 +417,8 @@ test("sending a work reference refreshes its project discussions, not other conv
 test("a sent message joins its loaded page through one read of newer messages", async () => {
   const client = new QueryClient();
   const options = messagesQueryOptions("org", "conversation");
-  // SAFETY: history updates only read and append rows by ID.
-  const rows = (...ids: string[]) => ids.map((id) => ({ id }) as Message);
+  // SAFETY: history updates only read and append rows by ID, and read bodies for reference tokens.
+  const rows = (...ids: string[]) => ids.map((id) => ({ id, body: "" }) as Message);
   let fullReads = 0;
   const observer = new QueryObserver(client, {
     ...options,
@@ -393,12 +438,59 @@ test("a sent message joins its loaded page through one read of newer messages", 
   }) as typeof listMessages;
   try {
     const location = { organizationId: "org", conversationId: "conversation" };
-    await updateSentMessageHistory(client, location, "sent", load);
+    await updateSentMessageHistory(client, location, { id: "sent" }, load);
     expect(observer.getCurrentResult().data?.map((row) => row.id)).toEqual(["first", "sent"]);
     expect(after).toEqual(["first"]);
-    await updateSentMessageHistory(client, { ...location, threadId: "root" }, "reply", load);
+    await updateSentMessageHistory(
+      client,
+      { ...location, threadId: "root" },
+      { id: "reply" },
+      load,
+    );
     expect(after).toEqual(["first"]);
     expect(fullReads).toBe(0);
+  } finally {
+    unsubscribe();
+    client.clear();
+  }
+});
+
+test("a sent row appends without a read only after the message that preceded it", async () => {
+  const client = new QueryClient();
+  const options = messagesQueryOptions("org", "conversation");
+  // SAFETY: history updates only read and append rows by ID, and read bodies for reference tokens.
+  const rows = (...ids: string[]) => ids.map((id) => ({ id, body: "" }) as Message);
+  const observer = new QueryObserver(client, {
+    ...options,
+    initialData: rows("first"),
+    staleTime: Infinity,
+    queryFn: async () => rows("first"),
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  const after: (string | undefined)[] = [];
+  // SAFETY: history updates read only `data.afterMessageId` and the returned rows' IDs.
+  const load = (async ({ data }: Parameters<typeof listMessages>[0]) => {
+    after.push(data.afterMessageId);
+    return rows("missed", "third");
+  }) as typeof listMessages;
+  const sent = (id: string, previousMessageId: string) => ({
+    ...rows(id)[0]!,
+    previousMessageId,
+  });
+  try {
+    const location = { organizationId: "org", conversationId: "conversation" };
+    await updateSentMessageHistory(client, location, sent("second", "first"), load);
+    expect(after).toEqual([]);
+    expect(observer.getCurrentResult().data?.map((row) => row.id)).toEqual(["first", "second"]);
+    // Another message sits between the page's newest row and this one, so the page reads it.
+    await updateSentMessageHistory(client, location, sent("third", "missed"), load);
+    expect(after).toEqual(["second"]);
+    expect(observer.getCurrentResult().data?.map((row) => row.id)).toEqual([
+      "first",
+      "second",
+      "missed",
+      "third",
+    ]);
   } finally {
     unsubscribe();
     client.clear();
@@ -408,8 +500,8 @@ test("a sent message joins its loaded page through one read of newer messages", 
 test("a message committed before the page's newest row is read with the latest page again", async () => {
   const client = new QueryClient();
   const options = messagesQueryOptions("org", "conversation");
-  // SAFETY: history updates only read and append rows by ID.
-  const rows = (...ids: string[]) => ids.map((id) => ({ id }) as Message);
+  // SAFETY: history updates only read and append rows by ID, and read bodies for reference tokens.
+  const rows = (...ids: string[]) => ids.map((id) => ({ id, body: "" }) as Message);
   const observer = new QueryObserver(client, {
     ...options,
     initialData: rows("first", "later"),
@@ -422,7 +514,7 @@ test("a message committed before the page's newest row is read with the latest p
   const load = (async () => []) as typeof listMessages;
   try {
     const location = { organizationId: "org", conversationId: "conversation" };
-    await updateSentMessageHistory(client, location, "early", load);
+    await updateSentMessageHistory(client, location, { id: "early" }, load);
     expect(observer.getCurrentResult().data?.map((row) => row.id)).toEqual([
       "first",
       "early",
@@ -447,7 +539,7 @@ test("a sent message that cannot join its page reads only that latest page again
         organizationId: "org",
         conversationId: "conversation",
       },
-      "sent",
+      { id: "sent" },
     );
     expect(fixture.reads).toEqual({ latest: 1, older: 0, thread: 0 });
   } finally {
@@ -813,6 +905,7 @@ test("task writes read only the views their write can change", async () => {
     "project",
     "catalog",
     "taskLocation",
+    "taskRead",
     "taskAttachments",
     ...references,
     ...labels,
@@ -839,6 +932,19 @@ test("task writes read only the views their write can change", async () => {
       ["project", "taskActivity", "taskLabels", "taskDiscussions", "followUps", ...notices],
     ],
     [
+      { ...task, action: "updateTask", description: "New description" },
+      taskId,
+      [
+        "project",
+        "taskRead",
+        "taskActivity",
+        "taskLabels",
+        "taskDiscussions",
+        "followUps",
+        ...notices,
+      ],
+    ],
+    [
       { ...task, action: "addTaskLink", relation: "blocks", otherTaskEntityId: "other" },
       taskId,
       ["project", ...references],
@@ -856,6 +962,7 @@ test("task writes read only the views their write can change", async () => {
         "project",
         "catalog",
         "taskLocation",
+        "taskRead",
         "projectRelated",
         "taskRelated",
         ...labels,
@@ -897,10 +1004,11 @@ test("task writes read only the views their write can change", async () => {
     const fixture = mount({
       project: {
         key: queryKeys.project("org", "source"),
-        data: { tasks: [{ entityId: taskId }], links: [] },
+        data: { tasks: [{ entityId: taskId }], archivedParents: [], archivedCount: 0, links: [] },
       },
       catalog: { key: queryKeys.projects("org") },
       taskLocation: { key: queryKeys.taskLocation("org", taskId) },
+      taskRead: { key: queryKeys.task("org", taskId) },
       taskAttachments: { key: queryKeys.recordAttachments("org", taskId) },
       projectRelated: { key: queryKeys.related("org", "source") },
       taskRelated: { key: queryKeys.related("org", taskId) },
@@ -979,7 +1087,7 @@ test("a blocked search does not block a local mutation or erase stale-only inval
   });
   const unsubscribe = observer.subscribe(() => {});
   try {
-    await staleSearches(client, "org");
+    await invalidateTargets(client, searchTargets("org"));
     expect(client.getQueryState(key)?.fetchStatus).toBe("fetching");
     initial.resolve(["old result"]);
     await advanceTimersAsync(0);

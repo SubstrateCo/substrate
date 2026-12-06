@@ -122,14 +122,6 @@ export type MeetingJoinResult = {
   snapshot: MeetingSnapshot;
   iceServers: MeetingIceServer[];
 };
-export type MeetingSessionResult = { connectionId: string; direction: MeetingDirection };
-export type MeetingClosureResult = {
-  status: "closed" | "pending";
-  /** Discard fences a whole generation; a fresh direction can open while old cleanup retries. */
-  canReopen: boolean;
-  retryAfterMs: number;
-  snapshot: MeetingSnapshot;
-};
 export type MeetingIceServer = { urls: string[]; username?: string; credential?: string };
 export type MeetingMediaResult = {
   sessionDescription?: z.infer<typeof meetingDescription>;

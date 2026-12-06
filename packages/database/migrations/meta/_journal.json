@@ -288,6 +288,20 @@
       "when": 1796539984598,
       "tag": "0040_meeting_track_awaiting_media",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796540000000,
+      "tag": "0041_reduce_physical_work",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796545708537,
+      "tag": "0042_reduce_physical_work_indexes",
+      "breakpoints": true
     }
   ]
 }

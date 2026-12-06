@@ -1,9 +1,28 @@
 import { AccessDeniedError } from "../../errors";
 import type { DatabaseExecutor } from "../executor";
 import { desktopDevices } from "./schema";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, gt, lte, sql } from "drizzle-orm";
 
+/** A desktop is online while it was seen within this window. */
+export const deviceOnlineMs = 90_000;
 export const deviceOnline = sql<boolean>`${desktopDevices.lastSeenAt} > now() - interval '90 seconds'`;
+
+/**
+ * The owners of desktops whose online window ended in `(from, to]`: their agent status changed
+ * by time alone. The server's periodic sweep hints them.
+ */
+export async function devicesWentOffline(db: DatabaseExecutor, from: Date, to: Date) {
+  const rows = await db
+    .selectDistinct({ userId: desktopDevices.userId })
+    .from(desktopDevices)
+    .where(
+      and(
+        gt(desktopDevices.lastSeenAt, new Date(from.getTime() - deviceOnlineMs)),
+        lte(desktopDevices.lastSeenAt, new Date(to.getTime() - deviceOnlineMs)),
+      ),
+    );
+  return rows.map((row) => row.userId);
+}
 
 export async function registerDevice(
   db: DatabaseExecutor,

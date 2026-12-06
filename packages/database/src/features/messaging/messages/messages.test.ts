@@ -1,6 +1,8 @@
-import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
+import { messagingLimits } from "@substrate/contracts/messaging/input";
+import { attentionHint, realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { commit } from "../../../core/effects";
+import { workspaceContext } from "../../../core/session/workspace";
 import { storedFiles } from "../../../core/storage/schema";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { user, member } from "../../../schema";
@@ -8,10 +10,10 @@ import { setupDatabase } from "../../../testing/database/database";
 import { backendOf, untilBlockedBy } from "../../../testing/locks";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
-import { messagingMessages, messagingReactions } from "../schema";
-import { createMessagingService } from "../service";
+import { messagingMessages, messagingParticipants, messagingReactions } from "../schema";
+import { createMessagingRepository, createMessagingService } from "../service";
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 const fixture = setupDatabase();
 const service = fixture.messaging;
@@ -27,7 +29,11 @@ test("send and replay reuse the authenticated identity", async () => {
   expect(sent).toMatchObject({ authorName: "Alice", body: "hello", replyCount: 0, reactions: [] });
   const redundant = () => queries.filter((query) => query.startsWith('select "name" from "user"'));
   expect(redundant()).toEqual([]);
-  expect(queries).toHaveLength(8);
+  // A member's post reads its participation with the conversation and skips the join (was 8).
+  expect(queries).toHaveLength(7);
+  expect(
+    queries.filter((query) => query.startsWith('insert into "messaging_participants"')),
+  ).toEqual([]);
   queries.length = 0;
   expect(await chat.sendMessage(channel.id, "hello", undefined, requestId)).toEqual(sent);
   expect(redundant()).toEqual([]);
@@ -41,6 +47,75 @@ test("send and replay reuse the authenticated identity", async () => {
   const other = await service("alice").createConversation({ kind: "channel", name: "other" });
   expect(await rejection(chat.sendMessage(other.id, "hello", undefined, requestId))).toBeInstanceOf(
     ConflictError,
+  );
+});
+
+test("a sent message reads as its page shows it, with the message before it, in one statement", async () => {
+  await verified();
+  const channel = await service("alice").createConversation({ kind: "channel", name: "rows" });
+  const first = await service("bob").sendMessage(channel.id, "first");
+  const root = await service("alice").sendMessage(channel.id, "root");
+  const reply = await service("alice").sendMessage(channel.id, "reply", root.id);
+  const scope = { userId: "alice", organizationId: fixture.orgA };
+  const recorded = recordQueries();
+  const alice = createMessagingRepository(
+    recorded.db,
+    scope,
+    await workspaceContext(fixture.db, scope),
+  );
+  const row = await alice.sentMessageRow(root);
+  expect(recorded.queries).toHaveLength(1);
+  expect(row).toEqual({
+    ...(await service("alice").listMessages(channel.id)).at(-1)!,
+    previousMessageId: first.id,
+  });
+  expect(await alice.sentMessageRow(reply)).toEqual({
+    ...(await service("alice").listMessages(channel.id, root.id)).at(-1)!,
+    previousMessageId: null,
+  });
+  const outsider = createMessagingService(fixture.db, {
+    userId: "outsider",
+    organizationId: fixture.orgB,
+  });
+  expect(await outsider.sentMessageRow(root)).toBeUndefined();
+});
+
+test("a message summary reads a page row's reactions and reply count in one statement", async () => {
+  await verified();
+  const channel = await service("alice").createConversation({ kind: "channel", name: "summary" });
+  const root = await service("alice").sendMessage(channel.id, "root");
+  const reply = await service("bob").sendMessage(channel.id, "reply", root.id);
+  await service("bob").sendMessage(channel.id, "another", root.id);
+  await service("bob").toggleReaction(root.id, "👍");
+  await service("alice").toggleReaction(root.id, "👍");
+  await service("bob").toggleReaction(reply.id, "🎉");
+  const scope = { userId: "alice", organizationId: fixture.orgA };
+  const recorded = recordQueries();
+  const alice = createMessagingRepository(
+    recorded.db,
+    scope,
+    await workspaceContext(fixture.db, scope),
+  );
+  const summary = await alice.messageSummary(channel.id, root.id);
+  expect(recorded.queries).toHaveLength(1);
+  const [pageRoot] = await service("alice").listMessages(channel.id);
+  expect(summary).toEqual({ reactions: pageRoot!.reactions, replyCount: 2 });
+  expect(summary.reactions).toEqual([{ emoji: "👍", count: 2, reacted: true }]);
+  expect(await alice.messageSummary(channel.id, reply.id)).toEqual({
+    reactions: [{ emoji: "🎉", count: 1, reacted: false }],
+    replyCount: 0,
+  });
+  // A message is read only through its own conversation, by someone who can see it.
+  const other = await service("alice").createConversation({ kind: "channel", name: "other" });
+  expect(await rejection(alice.messageSummary(other.id, root.id))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  const outsider = createMessagingService(fixture.db, {
+    userId: "outsider",
+    organizationId: fixture.orgB,
+  });
+  expect(await rejection(outsider.messageSummary(channel.id, root.id))).toBeInstanceOf(
+    AccessDeniedError,
   );
 });
 
@@ -76,17 +151,23 @@ test("concurrent sends with one request create one message and both return it", 
   expect(rows).toEqual([{ id: first.id }]);
 });
 
-test("message views show a request ID only to its author and omit internal columns", async () => {
+test("message views omit request IDs and internal columns, which no reader uses", async () => {
   await verified();
   const channel = await service("alice").createConversation({ kind: "channel", name: "ids" });
   const requestId = crypto.randomUUID();
   const sent = await service("alice").sendMessage(channel.id, "hello", undefined, requestId);
-  expect(sent.requestId).toBe(requestId);
-  expect((await service("alice").listMessages(channel.id))[0]?.requestId).toBe(requestId);
+  await service("bob").settleMessage(sent.id);
+  const [own] = await service("alice").listMessages(channel.id);
   const [seen] = await service("bob").listMessages(channel.id);
-  expect(seen).toMatchObject({ id: sent.id, requestId: null });
-  for (const view of [sent, seen])
-    for (const column of ["authorOrganizationId", "isRoot", "threadRoot"])
+  expect(seen).toMatchObject({ id: sent.id, settledByName: "Bob" });
+  for (const view of [sent, own, seen])
+    for (const column of [
+      "requestId",
+      "settledByActorEntityId",
+      "authorOrganizationId",
+      "isRoot",
+      "threadRoot",
+    ])
       expect(view).not.toHaveProperty(column);
 });
 
@@ -128,8 +209,17 @@ test("send hints come from the write itself and describe only what the message c
       threadId: plain.result.id,
     },
   ]);
-  expect((await send("bob", "joining")).hints).toEqual([
-    { audience: conversation, domain: "messaging" },
+  // Joining by posting: the new message, the membership, and the joiner's own unread row.
+  const joining = await send("bob", "joining");
+  expect(joining.hints).toEqual([
+    content(joining),
+    { audience: conversation, domain: "messaging", scope: "members" },
+    {
+      audience: realtimeKeys.actor(fixture.orgA, fixture.bob),
+      domain: "messaging",
+      scope: "read",
+      conversationId: channel.id,
+    },
   ]);
   queries.length = 0;
   const mention = await send("alice", `@[person:${fixture.bob}]`);
@@ -137,9 +227,11 @@ test("send hints come from the write itself and describe only what the message c
     expect.arrayContaining([
       content(mention),
       { audience: realtimeKeys.actor(fixture.orgA, fixture.bob), domain: "notifications" as const },
+      // The notification moves Bob's Focus count in every workspace he has open (D10).
+      attentionHint("bob", fixture.orgA),
     ]),
   );
-  expect(mention.hints).toHaveLength(2);
+  expect(mention.hints).toHaveLength(3);
   expect(queries.filter((query) => /^select .* from "notifications"/i.test(query))).toEqual([]);
   const referenced = await send("alice", `@[project:${project.entityId}]`);
   expect(referenced.hints).toEqual([
@@ -155,7 +247,7 @@ test("send hints come from the write itself and describe only what the message c
   ]);
 });
 
-test("edits and deletions name the changed message and its thread", async () => {
+test("edits and deletions name the changed message and its thread, once per change", async () => {
   await verified();
   const channel = await service("alice").createConversation({ kind: "channel", name: "general" });
   const root = await service("alice").sendMessage(channel.id, "root");
@@ -169,15 +261,16 @@ test("edits and deletions name the changed message and its thread", async () => 
   const changed = (messageId: string, threadId: string | null): RealtimeHint => ({
     audience: realtimeKeys.conversation(channel.id),
     domain: "messaging",
+    scope: "edits",
     messageId,
     threadId,
   });
   expect((await alice((chat) => chat.editMessage(reply.id, "edited"))).hints).toEqual([
     changed(reply.id, root.id),
   ]);
+  // Deleting a root deletes its replies; one change names the root and so its thread.
   expect((await alice((chat) => chat.deleteMessage(root.id))).hints).toEqual([
     changed(root.id, null),
-    changed(reply.id, root.id),
   ]);
 });
 
@@ -233,19 +326,18 @@ test("message pages load summaries and batch call metadata after scope resolutio
     { id: first.id, replyCount: 1, reactions: [{ emoji: "👍", count: 2, reacted: true }] },
     { id: second.id, replyCount: 0, reactions: [{ emoji: "🎉", count: 1, reacted: false }] },
   ]);
-  expect(queries).toHaveLength(3);
-  expect(queries[2]).toContain('from "meeting_calls"');
+  expect(queries).toHaveLength(2);
   queries.length = 0;
   expect(await chat.listMessages(channel.id, first.id)).toMatchObject([
     { id: reply.id, replyCount: 0, reactions: [] },
   ]);
-  expect(queries).toHaveLength(3);
+  expect(queries).toHaveLength(2);
   expect(queries[1]).not.toContain('from "messaging_messages" "page_reply"');
   queries.length = 0;
   expect(
     await chat.listMessages(channel.id, first.id, { aroundMessageId: reply.id }),
   ).toMatchObject([{ id: reply.id, replyCount: 0, reactions: [] }]);
-  expect(queries).toHaveLength(3);
+  expect(queries).toHaveLength(2);
   queries.length = 0;
   expect(await chat.listMessages(channel.id, first.id, { beforeMessageId: reply.id })).toEqual([]);
   expect(queries).toHaveLength(2);
@@ -255,7 +347,7 @@ test("message pages load summaries and batch call metadata after scope resolutio
   ).toMatchObject([
     { id: first.id, replyCount: 1, reactions: [{ emoji: "👍", count: 2, reacted: true }] },
   ]);
-  expect(queries).toHaveLength(3);
+  expect(queries).toHaveLength(2);
   queries.length = 0;
   const empty = await service("alice").createConversation({ kind: "channel", name: "empty" });
   expect(await chat.listMessages(empty.id)).toEqual([]);
@@ -407,6 +499,36 @@ test("external authors use current membership, not participant organization or a
   await assertExternal(true);
 });
 
+test("a reply relies on the thread foreign key, not a root lookup, and fails before joining", async () => {
+  await verified();
+  const channel = await service("alice").createConversation({ kind: "channel", name: "replies" });
+  const root = await service("alice").sendMessage(channel.id, "root");
+  const reply = await service("alice").sendMessage(channel.id, "reply", root.id);
+  const { db, queries } = recordQueries();
+  const bob = createMessagingService(db, { userId: "bob", organizationId: fixture.orgA });
+  await bob.sendMessage(channel.id, "a first reply", root.id);
+  queries.length = 0;
+  await bob.sendMessage(channel.id, "a second reply", root.id);
+  // Bob joined with his first reply, so the second skips the join (was 8).
+  expect(queries).toHaveLength(7);
+  const other = await service("alice").createConversation({ kind: "channel", name: "elsewhere" });
+  for (const threadId of [reply.id, root.id, crypto.randomUUID()]) {
+    const error = await rejection(bob.sendMessage(other.id, "nested", threadId));
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(error).toMatchObject({ message: "Thread must be a root message in this conversation." });
+  }
+  const joined = await fixture.db
+    .select()
+    .from(messagingParticipants)
+    .where(
+      and(
+        eq(messagingParticipants.conversationId, other.id),
+        eq(messagingParticipants.actorEntityId, fixture.bob),
+      ),
+    );
+  expect(joined).toEqual([]);
+});
+
 test("threads stay in their conversation and reference only roots, including raw SQL constraints", async () => {
   await verified();
   const a = await service("alice").createConversation({ kind: "channel", name: "a" });
@@ -451,19 +573,6 @@ test("threads stay in their conversation and reference only roots, including raw
         .execute(),
     ),
   ).toMatchObject({ cause: { code: "23503" } });
-  expect(
-    await rejection(
-      fixture.db
-        .insert(messagingMessages)
-        .values({
-          conversationId: a.id,
-          authorActorEntityId: fixture.outsider,
-          authorOrganizationId: fixture.orgB,
-          body: "bad",
-        })
-        .execute(),
-    ),
-  ).toMatchObject({ cause: { code: "23503" } });
 });
 
 test("a reaction to a reply names the reply's thread, so only that thread refreshes", async () => {
@@ -484,6 +593,9 @@ test("a reaction to a reply names the reply's thread, so only that thread refres
       scope: "reactions",
       messageId: reply.id,
       threadId: root.id,
+      // Who toggled which emoji, so the toggling client can skip its echo.
+      actorId: fixture.alice,
+      emoji: "\u{1F44D}",
     },
   ]);
 });
@@ -492,13 +604,15 @@ test("reactions aggregate per emoji, toggle per user and reject inaccessible mes
   await verified();
   const channel = await service("alice").createConversation({ kind: "channel", name: "general" });
   const message = await service("alice").sendMessage(channel.id, "hello");
-  const contentOnly: RealtimeHint[] = [
+  const contentOnly = (actorId: string): RealtimeHint[] => [
     {
       audience: realtimeKeys.conversation(channel.id),
       domain: "messaging",
       scope: "reactions",
       messageId: message.id,
       threadId: null,
+      actorId,
+      emoji: "\u{1F44D}",
     },
   ];
   const toggle = (userId: string) =>
@@ -510,17 +624,25 @@ test("reactions aggregate per emoji, toggle per user and reject inaccessible mes
     );
   expect(await toggle("alice")).toMatchObject({
     result: { active: true },
-    hints: contentOnly,
+    hints: contentOnly(fixture.alice),
   });
+  // Joining by reacting: the reaction, the membership, and the joiner's own unread row.
   expect((await toggle("bob")).hints).toEqual([
-    { audience: realtimeKeys.conversation(channel.id), domain: "messaging" },
+    ...contentOnly(fixture.bob),
+    { audience: realtimeKeys.conversation(channel.id), domain: "messaging", scope: "members" },
+    {
+      audience: realtimeKeys.actor(fixture.orgA, fixture.bob),
+      domain: "messaging",
+      scope: "read",
+      conversationId: channel.id,
+    },
   ]);
   expect((await service("alice").listMessages(channel.id))[0]?.reactions).toEqual([
     { emoji: "👍", count: 2, reacted: true },
   ]);
   expect(await toggle("alice")).toMatchObject({
     result: { active: false },
-    hints: contentOnly,
+    hints: contentOnly(fixture.alice),
   });
   expect((await service("alice").listMessages(channel.id))[0]?.reactions).toEqual([
     { emoji: "👍", count: 1, reacted: false },
@@ -543,6 +665,40 @@ test("reactions aggregate per emoji, toggle per user and reject inaccessible mes
   ).toMatchObject({ cause: { code: "23503" } });
 });
 
+test("a toggle returns its message's reactions as a page shows them, in fewer statements", async () => {
+  await verified();
+  const channel = await service("alice").createConversation({ kind: "channel", name: "summary" });
+  const message = await service("alice").sendMessage(channel.id, "react");
+  await service("bob").toggleReaction(message.id, "👍");
+  await service("bob").toggleReaction(message.id, "🎉");
+  const { db, queries } = recordQueries();
+  const alice = createMessagingService(db, { userId: "alice", organizationId: fixture.orgA });
+  const shown = async () =>
+    ((await service("alice").listMessages(channel.id))[0]?.reactions ?? []).toSorted((a, b) =>
+      a.emoji.localeCompare(b.emoji),
+    );
+  const sorted = <T extends { emoji: string }>(reactions: T[]) =>
+    reactions.toSorted((a, b) => a.emoji.localeCompare(b.emoji));
+  await alice.toggleReaction(message.id, "❤️");
+  queries.length = 0;
+  const added = await alice.toggleReaction(message.id, "👍");
+  expect(queries).toHaveLength(5);
+  expect(added.active).toBe(true);
+  const afterAdd = sorted(added.reactions);
+  expect(afterAdd).toEqual(await shown());
+  expect(afterAdd).toContainEqual({ emoji: "👍", count: 2, reacted: true });
+  queries.length = 0;
+  const removed = await alice.toggleReaction(message.id, "👍");
+  expect(queries).toHaveLength(4);
+  expect(removed.active).toBe(false);
+  const afterRemove = sorted(removed.reactions);
+  expect(afterRemove).toEqual(await shown());
+  expect(afterRemove).toContainEqual({ emoji: "👍", count: 1, reacted: false });
+  expect(
+    sorted((await alice.toggleReaction(message.id, "❤️")).reactions).map(({ emoji }) => emoji),
+  ).toEqual(["🎉", "👍"].toSorted((a, b) => a.localeCompare(b)));
+});
+
 test("concurrent toggles serialize and leave no duplicate reactions", async () => {
   await verified();
   const channel = await service("alice").createConversation({
@@ -559,4 +715,87 @@ test("concurrent toggles serialize and leave no duplicate reactions", async () =
     true,
   ]);
   expect((await service("alice").listMessages(channel.id))[0]?.reactions).toEqual([]);
+});
+
+test("a message needs text or an attachment and fits the body limit, on send and on edit", async () => {
+  await verified();
+  const channel = await service("alice").createConversation({ kind: "channel", name: "rules" });
+  const chat = service("alice");
+  const tooLong = "x".repeat(messagingLimits.body + 1);
+  for (const body of ["", "   ", tooLong])
+    expect(await rejection(chat.sendMessage(channel.id, body))).toBeInstanceOf(ValidationError);
+  const sent = await chat.sendMessage(channel.id, "hello");
+  for (const body of ["", "   ", tooLong])
+    expect(await rejection(chat.editMessage(sent.id, body))).toBeInstanceOf(ValidationError);
+  const rows = await fixture.db
+    .select({ body: messagingMessages.body })
+    .from(messagingMessages)
+    .where(eq(messagingMessages.conversationId, channel.id));
+  expect(rows).toEqual([{ body: "hello" }]);
+});
+
+test("a reaction needs a short, non-blank emoji", async () => {
+  await verified();
+  const channel = await service("alice").createConversation({ kind: "channel", name: "emoji" });
+  const message = await service("alice").sendMessage(channel.id, "react");
+  for (const emoji of ["", "  ", "x".repeat(messagingLimits.emoji + 1)])
+    expect(await rejection(service("alice").toggleReaction(message.id, emoji))).toBeInstanceOf(
+      ValidationError,
+    );
+  expect(
+    await fixture.db
+      .select()
+      .from(messagingReactions)
+      .where(eq(messagingReactions.messageId, message.id)),
+  ).toEqual([]);
+});
+
+test("authors and reactors become participants of the conversation", async () => {
+  await verified();
+  const channel = await service("alice").createConversation({ kind: "channel", name: "open" });
+  const message = await service("alice").sendMessage(channel.id, "hello");
+  const participant = async (actorEntityId: string) =>
+    (
+      await fixture.db
+        .select({ leftAt: messagingParticipants.leftAt })
+        .from(messagingParticipants)
+        .where(
+          and(
+            eq(messagingParticipants.conversationId, channel.id),
+            eq(messagingParticipants.actorEntityId, actorEntityId),
+          ),
+        )
+    )[0];
+  expect(await participant(fixture.bob)).toBeUndefined();
+  await service("bob").toggleReaction(message.id, "👍");
+  expect(await participant(fixture.bob)).toEqual({ leftAt: null });
+  await service("bob").leaveConversation(channel.id);
+  await service("bob").sendMessage(channel.id, "back");
+  expect(await participant(fixture.bob)).toEqual({ leftAt: null });
+  expect(
+    await rejection(service("outsider", fixture.orgB).sendMessage(channel.id, "hi")),
+  ).toBeInstanceOf(AccessDeniedError);
+  expect(await participant(fixture.outsider)).toBeUndefined();
+});
+
+test("the host's thread page carries only message IDs and times, under the page's access rule", async () => {
+  await verified();
+  const channel = await service("alice").createConversation({ kind: "channel", name: "host" });
+  const root = await service("alice").sendMessage(channel.id, "root");
+  await service("alice").sendMessage(channel.id, "first", root.id);
+  await service("alice").sendMessage(channel.id, "second", root.id);
+  const page = await service("alice").listMessages(channel.id, root.id);
+  expect(await service("alice").listMessageTimes(channel.id, root.id)).toEqual(
+    page.map(({ id, createdAt }) => ({ id, createdAt })),
+  );
+  expect(
+    await rejection(service("alice").listMessageTimes(channel.id, page[0]!.id)),
+  ).toBeInstanceOf(ValidationError);
+  const outsider = createMessagingService(fixture.db, {
+    userId: "outsider",
+    organizationId: fixture.orgB,
+  });
+  expect(await rejection(outsider.listMessageTimes(channel.id, root.id))).toBeInstanceOf(
+    AccessDeniedError,
+  );
 });

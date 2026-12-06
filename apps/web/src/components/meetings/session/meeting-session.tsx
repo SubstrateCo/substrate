@@ -40,10 +40,49 @@ import { queryKeys } from "@/queries/keys";
 import { useMeetingActions } from "@/queries/meetings/mutations";
 import { meetingQueryOptions } from "@/queries/meetings/options";
 import { meetingPresence, writeMeetingSnapshot } from "@/queries/meetings/snapshot-order";
+import { useConversationMembers } from "@/queries/messaging/conversations/conversations";
+import { useRealtimeLive } from "@/queries/realtime/health";
 
 function subscribeVisibility(changed: () => void) {
   document.addEventListener("visibilitychange", changed);
   return () => document.removeEventListener("visibilitychange", changed);
+}
+
+/**
+ * Sends a heartbeat every 5 s, one at a time, until stopped. It is outside the session because
+ * its `try/finally` and reassigned flags stop the React Compiler from memoising the component.
+ */
+function startHeartbeat(
+  controller: MeetingMediaController,
+  handlers: { onSuccess: () => void; onFailure: (cause: Error, failures: number) => void },
+) {
+  let stopped = false;
+  let busy = false;
+  let failures = 0;
+  const heartbeat = async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      await controller.heartbeat();
+      failures = 0;
+      if (!stopped) handlers.onSuccess();
+    } catch (failure) {
+      if (stopped) return;
+      handlers.onFailure(
+        failure instanceof Error ? failure : new Error("The meeting connection was interrupted."),
+        ++failures,
+      );
+    } finally {
+      busy = false;
+    }
+  };
+  const timer = setInterval(() => {
+    void heartbeat();
+  }, 5_000);
+  return () => {
+    stopped = true;
+    clearInterval(timer);
+  };
 }
 
 /** Runs one meeting in the meeting window, from preview to the end. */
@@ -92,8 +131,10 @@ export function MeetingSession({
   const media = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const actions = useMeetingActions(organizationId, conversation.id, threadId, expectedCallId);
   const joined = actions.join.data;
+  const live = useRealtimeLive(organizationId);
+  const members = useConversationMembers(organizationId, conversation);
   const snapshot = useQuery(
-    meetingQueryOptions(organizationId, conversation.id, joined?.participantId, threadId),
+    meetingQueryOptions(organizationId, conversation.id, joined?.participantId, threadId, live),
   );
   const [endReason, setEndReason] = useState<null | "ended" | "idle" | "removed">(null);
   const [deviceSettings, setDeviceSettings] = useState(false);
@@ -281,39 +322,21 @@ export function MeetingSession({
   }, [controller, joined, missing, participantId, presence, receiverDemand, snapshot.data]);
   useEffect(() => {
     if (!participantId || !callId || ended) return;
-    let stopped = false;
-    let busy = false;
-    let failures = 0;
-    const heartbeat = async () => {
-      if (busy) return;
-      busy = true;
-      try {
-        await controller.heartbeat();
-        failures = 0;
-        if (!stopped) setHeartbeatFailing(false);
-      } catch (failure) {
-        if (stopped) return;
-        if (failure instanceof Error && isAccessFailure(failure)) {
+    return startHeartbeat(controller, {
+      onSuccess: () => setHeartbeatFailing(false),
+      onFailure: (cause, failures) => {
+        if (isAccessFailure(cause)) {
           setEndReason("removed");
           void controller.leave();
           return;
         }
         // One failed heartbeat is not an outage; the warning clears on the next success.
-        if (++failures >= 2) setHeartbeatFailing(true);
-      } finally {
-        busy = false;
-      }
-    };
-    const timer = setInterval(() => {
-      void heartbeat();
-    }, 5_000);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-    };
+        if (failures >= 2) setHeartbeatFailing(true);
+      },
+    });
   }, [callId, controller, ended, participantId]);
   const participants: MeetingParticipantView[] = (call?.participants ?? []).map((participant) => {
-    const member = conversation.members.find((item) => item.actorId === participant.actorId);
+    const member = members?.find((item) => item.actorId === participant.actorId);
     const local = participant.id === participantId;
     const camera = local
       ? media.local.camera.track

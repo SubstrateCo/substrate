@@ -54,6 +54,20 @@ test("activity exposes the full pending batch before a desktop claims it and exp
   expect((await x.owner.agentActivity(x.agent.agentId)).queue[0]?.waitReason).toBe("no_desktop");
 });
 
+test("activity says when scheduled work stops waiting, and nothing for other waits", async () => {
+  const x = await views();
+  await x.alice.sendMessage(x.dm.id, "Now");
+  const now = await x.owner.agentActivity(x.agent.agentId);
+  expect(now.queue[0]?.waitReason).toBe("pickup");
+  expect(now.refreshInMs).toBeNull();
+  const later = new Date(Date.now() + 10 * 60_000);
+  await f.db.update(agentWorkItems).set({ availableAt: later, deadlineAt: later });
+  const scheduled = await x.owner.agentActivity(x.agent.agentId);
+  expect(scheduled.queue[0]?.waitReason).toBe("scheduled");
+  expect(scheduled.refreshInMs).toBeGreaterThan(9 * 60_000);
+  expect(scheduled.refreshInMs).toBeLessThanOrEqual(10 * 60_000);
+});
+
 test("queue distinguishes a full desktop from work not yet picked up without exposing other agents", async () => {
   const x = await views();
   await x.alice.sendMessage(x.dm.id, "Review the launch risks");
@@ -333,6 +347,7 @@ test("activity pages through the agent's turns, newest first; the first page has
     subjects: {},
     turns: [expect.anything()],
     nextCursor: null,
+    refreshInMs: null,
   });
   expect(second.turns[0]!.id).toBe(ids[0]!);
   expect(await rejection(x.owner.agentActivity(x.agent.agentId, "nope"))).toBeInstanceOf(

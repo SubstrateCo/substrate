@@ -81,6 +81,8 @@ export function agentActions(ctx: RepositoryContext, identity: SessionIdentity, 
         requestId: string;
         originTurnId: string;
         attachmentSources?: FileSource[];
+        /** The caller just claimed this request's ledger row, so no message holds it yet. */
+        freshRequest?: true;
       },
     ) {
       return sendMessageAs(ctx, identity, { actor: agent, authorName: agent.name }, message);

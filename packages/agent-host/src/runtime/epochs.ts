@@ -46,20 +46,28 @@ export function createEpochs(context: RuntimeContext) {
     async refreshSettings() {
       const org = context.organizationId;
       const enabledApps = await context.enabledApps?.();
-      const agents = new Map((await context.agents.all()).map((agent) => [agent.id, agent]));
-      for (const session of await context.store.nativeSessions.withPrefix(org)) {
-        const agent = agents.get(session.userAgentId);
-        if (!agent || session.rotation) continue;
+      for (const agent of await context.agents.all()) {
         const availability = enabledApps && appAvailability(agentApps(enabledApps, agent));
-        if (availability && !session.prefix!.split("\n").includes(availability))
-          await rotate(session.sessionId, "policy");
-        else if (session.workspace !== (await context.store.workspaces.get(org, agent.id)))
-          await rotate(session.sessionId, "workspace");
+        const sessions = await context.store.nativeSessions.openForAgent(
+          org,
+          agent.id,
+          availability ?? null,
+        );
+        if (!sessions.length) continue;
+        const workspace = await context.store.workspaces.get(org, agent.id);
+        for (const session of sessions) {
+          if (!session.hasLine) await rotate(session.sessionId, "policy");
+          else if (session.workspace !== workspace) await rotate(session.sessionId, "workspace");
+        }
       }
     },
-    async afterTurn(sessionId: string, usage: Usage | null, capabilities: AdapterCapabilities) {
-      const session = await context.store.nativeSessions.get(context.organizationId, sessionId);
-      if (!session) return;
+    /** session: the epoch's state after countTurn counted this turn. */
+    async afterTurn(
+      sessionId: string,
+      session: Pick<NativeSessionRow, "epochTurns" | "rotation">,
+      usage: Usage | null,
+      capabilities: AdapterCapabilities,
+    ) {
       const action = contextAction(session, usage, capabilities);
       if (action === "compact")
         await context.harness

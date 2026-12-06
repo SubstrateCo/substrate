@@ -120,6 +120,7 @@ export function status(fields: Partial<AgentStatusView> = {}): AgentStatusView {
     activity: null,
     updatedAt: "2026-11-08T10:00:00Z",
     device: { id: "device", name: "MacBook", online: true },
+    refreshInMs: null,
     ...fields,
   };
 }

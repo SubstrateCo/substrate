@@ -1,11 +1,7 @@
 import type { NoticeTarget } from "@substrate/contracts/notifications/notice";
 
-import {
-  createMessageNotifications,
-  type AlertPreferences,
-  type MessageNotice,
-  type NativeAlert,
-} from "./message-notifications.ts";
+import { createMessageNotifications, type MessageNotice } from "./message-notifications.ts";
+import type { AlertPreferences, NativeAlert } from "./native-alerts.ts";
 import { expect, jest, test } from "bun:test";
 
 let clock = 0;
@@ -50,9 +46,12 @@ function harness(
 ) {
   const shown: { alert: NativeAlert; click: () => Promise<void>; open: boolean }[] = [];
   const opened: NoticeTarget[] = [];
-  const state = { rows: initial, preferences, cookie: "account", shown, opened };
+  const state = { rows: initial, preferences, cookie: "account", shown, opened, reads: 0 };
   const notifications = createMessageNotifications({
-    read: async () => state.rows,
+    read: async () => {
+      state.reads++;
+      return state.rows;
+    },
     readPreferences: async () => state.preferences,
     sessionKey: () => state.cookie,
     show: (alert, click) => {
@@ -87,6 +86,43 @@ test("native alerts skip history, deduplicate hints, and recheck access before o
   } finally {
     jest.useRealTimers();
   }
+});
+
+test("a read hint reads the feed only to retract an open alert", async () => {
+  jest.useFakeTimers();
+  try {
+    const { state, notifications, open } = harness([]);
+    await notifications.connect("org");
+    const read = async () => {
+      const received = notifications.receive({ ...change, scope: "read" });
+      jest.advanceTimersByTime(1_000);
+      await received;
+    };
+    // No alert is open: opening a record or reading a notification costs no feed read.
+    const before = state.reads;
+    await read();
+    expect(state.reads).toBe(before);
+    // An alert is open: the read retracts it.
+    state.rows = [notice("new")];
+    await receiveBatched(notifications);
+    expect(open()).toHaveLength(1);
+    state.rows = [];
+    await read();
+    expect(state.reads).toBe(before + 2);
+    expect(open()).toHaveLength(0);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("with nothing unread at disconnect, every unread notification on return was missed", async () => {
+  const { state, notifications } = harness([]);
+  await notifications.connect("org");
+  notifications.disconnect();
+  // The feed holds only unread notifications; one arrived while the socket was away.
+  state.rows = [notice("away")];
+  await notifications.connect("org");
+  expect(state.shown.map((entry) => entry.alert.title)).toEqual(["1 new notification"]);
 });
 
 test("incoming hints share one device-side batch and disconnect cancels a pending batch", async () => {
@@ -173,6 +209,33 @@ test("periodic reconciliation recovers a missed hint without replaying old feed 
   notifications.disconnect();
   await state.shown[0]!.click();
   expect(state.opened.map(messageOf)).toEqual(["missed"]);
+});
+
+test("alerts missed while the socket was down arrive on the next ready, with no reads before it", async () => {
+  let reads = 0;
+  let rows = [notice("old")];
+  const shown: string[] = [];
+  const notifications = createMessageNotifications({
+    read: async () => {
+      reads++;
+      return rows;
+    },
+    readPreferences: async () => ({ preview: "hidden", sound: true, flash: "idle" }),
+    sessionKey: () => "account",
+    show: (alert) => {
+      shown.push(alert.title);
+      return () => {};
+    },
+    open: () => {},
+  });
+  await notifications.connect("org");
+  notifications.disconnect();
+  rows = [notice("missed"), ...rows];
+  await notifications.reconcile();
+  expect(reads).toBe(1);
+  await notifications.connect("org");
+  expect(reads).toBe(2);
+  expect(shown).toEqual(["1 new notification"]);
 });
 
 test("native alerts ignore notifications already read on another device", async () => {

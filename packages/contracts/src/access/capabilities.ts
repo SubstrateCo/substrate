@@ -16,8 +16,6 @@ export function projectCapabilities(access: RecordAccess) {
   return { ...entityCapabilities(access), canArchive: atLeast(access.level, "owner") };
 }
 
-export type ProjectCapabilities = ReturnType<typeof projectCapabilities>;
-
 /** Editors of a CRM record archive and restore it, and reassign responsibility while it is active. */
 export function crmRecordCapabilities(access: RecordAccess) {
   const capabilities = entityCapabilities(access);

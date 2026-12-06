@@ -2,7 +2,7 @@ import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import type { LocalTransaction, RunTransaction } from "../database.ts";
 import { nativeSessions, type EpochRotationReason } from "../schema/index.ts";
-import { and, eq, isNotNull, isNull, lt } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 
 export type NativeSessionRow = typeof nativeSessions.$inferSelect;
 
@@ -18,6 +18,8 @@ async function requireSession(tx: LocalTransaction, organizationId: string, sess
   if (!row) throw new Error("Session not found.");
   return row;
 }
+
+const missing = () => new Error("Session not found.");
 
 async function rotate(
   tx: LocalTransaction,
@@ -60,23 +62,42 @@ export function nativeSessionRepository(run: RunTransaction) {
           .onConflictDoNothing();
         return requireSession(tx, organizationId, input.sessionId);
       }),
-    withPrefix: (organizationId: string) =>
+    /**
+     * The agent's sessions with a prefix that do not rotate yet, and whether each prefix has
+     * `line` as one of its lines. SQLite checks the line, so the prefixes are not read out.
+     */
+    openForAgent: (organizationId: string, userAgentId: string, line: string | null) =>
       run((tx) =>
         tx
-          .select()
+          .select({
+            sessionId: nativeSessions.sessionId,
+            workspace: nativeSessions.workspace,
+            hasLine:
+              line === null
+                ? sql<boolean>`1`.mapWith(Boolean)
+                : sql<boolean>`instr(char(10) || ${nativeSessions.prefix} || char(10), char(10) || ${line} || char(10)) > 0`.mapWith(
+                    Boolean,
+                  ),
+          })
           .from(nativeSessions)
           .where(
             and(
               eq(nativeSessions.organizationId, organizationId),
+              eq(nativeSessions.userAgentId, userAgentId),
               isNotNull(nativeSessions.prefix),
+              isNull(nativeSessions.rotation),
             ),
           )
           .all(),
       ),
+    /**
+     * Records the native session the epoch opened. The host stored the epoch's prefix with
+     * setPrefix before the open, so it passes only the ID; a prefix is for callers without one.
+     */
     opened: (
       organizationId: string,
       sessionId: string,
-      input: { nativeSessionId: string; prefix: string; policyVersion: number },
+      input: { nativeSessionId: string; prefix?: string; policyVersion?: number },
       now: number,
     ) =>
       run((tx) =>
@@ -96,34 +117,56 @@ export function nativeSessionRepository(run: RunTransaction) {
       now: number,
     ) =>
       run(async (tx) => {
-        const row = await requireSession(tx, organizationId, sessionId);
-        await tx
-          .update(nativeSessions)
-          .set({
-            prefix: input.prefix,
-            policyVersion: input.policyVersion,
-            workspace: row.prefix === null ? input.workspace : row.workspace,
-            updatedAt: now,
-          })
-          .where(scoped(organizationId, sessionId));
+        const row = await tx
+          .select({ first: isNull(nativeSessions.prefix).mapWith(Boolean) })
+          .from(nativeSessions)
+          .where(scoped(organizationId, sessionId))
+          .get();
+        if (!row) throw missing();
+        const values: Partial<NativeSessionRow> = {
+          prefix: input.prefix,
+          policyVersion: input.policyVersion,
+          updatedAt: now,
+        };
+        // The epoch's first prefix fixes its working folder.
+        if (row.first) values.workspace = input.workspace;
+        await tx.update(nativeSessions).set(values).where(scoped(organizationId, sessionId));
       }),
+    /** Counts a finished turn of the epoch. Returns what decides the epoch's next step. */
     countTurn: (organizationId: string, sessionId: string, now: number) =>
       run(async (tx) => {
-        const row = await requireSession(tx, organizationId, sessionId);
-        await tx
-          .update(nativeSessions)
-          .set({ epochTurns: row.epochTurns + 1, updatedAt: now })
-          .where(scoped(organizationId, sessionId));
+        const row = (
+          await tx
+            .update(nativeSessions)
+            .set({ epochTurns: sql`${nativeSessions.epochTurns} + 1`, updatedAt: now })
+            .where(scoped(organizationId, sessionId))
+            .returning({ epochTurns: nativeSessions.epochTurns, rotation: nativeSessions.rotation })
+            .all()
+        ).at(0);
+        if (!row) throw missing();
+        return row;
       }),
     /** Moves the epoch's memory cursor forward, in milliseconds. Never back. */
     advanceMemoryCursor: (organizationId: string, sessionId: string, cursor: number, now: number) =>
       run(async (tx) => {
-        const row = await requireSession(tx, organizationId, sessionId);
-        if (row.memoryCursor !== null && cursor <= row.memoryCursor) return;
-        await tx
+        const moved = await tx
           .update(nativeSessions)
           .set({ memoryCursor: cursor, updatedAt: now })
-          .where(scoped(organizationId, sessionId));
+          .where(
+            and(
+              scoped(organizationId, sessionId),
+              or(isNull(nativeSessions.memoryCursor), lt(nativeSessions.memoryCursor, cursor)),
+            ),
+          )
+          .returning({ sessionId: nativeSessions.sessionId })
+          .all();
+        if (moved.length) return;
+        const row = await tx
+          .select({ sessionId: nativeSessions.sessionId })
+          .from(nativeSessions)
+          .where(scoped(organizationId, sessionId))
+          .get();
+        if (!row) throw missing();
       }),
     /** Moves the epoch's thread cursor forward to a message's creation time. Never back. */
     advanceThreadCursor: (
@@ -133,7 +176,12 @@ export function nativeSessionRepository(run: RunTransaction) {
       now: number,
     ) =>
       run(async (tx) => {
-        const row = await requireSession(tx, organizationId, sessionId);
+        const row = await tx
+          .select({ threadCursor: nativeSessions.threadCursor })
+          .from(nativeSessions)
+          .where(scoped(organizationId, sessionId))
+          .get();
+        if (!row) throw missing();
         if (row.threadCursor !== null && Date.parse(createdAt) <= Date.parse(row.threadCursor))
           return;
         await tx

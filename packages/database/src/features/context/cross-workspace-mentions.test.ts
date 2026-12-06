@@ -78,7 +78,7 @@ for (const privateChannel of [false, true]) {
         ),
       ).toEqual([{ actorId: targetId, kind: "mention" }]);
       for (const context of [s.hostContext, s.partnerContext]) {
-        expect(await context.messagePeople(sent.id)).toEqual([{ id: targetId, name }]);
+        expect((await context.messagePage([sent.id]))[0]!.people).toEqual([{ id: targetId, name }]);
       }
     }
   });
@@ -114,6 +114,6 @@ for (const revoke of [
     expect(
       await rejection(s.host.sendMessage(s.channel.id, `@[person:${f.outsider}]`)),
     ).toBeInstanceOf(AccessDeniedError);
-    expect(await s.hostContext.messagePeople(sent.id)).toEqual([]);
+    expect((await s.hostContext.messagePage([sent.id]))[0]!.people).toEqual([]);
   });
 }

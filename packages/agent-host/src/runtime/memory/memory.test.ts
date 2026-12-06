@@ -397,7 +397,8 @@ test("new work can request a review after the server declined the previous curso
 });
 
 test("reflection skips covered and unchanged cursors, throttles checks, and loads only window turns", async () => {
-  const eventReads = spyOn(f.store.events, "forAgent");
+  const eventReads = spyOn(f.store.events, "finishedForAgent");
+  const transcriptReads = spyOn(f.store.events, "forAgent");
   const runReads = spyOn(f.store.turnRuns, "forTurn");
   const allRuns = spyOn(f.store.turnRuns, "forAgent");
   try {
@@ -434,7 +435,9 @@ test("reflection skips covered and unchanged cursors, throttles checks, and load
     await f.tick();
     expect(f.hostCalls("reconcile").length - syncs).toBe(1);
     expect(eventReads).toHaveBeenCalledTimes(1);
-    expect(runReads.mock.calls.slice(runReadCount).map((args) => args[1])).toEqual([first.turnId]);
+    // The check reads only turn ends with their opening tags: no transcript page, no full run.
+    expect(transcriptReads).not.toHaveBeenCalled();
+    expect(runReads.mock.calls.slice(runReadCount)).toEqual([]);
     await f.advance(30_000);
     await f.tick();
     await f.advance(30_000);
@@ -447,6 +450,7 @@ test("reflection skips covered and unchanged cursors, throttles checks, and load
     expect(allRuns).not.toHaveBeenCalled();
   } finally {
     eventReads.mockRestore();
+    transcriptReads.mockRestore();
     runReads.mockRestore();
     allRuns.mockRestore();
   }

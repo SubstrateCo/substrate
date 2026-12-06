@@ -1,16 +1,16 @@
-import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
 
 import { routeTree } from "./routeTree.gen";
 import { PageLoading } from "@/components/feedback/states/page-loading";
 import { mobileNavigationTypes } from "@/lib/navigation/mobile-navigation";
 import { trackPanelHistory } from "@/lib/navigation/panel-history";
+import { AppQueryClient, queryDefaults } from "@/queries/defaults";
 import { createRefreshErrorCache } from "@/queries/refresh-error-cache";
 
 export function getRouter() {
-  const queryClient = new QueryClient({
+  const queryClient = new AppQueryClient({
     queryCache: createRefreshErrorCache(),
-    defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } },
+    defaultOptions: { queries: queryDefaults },
   });
   const router = createRouter({
     routeTree,

@@ -18,8 +18,8 @@ export function AttachSavedFile({ recordId, disabled }: { recordId: string; disa
   const [file, setFile] = useState<{ id: string; label: string } | null>(null);
   const mutation = useMutation({
     mutationFn: (fileId: string) => attachSavedFile(organizationId, recordId, fileId),
-    onSuccess: async () => {
-      await invalidateFileLibrary(client, organizationId);
+    onSuccess: async (_result, fileId) => {
+      await invalidateFileLibrary(client, organizationId, { recordIds: [recordId, fileId] });
       setStep("closed");
     },
   });

@@ -44,6 +44,7 @@ test("account attention counts a large unread backlog without transferring its k
   expect(measured.result).toEqual({
     count: 2049,
     organizations: [{ organizationId: f.orgA, count: 2049 }],
+    timeZone: null,
   });
   let rows = 0;
   // Replay the exact read statements outside the measurement to count transferred rows.
@@ -53,8 +54,8 @@ test("account attention counts a large unread backlog without transferring its k
   }
   console.log(JSON.stringify({ attention: { statements: measured.statements, rows } }));
   expect(measured.statements).toBe(recorded.queries.length);
-  expect(measured.statements).toBeLessThanOrEqual(3);
-  expect(rows).toBeLessThanOrEqual(4);
+  expect(measured.statements).toBeLessThanOrEqual(2);
+  expect(rows).toBeLessThanOrEqual(3);
 });
 
 test("account attention reads any number of workspaces in the same statements", async () => {
@@ -70,8 +71,8 @@ test("account attention reads any number of workspaces in the same statements", 
     await ensureHumanActor(f.db, { userId: "bob", organizationId });
   const three = recordQueries();
   expect((await accountAttention(three.db, "bob")).organizations).toHaveLength(3);
-  expect(one.queries).toHaveLength(3);
-  expect(three.queries).toHaveLength(3);
+  expect(one.queries).toHaveLength(2);
+  expect(three.queries).toHaveLength(2);
 });
 
 test("the attention statement does not change with the agent work that needs the owner", async () => {

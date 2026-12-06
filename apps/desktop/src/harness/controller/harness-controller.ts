@@ -6,6 +6,7 @@ import {
   type WorkspaceApiProxy,
 } from "@substrate/contracts/agent-tools/mcp";
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
+import type { AgentCatalog } from "@substrate/contracts/agents";
 import type { IpcValue } from "@substrate/contracts/desktop/ipc";
 import {
   harnessIdSchema,
@@ -36,9 +37,11 @@ import {
 import type {
   HarnessAPI,
   HarnessAuthChange,
+  HarnessSkillsChange,
   HarnessMethod,
 } from "@substrate/contracts/harness/ipc";
 import { workspaceDirectory } from "@substrate/harness-runtime/paths";
+import { nextSkillUpdateAt } from "@substrate/harness-runtime/skill-updates";
 
 import {
   DesktopSessionAuthority,
@@ -84,6 +87,11 @@ type Authorization = Awaited<ReturnType<DesktopSessionAuthority["verify"]>>;
 type HarnessResult<M extends HarnessMethod> = Awaited<ReturnType<HarnessAPI[M]>>;
 
 const ignore = () => {};
+/**
+ * The skill state changes only through the skill methods here, which scan again at once. Files
+ * changed outside Substrate are read again within this time.
+ */
+const skillScanBackstopMs = 60 * 60_000;
 
 export function createHarnessController(options: {
   backend: string;
@@ -97,6 +105,8 @@ export function createHarnessController(options: {
   onResult?: Parameters<typeof createMcpApiProxy>[0]["onResult"];
   approval?: Parameters<typeof createMcpApiProxy>[0]["approval"];
   onAuthChange?: (change: HarnessAuthChange) => void;
+  /** A skill package method or a scheduled skill update ran for the agent. */
+  onSkillsChange?: (change: HarnessSkillsChange) => void;
   createWorker: (
     accountDirectory: string,
     proxy: WorkspaceApiProxy,
@@ -114,6 +124,8 @@ export function createHarnessController(options: {
   const configured = new Set<string>();
   let updateTimer: ReturnType<typeof setInterval> | undefined;
   let updatesRunning = false;
+  /** When each home agent's skill packages are next read for a scheduled update. */
+  const nextSkillScan = new Map<string, number>();
   const localToolHandler = options.localToolHandler;
   authority.onChange(() => {
     syncing = undefined;
@@ -128,6 +140,7 @@ export function createHarnessController(options: {
     worker = undefined;
     identity = undefined;
     configured.clear();
+    nextSkillScan.clear();
   }
 
   function capture() {
@@ -180,7 +193,14 @@ export function createHarnessController(options: {
       case "setSkillUpdateFrequency": {
         const input = rendererLocalSchemas[method].parse(value);
         const organizationId = await requireAgent(input.agentId);
-        const result = await target.request(method, { ...input, organizationId });
+        const changes = method !== "scanSkillPackages" && method !== "previewSkillSource";
+        const result = await target.request(method, { ...input, organizationId }).finally(() => {
+          if (!changes) return;
+          // A change, or a failed one, leaves the state unknown: the next tick reads it again,
+          // and the renderer's skill views read it again too.
+          nextSkillScan.delete(input.agentId);
+          options.onSkillsChange?.({ organizationId, agentId: input.agentId });
+        });
         if (method === "scanSkillPackages") return skillPackagesSchema.parse(result);
         if (method === "previewSkillSource") return skillSourcePreviewSchema.parse(result);
         return;
@@ -412,22 +432,49 @@ export function createHarnessController(options: {
     }
   }
 
+  /** Home agents whose skill packages are due for a scheduled update, read from local files. */
+  async function dueForUpdates(target: HarnessWorker, catalog: AgentCatalog) {
+    const now = Date.now();
+    const due: AgentCatalog["agents"] = [];
+    for (const agent of catalog.agents) {
+      if (
+        !agent.enabled ||
+        !catalog.runSettings.some(
+          (setting) => setting.agentId === agent.id && setting.homeDevice?.current,
+        ) ||
+        (nextSkillScan.get(agent.id) ?? 0) > now
+      )
+        continue;
+      const packages = await target
+        .request("scanSkillPackages", {
+          organizationId: agent.organizationId,
+          agentId: agent.id,
+          harness: agent.harness,
+        })
+        .then((result) => skillPackagesSchema.parse(result))
+        // An unreadable state leaves the decision to the update itself.
+        .catch(() => undefined);
+      const next = packages?.skills.length ? nextSkillUpdateAt(packages.updates) : null;
+      if (!packages || (next !== null && next <= now)) {
+        // Scan again on the next tick: the update changes the state, or a busy agent retries.
+        nextSkillScan.delete(agent.id);
+        due.push(agent);
+      } else nextSkillScan.set(agent.id, Math.min(next ?? Infinity, now + skillScanBackstopMs));
+    }
+    return due;
+  }
+
   async function scheduledUpdates() {
     if (updatesRunning || !worker) return;
     updatesRunning = true;
     try {
       const session = capture();
+      // Updates are due daily at most: verify the session only when one is due.
+      const due = await dueForUpdates(worker, await authority.catalog());
+      if (!due.length) return;
       const auth = await authority.verify();
-      const catalog = await authority.catalog();
       session.assertCurrent(auth.identity);
-      for (const agent of catalog.agents) {
-        if (
-          !agent.enabled ||
-          !catalog.runSettings.some(
-            (setting) => setting.agentId === agent.id && setting.homeDevice?.current,
-          )
-        )
-          continue;
+      for (const agent of due) {
         // perform rechecks identity and home ownership. Busy agents retry on the next tick.
         await perform("updateSkillPackages", {
           agentId: agent.id,

@@ -1,12 +1,11 @@
 import { desktopInstallationHeader } from "@substrate/contracts/desktop/links";
 import { AccessDeniedError } from "@substrate/database";
 
-import { createTestScopes, createTestServices, scopeFixture } from "../../test-support";
+import { createTestScopes, createTestServices } from "../../test-support";
 import { createAgentWorkRoutes } from "./routes";
 import { expect, mock, test } from "bun:test";
 
 test("heartbeat marks a registered device seen in the device service", async () => {
-  const scope = scopeFixture();
   const installationId = crypto.randomUUID();
   const touch = mock(async () => ({
     result: {
@@ -20,10 +19,7 @@ test("heartbeat marks a registered device seen in the device service", async () 
     },
     hints: [],
   }));
-  scope.owner = { ...scope.owner, devices: { ...scope.owner.devices, touch } };
-  const scopes = createTestScopes({
-    repositories: { forOwnerSession: async () => scope.owner },
-  });
+  const scopes = createTestScopes({ repositories: { forOwnerDevices: () => ({ touch }) } });
   const services = createTestServices();
   const app = createAgentWorkRoutes(
     services.agentWork,
@@ -44,15 +40,11 @@ test("heartbeat marks a registered device seen in the device service", async () 
 });
 
 test("heartbeat rejects missing or mismatched installation headers and unregistered devices", async () => {
-  const scope = scopeFixture();
   const installationId = crypto.randomUUID();
   const touch = mock(async () => {
     throw new AccessDeniedError();
   });
-  scope.owner = { ...scope.owner, devices: { ...scope.owner.devices, touch } };
-  const scopes = createTestScopes({
-    repositories: { forOwnerSession: async () => scope.owner },
-  });
+  const scopes = createTestScopes({ repositories: { forOwnerDevices: () => ({ touch }) } });
   const services = createTestServices();
   const app = createAgentWorkRoutes(
     services.agentWork,

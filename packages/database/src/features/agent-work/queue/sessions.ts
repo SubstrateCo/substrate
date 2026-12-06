@@ -34,13 +34,27 @@ export function folderKey(session: Pick<SessionRow, "kind" | "key" | "userAgentI
   return folderKeys.main(session.userAgentId);
 }
 
+/** Reads the agent's session for the key, and creates it when missing. The unique key decides races. */
 export async function ensureSession(
   db: DatabaseExecutor,
   agent: AgentRef,
   input: EnsureSessionInput,
   now: Date,
 ) {
-  await db
+  const read = () =>
+    db
+      .select()
+      .from(agentSessions)
+      .where(
+        and(
+          eq(agentSessions.organizationId, agent.organizationId),
+          eq(agentSessions.userAgentId, agent.userAgentId),
+          eq(agentSessions.key, input.key),
+        ),
+      );
+  const [existing] = await read();
+  if (existing) return existing;
+  const [inserted] = await db
     .insert(agentSessions)
     .values({
       ...agentColumns(agent),
@@ -55,17 +69,11 @@ export async function ensureSession(
     })
     .onConflictDoNothing({
       target: [agentSessions.organizationId, agentSessions.userAgentId, agentSessions.key],
-    });
-  const [row] = await db
-    .select()
-    .from(agentSessions)
-    .where(
-      and(
-        eq(agentSessions.organizationId, agent.organizationId),
-        eq(agentSessions.userAgentId, agent.userAgentId),
-        eq(agentSessions.key, input.key),
-      ),
-    );
+    })
+    .returning();
+  if (inserted) return inserted;
+  // A concurrent writer created it first.
+  const [row] = await read();
   if (!row) throw new Error("The session was not saved.");
   return row;
 }

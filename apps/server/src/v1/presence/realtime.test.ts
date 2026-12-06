@@ -7,6 +7,7 @@ import { ensureHumanActor } from "../../../../../packages/database/src/core/acto
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import { recordQueries } from "../../../../../packages/database/src/testing/queries";
 import { createPresenceRealtime } from "./realtime";
+import { presenceCheckMs } from "./store/lease-script";
 import type { PresenceInterests } from "./subscription";
 import { presenceFixture } from "./test-support";
 import { expect, setSystemTime, test } from "bun:test";
@@ -105,7 +106,7 @@ test("user reauthorization skips unrelated owners and revokes the changed watche
   expect(events.at(-1)).toMatchObject({ entries: [[f.outsider, "offline"]] });
 });
 
-test("a stale publication refreshes all watched privacy at the sixty-second boundary", async () => {
+test("a stale publication refreshes all watched privacy at the five-minute boundary, not before", async () => {
   const s = await fixture();
   const { db, queries } = recordQueries();
   const manager = createPresenceRealtime(db, s.store);
@@ -124,8 +125,12 @@ test("a stale publication refreshes all watched privacy at the sixty-second boun
   await writePresencePreferences(f.db, s.outsider, { partnerSharing: false });
   queries.length = 0;
   const before = s.mutations;
+  const now = Date.now();
   try {
-    setSystemTime(new Date(Date.now() + 60_000));
+    setSystemTime(new Date(now + 60_000));
+    await manager.receive({ type: "state", userId: "bob", state: "active" });
+    expect(queries).toHaveLength(0);
+    setSystemTime(new Date(now + presenceCheckMs));
     await manager.receive({ type: "state", userId: "bob", state: "active" });
     expect(events.at(-1)).toMatchObject({ entries: [[f.outsider, "offline"]] });
     expect({ queries: queries.length, mutations: s.mutations - before }).toEqual({
@@ -179,13 +184,14 @@ test("user changes recheck unresolved requested actors when membership is restor
   const s = await fixture();
   await f.db.delete(member).where(eq(member.id, "outsider-b"));
   await s.manager.message("alice", { type: "presence.watch", actorIds: [f.outsider] });
-  expect(s.events.at(-1)).toMatchObject({ entries: [] });
+  // Nothing the client lacks: no event.
+  expect(s.events).toEqual([]);
   await f.db
     .insert(member)
     .values({ id: "outsider-b", userId: "outsider", organizationId: f.orgB });
   await s.manager.reauthorize([{ audience: ["user", "outsider"], domain: "organization" }]);
   // Rejoining does not restore prior external channel consent.
-  expect(s.events.at(-1)).toMatchObject({ entries: [] });
+  expect(s.events).toEqual([]);
   await s.manager.message("alice", { type: "presence.watch", actorIds: [f.bob] });
   await f.db.delete(member).where(eq(member.id, "bob-a"));
   await s.manager.reauthorize([{ audience: ["user", "bob"], domain: "organization" }]);
@@ -203,7 +209,7 @@ test("user-scoped revocation rechecks the presence owner's workspace access", as
   expect(s.failures).toBe(1);
 });
 
-test("presence watches snapshot every explicit replacement, only authorize named actors and suppress unchanged deltas", async () => {
+test("presence watches send only the states the client lacks, all of them on refresh, and only for named actors", async () => {
   const s = await fixture();
   const unknown = crypto.randomUUID();
   await s.manager.message("alice", { type: "presence.watch", actorIds: [f.outsider, unknown] });
@@ -215,7 +221,14 @@ test("presence watches snapshot every explicit replacement, only authorize named
       entries: [[f.outsider, "active"]],
     },
   ]);
+  // The same set again sends nothing; a refresh resends every state.
   await s.manager.message("alice", { type: "presence.watch", actorIds: [unknown, f.outsider] });
+  expect(s.events).toHaveLength(1);
+  await s.manager.message("alice", {
+    type: "presence.watch",
+    actorIds: [unknown, f.outsider],
+    refresh: true,
+  });
   expect(s.events).toHaveLength(2);
   expect(s.events.at(-1)).toEqual(s.events[0]);
   await s.manager.receive({
@@ -231,9 +244,9 @@ test("presence watches snapshot every explicit replacement, only authorize named
     state: "away",
   });
   expect(s.events.at(-1)).toMatchObject({ entries: [[f.outsider, "away"]] });
-  await s.manager.message("alice", { type: "presence.watch", actorIds: [] });
-  expect(s.events.at(-1)).toMatchObject({ entries: [] });
   const count = s.events.length;
+  await s.manager.message("alice", { type: "presence.watch", actorIds: [] });
+  expect(s.events).toHaveLength(count);
   await s.manager.receive({
     type: "state",
     userId: "outsider",
@@ -344,4 +357,59 @@ test("presence excessive transition messages are rate limited without growing pe
     await s.manager.message("alice", { type: "presence.activity", activity: "away" });
   expect(s.failures).toBe(1);
   expect(s.mutations).toBe(1);
+});
+
+test("a watch snapshot sends the store reads of all watched people together", async () => {
+  const s = await fixture();
+  const mutate = s.store.mutate;
+  let active = 0;
+  let most = 0;
+  s.store.mutate = async (...args) => {
+    active++;
+    most = Math.max(most, active);
+    await Promise.resolve();
+    active--;
+    return mutate(...args);
+  };
+  await s.manager.message("alice", { type: "presence.watch", actorIds: [f.bob, f.outsider] });
+  expect(most).toBe(2);
+  expect(s.events.at(-1)).toMatchObject({
+    type: "presence",
+    entries: expect.arrayContaining([
+      [f.bob, "active"],
+      [f.outsider, "active"],
+    ]),
+  });
+});
+
+test("an away status that runs out notifies its owner from the cached expiry without a read", async () => {
+  const s = await fixture();
+  const { db, queries } = recordQueries();
+  const manager = createPresenceRealtime(db, s.store);
+  const identity = await resolveReceiver(f.db, s.alice);
+  if (!identity) throw new Error("Missing receiver");
+  const events: RealtimeEvent[] = [];
+  await manager.open(
+    "owner",
+    identity,
+    (event) => events.push(event),
+    () => {
+      throw new Error("Unexpected failure");
+    },
+  );
+  const now = Date.now();
+  await writePresencePreferences(f.db, s.alice, {
+    mode: "away",
+    expiresAt: new Date(now + 60_000).toISOString(),
+  });
+  await manager.preferencesChanged("alice");
+  queries.length = 0;
+  try {
+    setSystemTime(new Date(now + 61_000));
+    await manager.receive({ type: "preferences", userId: "alice", organizationId: null });
+    expect(events.at(-1)).toMatchObject({ type: "change", domain: "presence-preferences" });
+    expect(queries).toEqual([]);
+  } finally {
+    setSystemTime();
+  }
 });

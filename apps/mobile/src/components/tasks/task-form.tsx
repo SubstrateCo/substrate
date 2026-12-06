@@ -23,7 +23,7 @@ export function TaskForm({
   onSubmit,
   onClose,
 }: {
-  task?: ProjectTask;
+  task?: ProjectTask & Pick<TaskDraft, "description">;
   parentTitle?: string;
   actors: ProjectActor[];
   pending: boolean;

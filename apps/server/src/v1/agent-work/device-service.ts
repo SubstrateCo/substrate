@@ -2,14 +2,13 @@ import type {
   closeRequestInput,
   deviceHeartbeatInput,
   openRequestInput,
-  placeAccessInput,
   registerDeviceInput,
   requestAnswersInput,
   sourcesInput,
 } from "@substrate/contracts/agent-work";
 
 import type { CommittedPublisher } from "../../shared/committed";
-import type { DeviceScope, UserScope } from "../../shared/scope/types";
+import type { DeviceScope, InstallationScope, UserScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
 import type { z } from "zod";
 
@@ -21,9 +20,13 @@ export function createDeviceService({ publish }: { publish: CommittedPublisher }
         return { id: result.id };
       });
     },
-    deviceHeartbeat(this: void, scope: UserScope, input: z.output<typeof deviceHeartbeatInput>) {
+    deviceHeartbeat(
+      this: void,
+      scope: InstallationScope,
+      input: z.output<typeof deviceHeartbeatInput>,
+    ) {
       return serviceResult(async () => {
-        await publish(await scope.owner.devices.touch(input.installationId));
+        await publish(await scope.devices.touch(input.installationId));
         return {};
       });
     },
@@ -48,14 +51,6 @@ export function createDeviceService({ publish }: { publish: CommittedPublisher }
     },
     requestStatus(this: void, scope: DeviceScope, requestId: string) {
       return serviceResult(() => scope.device.agentWork.requestStatus(requestId));
-    },
-    placeAccess(this: void, scope: DeviceScope, input: z.output<typeof placeAccessInput>) {
-      return serviceResult(async () => ({
-        allowed: await scope.device.agentWork.canUsePlace({
-          conversationId: input.conversationId,
-          threadId: input.threadId,
-        }),
-      }));
     },
   };
 }

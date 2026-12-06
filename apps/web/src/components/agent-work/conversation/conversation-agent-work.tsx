@@ -8,12 +8,13 @@ import type {
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { RequestCard } from "../requests/request-card";
 import { InboxReceipt, TurnLabel, TurnStatus, TurnWork } from "../turns/turn-work";
 import { WorkIndicator } from "../work-ui";
 import { AgentWorkContext, type AgentWorkRenderer } from "./agent-work-context";
+import { createAgentWorkStore } from "./agent-work-store";
 import { ComposerNotice, type ComposerNoticeLine } from "./composer-notice";
 import {
   createTurnVisibility,
@@ -45,6 +46,7 @@ import {
 } from "@/lib/agent-work/status";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { agentLink } from "@/lib/navigation/record-links";
+import { useNeedsYouAgents } from "@/queries/agent-work/needs-you";
 import {
   agentStatusOptions,
   conversationRequestsOptions,
@@ -52,6 +54,7 @@ import {
   needsYouOptions,
 } from "@/queries/agent-work/server";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
+import { useRealtimeLive } from "@/queries/realtime/health";
 import { CornerUpLeft } from "lucide-react";
 
 /** Reads which turns are in view, so scrolling re-renders only the notice. */
@@ -128,6 +131,24 @@ function uncertainItemsForTurn(turn: AgentWorkTurnView, uncertainIds: readonly s
   return uncertainIds.filter((id) => turnItems.has(id));
 }
 
+type MessageRenderer = Omit<AgentWorkRenderer, "forMessages">;
+
+/**
+ * Adds `forMessages`, which narrows the renderer to a message set. It lives outside the component
+ * because a renderer that returns itself stops the React Compiler from memoising the component,
+ * and then every consumer in every message row re-renders on each render of the pane.
+ */
+function narrowable(
+  build: (messageIds?: ReadonlySet<string>, threadId?: string | null) => MessageRenderer,
+  messageIds?: ReadonlySet<string>,
+  threadId?: string | null,
+): AgentWorkRenderer {
+  return {
+    ...build(messageIds, threadId),
+    forMessages: (ids, thread) => narrowable(build, ids, thread),
+  };
+}
+
 function statusIndex(statuses: readonly AgentStatusView[] | undefined) {
   if (!statuses?.length) return undefined;
   const index = new Map<string, AgentStatusView>();
@@ -151,19 +172,23 @@ export function ConversationAgentWork({
   const onVisibilityChange = turnVisibility.change;
   const { data: catalog } = useQuery(agentCatalogQueryOptions(userId));
   const { data: needsYou } = useQuery(needsYouOptions(userId, organizationId));
+  const realtimeLive = useRealtimeLive(organizationId);
+  const work = useQuery(conversationWorkOptions(userId, organizationId, conversation.id));
+  const requests = useQuery(conversationRequestsOptions(userId, organizationId, conversation.id));
+  // Deleted agents retain conversation turns and requests, but have no live status.
+  const statusQuery = useQuery({
+    ...agentStatusOptions(userId, organizationId, realtimeLive),
+    enabled: !!catalog?.agents.length,
+  });
+  const statusData = statusQuery.data;
+  const needingAgents = useNeedsYouAgents(needsYou, statusQuery);
+  // Values the renderer captures come after the last hook, so the compiler can memoise them.
   const members = conversation.members.flatMap((member) =>
     member.type === "agent" && member.agentId
       ? [{ agentId: member.agentId, name: member.name }]
       : [],
   );
-  const work = useQuery(conversationWorkOptions(userId, organizationId, conversation.id));
-  const requests = useQuery(conversationRequestsOptions(userId, organizationId, conversation.id));
-  // Deleted agents retain conversation turns and requests, but have no live status.
-  const statusQuery = useQuery({
-    ...agentStatusOptions(userId, organizationId),
-    enabled: !!catalog?.agents.length,
-  });
-  const statuses = catalog?.agents.length ? statusQuery.data : undefined;
+  const statuses = catalog?.agents.length ? statusData : undefined;
   const statusByAgent = statusIndex(statuses);
   const turns = work.data?.turns ?? [];
   const sessions = new Map((work.data?.sessions ?? []).map((session) => [session.id, session]));
@@ -183,7 +208,7 @@ export function ConversationAgentWork({
   function forMessages(
     messageIds?: ReadonlySet<string>,
     threadId?: string | null,
-  ): AgentWorkRenderer {
+  ): MessageRenderer {
     const { placements, anchors } = turnPlacements(
       turns,
       conversation.id,
@@ -203,6 +228,9 @@ export function ConversationAgentWork({
     const queuedReplies = queuedReplyItems(items);
     const replyTurn = (messageId: string) =>
       outputs.has(messageId) ? placements.get(messageId)?.at(-1) : undefined;
+    const pendingReply = (messageId: string) =>
+      !!placements.get(messageId)?.length ||
+      (waitingItems.get(messageId) ?? []).some((item) => queuedReplies.has(item.id));
 
     const notice = (threadId: string | null) => (
       <VisibleTurns turns={turnVisibility} attention={attentionVisibility}>
@@ -215,7 +243,7 @@ export function ConversationAgentWork({
       attentionVisible: ReadonlySet<string>,
     ) => {
       const attention = attentionNotices(
-        attentionEntries(needsYou).filter((entry) => {
+        attentionEntries(needsYou, needingAgents).filter((entry) => {
           if (threadId === null) return true;
           if (entry.kind !== "request" || entry.request.place.access !== "visible") return false;
           return (
@@ -296,7 +324,6 @@ export function ConversationAgentWork({
     };
 
     return {
-      forMessages,
       // oxlint-disable-next-line react/no-unstable-nested-components -- The slot calls this render callback directly; React never mounts it as a component.
       work: (message) => {
         const placed = placements.get(message.id) ?? [];
@@ -410,11 +437,51 @@ export function ConversationAgentWork({
         const turn = replyTurn(messageId);
         return turn ? turnMood(turn, openRequest(turn.id)) : null;
       },
-      pendingReply: (messageId) =>
-        !!placements.get(messageId)?.length ||
-        (waitingItems.get(messageId) ?? []).some((item) => queuedReplies.has(item.id)),
+      pendingReply,
+      pendingKey: [...new Set([...placements.keys(), ...waitingItems.keys()])]
+        .filter(pendingReply)
+        .sort()
+        .join("\n"),
+      // Every value that `work`, `status`, `badge` and `mood` read for the message, so a message
+      // whose values did not change keeps its slots as they are.
+      view: (messageId) => {
+        const placed = placements.get(messageId) ?? [];
+        const turn = replyTurn(messageId);
+        const shared = [organizationId, onTranscript, onVisibilityChange];
+        return {
+          mood: turn ? turnMood(turn, openRequest(turn.id)) : null,
+          badge: turn ? turnTone(turn, openRequest(turn.id)) : null,
+          status: [...shared, ...placed.flatMap((entry) => [entry, openRequest(entry.id)])],
+          work: [
+            ...shared,
+            ...(backlinks.get(messageId) ?? []),
+            ...(waitingItems.get(messageId) ?? []).flatMap((item) => {
+              const agentId = agentOf(item);
+              const status = statusByAgent?.get(agentId);
+              return [
+                item,
+                queuedReplies.has(item.id),
+                name(agentId),
+                queueAhead(item, itemsByAgent.get(agentId) ?? []),
+                status?.state,
+                status?.device,
+              ];
+            }),
+            ...placed.flatMap((entry) => [
+              entry,
+              name(entry.userAgentId),
+              openRequest(entry.id),
+              uncertainItemsForTurn(entry, uncertainIds)?.join(" "),
+            ]),
+            ...(cards.get(messageId) ?? []),
+          ],
+        };
+      },
       notice,
     };
   }
-  return <AgentWorkContext.Provider value={forMessages()}>{children}</AgentWorkContext.Provider>;
+  const value = narrowable(forMessages);
+  const [store] = useState(() => createAgentWorkStore(value));
+  useLayoutEffect(() => store.set(value), [store, value]);
+  return <AgentWorkContext.Provider value={store}>{children}</AgentWorkContext.Provider>;
 }

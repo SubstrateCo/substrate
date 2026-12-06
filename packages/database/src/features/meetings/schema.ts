@@ -55,6 +55,11 @@ export const meetingCalls = pgTable(
       foreignColumns: [messagingMessages.conversationId, messagingMessages.id],
     }).onDelete("set null"),
     unique("meeting_call_message_unique").on(t.messageId),
+    // Message edits, moves and deletions check that no call uses the message as its chat root.
+    index("meeting_call_thread_idx").on(t.threadId),
+    // Conversation and message deletes and thread moves find the calls of a conversation or
+    // scoped to a thread through their foreign keys.
+    index("meeting_call_conversation_idx").on(t.conversationId, t.scopeThreadId),
     foreignKey({
       columns: [t.hostOrganizationId, t.hostActorEntityId],
       foreignColumns: [actors.organizationId, actors.entityId],

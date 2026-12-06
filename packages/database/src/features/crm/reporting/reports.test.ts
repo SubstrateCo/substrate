@@ -1,3 +1,4 @@
+import { measureDatabaseWork } from "../../../measurement";
 import { setupDatabase } from "../../../testing/database/database";
 import { expect, test } from "bun:test";
 
@@ -23,7 +24,6 @@ test("a customer's touch refreshes only the deal it explicitly references", asyn
   expect((await report()).exceptions.stale).toBe(1);
   const stale = await a.crm.reportDeals({ ...options, cohort: "stale" });
   expect(stale.items.map((row) => row.entityId)).toEqual([dealB.entityId]);
-  expect(stale.items[0]!.lastMeaningfulInteractionAt).toBeNull();
 
   await a.contactInteractions.createInteraction({
     participants: [contact.entityId],
@@ -35,13 +35,6 @@ test("a customer's touch refreshes only the deal it explicitly references", asyn
   expect(
     (await a.crm.reportDeals({ ...options, cohort: "stale" })).items.map((row) => row.entityId),
   ).toEqual([dealB.entityId]);
-  const open = await a.crm.reportDeals({ ...options, cohort: "open" });
-  expect(
-    open.items.find((row) => row.entityId === dealA.entityId)?.lastMeaningfulInteractionAt,
-  ).toBe(recent.toISOString());
-  expect(
-    open.items.find((row) => row.entityId === dealB.entityId)?.lastMeaningfulInteractionAt,
-  ).toBeNull();
   expect(await a.crm.timeline(contact.entityId)).toHaveLength(2);
 });
 
@@ -154,4 +147,32 @@ test("closed-currency cohort drilldowns match report totals without truncating l
   expect(
     (await a.crm.reportDeals({ ...input, currency: "EUR", cohort: "closed" })).totalCount,
   ).toBe(0);
+});
+
+test("the report reads its totals and exceptions without listing closed deals", async () => {
+  const a = f.forActor(f.alice);
+  const [stage] = await a.crm.ensurePipeline();
+  const company = await a.companies.createCompany({ name: "Customer" });
+  for (const title of ["Won one", "Won two", "Open one"]) {
+    const deal = await a.crm.createDeal({
+      title,
+      companyEntityId: company.entityId,
+      stageId: stage!.id,
+    });
+    if (title.startsWith("Won"))
+      await a.crm.transitionDeal(deal.entityId, {
+        expectedVersion: deal.version,
+        requestId: crypto.randomUUID(),
+        stageId: stage!.id,
+        outcome: "won",
+        lostReason: null,
+      });
+  }
+  const read = await measureDatabaseWork(() =>
+    a.crm.report(new Date("2000-01-01Z"), new Date("2100-01-01Z")),
+  );
+  expect([read.result.won, read.result.lost, read.result.winRate]).toEqual([2, 0, 1]);
+  expect(read.result.open.reduce((sum, row) => sum + row.count, 0)).toBe(1);
+  // BEGIN, SET TRANSACTION, app check, open totals, closed totals, exceptions, COMMIT.
+  expect(read.statements).toBe(7);
 });

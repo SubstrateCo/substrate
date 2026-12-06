@@ -17,13 +17,12 @@ import {
   type ItemRow,
 } from "../../queue/items";
 import type { SessionRow } from "../../queue/sessions";
-import { agentSessions } from "../../queue/sessions.schema";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { stopTurns } from "../../turns/stop";
 import { agentTurns } from "../../turns/turns.schema";
-import { deviceTurnCap } from "../claims/claim";
-import { availableAgentSlots } from "../claims/execution-slots";
-import { liveStatuses, requireDeviceTurn, requireHeldTurn, type TurnRow } from "../held-turn";
+import { deviceTurnCap, itemsWithSessions } from "../claims/claim";
+import { availableAgentSlotsOf, availableSlots } from "../claims/execution-slots";
+import { liveStatuses, requireDeviceTurn, requireHeldTurns, type TurnRow } from "../held-turn";
 import { settleUncertainTurn } from "../lifecycle/uncertain";
 import { hostItems } from "../views";
 import { and, eq, inArray, lte } from "drizzle-orm";
@@ -74,40 +73,137 @@ export async function steerTurn(
   return { items, waiting };
 }
 
-export function steeringDeviceTurns(db: DatabaseExecutor, deviceId: string) {
+function steeringDeviceTurns(db: DatabaseExecutor, deviceId: string) {
   return db
     .select({ sessionId: agentTurns.sessionId })
     .from(agentTurns)
     .where(and(eq(agentTurns.leaseDeviceId, deviceId), inArray(agentTurns.status, liveStatuses)));
 }
 
-export async function steerTurnWithChanges(
+async function steerTurnWithChanges(
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
   turnId: string,
   input: SteerInput,
   now = new Date(),
-  liveDeviceTurns?: { sessionId: string }[],
 ) {
-  const turn = await requireHeldTurn(db, identity, turnId, input.attempt);
-  const rows = await db
-    .select({ item: agentWorkItems, session: agentSessions })
-    .from(agentWorkItems)
-    .innerJoin(agentSessions, eq(agentSessions.id, agentWorkItems.sessionId))
+  const [result] = await steerTurnsWithChanges(db, identity, [{ turnId, input }], now);
+  return result!;
+}
+
+/**
+ * The free execution slots of each agent that has waiting items, from the limit read with those
+ * items and the owner's live turns. An agent without waiting items has nothing to wait behind it.
+ */
+function knownAgentSlots(
+  rows: { item: ItemRow; agentLimit: number }[],
+  ownerTurns: { userAgentId: string; executionSlot: number }[],
+) {
+  const limits = new Map(rows.map(({ item, agentLimit }) => [item.userAgentId, agentLimit]));
+  return new Map(
+    [...limits].map(([userAgentId, limit]) => [
+      userAgentId,
+      availableSlots(
+        ownerTurns.flatMap((turn) =>
+          turn.userAgentId === userAgentId ? [{ slot: turn.executionSlot }] : [],
+        ),
+        limit,
+      ),
+    ]),
+  );
+}
+
+/**
+ * Steers several live turns of the device in one transaction. Their turns, the waiting items of
+ * their agents, their agents' slots and their sessions' pending rotations are each read once.
+ * Steering one turn only submits items of its own session, so another turn's reads stay valid;
+ * every write is still guarded by the item's status.
+ */
+export async function steerTurnsWithChanges(
+  db: DatabaseExecutor,
+  identity: ResolvedDeviceIdentity,
+  reported: { turnId: string; input: SteerInput }[],
+  now = new Date(),
+  /**
+   * What the caller read in this transaction: the sessions of the device's live turns and the
+   * execution slots of the owner's live turns.
+   */
+  known?: {
+    deviceTurns: { sessionId: string }[];
+    ownerTurns: { userAgentId: string; executionSlot: number }[];
+  },
+) {
+  if (!reported.length) return [];
+  const turns = await requireHeldTurns(
+    db,
+    identity,
+    reported.map(({ turnId, input }) => ({ turnId, attempt: input.attempt })),
+  );
+  const agentIds = [...new Set(turns.map((turn) => turn.userAgentId))];
+  const agentRows = await itemsWithSessions(db)
     .where(
       and(
-        eq(agentWorkItems.userAgentId, turn.userAgentId),
-        eq(agentWorkItems.organizationId, turn.organizationId),
+        inArray(agentWorkItems.userAgentId, agentIds),
+        eq(agentWorkItems.organizationId, identity.organizationId),
         inArray(agentWorkItems.source, steerableSources),
         inArray(agentWorkItems.status, claimableStatuses),
         lte(agentWorkItems.availableAt, now),
       ),
     )
     .orderBy(agentWorkItems.availableAt, agentWorkItems.id);
-  const deviceTurns = liveDeviceTurns ?? (await steeringDeviceTurns(db, identity.deviceId));
-  const atCapacity =
-    deviceTurns.length >= deviceTurnCap ||
-    (await availableAgentSlots(db, turn.userAgentId)).length === 0;
+  const deviceTurns = known?.deviceTurns ?? (await steeringDeviceTurns(db, identity.deviceId));
+  const deviceFull = deviceTurns.length >= deviceTurnCap;
+  let slots: Map<string, number[]> | undefined;
+  if (deviceFull) slots = undefined;
+  else if (known) slots = knownAgentSlots(agentRows, known.ownerTurns);
+  else slots = await availableAgentSlotsOf(db, agentIds);
+  const rotating = new Set(
+    (
+      await db
+        .selectDistinct({ sessionId: agentWorkItems.sessionId })
+        .from(agentWorkItems)
+        .where(
+          and(
+            inArray(
+              agentWorkItems.sessionId,
+              turns.map((turn) => turn.sessionId),
+            ),
+            eq(agentWorkItems.source, "epoch"),
+            inArray(agentWorkItems.status, claimableStatuses),
+          ),
+        )
+    ).map((row) => row.sessionId),
+  );
+  const results = [];
+  for (const [index, turn] of turns.entries()) {
+    const { input } = reported[index]!;
+    const rows = agentRows.filter(({ item }) => item.userAgentId === turn.userAgentId);
+    const atCapacity = deviceFull || !slots?.get(turn.userAgentId)?.length;
+    results.push(
+      await steerHeldTurn(db, turn, input, now, {
+        rows,
+        deviceTurns,
+        atCapacity,
+        rotation: rotating.has(turn.sessionId),
+      }),
+    );
+  }
+  return results;
+}
+
+async function steerHeldTurn(
+  db: DatabaseExecutor,
+  turn: TurnRow,
+  input: SteerInput,
+  now: Date,
+  facts: {
+    rows: { item: ItemRow; session: SessionRow }[];
+    deviceTurns: { sessionId: string }[];
+    atCapacity: boolean;
+    rotation: boolean;
+  },
+) {
+  const { rows, deviceTurns, atCapacity, rotation } = facts;
   const waiting = rows.filter(
     ({ item, session }) =>
       session.id === turn.sessionId ||
@@ -116,23 +212,12 @@ export async function steerTurnWithChanges(
         item.source !== "thread_context" &&
         !deviceTurns.some((live) => live.sessionId === session.id)),
   );
-  const [rotation] = await db
-    .select({ id: agentWorkItems.id })
-    .from(agentWorkItems)
-    .where(
-      and(
-        eq(agentWorkItems.sessionId, turn.sessionId),
-        eq(agentWorkItems.source, "epoch"),
-        inArray(agentWorkItems.status, claimableStatuses),
-      ),
-    )
-    .limit(1);
   const eligible: string[] = [];
   const hold: string[] = [];
   const passive: string[] = [];
   const ownerWaiting: ItemRow[] = [];
   for (const { item, session } of waiting) {
-    if (joins(turn, item, session, input, Boolean(rotation))) eligible.push(item.id);
+    if (joins(turn, item, session, input, rotation)) eligible.push(item.id);
     else if (item.source === "thread_context") passive.push(item.id);
     else if (item.lane === "owner") {
       ownerWaiting.push(item);
@@ -172,7 +257,12 @@ export async function steerTurnWithChanges(
         and(inArray(agentWorkItems.id, hold), inArray(agentWorkItems.status, claimableStatuses)),
       );
   if (steered.size || hold.length)
-    effectsFor(db).hint({ audience: realtimeKeys.user(turn.ownerUserId), domain: "agent-work" });
+    effectsFor(db).hint({
+      audience: realtimeKeys.user(turn.ownerUserId),
+      domain: "agent-work",
+      scope: "host",
+      workOrganizationId: turn.organizationId,
+    });
   const items = eligible.flatMap((id) => {
     const item = steered.get(id);
     return item ? [item] : [];
@@ -227,7 +317,11 @@ export async function reportSteer(
     await settleUncertainTurn(db, turn.id, now);
   }
   if (input.result !== "delivered")
-    effectsFor(db).hint({ audience: realtimeKeys.user(turn.ownerUserId), domain: "agent-work" });
+    effectsFor(db).hint({
+      audience: realtimeKeys.user(turn.ownerUserId),
+      domain: "agent-work",
+      workOrganizationId: turn.organizationId,
+    });
   const [current] = await db
     .select({ status: agentWorkItems.status })
     .from(agentWorkItems)

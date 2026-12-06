@@ -23,10 +23,11 @@ import { PageContent, PageLayout } from "@/components/layout/page-layout";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useNow } from "@/hooks/timing/use-now";
+import { useChangeClock } from "@/hooks/timing/use-change-clock";
 import { attentionEntries } from "@/lib/agent-work/attention/inbox";
 import { resourceState } from "@/lib/resource-state";
-import { needsYouOptions } from "@/queries/agent-work/server";
+import { useNeedsYouAgents } from "@/queries/agent-work/needs-you";
+import { agentStatusOptions, needsYouOptions } from "@/queries/agent-work/server";
 import { attentionOptions, focusOptions } from "@/queries/attention/options";
 import {
   notificationGroupsOptions,
@@ -39,6 +40,7 @@ import {
 } from "@/queries/context/notifications/mutations";
 import { queryKeys } from "@/queries/keys";
 import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
+import { useRealtimeLive } from "@/queries/realtime/health";
 import { useTaskUpdate } from "@/queries/tasks/mutations";
 import { CheckCheck, X } from "lucide-react";
 import { toast } from "sonner";
@@ -75,14 +77,20 @@ export function NotificationList({ onClose }: { onClose?: () => void }) {
   useFirstPageOnLeave(options.queryKey);
   const unread = useQuery(notificationUnreadOptions(organizationId));
   const needsYou = useQuery(needsYouOptions(userId, organizationId));
-  const focus = useQuery(focusOptions(userId, organizationId));
-  const attention = useQuery(attentionOptions(userId));
-  const now = new Date(useNow(true, 60_000));
+  const live = useRealtimeLive(organizationId);
+  const focus = useQuery(focusOptions(userId, organizationId, live));
+  const attention = useQuery(attentionOptions(userId, organizationId, live));
+  // Only the day is shown, so the clock moves at midnight (hourly as a backstop), not each minute.
+  const now = new Date(useChangeClock().now);
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const feedState = resourceState(feed);
   const needsState = resourceState(needsYou);
   const focusState = resourceState(focus);
-  const entries = attentionEntries(needsState.data);
+  const needingAgents = useNeedsYouAgents(
+    needsState.data,
+    useQuery(agentStatusOptions(userId, organizationId, live)),
+  );
+  const entries = attentionEntries(needsState.data, needingAgents);
   const presented = (list: readonly NotificationGroup[]) => {
     const shown = new Map<string, NotificationGroup>();
     for (const item of list)
@@ -112,6 +120,9 @@ export function NotificationList({ onClose }: { onClose?: () => void }) {
   const readAll = useReadNotifications(organizationId);
   // Reading an update can clear a Focus row, so the count and the list refresh with it.
   const refreshFocus = () => client.invalidateQueries({ queryKey: queryKeys.attention(userId) });
+  // While realtime is live, a read that changed something hints notifications, which refresh
+  // attention too.
+  const refreshFocusAfterRead = () => (live ? undefined : refreshFocus());
   const complete = useTaskUpdate(
     organizationId,
     focused?.kind === "work" ? (focused.work.location ?? "") : "",
@@ -122,7 +133,7 @@ export function NotificationList({ onClose }: { onClose?: () => void }) {
     const target = { groupKey: id, through: group.newestCursor, read };
     change.mutate(target, {
       onSuccess: () => {
-        void refreshFocus();
+        void refreshFocusAfterRead();
         if (quiet) return;
         toast.success(read ? "Marked as read" : "Marked as unread", {
           action: {
@@ -131,7 +142,7 @@ export function NotificationList({ onClose }: { onClose?: () => void }) {
               change.mutate(
                 { ...target, read: !read },
                 {
-                  onSuccess: () => void refreshFocus(),
+                  onSuccess: () => void refreshFocusAfterRead(),
                   onError: (error) =>
                     toast.error(actionErrorMessage(error, "Couldn’t undo. Try again.")),
                 },

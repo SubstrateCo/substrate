@@ -1,4 +1,4 @@
-import { entityTypes, recordTypesWith } from "../records/registry.ts";
+import { recordTypesWith } from "../records/registry.ts";
 import { createTaskFields } from "../tasks/input.ts";
 import { organizationId } from "../workspace.ts";
 import { z } from "zod";
@@ -7,16 +7,6 @@ export const contextWorkspace = z.object({ organizationId });
 export const contextEntity = contextWorkspace.extend({ entityId: z.uuid() });
 /** Follows (true) or unfollows (false) a record's discussion until the person changes it again. */
 export const contextFollow = contextEntity.extend({ following: z.boolean() });
-export const contextResponsible = contextWorkspace
-  .extend({
-    entityType: z.enum(entityTypes).optional(),
-    after: z.uuid().optional(),
-    limit: z.coerce.number().int().min(1).max(100).default(20),
-  })
-  .refine((input) => !input.after || input.entityType, {
-    message: "Name entityType to page one group.",
-    path: ["entityType"],
-  });
 export const contextMessage = contextWorkspace.extend({ messageId: z.uuid() });
 export const contextMessagePageLimit = 50;
 export const contextMessagePage = contextWorkspace.extend({
@@ -119,7 +109,6 @@ export const contextSourceTask = contextMessage.extend({
   projectEntityId: z.uuid(),
   ...createTaskFields.shape,
 });
-export const contextNotification = contextWorkspace.extend({ id: z.uuid() });
 export const contextNotificationPage = contextWorkspace.extend({
   after: z.uuid().optional(),
   filter: z.enum(["all", "unread"]).default("all"),

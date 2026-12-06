@@ -10,7 +10,7 @@ import { agentRequests } from "../requests/requests.schema";
 import { subscriptionEventBodies } from "../subscriptions/events/delivery";
 import { agentTurns } from "../turns/turns.schema";
 import type { TurnRow } from "./held-turn";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, type SQL } from "drizzle-orm";
 
 const iso = (value: Date | null) => value?.toISOString() ?? null;
 const place = (conversationId: string | null, threadId: string | null) =>
@@ -102,12 +102,23 @@ function hostTurnSummary(turn: TurnRow): HostTurn["turn"] {
 
 export async function hostTurns(db: DatabaseExecutor, turnIds: string[]): Promise<HostTurn[]> {
   if (!turnIds.length) return [];
+  return hostTurnsWhere(db, inArray(agentTurns.id, turnIds));
+}
+
+/** The host views of the turns that match `condition`, read with their sessions in one statement. */
+export async function hostTurnsWhere(
+  db: DatabaseExecutor,
+  condition: SQL | undefined,
+): Promise<HostTurn[]> {
+  if (!condition) return [];
   const rows = await db
     .select({ turn: agentTurns, session: agentSessions })
     .from(agentTurns)
     .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
-    .where(inArray(agentTurns.id, turnIds))
+    .where(condition)
     .orderBy(asc(agentTurns.createdAt), asc(agentTurns.id));
+  if (!rows.length) return [];
+  const turnIds = rows.map(({ turn }) => turn.id);
   const items = await db
     .select()
     .from(agentWorkItems)

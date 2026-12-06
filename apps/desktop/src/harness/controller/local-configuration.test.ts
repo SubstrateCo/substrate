@@ -1,9 +1,10 @@
 import type { AgentConfiguration } from "@substrate/contracts/agents";
 import type { HarnessMcpServer } from "@substrate/contracts/harness-runtime";
+import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
 import { prepareLocalInput } from "./local-configuration.ts";
 import { fixture } from "./test-support.ts";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, jest, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -86,6 +87,87 @@ describe("desktop harness local configuration", () => {
       f.controller.disconnect();
     }
   });
+  test("the update tick reads skill files and verifies the session only when an update is due", async () => {
+    jest.useFakeTimers();
+    const day = 24 * 60 * 60_000;
+    // The last update ran almost a day ago: the next one is due in 5 minutes.
+    const dueAt = Date.now() + 5 * 60_000;
+    let updatedAt: number | null = null;
+    const f = fixture(undefined, [], {
+      agents: [agent],
+      skillPackages: () => ({
+        skills: [{ name: "review", description: "", source: "owner/repository" }],
+        updates: {
+          frequency: "daily",
+          lastAttemptAt: updatedAt,
+          lastSuccessAt: updatedAt ?? dueAt - day,
+          error: null,
+        },
+      }),
+    });
+    const sessionReads = () => f.requests().filter((request) => request !== "catalog").length;
+    const updates = () => f.calls.filter((call) => call.method === "updateSkillPackages").length;
+    const scans = () => f.calls.filter((call) => call.method === "scanSkillPackages").length;
+    try {
+      await f.controller.run("synchronize");
+      const before = sessionReads();
+      await advanceTimersAsync(4 * 60_000, 1_000);
+      expect(sessionReads() - before).toBe(0);
+      expect(updates()).toBe(0);
+      expect(scans()).toBe(1);
+      // The update writes its time into the state, as the worker does.
+      for (let second = 0; second < 120 && !updates(); second++) await advanceTimersAsync(1_000);
+      updatedAt = Date.now();
+      expect(sessionReads() - before).toBe(2);
+      expect(updates()).toBe(1);
+      // The scheduled update tells the renderer, which no longer needs to poll the scan.
+      expect(f.skillsChanges).toEqual([{ organizationId: "org-1", agentId: agent.id }]);
+      // One read after the update; the next is due in a day, so the hourly backstop reads again.
+      await advanceTimersAsync(54 * 60_000, 10_000);
+      expect(updates()).toBe(1);
+      expect(scans()).toBe(3);
+      await advanceTimersAsync(10 * 60_000, 10_000);
+      expect(scans()).toBe(4);
+    } finally {
+      f.controller.disconnect();
+      jest.useRealTimers();
+    }
+  });
+
+  test("a skill change reads the skill files again on the next tick", async () => {
+    jest.useFakeTimers();
+    let skills: { name: string; description: string; source: string }[] = [];
+    const f = fixture(undefined, [], {
+      agents: [agent],
+      skillPackages: () => ({
+        skills,
+        updates: { frequency: "daily", lastAttemptAt: null, lastSuccessAt: null, error: null },
+      }),
+    });
+    const updates = () => f.calls.filter((call) => call.method === "updateSkillPackages").length;
+    try {
+      await f.controller.run("synchronize");
+      await advanceTimersAsync(3 * 60_000, 1_000);
+      expect(updates()).toBe(0);
+      skills = [{ name: "review", description: "", source: "owner/repository" }];
+      await f.controller.run("installSkillPackage", {
+        agentId: agent.id,
+        harness: "opencode",
+        source: "owner/repository",
+        name: "review",
+      });
+      await advanceTimersAsync(60_000, 1_000);
+      expect(updates()).toBe(1);
+      expect(f.skillsChanges).toEqual([
+        { organizationId: "org-1", agentId: agent.id },
+        { organizationId: "org-1", agentId: agent.id },
+      ]);
+    } finally {
+      f.controller.disconnect();
+      jest.useRealTimers();
+    }
+  });
+
   test("local configuration rejects paths, traversal and organization selection", () => {
     for (const [method, value] of [
       ["scanConfiguration", { harness: "codex" }],

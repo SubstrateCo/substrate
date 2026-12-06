@@ -25,8 +25,17 @@ export const getRelatedContext = ({ data, signal }: ApiInput<z.input<typeof cont
       { init: { signal } },
     ),
   );
-export const getMessageTargets = ({ data, signal }: ApiInput<z.input<typeof contextTargets>>) =>
-  readResult(api.context["message-targets"].$post({ json: data }, { init: { signal } }));
+/** The server leaves out the root of a message that is its own root; it is the message itself. */
+export const getMessageTargets = async ({
+  data,
+  signal,
+}: ApiInput<z.input<typeof contextTargets>>) =>
+  (
+    await readResult(api.context["message-targets"].$post({ json: data }, { init: { signal } }))
+  ).map((target) => ({
+    message: target.message,
+    root: "root" in target ? target.root : target.message,
+  }));
 export type MessageTarget = Awaited<ReturnType<typeof getMessageTargets>>[number];
 /** Where a message is now, after its thread moved to another channel. */
 export const getMessageLocation = ({ data, signal }: ApiInput<z.input<typeof contextMessage>>) =>

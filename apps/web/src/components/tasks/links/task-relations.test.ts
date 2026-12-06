@@ -10,7 +10,6 @@ const task = (entityId: string, status: Task["status"] = "not_started"): Task =>
   projectEntityId: "project",
   parentTaskEntityId: null,
   title: entityId,
-  description: "",
   status,
   priority: "none",
   assigneeActorEntityId: null,

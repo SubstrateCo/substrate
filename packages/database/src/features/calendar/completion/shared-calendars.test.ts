@@ -4,7 +4,7 @@ import {
 } from "../../../core/contacts/interactions/interactions.schema";
 import { contactIdentifiers } from "../../../core/contacts/schema";
 import { entities } from "../../../core/entities/schema";
-import { isUniqueViolation } from "../../../errors";
+import { postgresErrorCode, violatedConstraint } from "../../../errors";
 import {
   enableCalendar,
   insertCalendar,
@@ -186,7 +186,8 @@ test("the database refuses a second interaction for the same member and meeting"
     return f.db.insert(contactInteractions).values({ ...row!, entityId, createdByActorEntityId });
   };
   const error = await rejection(copy(f.alice));
-  expect(isUniqueViolation(error, "contact_interactions_org_actor_source_unique")).toBe(true);
+  expect(postgresErrorCode(error)).toBe("23505");
+  expect(violatedConstraint(error)).toBe("contact_interactions_org_actor_source_unique");
   // Another member's interaction for the same meeting is allowed.
   await copy(f.bob);
 });

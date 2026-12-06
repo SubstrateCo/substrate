@@ -2,17 +2,18 @@ import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 
+import { messagePageOptions } from "../context/links";
 import { messagesQueryOptions } from "../messaging/options";
 import { testRealtimeCache } from "./test-support";
-import type { MessageTarget } from "@/api/context/links";
+import type { getMessagePage } from "@/api/context/links";
 import type { listMessages, Message } from "@/api/messaging/requests";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-// SAFETY: the cache only reads and appends rows by ID.
-const row = (id: string) => ({ id }) as Message;
+// SAFETY: the cache only reads and appends rows by ID, and reads the body for reference tokens.
+const row = (id: string, body = "") => ({ id, body }) as Message;
 const ids = (rows: Message[] | undefined) => rows?.map((message) => message.id);
 
 function fixture({ stored, threadId }: { stored: Message[]; threadId?: string }) {
@@ -81,6 +82,47 @@ test("a new-message hint reads only the messages after the loaded page", async (
     expect(f.afterReads).toEqual(["b"]);
     expect(f.fullReads).toEqual([]);
     expect(ids(f.observer.getCurrentResult().data)).toEqual(["a", "b", "c"]);
+  } finally {
+    f.close();
+  }
+});
+
+test("a message appended from its hint needs no context request until a context hint names it", async () => {
+  const stored = [row("a"), row("b")];
+  const f = fixture({ stored });
+  const contextReads: string[][] = [];
+  // SAFETY: the page reads only `data.messageIds` and returns one row per ID.
+  const getPage = (async ({ data }: { data: { messageIds: string[] } }) => {
+    contextReads.push(data.messageIds);
+    return data.messageIds.map((messageId) => ({
+      messageId,
+      messaging: [],
+      links: [],
+      people: [],
+      agents: [],
+    }));
+  }) as typeof getMessagePage;
+  const page = (messageIds: string[]) =>
+    f.client.query(messagePageOptions("org", "conversation", messageIds, getPage));
+  try {
+    await f.loaded();
+    await page(["a", "b"]);
+    stored.push(row("c"), row("d"));
+    await f.hint("c");
+    // Someone links a task to d before this page shows it.
+    await f.cache.receive({
+      version: 1,
+      type: "change",
+      id: crypto.randomUUID(),
+      organizationId: "org",
+      domain: "context",
+      conversationId: "conversation",
+      messageId: "d",
+    });
+    await advanceTimersAsync(10);
+    expect(ids(f.observer.getCurrentResult().data)).toEqual(["a", "b", "c", "d"]);
+    await page(["a", "b", "c", "d"]);
+    expect(contextReads).toEqual([["a", "b"], ["d"]]);
   } finally {
     f.close();
   }
@@ -216,11 +258,9 @@ function replyFixture(rootCounts: number[]) {
   const unsubscribe = observer.subscribe(() => {});
   const cache = testRealtimeCache(client, {
     batchMs: 5,
-    loadTarget: async (_organizationId, _conversationId, messageId) => {
+    loadSummary: async (_organizationId, _conversationId, messageId) => {
       targetReads.push(messageId);
-      const root = { id: messageId, replyCount: rootCounts.shift() ?? 0 };
-      // SAFETY: reply counts read only the target's root ID and count.
-      return { root, message: root } as MessageTarget;
+      return { reactions: [], replyCount: rootCounts.shift() ?? 0 };
     },
   });
   const reply = (threadId: string) =>
@@ -283,6 +323,104 @@ test("a reply to a root that no loaded page shows reads nothing for the timeline
     expect(f.targetReads).toEqual([]);
     expect(f.reads()).toBe(0);
     expect(f.rootCount()).toBe(1);
+  } finally {
+    f.close();
+  }
+});
+
+type Reactions = Message["reactions"];
+
+function reactionFixture(responses: (() => Promise<Reactions>)[]) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  let pageReads = 0;
+  const targetReads: string[] = [];
+  const readPage = async () => {
+    pageReads++;
+    const reactions: Reactions = [];
+    // SAFETY: reaction patches read only IDs and reactions.
+    return [{ id: "message", reactions } as Message, row("other")];
+  };
+  const observer = new QueryObserver(client, {
+    ...messagesQueryOptions("org", "conversation"),
+    staleTime: Infinity,
+    queryFn: readPage,
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  const cache = testRealtimeCache(client, {
+    batchMs: 5,
+    loadSummary: async (_organizationId, _conversationId, messageId) => {
+      targetReads.push(messageId);
+      return { reactions: await responses.shift()!(), replyCount: 0 };
+    },
+  });
+  const react = () =>
+    cache.receive({
+      version: 1,
+      type: "change",
+      id: crypto.randomUUID(),
+      organizationId: "org",
+      domain: "messaging",
+      conversationId: "conversation",
+      scope: "reactions",
+      messageId: "message",
+      threadId: null,
+    });
+  const reactions = () =>
+    observer.getCurrentResult().data?.find((message) => message.id === "message")?.reactions;
+  return {
+    react,
+    reactions,
+    targetReads,
+    loaded: () => advanceTimersAsync(10),
+    pageReads: () => pageReads,
+    close() {
+      cache.dispose();
+      unsubscribe();
+      client.clear();
+    },
+  };
+}
+
+const thumbs = (count: number): Reactions => [{ emoji: "👍", count, reacted: false }];
+
+test("a reaction patches the one message in its loaded page instead of reading the page", async () => {
+  const f = reactionFixture([async () => thumbs(1)]);
+  try {
+    await f.loaded();
+    await f.react();
+    await advanceTimersAsync(10);
+    expect(f.pageReads()).toBe(1);
+    expect(f.targetReads).toEqual(["message"]);
+    expect(f.reactions()).toEqual(thumbs(1));
+  } finally {
+    f.close();
+  }
+});
+
+test("a failed reaction read falls back to reading the page", async () => {
+  const f = reactionFixture([() => Promise.reject(new Error("Unavailable"))]);
+  try {
+    await f.loaded();
+    await f.react();
+    await advanceTimersAsync(10);
+    expect(f.pageReads()).toBe(2);
+  } finally {
+    f.close();
+  }
+});
+
+test("an older reaction response never replaces a newer one", async () => {
+  const older = Promise.withResolvers<Reactions>();
+  const f = reactionFixture([() => older.promise, async () => thumbs(2)]);
+  try {
+    await f.loaded();
+    await f.react();
+    await f.react();
+    await advanceTimersAsync(10);
+    older.resolve(thumbs(1));
+    await advanceTimersAsync(10);
+    expect(f.reactions()).toEqual(thumbs(2));
+    expect(f.pageReads()).toBe(1);
   } finally {
     f.close();
   }

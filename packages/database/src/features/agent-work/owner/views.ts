@@ -1,4 +1,4 @@
-import { liveTurnStatuses, wakeReason } from "@substrate/contracts/agent-work";
+import { earliestRefresh, liveTurnStatuses, wakeReason } from "@substrate/contracts/agent-work";
 import type {
   AgentActivityView,
   AgentActivityFilters,
@@ -20,7 +20,7 @@ import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { messagingMessages } from "../../messaging/schema";
 import type { TurnRow } from "../host/held-turn";
-import { openStatuses, type ItemRow } from "../queue/items";
+import { openStatuses, ownerBatchWindowMs, type ItemRow } from "../queue/items";
 import type { SessionRow } from "../queue/sessions";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
@@ -50,17 +50,32 @@ function placeConversation(session: SessionRow) {
     : (session.originConversationId ?? session.destinationConversationId);
 }
 
+/**
+ * Whether each session's place is visible. `conversations` holds every conversation found
+ * visible, including `known`, for later checks in the same request.
+ */
 export async function sessionVisibility(
   db: DatabaseExecutor,
   identity: SessionIdentity,
   sessions: SessionRow[],
+  known?: ReadonlySet<string>,
 ) {
-  const visible = await visibleAmong(db, identity, sessions.map(placeConversation));
-  return (session: SessionRow) => {
-    const conversationId = placeConversation(session);
-    return conversationId === null || visible.has(conversationId);
-  };
+  const visible: ReadonlySet<string> = await visibleAmong(
+    db,
+    identity,
+    sessions.map(placeConversation),
+    known,
+  );
+  return Object.assign(
+    (session: SessionRow) => {
+      const conversationId = placeConversation(session);
+      return conversationId === null || visible.has(conversationId);
+    },
+    { conversations: visible },
+  );
 }
+
+type SessionVisibility = Awaited<ReturnType<typeof sessionVisibility>>;
 
 function sessionView(session: SessionRow, visible: boolean): AgentWorkSessionView {
   return {
@@ -102,6 +117,7 @@ export async function turnOutputs(
   ctx: RepositoryContext,
   identity: SessionIdentity,
   turnIds: string[],
+  known?: ReadonlySet<string>,
 ) {
   const { db } = ctx;
   const outputs = new Map<string, TurnOutputView[]>(turnIds.map((id) => [id, []]));
@@ -152,10 +168,12 @@ export async function turnOutputs(
         ),
       ),
   ]);
-  const visible = await visibleAmong(db, identity, [
-    ...messages.map((row) => row.conversationId),
-    ...requests.map((row) => row.conversationId),
-  ]);
+  const visible = await visibleAmong(
+    db,
+    identity,
+    [...messages.map((row) => row.conversationId), ...requests.map((row) => row.conversationId)],
+    known,
+  );
   const found: (TurnOutputView & { turnId: string })[] = [];
   for (const row of messages)
     if (row.turnId && visible.has(row.conversationId))
@@ -194,8 +212,9 @@ async function turnViews(
   identity: SessionIdentity,
   turns: TurnRow[],
   sessions: Map<string, SessionRow>,
-  visible: (session: SessionRow) => boolean,
+  visible: SessionVisibility,
   knownItems?: Pick<ItemRow, "id" | "turnId" | "sourceRef">[],
+  knownSources?: Awaited<ReturnType<typeof turnSourceMessages>>,
 ): Promise<AgentWorkTurnView[]> {
   if (!turns.length) return [];
   const ids = turns.map((turn) => turn.id);
@@ -211,8 +230,8 @@ async function turnViews(
       .where(inArray(agentWorkItems.turnId, ids))
       .orderBy(asc(agentWorkItems.createdAt), asc(agentWorkItems.id)));
   const [outputs, sources, anchors] = await Promise.all([
-    turnOutputs(ctx, identity, ids),
-    turnSourceMessages(ctx.db, ids),
+    turnOutputs(ctx, identity, ids, visible.conversations),
+    knownSources ?? turnSourceMessages(ctx.db, ids),
     turnRequestAnchors(ctx.db, ids),
   ]);
   return turns.map((turn) => {
@@ -275,8 +294,13 @@ export async function requireOwnedAgent(
   identity: SessionIdentity,
   userAgentId: string,
 ) {
+  // Callers need the agent's settings, not its instructions or configuration.
   const [agent] = await db
-    .select()
+    .select({
+      id: userAgents.id,
+      enabled: userAgents.enabled,
+      maxConcurrentTurns: userAgents.maxConcurrentTurns,
+    })
     .from(userAgents)
     .where(
       and(
@@ -424,6 +448,10 @@ export async function agentActivity(
         )
         .orderBy(asc(agentWorkItems.createdAt), asc(agentWorkItems.id))
     : [];
+  const sources = await turnSourceMessages(
+    db,
+    turns.map((turn) => turn.id),
+  );
   const subjects = await activitySubjects(
     db,
     identity,
@@ -431,6 +459,7 @@ export async function agentActivity(
     turns,
     sessions,
     visible,
+    sources,
   );
   const groups = new Map<string, ItemRow[]>();
   for (const item of queued) {
@@ -442,40 +471,55 @@ export async function agentActivity(
   }
   const device = home[0] ?? null;
   const occupied = deviceTurns.filter((turn) => turn.leaseDeviceId === device?.id).length;
-  const views = await turnViews(ctx, identity, turns, sessions, visible, turnItems);
+  const views = await turnViews(ctx, identity, turns, sessions, visible, turnItems, sources);
+  const now = new Date();
+  const queue = [...groups].map(([sessionId, items]) => {
+    const session = sessions.get(sessionId)!;
+    return {
+      sessionId,
+      subject: subjects[sessionId] ?? null,
+      items: items.map((item) => itemView(item, visible(session))),
+      ...queueBlocker({
+        enabled: agent.enabled,
+        device,
+        session,
+        items,
+        live: deviceTurns.find((turn) => turn.sessionId === session.id),
+        agentAtCapacity:
+          deviceTurns.filter((turn) => turn.userAgentId === userAgentId).length >=
+            agent.maxConcurrentTurns ||
+          deviceTurns.some(
+            (turn) =>
+              turn.userAgentId === userAgentId && turn.executionSlot >= agent.maxConcurrentTurns,
+          ),
+        attention: current.find(
+          (turn) => turn.sessionId === sessionId && turn.status === "needs_attention",
+        ),
+        occupied,
+        now,
+      }),
+    };
+  });
   return {
     sessions: [...sessions.values()].map((session) => sessionView(session, visible(session))),
     currentTurns: views.slice(0, current.length),
     subjects,
-    queue: [...groups].map(([sessionId, items]) => {
-      const session = sessions.get(sessionId)!;
-      return {
-        sessionId,
-        subject: subjects[sessionId] ?? null,
-        items: items.map((item) => itemView(item, visible(session))),
-        ...queueBlocker({
-          enabled: agent.enabled,
-          device,
-          session,
-          items,
-          live: deviceTurns.find((turn) => turn.sessionId === session.id),
-          agentAtCapacity:
-            deviceTurns.filter((turn) => turn.userAgentId === userAgentId).length >=
-              agent.maxConcurrentTurns ||
-            deviceTurns.some(
-              (turn) =>
-                turn.userAgentId === userAgentId && turn.executionSlot >= agent.maxConcurrentTurns,
-            ),
-          attention: current.find(
-            (turn) => turn.sessionId === sessionId && turn.status === "needs_attention",
-          ),
-          occupied,
-          now: new Date(),
-        }),
-      };
-    }),
+    queue,
     turns: views.slice(current.length),
     nextCursor,
+    // Scheduled work stops waiting when its first item is due; the host's claim hints after that.
+    refreshInMs: earliestRefresh(
+      queue.map((entry) =>
+        entry.waitReason === "scheduled"
+          ? Math.max(
+              0,
+              Math.min(...groups.get(entry.sessionId)!.map((item) => item.availableAt.getTime())) -
+                ownerBatchWindowMs -
+                now.getTime(),
+            )
+          : null,
+      ),
+    ),
   };
 }
 
@@ -485,7 +529,8 @@ export async function conversationWork(
   conversationId: string,
 ): Promise<AgentConversationWorkView> {
   const { db } = ctx;
-  if (!(await visibleAmong(db, identity, [conversationId])).size) throw new AccessDeniedError();
+  const opened = await visibleAmong(db, identity, [conversationId]);
+  if (!opened.size) throw new AccessDeniedError();
   const rows = await db
     .select()
     .from(agentSessions)
@@ -516,7 +561,7 @@ export async function conversationWork(
     .orderBy(desc(agentTurns.createdAt), desc(agentTurns.id))
     .limit(conversationTurnLimit);
   const sessions = new Map(rows.map((session) => [session.id, session]));
-  const visible = await sessionVisibility(db, identity, rows);
+  const visible = await sessionVisibility(db, identity, rows, opened);
   return {
     conversationId,
     sessions: rows.map((session) => sessionView(session, visible(session))),

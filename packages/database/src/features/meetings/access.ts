@@ -11,7 +11,9 @@ import { workspaceContext, type ResolvedWorkspace } from "../../core/session/wor
 import { AccessDeniedError } from "../../errors";
 import { liveApprovedParticipant } from "../messaging/access";
 import { messagingConversations, messagingParticipants } from "../messaging/schema";
-import { and, eq, exists, inArray, isNull, or } from "drizzle-orm";
+import { meetingRings } from "./rings/rings.schema";
+import { meetingCalls, meetingEndpoints } from "./schema";
+import { and, eq, exists, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 
 /** Runs meeting work in the caller's transaction or a new one, for a signed-in person. */
 export function meetingSession(
@@ -30,8 +32,47 @@ export function meetingSession(
   };
 }
 
+/**
+ * Limits `meetingMembers` to the people a check needs: `actorIds`, and for a call (`callId`, or the
+ * `liveCall` subquery) the people in it, its host, and the callers and targets of its pending
+ * rings. A large channel then reads a few rows, not every participant.
+ */
+export interface MeetingMemberScope {
+  actorIds?: string[];
+  callId?: string;
+  liveCall?: SQL;
+}
+
+function scopedActors({ actorIds = [], callId, liveCall }: MeetingMemberScope) {
+  const parts: SQL[] = actorIds.map((actorId) => sql`SELECT ${actorId}::uuid`);
+  const id = callId === undefined ? liveCall : sql`${callId}::uuid`;
+  if (id) {
+    parts.push(
+      sql`SELECT ${meetingEndpoints.actorEntityId} FROM ${meetingEndpoints}
+        WHERE ${meetingEndpoints.callId} = ${id} AND ${meetingEndpoints.endedAt} IS NULL`,
+      sql`SELECT ${meetingCalls.hostActorEntityId} FROM ${meetingCalls} WHERE ${meetingCalls.id} = ${id}`,
+      sql`SELECT ${meetingRings.callerActorEntityId} FROM ${meetingRings}
+        WHERE ${meetingRings.callId} = ${id} AND ${meetingRings.state} = 'pending'`,
+      sql`SELECT ${meetingRings.targetActorEntityId} FROM ${meetingRings}
+        WHERE ${meetingRings.callId} = ${id} AND ${meetingRings.state} = 'pending'`,
+    );
+  }
+  return sql`${messagingParticipants.actorEntityId} IN (${sql.join(parts, sql` UNION ALL `)})`;
+}
+
+/** The live call of a conversation or of one thread, as a subquery for `MeetingMemberScope`. */
+export function liveCallId(conversationId: string, scopeThreadId?: string) {
+  return sql`(SELECT ${meetingCalls.id} FROM ${meetingCalls}
+    WHERE ${meetingCalls.conversationId} = ${conversationId} AND ${meetingCalls.endedAt} IS NULL
+      AND ${scopeThreadId ? sql`${meetingCalls.scopeThreadId} = ${scopeThreadId}` : sql`${meetingCalls.scopeThreadId} IS NULL`})`;
+}
+
 /** Channel consent is necessary but does not replace global organization approval. */
-export function meetingMembers(db: DatabaseExecutor, conversationId: string) {
+export function meetingMembers(
+  db: DatabaseExecutor,
+  conversationId: string,
+  scope?: MeetingMemberScope,
+) {
   return db
     .select({
       actorId: actors.entityId,
@@ -67,6 +108,7 @@ export function meetingMembers(db: DatabaseExecutor, conversationId: string) {
         eq(user.emailVerified, true),
         activeActorCondition(),
         isNull(entities.deletedAt),
+        scope ? scopedActors(scope) : undefined,
         liveApprovedParticipant(db),
         or(
           eq(actors.organizationId, messagingConversations.organizationId),

@@ -45,6 +45,7 @@ test("an agent groups its owner's conversations by name, creating the group only
   expect(first.hints).toContainEqual({
     audience: realtimeKeys.actor(f.orgA, f.alice),
     domain: "messaging",
+    scope: "sidebar",
   });
   const again = await x.call(
     "move_to_sidebar_section",

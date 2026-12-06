@@ -65,7 +65,9 @@ test("disabling Tasks hides direct IDs, discussion messages, search, backlinks, 
     kind: "assignment",
     eventKey: "app-test",
   });
-  expect(await session.context.messageLinks(reference.id)).toMatchObject([{ title: task.title }]);
+  expect((await session.context.messagePage([reference.id]))[0]!.links).toMatchObject([
+    { title: task.title },
+  ]);
   expect(await session.feed.hasUnread()).toBe(true);
   const linksBefore = await f.db.select().from(entityLinks);
   const referencesBefore = await f.db.select().from(messageEntityReferences);
@@ -90,7 +92,7 @@ test("disabling Tasks hides direct IDs, discussion messages, search, backlinks, 
     expect(await rejection(operation())).toBeInstanceOf(AccessDeniedError);
   expect(await rejection(a.projects.create({ name: "New" }))).toBeInstanceOf(AppDisabledError);
   expect(await session.context.search({ query: "Secret" })).toEqual([]);
-  expect(await session.context.messageLinks(reference.id)).toEqual([]);
+  expect((await session.context.messagePage([reference.id]))[0]!.links).toEqual([]);
   expect(await a.links.list(contact.entityId)).toEqual([]);
   expect(await session.feed.list()).toEqual([]);
   expect(await session.feed.hasUnread()).toBe(false);
@@ -111,7 +113,9 @@ test("disabling Tasks hides direct IDs, discussion messages, search, backlinks, 
 
   await setApp("tasks", true);
   expect((await a.tasks.get(task.entityId)).title).toBe(task.title);
-  expect(await session.context.messageLinks(reference.id)).toMatchObject([{ title: task.title }]);
+  expect((await session.context.messagePage([reference.id]))[0]!.links).toMatchObject([
+    { title: task.title },
+  ]);
 });
 
 test("CRM is independent of Tasks, but follow-ups need both apps and retain record access checks", async () => {
@@ -260,10 +264,12 @@ test("disabled CRM associations lose metadata in generic message context while o
   const message = await chat.sendMessage(channel.id, "Ordinary discussion");
   const session = await f.forSession("alice");
   await session.context.attach(message.id, account.entityId);
-  expect(await session.context.messageLinks(message.id)).toMatchObject([{ title: "Secret deal" }]);
+  expect((await session.context.messagePage([message.id]))[0]!.links).toMatchObject([
+    { title: "Secret deal" },
+  ]);
   const edges = await f.db.select().from(messageEntityReferences);
   await setApp("crm", false);
-  expect(await session.context.messageLinks(message.id)).toEqual([]);
+  expect((await session.context.messagePage([message.id]))[0]!.links).toEqual([]);
   expect(await session.context.messagePage([message.id])).toMatchObject([{ links: [] }]);
   expect(await session.context.search({ query: "Secret", kind: "deal" })).toEqual([]);
   expect(await a.links.list(contact.entityId)).toEqual([]);

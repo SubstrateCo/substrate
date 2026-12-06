@@ -68,7 +68,7 @@ test("batches split at the size limit", async () => {
   expect(sizes).toEqual([3, 3, 1]);
 });
 
-test("an access hint rechecks every connection in one receiver batch and removes revoked ones", async () => {
+test("an organization hint rechecks every connection in one receiver batch and removes revoked ones", async () => {
   const revoked = new Set<string>();
   let failing = false;
   const batches: ReceiverIdentity[][] = [];
@@ -78,7 +78,10 @@ test("an access hint rechecks every connection in one receiver batch and removes
         const [userId, organizationId] = headers.get("cookie")!.split(":");
         return {
           user: { id: userId, emailVerified: true },
-          session: { activeOrganizationId: organizationId },
+          session: {
+            activeOrganizationId: organizationId,
+            expiresAt: new Date(Date.now() + 60_000),
+          },
         };
       },
     },
@@ -121,7 +124,7 @@ test("an access hint rechecks every connection in one receiver batch and removes
   await hub.publish({
     id: crypto.randomUUID(),
     audience: realtimeKeys.organization("org"),
-    domain: "access",
+    domain: "organization",
   });
   expect(batches).toHaveLength(1);
   expect(batches[0]!.map((identity) => identity.userId).sort()).toEqual(users);
@@ -132,7 +135,7 @@ test("an access hint rechecks every connection in one receiver batch and removes
   await hub.publish({
     id: crypto.randomUUID(),
     audience: realtimeKeys.organization("org"),
-    domain: "access",
+    domain: "organization",
   });
   expect(hub.size).toBe(0);
   expect(connections.map(({ events }) => events.length)).toEqual([2, 1, 2, 2]);

@@ -35,7 +35,10 @@ export function createTestScopes(
       getActiveMemberRole: async () => ({ role: "owner" }),
     },
     repositories: {
-      forOwnerSession: async () => scope.owner,
+      forVerifiedOwner: () => scope.owner,
+      // SAFETY: Boundary-only tests never call device writes.
+      forOwnerDevices: () =>
+        ({}) as ReturnType<ScopeDependencies["repositories"]["forOwnerDevices"]>,
       forSession: async () => scope.repositories,
       // SAFETY: Boundary-only tests never call native repository methods.
       forDeviceSession: async () =>

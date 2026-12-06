@@ -51,6 +51,24 @@ test("an agent subscribes at once, but only its owner raises the level or includ
   expect(lowered).toMatchObject({ level: "report", includeAgents: false });
 });
 
+test("instructions longer than the limit are refused on subscribe and on update", async () => {
+  const x = await subscriptionFixture(f);
+  const record = { scope: "record" as const, recordId: x.task.entityId };
+  const tooLong = "x".repeat(subscriptionLimits.instructions + 1);
+  const message = `Keep instructions to ${subscriptionLimits.instructions} characters or fewer.`;
+  await refused(x.subscribe({ ...record, instructions: tooLong }, "agent"), message);
+  const created = await x.subscribe({ ...record, instructions: "Watch." }, "agent");
+  await refused(
+    x.run((tx) => updateSubscription(tx, created, { instructions: tooLong }, "owner")),
+    message,
+  );
+  const [row] = await f.db
+    .select({ instructions: agentSubscriptions.instructions })
+    .from(agentSubscriptions)
+    .where(eq(agentSubscriptions.id, created.id));
+  expect(row).toEqual({ instructions: "Watch." });
+});
+
 test("the same target returns the existing subscription, and each agent has a limit", async () => {
   const x = await subscriptionFixture(f);
   const first = await x.subscribe(

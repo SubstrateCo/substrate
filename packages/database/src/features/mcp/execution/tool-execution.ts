@@ -17,12 +17,16 @@ import {
   saveRequestResult,
   type RequestKey,
 } from "../../../core/requests/once";
-import type { SessionIdentity } from "../../../core/session/identity";
-import { workspaceContext } from "../../../core/session/workspace";
+import { idempotentRequests } from "../../../core/requests/schema";
 import { storedFiles } from "../../../core/storage/schema";
-import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
+import {
+  AccessDeniedError,
+  AppDisabledError,
+  ConflictError,
+  ValidationError,
+} from "../../../errors";
 import { proposalInput } from "../../agent-work/requests/proposals";
-import { subscriptionTurnLevel } from "../../agent-work/subscriptions/level";
+import { agentRequests } from "../../agent-work/requests/requests.schema";
 import { requireMessage } from "../../messaging/access";
 import { messageChangeHints } from "../../realtime/routing";
 import { mcpCrmTools } from "../crm/crm";
@@ -31,8 +35,8 @@ import { serverToolHandlers } from "../handlers";
 import { proposeToolCall } from "./proposals";
 import { requireReplayTargets } from "./targets";
 import { decideToolCall } from "./tool-policy";
-import { requireLiveTurn, requireTurnPlaces } from "./turn";
-import { and, eq } from "drizzle-orm";
+import { requireTurnPlaces, resolveAgentCall, type AgentCall, type AgentCaller } from "./turn";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 type AgentToolExecution = {
@@ -47,6 +51,11 @@ export type PendingToolCall = { tool: ServerToolName; pending: { requestId: stri
 
 /** The stored result of a call that waits for the owner: a retry returns the same proposal. */
 const pendingReceipt = z.strictObject({ approvalPending: z.uuid() });
+
+/** A ledger row whose call still waits for its owner. Retention keeps it. */
+export const pendingProposalReceipt = sql`EXISTS (SELECT 1 FROM ${agentRequests}
+  WHERE ${agentRequests.id} = (${idempotentRequests.result} ->> 'approvalPending')::uuid
+    AND ${agentRequests.status} = 'pending')`;
 const json = z.json();
 
 function requestIdOf(input: McpInput<ServerToolName>) {
@@ -58,12 +67,16 @@ async function claimToolCall(
   tx: DatabaseExecutor,
   key: RequestKey,
   input: McpInput<ServerToolName>,
-  turn: TurnContext,
 ) {
-  const row = await claimRequest(tx, key, requestFingerprint(input), turn);
+  const row = await claimRequest(tx, key, requestFingerprint(input));
   if (!row) return undefined;
   if (row.result === null) throw new ConflictError("The request did not finish. Try again.");
   return { result: row.result };
+}
+
+/** Whether a call of `tool` checks optional apps: then the call's identity read reads them too. */
+export function usesOptionalApps(tool: ServerToolName) {
+  return tool === "create_task" || toolApps(tool).some(isOptionalApp);
 }
 
 export function parseAgentToolInput<K extends ServerToolName>(
@@ -76,23 +89,28 @@ export function parseAgentToolInput<K extends ServerToolName>(
 
 export async function executeAgentToolInTransaction<K extends ServerToolName>(
   tx: DatabaseExecutor,
-  identity: SessionIdentity & { actorEntityId: string; installationId?: string },
+  caller: AgentCaller | AgentCall,
   tool: K,
   input: McpInput<K>,
   turn: TurnContext,
   reader?: FileContentReader,
 ): Promise<Extract<AgentToolExecution, { tool: K }> | PendingToolCall> {
   const definition = mcpTools[tool];
-  const { context: workspace, actor: agent, userName } = await workspaceContext(tx, identity);
+  const call =
+    "live" in caller
+      ? caller
+      : await resolveAgentCall(tx, caller, turn, { apps: usesOptionalApps(tool) });
+  const { context: workspace, actor: agent, userName, identity } = call;
   // A follow-up task also needs the CRM app, also when a replay returns its stored result.
   const followUp =
     tool === "create_task" && !!mcpTools.create_task.input.parse(input).sourceRecordId;
-  await requireAppsEnabled(workspace, [
-    ...toolApps(tool).filter(isOptionalApp),
-    ...(followUp ? (["crm"] as const) : []),
-  ]);
+  const apps = [...toolApps(tool).filter(isOptionalApp), ...(followUp ? (["crm"] as const) : [])];
+  if (call.enabledApps) {
+    const enabled = call.enabledApps;
+    if (apps.some((app) => !enabled.includes(app))) throw new AppDisabledError();
+  } else await requireAppsEnabled(workspace, apps);
   const actor = { id: agent.entityId, name: agent.name, type: agent.type };
-  const live = await requireLiveTurn(tx, identity, turn, identity.installationId);
+  const live = call.live();
   const requestId = requestIdOf(input);
   // The tool call owns its request's ledger row; domain writes with the same ID record on it.
   const key = requestId
@@ -105,7 +123,7 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
     : undefined;
   // Records this call creates name the turn that created them.
   const ctx = workspace.forTurn(live.turnId, requestId ? { tool, requestId } : undefined);
-  const level = await subscriptionTurnLevel(tx, live);
+  const level = call.subscriptionLevel;
   const elsewhere = tool === "reply" && !!mcpTools.reply.input.parse(input).to;
   const decision = decideToolCall(live, tool, { level, elsewhere });
   if (decision.type === "refuse") throw new ValidationError(decision.message);
@@ -121,7 +139,7 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
     { kind: "turn", turn: live },
     reader,
   );
-  const existing = key ? await claimToolCall(tx, key, input, turn) : undefined;
+  const existing = key ? await claimToolCall(tx, key, input) : undefined;
   const stored = existing && pendingReceipt.safeParse(existing.result);
   if (stored?.success) return { tool, pending: { requestId: stored.data.approvalPending } };
   // A propose-level subscription turn proposes every record write.
@@ -166,15 +184,12 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
       // SAFETY: `result` was parsed with the reply tool's output schema.
       const reply = result as McpOutput<"reply">;
       effectsFor(tx).replay(
-        messageChangeHints(
-          {
-            conversationId: reply.conversationId,
-            organizationId: identity.organizationId,
-            messageId: reply.messageId,
-            threadId: reply.threadId,
-          },
-          { joined: false },
-        ),
+        messageChangeHints({
+          conversationId: reply.conversationId,
+          organizationId: identity.organizationId,
+          messageId: reply.messageId,
+          threadId: reply.threadId,
+        }),
       );
     }
   } else if (key) await saveRequestResult(tx, key, json.parse(JSON.parse(JSON.stringify(result))));

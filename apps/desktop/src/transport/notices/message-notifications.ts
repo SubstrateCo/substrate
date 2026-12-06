@@ -1,14 +1,7 @@
-import {
-  alertText,
-  noticeTarget,
-  type NoticeRow,
-  type NoticeTarget,
-} from "@substrate/contracts/notifications/notice";
-import type {
-  AccountNotificationPreferences,
-  NotificationFlashMode,
-} from "@substrate/contracts/notifications/preferences";
+import { alertText, noticeTarget, type NoticeRow } from "@substrate/contracts/notifications/notice";
 import type { RealtimeUpdate } from "@substrate/contracts/realtime";
+
+import { batched, nativeAlerts, type NotifierOptions } from "./native-alerts.ts";
 
 export interface MessageNotice extends NoticeRow {
   id: string;
@@ -16,92 +9,41 @@ export interface MessageNotice extends NoticeRow {
   readAt: string | null;
   alert: boolean;
 }
-export type AlertPreferences = Pick<AccountNotificationPreferences, "preview" | "sound" | "flash">;
-export interface NativeAlert {
-  title: string;
-  body: string;
-  silent: boolean;
-  flash: NotificationFlashMode;
-}
-
-const defaultPreferences: AlertPreferences = { preview: "hidden", sound: true, flash: "idle" };
-const burstLimit = 3;
-const burstWindow = 60_000;
-const soundWindow = 10_000;
 
 const groupOf = (row: MessageNotice) =>
   row.conversationId ? `conversation:${row.conversationId}` : `entity:${row.entityId}`;
 
-export function createMessageNotifications(options: {
-  read(organizationId: string): Promise<MessageNotice[]>;
-  readPreferences(): Promise<AlertPreferences>;
-  sessionKey(): string;
-  show(alert: NativeAlert, onClick: () => Promise<void>): () => void;
-  open(target: NoticeTarget): void;
-  now?: () => number;
-}) {
-  const now = options.now ?? Date.now;
+export function createMessageNotifications(
+  options: NotifierOptions & { read(organizationId: string): Promise<MessageNotice[]> },
+) {
+  const alerts = nativeAlerts({ ...options, now: options.now ?? Date.now });
+  const groups = alerts.open;
   let generation = 0;
   let organizationId: string | null = null;
   let sessionKey = "";
   let seen = new Set<string>();
   let newest = "";
   let initialized = false;
-  let preferences = defaultPreferences;
   const resume = new Map<string, string>();
-  const groups = new Map<string, { dismiss: () => void; ids: Set<string> }>();
-  let shownAt: number[] = [];
-  let soundAt = -Infinity;
   let work = Promise.resolve();
-  let pending: {
-    timer: ReturnType<typeof setTimeout>;
-    done: () => void;
-    promise: Promise<void>;
-  } | null = null;
+  const later = batched(() => reconcile());
   const current = (epoch: number) => generation === epoch && options.sessionKey() === sessionKey;
   const resumeKey = () => `${sessionKey}\n${organizationId}`;
-  function closeAll() {
-    for (const group of groups.values()) group.dismiss();
-    groups.clear();
-  }
   function disconnect() {
     generation++;
-    if (pending) {
-      clearTimeout(pending.timer);
-      pending.done();
-      pending = null;
-    }
-    if (organizationId && newest) resume.set(resumeKey(), newest);
+    later.cancel();
+    // The feed holds only unread rows, so `newest` is empty when none were unread: every unread
+    // row read on return then arrived while away.
+    if (organizationId && initialized) resume.set(resumeKey(), newest);
     organizationId = null;
     seen.clear();
     newest = "";
     initialized = false;
-    shownAt = [];
-    closeAll();
-  }
-  function display(
-    key: string,
-    ids: Set<string>,
-    text: { title: string; body: string },
-    click: () => Promise<void>,
-  ) {
-    const replaced = groups.get(key);
-    replaced?.dismiss();
-    // The operating system plays every alert's sound and never throttles. Only the first alert in
-    // a quiet window plays one; an update to an open alert stays silent.
-    const quiet = !replaced && now() - soundAt >= soundWindow;
-    const silent = !preferences.sound || !quiet;
-    if (!silent) soundAt = now();
-    const dismiss = options.show(
-      { ...text, silent, flash: replaced ? "never" : preferences.flash },
-      click,
-    );
-    groups.set(key, { dismiss, ids });
-    shownAt.push(now());
+    alerts.closeAll();
   }
   function summary(id: string, epoch: number, ids: Set<string>) {
     const count = ids.size;
-    display(
+    alerts.display(
       "summary",
       ids,
       {
@@ -114,20 +56,17 @@ export function createMessageNotifications(options: {
     );
   }
   function baseline(id: string, epoch: number, rows: MessageNotice[]) {
-    const since = sessionKey && resume.get(resumeKey());
+    const since = sessionKey ? resume.get(resumeKey()) : undefined;
     seen = new Set(rows.map((row) => row.id));
     newest = rows.reduce((at, row) => (row.createdAt > at ? row.createdAt : at), "");
     initialized = true;
-    if (!since) return;
+    if (since === undefined) return;
     const missed = rows.filter(
       (row) => row.alert && !row.readAt && row.createdAt > since && noticeTarget(row, id),
     );
     if (missed.length) summary(id, epoch, new Set(missed.map((row) => row.id)));
   }
-  async function refreshPreferences(epoch: number) {
-    const read = await options.readPreferences().catch(() => null);
-    if (read && current(epoch)) preferences = read;
-  }
+  const refreshPreferences = (epoch: number) => alerts.refreshPreferences(() => current(epoch));
   async function connect(id: string | null) {
     disconnect();
     organizationId = id;
@@ -151,15 +90,9 @@ export function createMessageNotifications(options: {
       return refreshPreferences(generation);
     if (event.type !== "change" || event.domain !== "notifications") return Promise.resolve();
     if (!organizationId || event.organizationId !== organizationId) return Promise.resolve();
-    if (!pending) {
-      const { promise, resolve } = Promise.withResolvers<void>();
-      const timer = setTimeout(() => {
-        pending = null;
-        void reconcile().then(resolve);
-      }, 1_000);
-      pending = { timer, done: resolve, promise };
-    }
-    return pending.promise;
+    // A read brings nothing new; it matters only to retract an alert that is open.
+    if (event.scope === "read" && !groups.size) return Promise.resolve();
+    return later.schedule();
   }
   function reconcile(): Promise<void> {
     if (!organizationId) return Promise.resolve();
@@ -179,10 +112,8 @@ export function createMessageNotifications(options: {
           .reverse()
           .filter((row) => !seen.has(row.id) && row.createdAt >= newest)
           .filter((row) => row.alert && !row.readAt && noticeTarget(row, id));
-        shownAt = shownAt.filter((at) => now() - at < burstWindow);
-        const burst =
-          new Set(arrivals.map(groupOf)).size > 1 ||
-          (arrivals.length > 0 && shownAt.length >= burstLimit);
+        const saturated = alerts.saturated();
+        const burst = new Set(arrivals.map(groupOf)).size > 1 || (arrivals.length > 0 && saturated);
         if (burst) {
           const ids = new Set(arrivals.map((row) => row.id));
           for (const [key, group] of groups) {
@@ -206,7 +137,7 @@ export function createMessageNotifications(options: {
               continue;
             }
             const target = noticeTarget(row, id)!;
-            display(key, ids, alertText(row, ids.size, preferences.preview), async () => {
+            alerts.display(key, ids, alertText(row, ids.size, alerts.preview()), async () => {
               if (!current(epoch)) return;
               const latest = await options.read(id);
               if (current(epoch) && latest.some((item) => item.id === row.id)) options.open(target);

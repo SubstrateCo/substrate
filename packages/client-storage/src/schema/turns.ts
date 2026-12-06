@@ -1,5 +1,6 @@
 import type { TurnEventKind } from "@substrate/contracts/agent-work";
 
+import { sql } from "drizzle-orm";
 import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const turnRuns = sqliteTable(
@@ -35,5 +36,11 @@ export const turnEvents = sqliteTable(
     data: text("data", { mode: "json" }).$type<unknown>().notNull(),
     createdAt: integer("created_at").notNull(),
   },
-  (table) => [primaryKey({ columns: [table.organizationId, table.turnId, table.seq] })],
+  (table) => [
+    primaryKey({ columns: [table.organizationId, table.turnId, table.seq] }),
+    // Retention (owner decision D7) reads turn ends oldest first.
+    index("turn_events_finished")
+      .on(table.createdAt)
+      .where(sql`${table.kind} = 'turn_finished'`),
+  ],
 );

@@ -145,8 +145,14 @@ export async function setRecordFollowing(
   if (scope.actorEntityId) throw new AccessDeniedError();
   return context.transaction(async (ctx) => {
     const { entity } = await ctx.requireAccess(entityId, "view", { type: discussionTypes });
-    const conversationId = await ensureDiscussion(ctx, entityId);
     const actorEntityId = ctx.scope.actorEntityId;
+    const existing = await discussionOf(ctx, entityId);
+    if (existing) {
+      // The person's own choice is already this: nothing to write and nobody to tell.
+      const [choice] = await recordChoice(ctx.db, existing, actorEntityId);
+      if (choice?.following === following) return { following, explicit: true };
+    }
+    const conversationId = existing ?? (await ensureDiscussion(ctx, entityId));
     await writeMembers(
       ctx.db,
       conversationId,

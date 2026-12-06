@@ -17,6 +17,7 @@ import { composeDesktop } from "./app/composition.ts";
 import { createDiagnosticLog } from "./app/diagnostic-log.ts";
 import { quitShutdownDeadlineMs, settleWithin } from "./app/lifecycle.ts";
 import { createDesktopAuthClient, sessionTokenCookie } from "./auth/auth-client.ts";
+import { clearingHttpCache } from "./auth/http-cache.ts";
 import { registerDictationBridge } from "./dictation/bridge.ts";
 import { HarnessCommandError } from "./harness/controller/harness-controller.ts";
 import { registerInterfacesBridge } from "./interfaces/bridge.ts";
@@ -122,6 +123,7 @@ function main() {
     updated: process.argv.includes("--updated"),
     hidden: startHidden,
   });
+  const appSession = () => session.fromPartition(sessionPartition);
   async function stopSession() {
     attentionSession?.clear();
     await dictation?.cancel();
@@ -132,18 +134,19 @@ function main() {
     publicConfig.webURL ?? applicationURL,
     smokeTest,
     () => mainWindow,
-    () => {
+    clearingHttpCache(appSession, () => {
       attentionSession?.suspend();
       void stopSession().catch(console.error);
-    },
-    async () => {
+    }),
+    // Another account signed in: the renderer reloads without the last account's previews.
+    clearingHttpCache(appSession, async () => {
       await stopSession();
       attentionSession?.resume();
       if (!smokeTest) agentWork?.start();
       const contents = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined;
       if (contents && !contents.isDestroyed() && target(contents.getURL()) === "internal")
         contents.reload();
-    },
+    }),
     desktopScheme,
   );
   let mainWindow: BrowserWindow | undefined;
@@ -345,6 +348,11 @@ function main() {
           getCookie: () => authClient.getCookie(),
           authFetch: (path, options) => authClient.$fetch(path, options),
           installationId: installation,
+          previewCache: {
+            fetch: (url, init) =>
+              desktopSession.fetch(url, { ...init, bypassCustomProtocolHandlers: true }),
+            cookie: () => sessionTokenCookie(authClient.getCookie()),
+          },
         });
         const screenNotifications: ScreenNotifications | undefined = smokeTest
           ? undefined
@@ -425,6 +433,7 @@ function main() {
           // Electron main owns native activity. Renderer focus must not override it.
           setPresenceActivity: () => {},
           watchPresence: (input) => composed.realtime.watchPresence(input),
+          setViewing: (input) => composed.realtime.setViewing(input),
         });
         ipcMain.handle(realtimeChannel, (event, method, value) => {
           if (!trustedSender(event, mainWindow?.webContents, rendererURL))

@@ -6,8 +6,9 @@ import type {
   HarnessInstallState,
   HarnessSignInState,
   HarnessKind,
+  SkillPackages,
 } from "@substrate/contracts/harness-runtime";
-import type { HarnessAuthChange } from "@substrate/contracts/harness/ipc";
+import type { HarnessAuthChange, HarnessSkillsChange } from "@substrate/contracts/harness/ipc";
 
 import { DesktopSessionAuthority } from "../../session/desktop-session-authority.ts";
 import { HarnessWorkerError } from "../worker/protocol.ts";
@@ -61,6 +62,7 @@ export function fixture(
     failInstall?: HarnessErrorCode;
     accountsDirectory?: string;
     pickedWorkspace?: string | null;
+    skillPackages?: () => SkillPackages;
   } = {},
 ) {
   let session = {
@@ -79,6 +81,7 @@ export function fixture(
   let localTools: LocalToolProxy | undefined;
   let authChanged: ((harness: HarnessKind) => void) | undefined;
   const authChanges: HarnessAuthChange[] = [];
+  const skillsChanges: HarnessSkillsChange[] = [];
   const connection = {
     backend: "https://api.example.com",
     fetchAPI: async (url: string) => {
@@ -128,6 +131,7 @@ export function fixture(
     ...connection,
     authority,
     onAuthChange: (change) => authChanges.push(change),
+    onSkillsChange: (change) => skillsChanges.push(change),
     accountsDirectory: options.accountsDirectory ?? "accounts",
     workspaces: {
       get: async (organizationId, agentId) =>
@@ -190,6 +194,8 @@ export function fixture(
               models: [{ id: "gpt-native", name: "Native GPT", credentials: "must-not-cross-ipc" }],
               stderr: "must-not-cross-ipc",
             };
+          if (method === "scanSkillPackages" && options.skillPackages)
+            return options.skillPackages();
           if (method === "scanConfiguration") {
             await beforeScan?.();
             return {
@@ -223,6 +229,7 @@ export function fixture(
     workspaces,
     directories,
     authChanges,
+    skillsChanges,
     authChanged: (harness: HarnessKind) => authChanged?.(harness),
     setSession: (value: typeof session) => {
       session = value;

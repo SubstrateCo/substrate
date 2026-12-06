@@ -32,12 +32,16 @@ test("an agent renames its owner's channel immediately and refreshes readers", a
   expect(renamed.result).toMatchObject({
     output: { conversationId: channel.id, name: "Product" },
   });
-  expect(renamed.hints).toEqual(
-    expect.arrayContaining([
-      { audience: realtimeKeys.conversation(channel.id), domain: "messaging" },
-      { audience: realtimeKeys.organization(f.orgA), domain: "messaging" },
-    ]),
-  );
+  // A public channel's readers are its workspace: one hint reaches them, not a second one.
+  expect(renamed.hints).toContainEqual({
+    audience: realtimeKeys.conversation(channel.id),
+    domain: "messaging",
+  });
+  expect(
+    renamed.hints.some(
+      (hint) => hint.audience[0] === "organization" && hint.domain === "messaging",
+    ),
+  ).toBe(false);
   expect(await x.call("update_channel", input, turn)).toEqual({
     conversationId: channel.id,
     name: "Product",
@@ -67,10 +71,10 @@ test("an agent can rename its owner's private channel without joining it", async
     ),
   ).toEqual({ conversationId: channel.id, name: "Leadership" });
   const renamed = (await x.alice.listConversations()).find((row) => row.id === channel.id);
-  expect(renamed).toMatchObject({
-    private: true,
-    members: [expect.objectContaining({ actorId: f.alice, type: "human" })],
-  });
+  expect(renamed).toMatchObject({ private: true, memberCount: 1, joined: true });
+  expect(await x.alice.listMembers(channel.id)).toEqual([
+    expect.objectContaining({ actorId: f.alice, type: "human" }),
+  ]);
   expect((await x.bob.listConversations()).some((row) => row.id === channel.id)).toBe(false);
 });
 
@@ -142,4 +146,33 @@ test("invalid channel names leave the channel unchanged", async () => {
   expect((await x.alice.listConversations()).find((row) => row.id === channel.id)?.name).toBe(
     "Launch",
   );
+});
+
+test("a private channel's rename reaches its readers and the admins, not the workspace", async () => {
+  const x = await mcpFixture(f);
+  const channel = await x.alice.createConversation({
+    kind: "channel",
+    name: "Private",
+    private: true,
+  });
+  const renamed = await executeAgentTool(
+    f.db,
+    { ...x.agentIdentity, installationId: x.agent.identity.installationId },
+    "update_channel",
+    { requestId: crypto.randomUUID(), conversationId: channel.id, name: "Leadership" },
+    await x.turn(dmTurn(x.dm.id)),
+  );
+  expect(renamed.hints).toEqual(
+    expect.arrayContaining([
+      { audience: realtimeKeys.conversation(channel.id), domain: "messaging" },
+      // Alice owns the workspace: her managed list shows the channel's name.
+      {
+        audience: realtimeKeys.actor(f.orgA, f.alice),
+        domain: "messaging",
+        scope: "members",
+        conversationId: channel.id,
+      },
+    ]),
+  );
+  expect(renamed.hints.some((hint) => hint.audience[0] === "organization")).toBe(false);
 });

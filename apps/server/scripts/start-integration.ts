@@ -1,5 +1,6 @@
-import { createDatabase, migrateDatabase } from "@substrate/database/trusted";
+import { createDatabase } from "@substrate/database/trusted";
 
+import { resetDatabase, superviseServers } from "./api-servers";
 import { sql } from "drizzle-orm";
 
 // Starts several API servers on one dedicated database for the request-only integration suite.
@@ -32,21 +33,7 @@ try {
   await maintenance.close();
 }
 
-const { db, close } = createDatabase({ connectionString, maxConnections: 1 });
-try {
-  await migrateDatabase(db);
-  // Reset only application tables; Drizzle keeps its migration history in its own schema.
-  await db.execute(sql`
-    DO $$ DECLARE tables text;
-    BEGIN
-      SELECT string_agg(format('%I.%I', schemaname, tablename), ', ') INTO tables
-      FROM pg_tables WHERE schemaname = 'public';
-      IF tables IS NOT NULL THEN EXECUTE 'TRUNCATE ' || tables || ' CASCADE'; END IF;
-    END $$;
-  `);
-} finally {
-  await close();
-}
+await resetDatabase(connectionString);
 
 const servers = origins.map((origin) =>
   Bun.spawn(["bun", "src/main.ts"], {
@@ -62,28 +49,6 @@ const servers = origins.map((origin) =>
     stderr: "inherit",
   }),
 );
-const stop = () => {
-  for (const server of servers) server.kill();
-};
-process.once("exit", stop);
-process.once("SIGINT", () => process.exit(0));
-process.once("SIGTERM", () => process.exit(0));
-for (const server of servers)
-  void server.exited.then((code) => {
-    console.error(`An integration API server exited with code ${code}.`);
-    process.exit(1);
-  });
-
-async function ready(origin: string) {
-  for (;;) {
-    try {
-      if ((await fetch(`${origin}/api/auth/ok`)).ok) return;
-    } catch {
-      // Not listening yet.
-    }
-    await Bun.sleep(50);
-  }
-}
-await Promise.all(origins.map(ready));
+await superviseServers(servers, origins, "integration");
 // Playwright stores the named group in process.env.INTEGRATION_API_URLS for its workers.
 console.log(`Integration API ready on ${origins.join(",")}`);

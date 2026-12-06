@@ -9,10 +9,14 @@ export type LocalTransaction = Parameters<Parameters<SqliteRemoteDatabase["trans
 
 const defaultMigrationsDirectory = fileURLToPath(new URL("../migrations/", import.meta.url));
 
-function nodeConnection(path: string) {
+/** Sees each statement the store runs, including BEGIN and COMMIT. Tests count work with it. */
+export type StatementObserver = (query: string) => void;
+
+function nodeConnection(path: string, observe?: StatementObserver) {
   const db = new DatabaseSync(path);
   const statements = new Map<string, StatementSync>();
   const execute: RemoteCallback = async (query, params, method) => {
+    observe?.(query);
     let statement = statements.get(query);
     if (!statement) {
       statement = db.prepare(query);
@@ -40,11 +44,13 @@ function nodeConnection(path: string) {
 export async function openLocalDatabase(
   path: string,
   migrationsDirectory = defaultMigrationsDirectory,
+  observe?: StatementObserver,
 ): Promise<{ database: SqliteRemoteDatabase; close: () => void }> {
   let connection: ReturnType<typeof nodeConnection>;
   if (typeof Bun !== "undefined") {
     const database = new (await import("bun:sqlite")).Database(path);
     const execute: RemoteCallback = async (query, params, method) => {
+      observe?.(query);
       // Cached queries are finalized on close, releasing Windows file locks.
       const statement = database.query(query);
       if (method === "run") {
@@ -56,7 +62,7 @@ export async function openLocalDatabase(
       return { rows: method === "get" ? rows[0]! : rows };
     };
     connection = { database: drizzle(execute), close: () => database.close() };
-  } else connection = nodeConnection(path);
+  } else connection = nodeConnection(path, observe);
   const { database, close } = connection;
   try {
     await database.run(sql`PRAGMA journal_mode = WAL`);

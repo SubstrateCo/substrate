@@ -14,14 +14,16 @@ import { expect, type WebSocketRoute } from "@playwright/test";
 test("realtime recovers messages after lost hints and disconnects", async ({ actors, client }) => {
   await parallelSteps([
     [
-      "returning to a connected window after five minutes recovers a committed message when its change hint is lost",
+      "a window whose socket stayed live recovers a message with a lost hint once its last full read is an hour old",
       async () => {
         const channel = await conversation(actors.sender, [actors.member.email]);
         const recipient = await client(actors.member);
         // The fake clock applies to the whole browser context, so later tests must not reuse it.
         isolateContext(recipient.page);
         await recipient.page.clock.install();
+        let toPage: WebSocketRoute | undefined;
         await recipient.page.routeWebSocket("**/api/v1/realtime?*", (socket) => {
+          toPage = socket;
           const server = socket.connectToServer();
           server.onMessage((message) => {
             const event = JSON.parse(message.toString());
@@ -33,9 +35,28 @@ test("realtime recovers messages after lost hints and disconnects", async ({ act
         const body = `Committed without a delivered hint ${channel.id}`;
         await post(actors.sender, "messaging/messages", { conversationId: channel.id, body });
         await expect(recipient.page.getByText(body, { exact: true })).toHaveCount(0);
-        await recipient.page.clock.fastForward("05:00");
-        await recipient.page.evaluate(() => window.dispatchEvent(new Event("focus")));
-        await expect(recipient.page.getByText(body, { exact: true })).toBeVisible();
+        const message = recipient.page.getByText(body, { exact: true });
+        // Away for `minutes` with the socket live: the page's clock moves in 20 s steps, each
+        // followed by a heartbeat, as the server sends them. A client ends a socket that hears
+        // nothing for 50 s; even a heartbeat that lands one step late keeps the gap at 40 s.
+        const away = async (minutes: number) => {
+          await recipient.page.evaluate(() => window.dispatchEvent(new Event("blur")));
+          for (let seconds = 0; seconds < minutes * 60; seconds += 20) {
+            await recipient.page.clock.fastForward(20_000);
+            toPage!.send(JSON.stringify({ version: 1, type: "heartbeat" }));
+          }
+          await recipient.page.evaluate(() => window.dispatchEvent(new Event("focus")));
+        };
+        // Within an hour of the last full read, a return while the socket stayed live reads
+        // nothing: every hint arrived (DECISIONS.md D19), so the lost one is not repaired yet.
+        await away(30);
+        // A reconcile would read the messages within a second; none must come.
+        await recipient.page.waitForTimeout(1_000);
+        await expect(message).toHaveCount(0);
+        // Past an hour since the last full read, the return reads everything and repairs it.
+        await away(31);
+        await expect(message).toBeVisible();
+        // The socket stayed up the whole time: no reconnect, so no new ready.
         expect(recipient.events.filter((event) => event.type === "ready")).toHaveLength(
           readyBefore,
         );

@@ -7,6 +7,7 @@ import { rejection } from "../../testing/rejection";
 import { agentWorkItems } from "../agent-work/queue/work-items.schema";
 import { moveMessages } from "../messaging/messages/editing/message-moves";
 import { messagingMessages } from "../messaging/schema";
+import { messageMeetings } from "./messages";
 import { createMeetingRepository } from "./repository";
 import { meetingRings } from "./rings/rings.schema";
 import { meetingCalls } from "./schema";
@@ -45,6 +46,10 @@ test("concurrent first joins create one call and one ordinary chat root without 
     endedAt: null,
     participantCount: 2,
   });
+  // The page reads the call within its own statement, exactly as the batch read shows it.
+  expect(rows[0]!.meeting).toEqual(
+    (await messageMeetings(fixture.db, [rows[0]!.id])).get(rows[0]!.id)!.meeting,
+  );
   expect(rows[0]!.canModify).toBe(false);
 });
 
@@ -89,6 +94,9 @@ test("ended call rows remain history and expected call IDs cannot restart them",
   const rows = await fixture.messaging("alice").listMessages(channel.id);
   expect(rows[0]!.meeting!.endedAt).not.toBeNull();
   expect(rows[0]!.meeting!.participantCount).toBe(2);
+  expect(rows[0]!.meeting).toEqual(
+    (await messageMeetings(fixture.db, [rows[0]!.id])).get(rows[0]!.id)!.meeting,
+  );
   expect(await rejection(meetings().join(channel.id, undefined, undefined, callId))).toBeInstanceOf(
     ConflictError,
   );

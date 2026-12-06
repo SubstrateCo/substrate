@@ -36,8 +36,9 @@ test("a public mention does not join the person, but adding them makes them a li
   expect(await listed("bob")).toEqual([{ id: channel.id, joined: false }]);
   expect(await chat("alice").addMembers(channel.id, ["bob@example.com"])).toEqual({ added: 1 });
   expect(await listed("bob")).toEqual([{ id: channel.id, joined: true }]);
-  const [joined] = await chat("bob").listConversations();
-  expect(joined!.members.some((person) => person.userId === "bob")).toBe(true);
+  expect(
+    (await chat("bob").listMembers(channel.id)).some((person) => person.userId === "bob"),
+  ).toBe(true);
   const sent = await chat("bob").sendMessage(channel.id, "I can participate");
   expect(
     (await chat("alice").listMessages(channel.id)).some((message) => message.id === sent.id),
@@ -59,8 +60,9 @@ test("leaving a private conversation removes access until the owner adds the mem
   expect(await rejection(chat("bob").sendMessage(channel.id, "back?"))).toBeInstanceOf(
     AccessDeniedError,
   );
-  const [row] = await chat("alice").listConversations();
-  expect(row!.members.map((person) => person.userId)).toEqual(["alice"]);
+  expect((await chat("alice").listMembers(channel.id)).map((person) => person.userId)).toEqual([
+    "alice",
+  ]);
   expect((await chat("alice").listMessages(channel.id)).map((message) => message.id)).toEqual([
     before.id,
   ]);
@@ -161,10 +163,23 @@ test("owners and admins of the owning organization manage conversations without 
   await chat("bob").sendMessage(secret.id, "private words");
   expect(await listed("alice")).toEqual([]);
   expect(await rejection(chat("alice").listMessages(secret.id))).toBeInstanceOf(AccessDeniedError);
-  expect(await chat("alice").listManagedConversations()).toMatchObject([
-    { id: secret.id, name: "secret", private: true, ownerName: "Bob" },
+  // The list carries a member count; the members load on demand, for admins only.
+  expect(await chat("alice").listManagedConversations()).toEqual([
+    expect.objectContaining({
+      id: secret.id,
+      name: "secret",
+      private: true,
+      ownerName: "Bob",
+      memberCount: 1,
+    }),
   ]);
+  expect(
+    (await chat("alice").listManagedMembers(secret.id)).map((person) => person.userId),
+  ).toEqual(["bob"]);
   expect(await rejection(chat("bob").listManagedConversations())).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(chat("bob").listManagedMembers(secret.id))).toBeInstanceOf(
+    AccessDeniedError,
+  );
   expect(
     await rejection(chat("alice").addMembers(secret.id, ["alice@example.com"])),
   ).toBeInstanceOf(AccessDeniedError);
@@ -234,10 +249,16 @@ test("deleting a conversation keeps task history and removes links, references a
 
   const { hints } = await (await f.forSession("alice")).messaging.deleteConversation(channel.id);
 
+  // The deletion names the conversation: readers drop only what they show of it.
+  const removed = {
+    domain: "messaging" as const,
+    scope: "removed" as const,
+    conversationId: channel.id,
+  };
   expect(hints).toEqual(
     expect.arrayContaining([
-      { audience: realtimeKeys.user("bob"), domain: "messaging" },
-      { audience: realtimeKeys.organization(f.orgA), domain: "messaging" },
+      { audience: realtimeKeys.user("bob"), ...removed },
+      { audience: realtimeKeys.organization(f.orgA), ...removed },
       { audience: realtimeKeys.organization(f.orgA), domain: "context" },
       { audience: realtimeKeys.actor(f.orgA, f.bob), domain: "notifications" },
     ]),
@@ -397,9 +418,9 @@ test("a transfer racing the new owner's removal never leaves an owner who is not
       .select()
       .from(messagingConversations)
       .where(eq(messagingConversations.id, channel.id));
-    const members = (await chat("alice").listManagedConversations())
-      .find((row) => row.id === channel.id)!
-      .members.map((person) => person.userId);
+    const members = (await chat("alice").listManagedMembers(channel.id)).map(
+      (person) => person.userId,
+    );
     expect(members).toContain(stored!.createdBy);
   }
 });

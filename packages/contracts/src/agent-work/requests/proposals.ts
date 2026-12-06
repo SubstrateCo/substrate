@@ -63,7 +63,6 @@ export const proposalReceipt = z.discriminatedUnion("kind", [
   }),
   z.strictObject({ kind: z.literal("done"), tool: z.string() }),
 ]);
-export type ProposalReceipt = z.infer<typeof proposalReceipt>;
 
 /** What happened after the owner decided. */
 export const proposalOutcome = z.discriminatedUnion("status", [

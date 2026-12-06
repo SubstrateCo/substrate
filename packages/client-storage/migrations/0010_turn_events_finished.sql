@@ -1,0 +1,1 @@
+CREATE INDEX `turn_events_finished` ON `turn_events` (`created_at`) WHERE "turn_events"."kind" = 'turn_finished';

@@ -47,6 +47,20 @@ test("forgetting one organization keeps other organizations warm and enforces re
   expect(queries).toHaveLength(2);
 });
 
+test("a warm workspace reuses its built repositories until it is forgotten, and never another person's", async () => {
+  await f.verifyEmails();
+  const repositories = createRepositories(f.db, { workspaceCacheMs: 5000 });
+  const first = await repositories.forSession(alice());
+  expect(await repositories.forSession(alice())).toBe(first);
+  expect(await repositories.forSession({ userId: "bob", organizationId: f.orgA })).not.toBe(first);
+  repositories.forgetWorkspaces({ userId: "alice" });
+  const rebuilt = await repositories.forSession(alice());
+  expect(rebuilt).not.toBe(first);
+  // Without the cache every request resolves and builds its own.
+  const uncached = createRepositories(f.db);
+  expect(await uncached.forSession(alice())).not.toBe(await uncached.forSession(alice()));
+});
+
 test("a burst of session reads resolves the workspace once, then again after the cache time", async () => {
   await f.verifyEmails();
   const { db, queries } = recordQueries();

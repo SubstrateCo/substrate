@@ -1,5 +1,6 @@
 import {
   backfillPastDays,
+  calendarSyncIntervalMs,
   maxMeetingPeople,
   type AttendeeRole,
   type CalendarAttendeeView,
@@ -212,10 +213,27 @@ export function syncSummary(
       text: `Next sync imports events since ${formatShortDate(calendar.syncWindowStart, now)}`,
       tone: "default",
     };
+  const scheduled = onSchedule(calendar.lastSyncedAt, next, now);
   return {
-    text: lastSyncedLabel(calendar.lastSyncedAt, now),
-    detail: next ? `Next sync ${inMinutes(next, now)}` : undefined,
+    text: lastSyncedLabel(scheduled.lastSyncedAt, now),
+    detail: scheduled.nextSyncAt ? `Next sync ${inMinutes(scheduled.nextSyncAt, now)}` : undefined,
     tone: "default",
+  };
+}
+
+/**
+ * The last and next sync of an active calendar as its schedule has them now. A scheduled sync
+ * that changes nothing does not refresh open views, so once its time has passed it counts as run;
+ * a sync that fails or changes events refreshes the calendar.
+ */
+function onSchedule(lastSyncedAt: string | null, nextSyncAt: string | null, now: DateInput) {
+  const due = nextSyncAt ? Date.parse(nextSyncAt) : Number.NaN;
+  const at = new Date(now).getTime();
+  if (!lastSyncedAt || !(due <= at)) return { lastSyncedAt, nextSyncAt };
+  const last = due + Math.floor((at - due) / calendarSyncIntervalMs) * calendarSyncIntervalMs;
+  return {
+    lastSyncedAt: new Date(last).toISOString(),
+    nextSyncAt: new Date(last + calendarSyncIntervalMs).toISOString(),
   };
 }
 

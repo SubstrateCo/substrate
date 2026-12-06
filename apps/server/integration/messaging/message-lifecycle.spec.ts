@@ -122,14 +122,13 @@ test("internal member removal revokes private access but not public read access"
         conversationId: channel.id,
         body: "Member history remains",
       });
-      const conversations = await owner.request.get("/api/v1/messaging/conversations", {
-        params: { organizationId: owner.organizationId },
+      // The conversation list carries only a channel's agents; its people come from this read.
+      const listed = await owner.request.get("/api/v1/messaging/conversations/members", {
+        params: { organizationId: owner.organizationId, conversationId: channel.id },
       });
-      const listed = (await conversations.json()).data.find(
-        (item: { id: string }) => item.id === channel.id,
-      );
-      const target = listed.members.find((item: { name: string }) => item.name === member.name);
-      const host = listed.members.find((item: { name: string }) => item.name === owner.name);
+      const members: { name: string; actorId: string }[] = (await listed.json()).data;
+      const target = members.find((item) => item.name === member.name)!;
+      const host = members.find((item) => item.name === owner.name)!;
       await concurrently(
         async () =>
           expect(

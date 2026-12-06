@@ -16,9 +16,32 @@ export async function renewLeases(db: DatabaseExecutor, deviceId: string, now = 
     .where(and(eq(agentTurns.leaseDeviceId, deviceId), inArray(agentTurns.status, liveStatuses)));
 }
 
-function hint(db: DatabaseExecutor, ownerUserIds: Iterable<string>) {
-  for (const userId of new Set(ownerUserIds))
-    effectsFor(db).hint({ audience: realtimeKeys.user(userId), domain: "agent-work" });
+function hint(
+  db: DatabaseExecutor,
+  turns: Iterable<{ ownerUserId: string; organizationId: string }>,
+) {
+  for (const turn of turns)
+    effectsFor(db).hint({
+      audience: realtimeKeys.user(turn.ownerUserId),
+      domain: "agent-work",
+      workOrganizationId: turn.organizationId,
+    });
+}
+
+export const turnAgent = eq(userAgents.id, agentTurns.userAgentId);
+
+/** A live turn whose lease has ended: at once after a move, or after the grace period. */
+export function expiredLease(now: Date) {
+  const graceEnd = new Date(now.getTime() - leaseGraceMs);
+  return and(
+    inArray(agentTurns.status, liveStatuses),
+    isNotNull(agentTurns.leaseExpiresAt),
+    lt(agentTurns.leaseExpiresAt, now),
+    or(
+      sql`${userAgents.homeDeviceId} IS DISTINCT FROM ${agentTurns.leaseDeviceId}`,
+      lt(agentTurns.leaseExpiresAt, graceEnd),
+    ),
+  );
 }
 
 export async function sweepExpiredLeases(
@@ -26,20 +49,13 @@ export async function sweepExpiredLeases(
   now = new Date(),
   scope: { ownerUserId?: string; limit?: number } = {},
 ) {
-  const graceEnd = new Date(now.getTime() - leaseGraceMs);
   const rows = await db
     .select({ turn: agentTurns, homeDeviceId: userAgents.homeDeviceId })
     .from(agentTurns)
-    .innerJoin(userAgents, eq(userAgents.id, agentTurns.userAgentId))
+    .innerJoin(userAgents, turnAgent)
     .where(
       and(
-        inArray(agentTurns.status, liveStatuses),
-        isNotNull(agentTurns.leaseExpiresAt),
-        lt(agentTurns.leaseExpiresAt, now),
-        or(
-          sql`${userAgents.homeDeviceId} IS DISTINCT FROM ${agentTurns.leaseDeviceId}`,
-          lt(agentTurns.leaseExpiresAt, graceEnd),
-        ),
+        expiredLease(now),
         scope.ownerUserId ? eq(agentTurns.ownerUserId, scope.ownerUserId) : undefined,
       ),
     )
@@ -48,7 +64,7 @@ export async function sweepExpiredLeases(
     await endLostTurn(db, turn, homeDeviceId === turn.leaseDeviceId ? "app" : "moved", now);
   hint(
     db,
-    rows.map(({ turn }) => turn.ownerUserId),
+    rows.map(({ turn }) => turn),
   );
   return rows.length;
 }
@@ -70,6 +86,6 @@ export async function endMovedLeases(
       ),
     );
   for (const turn of turns) await endLostTurn(db, turn, "moved", now);
-  if (turns.length) hint(db, [turns[0]!.ownerUserId]);
+  if (turns.length) hint(db, [turns[0]!]);
   return turns.length;
 }

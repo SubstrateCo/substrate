@@ -1,11 +1,13 @@
 import { registerDevice } from "../../../core/devices/repository";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
-import { agentRequests, idempotentRequests, messagingMessages, userAgents } from "../../../schema";
+import { measureDatabaseWork } from "../../../measurement";
+import { agentRequests, messagingMessages, userAgents } from "../../../schema";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { ownedAgent } from "../../../testing/agent-work/agents";
 import { detail, mcpFixture } from "../../../testing/agent-work/mcp";
 import { dmTurn, routineTurn, threadTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
+import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { executeAgentTool } from "../execution/execution";
 import { expect, test } from "bun:test";
@@ -31,11 +33,6 @@ test("reply posts top level in a DM and in the thread of a thread turn, with its
     originTurnId: turnId,
     authorActorEntityId: agent.actorId,
   });
-  const [receipt] = await f.db
-    .select({ turnId: idempotentRequests.turnId, attempt: idempotentRequests.attempt })
-    .from(idempotentRequests)
-    .where(eq(idempotentRequests.operation, "reply"));
-  expect(receipt).toEqual({ turnId, attempt: 1 });
 
   const channel = await alice.createConversation({ kind: "channel", name: "general" });
   const root = await alice.sendMessage(channel.id, "Launch plan");
@@ -49,6 +46,55 @@ test("reply posts top level in a DM and in the thread of a thread turn, with its
     threadId: root.id,
     questionId: null,
   });
+});
+
+test("a reply hints the owner's agent work as caused by the home host", async () => {
+  const x = await mcpFixture(f);
+  const caller = { ...x.agentIdentity, installationId: x.agent.identity.installationId };
+  const { hints } = await executeAgentTool(
+    f.db,
+    caller,
+    "reply",
+    { requestId: crypto.randomUUID(), body: "Done" },
+    await x.turn(dmTurn(x.dm.id)),
+  );
+  const agentWork = hints.filter((hint) => hint.domain === "agent-work");
+  // Baseline: no scope, so the home host reconciled after each of its own replies.
+  expect(agentWork).toEqual([
+    {
+      audience: ["user", "alice"],
+      domain: "agent-work",
+      scope: "host",
+      workOrganizationId: f.orgA,
+    },
+  ]);
+});
+
+test("a reply without attachments reads no attachments", async () => {
+  const x = await mcpFixture(f);
+  const caller = { ...x.agentIdentity, installationId: x.agent.identity.installationId };
+  const context = await x.turn(dmTurn(x.dm.id));
+  const recorded = recordQueries();
+  const measured = await measureDatabaseWork(() =>
+    executeAgentTool(
+      recorded.db,
+      caller,
+      "reply",
+      { requestId: crypto.randomUUID(), body: "Done" },
+      context,
+    ),
+  );
+  const { result } = measured.result;
+  expect("output" in result && result.output).toMatchObject({ attachments: [] });
+  expect(recorded.queries.filter((query) => query.includes('from "message_attachments"'))).toEqual(
+    [],
+  );
+  // Baseline: 15, with a read of the new message's attachments; 14 with a read of the message by
+  // its request ID, which the claimed ledger row makes unnecessary.
+  expect(
+    recorded.queries.filter((query) => /from "messaging_messages" where .*request_id/i.test(query)),
+  ).toEqual([]);
+  expect(measured.statements).toBeLessThanOrEqual(13);
 });
 
 test("a background reply posts at once, in place or elsewhere", async () => {

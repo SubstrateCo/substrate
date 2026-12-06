@@ -121,7 +121,11 @@ test("project sharing claims the project once and keeps grant rules", async () =
   expect(shared.hints).toEqual(
     expect.arrayContaining([
       { audience: realtimeKeys.actor(f.orgA, f.bob), domain: "access" },
-      { audience: realtimeKeys.organization(f.orgA), domain: "tasks" },
+      {
+        audience: realtimeKeys.entity(f.orgA, project.entityId),
+        domain: "tasks",
+        projectId: project.entityId,
+      },
     ]),
   );
   expect(await f.accessLevel(f.bob, project.entityId)).toBe("edit");

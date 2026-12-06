@@ -2,9 +2,18 @@ import {
   agentWorkChangeChannel,
   type AgentWorkChange,
 } from "@substrate/contracts/agent-work/desktop";
-import { authChangeChannel, type HarnessAuthChange } from "@substrate/contracts/harness/ipc";
+import {
+  authChangeChannel,
+  skillsChangeChannel,
+  type HarnessAuthChange,
+  type HarnessSkillsChange,
+} from "@substrate/contracts/harness/ipc";
 import type { NoticeTarget } from "@substrate/contracts/notifications/notice";
-import { realtimeEventChannel, type RealtimeUpdate } from "@substrate/contracts/realtime";
+import {
+  realtimeEventChannel,
+  type RealtimeUpdate,
+  type RealtimeView,
+} from "@substrate/contracts/realtime";
 
 import { createAgentWorkService } from "../agents/service.ts";
 import { sessionTokenCookie } from "../auth/auth-client.ts";
@@ -20,14 +29,13 @@ import type { ScreenNotifications } from "../notifications/screen-notifications.
 import { DesktopSessionAuthority } from "../session/desktop-session-authority.ts";
 import { readCalendarFeed } from "../transport/calendar-feed.ts";
 import { createAgentNotifications } from "../transport/notices/agent-notifications.ts";
-import {
-  createMessageNotifications,
-  type NativeAlert,
-} from "../transport/notices/message-notifications.ts";
+import { createMessageNotifications } from "../transport/notices/message-notifications.ts";
+import type { NativeAlert } from "../transport/notices/native-alerts.ts";
 import {
   readAgentAlerts,
   readAlertPreferences,
   readNotificationFeed,
+  sharedRead,
 } from "../transport/notices/notification-feed.ts";
 import { createRealtimeController } from "../transport/realtime/controller.ts";
 import { createDesktopPresenceActivity } from "../transport/realtime/presence-activity.ts";
@@ -43,7 +51,10 @@ export function composeDesktop(options: {
   device: { name: string; platform: string };
   workerEntry: string;
   migrationsDirectory?: string;
-  emit(channel: string, value: AgentWorkChange | RealtimeUpdate | HarnessAuthChange): void;
+  emit(
+    channel: string,
+    value: AgentWorkChange | RealtimeUpdate | HarnessAuthChange | HarnessSkillsChange,
+  ): void;
   showNotification?: (alert: NativeAlert, onClick: () => Promise<void>) => () => void;
   openNotification?: (target: NoticeTarget) => void;
   screenNotifications?: Pick<ScreenNotifications, "center" | "store" | "deactivate">;
@@ -79,6 +90,7 @@ export function composeDesktop(options: {
     ...options,
     authority,
     onAuthChange: (change) => options.emit(authChangeChannel, change),
+    onSkillsChange: (change) => options.emit(skillsChangeChannel, change),
     localToolHandler: (request) => agentWork.handleLocalTool(request),
     mcpServers: agentWork.mcpServers,
     workspaces: agentWork.workspaces,
@@ -87,6 +99,8 @@ export function composeDesktop(options: {
     approval: {
       status: (organizationId, requestId) => agentWork.requestStatus(organizationId, requestId),
       waiting: (request, requestId) => agentWork.awaitApproval(request, requestId),
+      nextChange: (organizationId, milliseconds) =>
+        agentWork.nextChange(organizationId, milliseconds),
     },
     createWorker: (directory, proxy, localTools, onAuthChange) =>
       createHarnessProcess(
@@ -102,19 +116,21 @@ export function composeDesktop(options: {
       ),
   });
   let notificationOrganization: string | null = null;
-  const notifications = createMessageNotifications({
-    read: (organizationId) => readNotificationFeed(options, organizationId),
-    readPreferences: () => readAlertPreferences(options),
+  // Message and agent alerts read the same settings at the same moments: one read serves both.
+  const alertPreferences = sharedRead(() => readAlertPreferences(options));
+  const alerts = {
+    readPreferences: () => alertPreferences.read(),
     sessionKey: () => options.getCookie(),
     show: options.showNotification ?? (() => () => {}),
     open: options.openNotification ?? (() => {}),
+  };
+  const notifications = createMessageNotifications({
+    ...alerts,
+    read: (organizationId) => readNotificationFeed(options, organizationId),
   });
   const agentNotifications = createAgentNotifications({
+    ...alerts,
     read: () => readAgentAlerts(options),
-    readPreferences: () => readAlertPreferences(options),
-    sessionKey: () => options.getCookie(),
-    show: options.showNotification ?? (() => () => {}),
-    open: options.openNotification ?? (() => {}),
   });
   const screen = options.screenNotifications;
   const meetingReminders =
@@ -127,11 +143,14 @@ export function composeDesktop(options: {
       openExternal: options.openExternal ?? (() => {}),
       openEvent: options.openCalendarEvent ?? (() => {}),
     });
-  let notificationRecovery: ReturnType<typeof setInterval> | undefined;
   const socket = createRealtimeController({
     backend: options.backend,
     getCookie: () => options.getCookie(),
     emit: (event) => {
+      // A read that began before this socket or this settings change may not show it.
+      const settingsChanged =
+        event.type === "change" && event.domain === "notification-preferences";
+      if (event.type === "ready" || settingsChanged) alertPreferences.restart();
       options.emit(realtimeEventChannel, event);
       agentWork.onRealtime(event);
       void meetingReminders?.receive(event);
@@ -143,6 +162,8 @@ export function composeDesktop(options: {
       else void notifications.receive(event);
     },
   });
+  // Timers stop while the machine sleeps: at wake, end a socket that no longer hears the server.
+  powerMonitor.on("resume", () => socket.checkLiveness());
   let stopPresence: (() => void) | undefined;
   const realtime = {
     connect(input: { organizationId: string | null }) {
@@ -155,12 +176,6 @@ export function composeDesktop(options: {
         onChange: (activity) => socket.setPresenceActivity({ activity }),
       });
       socket.connect(input);
-      clearInterval(notificationRecovery);
-      notificationRecovery = setInterval(() => {
-        void notifications.reconcile();
-        void agentNotifications.reconcile();
-      }, 30_000);
-      notificationRecovery.unref();
     },
     disconnect() {
       notificationOrganization = null;
@@ -168,12 +183,11 @@ export function composeDesktop(options: {
       stopPresence = undefined;
       notifications.disconnect();
       agentNotifications.disconnect();
-      clearInterval(notificationRecovery);
-      notificationRecovery = undefined;
       socket.disconnect();
     },
     watchPresence: (input: { actorIds: string[]; refresh?: boolean }) =>
       socket.watchPresence(input),
+    setViewing: (input: { views: RealtimeView[] }) => socket.setViewing(input),
   };
   const lifecycle = createLifecycle({
     stopAgentWork: () => agentWork.stop(),

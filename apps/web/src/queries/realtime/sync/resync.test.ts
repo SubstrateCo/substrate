@@ -1,13 +1,67 @@
+import type { AppSettings } from "@substrate/contracts/apps";
+import { ApiError } from "@substrate/contracts/http-result";
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 
+import { queryDefaults } from "../../defaults";
 import { queryKeys } from "../../keys";
+import { organizationAppsOptions } from "../../organizations/apps/apps";
 import { coveredReady, testRealtimeCache } from "../test-support";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
+
+test("a reconnect reads each active query once, through the realtime resync", async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { ...queryDefaults, staleTime: 0, retry: false } },
+  });
+  client.mount();
+  const reads = { messages: 0, apps: 0 };
+  const settings: AppSettings = { organizationId: "org", enabledApps: [] };
+  const readMessages = async () => {
+    reads.messages++;
+    return ["message"];
+  };
+  const readApps = async () => {
+    reads.apps++;
+    return settings;
+  };
+  const observers = [
+    new QueryObserver(client, {
+      queryKey: queryKeys.messages("org", "conversation"),
+      initialData: ["message"],
+      queryFn: readMessages,
+    }),
+    new QueryObserver(client, {
+      ...organizationAppsOptions("org", "user"),
+      initialData: settings,
+      queryFn: readApps,
+    }),
+  ];
+  const stops = observers.map((observer) => observer.subscribe(() => {}));
+  const cache = testRealtimeCache(client);
+  try {
+    await cache.receive(coveredReady());
+    await advanceTimersAsync(100);
+    reads.messages = 0;
+    reads.apps = 0;
+    onlineManager.setOnline(false);
+    onlineManager.setOnline(true);
+    // The socket reconnects after the browser is online again.
+    await advanceTimersAsync(100);
+    await cache.receive(coveredReady());
+    await advanceTimersAsync(100);
+    expect(reads).toEqual({ messages: 1, apps: 1 });
+  } finally {
+    onlineManager.setOnline(true);
+    cache.dispose();
+    stops.forEach((stop) => stop());
+    client.unmount();
+    client.clear();
+  }
+});
 
 test("overlapping timer, focus and visibility reconciliations keep content visible and share one recovery read", async () => {
   const client = new QueryClient();
@@ -290,6 +344,83 @@ test("reconciliation keeps unmounted history cached but stale, so its next view 
   } finally {
     cache.dispose();
     unsubscribe();
+    client.clear();
+  }
+});
+
+test("a resync reads the app settings only through the current workspace, which carries them", async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { ...queryDefaults, staleTime: 0, retry: false } },
+  });
+  client.mount();
+  const reads = { workspace: 0, apps: 0 };
+  let enabledApps: AppSettings["enabledApps"] = [];
+  const readWorkspace = async () => {
+    reads.workspace++;
+    // As currentOrganizationQueryOptions does with the response's settings.
+    client.setQueriesData<AppSettings>(
+      { queryKey: queryKeys.organizationApps("org") },
+      {
+        organizationId: "org",
+        enabledApps,
+      },
+    );
+    return { name: "Org" };
+  };
+  const readApps = async () => {
+    reads.apps++;
+    return { organizationId: "org", enabledApps } satisfies AppSettings;
+  };
+  const observers = [
+    new QueryObserver(client, {
+      queryKey: queryKeys.organizationSummary("org"),
+      initialData: { name: "Org" },
+      queryFn: readWorkspace,
+    }),
+    new QueryObserver(client, {
+      ...organizationAppsOptions("org", "user"),
+      initialData: { organizationId: "org", enabledApps },
+      queryFn: readApps,
+    }),
+  ];
+  const stops = observers.map((observer) => observer.subscribe(() => {}));
+  const cache = testRealtimeCache(client);
+  try {
+    await cache.receive(coveredReady());
+    await advanceTimersAsync(100);
+    reads.workspace = 0;
+    reads.apps = 0;
+    enabledApps = ["tables"];
+    await cache.receive(coveredReady());
+    await advanceTimersAsync(100);
+    expect(reads).toEqual({ workspace: 1, apps: 0 });
+    expect(client.getQueryData<AppSettings>(queryKeys.organizationApps("org", "user"))).toEqual({
+      organizationId: "org",
+      enabledApps: ["tables"],
+    });
+  } finally {
+    cache.dispose();
+    stops.forEach((stop) => stop());
+    client.unmount();
+    client.clear();
+  }
+});
+
+test("a denied current-workspace read also clears the app settings it carries", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const cache = testRealtimeCache(client);
+  const appsKey = queryKeys.organizationApps("org", "user");
+  client.setQueryData<AppSettings>(appsKey, { organizationId: "org", enabledApps: ["tables"] });
+  const denied = async () => {
+    throw new ApiError("FORBIDDEN", "No access.", 403);
+  };
+  try {
+    await client
+      .query({ queryKey: queryKeys.organizationSummary("org"), queryFn: denied })
+      .catch(() => {});
+    expect(client.getQueryData(appsKey)).toBeUndefined();
+  } finally {
+    cache.dispose();
     client.clear();
   }
 });

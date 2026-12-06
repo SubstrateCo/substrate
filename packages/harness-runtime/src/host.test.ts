@@ -7,6 +7,7 @@ import {
 } from "@substrate/contracts/harness-runtime";
 
 import type { AdapterContext, NativeAdapter } from "./adapters/types.ts";
+import { prefixFileMinAgeMs, prefixFilePath } from "./agent-folder/prefix-files.ts";
 import {
   createHarnessHost,
   type ConnectNative,
@@ -18,7 +19,16 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -147,6 +157,38 @@ const open = {
   prefix: "# Managed policy\n",
   mcpServers: [],
 };
+
+test("old prefix files go at start and when their last session closes", async () => {
+  const folder = join(root, "orgs", "org-a", agentId);
+  const prefixes = join(folder, ".substrate", "prefixes");
+  await mkdir(prefixes, { recursive: true });
+  const old = async (prefix: string) => {
+    const file = join(folder, prefixFilePath(prefix));
+    await writeFile(file, prefix);
+    const at = (Date.now() - 2 * prefixFileMinAgeMs) / 1000;
+    await utimes(file, at, at);
+  };
+  await old("stale");
+  const f = await host();
+  try {
+    await flushMicrotasks();
+    await f.host.execute(open);
+    await old(open.prefix);
+    const other = { ...open, sessionId: "session-b", prefix: "# Other\n" };
+    await f.host.execute(other);
+    await f.host.execute({ type: "close", organizationId: "org-a", sessionId: other.sessionId });
+    for (let index = 0; index < 5; index++) await flushMicrotasks();
+    // The open session's file stays; the unused one went at start.
+    expect(await readdir(prefixes)).toEqual([prefixFilePath(open.prefix).split("/").at(-1)!]);
+    await f.host.execute({ type: "close", organizationId: "org-a", sessionId: open.sessionId });
+    // The prune runs after the close, on the file system.
+    for (let wait = 0; wait < 50 && (await readdir(prefixes)).length; wait++)
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(await readdir(prefixes)).toEqual([]);
+  } finally {
+    await f.host.dispose();
+  }
+});
 
 test("keeper folders isolate instructions, tools and model choice", async () => {
   const f = await host();

@@ -1,7 +1,6 @@
 import type { activityList } from "@substrate/contracts/activity";
 import type {
   contextWorkspace,
-  contextResponsible,
   contextEntity,
   contextFollow,
   contextRelated,
@@ -13,7 +12,6 @@ import type {
   contextSearch,
   contextRecordLabels,
   contextSourceTask,
-  contextNotification,
   contextNotificationPage,
 } from "@substrate/contracts/context/input";
 import type {
@@ -45,17 +43,8 @@ export function createContextService({
         ),
       );
     },
-    getResponsible(this: void, scope: WorkspaceScope, input: z.output<typeof contextResponsible>) {
-      return serviceResult(() => scope.repositories.context.responsible(input));
-    },
-    getMessageLinks(this: void, scope: WorkspaceScope, input: z.output<typeof contextMessage>) {
-      return serviceResult(() => scope.repositories.context.messageLinks(input.messageId));
-    },
     getMessagePage(this: void, scope: WorkspaceScope, input: z.output<typeof contextMessagePage>) {
       return serviceResult(() => scope.repositories.context.messagePage(input.messageIds));
-    },
-    getMessagePeople(this: void, scope: WorkspaceScope, input: z.output<typeof contextMessage>) {
-      return serviceResult(() => scope.repositories.context.messagePeople(input.messageId));
     },
     getRelatedContext(this: void, scope: WorkspaceScope, input: z.output<typeof contextRelated>) {
       const { entityId, group, cursor, limit } = input;
@@ -151,9 +140,6 @@ export function createContextService({
         }),
       );
     },
-    getNotifications(this: void, scope: WorkspaceScope, _input: z.output<typeof contextWorkspace>) {
-      return serviceResult(() => scope.repositories.feed.list());
-    },
     getNotificationGroups(
       this: void,
       scope: WorkspaceScope,
@@ -197,12 +183,6 @@ export function createContextService({
         });
         const items = rows.slice(0, input.limit);
         return { items, nextCursor: rows.length > input.limit ? items.at(-1)!.id : null };
-      });
-    },
-    markRead(this: void, scope: WorkspaceScope, input: z.output<typeof contextNotification>) {
-      return serviceResult(async () => {
-        await publish(await scope.repositories.feed.markRead(input.id));
-        return null;
       });
     },
     markEntityRead(this: void, scope: WorkspaceScope, input: z.output<typeof contextEntity>) {

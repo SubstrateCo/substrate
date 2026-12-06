@@ -2,10 +2,10 @@ import { inFlightReads } from "@substrate/contracts/in-flight";
 
 import type { QueryClient } from "@tanstack/react-query";
 
+import { appendedMessages } from "../../context/empty-context";
 import { queryKeys } from "../../keys";
 import { messageHistoryCache, messagesQueryOptions } from "../options";
-import { loadMessageTarget } from "@/api/context/message-targets";
-import { listMessages, type Message } from "@/api/messaging/requests";
+import { listMessages, loadMessageSummary, type Message } from "@/api/messaging/requests";
 
 export const historyPageSize = 50;
 
@@ -64,15 +64,15 @@ export async function refreshReplyCount(
   client: QueryClient,
   location: MessageLocation,
   {
-    load = loadMessageTarget,
+    load = loadMessageSummary,
     shouldApply = () => true,
-  }: { load?: typeof loadMessageTarget; shouldApply?: () => boolean } = {},
+  }: { load?: typeof loadMessageSummary; shouldApply?: () => boolean } = {},
 ): Promise<boolean> {
   const { organizationId, conversationId, threadId } = location;
   if (!threadId) return false;
   let count: number;
   try {
-    count = (await load(organizationId, conversationId, threadId)).root.replyCount;
+    count = (await load(organizationId, conversationId, threadId)).replyCount;
   } catch {
     return false;
   }
@@ -83,6 +83,30 @@ export async function refreshReplyCount(
         row.id === threadId && row.replyCount < count ? { ...row, replyCount: count } : row,
       ),
     );
+  return true;
+}
+
+/**
+ * Appends a message this client sent, as the send returned it, when the loaded latest page ends
+ * with the message that preceded it. Otherwise another message may sit between them, and the
+ * caller reads the page instead.
+ */
+export function appendSentMessage(
+  client: QueryClient,
+  location: MessageLocation,
+  { previousMessageId, ...sent }: Message & { previousMessageId: string | null },
+) {
+  const query = latestPage(client, location);
+  const settled =
+    query?.state.status === "success" &&
+    query.state.fetchStatus === "idle" &&
+    !query.state.isInvalidated;
+  if (!query || !settled) return false;
+  const rows = query.state.data ?? [];
+  if (rows.some((row) => row.id === sent.id)) return true;
+  if ((rows.at(-1)?.id ?? null) !== previousMessageId) return false;
+  appendedMessages(client, [sent]);
+  client.setQueryData(query.queryKey, [...rows, sent].slice(-historyPageSize));
   return true;
 }
 
@@ -123,6 +147,7 @@ export async function appendNewMessages(
     if (!current || client.getQueryCache().get(query.queryHash) !== query) return false;
     const known = new Set(current.map((row) => row.id));
     const added = newer.filter((row) => !known.has(row.id));
+    appendedMessages(client, added);
     if (added.length)
       client.setQueryData(query.queryKey, [...current, ...added].slice(-historyPageSize));
     // A message that committed late can sort before the page's newest row; this read misses it.

@@ -31,6 +31,7 @@ import {
 } from "@/features/messaging/queries/conversations/use-conversation-management";
 import {
   useOwnAgents,
+  useConversationMembers,
   useWorkspacePeople,
 } from "@/features/messaging/queries/conversations/use-conversations";
 import type { Conversation, ConversationMember } from "@/features/messaging/types";
@@ -67,9 +68,12 @@ export function ConversationDetailsSheet({
   const impact = useDeleteImpact(organizationId, conversation.id, panel?.kind === "delete");
   const name = conversationLabel(conversation);
   const leaving = canLeave(conversation);
-  const leaveCandidates = leaveOwnerCandidates(conversation, viewerId);
-  const transferCandidates = ownerCandidates(conversation);
-  const memberIds = new Set(humanMembers(conversation.members).map((person) => person.userId));
+  // A channel's people load with the sheet; the list carries only its agents.
+  const members = useConversationMembers(organizationId, conversation) ?? conversation.members;
+  const withMembers = { ...conversation, members };
+  const leaveCandidates = leaveOwnerCandidates(withMembers, viewerId);
+  const transferCandidates = ownerCandidates(withMembers);
+  const memberIds = new Set(humanMembers(members).map((person) => person.userId));
   const kindNoun = conversation.kind === "channel" ? "channel" : "group";
   let busyAgent: string | undefined;
   if (manage.addAgent.isPending) busyAgent = manage.addAgent.variables;
@@ -82,6 +86,7 @@ export function ConversationDetailsSheet({
     <PanelSheet title={name} onClose={onClose}>
       <MembersSection
         conversation={conversation}
+        members={members}
         viewerId={viewerId}
         canRemove={(member) => canRemovePerson(conversation, viewerId, member)}
         onRemove={(member) => setPanel({ kind: "remove", member })}
@@ -207,7 +212,7 @@ export function ConversationDetailsSheet({
           )}
           value={undefined}
           onSelect={(userId) => {
-            const person = conversation.members.find((member) => member.userId === userId);
+            const person = members.find((member) => member.userId === userId);
             setPanel(
               panel.purpose === "leave"
                 ? { kind: "leave", newOwnerUserId: userId }

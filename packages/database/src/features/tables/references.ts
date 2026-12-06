@@ -14,7 +14,7 @@ import { entityAppsEnabled } from "../../core/permissions/app-visibility";
 import type { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, AppDisabledError, ValidationError } from "../../errors";
 import { tableRowReferences } from "./schema";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 const container = alias(entities, "reference_container");
@@ -105,56 +105,77 @@ async function requireReadable(ctx: RepositoryContext, entityIds: string[]) {
   }
 }
 
+/** The cells one row write sets or clears. */
+export interface CellWrite {
+  rowId: string;
+  set: RowValues;
+  clear: string[];
+  /** The row was created in this write, so its cells hold no references yet. */
+  fresh: boolean;
+}
+
+/** `(row, column)` pairs, to match the cells of many rows in one statement. */
+export function cellPairs(
+  rowColumn: SQLWrapper,
+  columnColumn: SQLWrapper,
+  cells: { rowId: string; columnId: string }[],
+) {
+  return sql`(${rowColumn}, ${columnColumn}) IN (${sql.join(
+    cells.map((cell) => sql`(${cell.rowId}::uuid, ${cell.columnId}::uuid)`),
+    sql`, `,
+  )})`;
+}
+
 /**
- * Replaces the record cells that `set` or `clear` names. A record newly added to a cell must be
- * one the writer can open, of a type the column allows, and not archived. A reference already in
- * the cell may stay even when the writer cannot open it. Runs in the row write's transaction,
- * after the caller checked edit access on the table.
+ * Replaces the record cells that each write's `set` or `clear` names, for all rows in one set of
+ * statements. A record newly added to a cell must be one the writer can open, of a type the column
+ * allows, and not archived. A reference already in the cell may stay even when the writer cannot
+ * open it. Runs in the row write's transaction, after the caller checked edit access on the table.
  */
 export async function writeReferences(
   ctx: RepositoryContext,
   tableId: string,
-  rowId: string,
   columns: TableColumn[],
-  set: RowValues,
-  clear: string[],
+  writes: CellWrite[],
 ) {
-  const changed = columns.flatMap((column) =>
-    column.type === "record" && (Object.hasOwn(set, column.id) || clear.includes(column.id))
-      ? [column]
-      : [],
-  );
-  if (!changed.length) return;
-  const chosen = (column: TableColumn) => {
-    const value = set[column.id];
-    return Array.isArray(value) ? value : [];
-  };
-  const changedCells = and(
-    eq(tableRowReferences.organizationId, ctx.scope.organizationId),
-    eq(tableRowReferences.rowEntityId, rowId),
-    inArray(
-      tableRowReferences.columnId,
-      changed.map((column) => column.id),
+  const cells = writes.flatMap((write) =>
+    columns.flatMap((column) =>
+      column.type === "record" &&
+      (Object.hasOwn(write.set, column.id) || write.clear.includes(column.id))
+        ? [{ write, column, rowId: write.rowId, columnId: column.id }]
+        : [],
     ),
   );
-  const current = await ctx.db
-    .select({
-      columnId: tableRowReferences.columnId,
-      entityId: tableRowReferences.referencedEntityId,
-    })
-    .from(tableRowReferences)
-    .where(changedCells);
-  const kept = new Set(current.map((item) => `${item.columnId}:${item.entityId}`));
-  const added = changed.flatMap((column) =>
-    chosen(column)
-      .filter((entityId) => !kept.has(`${column.id}:${entityId}`))
-      .map((entityId) => ({ column, entityId })),
+  if (!cells.length) return;
+  const chosen = ({ write, column }: (typeof cells)[number]) => {
+    const value = write.set[column.id];
+    return Array.isArray(value) ? value : [];
+  };
+  const replaced = cells.filter((cell) => !cell.write.fresh);
+  const replacedCells = replaced.length
+    ? and(
+        eq(tableRowReferences.organizationId, ctx.scope.organizationId),
+        cellPairs(tableRowReferences.rowEntityId, tableRowReferences.columnId, replaced),
+      )
+    : undefined;
+  const current = replacedCells
+    ? await ctx.db
+        .select({
+          rowId: tableRowReferences.rowEntityId,
+          columnId: tableRowReferences.columnId,
+          entityId: tableRowReferences.referencedEntityId,
+        })
+        .from(tableRowReferences)
+        .where(replacedCells)
+    : [];
+  const kept = new Set(current.map((item) => `${item.rowId}:${item.columnId}:${item.entityId}`));
+  const added = cells.flatMap((cell) =>
+    chosen(cell)
+      .filter((entityId) => !kept.has(`${cell.rowId}:${cell.columnId}:${entityId}`))
+      .map((entityId) => ({ column: cell.column, entityId })),
   );
   if (added.length) {
-    const accesses = await requireReadable(
-      ctx,
-      added.map((item) => item.entityId),
-    );
+    const accesses = await requireReadable(ctx, [...new Set(added.map((item) => item.entityId))]);
     const records = new Map(accesses.map((access) => [access.entity.entityId, access.entity]));
     for (const { column, entityId } of added) {
       const record = records.get(entityId);
@@ -166,13 +187,13 @@ export async function writeReferences(
       requireUnarchived(record, "An archived record cannot be added to a cell. Restore it first.");
     }
   }
-  await ctx.db.delete(tableRowReferences).where(changedCells);
-  const rows = changed.flatMap((column) =>
-    chosen(column).map((referencedEntityId, position) => ({
+  if (replacedCells) await ctx.db.delete(tableRowReferences).where(replacedCells);
+  const rows = cells.flatMap((cell) =>
+    chosen(cell).map((referencedEntityId, position) => ({
       organizationId: ctx.scope.organizationId,
       tableEntityId: tableId,
-      rowEntityId: rowId,
-      columnId: column.id,
+      rowEntityId: cell.rowId,
+      columnId: cell.columnId,
       referencedEntityId,
       position,
     })),

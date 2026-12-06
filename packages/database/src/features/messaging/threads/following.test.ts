@@ -11,6 +11,7 @@ import { ensureDiscussion } from "../discussions";
 import { createMessagingService } from "../service";
 import { messagingThreadFollowers } from "./following.schema";
 import { expect, test } from "bun:test";
+import { sql } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -87,7 +88,15 @@ test("a follow choice is stored once per person and thread, and refreshes the pe
     );
   expect(await set(false)).toMatchObject({
     result: { following: false, explicit: true },
-    hints: [{ audience: realtimeKeys.actor(f.orgA, f.alice), domain: "messaging", scope: "read" }],
+    hints: [
+      {
+        audience: realtimeKeys.actor(f.orgA, f.alice),
+        domain: "messaging",
+        scope: "read",
+        conversationId: channel.id,
+        threadId: root.id,
+      },
+    ],
   });
   await set(true);
   expect(await f.db.select().from(messagingThreadFollowers)).toEqual([
@@ -103,4 +112,29 @@ test("a follow choice is stored once per person and thread, and refreshes the pe
     following: true,
     explicit: true,
   });
+});
+
+test("the same follow choice again writes nothing and sends no hint", async () => {
+  const { channel, root } = await privateThread();
+  const set = (following: boolean) =>
+    commit(f.db, (tx) =>
+      createMessagingService(tx, { userId: "alice", organizationId: f.orgA }).setThreadFollowing(
+        channel.id,
+        root.id,
+        following,
+      ),
+    );
+  const version = async () =>
+    (await f.db.execute<{ xmin: string }>(sql`SELECT xmin FROM ${messagingThreadFollowers}`))[0]
+      ?.xmin;
+  // A first explicit choice is written even when it matches the implicit state: it then stands.
+  expect((await set(true)).hints).toHaveLength(1);
+  const written = await version();
+  expect(await set(true)).toEqual(
+    expect.objectContaining({ result: { following: true, explicit: true }, hints: [] }),
+  );
+  // No new row version: the guarded update matched nothing.
+  expect(await version()).toBe(written);
+  expect((await set(false)).hints).toHaveLength(1);
+  expect(await version()).not.toBe(written);
 });

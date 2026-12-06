@@ -20,6 +20,7 @@ import { appEnabledCondition } from "../../core/permissions/app-visibility";
 import { RepositoryContext } from "../../core/repository-context";
 import { ValidationError } from "../../errors";
 import { recordActivities } from "../activity/activity";
+import { completionGates } from "./completion/queries";
 import { calendarEventAttendees, calendarEvents, calendars } from "./schema";
 import { hasCalendarScope } from "./scope";
 import {
@@ -32,11 +33,12 @@ import {
   isNull,
   lt,
   lte,
+  ne,
   or,
   sql,
   type AnyColumn,
 } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
+import { alias, type PgSelect } from "drizzle-orm/pg-core";
 
 export interface CalendarSyncClaim {
   organizationId: string;
@@ -49,6 +51,11 @@ export interface CalendarSyncClaim {
   syncCursor: string | null;
   syncWindowStart: Date;
   leaseToken: string;
+  /**
+   * The run is due only by the regular schedule: the last run succeeded and nobody asked for a
+   * sync since. Open views hear of such a run only when it changes events.
+   */
+  scheduled: boolean;
 }
 
 /** The claim of a calendar row that holds `leaseToken`, or null when it has no credential. */
@@ -68,6 +75,13 @@ export function calendarSyncClaim(
     syncCursor: row.syncCursor,
     syncWindowStart: row.syncWindowStart,
     leaseToken,
+    // A successful run sets the next run one interval after it. A manual sync, a backfill, a
+    // resume and a retry all set another time or status.
+    scheduled:
+      row.syncStatus === "active" &&
+      row.syncErrorCode === null &&
+      row.lastSyncedAt !== null &&
+      row.nextSyncAt?.getTime() === row.lastSyncedAt.getTime() + calendarSyncIntervalMs,
   };
 }
 
@@ -94,6 +108,15 @@ const updatedEventFields = [
   "providerUpdatedAt",
   "syncGeneration",
 ] as const satisfies readonly (keyof typeof calendarEvents.$inferInsert)[];
+const updatedAttendeeFields = [
+  "email",
+  "displayName",
+  "responseStatus",
+  "isOrganizer",
+  "isSelf",
+  "isOptional",
+  "isResource",
+] as const satisfies readonly (keyof typeof calendarEventAttendees.$inferInsert)[];
 
 /** Entity titles hold at most 500 characters; providers allow longer event titles. */
 function eventTitle(event: ProviderCalendarEvent) {
@@ -105,6 +128,12 @@ function chunks<T>(values: T[]) {
   for (let index = 0; index < values.length; index += chunkSize)
     result.push(values.slice(index, index + chunkSize));
   return result;
+}
+
+function eventFields(prefix: string) {
+  return sql.raw(
+    `(${updatedEventFields.map((field) => `${prefix}."${calendarEvents[field].name}"`).join(", ")})`,
+  );
 }
 
 function excluded(column: AnyColumn) {
@@ -127,6 +156,86 @@ function leaseHeld(claim: CalendarSyncClaim, now: Date) {
   );
 }
 
+const calendarEntity = alias(entities, "calendar_entity");
+const ownerEntity = alias(entities, "owner_entity");
+
+/** Adds the joins that `syncableCalendar` needs to a query of `calendars`. */
+function withCalendarOwner<T extends PgSelect>(query: T) {
+  return query
+    .innerJoin(
+      calendarEntity,
+      and(
+        eq(calendarEntity.organizationId, calendars.organizationId),
+        eq(calendarEntity.entityId, calendars.entityId),
+        isNull(calendarEntity.deletedAt),
+      ),
+    )
+    .innerJoin(
+      actors,
+      and(
+        eq(actors.organizationId, calendars.organizationId),
+        eq(actors.entityId, calendars.ownerActorEntityId),
+      ),
+    )
+    .innerJoin(
+      ownerEntity,
+      and(
+        eq(ownerEntity.organizationId, actors.organizationId),
+        eq(ownerEntity.entityId, actors.entityId),
+        isNull(ownerEntity.deletedAt),
+      ),
+    );
+}
+
+/** A connected calendar of an active owner, with the calendar app enabled. */
+function syncableCalendar() {
+  return and(
+    inArray(calendars.syncStatus, syncableStatuses),
+    isNotNull(calendars.credentialAccountId),
+    activeActorCondition(),
+    appEnabledCondition(calendars.organizationId, "calendar"),
+  );
+}
+
+/**
+ * When calendar work is next due, in one read: the earliest sync that claimCalendarSync could take
+ * (after any lease ends), or the next end of a meeting that claimEndedMeetings could return. Null
+ * when neither is scheduled.
+ */
+export async function nextCalendarWorkAt(db: DatabaseExecutor, now = new Date()) {
+  const nextSync = withCalendarOwner(
+    db
+      .select({ at: sql`min(GREATEST(${calendars.nextSyncAt}, ${calendars.syncLeaseExpiresAt}))` })
+      .from(calendars)
+      .$dynamic(),
+  ).where(and(syncableCalendar(), isNotNull(calendars.nextSyncAt)));
+  const nextEnd = db
+    .select({ endsAt: calendarEvents.endsAt })
+    .from(calendarEvents)
+    .where(
+      and(
+        eq(calendarEvents.organizationId, calendars.organizationId),
+        eq(calendarEvents.calendarEntityId, calendars.entityId),
+        // The predicate of calendar_events_completion_idx, as in endedMeetingsQuery.
+        sql`${calendarEvents.interactionsRecordedAt} IS NULL AND ${calendarEvents.kind} = 'default' AND ${calendarEvents.status} <> 'cancelled'`,
+        gt(calendarEvents.endsAt, now),
+        completionGates(),
+      ),
+    )
+    .orderBy(asc(calendarEvents.endsAt))
+    .limit(1)
+    .as("next_end");
+  const nextMeeting = db
+    .select({ at: sql`min(${nextEnd.endsAt})` })
+    .from(calendars)
+    .innerJoinLateral(nextEnd, sql`true`)
+    .where(eq(calendars.recordsInteractions, true));
+  const [row] = await db.execute<{ at: string | Date | null }>(
+    sql`SELECT LEAST((${nextSync}), (${nextMeeting})) AS at`,
+  );
+  return row?.at ? new Date(row.at) : null;
+}
+
 /**
  * Claims one due calendar across organizations with a new lease, in one statement. The owner must
  * still be an active member, the calendar app enabled, and the calendar connected.
@@ -137,43 +246,18 @@ export async function claimCalendarSync(
 ): Promise<Committed<CalendarSyncClaim | null>> {
   if (!Number.isInteger(leaseMs) || leaseMs < 1)
     throw new ValidationError("The lease must be a positive number of milliseconds.");
-  const calendarEntity = alias(entities, "calendar_entity");
-  const ownerEntity = alias(entities, "owner_entity");
   const candidate = db.$with("candidate").as(
-    db
-      .select({ entityId: sql<string>`${calendars.entityId}`.as("candidate_entity_id") })
-      .from(calendars)
-      .innerJoin(
-        calendarEntity,
-        and(
-          eq(calendarEntity.organizationId, calendars.organizationId),
-          eq(calendarEntity.entityId, calendars.entityId),
-          isNull(calendarEntity.deletedAt),
-        ),
-      )
-      .innerJoin(
-        actors,
-        and(
-          eq(actors.organizationId, calendars.organizationId),
-          eq(actors.entityId, calendars.ownerActorEntityId),
-        ),
-      )
-      .innerJoin(
-        ownerEntity,
-        and(
-          eq(ownerEntity.organizationId, actors.organizationId),
-          eq(ownerEntity.entityId, actors.entityId),
-          isNull(ownerEntity.deletedAt),
-        ),
-      )
+    withCalendarOwner(
+      db
+        .select({ entityId: sql<string>`${calendars.entityId}`.as("candidate_entity_id") })
+        .from(calendars)
+        .$dynamic(),
+    )
       .where(
         and(
-          inArray(calendars.syncStatus, syncableStatuses),
+          syncableCalendar(),
           lte(calendars.nextSyncAt, now),
           or(isNull(calendars.syncLeaseExpiresAt), lte(calendars.syncLeaseExpiresAt, now)),
-          isNotNull(calendars.credentialAccountId),
-          activeActorCondition(),
-          appEnabledCondition(calendars.organizationId, "calendar"),
         ),
       )
       .orderBy(asc(calendars.nextSyncAt))
@@ -192,14 +276,16 @@ export async function claimCalendarSync(
   if (!claim) return { result: null, hints: [] };
   return {
     result: claim,
-    // Open calendar views show that this calendar is syncing now.
-    hints: [
-      recordHint(
-        claim.organizationId,
-        { entityId: claim.calendarEntityId, entityType: "calendar" },
-        ["detail"],
-      ),
-    ],
+    // Open calendar views show that a sync someone asked for, or the first one, runs now.
+    hints: claim.scheduled
+      ? []
+      : [
+          recordHint(
+            claim.organizationId,
+            { entityId: claim.calendarEntityId, entityType: "calendar" },
+            ["detail"],
+          ),
+        ],
   };
 }
 
@@ -309,6 +395,8 @@ async function writeCalendarSync(
   const created = [...incoming.keys()].flatMap((id) =>
     existing.has(id) ? [] : [[id, newId()] as const],
   );
+  // Whether this run wrote any event, title, attendee or cancellation.
+  let changed = created.length > 0;
   for (const rows of chunks(created))
     await db.insert(entities).values(
       rows.map(([providerEventId, entityId]) => ({
@@ -336,8 +424,8 @@ async function writeCalendarSync(
       })),
     );
   // An event's title lives on its entity; the provider may rename an event we already hold.
-  for (const rows of chunks([...existing]))
-    await db.execute(sql`
+  for (const rows of chunks([...existing])) {
+    const renamed = await db.execute(sql`
       UPDATE ${entities} AS e SET title = v.title
       FROM (VALUES ${sql.join(
         rows.map(
@@ -347,14 +435,17 @@ async function writeCalendarSync(
         sql`, `,
       )}) AS v (entity_id, title)
       WHERE e.organization_id = ${organizationId} AND e.entity_id = v.entity_id
-        AND e.title IS DISTINCT FROM v.title`);
+        AND e.title IS DISTINCT FROM v.title
+      RETURNING e.entity_id`);
+    changed ||= renamed.length > 0;
+  }
   const entityIds = new Map([...existing, ...created]);
 
   const values = [...incoming.values()].map((event) =>
     eventValues(claim, entityIds.get(event.providerEventId)!, event, generation),
   );
-  for (const rows of chunks(values))
-    await db
+  for (const rows of chunks(values)) {
+    const written = await db
       .insert(calendarEvents)
       .values(rows)
       .onConflictDoUpdate({
@@ -366,38 +457,82 @@ async function writeCalendarSync(
         set: Object.fromEntries(
           updatedEventFields.map((field) => [field, excluded(calendarEvents[field])]),
         ),
-      });
+        // An unchanged event keeps its row. A full sync raises the generation, so it writes all.
+        setWhere: sql`${eventFields(`"calendar_events"`)} IS DISTINCT FROM ${eventFields("excluded")}`,
+      })
+      .returning({ entityId: calendarEvents.entityId });
+    changed ||= written.length > 0;
+  }
 
-  const upserted = [...entityIds.values()];
-  for (const ids of chunks(upserted))
-    await db
+  const attendees = [...incoming.values()].flatMap((event) =>
+    attendeeValues(organizationId, entityIds.get(event.providerEventId)!, event.attendees),
+  );
+  // Remove only the attendees the provider no longer lists; unchanged attendees keep their rows.
+  for (const ids of chunks([...entityIds.values()])) {
+    const chunk = new Set(ids);
+    const kept = attendees.flatMap((row) =>
+      chunk.has(row.eventEntityId)
+        ? [{ event: row.eventEntityId, email: row.normalizedEmail }]
+        : [],
+    );
+    const removed = await db
       .delete(calendarEventAttendees)
       .where(
         and(
           eq(calendarEventAttendees.organizationId, organizationId),
           inArray(calendarEventAttendees.eventEntityId, ids),
+          sql`NOT EXISTS (SELECT 1 FROM jsonb_to_recordset(${JSON.stringify(kept)}::jsonb) AS kept(event uuid, email text)
+            WHERE kept.event = ${calendarEventAttendees.eventEntityId} AND kept.email = ${calendarEventAttendees.normalizedEmail})`,
         ),
-      );
-  const attendees = [...incoming.values()].flatMap((event) =>
-    attendeeValues(organizationId, entityIds.get(event.providerEventId)!, event.attendees),
-  );
-  for (const rows of chunks(attendees)) await db.insert(calendarEventAttendees).values(rows);
+      )
+      .returning({ email: calendarEventAttendees.normalizedEmail });
+    changed ||= removed.length > 0;
+  }
+  const attendee = (prefix: string) =>
+    sql.raw(
+      `(${updatedAttendeeFields.map((field) => `${prefix}."${calendarEventAttendees[field].name}"`).join(", ")})`,
+    );
+  for (const rows of chunks(attendees)) {
+    const written = await db
+      .insert(calendarEventAttendees)
+      .values(rows)
+      .onConflictDoUpdate({
+        target: [
+          calendarEventAttendees.organizationId,
+          calendarEventAttendees.eventEntityId,
+          calendarEventAttendees.normalizedEmail,
+        ],
+        set: Object.fromEntries(
+          updatedAttendeeFields.map((field) => [field, excluded(calendarEventAttendees[field])]),
+        ),
+        setWhere: sql`${attendee(`"calendar_event_attendees"`)} IS DISTINCT FROM ${attendee("excluded")}`,
+      })
+      .returning({ email: calendarEventAttendees.normalizedEmail });
+    changed ||= written.length > 0;
+  }
 
-  for (const ids of chunks([...new Set(result.cancelledEventIds)]))
-    await db
+  const notCancelled = ne(calendarEvents.status, "cancelled");
+  for (const ids of chunks([...new Set(result.cancelledEventIds)])) {
+    const cancelled = await db
       .update(calendarEvents)
       .set({ status: "cancelled", syncGeneration: generation })
-      .where(and(ofCalendar, inArray(calendarEvents.providerEventId, ids)));
+      .where(and(ofCalendar, inArray(calendarEvents.providerEventId, ids), notCancelled))
+      .returning({ entityId: calendarEvents.entityId });
+    changed ||= cancelled.length > 0;
+  }
 
   // A full sync omits cancelled and deleted events. Cancel them as an incremental sync does, so
-  // their discussions, links and activity stay.
+  // their discussions, links and activity stay. Rows cancelled before keep their generation.
   if (result.fullSync)
     await db
       .update(calendarEvents)
       .set({ status: "cancelled", syncGeneration: generation })
-      .where(and(ofCalendar, lt(calendarEvents.syncGeneration, generation)));
+      .where(and(ofCalendar, lt(calendarEvents.syncGeneration, generation), notCancelled));
 
-  calendarChanged(db, organizationId, calendarEntityId);
+  // A scheduled run that wrote nothing leaves open views as they are. A full sync always writes:
+  // it moves every event to the new generation.
+  if (!claim.scheduled || result.fullSync || changed)
+    calendarChanged(db, organizationId, calendarEntityId);
   return { committed: true };
 }
 

@@ -148,6 +148,7 @@ test("publishing tells the interface's open viewers to reload it", async () => {
   expect(committed.hints).toContainEqual({
     audience: realtimeKeys.entity(f.orgA, board.entityId),
     domain: "interfaces",
+    entityId: board.entityId,
   });
 });
 

@@ -259,6 +259,25 @@ describe("transcriptBody", () => {
     expect(body({ events: { loaded: false, pending: true } }).kind).toBe("loading");
     expect(body({ turn: { loading: true, loaded: false }, local: undefined }).kind).toBe("loading");
   });
+  test("a turn that ended more than 90 days ago says its older steps were removed", () => {
+    const day = 24 * 60 * 60_000;
+    const now = Date.parse("2026-12-01T00:00:00Z");
+    const ended = (days: number) => ({
+      ...loadedTurn,
+      finishedAt: new Date(now - days * day).toISOString(),
+    });
+    // The host found no events and failed the read, or the transcript was never here.
+    expect(body({ turn: ended(91), now, error: failure })).toEqual({ kind: "removed" });
+    expect(body({ turn: ended(91), now, local: false, device: "Studio Mac" }).kind).toBe("removed");
+    // Steps a desktop kept still show; a read under way still loads.
+    expect(body({ turn: ended(91), now, events: { loaded: true, pending: false } }).kind).toBe(
+      "timeline",
+    );
+    expect(body({ turn: ended(91), now, events: { loaded: false, pending: true } }).kind).toBe(
+      "loading",
+    );
+    expect(body({ turn: ended(89), now, error: failure }).kind).toBe("error");
+  });
   test("a failed read with nothing to show is an error", () => {
     expect(body({ turn: { loading: false, loaded: false }, error: failure })).toEqual({
       kind: "error",

@@ -7,6 +7,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { AppsContext } from "./organization-apps-context";
 import { organizationAppsOptions } from "@/queries/organizations/apps/apps";
 import { clearAppData } from "@/queries/organizations/apps/cache";
+import { useRealtimeLive } from "@/queries/realtime/health";
 
 export function OrganizationAppsProvider({
   userId,
@@ -18,7 +19,8 @@ export function OrganizationAppsProvider({
   children: ReactNode;
 }) {
   const client = useQueryClient();
-  const settings = useQuery(organizationAppsOptions(organizationId, userId));
+  const live = useRealtimeLive(organizationId);
+  const settings = useQuery(organizationAppsOptions(organizationId, userId, live));
   const signature = settings.data?.enabledApps.slice().sort().join(",");
   const [applied, setApplied] = useState(signature);
   const ready = !!settings.data && !settings.error && applied === signature;

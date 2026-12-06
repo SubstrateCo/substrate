@@ -5,6 +5,8 @@ export const messagingKeys = {
   all: (scope: QueryScope) => queryKeys.domain(scope, "messaging"),
   conversations: (scope: QueryScope, selectedId?: string) =>
     [...messagingKeys.all(scope), "conversations", selectedId ?? null] as const,
+  members: (scope: QueryScope, conversationId: string) =>
+    [...messagingKeys.all(scope), "members", conversationId] as const,
   unread: (scope: QueryScope) => [...messagingKeys.all(scope), "unread"] as const,
   messages: (scope: QueryScope, conversationId: string, threadId?: string) =>
     [...messagingKeys.all(scope), "messages", conversationId, threadId ?? null] as const,

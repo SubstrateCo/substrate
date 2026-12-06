@@ -1,7 +1,7 @@
 import { recordHint } from "@substrate/contracts/realtime";
 
-import { ValidationError, mapPostgresError } from "../../errors";
-import { RepositoryContext, pageSize, type EntityAccess } from "../repository-context";
+import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
+import { pageSize, type EntityAccess, type RepositoryContext } from "../repository-context";
 import { entityLinks } from "./schema";
 import { and, asc, eq, or, sql, type SQLWrapper } from "drizzle-orm";
 
@@ -57,17 +57,24 @@ export async function recordCreatedFrom(
 
 type RelatedInput = { entityId: string; otherEntityId: string };
 
+/** Edit access on the record being changed and view access on the other, in one read. */
+async function linkEnds(ctx: RepositoryContext, input: RelatedInput) {
+  const ends = await ctx.requireAccessAll([input.entityId, input.otherEntityId], "view");
+  if (ends[0]!.level !== "edit" && ends[0]!.level !== "owner") throw new AccessDeniedError();
+  return ends;
+}
+
 export function linkRepository(context: RepositoryContext) {
   const { scope, db } = context;
   return {
     async create(input: RelatedInput) {
-      return db.transaction(async (tx) => {
-        const ctx = new RepositoryContext(tx, scope);
-        const left = await ctx.requireAccess(input.entityId, "edit");
-        const right = await ctx.requireAccess(input.otherEntityId, "view");
+      // The caller's transaction, when there is one, so the write needs no savepoint.
+      return context.transaction(async (ctx) => {
+        const ends = await linkEnds(ctx, input);
         if (input.entityId === input.otherEntityId)
           throw new ValidationError("Cannot link a record to itself.");
-        const [link] = await tx
+        // A duplicate inserts nothing instead of failing, which would end the caller's transaction.
+        const [link] = await ctx.db
           .insert(entityLinks)
           .values({
             organizationId: scope.organizationId,
@@ -75,15 +82,12 @@ export function linkRepository(context: RepositoryContext) {
             relationType: "related_to",
             createdByActorEntityId: scope.actorEntityId,
           })
-          .returning()
-          .catch((error: Error) =>
-            mapPostgresError(error, {
-              uniqueConstraint: { entity_links_pair_unique: "These records are already linked." },
-            }),
-          );
-        for (const { entity } of [left, right])
+          .onConflictDoNothing()
+          .returning();
+        if (!link) throw new ConflictError("These records are already linked.");
+        for (const { entity } of ends)
           ctx.effects.hint(recordHint(scope.organizationId, entity, ["related"]));
-        return link!;
+        return link;
       });
     },
 
@@ -111,12 +115,10 @@ export function linkRepository(context: RepositoryContext) {
     },
 
     async remove(input: RelatedInput) {
-      await db.transaction(async (tx) => {
-        const ctx = new RepositoryContext(tx, scope);
-        const left = await ctx.requireAccess(input.entityId, "edit");
-        const right = await ctx.requireAccess(input.otherEntityId, "view");
+      await context.transaction(async (ctx) => {
+        const ends = await linkEnds(ctx, input);
         const pair = relatedPair(input.entityId, input.otherEntityId);
-        await tx
+        await ctx.db
           .delete(entityLinks)
           .where(
             and(
@@ -126,7 +128,7 @@ export function linkRepository(context: RepositoryContext) {
               eq(entityLinks.relationType, "related_to"),
             ),
           );
-        for (const { entity } of [left, right])
+        for (const { entity } of ends)
           ctx.effects.hint(recordHint(scope.organizationId, entity, ["related"]));
       });
     },

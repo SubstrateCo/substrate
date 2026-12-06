@@ -5,7 +5,8 @@ storybook-static/
 prototypes/
 prototype/
 coverage/
-/docs/
+/docs/*
+!/docs/PERF.md
 .tanstack/
 .runtime/
 playwright-report/

@@ -8,7 +8,7 @@ import {
   type ActivityPageOptions,
 } from "@substrate/contracts/activity";
 import { managedPicture } from "@substrate/contracts/files/pictures";
-import { recordHint } from "@substrate/contracts/realtime";
+import { attentionHint, recordHint, type RecordAspect } from "@substrate/contracts/realtime";
 import type { EntityType } from "@substrate/contracts/records";
 import { recordTypes, type RecordType } from "@substrate/contracts/records";
 
@@ -26,7 +26,7 @@ import { messagingConversations, messagingMessages } from "../messaging/schema";
 import { workChangeHints, workHint } from "../realtime/routing";
 import { notifyAssignment } from "./events";
 import { entityActivity } from "./schema";
-import { and, asc, desc, eq, gte, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, gte, isNull, lt, or, sql, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 /** A record the caller has already checked, so the writer need not read its access again. */
@@ -36,6 +36,30 @@ export type CheckedEntity = {
   /** The record's access container, when the caller knows it. A task's is its project. */
   accessEntityId?: string;
 };
+
+/** Actions that can move a task or deal into or out of its responsible person's Focus. */
+const focusActions = new Set<string>([
+  "created",
+  "created_from_message",
+  "archived",
+  "restored",
+  "status_changed",
+  "assignee_changed",
+  "due_date_changed",
+  "project_changed",
+  "owner_changed",
+  "stage_changed",
+]);
+
+/** Whether an event can change Focus: due tasks and overdue deals of their responsible person. */
+function changesFocus(event: {
+  entityType: EntityType;
+  action: string;
+  changedFields: readonly string[];
+}) {
+  if (event.entityType !== "task" && event.entityType !== "deal") return false;
+  return focusActions.has(event.action) || event.changedFields.includes("expectedCloseDate");
+}
 
 /** Records one change by the scope's actor. See `recordActivities`. */
 export async function recordActivity(
@@ -55,6 +79,12 @@ export async function recordActivities(
   ctx: RepositoryContext,
   inputs: ActivityInput[],
   checked: (CheckedEntity | { entity: CheckedEntity })[] = [],
+  /**
+   * The aspects each record's hint names, when the caller knows the change is narrower than a
+   * detail change, such as a table whose rows changed. Defaults to detail and activity. No
+   * aspects means the caller sends the record's hint itself.
+   */
+  aspects: (entityId: string) => RecordAspect[] | undefined = () => undefined,
 ) {
   const values = inputs.map((input) => {
     const parsed = activityInput.safeParse(input);
@@ -119,6 +149,13 @@ export async function recordActivities(
         WHERE re.organization_id = entity_activity.organization_id
           AND re.entity_id = entity_activity.entity_id
       )`,
+      responsibleUserId: sql<string | null>`(
+        SELECT ra.user_id FROM entities re
+        JOIN actors ra ON ra.organization_id = re.organization_id
+          AND ra.entity_id = re.responsible_actor_entity_id
+        WHERE re.organization_id = entity_activity.organization_id
+          AND re.entity_id = entity_activity.entity_id
+      )`,
       ...responsibleColumns(entityActivity),
       ...subscriptionColumns(entityActivity),
     });
@@ -139,18 +176,31 @@ export async function recordActivities(
     ),
   );
   for (const hint of subscribed) ctx.effects.hint(hint);
-  for (const row of rows)
-    ctx.effects.hint(
-      recordHint(
-        ctx.scope.organizationId,
-        {
-          entityId: row.entityId,
-          entityType: row.entityType,
-          accessEntityId: containers.get(row.entityId),
-        },
-        ["detail", "activity"],
-      ),
-    );
+  for (const row of rows) {
+    const named = aspects(row.entityId) ?? ["detail", "activity"];
+    // No aspects: the caller hints this record itself.
+    if (named.length)
+      ctx.effects.hint(
+        recordHint(
+          ctx.scope.organizationId,
+          {
+            entityId: row.entityId,
+            entityType: row.entityType,
+            accessEntityId: containers.get(row.entityId),
+          },
+          named,
+        ),
+      );
+  }
+  // The responsible person's Focus may now list or drop the record, in every workspace they see.
+  // A person changing their own record sees it here; their other workspaces read it at the backstop.
+  for (const event of written)
+    if (
+      event.responsibleUserId &&
+      event.responsibleActorEntityId !== ctx.scope.actorEntityId &&
+      changesFocus(event)
+    )
+      ctx.effects.hint(attentionHint(event.responsibleUserId, ctx.scope.organizationId));
   for (const event of written) {
     const record: RecordType = recordTypes[event.entityType];
     if (
@@ -189,9 +239,10 @@ export type ActivityListOptions = ActivityPageOptions & {
   until?: Date;
   /** The person whose conversations decide which message events show. */
   userId?: string;
+  /** Also read the values before and after each change, which only history tools show. */
+  changes?: boolean;
 };
 
-const createdMs = sql`date_trunc('milliseconds', ${entityActivity.createdAt})`;
 const childRecord = alias(entities, "activity_child_record");
 
 /**
@@ -201,7 +252,14 @@ const childRecord = alias(entities, "activity_child_record");
 export async function listActivity(
   ctx: RepositoryContext,
   entityId: string,
-  { after, since, until, userId = ctx.scope.userId, ...page }: ActivityListOptions = {},
+  {
+    after,
+    since,
+    until,
+    userId = ctx.scope.userId,
+    changes = false,
+    ...page
+  }: ActivityListOptions = {},
 ): Promise<{ items: StoredActivity[]; nextCursor: ActivityPage["nextCursor"] }> {
   const parsed = activityPageOptions.safeParse(page);
   if (!parsed.success) throw new ValidationError("Invalid activity cursor or limit.");
@@ -209,10 +267,97 @@ export async function listActivity(
   await ctx.requireAccess(entityId, "view");
   const { before, limit = 50 } = parsed.data;
   const { organizationId } = ctx.scope;
+  const order = (event: { id: SQLWrapper; createdAt: SQLWrapper }) =>
+    after !== undefined ? [asc(event.id)] : [desc(event.createdAt), desc(event.id)];
+  // The page reads only this record's events, newest first along the page index, and stops at
+  // the limit. The names, pictures and messages are joined to the page rows afterwards.
+  const events = ctx.db
+    .select({
+      id: entityActivity.id,
+      entityId: entityActivity.entityId,
+      entityType: entityActivity.entityType,
+      action: entityActivity.action,
+      changedFields: entityActivity.changedFields,
+      createdAt: entityActivity.createdAt,
+      actorEntityId: entityActivity.actorEntityId,
+      relatedEntityId: entityActivity.relatedEntityId,
+      conversationId: entityActivity.conversationId,
+      messageId: entityActivity.messageId,
+      requestId: entityActivity.requestId,
+      changes: changes
+        ? entityActivity.changes
+        : sql<StoredActivity["changes"]>`NULL`.as("changes"),
+      // Microseconds, so the cursor names the exact position in the order of the page index.
+      cursorCreatedAt:
+        sql<string>`to_char(${entityActivity.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
+          "cursor_created_at",
+        ),
+    })
+    .from(entityActivity)
+    .where(
+      and(
+        eq(entityActivity.organizationId, organizationId),
+        eq(entityActivity.entityId, entityId),
+        or(
+          isNull(entityActivity.relatedEntityId),
+          exists(
+            ctx.db
+              .select({ entityId: childRecord.entityId })
+              .from(childRecord)
+              .where(
+                and(
+                  eq(childRecord.organizationId, entityActivity.organizationId),
+                  eq(childRecord.entityId, entityActivity.relatedEntityId),
+                  eq(childRecord.accessEntityId, entityActivity.entityId),
+                ),
+              ),
+          ),
+          ctx.readable(entityActivity.relatedEntityId),
+        ),
+        userId
+          ? or(
+              isNull(entityActivity.messageId),
+              exists(
+                ctx.db
+                  .select({ id: messagingConversations.id })
+                  .from(messagingConversations)
+                  .where(
+                    and(
+                      eq(messagingConversations.id, entityActivity.conversationId),
+                      visibleConversations(ctx.db, { userId, organizationId }),
+                    ),
+                  ),
+              ),
+            )
+          : isNull(entityActivity.messageId),
+        since ? gte(entityActivity.createdAt, since) : undefined,
+        until ? lt(entityActivity.createdAt, until) : undefined,
+        before
+          ? sql`(${entityActivity.createdAt}, ${entityActivity.id}) < (${before.createdAt}::timestamptz, ${before.id}::uuid)`
+          : undefined,
+        after ? sql`${entityActivity.id} > ${after}::uuid` : undefined,
+      ),
+    )
+    .orderBy(...order(entityActivity))
+    .limit(limit + 1)
+    .as("activity_page");
   const query = ctx.db
     .select({
-      event: entityActivity,
-      cursorCreatedAt: sql<string>`to_char(${createdMs} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`,
+      event: {
+        id: events.id,
+        entityId: events.entityId,
+        entityType: events.entityType,
+        action: events.action,
+        changedFields: events.changedFields,
+        createdAt: events.createdAt,
+        actorEntityId: events.actorEntityId,
+        relatedEntityId: events.relatedEntityId,
+        conversationId: events.conversationId,
+        messageId: events.messageId,
+        requestId: events.requestId,
+        changes: events.changes,
+        cursorCreatedAt: events.cursorCreatedAt,
+      },
       actorType: actors.type,
       personName: user.name,
       personImage: sql<
@@ -221,13 +366,10 @@ export async function listActivity(
       threadId: messagingMessages.threadId,
       conversationName: messagingConversations.name,
     })
-    .from(entityActivity)
+    .from(events)
     .innerJoin(
       actors,
-      and(
-        eq(actors.organizationId, entityActivity.organizationId),
-        eq(actors.entityId, entityActivity.actorEntityId),
-      ),
+      and(eq(actors.organizationId, organizationId), eq(actors.entityId, events.actorEntityId)),
     )
     .$dynamic();
   const rows = await joinCrmActorPerson(query)
@@ -235,49 +377,12 @@ export async function listActivity(
     .leftJoin(
       messagingMessages,
       and(
-        eq(messagingMessages.conversationId, entityActivity.conversationId),
-        eq(messagingMessages.id, entityActivity.messageId),
+        eq(messagingMessages.conversationId, events.conversationId),
+        eq(messagingMessages.id, events.messageId),
       ),
     )
-    .leftJoin(messagingConversations, eq(messagingConversations.id, entityActivity.conversationId))
-    .leftJoin(
-      childRecord,
-      and(
-        eq(childRecord.organizationId, entityActivity.organizationId),
-        eq(childRecord.entityId, entityActivity.relatedEntityId),
-        eq(childRecord.accessEntityId, entityActivity.entityId),
-      ),
-    )
-    .where(
-      and(
-        eq(entityActivity.organizationId, organizationId),
-        eq(entityActivity.entityId, entityId),
-        ctx.readable(entityActivity.entityId),
-        or(
-          isNull(entityActivity.relatedEntityId),
-          sql`${childRecord.entityId} IS NOT NULL`,
-          ctx.readable(entityActivity.relatedEntityId),
-        ),
-        userId
-          ? or(
-              isNull(entityActivity.messageId),
-              visibleConversations(ctx.db, { userId, organizationId }),
-            )
-          : isNull(entityActivity.messageId),
-        since ? gte(entityActivity.createdAt, since) : undefined,
-        until ? lt(entityActivity.createdAt, until) : undefined,
-        before
-          ? sql`(${createdMs}, ${entityActivity.id}) < (${before.createdAt}::timestamptz, ${before.id}::uuid)`
-          : undefined,
-        after ? sql`${entityActivity.id} > ${after}::uuid` : undefined,
-      ),
-    )
-    .orderBy(
-      ...(after !== undefined
-        ? [asc(entityActivity.id)]
-        : [desc(createdMs), desc(entityActivity.id)]),
-    )
-    .limit(limit + 1);
+    .leftJoin(messagingConversations, eq(messagingConversations.id, events.conversationId))
+    .orderBy(...order(events));
   const visible = rows.slice(0, limit);
   const last = visible.at(-1);
   return {
@@ -310,7 +415,7 @@ export async function listActivity(
     }),
     nextCursor:
       after === undefined && rows.length > limit && last
-        ? { createdAt: last.cursorCreatedAt, id: last.event.id }
+        ? { createdAt: last.event.cursorCreatedAt, id: last.event.id }
         : null,
   };
 }

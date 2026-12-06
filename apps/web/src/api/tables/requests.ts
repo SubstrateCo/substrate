@@ -8,6 +8,11 @@ export const listTables = ({ data, signal }: ApiInput<{ organizationId: string }
   readResult(api.tables.$get({ query: data }, { init: { signal } }));
 export const getTable = ({ data, signal }: ApiInput<{ organizationId: string; tableId: string }>) =>
   readResult(api.tables.table.$get({ query: data }, { init: { signal } }));
+export const getTablePeople = ({
+  data,
+  signal,
+}: ApiInput<{ organizationId: string; tableEntityId: string }>) =>
+  readResult(api.tables.people.$get({ query: data }, { init: { signal } }));
 export const getTableRow = ({
   data,
   signal,

@@ -37,6 +37,8 @@ export const presenceClientMessage = z.discriminatedUnion("type", [
     .object({
       type: z.literal("presence.watch"),
       actorIds: z.array(z.uuid()).max(presenceWatchLimit),
+      /** Resend every watched state. Without it, the server sends only what the client lacks. */
+      refresh: z.literal(true).optional(),
     })
     .strict(),
 ]);

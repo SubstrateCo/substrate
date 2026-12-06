@@ -1,6 +1,7 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { userAgents } from "../../../core/actors/user-agents.schema";
+import { commit } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import * as schema from "../../../schema";
@@ -60,13 +61,99 @@ test("sharing a public channel lets every member of the connected organization r
   expect(await partner("bob").listMessages(c.id)).toHaveLength(2);
 });
 
+test("sharing hints the organizations whose access changed and the partner admins, not both whole workspaces", async () => {
+  await connectOrganizations(f.db, f.orgA, f.orgB);
+  await f.db.insert(member).values({ id: "bob-b", userId: "bob", organizationId: f.orgB });
+  const share = async (conversationId: string) =>
+    (
+      await commit(f.db, (tx) =>
+        createSharingService(tx, { userId: "alice", organizationId: f.orgA }).shareWithOrganization(
+          conversationId,
+          f.orgB,
+        ),
+      )
+    ).hints;
+  const members = (conversationId: string) => ({
+    audience: realtimeKeys.conversation(conversationId),
+    domain: "messaging" as const,
+    scope: "members" as const,
+  });
+  // Every member of B can now read a public channel; A's access is unchanged.
+  const open = await channel(false, "Open");
+  expect(await share(open.id)).toEqual([
+    members(open.id),
+    { audience: realtimeKeys.organization(f.orgB), domain: "access" },
+  ]);
+  // No one in B can read a private channel yet; only B's admins see it in their sharing list.
+  const closed = await channel(true, "Closed");
+  expect(await share(closed.id)).toEqual([
+    members(closed.id),
+    { audience: realtimeKeys.actor(f.orgB, f.outsider), domain: "messaging", scope: "members" },
+  ]);
+  expect((await sharing("outsider", f.orgB).listConversations()).map((row) => row.id)).toContain(
+    closed.id,
+  );
+});
+
+test("removing partners hints the people who leave and the channel's readers, not the host workspace", async () => {
+  const committed = <T>(work: (tx: DatabaseExecutor) => Promise<T>) =>
+    commit(f.db, work).then((result) => result.hints);
+  const members = (conversationId: string) => ({
+    audience: realtimeKeys.conversation(conversationId),
+    domain: "messaging" as const,
+    scope: "members" as const,
+  });
+  const leaves = { audience: realtimeKeys.user("outsider"), domain: "access" as const };
+  // Alice, the host participant, keeps her access and gets no access hint.
+  const removed = await sharedChannel();
+  expect(
+    await committed((tx) =>
+      createSharingService(tx, { userId: "alice", organizationId: f.orgA }).remove(
+        removed.id,
+        f.outsider,
+      ),
+    ),
+  ).toEqual([leaves, members(removed.id)]);
+  const closed = await channel(true, "Closed");
+  await sharing().shareWithOrganization(closed.id, f.orgB);
+  await host().addMembers(closed.id, ["outside@example.com"]);
+  expect(
+    await committed((tx) =>
+      createSharingService(tx, { userId: "alice", organizationId: f.orgA }).disconnect(
+        closed.id,
+        f.orgB,
+      ),
+    ),
+  ).toEqual([
+    leaves,
+    members(closed.id),
+    { audience: realtimeKeys.actor(f.orgB, f.outsider), domain: "messaging", scope: "members" },
+  ]);
+  const open = await channel(false, "Open");
+  await sharing().shareWithOrganization(open.id, f.orgB);
+  await partner().joinConversation(open.id);
+  expect(
+    await committed((tx) =>
+      createSharingService(tx, { userId: "alice", organizationId: f.orgA }).disconnect(
+        open.id,
+        f.orgB,
+      ),
+    ),
+  ).toEqual([
+    leaves,
+    members(open.id),
+    { audience: realtimeKeys.organization(f.orgB), domain: "access" },
+  ]);
+  expect(await rejection(partner().listMessages(open.id))).toBeInstanceOf(AccessDeniedError);
+});
+
 test("a partner who posts in a public shared channel without joining first becomes a listed member", async () => {
   const c = await channel(false);
   await connectOrganizations(f.db, f.orgA, f.orgB);
   await sharing().shareWithOrganization(c.id, f.orgB);
   const sent = await partner().sendMessage(c.id, "Hello before joining");
   await host().toggleReaction(sent.id, "👍");
-  expect((await host().listConversations())[0]!.members.map((person) => person.userId)).toEqual(
+  expect((await host().listMembers(c.id)).map((person) => person.userId)).toEqual(
     expect.arrayContaining(["outsider"]),
   );
   expect((await partner().listConversations())[0]).toMatchObject({ joined: true });
@@ -122,12 +209,12 @@ test("only the channel owner shares, only channels are shared, and only with con
 });
 
 test("listed members mark people from another organization as external for each viewer", async () => {
-  await sharedChannel();
+  const c = await sharedChannel();
   const external = async (userId: string, organizationId: string) =>
     Object.fromEntries(
-      (
-        await createMessagingService(f.db, { userId, organizationId }).listConversations()
-      )[0]!.members.map((person) => [person.userId, person.external]),
+      (await createMessagingService(f.db, { userId, organizationId }).listMembers(c.id)).map(
+        (person) => [person.userId, person.external],
+      ),
     );
   expect(await external("alice", f.orgA)).toEqual({ alice: false, outsider: true });
   expect(await external("outsider", f.orgB)).toEqual({ alice: true, outsider: false });
@@ -151,7 +238,7 @@ test("channel readers see the host and all active partner organizations, but not
     { id: f.orgB, name: "B", host: false, own: true },
     { id: "org-c", name: "C", host: false, own: false },
   ]);
-  expect(row!.members).toEqual(
+  expect(await partner().listMembers(c.id)).toEqual(
     expect.arrayContaining([expect.objectContaining({ userId: "carol", organizationId: "org-c" })]),
   );
   await sharing().disconnect(c.id, "org-c");
@@ -329,4 +416,34 @@ test("the sharing list hides participant counts of a channel the partner admin c
     partnerOrganizationName: "A",
   });
   expect(JSON.stringify(hidden)).not.toMatch(/Alice|Bob/);
+});
+
+test("a partner admin who cannot open a private shared channel does not see its name", async () => {
+  const c = await channel(true, "Acquisition plan");
+  await connectOrganizations(f.db, f.orgA, f.orgB);
+  await sharing().shareWithOrganization(c.id, f.orgB);
+  await host().addMembers(c.id, ["bob@example.com"]);
+  // Organization roles open no private resource: the row says only that the channel exists.
+  const [hidden] = await sharing("outsider", f.orgB).listConversations();
+  expect(hidden).toMatchObject({
+    id: c.id,
+    kind: "channel",
+    accessible: false,
+    name: null,
+    displayName: null,
+    participantCount: null,
+    partnerOrganizationName: "A",
+    status: "connected",
+  });
+  expect(JSON.stringify(hidden)).not.toMatch(/Acquisition|Alice|Bob/);
+  // Once a member, they see it like any channel they read.
+  await host().addMembers(c.id, ["outside@example.com"]);
+  expect((await sharing("outsider", f.orgB).listConversations())[0]).toMatchObject({
+    accessible: true,
+    displayName: "Acquisition plan",
+  });
+  // The host's admin manages the channel's metadata without reading it, as for resources.
+  expect((await sharing().listConversations())[0]).toMatchObject({
+    displayName: "Acquisition plan",
+  });
 });

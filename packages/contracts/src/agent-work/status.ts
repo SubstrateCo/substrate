@@ -33,4 +33,15 @@ export interface AgentStatusView {
   updatedAt: string;
   /** The agent's home desktop, or null when no desktop runs this agent. */
   device: { id: string; name: string; online: boolean } | null;
+  /**
+   * In how many milliseconds, from the response, this status changes by time alone: a scheduled
+   * item becomes due or an open request expires. Null when only a change sends a hint.
+   */
+  refreshInMs: number | null;
+}
+
+/** The earliest of several `refreshInMs` values. */
+export function earliestRefresh(values: (number | null)[]) {
+  const due = values.filter((value): value is number => value !== null);
+  return due.length ? Math.min(...due) : null;
 }

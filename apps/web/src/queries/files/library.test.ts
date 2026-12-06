@@ -1,29 +1,28 @@
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { QueryClient, QueryObserver, type QueryKey } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
 import { invalidateFileLibrary } from "./library";
 import { expect, test } from "bun:test";
 
-test("library changes refresh files and their context without refreshing the workspace", async () => {
+test("a library write refreshes the library and the records it touched, not the workspace", async () => {
   const client = new QueryClient();
-  const affected = [
+  const affected: QueryKey[] = [
     [...queryKeys.fileLibrary("org"), "list", {}],
     [...queryKeys.fileLibrary("org"), "record", "file"],
     [...queryKeys.fileLibrary("org"), "access", "folder"],
-    queryKeys.recordAttachments("org", "task"),
-    queryKeys.related("org", "task"),
+    // The renamed file's own views, and the task it is attached to.
+    queryKeys.related("org", "file"),
     queryKeys.activity("org", "file"),
-    queryKeys.messagePage("org", "conversation", ["message"]),
-    queryKeys.recordLabels("org", ["file"]),
+    queryKeys.recordAttachments("org", "task"),
   ];
-  const quiet = [
+  const quiet: QueryKey[] = [
+    // Previews never change; other records' views do not show this file.
+    [...queryKeys.fileLibrary("org"), "preview", "file"],
+    queryKeys.recordAttachments("org", "other-task"),
+    queryKeys.related("org", "other-task"),
+    queryKeys.activity("org", "other-task"),
     queryKeys.notifications("org"),
-    queryKeys.presence("org"),
     queryKeys.conversations("org"),
-    queryKeys.project("org", "project"),
-    queryKeys.crmPipeline("org"),
-    queryKeys.calendar("org"),
-    queryKeys.linkMetadata("org", "https://example.com"),
     queryKeys.fileLibrary("other"),
   ];
   const search = [...queryKeys.search("org"), { kind: "file", query: "" }];
@@ -31,7 +30,7 @@ test("library changes refresh files and their context without refreshing the wor
   const reads = keys.map(() => 0);
   const stops = keys.map((queryKey, i) => {
     const read = async () => {
-      reads[i]++;
+      reads[i]!++;
       return [];
     };
     return new QueryObserver(client, {
@@ -42,11 +41,8 @@ test("library changes refresh files and their context without refreshing the wor
     }).subscribe(() => {});
   });
   try {
-    // Replay the previous organization-prefix invalidation on the same active cache.
-    await client.invalidateQueries({ queryKey: queryKeys.organization("org") });
-    expect(reads.reduce((sum, count) => sum + count, 0)).toBe(16);
-    reads.fill(0);
-    await invalidateFileLibrary(client, "org");
+    await invalidateFileLibrary(client, "org", { recordIds: ["file", "task"] });
+    // Before: every record's attachments, related and activity views were read again.
     expect(reads).toEqual([...affected.map(() => 1), ...quiet.map(() => 0), 0]);
     expect(client.getQueryState(search)?.isInvalidated).toBe(true);
   } finally {

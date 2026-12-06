@@ -1,4 +1,4 @@
-import type { StorageRepository } from "@substrate/database/storage";
+import { previewObjectKey, type StorageRepository } from "@substrate/database/storage";
 
 import { ObjectNotFoundError, type ObjectStorage } from "../../storage/types";
 import { createSharpImageCodec } from "./images/image";
@@ -20,7 +20,6 @@ function fixture() {
     size: 5,
     temporaryKey: `temporary/${id}`,
     expiresAt: new Date(Date.now() + 60_000),
-    temporaryCleanedAt: null,
     deletedAt: null,
     createdAt: new Date(),
   };
@@ -68,6 +67,11 @@ function fixture() {
       const bytes = objects.get(key);
       if (!bytes) throw new ObjectNotFoundError("Object not found.");
       return bytes;
+    },
+    readHead: async (key, maxBytes) => {
+      const bytes = objects.get(key);
+      if (!bytes) throw new ObjectNotFoundError("Object not found.");
+      return { bytes: bytes.slice(0, maxBytes), size: bytes.length };
     },
     put: async (key, bytes) => {
       objects.set(key, bytes.slice());
@@ -128,11 +132,22 @@ describe("file workflow", () => {
     expect(f.forgottenCandidates).toEqual([["orphan", "another", "third"]]);
     expect(f.forgottenUploads).toEqual([[f.id, "old-upload"]]);
     expect(f.removedBatches).toEqual([
-      ["orphan", "another", "third"],
+      ["orphan", "another", "third"].flatMap((key) => [key, previewObjectKey(key)]),
       [f.upload.temporaryKey, "old-temporary"],
     ]);
     expect(f.candidates.size).toBe(0);
     expect(f.expiredUploads.size).toBe(0);
+  });
+
+  test("cleanup deletes an image preview with its object, also when the file row is gone", async () => {
+    const f = fixture();
+    // An organization delete cascades the file row away; only its object key was queued.
+    f.objects.set("orphan", new Uint8Array([1]));
+    f.objects.set(previewObjectKey("orphan"), new Uint8Array([2]));
+    await f.service.cleanup();
+    expect(f.objects.has("orphan")).toBe(false);
+    expect(f.objects.has(previewObjectKey("orphan"))).toBe(false);
+    expect(f.candidates.size).toBe(0);
   });
 
   test("cleanup continues past one repository batch", async () => {
@@ -153,7 +168,7 @@ describe("file workflow", () => {
     const f = fixture();
     f.candidates.add("failed");
     f.candidates.add("unprocessed");
-    f.storage.removeMany = async () => ["orphan"];
+    f.storage.removeMany = async () => ["orphan", previewObjectKey("orphan"), "failed"];
     await rejects(f.service.cleanup(), { message: "Storage cleanup did not remove every orphan." });
     expect([...f.candidates]).toEqual(["failed", "unprocessed"]);
     expect(f.forgottenCandidates).toEqual([["orphan"]]);

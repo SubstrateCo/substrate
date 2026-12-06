@@ -4,7 +4,7 @@ import { expect } from "@playwright/test";
 
 const { write, create } = tasks;
 
-test("deletion, partial updates, moves, and task-location reads enforce live access and trusted origins", async ({
+test("deletion, partial updates, moves, and task and task-location reads enforce live access and trusted origins", async ({
   actors,
   workspace,
   request: anonymous,
@@ -80,6 +80,11 @@ test("deletion, partial updates, moves, and task-location reads enforce live acc
   });
   await rejected(await member.request.get("/api/v1/tasks/task-location", { params }));
   await rejected(await anonymous.get("/api/v1/tasks/task-location", { params }));
+  expect(await result(await owner.request.get("/api/v1/tasks/task", { params }))).toEqual({
+    description: "",
+  });
+  await rejected(await member.request.get("/api/v1/tasks/task", { params }));
+  await rejected(await anonymous.get("/api/v1/tasks/task", { params }));
   const moved = await result<{ tasks: { entityId: string; title: string; status: string }[] }>(
     await owner.request.get("/api/v1/tasks/project", {
       params: { organizationId: owner.organizationId, projectEntityId: destination },
@@ -92,4 +97,5 @@ test("deletion, partial updates, moves, and task-location reads enforce live acc
   await result(await write(owner, { action: "archiveProject", projectEntityId: destination }));
   await result(await write(owner, { action: "deleteProject", projectEntityId: destination }));
   await rejected(await owner.request.get("/api/v1/tasks/task-location", { params }));
+  await rejected(await owner.request.get("/api/v1/tasks/task", { params }));
 });

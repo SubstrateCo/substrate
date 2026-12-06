@@ -1,5 +1,6 @@
 import {
   crmWorkspace,
+  crmBoard,
   crmDealList,
   crmRecord,
   crmReport,
@@ -43,6 +44,9 @@ export function createCrmRoutes(service: CrmService, scopes: Scopes) {
     )
     .get("/deals", v("query", crmDealList), scopes.workspace("query"), async (c) =>
       respond(c, await service.listDeals(c.var.scope, c.req.valid("query"))),
+    )
+    .get("/board", v("query", crmBoard), scopes.workspace("query"), async (c) =>
+      respond(c, await service.boardDeals(c.var.scope, c.req.valid("query"))),
     )
     .get("/deal", v("query", crmRecord), scopes.workspace("query"), async (c) =>
       respond(c, await service.getDeal(c.var.scope, c.req.valid("query").entityId)),

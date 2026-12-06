@@ -51,11 +51,11 @@ export function taskLifecycle(context: RepositoryContext) {
      */
     async setArchived(taskId: string, archived: boolean, expectedProjectEntityId?: string) {
       return context.transaction(async (ctx) => {
+        // A live task's container is its project: the task row's key to its entity says so.
         const access = await ctx.requireAccess(taskId, "edit", { type: "task" });
         const projectId = access.entity.accessEntityId;
         if (expectedProjectEntityId && projectId !== expectedProjectEntityId)
           throw new AccessDeniedError();
-        await requireTask(ctx, taskId, projectId);
         await requireUnarchived(ctx, [projectId]);
         if (!(await setArchived(ctx, access, archived))) return;
         await recordActivity(
@@ -74,8 +74,10 @@ export function taskLifecycle(context: RepositoryContext) {
         await requireTask(ctx, taskId, projectId);
         await requireUnarchived(ctx, [projectId]);
         const subtree = await taskSubtree(ctx, projectId, taskId);
+        // Only the project's readers could see the deleted tasks; the project stays, so its
+        // readers resolve after commit.
         ctx.effects.hint({
-          audience: realtimeKeys.organization(scope.organizationId),
+          audience: realtimeKeys.entity(scope.organizationId, projectId),
           domain: "access",
         });
         ctx.effects.hint(workHint(scope.organizationId, projectId));
@@ -168,11 +170,13 @@ export function taskLifecycle(context: RepositoryContext) {
             .where(and(eq(tasks.organizationId, scope.organizationId), eq(tasks.entityId, taskId)));
           await ctx.touch(taskId);
         }
+        // The readers of both projects see the subtree leave one and enter the other.
         if (projectId !== destinationProjectId)
-          ctx.effects.hint({
-            audience: realtimeKeys.organization(scope.organizationId),
-            domain: "access",
-          });
+          for (const project of projectIds)
+            ctx.effects.hint({
+              audience: realtimeKeys.entity(scope.organizationId, project),
+              domain: "access",
+            });
         if (
           task.projectEntityId !== destinationProjectId ||
           task.parentTaskEntityId !== parentTaskId

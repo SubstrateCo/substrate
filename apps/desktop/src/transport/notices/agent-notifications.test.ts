@@ -2,7 +2,7 @@ import type { AgentAlert } from "@substrate/contracts/attention";
 import type { NoticeTarget } from "@substrate/contracts/notifications/notice";
 
 import { createAgentNotifications } from "./agent-notifications.ts";
-import type { AlertPreferences, NativeAlert } from "./message-notifications.ts";
+import type { AlertPreferences, NativeAlert } from "./native-alerts.ts";
 import { expect, jest, test } from "bun:test";
 
 const item = (key: string, overrides: Partial<AgentAlert> = {}): AgentAlert => ({

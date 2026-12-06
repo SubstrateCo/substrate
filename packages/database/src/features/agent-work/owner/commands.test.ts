@@ -71,6 +71,7 @@ test("the owner stops a live turn; another person cannot, and an ended turn is a
   expect(stopped.hints).toContainEqual({
     audience: realtimeKeys.user("alice"),
     domain: "agent-work",
+    workOrganizationId: f.orgA,
   });
   expect((await x.host.progress(x.turnId, { attempt: 1, consumedItemIds: [] })).result.status).toBe(
     "stopping",
@@ -228,6 +229,7 @@ test.each(["pending", "confirmed_unconsumed"] as const)(
     expect(removed.hints).toContainEqual({
       audience: realtimeKeys.user("alice"),
       domain: "agent-work",
+      workOrganizationId: f.orgA,
     });
     expect((await owner.agentActivity(x.agent.agentId)).queue).toEqual([]);
     expect(await x.claim()).toEqual([]);

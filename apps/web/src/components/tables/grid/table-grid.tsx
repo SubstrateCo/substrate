@@ -171,6 +171,33 @@ export type SaveCell = (input: {
 
 type CellDraft = { value: CellValue | undefined; version: number; schemaVersion: number };
 
+/**
+ * The value a draft saves. It is outside the cell because a `throw` inside `try` stops the React
+ * Compiler from memoising the component, and a page renders one cell per row and column.
+ */
+function draftValue(column: TableColumn, value: CellValue | undefined): CellValue | undefined {
+  let next = value;
+  try {
+    if (next !== undefined && column.type === "number") {
+      if (next === "") next = undefined;
+      else if (String(next).trim() === "") throw new Error("Enter a number.");
+      else next = Number(next);
+    }
+    if (
+      (column.type === "date" ||
+        column.type === "datetime" ||
+        column.type === "select" ||
+        column.type === "url") &&
+      next === ""
+    )
+      next = undefined;
+    if (next !== undefined) next = validateCellValue(column, next);
+  } catch {
+    throw new Error(`Enter a valid ${column.type} value.`);
+  }
+  return next;
+}
+
 function EditableCell({
   column,
   row,
@@ -190,25 +217,7 @@ function EditableCell({
   const [draft, setDraft] = useState<CellDraft | null>(null);
   const save = useMutation({
     mutationFn: async (draft: CellDraft) => {
-      let next = draft.value;
-      try {
-        if (next !== undefined && column.type === "number") {
-          if (next === "") next = undefined;
-          else if (String(next).trim() === "") throw new Error("Enter a number.");
-          else next = Number(next);
-        }
-        if (
-          (column.type === "date" ||
-            column.type === "datetime" ||
-            column.type === "select" ||
-            column.type === "url") &&
-          next === ""
-        )
-          next = undefined;
-        if (next !== undefined) next = validateCellValue(column, next);
-      } catch {
-        throw new Error(`Enter a valid ${column.type} value.`);
-      }
+      const next = draftValue(column, draft.value);
       await onSave({
         rowId: row.entityId,
         expectedVersion: draft.version,

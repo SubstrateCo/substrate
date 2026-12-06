@@ -11,7 +11,7 @@ import { messageAttachmentMetadata } from "../../../files/metadata";
 import { requireMutableMeetingMessages } from "../../../meetings/messages";
 import { notify } from "../../../notifications/effects";
 import { referenceChangeHints } from "../../../realtime/routing";
-import { loadConversation } from "../../access";
+import { requireMessage } from "../../access";
 import { requireDiscussionPost, hintDiscussionChange } from "../../discussions";
 import { validateBody } from "../../policy";
 import { messagingMessages } from "../../schema";
@@ -38,20 +38,15 @@ export async function mutateMessageAs(
   body?: string,
 ) {
   const { db: tx } = context;
-  const [message] = await tx
-    .select()
-    .from(messagingMessages)
-    .where(eq(messagingMessages.id, messageId));
-  if (!message) throw new AccessDeniedError();
-  const conversation = await loadConversation(tx, scope, message.conversationId);
+  const { message, conversation } = await requireMessage(tx, scope, messageId);
   await requireDiscussionPost(context, conversation);
   if (message.authorActorEntityId !== actor.entityId || message.deletedAt)
     throw new AccessDeniedError();
   await requireMutableMeetingMessages(tx, [messageId]);
   const deleting = body === undefined;
   if (!deleting) {
-    const attachments = await messageAttachmentMetadata(tx, [messageId]);
-    validateBody(body, attachments.length);
+    // Attachments decide only whether an empty body is allowed.
+    validateBody(body, body.trim() ? 0 : (await messageAttachmentMetadata(tx, [messageId])).length);
     if (body === message.body) return message;
   }
   const [updated] = await tx
@@ -108,13 +103,14 @@ export async function mutateMessageAs(
         },
       );
   }
-  for (const changedMessage of changed)
-    context.effects.hint({
-      audience: realtimeKeys.conversation(conversation.id),
-      domain: "messaging",
-      messageId: changedMessage.id,
-      threadId: changedMessage.threadId,
-    });
+  // A deleted root names its thread, whose replies it deleted too.
+  context.effects.hint({
+    audience: realtimeKeys.conversation(conversation.id),
+    domain: "messaging",
+    scope: "edits",
+    messageId: updated.id,
+    threadId: updated.threadId,
+  });
   for (const hint of referenceChangeHints(conversation.organizationId, referenced))
     context.effects.hint(hint);
   await hintDiscussionChange(context, conversation);

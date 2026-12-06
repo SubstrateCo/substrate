@@ -1,7 +1,9 @@
 import { createInterface } from "@substrate/contracts/interfaces/definition";
+import { realtimeKeys } from "@substrate/contracts/realtime";
 import { createTable, mutateRows } from "@substrate/contracts/tables/input";
 
 import { organizationApps } from "../../core/apps/schema";
+import { commit } from "../../core/effects";
 import { member } from "../../core/organizations/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
@@ -45,6 +47,31 @@ test("resource management returns only root metadata and preserves the project a
   await admin.manage({ ...input, action: "delete" });
   expect(await admin.list()).toEqual([]);
   expect(await rejection(bob.projects.get(project.entityId))).toBeInstanceOf(AccessDeniedError);
+});
+
+test("cleanup hints the resource's readers and the admins, not every member", async () => {
+  const bob = f.forActor(f.bob);
+  const buyer = await bob.contacts.createContact({ displayName: "Buyer" });
+  const [stage] = await bob.crm.ensurePipeline();
+  const deal = await bob.crm.createDeal({
+    title: "Private deal",
+    contactEntityIds: [buyer.entityId],
+    stageId: stage!.id,
+  });
+  const { hints } = await commit(f.db, (tx) =>
+    resourceRepository(
+      new RepositoryContext(tx, { organizationId: f.orgA, actorEntityId: f.alice }),
+    ).manage({ organizationId: f.orgA, entityId: deal.entityId, type: "deal", action: "archive" }),
+  );
+  const access = hints.filter((hint) => hint.domain === "access");
+  expect(access).toHaveLength(2);
+  expect(access).toEqual(
+    expect.arrayContaining([
+      { audience: realtimeKeys.actor(f.orgA, f.bob), domain: "access" },
+      { audience: realtimeKeys.actor(f.orgA, f.alice), domain: "access" },
+    ]),
+  );
+  expect(hints.some((hint) => hint.audience[0] === "organization")).toBe(false);
 });
 
 test("table and interface cleanup removes containers without granting content access or touching linked resources", async () => {

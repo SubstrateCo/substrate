@@ -11,7 +11,7 @@ import type { DatabaseExecutor } from "../../../../core/executor";
 import { admit } from "../../admission/admission";
 import { inStates } from "../../machine-sql";
 import { claimableStatuses, setItemStatus } from "../../queue/items";
-import { setSessionStatus } from "../../queue/sessions";
+import { setSessionStatus, type SessionRow } from "../../queue/sessions";
 import { agentSessions } from "../../queue/sessions.schema";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { agentTurns } from "../../turns/turns.schema";
@@ -49,12 +49,13 @@ export async function finishTurn(
   input: FinishTurnInput,
   deviceId: string | null,
   now: Date,
+  /** The turn's session, when the caller read it with the turn. */
+  known?: { session: SessionRow | null },
 ) {
   if (!liveStatuses.includes(turn.status)) return undefined;
-  const [session] = await db
-    .select()
-    .from(agentSessions)
-    .where(eq(agentSessions.id, turn.sessionId));
+  const session =
+    known?.session ??
+    (await db.select().from(agentSessions).where(eq(agentSessions.id, turn.sessionId)))[0];
   const memory = session?.kind === "memory";
   if (memory) {
     input = { ...input, resume: undefined };
@@ -145,11 +146,8 @@ export async function finishTurn(
   });
   await setItemStatus(db, settle.requeued, "requeue", { steered: false, turnId: null });
   await setItemStatus(db, settle.uncertain, "unconfirm", { reason: "no_consumption_evidence" });
+  // Nothing above writes the session, so the row read first is still current.
   if (input.resume) {
-    const [session] = await db
-      .select()
-      .from(agentSessions)
-      .where(eq(agentSessions.id, turn.sessionId));
     if (session)
       await admit(
         db,

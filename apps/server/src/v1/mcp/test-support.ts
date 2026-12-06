@@ -17,6 +17,11 @@ export function memoryStorage(objects = new Map<string, Uint8Array>()): ObjectSt
       if (!bytes) throw new ObjectNotFoundError("Object not found.");
       return bytes;
     },
+    async readHead(key, maxBytes) {
+      const bytes = objects.get(key);
+      if (!bytes) throw new ObjectNotFoundError("Object not found.");
+      return { bytes: bytes.slice(0, maxBytes), size: bytes.length };
+    },
     async put(key, bytes) {
       objects.set(key, bytes.slice());
     },

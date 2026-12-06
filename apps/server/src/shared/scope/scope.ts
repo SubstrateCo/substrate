@@ -8,6 +8,7 @@ import type {
   AuthSession,
   DeviceScope,
   IdentityScope,
+  InstallationScope,
   SettingsScope,
   UserScope,
   WorkspaceScope,
@@ -19,7 +20,7 @@ import { z } from "zod";
 
 type Repositories = Pick<
   ReturnType<typeof createRepositories>,
-  "forSession" | "forOwnerSession" | "forDeviceSession"
+  "forSession" | "forVerifiedOwner" | "forOwnerDevices" | "forDeviceSession"
 >;
 export type ScopeEnv<S = WorkspaceScope> = Env & { Variables: { scope: S } };
 
@@ -48,8 +49,9 @@ export function createScopes(deps: ScopeDependencies) {
       throw new ServiceError("FORBIDDEN", "Invalid desktop installation.");
     return scope.installationId;
   }
-  async function user(scope: IdentityScope): Promise<UserScope> {
-    const owner = await deps.repositories.forOwnerSession({
+  /** `identity` has just required the session's verified email, so the owner is not read again. */
+  function user(scope: IdentityScope): UserScope {
+    const owner = deps.repositories.forVerifiedOwner({
       userId: scope.userId,
       installationId: scope.installationId,
       organizationId: scope.organizationId,
@@ -115,12 +117,17 @@ export function createScopes(deps: ScopeDependencies) {
         return { session, role };
       }),
     identity: () => middleware(async (headers, _input, session) => identity(headers, session)),
-    user: () => middleware((headers, _input, session) => user(identity(headers, session))),
+    user: () => middleware(async (headers, _input, session) => user(identity(headers, session))),
     installation: (target: keyof ValidationTargets) =>
-      middleware(async (headers, input, session) => {
+      middleware(async (headers, input, session): Promise<InstallationScope> => {
         const scope = identity(headers, session);
-        requireInstallation(scope, input.installationId);
-        return user(scope);
+        const installationId = requireInstallation(scope, input.installationId);
+        const devices = deps.repositories.forOwnerDevices({
+          userId: scope.userId,
+          installationId,
+          organizationId: scope.organizationId,
+        });
+        return { ...scope, installationId, devices };
       }, target),
     workspace: (target?: keyof ValidationTargets) =>
       middleware(

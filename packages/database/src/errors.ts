@@ -21,20 +21,10 @@ export function violatedConstraint(error: Error) {
   return postgresError(error)?.constraint_name;
 }
 
-export function isUniqueViolation(error: Error, constraint?: string) {
-  const pg = postgresError(error);
-  if (pg?.code !== "23505") return false;
-  return constraint === undefined || pg.constraint_name === constraint;
-}
-
 export function isForeignKeyViolation(error: Error, constraint?: string) {
   const pg = postgresError(error);
   if (pg?.code !== "23503") return false;
   return constraint === undefined || pg.constraint_name === constraint;
-}
-
-export function isInvalidTextRepresentation(error: Error) {
-  return postgresError(error)?.code === "22P02";
 }
 
 export interface PostgresErrorMapping {

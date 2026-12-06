@@ -31,7 +31,9 @@ import {
   saveNativeSkill,
   scanNativeSkills,
 } from "./agent-folder/native-config.ts";
+import { agentFolders, prefixFilePath, prunePrefixFiles } from "./agent-folder/prefix-files.ts";
 import * as skillPackages from "./agent-folder/skill-packages.ts";
+import { skillUpdateDue } from "./agent-folder/skill-updates.ts";
 import { HarnessError } from "./errors.ts";
 import { inspectHarness } from "./install/inspection.ts";
 import { createInstalls, type InstallOptions, type Installs } from "./install/jobs.ts";
@@ -174,6 +176,9 @@ interface LiveSession extends SessionLifecycle {
   workspace?: string;
   turn?: LiveTurn;
   idleSince: number;
+  /** The session's agent or keeper folder, and its prefix file in it. */
+  folder: string;
+  prefixFile: string;
 }
 
 interface SessionHolder {
@@ -348,6 +353,13 @@ export async function createHarnessHost<Binding = unknown>(
     }
   }
 
+  /** Prefix files of the folder that no open session uses (owner decision D6). */
+  async function prunePrefixes(folder: string) {
+    const used = new Set<string>();
+    for (const live of sessions.values()) if (live.folder === folder) used.add(live.prefixFile);
+    await prunePrefixFiles(folder, used, clock.now()).catch(() => 0);
+  }
+
   /** Closes a session once. Callers during the close wait for the same close. */
   async function closeSession(live: LiveSession, reason: CloseReason) {
     if (live.closed) return live.closed;
@@ -363,6 +375,7 @@ export async function createHarnessHost<Binding = unknown>(
         await live.turn?.settled;
         transitionSession(live, "disconnected");
         sessions.delete(live.ref.id);
+        void prunePrefixes(live.folder);
         emit(
           { sessionId: live.ref.id, organizationId: live.ref.organizationId },
           { type: "session.closed", reason: live.reason! },
@@ -552,6 +565,8 @@ export async function createHarnessHost<Binding = unknown>(
         workspace: command.workspace,
         lease,
         idleSince: clock.now(),
+        folder,
+        prefixFile: prefixFilePath(prefix),
       });
       holder.live = live;
       sessions.set(ref.id, live);
@@ -773,6 +788,11 @@ export async function createHarnessHost<Binding = unknown>(
     stopReaper = clock.later(reap, reapEveryMs);
   }
   stopReaper = clock.later(reap, reapEveryMs);
+  const startupPrune = agentFolders(accountDirectory)
+    .then(async (folders) => {
+      for (const folder of folders) await prunePrefixes(folder);
+    })
+    .catch(() => {});
 
   return {
     async listModels(scope) {
@@ -834,10 +854,7 @@ export async function createHarnessHost<Binding = unknown>(
     },
     async updateSkillPackages(input) {
       const state = await skillPackages.scanSkillPackages(await packageDirectory(input));
-      if (
-        !state.skills.length ||
-        (input.scheduled && !skillPackages.skillUpdateDue(state.updates, clock.now()))
-      )
+      if (!state.skills.length || (input.scheduled && !skillUpdateDue(state.updates, clock.now())))
         return;
       return changeFiles(input, (root) =>
         skillPackages.updateSkillPackages(root, input.harness, input.scheduled, clock.now()),
@@ -998,6 +1015,7 @@ export async function createHarnessHost<Binding = unknown>(
         ]);
         sessions.clear();
         listeners.clear();
+        await startupPrune;
         await mcp?.close();
         await (await proxy?.catch(() => undefined))?.close();
         const failure = results.find((entry) => entry.status === "rejected");

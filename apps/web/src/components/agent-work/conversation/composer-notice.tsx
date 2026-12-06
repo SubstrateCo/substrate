@@ -23,7 +23,9 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { attentionAgent, attentionEntries } from "@/lib/agent-work/attention/inbox";
 import type { WorkMood, WorkTone } from "@/lib/agent-work/status";
 import { agentLink, messageLink, type RecordLink } from "@/lib/navigation/record-links";
-import { needsYouOptions } from "@/queries/agent-work/server";
+import { useNeedsYouAgents } from "@/queries/agent-work/needs-you";
+import { agentStatusOptions, needsYouOptions } from "@/queries/agent-work/server";
+import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
 import {
   ArrowLeft,
@@ -232,11 +234,16 @@ function ComposerAttentionPanel({
   const desktop = useMediaQuery("(min-width: 768px)");
   const { userId, organizationId } = useWorkspaceScope();
   const query = useQuery(needsYouOptions(userId, organizationId));
+  const realtimeLive = useRealtimeLive(organizationId);
+  const agents = useNeedsYouAgents(
+    query.data,
+    useQuery(agentStatusOptions(userId, organizationId, realtimeLive)),
+  );
   const [cursor, setCursor] = useState<{ selection: ComposerNoticeLine | null; id: string }>();
   const selectedId = cursor?.selection === selection ? cursor.id : undefined;
   const setSelectedId = (id: string) => setCursor({ selection, id });
   const bodyRef = useRef<HTMLDivElement>(null);
-  const entries = attentionEntries(query.data).filter((entry) =>
+  const entries = attentionEntries(query.data, agents).filter((entry) =>
     selection?.attentionIds?.includes(entry.id),
   );
   const selected = entries.find((entry) => entry.id === selectedId) ?? entries.at(0);

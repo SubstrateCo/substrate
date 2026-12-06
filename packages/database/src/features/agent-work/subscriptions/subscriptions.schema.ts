@@ -1,6 +1,5 @@
 import type { ActivityField, EventGroup } from "@substrate/contracts/activity";
 import {
-  subscriptionLimits,
   type SubscriptionLevel,
   type SubscriptionCreator,
   type SubscriptionPauseReason,
@@ -27,8 +26,6 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-
-const limit = (name: "instructions") => sql.raw(String(subscriptionLimits[name]));
 
 /**
  * Record events an agent wants to hear about. Matching events start background turns in the
@@ -58,11 +55,6 @@ export const agentSubscriptions = pgTable(
     destinationThreadId: uuid("destination_thread_id"),
     eventsMatched: integer("events_matched").notNull().default(0),
     eventsSkipped: integer("events_skipped").notNull().default(0),
-    /**
-     * Turns and proposals before this time do not count toward the automatic pause and demotion.
-     * A level change or a resume moves it.
-     */
-    noiseSince: timestamp("noise_since", { withTimezone: true }).defaultNow().notNull(),
     lastEventAt: timestamp("last_event_at", { withTimezone: true }),
     lastFiredAt: timestamp("last_fired_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -97,10 +89,6 @@ export const agentSubscriptions = pgTable(
     check(
       "agent_subscriptions_pause_check",
       sql`(${table.status} = 'paused') = (${table.pauseReason} IS NOT NULL)`,
-    ),
-    check(
-      "agent_subscriptions_text_check",
-      sql`length(${table.instructions}) <= ${limit("instructions")}`,
     ),
     check(
       "agent_subscriptions_counts_check",

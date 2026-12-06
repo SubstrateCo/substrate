@@ -46,6 +46,14 @@ Substrate is an Electron workspace for email, messages, docs, tasks, agents, and
 - Split repositories and tests by domain. Keep test files beside the code they test, with shared fixtures in a test-support module.
 - Use index files for public exports, not implementation.
 
+## Performance
+
+- `docs/PERF.md` records each performance decision: what changed, why, the conditions, and the numbers before and after. Read it before you do performance work.
+- Record new performance work there in the same change. Give the workflow and conditions, the metric, the before and after values, and whether each value is measured by a test or derived from code. Record the trade-off accepted and any idea you rejected, with the reason.
+- Before you add a poll, a periodic server loop, a hint without a scope, a broad cache invalidation, or a list that carries every child row, use the pattern in "Patterns to follow" in `docs/PERF.md`.
+- Prove a reduction with a test that states the work budget and the behaviour and fails on the old code. Do not loosen an existing work budget without recording why in `docs/PERF.md`.
+- Use the `reducing-physical-work` skill for the method.
+
 ## Scripts
 
 - Do not build any part of the app, including `bun run build`, unless the user explicitly asks for a build.

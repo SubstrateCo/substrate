@@ -54,6 +54,7 @@ export async function readAssignmentAlerts(
     ctx.effects.hint({
       audience: realtimeKeys.actor(row.organizationId, row.actorId),
       domain: "notifications",
+      scope: "read",
     });
 }
 
@@ -173,13 +174,25 @@ export async function notify(
                 OR ${messagingParticipants.actorEntityId} IS NOT NULL))`,
       ),
     );
+  const insert = ctx.db.insert(notifications).select(candidates).onConflictDoNothing().returning({
+    organizationId: notifications.organizationId,
+    actorId: notifications.recipientActorEntityId,
+    readAt: notifications.readAt,
+  });
+  // The recipient's account rides on the insert, so their attention hint costs no read.
   return ctx.effects.notify(async () =>
     (
-      await ctx.db.insert(notifications).select(candidates).onConflictDoNothing().returning({
-        organizationId: notifications.organizationId,
-        actorId: notifications.recipientActorEntityId,
-        readAt: notifications.readAt,
-      })
+      await ctx.db.execute<{
+        organizationId: string;
+        actorId: string;
+        readAt: string | null;
+        userId: string | null;
+      }>(sql`WITH inserted AS ${insert}
+        SELECT inserted.organization_id AS "organizationId",
+          inserted.recipient_actor_entity_id AS "actorId", inserted.read_at AS "readAt",
+          ${actors.userId} AS "userId"
+        FROM inserted JOIN ${actors} ON ${actors.organizationId} = inserted.organization_id
+          AND ${actors.entityId} = inserted.recipient_actor_entity_id`)
     ).flatMap(({ readAt, ...row }) => (readAt ? [] : [row])),
   );
 }

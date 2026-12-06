@@ -35,8 +35,13 @@ export function createOrganizationService(deps: { apiURL: string; publish: Commi
         return access.allowed ? { organizationId, isOwner: access.isOwner } : null;
       });
     },
+    /** The workspace and its app settings: every window reads both when it starts. */
     current(scope: WorkspaceScope) {
-      return serviceResult(() => scope.repositories.organizations.summary());
+      return serviceResult(async () => {
+        const { organizations } = scope.repositories;
+        const [summary, apps] = await Promise.all([organizations.summary(), organizations.apps()]);
+        return { ...summary, apps };
+      });
     },
     people(scope: WorkspaceScope) {
       return serviceResult(() => scope.repositories.organizations.people());

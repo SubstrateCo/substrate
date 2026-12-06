@@ -135,10 +135,11 @@ export interface TurnEventData {
   input_submitted: { inputId: string };
   input_consumed: { inputId: string };
   output: TurnOutputView;
+  /** Written by older hosts only: the attempt's last usage is now in turn_finished. */
   usage: { usage: Usage };
   note: { text: string };
   error: { code: string; message: string };
-  turn_finished: { status: TurnStatus; outcome: TurnOutcome | null };
+  turn_finished: { status: TurnStatus; outcome: TurnOutcome | null; usage?: Usage };
 }
 export type TurnEventKind = keyof TurnEventData;
 

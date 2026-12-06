@@ -6,7 +6,10 @@ import type { AgentCatalog } from "@substrate/contracts/agents";
 import type { RealtimeDomain, RealtimeUpdate } from "@substrate/contracts/realtime";
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
-import { DesktopSessionAuthority } from "../session/desktop-session-authority.ts";
+import {
+  DesktopSessionAuthority,
+  sessionVerificationMs,
+} from "../session/desktop-session-authority.ts";
 import { createAgentWorkService } from "./service.ts";
 import { afterEach, expect, jest, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
@@ -159,7 +162,7 @@ async function serviceFixture(
       }
       if (path.endsWith("/host/reconcile")) {
         syncedOrganizations.push((await new Response(init.body).json()).organizationId);
-        return ok({ turns: claims.splice(0), inputs: [] });
+        return ok({ turns: claims.splice(0), inputs: [], nextAvailableAt: null });
       }
       if (path.endsWith("/requests/answers")) return ok([]);
       return ok(null);
@@ -236,6 +239,8 @@ async function serviceFixture(
     },
     sessionChecks: () => requests.filter((path) => path === "/api/auth/get-session").length,
     catalogReads: () => requests.filter((path) => path === "/api/v1/agents/list").length,
+    heartbeats: () =>
+      requests.filter((path) => path === "/api/v1/agent-work/device/heartbeat").length,
     memberChecks: () =>
       requests.filter((path) => path === "/api/auth/organization/get-active-member-role").length,
   };
@@ -276,7 +281,7 @@ test("a live local tool still works during slow routine verification", async () 
   const f = await liveServiceFixture();
   const turn = f.runtime.turns()[0]!;
   jest.useFakeTimers();
-  jest.advanceTimersByTime(60_001);
+  jest.advanceTimersByTime(sessionVerificationMs + 1);
   const pending = f.holdSession();
   const read = f.service.call("homedAgents");
   await pending.entered;
@@ -324,7 +329,7 @@ test("an agents hint during slow verification promptly stops a moved live turn",
   const f = await liveServiceFixture();
   const turn = f.runtime.turns()[0]!;
   jest.useFakeTimers();
-  jest.advanceTimersByTime(60_001);
+  jest.advanceTimersByTime(sessionVerificationMs + 1);
   const pending = f.holdSession();
   const read = f.service.call("homedAgents");
   await pending.entered;
@@ -558,6 +563,91 @@ test("a server call denied with UNAUTHENTICATED verifies the session again", asy
   expect(f.sessionChecks()).toBe(2);
 });
 
+test("the installation sends one heartbeat a minute however many organizations run here", async () => {
+  jest.useFakeTimers();
+  const f = await serviceFixture();
+  f.homeAgentsIn("org-1", "org-2");
+  f.service.start();
+  await f.service.call("homedAgents");
+  await flush();
+  expect([...new Set(f.syncedOrganizations)].sort()).toEqual(["org-1", "org-2"]);
+  const before = f.heartbeats();
+  await advanceTimersAsync(60_000);
+  await flush();
+  // One heartbeat renews the leases of every organization: the device is the installation's.
+  expect(f.heartbeats()).toBe(before + 1);
+  await f.service.stop();
+  await advanceTimersAsync(60_000);
+  expect(f.heartbeats()).toBe(before + 1);
+});
+
+test("an idle host reconciles every 30 seconds only while realtime is not live", async () => {
+  jest.useFakeTimers();
+  const f = await serviceFixture();
+  f.service.start();
+  await f.service.call("homedAgents");
+  await flush();
+  f.service.onRealtime({ version: 1, type: "ready" });
+  await flush();
+  const live = f.syncedOrganizations.length;
+  for (let tick = 0; tick < 4; tick++) {
+    await advanceTimersAsync(30_000);
+    await flush();
+  }
+  expect(f.syncedOrganizations).toHaveLength(live);
+  f.service.onRealtime({ type: "status", status: "disconnected" });
+  await advanceTimersAsync(30_000);
+  await flush();
+  expect(f.syncedOrganizations).toHaveLength(live + 1);
+});
+
+test("an agent-work hint of one workspace wakes only that workspace's runtime", async () => {
+  jest.useFakeTimers();
+  const f = await serviceFixture();
+  f.homeAgentsIn("org-1", "org-2");
+  f.service.start();
+  await f.service.call("homedAgents");
+  await flush();
+  const before = f.syncedOrganizations.length;
+  f.service.onRealtime({
+    version: 1,
+    type: "change",
+    id: crypto.randomUUID(),
+    organizationId: "org-1",
+    domain: "agent-work",
+    workOrganizationId: "org-2",
+  });
+  await advanceTimersAsync(300);
+  await flush();
+  expect(f.syncedOrganizations.slice(before)).toEqual(["org-2"]);
+});
+
+test("the host ignores agent-work hints that its own calls or desktop presence caused", async () => {
+  jest.useFakeTimers();
+  const f = await serviceFixture();
+  f.service.start();
+  await f.service.call("homedAgents");
+  await flush();
+  const before = f.syncedOrganizations.length;
+  for (const scope of ["host", "host-attention", "devices"] as const)
+    f.service.onRealtime({
+      version: 1,
+      type: "change",
+      id: crypto.randomUUID(),
+      organizationId: "org-1",
+      domain: "agent-work",
+      scope,
+    });
+  await advanceTimersAsync(300);
+  await flush();
+  // Baseline: a desktop coming online or going offline reconciled every runtime.
+  expect(f.syncedOrganizations).toHaveLength(before);
+  f.service.onRealtime(change("agent-work"));
+  await advanceTimersAsync(300);
+  await flush();
+  expect(f.syncedOrganizations).toHaveLength(before + 1);
+});
+
 test("a claimed turn of an agent the cached catalog does not list reads the catalog again", async () => {
   jest.useFakeTimers();
   const f = await serviceFixture();
@@ -649,4 +739,33 @@ test("local tools reach the runtime of the call's organization", async () => {
   // org-2's runtime answers for its unknown turn; org-4 runs nothing here.
   expect(await code("org-2")).not.toBe("UNAVAILABLE");
   expect(await code("org-4")).toBe("UNAVAILABLE");
+});
+
+test("an approval wait ends at its organization's agent-work change, and only while realtime is live", async () => {
+  const f = await serviceFixture();
+  expect(f.service.nextChange("org-1", 60_000)).toBeNull();
+  f.service.onRealtime({ version: 1, type: "ready" });
+  let woke = 0;
+  void f.service.nextChange("org-1", 60_000)!.then(() => woke++);
+  const work = (scope?: "activity", workOrganizationId = "org-1"): RealtimeUpdate => {
+    const event: Extract<RealtimeUpdate, { type: "change" }> = {
+      version: 1,
+      type: "change",
+      id: crypto.randomUUID(),
+      organizationId: null,
+      domain: "agent-work",
+      workOrganizationId,
+    };
+    if (scope) event.scope = scope;
+    return event;
+  };
+  f.service.onRealtime(work("activity"));
+  f.service.onRealtime(work(undefined, "org-2"));
+  await flush();
+  expect(woke).toBe(0);
+  f.service.onRealtime(work());
+  await flush();
+  expect(woke).toBe(1);
+  f.service.onRealtime({ type: "status", status: "disconnected" });
+  expect(f.service.nextChange("org-1", 60_000)).toBeNull();
 });

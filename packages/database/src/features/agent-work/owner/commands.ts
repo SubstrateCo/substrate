@@ -37,7 +37,11 @@ import { and, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 const busy = "The agent is busy. Try again when it finishes.";
 
 function changed(db: DatabaseExecutor, identity: SessionIdentity) {
-  effectsFor(db).hint({ audience: realtimeKeys.user(identity.userId), domain: "agent-work" });
+  effectsFor(db).hint({
+    audience: realtimeKeys.user(identity.userId),
+    domain: "agent-work",
+    workOrganizationId: identity.organizationId,
+  });
 }
 
 async function ownedTurn(db: DatabaseExecutor, identity: SessionIdentity, turnId: string) {

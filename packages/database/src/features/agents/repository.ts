@@ -9,6 +9,7 @@ import {
   type ListAgentsInput,
 } from "@substrate/contracts/agents";
 import { newId } from "@substrate/contracts/ids";
+import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { createActor } from "../../core/actors/provisioning/provisioning";
 import { userAgents } from "../../core/actors/user-agents.schema";
@@ -23,7 +24,7 @@ import { endAgentTurns, endDeletedAgentWork } from "../agent-work/turns/stop";
 import { deleteAgentDirectMessages } from "../messaging/conversations/direct-messages/agent-dms";
 import { agentRefreshHints } from "../realtime/routing";
 import { userAgentTriggers } from "./triggers.schema";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
 
 function configuration(row: typeof userAgents.$inferSelect): AgentConfiguration {
   const result: AgentConfiguration = {
@@ -67,7 +68,13 @@ export function createAgentRepository(
     if (!membership) throw new AccessDeniedError();
     return id;
   }
-  async function changed(tx = db) {
+  /**
+   * `shown` is false when the change is seen only by the owner (home device, triggers): other
+   * members show the agent's name and picture, not its run settings.
+   */
+  async function changed(tx = db, shown = true) {
+    if (!shown)
+      return effectsFor(tx).hint({ audience: realtimeKeys.user(userId), domain: "agents" });
     for (const hint of await agentRefreshHints(tx, userId)) effectsFor(tx).hint(hint);
   }
   async function currentDevice() {
@@ -82,7 +89,7 @@ export function createAgentRepository(
       .where(ownAgent(id))
       .returning({ id: userAgents.id });
     if (!row) throw new AccessDeniedError();
-    await changed();
+    await changed(db, false);
     return null;
   }
   /** The agent and its actor are created together, so every agent has its actor. */
@@ -162,12 +169,31 @@ export function createAgentRepository(
         disabledApps: input.disabledApps,
         substrateGuide: input.substrateGuide,
       };
-      const [row] = id
-        ? await db.update(userAgents).set(values).where(ownAgent(id)).returning()
-        : await createAgent(values);
+      // Members see the agent's name and whether it is on (its picture changes only through
+      // setAvatar); the update's RETURNING old.* tells whether a save changed them.
+      let shown = true;
+      let row: typeof userAgents.$inferSelect | undefined;
+      if (id) {
+        const [updated] = await db
+          .update(userAgents)
+          .set(values)
+          .where(ownAgent(id))
+          .returning({
+            ...getTableColumns(userAgents),
+            previousName: sql<string>`old.name`,
+            previousEnabled: sql<boolean>`old.enabled`,
+          });
+        if (updated) {
+          const { previousName, previousEnabled, ...current } = updated;
+          shown = previousName !== current.name || previousEnabled !== current.enabled;
+          row = current;
+        }
+      } else [row] = await createAgent(values);
       if (!row) throw new AccessDeniedError();
       if (!row.enabled) await endAgentTurns(db, row.id);
-      await changed();
+      // An enabled agent's routines may be due already.
+      else effectsFor(db).routinesChanged();
+      await changed(db, shown);
       return configuration(row);
     },
     /**
@@ -197,7 +223,7 @@ export function createAgentRepository(
               target: [userAgentTriggers.userAgentId, userAgentTriggers.kind],
               set: { enabled: sql`excluded.enabled`, updatedAt: new Date() },
             });
-        if (triggers.length) await changed(tx);
+        if (triggers.length) await changed(tx, false);
         return null;
       });
     },

@@ -18,6 +18,7 @@ import type {
   addDiscussionAgentInput,
   removeDiscussionAgentInput,
   messageTargetInput,
+  messageSummaryInput,
   editMessageInput,
   settleMessageInput,
   moveThreadInput,
@@ -79,9 +80,27 @@ export function createMessagingService({
         scope.repositories.messaging.listConversations(input.conversationId),
       );
     },
+    listMembers(
+      this: void,
+      scope: WorkspaceScope,
+      input: z.output<typeof conversationTargetInput>,
+    ) {
+      return serviceResult(() => scope.repositories.messaging.listMembers(input.conversationId));
+    },
     listMessages(this: void, scope: WorkspaceScope, input: z.output<typeof messageListInput>) {
       return serviceResult(() =>
         scope.repositories.messaging.listMessages(input.conversationId, input.threadId, input),
+      );
+    },
+    /** The host compares only IDs and times with its session's cursor; it reads bodies as sources. */
+    listMessageTimes(this: void, scope: WorkspaceScope, input: z.output<typeof messageListInput>) {
+      return serviceResult(() =>
+        scope.repositories.messaging.listMessageTimes(input.conversationId, input.threadId, input),
+      );
+    },
+    messageSummary(this: void, scope: WorkspaceScope, input: z.output<typeof messageSummaryInput>) {
+      return serviceResult(() =>
+        scope.repositories.messaging.messageSummary(input.conversationId, input.messageId),
       );
     },
     listLinks(this: void, scope: WorkspaceScope, input: z.output<typeof conversationLinksInput>) {
@@ -120,17 +139,21 @@ export function createMessagingService({
       );
     },
     sendMessage(this: void, scope: WorkspaceScope, input: z.output<typeof messageInput>) {
-      return serviceResult(async () =>
-        publish(
-          await scope.repositories.messaging.sendMessage(
+      return serviceResult(async () => {
+        const { messaging } = scope.repositories;
+        const sent = await publish(
+          await messaging.sendMessage(
             input.conversationId,
             input.body,
             input.threadId,
             input.requestId,
             input.attachmentFileIds,
           ),
-        ),
-      );
+        );
+        // The sender's history appends this row instead of reading the page again. The message
+        // is sent either way, so a failed read returns the plain view.
+        return (await messaging.sentMessageRow(sent).catch(() => undefined)) ?? sent;
+      });
     },
     addAgent(this: void, scope: WorkspaceScope, input: z.output<typeof addAgentInput>) {
       return serviceResult(async () =>
@@ -202,6 +225,15 @@ export function createMessagingService({
       _input: z.output<typeof workspaceInput>,
     ) {
       return serviceResult(() => scope.repositories.messaging.listManagedConversations());
+    },
+    listManagedMembers(
+      this: void,
+      scope: WorkspaceScope,
+      input: z.output<typeof conversationTargetInput>,
+    ) {
+      return serviceResult(() =>
+        scope.repositories.messaging.listManagedMembers(input.conversationId),
+      );
     },
     joinConversation(
       this: void,

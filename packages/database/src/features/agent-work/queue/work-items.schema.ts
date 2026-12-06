@@ -61,6 +61,11 @@ export const agentWorkItems = pgTable(
       .on(table.userAgentId, table.availableAt)
       .where(sql`${table.status} IN ('pending', 'confirmed_unconsumed')`),
     index("agent_work_items_session_idx").on(table.sessionId, table.status),
+    // Wake, memory review and subscription review checks find an agent's few items of these
+    // sources without reading its whole history.
+    index("agent_work_items_agent_source_idx")
+      .on(table.userAgentId, table.source, table.createdAt)
+      .where(sql`${table.source} IN ('self_wake', 'reflect', 'subscription_review')`),
     index("agent_work_items_turn_idx").on(table.turnId),
     check("agent_work_items_dedupe_check", sql`length(${table.dedupeKey}) BETWEEN 1 AND 300`),
     check(

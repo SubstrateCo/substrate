@@ -17,7 +17,7 @@ async function createChannel(host: Actor, isPrivate = true) {
     },
   });
   expect(response.ok()).toBe(true);
-  const result: { data: { id: string } } = await response.json();
+  const result: { data: { id: string; name: string } } = await response.json();
   return result.data;
 }
 
@@ -239,7 +239,7 @@ test("the shared channel list shows partner organizations to admins of each side
   expect(forged.status()).toBe(403);
 });
 
-test("partner admins see a shared channel they cannot open without its participants", async ({
+test("partner admins see a shared channel they cannot open without its name or participants", async ({
   actors: { owner: host, member, recipient, outsider },
   workspace,
 }) => {
@@ -258,11 +258,18 @@ test("partner admins see a shared channel they cannot open without its participa
   const hidden = (await sharedConversations(partnerAdmin)).get(channel.id);
   expect(hidden).toMatchObject({
     accessible: false,
+    name: null,
+    displayName: null,
     participantCount: null,
     partnerOrganizationName: host.name,
     status: "connected",
   });
   expect(JSON.stringify(hidden)).not.toContain(partnerMember.name);
   expect(JSON.stringify(hidden)).not.toContain(member.name);
-  expect((await sharedConversations(host)).get(channel.id)).toMatchObject({ accessible: true });
+  // Organization roles open no private channel: not even its name.
+  expect(JSON.stringify(hidden)).not.toContain(channel.name);
+  expect((await sharedConversations(host)).get(channel.id)).toMatchObject({
+    accessible: true,
+    displayName: channel.name,
+  });
 });

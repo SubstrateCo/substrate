@@ -1,4 +1,3 @@
-import { MAX_FILE_BYTES } from "@substrate/contracts/files/input";
 import type {
   createFolder,
   saveFile,
@@ -16,6 +15,10 @@ import type { ImageCodec } from "./images/codec";
 import type { z } from "zod";
 
 const previewImages = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+const previewCharacters = 100_000;
+// A UTF-16 code unit takes at most 3 UTF-8 bytes. The 3 more bytes cover a sequence cut at the
+// end, so a longer object always gives more than `previewCharacters` code units.
+const previewBytes = previewCharacters * 3 + 3;
 export function createLibraryService(deps: {
   publish: CommittedPublisher;
   storage: ObjectStorage;
@@ -78,11 +81,10 @@ export function createLibraryService(deps: {
     content: (scope: WorkspaceScope, recordId: string) =>
       serviceResult(async () => {
         const file = await scope.repositories.library.content(recordId);
-        const record = await scope.repositories.library.get(recordId);
         return {
           url: await deps.storage.signDownload(file.objectKey, {
             kind: "attachment",
-            filename: record.name,
+            filename: file.name,
           }),
         };
       }),
@@ -93,9 +95,15 @@ export function createLibraryService(deps: {
           file.contentType.startsWith("text/") ||
           ["application/json", "application/xml"].includes(file.contentType)
         ) {
-          const bytes = await deps.storage.read(file.objectKey, MAX_FILE_BYTES);
-          const text = new TextDecoder().decode(bytes);
-          return { text: text.slice(0, 100_000), truncated: text.length > 100_000, image: false };
+          const head = await deps.storage.readHead(file.objectKey, previewBytes);
+          const whole = head.bytes.length >= head.size;
+          // A cut object keeps its last incomplete UTF-8 sequence out of the text.
+          const text = new TextDecoder().decode(head.bytes, { stream: !whole });
+          return {
+            text: text.slice(0, previewCharacters),
+            truncated: !whole || text.length > previewCharacters,
+            image: false,
+          };
         }
         return { text: null, truncated: false, image: previewImages.has(file.contentType) };
       }),

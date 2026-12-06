@@ -7,7 +7,14 @@ export const conversationLinksInput = z.object({
   beforeMessageId: z.uuid().optional(),
 });
 
+/** The most links one title request names: the server fetches at most this many pages at once. */
+export const linkMetadataLimit = 32;
+
+/** The links shown together, such as those of one history page. */
 export const linkMetadataInput = z.object({
   organizationId,
-  href: z.url({ protocol: /^https?$/ }).max(4000),
+  hrefs: z
+    .array(z.url({ protocol: /^https?$/ }).max(4000))
+    .min(1)
+    .max(linkMetadataLimit),
 });

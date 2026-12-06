@@ -34,7 +34,6 @@ test("an agent settles a thread through any reply, read tools show it, and settl
     settled: { by: agent },
   });
   expect((await human.listMessages(channel.id))[0]).toMatchObject({
-    settledByActorEntityId: actor.entityId,
     settledByName: "Research",
   });
 

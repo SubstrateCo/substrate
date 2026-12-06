@@ -39,6 +39,6 @@ Writes follow the substrate-records skill for requestId and approval. Read schem
 
 update_table patches metadata. A supplied columns or views list replaces that list; preserve existing IDs. Types and existing options cannot be removed. Add a new typed column instead of a destructive conversion. Row deletion uses delete_table_rows and waits for server-managed owner approval. share_record with the table ID changes direct human grants on the table and all rows; agents use their owner's access. Sharing runs at once, only in an interactive turn, when your owner asks for it.
 
-Use list_activity with the table ID to inspect who changed values; each change names its row in relatedEntityId and its values before and after. get_record on a row returns linked messages and contextual records in detail.linked; use list_related to page through all context, and sourceMessageId when creating a row from a message. Assignment does not grant access, send a notification, or start an agent turn.`,
+Use list_activity with the table ID to inspect who changed values; each change names its row in relatedEntityId and the cell values it changed, before and after. get_record on a row returns linked messages and contextual records in detail.linked; use list_related to page through all context, and sourceMessageId when creating a row from a message. Assignment does not grant access, send a notification, or start an agent turn.`,
   },
 };

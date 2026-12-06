@@ -7,6 +7,7 @@ import type { SearchInput } from "../context/search";
 import { queryKeys } from "../keys";
 import { queryTargetFilter } from "../targets";
 import { realtimeQueryTargets } from "./cache";
+import { changePolicy, profileTargets } from "./domain-policy";
 import { testRealtimeCache } from "./test-support";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 
@@ -165,7 +166,7 @@ test("a private global availability hint refreshes preferences across workspaces
   }
 });
 
-test("spaced reaction hints refresh reactions without attention reads, while message and read hints refresh attention", async () => {
+test("spaced reaction hints refresh reactions without attention reads; notifications and edits refresh attention, new messages and reads do not", async () => {
   const client = new QueryClient();
   let count = 0;
   const reads = { attention: 0, reactions: 0 };
@@ -204,9 +205,18 @@ test("spaced reaction hints refresh reactions without attention reads, while mes
       expect(reactions.getCurrentResult().data).toEqual({ count });
       expect(reads).toEqual({ attention: 0, reactions: count });
     }
-    for (const scope of ["messages", "read"] as const) {
-      count++;
+    // A new message or a read changes attention only through its notifications, whose own hint
+    // refreshes it; an edit or deletion, which can hide a notified message, refreshes it too.
+    for (const scope of ["messages", "read"] as const)
       await cache.receive({ ...change("messaging"), conversationId: "conversation", scope });
+    await advanceTimersAsync(25);
+    expect(reads.attention).toBe(0);
+    for (const event of [
+      { ...change("notifications") },
+      { ...change("messaging"), conversationId: "conversation", scope: "edits" as const },
+    ]) {
+      count++;
+      await cache.receive(event);
       await advanceTimersAsync(25);
       expect(attention.getCurrentResult().data).toEqual({ count });
     }
@@ -322,15 +332,20 @@ test("access resets clear hidden task data without issuing hidden reads", async 
 });
 
 test("workspace profile changes refresh actor names across domains and the session", () => {
+  // Which reads show names is pinned in family-coverage.test.ts.
   expect(realtimeQueryTargets(change("profile"), "user")).toEqual([
     { queryKey: queryKeys.session },
-    { queryKey: queryKeys.messaging("org") },
-    { queryKey: queryKeys.context("org") },
-    { queryKey: queryKeys.tasks("org") },
+    ...profileTargets("org"),
   ]);
   expect(realtimeQueryTargets(change("profile", null), "user")).toEqual([
     { queryKey: queryKeys.session },
   ]);
+});
+
+test("an invitation change refreshes only the invitation lists, not the workspace", () => {
+  expect(realtimeQueryTargets({ ...change("organization"), scope: "invitations" }, "user")).toEqual(
+    [{ queryKey: queryKeys.userInvitations }, { queryKey: queryKeys.invitations("org") }],
+  );
 });
 
 test("organization invitations refresh user lists without an active workspace", () => {
@@ -509,7 +524,6 @@ test("a new reply refreshes its thread and the timeline's reply count, nothing e
     queryKeys.messageUnread("org"),
     queryKeys.messages("org", "conversation"),
     queryKeys.messages("org", "conversation", "root"),
-    [...queryKeys.messageTargets("org", "conversation"), "root"],
   ];
   const untouched = [
     queryKeys.messages("org", "conversation", "other-thread"),
@@ -526,6 +540,91 @@ test("a new reply refreshes its thread and the timeline's reply count, nothing e
       queryKeys.messages("org", "conversation", "root"),
     ]),
   ).toEqual([queryKeys.messages("org", "conversation")]);
+});
+
+test("a new message refreshes only the message previews that show its thread's root", () => {
+  const client = new QueryClient();
+  const preview = (id: string, root = id) => {
+    const queryKey = [...queryKeys.messageTargets("org", "conversation"), id];
+    client.setQueryData(queryKey, { root: { id: root }, message: { id } });
+    return queryKey;
+  };
+  const rootPreview = preview("root");
+  const replyPreview = preview("reply", "root");
+  const otherThread = preview("other");
+  const matched = (detail: { messageId: string; threadId: string | null }) =>
+    realtimeQueryTargets(
+      { ...change("messaging"), conversationId: "conversation", scope: "messages", ...detail },
+      "user",
+    ).flatMap((target) =>
+      client
+        .getQueryCache()
+        .findAll(queryTargetFilter(target))
+        .filter((query) => query.queryKey[3] === "target")
+        .map((query) => query.queryKey),
+    );
+  try {
+    // A preview of another thread, or of the conversation, does not show a new reply's count.
+    expect(matched({ messageId: "new-reply", threadId: "root" })).toEqual([
+      rootPreview,
+      replyPreview,
+    ]);
+    expect(matched({ messageId: "new", threadId: null })).toEqual([]);
+    expect(matched({ messageId: "other-reply", threadId: "other" })).toEqual([otherThread]);
+  } finally {
+    client.clear();
+  }
+});
+
+test("a new message refreshes the follow state only of its own thread", () => {
+  const open = queryKeys.threadFollowing("org", "conversation", "root");
+  const other = queryKeys.threadFollowing("org", "conversation", "other");
+  const elsewhere = queryKeys.threadFollowing("org", "elsewhere", "root");
+  const event = (conversationId: string, threadId: string | null | undefined) => ({
+    ...change("messaging"),
+    conversationId,
+    scope: "messages" as const,
+    messageId: "new",
+    ...(threadId !== undefined && { threadId }),
+  });
+  expect(matchedKeys(event("conversation", "root"), [open, other, elsewhere])).toEqual([open]);
+  expect(matchedKeys(event("conversation", null), [open, other, elsewhere])).toEqual([]);
+  expect(matchedKeys(event("elsewhere", null), [open, other, elsewhere])).toEqual([]);
+  // A change that does not name its thread refreshes every follow state.
+  expect(matchedKeys(event("conversation", undefined), [open, other, elsewhere])).toEqual([
+    open,
+    other,
+    elsewhere,
+  ]);
+});
+
+test("a sidebar change refreshes only the person's conversation list and sections", () => {
+  const event = { ...change("messaging"), scope: "sidebar" as const };
+  const refreshed = [queryKeys.conversationList("org"), queryKeys.sidebarSections("org")];
+  const untouched = [
+    queryKeys.messageUnread("org"),
+    queryKeys.messages("org", "conversation"),
+    queryKeys.conversationMembers("org", "conversation"),
+    queryKeys.conversationList("org", "discussion"),
+    queryKeys.messagePage("org", "conversation", ["message"]),
+    queryKeys.threadFollowing("org", "conversation", "root"),
+    queryKeys.related("org", "task"),
+  ];
+  expect(matchedKeys(event, [...refreshed, ...untouched])).toEqual(refreshed);
+  expect(changePolicy(event).attention(event)).toBe(false);
+});
+
+test("a read refreshes no follow state; a follow change refreshes only its thread's", () => {
+  const open = queryKeys.threadFollowing("org", "conversation", "root");
+  const other = queryKeys.threadFollowing("org", "conversation", "other");
+  const keys = [open, other];
+  const read = { ...change("messaging"), scope: "read" as const };
+  expect(matchedKeys({ ...read, conversationId: "conversation" }, keys)).toEqual([]);
+  expect(matchedKeys({ ...read, conversationId: "conversation", threadId: "root" }, keys)).toEqual([
+    open,
+  ]);
+  // A read hint that names no conversation may come from any change of read state.
+  expect(matchedKeys(read, keys)).toEqual(keys);
 });
 
 test("message changes refresh only related lists that show their conversation", () => {
@@ -640,6 +739,7 @@ test("a task hint refreshes that task's records and its project's detail, nothin
   const refreshed = [
     queryKeys.project("org", "project"),
     queryKeys.taskLocation("org", "task"),
+    queryKeys.task("org", "task"),
     queryKeys.recordAttachments("org", "task"),
     queryKeys.activity("org", "task"),
     queryKeys.conversationList("org", "discussion"),
@@ -651,6 +751,7 @@ test("a task hint refreshes that task's records and its project's detail, nothin
     queryKeys.projects("org"),
     queryKeys.project("org", "other-project"),
     queryKeys.taskLocation("org", "other"),
+    queryKeys.task("org", "other"),
     queryKeys.recordAttachments("org", "other"),
     queryKeys.activity("org", "other"),
     queryKeys.related("org", "task"),
@@ -690,6 +791,8 @@ test("a project hint refreshes the project's records and lists, not other projec
   ];
   const untouched = [
     queryKeys.project("org", "roadmap"),
+    // A project change leaves every task's description as it was.
+    queryKeys.task("org", "task"),
     queryKeys.related("org", "roadmap"),
     queryKeys.organizationSummary("org"),
     queryKeys.agentWorkStatus("user", "org"),
@@ -817,6 +920,107 @@ test("workspace detail changes refresh organization details and invitations, not
   client.clear();
 });
 
+test("refreshing everything and rechecking access read no link titles; revocation clears them", async () => {
+  const client = new QueryClient();
+  const reads = { link: 0, messages: 0 };
+  const readLink = async () => {
+    reads.link++;
+    return { title: "Guide" };
+  };
+  const readMessages = async () => {
+    reads.messages++;
+    return [];
+  };
+  const link = queryKeys.linkMetadata("org", "https://example.com/guide");
+  const observers = [
+    new QueryObserver(client, {
+      queryKey: link,
+      initialData: { title: "Guide" },
+      staleTime: Infinity,
+      queryFn: readLink,
+    }),
+    new QueryObserver(client, {
+      queryKey: queryKeys.messages("org", "conversation"),
+      initialData: [],
+      staleTime: Infinity,
+      queryFn: readMessages,
+    }),
+  ];
+  const stops = observers.map((observer) => observer.subscribe(() => {}));
+  const cache = testRealtimeCache(client);
+  try {
+    await cache.reconcile();
+    await cache.receive(change("access"));
+    await advanceTimersAsync(100);
+    expect(reads).toEqual({ link: 0, messages: 2 });
+    stops[0]!();
+    await cache.forbidden();
+    expect(client.getQueryData(link)).toBeUndefined();
+  } finally {
+    cache.dispose();
+    stops.forEach((stop) => stop());
+    client.clear();
+  }
+});
+
+test("a running turn's activity hints refresh at most once per 3 seconds and never drop the last", async () => {
+  const client = new QueryClient();
+  let server = 0;
+  let reads = 0;
+  const read = async () => {
+    reads++;
+    return server;
+  };
+  const observer = new QueryObserver(client, {
+    queryKey: queryKeys.agentWorkStatus("user", "org"),
+    initialData: 0,
+    staleTime: Infinity,
+    queryFn: read,
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  const cache = testRealtimeCache(client);
+  try {
+    // 20 hints in 10 seconds, as a running turn sends them.
+    for (let hint = 1; hint <= 20; hint++) {
+      server = hint;
+      await cache.receive({ ...change("agent-work"), scope: "activity" });
+      await advanceTimersAsync(500);
+    }
+    await advanceTimersAsync(10_000);
+    expect(reads).toBe(5);
+    expect(observer.getCurrentResult().data).toBe(20);
+  } finally {
+    cache.dispose();
+    unsubscribe();
+    client.clear();
+  }
+});
+
+test("agent-work hints other than activity refresh at once inside an activity window", async () => {
+  const client = new QueryClient();
+  let reads = 0;
+  const read = async () => ++reads;
+  const observer = new QueryObserver(client, {
+    queryKey: queryKeys.agentWorkNeedsYou("user", "org"),
+    initialData: 0,
+    staleTime: Infinity,
+    queryFn: read,
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  const cache = testRealtimeCache(client);
+  try {
+    await cache.receive({ ...change("agent-work"), scope: "activity" });
+    await advanceTimersAsync(100);
+    await cache.receive(change("agent-work"));
+    await advanceTimersAsync(100);
+    expect(reads).toBe(1);
+  } finally {
+    cache.dispose();
+    unsubscribe();
+    client.clear();
+  }
+});
+
 test("an agent-work activity hint refreshes what shows a turn's activity, not what waits for the owner", () => {
   const targets = realtimeQueryTargets({ ...change("agent-work"), scope: "activity" }, "user");
   const client = new QueryClient();
@@ -840,6 +1044,50 @@ test("an agent-work activity hint refreshes what shows a turn's activity, not wh
   );
   expect(matched).toEqual(shown);
   client.clear();
+});
+
+test("another workspace's agent work refreshes no agent-work view of this one", () => {
+  const agentWork = { queryKey: queryKeys.agentWork("user", "org") };
+  expect(
+    realtimeQueryTargets({ ...change("agent-work"), workOrganizationId: "other" }, "user"),
+  ).not.toContainEqual(agentWork);
+  expect(
+    realtimeQueryTargets({ ...change("agent-work"), workOrganizationId: "org" }, "user"),
+  ).toContainEqual(agentWork);
+});
+
+test("a host-caused hint refreshes turns and status; one that needs the owner refreshes all", () => {
+  // Baseline: `host` refreshed every agent-work view, including Needs you, routines and
+  // subscriptions, on each claim, start, state change and reply.
+  expect(realtimeQueryTargets({ ...change("agent-work"), scope: "host" }, "user")).toEqual(
+    realtimeQueryTargets({ ...change("agent-work"), scope: "activity" }, "user"),
+  );
+  const client = new QueryClient();
+  const untouched = [
+    queryKeys.agentWorkNeedsYou("user", "org"),
+    queryKeys.agentWorkRoutines("user", "org", "agent"),
+    queryKeys.agentWorkSubscriptions("user", "org", "agent"),
+  ];
+  for (const key of untouched) client.setQueryData(key, []);
+  const hostTargets = realtimeQueryTargets({ ...change("agent-work"), scope: "host" }, "user");
+  expect(
+    hostTargets.flatMap((target) => client.getQueryCache().findAll({ queryKey: target.queryKey })),
+  ).toEqual([]);
+  client.clear();
+  expect(
+    realtimeQueryTargets({ ...change("agent-work"), scope: "host-attention" }, "user"),
+  ).toEqual(realtimeQueryTargets(change("agent-work"), "user"));
+});
+
+test("a desktop coming online or going offline refreshes agent work and the agents list", () => {
+  // Baseline: the agents list kept its online label until something else refreshed it.
+  expect(realtimeQueryTargets({ ...change("agent-work"), scope: "devices" }, "user")).toEqual([
+    ...realtimeQueryTargets(change("agent-work"), "user"),
+    { queryKey: queryKeys.agents("user") },
+  ]);
+  expect(realtimeQueryTargets(change("agent-work"), "user")).not.toContainEqual({
+    queryKey: queryKeys.agents("user"),
+  });
 });
 
 test("agent-work hints refresh only the owner's agent work in that workspace", () => {
@@ -1006,6 +1254,25 @@ test("task activity and related context refresh; message changes refresh active 
     client.clear();
   }
 });
+
+for (const scope of ["invitations", undefined] as const) {
+  test(`an organization change ${scope ? "to an invitation reads no session or route" : "rereads the session and route"}`, async () => {
+    const client = new QueryClient();
+    client.setQueryData(queryKeys.invitations("org"), []);
+    const sessions: (boolean | undefined)[] = [];
+    const cache = testRealtimeCache(client, {
+      revalidate: async (refreshSession) => {
+        sessions.push(refreshSession);
+      },
+    });
+    await cache.receive({ ...change("organization"), ...(scope && { scope }) });
+    await advanceTimersAsync(1_000);
+    expect(client.getQueryState(queryKeys.invitations("org"))?.isInvalidated).toBe(true);
+    expect(sessions).toEqual(scope ? [] : [true]);
+    cache.dispose();
+    client.clear();
+  });
+}
 
 test("access clears private organization and harness data before revalidation, preserving other workspaces", async () => {
   const client = new QueryClient();

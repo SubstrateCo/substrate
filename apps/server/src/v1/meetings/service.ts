@@ -17,6 +17,7 @@ import { ConflictError } from "@substrate/database";
 import {
   finishMeetingCleanup,
   claimMeetingCleanup,
+  hasMeetingWork,
   meetingCleanupWork,
   sweepMeetingState,
   meetingTurnCleanupWork,
@@ -427,6 +428,10 @@ export function createMeetingService({
       input: z.output<typeof meetingRenegotiateInput>,
     ) {
       return serviceResult(() => media(scope, input, "renegotiate", input));
+    },
+    /** Whether `sweep` or `cleanup` has anything to do, in one read. */
+    hasWork(this: void) {
+      return hasMeetingWork(db, { turnCleanup: !!ice.revoke, mediaCleanup: !!sfu });
     },
     async sweep(this: void) {
       for await (const committed of sweepMeetingState(db)) await publish(committed);

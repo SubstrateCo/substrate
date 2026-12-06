@@ -1,3 +1,5 @@
+import { realtimeKeys } from "@substrate/contracts/realtime";
+
 import { AccessDeniedError, ValidationError, type PermissionLevel } from "../../index";
 import { ActorRepositories } from "../../repositories";
 import { actors, entityGrants, member } from "../../schema";
@@ -96,6 +98,39 @@ describe("access controls", () => {
     }).permissions.revoke({ entityId: project.entityId, actorEntityId: f.alice });
     expect(queries).toHaveLength(5);
     expect(await f.accessLevel(f.bob, project.entityId)).toBe("owner");
+  });
+
+  test("a grant change hints the person and the record's readers, not the whole workspace", async () => {
+    const repos = new ActorRepositories(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
+    const project = await repos.projects.create({ name: "Shared" });
+    const contact = await repos.contacts.createContact({ displayName: "Buyer" });
+    const [stage] = await repos.crm.ensurePipeline();
+    const deal = await repos.crm.createDeal({
+      title: "Deal",
+      contactEntityIds: [contact.entityId],
+      stageId: stage!.id,
+    });
+    const change = (entityId: string, level?: PermissionLevel) =>
+      repos.transaction((tx) =>
+        level
+          ? tx.permissions.grant({ entityId, actorEntityId: f.bob, level })
+          : tx.permissions.revoke({ entityId, actorEntityId: f.bob }),
+      );
+    const person = { audience: realtimeKeys.actor(f.orgA, f.bob), domain: "access" as const };
+    for (const level of ["view", undefined] as const) {
+      expect((await change(project.entityId, level)).hints).toEqual([
+        person,
+        {
+          audience: realtimeKeys.entity(f.orgA, project.entityId),
+          domain: "tasks",
+          projectId: project.entityId,
+        },
+      ]);
+      expect((await change(deal.entityId, level)).hints).toEqual([
+        person,
+        { audience: realtimeKeys.entity(f.orgA, deal.entityId), domain: "access" },
+      ]);
+    }
   });
 
   test("unchanged grants and missing revocations write nothing, but still validate the target", async () => {

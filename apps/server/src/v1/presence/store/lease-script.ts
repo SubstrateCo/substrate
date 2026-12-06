@@ -1,3 +1,11 @@
+/**
+ * How often a server rereads presence preferences and watch authorization without a hint. Hints
+ * deliver changes at once; this is the backstop for a lost one.
+ */
+export const presenceCheckMs = 5 * 60_000;
+/** Preferences not reread within this time make a person offline, and a stale watch fails. */
+export const presenceDeadlineMs = presenceCheckMs + 30_000;
+
 // Every mutation, expiry, aggregate and publication is serialized by Valkey.
 export const presenceLeaseScript = `
 local key, due, fence = KEYS[1], KEYS[2], KEYS[3]
@@ -53,7 +61,7 @@ local revision = 0
 if rawPreference then
   local p = cjson.decode(rawPreference)
   revision = p.revision
-  local freshUntil = (p.checkedAt or 0) + 90000
+  local freshUntil = (p.checkedAt or 0) + ${presenceDeadlineMs}
   if (active or away) and freshUntil > now and (not nextDue or freshUntil < nextDue) then
     nextDue = freshUntil
   end

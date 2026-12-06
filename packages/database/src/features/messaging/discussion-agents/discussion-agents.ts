@@ -63,7 +63,12 @@ export async function joinContainerAgents(
     "join",
   );
   if (added.length)
-    ctx.effects.hint({ audience: realtimeKeys.conversation(conversationId), domain: "messaging" });
+    // Agents joined: readers see it in the discussion's row and members, as for any membership.
+    ctx.effects.hint({
+      audience: realtimeKeys.conversation(conversationId),
+      domain: "messaging",
+      scope: "members",
+    });
 }
 
 export function discussionAgentOperations(
@@ -144,7 +149,11 @@ export function discussionAgentOperations(
           );
         for (const { id } of discussions)
           if ((await writeMembers(tx, id, [agent!], "join")).length)
-            effectsFor(tx).hint({ audience: realtimeKeys.conversation(id), domain: "messaging" });
+            effectsFor(tx).hint({
+              audience: realtimeKeys.conversation(id),
+              domain: "messaging",
+              scope: "members",
+            });
         return { actorId: agent!.entityId };
       });
     },

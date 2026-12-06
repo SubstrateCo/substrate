@@ -28,7 +28,7 @@ type App = (typeof workspaceApps)[number];
 
 function Destination({
   app,
-  label = app.label,
+  label: labelProp,
   badge,
   onSelect,
   search,
@@ -45,6 +45,8 @@ function Destination({
   search?: LinkProps["search"];
   compact?: boolean;
 }) {
+  // Not a default parameter: a default read from another prop stops the React Compiler.
+  const label = labelProp ?? app.label;
   const Icon = app.icon;
   return (
     <Button variant="rail" size="selection" className="min-w-0 flex-1 flex-col text-center" asChild>

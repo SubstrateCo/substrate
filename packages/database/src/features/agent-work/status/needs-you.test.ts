@@ -1,6 +1,7 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 import { needsYouItems } from "@substrate/contracts/agent-work/needs-you";
 
+import { measureDatabaseWork } from "../../../measurement";
 import { actors, agentRequests, agentSessions, userAgents } from "../../../schema";
 import { ownedAgent } from "../../../testing/agent-work/agents";
 import {
@@ -13,7 +14,9 @@ import {
 } from "../../../testing/agent-work/attention";
 import { dmTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
+import { recordQueries } from "../../../testing/queries";
 import { needsYouKeys, queryNeedsYou } from "./needs-you";
+import { statusViews } from "./status";
 import { expect, test } from "bun:test";
 import { eq, inArray, sql } from "drizzle-orm";
 
@@ -22,8 +25,10 @@ const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
 
 /** The keys the Needs you list shows, as attention counted them before `needsYouKeys`. */
 async function listedKeys(userId: string, organizationId: string) {
+  const identity = { userId, organizationId };
   const { requests, turns, items, agents } = needsYouItems(
-    await queryNeedsYou(f.db, { userId, organizationId }),
+    await queryNeedsYou(f.db, identity),
+    await statusViews(f.db, identity),
   );
   return [
     ...requests.map((request) => `request:${request.id}`),
@@ -42,6 +47,25 @@ async function sqlKeys(userId: string, organizationIds: string[]) {
 
 const sorted = (keys: string[]) => [...new Set(keys)].toSorted();
 const agentIn = (userId: string, name: string) => ownedAgent(f, userId, name);
+
+test("the Needs you list reads its work without deriving agent status", async () => {
+  const { fixture } = await attentionScenario(f);
+  const asked = await fixture.call(
+    "reply",
+    { requestId: crypto.randomUUID(), body: "Which week?", ask: { question: "Which week?" } },
+    dmTurn(fixture.dm.id),
+  );
+  const recorded = recordQueries();
+  const measured = await measureDatabaseWork(() =>
+    queryNeedsYou(recorded.db, { userId: "alice", organizationId: f.orgA }),
+  );
+  expect(measured.result.requests.map((request) => request.id)).toContain(asked.questionId!);
+  // The status list derives agents from open requests and turns; clients read it themselves.
+  expect(recorded.queries.filter((query) => query.includes("open_request_count"))).toEqual([]);
+  // Requests, attention turns, uncertain items and the places' visibility. Baseline: 6, with the
+  // status list's agents, sessions and their visibility.
+  expect(measured.statements).toBeLessThanOrEqual(4);
+});
 
 test("needsYouKeys returns exactly the keys of the Needs you list", async () => {
   const { fixture, agent, agentB, ops, listed } = await attentionScenario(f);

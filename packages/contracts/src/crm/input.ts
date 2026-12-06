@@ -10,6 +10,9 @@ export const crmList = crmWorkspace.extend(recordListFields);
 /** The pipeline board reads only open deals, so closed ones do not fill its pages. */
 export const crmDealList = crmList.extend({ outcome: crmReportFilters.shape.outcome });
 export type RecordArchiveFilter = z.output<typeof crmList>["archived"];
+/** The open deals the pipeline board shows, at most this many in one read. */
+export const crmBoardLimit = 1000;
+export const crmBoard = crmWorkspace.extend({ search: recordListFields.search });
 export const crmRecord = crmWorkspace.extend({ entityId: z.uuid() });
 export const crmTimeline = crmRecord
   .extend({

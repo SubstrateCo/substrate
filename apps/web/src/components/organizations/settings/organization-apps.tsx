@@ -31,6 +31,7 @@ import {
   useUpdateOrganizationApps,
 } from "@/queries/organizations/apps/apps";
 import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
+import { useRealtimeLive } from "@/queries/realtime/health";
 import { Blocks, Sparkles, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 
@@ -163,7 +164,8 @@ export function OrganizationApps({
   organizationId: string;
   userId: string;
 }) {
-  const settings = useQuery(organizationAppsOptions(organizationId, userId));
+  const live = useRealtimeLive(organizationId);
+  const settings = useQuery(organizationAppsOptions(organizationId, userId, live));
   const organization = useQuery(currentOrganizationQueryOptions(organizationId));
   const organizationMutation = useUpdateOrganizationApps(organizationId, userId);
   const pending = organizationMutation.isPending;

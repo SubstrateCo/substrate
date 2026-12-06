@@ -37,6 +37,7 @@ export function sidebarChanged(tx: DatabaseExecutor, organizationId: string, act
   effectsFor(tx).hint({
     audience: realtimeKeys.actor(organizationId, actorId),
     domain: "messaging",
+    scope: "sidebar",
   });
 }
 

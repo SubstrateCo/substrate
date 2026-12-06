@@ -1,5 +1,13 @@
 import { QueryClient } from "@tanstack/react-query";
 
+import {
+  calendarEventOptions,
+  calendarEventsOptions,
+  calendarSettingsOptions,
+  contactMeetingsOptions,
+  interactionSourcesOptions,
+  providerCalendarsOptions,
+} from "../calendar/options";
 import { companiesOptions, companyOptions } from "../contacts/options";
 import { interactionsOptions, interactionProfileOptions } from "../context/interactions";
 import { queryKeys } from "../keys";
@@ -105,6 +113,20 @@ test("responsibility changes refresh My work only in the affected workspace", as
   }
 });
 
+test("a task detail hint refreshes that task's own read and its project, not another task's read", async () => {
+  const client = new QueryClient();
+  const changed = [queryKeys.task("org", "task"), queryKeys.project("org", "project")];
+  const other = queryKeys.task("org", "other");
+  for (const key of [...changed, other]) client.setQueryData(key, {});
+  try {
+    await invalidateRecord(client, "org", "task", "task", ["detail"], "project");
+    for (const key of changed) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(other)?.isInvalidated).toBe(false);
+  } finally {
+    client.clear();
+  }
+});
+
 test("related hints refresh both paged record groups and the message context", async () => {
   const client = new QueryClient();
   const related = queryKeys.related("org", "row");
@@ -128,6 +150,37 @@ test("a related interaction refreshes its company's rollup without refreshing an
     await invalidateRecord(client, "org", "company", "company", ["related"]);
     expect(client.getQueryState(changed)?.isInvalidated).toBe(true);
     expect(client.getQueryState(other)?.isInvalidated).toBe(false);
+  } finally {
+    client.clear();
+  }
+});
+
+test("calendar record hints never read the provider's calendar list", async () => {
+  const client = new QueryClient();
+  const range = { from: "2026-12-01", until: "2026-12-08" };
+  const events = [
+    calendarEventsOptions("org", range).queryKey,
+    contactMeetingsOptions("org", "contact").queryKey,
+    interactionSourcesOptions("org", ["interaction"]).queryKey,
+  ];
+  const event = calendarEventOptions("org", "event").queryKey;
+  const settings = calendarSettingsOptions("org").queryKey;
+  const provider = providerCalendarsOptions("org", "account").queryKey;
+  const invalidated = () =>
+    [...events, event, settings, provider].map((key) => !!client.getQueryState(key)?.isInvalidated);
+  const reset = () => {
+    for (const key of [...events, settings, provider]) client.setQueryData(key, []);
+    // An event detail names contacts through these lists; the rest of it is not read here.
+    client.setQueryData([...event], { interactions: [], attendees: [] });
+  };
+  try {
+    reset();
+    await invalidateRecord(client, "org", "calendar_event", "event", ["detail"]);
+    expect(invalidated()).toEqual([true, true, true, true, false, false]);
+    client.clear();
+    reset();
+    await invalidateRecord(client, "org", "calendar", "calendar", ["detail"]);
+    expect(invalidated()).toEqual([true, true, true, false, true, false]);
   } finally {
     client.clear();
   }

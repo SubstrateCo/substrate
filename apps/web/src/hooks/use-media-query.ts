@@ -1,14 +1,46 @@
 import { useSyncExternalStore } from "react";
 
-export function useMediaQuery(query: string) {
-  const subscribe = (callback: () => void) => {
-    const media = window.matchMedia(query);
-    media.addEventListener("change", callback);
-    return () => media.removeEventListener("change", callback);
+type MediaEntry = { list: MediaQueryList; listeners: Set<() => void>; notify: () => void };
+
+const media = new Map<string, MediaEntry>();
+
+/**
+ * One `MediaQueryList` and one change listener per query, shared by every component that reads
+ * it. Message rows each read a query, so a list of N rows would otherwise build a new list on
+ * every snapshot read and hold N listeners.
+ */
+function mediaEntry(query: string) {
+  let entry = media.get(query);
+  if (!entry) {
+    const listeners = new Set<() => void>();
+    entry = {
+      list: globalThis.matchMedia(query),
+      listeners,
+      notify: () => listeners.forEach((listener) => listener()),
+    };
+    media.set(query, entry);
+  }
+  return entry;
+}
+
+export function subscribeMediaQuery(query: string, callback: () => void) {
+  const entry = mediaEntry(query);
+  if (!entry.listeners.size) entry.list.addEventListener("change", entry.notify);
+  entry.listeners.add(callback);
+  return () => {
+    entry.listeners.delete(callback);
+    if (!entry.listeners.size) entry.list.removeEventListener("change", entry.notify);
   };
+}
+
+export function mediaQueryMatches(query: string) {
+  return mediaEntry(query).list.matches;
+}
+
+export function useMediaQuery(query: string) {
   return useSyncExternalStore(
-    subscribe,
-    () => window.matchMedia(query).matches,
+    (callback) => subscribeMediaQuery(query, callback),
+    () => mediaQueryMatches(query),
     () => true,
   );
 }

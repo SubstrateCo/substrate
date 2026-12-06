@@ -1,6 +1,6 @@
 import { taskStatusLabels, taskStatusValues, type TaskStatus } from "@substrate/contracts/tasks";
 
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 
 import { TaskStatusDrag } from "../drag/task-status-drag";
 import {
@@ -62,16 +62,14 @@ export function TaskBoard({
               disabled={!onStatusChange || statusPending}
             >
               {rows.map((task) => (
-                <TaskBoardCard
+                <TaskBoardRow
                   key={task.entityId}
                   task={task}
                   {...cues(task)}
                   selected={selectedId === task.entityId}
                   statusPending={statusPending}
-                  onSelect={() => onSelect(task.entityId)}
-                  onStatusChange={
-                    onStatusChange ? (next) => onStatusChange(task.entityId, next) : undefined
-                  }
+                  onSelect={onSelect}
+                  onStatusChange={onStatusChange}
                 />
               ))}
             </TaskBoardColumn>
@@ -81,6 +79,29 @@ export function TaskBoard({
     </TaskStatusDrag>
   );
 }
+
+/**
+ * One card. It takes the task's own values and the board's stable handlers, so a change to
+ * another task does not render it again.
+ */
+const TaskBoardRow = memo(function TaskBoardRow({
+  task,
+  onSelect,
+  onStatusChange,
+  ...card
+}: Omit<TaskItemProps, "onSelect" | "onStatusChange"> & {
+  onSelect: (id: string) => void;
+  onStatusChange?: (id: string, status: TaskStatus) => void;
+}) {
+  return (
+    <TaskBoardCard
+      {...card}
+      task={task}
+      onSelect={() => onSelect(task.entityId)}
+      onStatusChange={onStatusChange && ((next) => onStatusChange(task.entityId, next))}
+    />
+  );
+});
 
 function TaskBoardColumn({
   status,

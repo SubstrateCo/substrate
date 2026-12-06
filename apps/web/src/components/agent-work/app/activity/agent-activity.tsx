@@ -1,7 +1,11 @@
-import { liveTurnStatuses, type AgentStatusView } from "@substrate/contracts/agent-work";
+import {
+  liveTurnStatuses,
+  type AgentActivityView,
+  type AgentStatusView,
+} from "@substrate/contracts/agent-work";
 import { conversationName } from "@substrate/contracts/messaging/conversations";
 
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, type InfiniteData } from "@tanstack/react-query";
 
 import { useState, type ReactNode } from "react";
 
@@ -24,8 +28,15 @@ import { isOpenRequest } from "@/lib/agent-work/requests/requests";
 import { sessionKindLabels } from "@/lib/agent-work/status";
 import { queueEntry, queueReasons, turnEntry, type WorkGroup } from "@/lib/agent-work/work-console";
 import { resourceState } from "@/lib/resource-state";
-import { agentActivityOptions, needsYouOptions, turnOptions } from "@/queries/agent-work/server";
+import {
+  agentActivityOptions,
+  agentWorkRefetch,
+  needsYouOptions,
+  turnOptions,
+} from "@/queries/agent-work/server";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
+import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
+import { useRealtimeLive } from "@/queries/realtime/health";
 import { Check, Clock, Hand, History, Laptop, ListTodo, MessageSquare } from "lucide-react";
 
 const groups: { group: WorkGroup; label: string; icon: typeof Check }[] = [
@@ -60,19 +71,32 @@ export function AgentActivity({
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const [pageIndex, setPageIndex] = useState(0);
+  const realtimeLive = useRealtimeLive(organizationId);
+  const activityOptions = agentActivityOptions(userId, organizationId, agentId);
   const activity = useInfiniteQuery({
-    ...agentActivityOptions(userId, organizationId, agentId),
-    refetchInterval: 30_000,
+    ...activityOptions,
+    refetchInterval: agentWorkRefetch(
+      realtimeLive,
+      (data: InfiniteData<AgentActivityView>) => data.pages[0]?.refreshInMs ?? null,
+    ),
   });
+  // The page opens at its first history page, so later pages need not be read again on return.
+  useFirstPageOnLeave(activityOptions.queryKey);
   const needsYou = useQuery(needsYouOptions(userId, organizationId));
   const conversations = useQuery(conversationsQueryOptions(organizationId));
   const selectedTurn = useQuery({
     ...turnOptions(userId, organizationId, selectedTurnId ?? ""),
     enabled: !!selectedTurnId,
   });
-  const now = useNow(true);
   const pages = resourceState(activity).data?.pages ?? [];
   const first = pages.at(0);
+  // Only a running turn's label counts seconds. Without one, the page renders once a minute,
+  // not every second.
+  const counting = [
+    ...(first?.currentTurns ?? []),
+    ...(selectedTurn.data ? [selectedTurn.data] : []),
+  ].some((turn) => liveTurnStatuses.includes(turn.status));
+  const now = useNow(true, counting ? 1000 : 60_000);
   const page = pages.at(Math.min(pageIndex, pages.length - 1));
   const sessions = new Map(
     pages.flatMap((entry) => entry.sessions).map((session) => [session.id, session]),

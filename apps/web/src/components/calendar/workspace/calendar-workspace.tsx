@@ -4,7 +4,7 @@ import type { GoogleLinkOutcome } from "@substrate/contracts/integrations/google
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, linkOptions, useNavigate } from "@tanstack/react-router";
 
-import { useId, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useId, type ComponentProps, type ReactNode } from "react";
 
 import { CalendarColorDot } from "../calendar-color";
 import { CalendarEventPanel } from "../event/calendar-event-panel";
@@ -40,10 +40,11 @@ import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useNow } from "@/hooks/timing/use-now";
+import { useChangeClock } from "@/hooks/timing/use-change-clock";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import {
   eventRange,
+  eventSpan,
   groupEventsByDay,
   shiftAnchor,
   startOfDay,
@@ -269,7 +270,8 @@ function CalendarEvents({
       replace: true,
       resetScroll: false,
     });
-  const now = useNow(true, 60_000);
+  // The grid changes at an event's end and at midnight; the week's now line has its own clock.
+  const { now, changesAt } = useChangeClock();
   const anchor = viewAnchor(date, new Date(now));
   const days = visibleDays(view, anchor);
   const range = eventRange(days);
@@ -291,6 +293,8 @@ function CalendarEvents({
       ),
     ),
   );
+  const ends = visible.map((event) => eventSpan(event).end.getTime());
+  useEffect(() => changesAt(ends), [changesAt, ends]);
   const today = startOfDay(new Date(now));
   const showsToday = days.some((day) => day.getTime() === today.getTime());
   const search = (next: { view?: CalendarViewMode; date?: string; eventId?: string }) =>

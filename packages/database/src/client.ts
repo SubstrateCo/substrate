@@ -1,10 +1,25 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres, { type ISql } from "postgres";
 
-export function createDatabase(options: { connectionString: string; maxConnections?: number }) {
+/** Seconds an idle read-only connection stays open: agent read calls are bursty and rare. */
+const readOnlyIdleSeconds = 60;
+
+/**
+ * `readOnly`: every connection starts with `default_transaction_read_only`, so a statement that
+ * writes fails, also outside a transaction, at no cost per statement. Its idle connections close
+ * after `readOnlyIdleSeconds`; the main pool keeps its connections.
+ */
+export function createDatabase(options: {
+  connectionString: string;
+  maxConnections?: number;
+  readOnly?: boolean;
+}) {
   const client = postgres(options.connectionString, {
     max: options.maxConnections ?? 10,
-    connection: { TimeZone: "UTC" },
+    connection: options.readOnly
+      ? { TimeZone: "UTC", default_transaction_read_only: true }
+      : { TimeZone: "UTC" },
+    idle_timeout: options.readOnly ? readOnlyIdleSeconds : 0,
   });
   return {
     db: drizzle(preparingQueries(client, preparationPolicy())),

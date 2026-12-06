@@ -103,12 +103,14 @@ test("optional association can be removed without removing provenance; CRM reade
     fields: { name: "Company", summary: "Approved fact" },
   });
   await f.context().detach(reply.id, created.result.entityId);
-  expect(await f.context().messageLinks(reply.id)).toMatchObject([{ purpose: "source" }]);
+  expect((await f.context().messagePage([reply.id]))[0]!.links).toMatchObject([
+    { purpose: "source" },
+  ]);
   expect(
     (await f.forActor(f.bob).companies.getCompany(created.result.entityId)).company.summary,
   ).toBe("Approved fact");
   expect((await f.context("bob").related(created.result.entityId)).messages!.items).toEqual([]);
-  expect(await rejection(f.context("bob").messageLinks(reply.id))).toBeInstanceOf(
+  expect(await rejection(f.context("bob").messagePage([reply.id]))).toBeInstanceOf(
     AccessDeniedError,
   );
 });

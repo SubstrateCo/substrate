@@ -26,9 +26,6 @@ export const agentRequestStatuses = [
   "undelivered",
 ] as const;
 export type AgentRequestStatus = (typeof agentRequestStatuses)[number];
-/** The owner can still act on these. */
-export const openAgentRequestStatuses: readonly AgentRequestStatus[] = ["pending"];
-
 /** A blocking request waits this long for an answer, then the desktop denies it. */
 export const blockingRequestTimeoutMs = 10 * 60_000;
 

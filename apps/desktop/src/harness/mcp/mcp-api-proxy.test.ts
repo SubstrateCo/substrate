@@ -154,6 +154,8 @@ function held(
   states: Awaited<ReturnType<ApprovalWaiter["status"]>>[],
   serverMs = 0,
   interactive = true,
+  /** Realtime is live: each wait ends after the next of these delays, or at its limit. */
+  hints?: number[],
 ) {
   let now = 0;
   const reads: number[] = [];
@@ -184,6 +186,12 @@ function held(
       sleep: async (milliseconds) => {
         now += milliseconds;
       },
+      nextChange: (organizationId, milliseconds) => {
+        if (!hints) return null;
+        expect(organizationId).toBe("org-a");
+        now += Math.min(hints.shift() ?? Infinity, milliseconds);
+        return Promise.resolve();
+      },
       now: () => now,
     },
     onResult: (_request, result, decided) => {
@@ -203,6 +211,19 @@ test("an interactive call that needs approval waits and returns the executed too
   ]);
   expect(f.waits).toEqual([proposalId]);
   expect(f.released).toEqual([proposalId]);
+});
+
+test("while realtime is live, the decision's hint ends the wait without polling", async () => {
+  const f = held([undecided, { status: "executed", outcome: executed }], 0, true, [4_000]);
+  expect(await f.proxy(deleteTask)).toEqual({ success: true, data: deleted });
+  expect(f.reads).toEqual([0, 4_000]);
+});
+
+test("while realtime is live, a lost decision hint is read again every 15 s until the wait ends", async () => {
+  const f = held([undecided], 0, true, []);
+  expect(await f.proxy(deleteTask)).toEqual(pending);
+  expect(f.reads).toEqual([0, 15_000, 30_000, approvalWaitMs]);
+  expect(f.received).toEqual([{ result: pending }]);
 });
 
 test("a declined or failed decision is the final result and says not to retry", async () => {

@@ -59,14 +59,6 @@ test("a new organization uses contacts and interactions with no optional app ena
         expect(await result(await readCrm(owner, "contacts"))).toMatchObject([
           { contact: { entityId: contact.entityId } },
         ]),
-      async () =>
-        expect(
-          await result(
-            await owner.request.get("/api/v1/contacts/candidates", {
-              params: { organizationId, type: "email", value: "ada@example.com" },
-            }),
-          ),
-        ).toMatchObject([{ entityId: contact.entityId }]),
       async () => {
         const activity = await result<{ items: { action: string }[] }>(
           await owner.request.get("/api/v1/context/activity", {

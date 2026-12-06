@@ -1063,6 +1063,31 @@ test("send policy lowers the high layer during screen sharing without replacing 
   expect(f.captures).toHaveLength(1);
 });
 
+test("an idle audio sample reads the connection's stats once for both directions", async () => {
+  const f = fixture();
+  await f.controller.setIntent("camera", true);
+  await f.controller.updateDemand(videoDemand);
+  const pc = f.instances[0]!.pc;
+  const stats = [
+    {
+      id: "mic",
+      type: "media-source",
+      kind: "audio",
+      totalAudioEnergy: 1,
+      totalSamplesDuration: 2,
+    },
+    { id: "in", type: "inbound-rtp", kind: "audio", totalAudioEnergy: 3, totalSamplesDuration: 4 },
+    { id: "cam", type: "media-source", kind: "video" },
+  ];
+  const getStats = mock(async () => new Map(stats.map((stat) => [stat.id, stat])));
+  Object.assign(pc, { getStats });
+  expect(await f.controller.sampleAudioEnergy()).toEqual([
+    { id: "send:mic", energy: 1, duration: 2 },
+    { id: "receive:in", energy: 3, duration: 4 },
+  ]);
+  expect(getStats).toHaveBeenCalledTimes(1);
+});
+
 test("a remote track still on its way does not turn a connected transport into connecting", async () => {
   const f = fixture();
   await publishCamera(f);

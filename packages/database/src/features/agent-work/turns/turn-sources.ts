@@ -21,7 +21,7 @@ export async function recordTurnSources(
 ) {
   if (!sources.length) return false;
   const [recorded] = await db
-    .select({ id: agentTurnSourceMessages.id })
+    .select({ turnId: agentTurnSourceMessages.turnId })
     .from(agentTurnSourceMessages)
     .where(eq(agentTurnSourceMessages.turnId, turn.id))
     .limit(1);
@@ -53,7 +53,7 @@ export async function recordTurnSources(
       })),
     )
     .onConflictDoNothing()
-    .returning({ id: agentTurnSourceMessages.id });
+    .returning({ turnId: agentTurnSourceMessages.turnId });
   return inserted.length > 0;
 }
 

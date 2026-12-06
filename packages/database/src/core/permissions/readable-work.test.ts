@@ -1,0 +1,135 @@
+import { createFolder } from "@substrate/contracts/files/library";
+import { entityTypes, type EntityType } from "@substrate/contracts/records";
+
+import { libraryRepository } from "../../features/files/library/library";
+import { ownedAgent } from "../../testing/agent-work/agents";
+import { setupDatabase } from "../../testing/database/database";
+import { explainAnalyze, rowsVisited } from "../../testing/plans";
+import { recordFixtures } from "../../testing/records";
+import { RepositoryContext } from "../repository-context";
+import { readableCondition } from "./visibility";
+import { expect, test } from "bun:test";
+import { sql, type SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
+
+const f = setupDatabase();
+const dialect = new PgDialect();
+
+async function explain(fragment: SQL) {
+  const query = dialect.sqlToQuery(sql`SELECT ${fragment} AS readable`);
+  // SAFETY: Drizzle supplied these SQL parameters; postgres-js accepts the same bound values.
+  const [result] = await f.db.$client.unsafe(query.sql, query.params as never[]);
+  return {
+    readable: result!.readable === true,
+    // Rows of the entities table, where the actor's other records would show.
+    rows: rowsVisited(
+      await explainAnalyze(query.sql, query.params),
+      (node) => node["Relation Name"] === "entities",
+    ),
+  };
+}
+
+test("a typed readable check finds exactly the readable records of that type", async () => {
+  await f.verifyEmails();
+  const ctx = new RepositoryContext(f.db, {
+    organizationId: f.orgA,
+    actorEntityId: f.alice,
+    userId: "alice",
+  });
+  const made = new Map<string, EntityType>();
+  for (const type of entityTypes)
+    if (type !== "actor") made.set((await recordFixtures[type](ctx)).entityId, type);
+  // Folders and files also live inside folders, where the folder is their container.
+  const library = libraryRepository(ctx);
+  const folder = await library.createFolder(
+    createFolder.parse({ requestId: crypto.randomUUID(), name: "Outer" }),
+  );
+  const inner = await library.createFolder(
+    createFolder.parse({
+      requestId: crypto.randomUUID(),
+      name: "Inner",
+      parentFolderId: folder.entityId,
+    }),
+  );
+  made.set(folder.entityId, "file_folder").set(inner.entityId, "file_folder");
+  const alice = f.forActor(f.alice);
+  // Bob reads some records through grants on their containers and others as a member.
+  for (const [entityId, type] of made)
+    if (["project", "deal", "file_folder", "table"].includes(type) && entityId !== inner.entityId)
+      await alice.permissions.grant({ entityId, actorEntityId: f.bob, level: "view" });
+  const agent = await ownedAgent(f, "bob");
+
+  for (const actorEntityId of [f.alice, f.bob, agent.actorId]) {
+    const scope = { organizationId: f.orgA, actorEntityId };
+    for (const type of entityTypes) {
+      const rows = await f.db.execute<{ id: string; type: string; any: boolean; typed: boolean }>(
+        sql`SELECT e.entity_id AS id, e.entity_type AS type,
+            ${readableCondition(scope, sql`e.entity_id`)} AS any,
+            ${readableCondition(scope, sql`e.entity_id`, "view", type)} AS typed
+          FROM entities e WHERE e.organization_id = ${f.orgA}`,
+      );
+      for (const row of rows) expect(row.typed).toBe(row.any && row.type === type);
+    }
+  }
+  // The comparison covers records that Bob reads and records that he does not.
+  const bob = { organizationId: f.orgA, actorEntityId: f.bob };
+  const seen = await f.db.execute<{ readable: boolean }>(
+    sql`SELECT ${readableCondition(bob, sql`e.entity_id`)} AS readable
+      FROM entities e WHERE e.organization_id = ${f.orgA} AND e.entity_type <> 'actor'`,
+  );
+  expect(new Set(seen.map((row) => row.readable))).toEqual(new Set([true, false]));
+});
+
+test("a typed readable check does not read the records of containers that cannot hold its type", async () => {
+  const alice = f.forActor(f.alice);
+  const project = await alice.projects.create({ name: "Launch" });
+  const contact = await alice.contacts.create({ displayName: "Buyer" });
+  const [stage] = await alice.crm.ensurePipeline();
+  const deal = await alice.crm.createDeal({
+    title: "Sale",
+    stageId: stage!.id,
+    contactEntityIds: [contact.entityId],
+  });
+  const scope = { organizationId: f.orgA, actorEntityId: f.alice };
+  const visited = { deal: new Array<number>(), contact: new Array<number>() };
+  for (const tasks of [1000, 3000]) {
+    await f.db.execute(sql`INSERT INTO entities (organization_id, entity_type, access_entity_id)
+      SELECT ${f.orgA}, 'task', ${project.entityId}::uuid FROM generate_series(1, ${tasks})`);
+    await f.db.execute(sql`ANALYZE entities`);
+    const typedDeal = await explain(
+      readableCondition(scope, sql`${deal.entityId}::uuid`, "view", "deal"),
+    );
+    const typedContact = await explain(
+      readableCondition(scope, sql`${contact.entityId}::uuid`, "view", "contact"),
+    );
+    expect([typedDeal.readable, typedContact.readable]).toEqual([true, true]);
+    visited.deal.push(typedDeal.rows);
+    visited.contact.push(typedContact.rows);
+  }
+  // The tasks in Alice's project hold neither type, so 2,000 more of them add no rows.
+  expect(visited.deal[1]).toBe(visited.deal[0]!);
+  expect(visited.contact[1]).toBe(visited.contact[0]!);
+});
+
+test("an untyped readable check of one record does not read the actor's other records", async () => {
+  const alice = f.forActor(f.alice);
+  const project = await alice.projects.create({ name: "Launch" });
+  const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Ship" });
+  const contact = await alice.contacts.create({ displayName: "Buyer" });
+  const scope = { organizationId: f.orgA, actorEntityId: f.alice };
+  const visited = { task: new Array<number>(), contact: new Array<number>() };
+  for (const tasks of [1000, 3000]) {
+    await f.db.execute(sql`INSERT INTO entities (organization_id, entity_type, access_entity_id)
+      SELECT ${f.orgA}, 'task', ${project.entityId}::uuid FROM generate_series(1, ${tasks})`);
+    await f.db.execute(sql`ANALYZE entities`);
+    const ofTask = await explain(readableCondition(scope, sql`${task.entityId}::uuid`));
+    const ofContact = await explain(readableCondition(scope, sql`${contact.entityId}::uuid`));
+    expect([ofTask.readable, ofContact.readable]).toEqual([true, true]);
+    visited.task.push(ofTask.rows);
+    visited.contact.push(ofContact.rows);
+  }
+  // Alice reads every task of the project, but each check looks at one record. The planner may
+  // start from her grants instead, which adds a row per grant, not per task.
+  expect(visited.task[1]).toBeLessThan(visited.task[0]! + 5);
+  expect(visited.contact[1]).toBeLessThan(visited.contact[0]! + 5);
+});

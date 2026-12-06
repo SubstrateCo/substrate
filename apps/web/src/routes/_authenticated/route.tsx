@@ -24,7 +24,7 @@ export const Route = createFileRoute("/_authenticated")({
 function AuthenticatedLayout() {
   const { session } = Route.useRouteContext();
   const meetingWindow = useMeetingWindowRoute();
-  usePushSync(session.user.id);
+  usePushSync(session.user.id, session.session.id);
   return (
     <RealtimeConnection
       userId={session.user.id}

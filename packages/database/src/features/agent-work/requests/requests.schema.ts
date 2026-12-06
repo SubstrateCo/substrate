@@ -11,7 +11,6 @@ import type {
 
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
-import { user } from "../../../core/authentication/schema";
 import { idColumn } from "../../../core/ids";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
 import { sql } from "drizzle-orm";
@@ -19,7 +18,6 @@ import {
   check,
   foreignKey,
   index,
-  integer,
   jsonb,
   pgTable,
   text,
@@ -38,7 +36,6 @@ export const agentRequests = pgTable(
     agentActorEntityId: uuid("agent_actor_entity_id").notNull(),
     sessionKey: text("session_key").notNull(),
     turnId: uuid("turn_id").notNull(),
-    epoch: integer("epoch"),
     kind: text("kind").$type<AgentRequestKind>().notNull(),
     mode: text("mode").$type<AgentRequestMode>().notNull(),
     nativeRequestId: text("native_request_id"),
@@ -54,9 +51,6 @@ export const agentRequests = pgTable(
     response: jsonb("response").$type<AgentRequestResponse>(),
     outcome: jsonb("outcome").$type<ProposalOutcome>(),
     status: text("status").$type<AgentRequestStatus>().notNull().default("pending"),
-    resolvedByUserId: text("resolved_by_user_id").references(() => user.id, {
-      onDelete: "set null",
-    }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     resolvedAt: timestamp("resolved_at", { withTimezone: true }),
     deliveredAt: timestamp("delivered_at", { withTimezone: true }),
@@ -66,10 +60,6 @@ export const agentRequests = pgTable(
     foreignKey({
       columns: [table.ownerUserId, table.userAgentId],
       foreignColumns: [userAgents.userId, userAgents.id],
-    }).onDelete("cascade"),
-    foreignKey({
-      columns: [table.organizationId, table.agentActorEntityId],
-      foreignColumns: [actors.organizationId, actors.entityId],
     }).onDelete("cascade"),
     foreignKey({
       name: "agent_requests_agent_actor_fk",
@@ -94,6 +84,13 @@ export const agentRequests = pgTable(
     index("agent_requests_owner_status_idx").on(table.ownerUserId, table.status),
     index("agent_requests_conversation_idx").on(table.conversationId, table.createdAt),
     index("agent_requests_turn_idx").on(table.turnId),
+    // Message deletes and thread moves find the requests on one message through these keys.
+    index("agent_requests_anchor_idx")
+      .on(table.anchorMessageId)
+      .where(sql`${table.anchorMessageId} IS NOT NULL`),
+    index("agent_requests_thread_idx")
+      .on(table.threadId)
+      .where(sql`${table.threadId} IS NOT NULL`),
     check(
       "agent_request_blocking_check",
       sql`${table.mode} <> 'blocking' OR ${table.nativeRequestId} IS NOT NULL`,

@@ -16,6 +16,8 @@ const lateLimit = 5 * minute;
 const snoozeAfterStart = minute;
 const heartbeat = 30_000;
 const hintDebounce = 2_000;
+/** While realtime is ready, hints refresh the feed; a read then only keeps the 12 h window ahead. */
+const windowRefresh = futureWindow / 2;
 
 interface Meeting {
   id: string;
@@ -93,6 +95,8 @@ export function createMeetingReminders(options: {
   let pulse: CancelTimer | undefined;
   let poll: CancelTimer | undefined;
   let hint: CancelTimer | undefined;
+  // Whether the socket is ready, so calendar hints reach this feed.
+  let live = false;
 
   const current = (epoch: number) => generation === epoch && options.sessionKey() === sessionKey;
 
@@ -198,12 +202,13 @@ export function createMeetingReminders(options: {
     pulse = clock.setTimeout(beat, heartbeat);
   }
 
+  /**
+   * The next read without a hint: one sync interval after the last read, or while realtime is
+   * ready, before the window it read ends.
+   */
   function schedulePoll() {
     poll?.();
-    poll = clock.setTimeout(() => {
-      void refresh();
-      schedulePoll();
-    }, calendarSyncIntervalMs);
+    poll = clock.setTimeout(() => void refresh(), live ? windowRefresh : calendarSyncIntervalMs);
   }
 
   function apply(events: CalendarFeedEvent[] | null) {
@@ -227,6 +232,7 @@ export function createMeetingReminders(options: {
     work = work
       .then(async () => {
         if (!current(epoch)) return;
+        schedulePoll();
         if (!store.settings().enabled) {
           apply(null);
           return;
@@ -250,20 +256,36 @@ export function createMeetingReminders(options: {
       sessionKey = key;
       if (!id) return Promise.resolve();
       beat();
-      schedulePoll();
     }
     return refresh();
   }
 
+  /** Changes that can move, add or remove a meeting in the feed of this workspace. */
+  function changesFeed(event: Extract<RealtimeUpdate, { type: "change" }>) {
+    if (!organizationId || event.organizationId !== organizationId) return false;
+    if (event.domain === "context" || event.domain === "organization") return true;
+    return (
+      event.domain === "records" &&
+      (event.entityType === "calendar" || event.entityType === "calendar_event")
+    );
+  }
+
   function receive(event: RealtimeUpdate): Promise<void> {
     if (event.type === "status") {
+      const wasLive = live;
+      if (event.status !== "connected") live = false;
       if (event.status === "forbidden") disconnect();
+      // Hints stop with the socket: read each sync interval until it is ready again.
+      else if (wasLive && !live && organizationId) schedulePoll();
       return Promise.resolve();
     }
-    if (event.type === "ready") return refresh();
+    if (event.type === "ready") {
+      live = true;
+      return refresh();
+    }
     if (event.type !== "change") return Promise.resolve();
     if (event.domain === "access" || event.domain === "session") return refresh();
-    if (event.domain === "context" && organizationId && event.organizationId === organizationId) {
+    if (changesFeed(event)) {
       hint?.();
       hint = clock.setTimeout(() => {
         hint = undefined;

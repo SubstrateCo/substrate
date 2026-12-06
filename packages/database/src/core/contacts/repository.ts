@@ -92,12 +92,11 @@ export function contactRepository(context: RepositoryContext, checked?: Authoriz
     ...contactDetailsRepository(context, checked),
     async create(input: ContactInput) {
       const value = parseInput(contactProfileInput, input);
-      return db.transaction(async (tx) => {
+      // The caller's transaction, when there is one, so the create needs no savepoint.
+      return context.transaction(async (ctx) => {
         const { displayName, ...profile } = value;
-        const entity = await new RepositoryContext(tx, scope).createEntity("contact", {
-          title: displayName,
-        });
-        const [contact] = await tx
+        const entity = await ctx.createEntity("contact", { title: displayName });
+        const [contact] = await ctx.db
           .insert(contacts)
           .values({
             entityId: entity.entityId,

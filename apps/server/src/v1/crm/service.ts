@@ -19,7 +19,9 @@ export function createCrmService(deps: { publish: CommittedPublisher }) {
     ) => serviceResult(() => scope.repositories.crm.timeline(id, input)),
     settings: (scope: WorkspaceScope) => serviceResult(() => scope.repositories.crm.settings()),
     listDeals: (scope: WorkspaceScope, input: List) =>
-      serviceResult(() => scope.repositories.crm.listDeals(input)),
+      serviceResult(() => scope.repositories.crm.dealListPage(input)),
+    boardDeals: (scope: WorkspaceScope, input: { search?: string }) =>
+      serviceResult(() => scope.repositories.crm.boardDeals(input)),
     getDeal: (scope: WorkspaceScope, id: string) =>
       serviceResult(() => scope.repositories.crm.getDeal(id)),
     pipeline: (scope: WorkspaceScope) =>

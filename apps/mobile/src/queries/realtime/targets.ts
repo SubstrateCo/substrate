@@ -44,6 +44,8 @@ function messagingTargets(scope: QueryScope, event: RealtimeChange): RealtimeTar
   const all = messagingKeys.all(scope);
   const { conversationId, messageId, threadId } = event;
   if (event.scope === "read") return [{ queryKey: messagingKeys.unread(scope) }];
+  // Conversation members get their own hint; the workspace sees membership in its lists.
+  if (event.scope === "members") return [{ queryKey: [...all, "conversations"] }];
   if (!conversationId)
     return [{ queryKey: all }, searchTarget(scope, { refetch: true }), relatedMessages(scope)];
   const histories = [...all, "messages", conversationId];
@@ -54,6 +56,24 @@ function messagingTargets(scope: QueryScope, event: RealtimeChange): RealtimeTar
       { queryKey: [...all, "thread-root", conversationId] },
       { queryKey: messageId ? [...all, "reactions", messageId] : [...all, "reactions"] },
       { queryKey: targets },
+    ];
+  // An edit, deletion or settlement of one message: the pages, previews and context that show it,
+  // and a root's thread, whose replies a deletion takes with it. A settlement changes no unread
+  // count, reaction list or search excerpt.
+  if ((event.scope === "edits" || event.scope === "settles") && messageId && threadId !== undefined)
+    return [
+      { queryKey: histories },
+      { queryKey: [...all, "thread-root", conversationId] },
+      { queryKey: targets },
+      { queryKey: [...all, "context", conversationId] },
+      relatedMessages(scope),
+      ...(event.scope === "settles"
+        ? []
+        : [
+            { queryKey: messagingKeys.unread(scope) },
+            { queryKey: [...all, "reactions", messageId] },
+            searchTarget(scope, { messagesOnly: true }),
+          ]),
     ];
   if (event.scope !== "messages" || threadId === undefined)
     return [{ queryKey: all }, searchTarget(scope, { refetch: true }), relatedMessages(scope)];
@@ -162,6 +182,7 @@ export function realtimeTargets(
     case "access":
     case "interfaces":
     case "meetings":
+    case "attention":
       return [];
   }
 }

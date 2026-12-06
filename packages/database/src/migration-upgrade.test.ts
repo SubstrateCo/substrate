@@ -57,13 +57,59 @@ test("0010 databases upgrade to the record platform without losing data or store
       pages.push(id);
     }
 
+    const partner = "upgrade-partner";
+    const channel = crypto.randomUUID();
+    const subscription = crypto.randomUUID();
     // 0031 requires each agent's organization, which deployments fill in by hand after 0030.
-    await upgrade({
-      after: "0030_curly_wrecker",
-      run: async () => {
-        await sql`UPDATE user_agents SET organization_id = ${s.org}`;
+    await upgrade(
+      {
+        after: "0030_curly_wrecker",
+        run: async () => {
+          await sql`UPDATE user_agents SET organization_id = ${s.org}`;
+        },
       },
-    });
+      {
+        // 0035 swaps the id primary keys of join tables for composite keys and drops columns.
+        after: "0034_solid_earthquake",
+        run: async () => {
+          await sql`INSERT INTO crm_deal_contacts
+            (organization_id, deal_entity_id, contact_entity_id, is_primary)
+            VALUES (${s.org}, ${s.deal}, ${s.ada}, true), (${s.org}, ${s.deal}, ${s.bo}, false)`;
+          await sql`INSERT INTO calendar_event_attendees
+            (organization_id, event_entity_id, email, normalized_email, response_status)
+            VALUES (${s.org}, ${s.event}, 'Ada@Example.com', 'ada@example.com', 'accepted')`;
+          await sql`INSERT INTO table_row_actors
+            (organization_id, table_entity_id, row_entity_id, column_id, actor_entity_id)
+            VALUES (${s.org}, ${s.table}, ${s.row}, ${s.columns[1]!}, ${s.alice})`;
+          await sql`INSERT INTO table_row_references
+            (organization_id, table_entity_id, row_entity_id, column_id, referenced_entity_id, position)
+            VALUES (${s.org}, ${s.table}, ${s.row}, ${s.columns[2]!}, ${s.deal}, 0)`;
+          await sql`INSERT INTO organization (id, name, slug)
+            VALUES (${partner}, 'Partner', 'upgrade-partner')`;
+          await sql`INSERT INTO organization_connections
+            (organization_id, partner_organization_id, approval, approved_by)
+            VALUES (${s.org}, ${partner}, 'active', 'alice')`;
+          await sql`INSERT INTO messaging_conversations (id, organization_id, kind, private, created_by, name)
+            VALUES (${channel}, ${s.org}, 'channel', false, 'alice', 'Shared')`;
+          await sql`INSERT INTO messaging_connections
+            (conversation_id, host_organization_id, organization_id, approved_by)
+            VALUES (${channel}, ${s.org}, ${partner}, 'alice')`;
+        },
+      },
+      {
+        // 0042 drops agent_subscriptions.noise_since and replaces an entities index.
+        after: "0041_reduce_physical_work",
+        run: async () => {
+          await sql`INSERT INTO agent_subscriptions (id, organization_id, user_agent_id,
+              agent_actor_entity_id, owner_user_id, scope, scope_entity_id, level, status,
+              created_by, instructions, destination_conversation_id, groups, noise_since)
+            SELECT ${subscription}, a.organization_id, a.user_agent_id, a.entity_id, 'alice',
+              'record', ${s.task}, 'report', 'active', 'owner', 'Watch it.', ${s.discussion},
+              '["updated"]', ${s.date}
+            FROM actors a WHERE a.type = 'agent'`;
+        },
+      },
+    );
 
     expect([
       ...(await sql`SELECT contact_entity_id, value, normalized_value, is_primary
@@ -214,24 +260,18 @@ test("0010 databases upgrade to the record platform without losing data or store
       fingerprint: "tool input",
       entity_id: s.table,
       result: { entityId: s.table },
-      turn_id: s.turn,
-      attempt: 1,
     });
     expect(receipt(s.requestIds.reply!)).toMatchObject({
       operation: "reply",
       fingerprint: "tool input",
       entity_id: null,
       result: { messageId: s.message },
-      turn_id: s.turn,
-      attempt: 2,
     });
     expect(receipt(s.requestIds.account!)).toMatchObject({
       operation: "company",
       fingerprint: "domain input",
       entity_id: s.company,
       result: null,
-      turn_id: null,
-      attempt: null,
     });
     expect(receipt(s.requestIds.affiliation!)?.operation).toBe("set_contact_affiliation");
     expect(receipt(s.requestIds.interaction!)?.entity_id).toBe(s.kept);
@@ -256,7 +296,8 @@ test("0010 databases upgrade to the record platform without losing data or store
       ...(await sql`SELECT turn_id, conversation_id, message_id FROM agent_turn_source_messages`),
     ]).toEqual([{ turn_id: s.turn, conversation_id: s.discussion, message_id: s.message }]);
     expect([
-      ...(await sql`SELECT id, kind, subject_entity_id FROM messaging_conversations ORDER BY name`),
+      ...(await sql`SELECT id, kind, subject_entity_id FROM messaging_conversations
+      WHERE id <> ${channel} ORDER BY name`),
     ]).toEqual([
       { id: s.discussion, kind: "discussion", subject_entity_id: s.task },
       { id: s.group, kind: "group", subject_entity_id: null },
@@ -356,6 +397,74 @@ test("0010 databases upgrade to the record platform without losing data or store
     ]).toEqual([
       { load: "return substrate.create_crm_account(input)" },
       { load: "return substrate.create_company(input)" },
+    ]);
+
+    expect([
+      ...(await sql`SELECT contact_entity_id, is_primary FROM crm_deal_contacts
+      WHERE deal_entity_id = ${s.deal} ORDER BY is_primary DESC`),
+    ]).toEqual([
+      { contact_entity_id: s.ada, is_primary: true },
+      { contact_entity_id: s.bo, is_primary: false },
+    ]);
+    expect([
+      ...(await sql`SELECT event_entity_id, normalized_email FROM calendar_event_attendees`),
+    ]).toEqual([{ event_entity_id: s.event, normalized_email: "ada@example.com" }]);
+    expect([...(await sql`SELECT row_entity_id, actor_entity_id FROM table_row_actors`)]).toEqual([
+      { row_entity_id: s.row, actor_entity_id: s.alice },
+    ]);
+    expect([
+      ...(await sql`SELECT row_entity_id, referenced_entity_id FROM table_row_references`),
+    ]).toEqual([{ row_entity_id: s.row, referenced_entity_id: s.deal }]);
+    expect([
+      ...(await sql`SELECT conversation_id, organization_id, disconnected_at FROM messaging_connections`),
+    ]).toEqual([{ conversation_id: channel, organization_id: partner, disconnected_at: null }]);
+    expect([
+      ...(await sql`SELECT approval FROM organization_connections WHERE partner_organization_id = ${partner}`),
+    ]).toEqual([{ approval: "active" }]);
+    // Each table whose primary key changed now has the composite key and no id column.
+    expect([
+      ...(await sql`SELECT c.conrelid::regclass::text AS table, array_to_string(array_agg(a.attname
+        ORDER BY array_position(c.conkey, a.attnum)), ',') AS key
+      FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
+      WHERE c.contype = 'p' AND c.conrelid::regclass::text IN ('agent_turn_source_messages',
+        'crm_deal_contacts', 'calendar_event_attendees', 'table_row_actors',
+        'table_row_references', 'interface_versions')
+      GROUP BY c.conrelid ORDER BY 1`),
+    ]).toEqual([
+      { table: "agent_turn_source_messages", key: "turn_id,message_id" },
+      {
+        table: "calendar_event_attendees",
+        key: "organization_id,event_entity_id,normalized_email",
+      },
+      { table: "crm_deal_contacts", key: "organization_id,deal_entity_id,contact_entity_id" },
+      { table: "interface_versions", key: "organization_id,interface_entity_id,version" },
+      {
+        table: "table_row_actors",
+        key: "organization_id,row_entity_id,column_id,actor_entity_id",
+      },
+      {
+        table: "table_row_references",
+        key: "organization_id,row_entity_id,column_id,referenced_entity_id",
+      },
+    ]);
+    expect([
+      ...(await sql`SELECT scope_entity_id, level, status, instructions FROM agent_subscriptions
+        WHERE id = ${subscription}`),
+    ]).toEqual([
+      { scope_entity_id: s.task, level: "report", status: "active", instructions: "Watch it." },
+    ]);
+    expect([
+      ...(await sql`SELECT column_name FROM information_schema.columns
+        WHERE table_name = 'agent_subscriptions' AND column_name = 'noise_since'`),
+    ]).toEqual([]);
+    expect([
+      ...(await sql`SELECT indexdef FROM pg_indexes
+        WHERE indexname = 'entities_organization_access_idx'`),
+    ]).toEqual([
+      {
+        indexdef:
+          "CREATE INDEX entities_organization_access_idx ON public.entities USING btree (organization_id, access_entity_id, entity_type)",
+      },
     ]);
   });
 }, 60_000);

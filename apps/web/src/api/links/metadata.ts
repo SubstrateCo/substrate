@@ -4,5 +4,5 @@ import type { linkMetadataInput } from "@substrate/contracts/urls/input";
 import { api } from "../client";
 import type { z } from "zod";
 
-export const getLinkMetadata = ({ data, signal }: ApiInput<z.input<typeof linkMetadataInput>>) =>
+export const getLinkTitles = ({ data, signal }: ApiInput<z.input<typeof linkMetadataInput>>) =>
   readResult(api.links.metadata.$post({ json: data }, { init: { signal } }));

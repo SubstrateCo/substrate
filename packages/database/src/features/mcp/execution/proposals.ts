@@ -51,6 +51,13 @@ export async function proposeToolCall(
       targetBasis,
     },
   });
-  ctx.effects.hint({ audience: realtimeKeys.user(identity.userId), domain: "agent-work" });
+  // The home host made this call on its own live turn and gets APPROVAL_PENDING back; the owner's
+  // decision hints without a scope. The proposal needs the owner.
+  ctx.effects.hint({
+    audience: realtimeKeys.user(identity.userId),
+    domain: "agent-work",
+    scope: "host-attention",
+    workOrganizationId: identity.organizationId,
+  });
   return proposalId;
 }

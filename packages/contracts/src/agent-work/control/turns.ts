@@ -127,6 +127,11 @@ export const hostReconcileResult = z.object({
       attempt: z.number().int().min(1),
     }),
   ),
+  /**
+   * When the next queued item the device could claim becomes available, if one waits. Null while
+   * the device has live turns: the host then reconciles on its regular cycle.
+   */
+  nextAvailableAt: z.iso.datetime({ offset: true }).nullable(),
 });
 export type HostReconcileResult = z.infer<typeof hostReconcileResult>;
 

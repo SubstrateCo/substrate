@@ -64,18 +64,19 @@ function MeetingAudioTrack({
   useEffect(() => {
     const audio = ref.current;
     if (!audio) return;
-    let active = true;
+    // An object, not a reassigned variable, so the React Compiler can memoise this track.
+    const run = { active: true };
     audio.srcObject = new MediaStream([track]);
     void audio.play().then(
       () => {
-        if (active) onBlocked(audio, false);
+        if (run.active) onBlocked(audio, false);
       },
       () => {
-        if (active) onBlocked(audio, true);
+        if (run.active) onBlocked(audio, true);
       },
     );
     return () => {
-      active = false;
+      run.active = false;
       audio.srcObject = null;
       onBlocked(audio, false);
     };
@@ -83,7 +84,8 @@ function MeetingAudioTrack({
   useEffect(() => {
     const audio = ref.current;
     if (!audio) return;
-    let active = true;
+    // An object, not a reassigned variable, so the React Compiler can memoise this track.
+    const run = { active: true };
     const route = async () => {
       // oxlint-disable-next-line deslop/no-runtime-typeof -- Speaker routing is an optional browser capability.
       if (typeof audio.setSinkId !== "function") {
@@ -102,14 +104,14 @@ function MeetingAudioTrack({
     };
     void route().then(
       () => {
-        if (active) onOutputError(audio, false);
+        if (run.active) onOutputError(audio, false);
       },
       () => {
-        if (active) onOutputError(audio, true);
+        if (run.active) onOutputError(audio, true);
       },
     );
     return () => {
-      active = false;
+      run.active = false;
       onOutputError(audio, false);
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Reapply speaker routing when this element receives a replacement track.

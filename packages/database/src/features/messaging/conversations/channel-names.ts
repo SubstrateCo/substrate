@@ -1,6 +1,7 @@
 import { conversationInput } from "@substrate/contracts/messaging/input";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
+import { humanAdminActors } from "../../../core/organizations/roles";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError } from "../../../errors";
@@ -32,11 +33,18 @@ export async function renameChannel(
       .update(messagingConversations)
       .set({ name })
       .where(eq(messagingConversations.id, current.id));
+    // A name shows in lists, search, other conversations' mention chips, notifications and agent
+    // work, so readers refresh everything about the channel. A public channel's readers are its
+    // workspace; of a private one, only the admins' managed list shows it besides its readers.
     tx.effects.hint({ audience: realtimeKeys.conversation(current.id), domain: "messaging" });
-    tx.effects.hint({
-      audience: realtimeKeys.organization(current.organizationId),
-      domain: "messaging",
-    });
+    if (current.private)
+      for (const admin of await humanAdminActors(tx.db, [current.organizationId]))
+        tx.effects.hint({
+          audience: realtimeKeys.actor(admin.organizationId, admin.actorId),
+          domain: "messaging",
+          scope: "members",
+          conversationId: current.id,
+        });
     return { conversationId: current.id, name };
   });
 }

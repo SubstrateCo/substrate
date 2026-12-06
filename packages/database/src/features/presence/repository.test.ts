@@ -1,5 +1,6 @@
 import { createActor, ensureHumanActor } from "../../core/actors/provisioning/provisioning";
 import { AccessDeniedError, ValidationError } from "../../errors";
+import { measureDatabaseWork } from "../../measurement";
 import {
   actors,
   entities,
@@ -204,4 +205,27 @@ test("presence approved limited connections still authorize exact live channel p
   await f.db.update(organizationConnections).set({ approval: "limited" });
   expect(await watched()).toContain(f.outsider);
   expect(await watched(outsider())).toContain(f.alice);
+});
+
+test("presence saving the stored values again writes nothing and sends no hint", async () => {
+  await f.verifyEmails();
+  // A first save on defaults creates the rows and changes the mode.
+  const first = await writePresencePreferences(f.db, alice(), { mode: "away" });
+  expect(first.hints).toHaveLength(1);
+  expect(first.result.globalChanged).toBe(true);
+  const repeated = await measureDatabaseWork(() =>
+    writePresencePreferences(f.db, alice(), { mode: "away", sharing: true }),
+  );
+  expect(repeated.result.hints).toEqual([]);
+  expect(repeated.result.result).toMatchObject({
+    preferences: { mode: "away", sharing: true },
+    revision: first.result.revision,
+    globalChanged: false,
+  });
+  // BEGIN, the person check, the read and COMMIT: no insert or update.
+  expect(repeated.statements).toBe(4);
+  // A real change still writes.
+  expect((await writePresencePreferences(f.db, alice(), { mode: "automatic" })).hints).toHaveLength(
+    1,
+  );
 });

@@ -28,7 +28,7 @@ import {
   resumeRelinkedCalendars,
 } from "./sync";
 import { expect, test } from "bun:test";
-import { and, eq, getTableColumns } from "drizzle-orm";
+import { and, eq, getTableColumns, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -239,6 +239,49 @@ test("a sync updates events in place, replaces attendees, and keeps a recorded m
   expect(attendees).toEqual([{ email: "new@example.com" }]);
 });
 
+test("a sync rewrites only the attendees that changed", async () => {
+  const { calendar } = await connectAlice();
+  const sync = (attendees: ReturnType<typeof providerAttendee>[]) =>
+    syncCalendarEvents(f.db, calendar.entityId, [
+      providerEvent({ providerEventId: "a", attendees }),
+    ]);
+  // A row version changes on every write, even one that stores the same values.
+  const versions = async () =>
+    Object.fromEntries(
+      (
+        await f.db
+          .select({
+            email: calendarEventAttendees.normalizedEmail,
+            version: sql<string>`xmin::text || ${calendarEventAttendees}.ctid::text`,
+            responseStatus: calendarEventAttendees.responseStatus,
+          })
+          .from(calendarEventAttendees)
+      ).map(({ email, version, responseStatus }) => [email, { version, responseStatus }]),
+    );
+  await sync([providerAttendee("kept@example.com"), providerAttendee("changed@example.com")]);
+  const first = await versions();
+  await sync([providerAttendee("kept@example.com"), providerAttendee("changed@example.com")]);
+  expect(await versions()).toEqual(first);
+
+  await sync([
+    providerAttendee("kept@example.com"),
+    providerAttendee("changed@example.com", { responseStatus: "declined" }),
+    providerAttendee("added@example.com"),
+  ]);
+  const second = await versions();
+  expect(second["kept@example.com"]).toEqual(first["kept@example.com"]);
+  expect(second["changed@example.com"]!.version).not.toBe(first["changed@example.com"]!.version);
+  expect(second["changed@example.com"]!.responseStatus).toBe("declined");
+  expect(Object.keys(second).toSorted()).toEqual([
+    "added@example.com",
+    "changed@example.com",
+    "kept@example.com",
+  ]);
+
+  await sync([providerAttendee("added@example.com")]);
+  expect(Object.keys(await versions())).toEqual(["added@example.com"]);
+});
+
 test("a full sync cancels events it no longer sees and keeps their records", async () => {
   const { calendar } = await connectAlice();
   await syncCalendarEvents(f.db, calendar.entityId, [
@@ -270,6 +313,24 @@ test("a full sync cancels events it no longer sees and keeps their records", asy
     entityId: stale!.entityId,
     status: "confirmed",
   });
+});
+
+test("a full sync does not rewrite events that are already cancelled", async () => {
+  const { calendar } = await connectAlice();
+  await syncCalendarEvents(f.db, calendar.entityId, [providerEvent({ providerEventId: "a" })]);
+  await syncCalendarEvents(f.db, calendar.entityId, [], { fullSync: true });
+  const version = async () =>
+    (
+      await f.db
+        .select({ status: calendarEvents.status, version: sql<string>`xmin::text` })
+        .from(calendarEvents)
+        .where(eq(calendarEvents.calendarEntityId, calendar.entityId))
+    )[0];
+  const cancelled = await version();
+  expect(cancelled?.status).toBe("cancelled");
+  await syncCalendarEvents(f.db, calendar.entityId, [], { fullSync: true });
+  await syncCalendarEvents(f.db, calendar.entityId, [], { cancelledEventIds: ["a"] });
+  expect(await version()).toEqual(cancelled);
 });
 
 test("cancelled event IDs mark existing events cancelled", async () => {

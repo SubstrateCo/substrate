@@ -26,10 +26,6 @@ export const messagingConnections = pgTable(
       .generatedAlwaysAs(
         sql`greatest(host_organization_id COLLATE "C", organization_id COLLATE "C")`,
       ),
-    approvedBy: text("approved_by")
-      .notNull()
-      .references(() => user.id),
-    approvedAt: timestamp("approved_at", { withTimezone: true }).defaultNow().notNull(),
     disconnectedAt: timestamp("disconnected_at", { withTimezone: true }),
   },
   (t) => [

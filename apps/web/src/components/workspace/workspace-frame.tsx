@@ -40,11 +40,9 @@ import { needsYouOptions } from "@/queries/agent-work/server";
 import { attentionOptions } from "@/queries/attention/options";
 import { queryKeys } from "@/queries/keys";
 import { unreadCountsOptions } from "@/queries/messaging/unread/read-state";
-import {
-  accountNotificationPreferencesOptions,
-  useUpdateAccountNotificationPreferences,
-} from "@/queries/notifications/preferences";
+import { useUpdateAccountNotificationPreferences } from "@/queries/notifications/preferences";
 import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
+import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
 import type { LucideIcon } from "lucide-react";
 
@@ -64,21 +62,30 @@ export function WorkspaceFrame({
   const organization = useQuery(currentOrganizationQueryOptions(organizationId));
   const actorId = organization.data?.actorId;
   const presence = useActorPresence(actorId ? [actorId] : [], "self");
-  const unreadMessages = useQuery(unreadCountsOptions(organizationId));
-  const needsYou = useQuery(needsYouOptions(userId, organizationId));
+  // The rail shows only whether there is any; the frame re-renders when that flips.
+  const unreadMessages = useQuery({
+    ...unreadCountsOptions(organizationId),
+    select: (rows) => rows.some((row) => row.badgeCount > 0),
+  });
+  // An agent whose status is needs_you has an open request or a turn that needs attention, which
+  // the list shows, so "any" needs no status read.
+  const needsYou = useQuery({
+    ...needsYouOptions(userId, organizationId),
+    select: (needs) => needsYouCount(needs, undefined) > 0,
+  });
   useAgentWorkBridgeSync(userId, organizationId);
   useAppShortcuts();
-  const attention = useDesktopAttention(userId);
-  useAccountTimeZone(userId);
+  const attention = useDesktopAttention(userId, organizationId ?? null);
+  useAccountTimeZone(userId, attention?.timeZone);
   const showSearch = !!organizationId && !isAccessFailure(organization.error);
   const realtimeContainerRef = useContext(RealtimeContainerContext);
   const [noticeLayer, setNoticeLayer] = useState<HTMLDivElement | null>(null);
   const apps = useOrganizationApps();
   const desktop = useMediaQuery("(min-width: 768px)");
-  const agentsNeedYou = !needsYou.error && needsYouCount(needsYou.data) > 0;
+  const agentsNeedYou = !needsYou.error && !!needsYou.data;
   const badges: Partial<Record<WorkspaceAppId, AppBadge>> = {
     messages: {
-      unread: !unreadMessages.error && !!unreadMessages.data?.some((row) => row.badgeCount > 0),
+      unread: !unreadMessages.error && !!unreadMessages.data,
       unreadLabel: "unread messages",
     },
     agents: { unread: agentsNeedYou, unreadLabel: "needs you", dotTone: "warning" },
@@ -255,9 +262,10 @@ function useAppShortcuts() {
   );
 }
 
-function useDesktopAttention(userId: string) {
+function useDesktopAttention(userId: string, organizationId: string | null) {
   const bridge = attentionBridge();
-  const summary = useQuery(attentionOptions(userId));
+  const live = useRealtimeLive(organizationId);
+  const summary = useQuery(attentionOptions(userId, organizationId, live));
   const count = isAccessFailure(summary.error) ? 0 : summary.data?.count;
   useEffect(() => {
     if (count === undefined) return;
@@ -277,11 +285,11 @@ function useDesktopAttention(userId: string) {
 
 /**
  * Stores this device's time zone on the account once it differs, so attention counts what is due
- * today on the person's own day.
+ * today on the person's own day. `stored` comes with the attention summary, so no settings read is
+ * needed; it is `undefined` until the summary loads.
  */
-function useAccountTimeZone(userId: string) {
+function useAccountTimeZone(userId: string, stored: string | null | undefined) {
   const client = useQueryClient();
-  const stored = useQuery(accountNotificationPreferencesOptions(userId)).data?.timeZone;
   const { mutate } = useUpdateAccountNotificationPreferences(userId);
   const sent = useRef<string>(undefined);
   useEffect(() => {

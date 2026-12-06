@@ -31,8 +31,10 @@ export function createInterfacesService(deps: {
     get: (scope: WorkspaceScope, input: z.output<typeof interfaceRequest>) =>
       serviceResult(async () => ({
         interface: await scope.repositories.interfaces.get(input.interfaceId),
-        people: await scope.repositories.interfaces.people(input.interfaceId),
       })),
+    /** The people an owner can share the interface with, read when the share sheet opens. */
+    people: (scope: WorkspaceScope, input: z.output<typeof interfaceRequest>) =>
+      serviceResult(() => scope.repositories.interfaces.people(input.interfaceId)),
     mutate: (scope: WorkspaceScope, input: z.output<typeof interfacesMutation>) =>
       serviceResult(async () =>
         deps.publish(

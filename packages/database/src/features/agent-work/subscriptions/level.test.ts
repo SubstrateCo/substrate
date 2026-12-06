@@ -3,9 +3,11 @@ import type { ServerToolName } from "@substrate/contracts/agent-tools/tools";
 import type { SubscriptionLevel } from "@substrate/contracts/agent-work";
 
 import { ValidationError } from "../../../errors";
+import { measureDatabaseWork } from "../../../measurement";
 import { agentRequests, tasks } from "../../../schema";
 import { subscriptionFixture } from "../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../testing/database/database";
+import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { executeAgentTool } from "../../mcp/execution/execution";
 import { updateSubscription, type SubscriptionRow } from "./subscriptions";
@@ -54,8 +56,19 @@ async function refusal(work: Promise<unknown>, level: SubscriptionLevel) {
 
 test("an observe turn reads, but neither replies nor writes", async () => {
   const x = await levelFixture("observe");
-  const record = await x.execute("get_record", { recordId: x.task.entityId });
-  expect("output" in record).toBe(true);
+  const recorded = recordQueries();
+  const measured = await measureDatabaseWork(async () =>
+    executeAgentTool(
+      recorded.db,
+      { ...x.agentIdentity, installationId: x.agent.identity.installationId },
+      "get_record",
+      { recordId: x.task.entityId },
+      await x.turn(x.turnIn(x.subscription)),
+    ),
+  );
+  expect("output" in measured.result.result).toBe(true);
+  // The call's identity read gives the turn's level. Baseline: a separate subscription read.
+  expect(recorded.queries.filter((query) => query.startsWith('select "level"'))).toEqual([]);
   await refusal(x.reply(), "observe");
   await refusal(x.createTask(), "observe");
   expect(await x.taskCount()).toBe(1);

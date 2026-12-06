@@ -21,6 +21,7 @@ export const isDirectConversation = (kind: ConversationKind) =>
   kind === "dm" || kind === "agent_dm";
 
 export const workspaceInput = z.object({ organizationId });
+/** The Messages list, or only the named conversation, which may be a record discussion. */
 export const conversationListInput = workspaceInput.extend({ conversationId: id.optional() });
 export const messageListInput = workspaceInput.extend({
   conversationId: id,
@@ -74,6 +75,8 @@ export const discussionAgentsInput = workspaceInput.extend({ containerEntityId: 
 export const addDiscussionAgentInput = discussionAgentsInput.extend({ agentId: id });
 export const removeDiscussionAgentInput = discussionAgentsInput.extend({ actorId: id });
 export const messageTargetInput = workspaceInput.extend({ messageId: id });
+/** A message's reactions and reply count, as a history page shows them. */
+export const messageSummaryInput = messageTargetInput.extend({ conversationId: id });
 export const editMessageInput = messageTargetInput.extend({
   body: z.string().trim().max(messagingLimits.body),
 });

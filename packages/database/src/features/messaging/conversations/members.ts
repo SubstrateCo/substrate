@@ -29,8 +29,8 @@ export interface MemberActor {
  *   joining records that organization's approval as their consent.
  * - leave: records a departure. A public channel member may never have posted, so the row may
  *   not exist yet.
- * - author: an agent's post records authorship, which the message foreign key requires, but
- *   never changes membership. Only its owner adds or removes it.
+ * - author: an agent's post records authorship, but never changes membership. Only its owner
+ *   adds or removes it.
  * - consent: a person from a partner organization joins a channel shared with it, approved by
  *   that organization's connection. Returns only the rows that changed.
  */
@@ -135,6 +135,8 @@ export async function activeMembers(
   conversationIds: string[],
   scope: SessionIdentity,
   visible = false,
+  /** Channels list only their agents; their people load on demand. */
+  channelAgentsOnly = false,
 ) {
   const name = joinedActorName();
   const rows = conversationIds.length
@@ -168,6 +170,9 @@ export async function activeMembers(
             inArray(messagingParticipants.conversationId, conversationIds),
             isNull(messagingParticipants.leftAt),
             approvedParticipant(db),
+            channelAgentsOnly
+              ? or(ne(messagingConversations.kind, "channel"), eq(actors.type, "agent"))
+              : undefined,
           ),
         )
         .orderBy(asc(actors.type), name, asc(actors.entityId))
@@ -188,6 +193,37 @@ export async function activeMembers(
     );
   }
   return byConversation;
+}
+
+/** Live, approved member counts by conversation, and whether the user is one of them. */
+export async function memberCounts(
+  db: DatabaseExecutor,
+  conversationIds: string[],
+  userId: string,
+) {
+  const rows = conversationIds.length
+    ? await db
+        .select({
+          conversationId: messagingParticipants.conversationId,
+          count: sql<number>`count(*)::int`,
+          joined: sql<boolean>`coalesce(bool_or(${actors.userId} = ${userId}), false)`,
+        })
+        .from(messagingParticipants)
+        .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
+        .innerJoin(
+          messagingConversations,
+          eq(messagingConversations.id, messagingParticipants.conversationId),
+        )
+        .where(
+          and(
+            inArray(messagingParticipants.conversationId, conversationIds),
+            isNull(messagingParticipants.leftAt),
+            approvedParticipant(db),
+          ),
+        )
+        .groupBy(messagingParticipants.conversationId)
+    : [];
+  return new Map(rows.map(({ conversationId, ...row }) => [conversationId, row]));
 }
 
 /** Whether another live, approved person is a member. Agents cannot own conversations. */

@@ -16,15 +16,8 @@ const context = f.context;
 
 const setup = () => contextConversation(f);
 
-async function checkedPage(messageIds: string[], userId = "alice", organizationId = f.orgA) {
-  const service = context(userId, organizationId);
-  const page = await service.messagePage(messageIds);
-  for (const row of page) {
-    expect(await service.messageLinks(row.messageId)).toEqual(row.links);
-    expect(await service.messagePeople(row.messageId)).toEqual(row.people);
-  }
-  return page;
-}
+const checkedPage = (messageIds: string[], userId = "alice", organizationId = f.orgA) =>
+  context(userId, organizationId).messagePage(messageIds);
 
 function insertMessages(conversationId: string, bodies: string[]) {
   return f.db
@@ -61,9 +54,6 @@ test("page context uses constant reads for one or fifty messages, including empt
   );
   expect(emptyPage.count).toBe(emptyOne.count);
   expect(emptyPage.count).toBe(3);
-  queries.length = 0;
-  await service.messageLinks(rows[0]!.id);
-  expect(queries.filter((query) => /^(select|with)/i.test(query))).toHaveLength(3);
   await context().attach(rows[0]!.id, project.entityId);
   await f.db.insert(messageEntityReferences).values(
     rows.slice(1).map((row) => ({
@@ -81,9 +71,6 @@ test("page context uses constant reads for one or fifty messages, including empt
   expect(page.result.every((row) => row.links[0]?.title === "Launch")).toBe(true);
   expect(page.count).toBe(one.count);
   expect(page.count).toBe(3);
-  queries.length = 0;
-  expect((await service.messageLinks(rows[0]!.id))[0]?.title).toBe("Launch");
-  expect(queries.filter((query) => /^(select|with)/i.test(query))).toHaveLength(3);
   expect(await rejection(context("bob").messagePage([rows[0]!.id]))).toBeInstanceOf(
     AccessDeniedError,
   );
@@ -217,10 +204,6 @@ test("page people resolve parsed tokens in sets and clear inactive, deleted and 
   expect(one[0]!.people).toEqual([{ id: f.bob, name: "Bob" }]);
   expect(queries).toHaveLength(count);
   expect(queries.filter((query) => /^(select|with)/i.test(query))).toHaveLength(4);
-  queries.length = 0;
-  await service.messageLinks(rows[0]!.id);
-  expect(await service.messagePeople(rows[0]!.id)).toEqual([{ id: f.bob, name: "Bob" }]);
-  expect(queries.filter((query) => /^(select|with)/i.test(query))).toHaveLength(6);
   expect(
     (await context("outsider", f.orgB).messagePage(rows.map((row) => row.id))).every(
       (row) => row.people.length === 1 && row.people[0]?.id === f.bob && row.links.length === 0,
@@ -400,7 +383,7 @@ test("page context deduplicates requested IDs in order and keeps people tokens w
   ]);
 });
 
-test("single-purpose context matches page shapes and order with bounded reads as references grow", async () => {
+test("a message's page context keeps link order and one entry per person with bounded reads as references grow", async () => {
   const { chat, conversation, root, project, repos } = await setup();
   await chat.addMembers(conversation.id, ["bob@example.com"]);
   await context().attach(root.id, project.entityId);
@@ -412,16 +395,8 @@ test("single-purpose context matches page shapes and order with bounded reads as
   const service = createContextService(db, { userId: "alice", organizationId: f.orgA });
   const read = async () => {
     queries.length = 0;
-    const links = await service.messageLinks(root.id);
-    const linkQueries = queries.length;
-    queries.length = 0;
-    const people = await service.messagePeople(root.id);
-    const peopleQueries = queries.length;
-    expect(queries.some((query) => query.includes('from "message_entity_references"'))).toBe(false);
     const [page] = await service.messagePage([root.id]);
-    expect(links).toEqual(page!.links);
-    expect(people).toEqual(page!.people);
-    return { links, people, linkQueries, peopleQueries };
+    return { links: page!.links, people: page!.people, queries: queries.length };
   };
   const one = await read();
   const task = await repos.tasks.create({
@@ -439,13 +414,5 @@ test("single-purpose context matches page shapes and order with bounded reads as
     { id: f.bob, name: "Bob" },
     { id: f.alice, name: "Alice" },
   ]);
-  expect(many.linkQueries).toBe(one.linkQueries);
-  expect(many.peopleQueries).toBe(one.peopleQueries);
-  expect(many.linkQueries).toBeLessThanOrEqual(6);
-  expect(many.peopleQueries).toBeLessThanOrEqual(6);
-  await f.db
-    .update(messagingMessages)
-    .set({ body: "@[invalid-token" })
-    .where(eq(messagingMessages.id, root.id));
-  expect(await service.messageLinks(root.id)).toEqual(many.links);
+  expect(many.queries).toBe(one.queries);
 });

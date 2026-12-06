@@ -16,7 +16,16 @@ import { createSteering } from "./steering.ts";
 import { createTurnExecutor } from "./turn-executor.ts";
 
 const cycleIntervalMs = 30_000;
-const heartbeatMs = 60_000;
+/**
+ * An idle host whose realtime connection is live wakes on hints and at the time the next queued
+ * item becomes available. This slow cycle only backs them up.
+ */
+const idleBackstopMs = 5 * 60_000;
+/**
+ * A live turn or an awaited answer with live realtime: stops, moves, steering input and answers
+ * all send hints, and the heartbeat renews leases. This cycle only backs up a lost hint.
+ */
+const liveBackstopMs = 2 * 60_000;
 const hintWindowMs = 300;
 
 export function createAgentWorkRuntime(
@@ -24,6 +33,8 @@ export function createAgentWorkRuntime(
   options: RuntimeTimers &
     ChangeSink & {
       device: { name: string; platform: string };
+      /** Whether realtime hints reach this desktop now. */
+      realtimeLive?: () => boolean;
     },
 ) {
   let stopped = false;
@@ -32,6 +43,10 @@ export function createAgentWorkRuntime(
   let cycling: Promise<void> | undefined;
   let again = false;
   let hinted: (() => void) | undefined;
+  let reconciledAt = Number.NEGATIVE_INFINITY;
+  let deliveredAt = Number.NEGATIVE_INFINITY;
+  let due: (() => void) | undefined;
+  let reflecting: Promise<void> | undefined;
 
   const context: RuntimeContext = {
     ...base,
@@ -62,7 +77,8 @@ export function createAgentWorkRuntime(
     isLive: (live) => executor.live.get(live.turnId) === live,
   });
   const epochs = createEpochs(context);
-  executor = createTurnExecutor(context, { requests, epochs });
+  let cycles = 0;
+  executor = createTurnExecutor(context, { requests, epochs, cycles: () => cycles });
   const receipts = createInputReceipts(context);
   const steering = createSteering(context, executor, receipts);
   const localTools = createLocalTools(context, { executor });
@@ -92,14 +108,66 @@ export function createAgentWorkRuntime(
     await receipts.flush();
     await executor.reportEnds();
     if (!active()) return;
+    reconciledAt = context.now();
+    cycles++;
     const result = await context.host.reconcile(org, {
       busySessionIds: executor.busySessionIds(),
       turns: steering.facts(),
     });
     if (!active()) return;
+    wakeAt(result.nextAvailableAt);
     await executor.reconcile(result.turns);
     await steering.dispatch(result.inputs);
-    await reflection.dispatch();
+    await reflect();
+  }
+
+  /** Memory reviews start from local transcripts, so their checks need no reconciliation. */
+  function reflect() {
+    reflecting ??= reflection.dispatch().finally(() => {
+      reflecting = undefined;
+    });
+    return reflecting;
+  }
+
+  /** One timer for the time the next queued item becomes available; the cycle covers later ones. */
+  function wakeAt(at: string | null) {
+    due?.();
+    due = undefined;
+    if (at === null) return;
+    const delay = Math.max(0, Date.parse(at) - context.now());
+    if (delay >= idleBackstopMs) return;
+    due = context.later(() => {
+      due = undefined;
+      pump();
+    }, delay);
+  }
+
+  /**
+   * Without live realtime, the regular 30 s cycle. With it, the host reconciles on hints and due
+   * times, and here only as a backstop: 2 minutes while a turn is live or an answer is awaited,
+   * 5 minutes when idle. A socket `ready` reconciles at once (sync).
+   */
+  function cycleDue() {
+    if (!(options.realtimeLive?.() ?? false)) return true;
+    const busy = executor.live.size > 0 || requests.waiting();
+    return context.now() - reconciledAt >= (busy ? liveBackstopMs : idleBackstopMs);
+  }
+
+  /**
+   * Answers arrive with a hint. Without live realtime, or once an open request expires within the
+   * backstop, read them every cycle, so that a lost hint never lets a request expire into a deny.
+   */
+  function answersDue() {
+    if (!requests.waiting()) return false;
+    const now = context.now();
+    if (!(options.realtimeLive?.() ?? false)) return true;
+    if (requests.nextExpiry() - now <= liveBackstopMs) return true;
+    return now - deliveredAt >= liveBackstopMs;
+  }
+
+  function deliver() {
+    deliveredAt = context.now();
+    return requests.deliver().catch(() => context.log("Could not deliver agent answers."));
   }
 
   function pump() {
@@ -129,8 +197,7 @@ export function createAgentWorkRuntime(
     hinted ??= context.later(() => {
       hinted = undefined;
       pump();
-      if (requests.waiting())
-        void requests.deliver().catch(() => context.log("Could not deliver agent answers."));
+      if (requests.waiting()) void deliver();
     }, hintWindowMs);
   }
 
@@ -142,9 +209,7 @@ export function createAgentWorkRuntime(
   }
 
   async function ranHere(turnId: string) {
-    const runs = await context.store.turnRuns.forTurn(org, turnId);
-    if (!runs.length) throw new Error("Turn not found.");
-    return runs;
+    if (!(await context.store.turnRuns.ranHere(org, turnId))) throw new Error("Turn not found.");
   }
 
   return {
@@ -156,14 +221,13 @@ export function createAgentWorkRuntime(
       await refreshSettings();
       timers.add(
         options.every(() => {
-          void context.server.heartbeat().catch(() => context.log("Could not reach the server."));
-        }, heartbeatMs),
-      );
-      timers.add(
-        options.every(() => {
+          if (answersDue()) void deliver();
+          if (!cycleDue()) {
+            if (active() && !cycling)
+              void reflect().catch(() => context.log("Could not check agent memory reviews."));
+            return;
+          }
           pump();
-          if (requests.waiting())
-            void requests.deliver().catch(() => context.log("Could not deliver agent answers."));
         }, cycleIntervalMs),
       );
       pump();
@@ -201,7 +265,7 @@ export function createAgentWorkRuntime(
       await refreshSettings();
       pump();
       await cycling;
-      await requests.deliver().catch(() => context.log("Could not deliver agent answers."));
+      await deliver();
     },
     hint,
     onHarnessEvent(event: HarnessEvent) {
@@ -251,7 +315,7 @@ export function createAgentWorkRuntime(
           data: outputView(output, createdAt),
         })),
       );
-      context.progressed({ userAgentId: state.userAgentId, turnId: state.turnId });
+      context.progressed({ turnId: state.turnId });
     },
     handleLocalTool: localTools,
     async memoryList(userAgentId: string) {
@@ -263,8 +327,10 @@ export function createAgentWorkRuntime(
     memoryRemove: (id: string) => editMemory({ op: "remove", id }),
 
     async turnEvents(turnId: string, after?: number) {
-      await ranHere(turnId);
-      return context.store.events.list(org, turnId, after ?? 0, turnEventsPageSize);
+      const events = await context.store.events.list(org, turnId, after ?? 0, turnEventsPageSize);
+      // Events exist only for attempts that ran here: only an empty page needs the check.
+      if (!events.length) await ranHere(turnId);
+      return events;
     },
     async turnRuns(turnId: string) {
       return (await context.store.turnRuns.forTurn(org, turnId)).map(turnRunView);

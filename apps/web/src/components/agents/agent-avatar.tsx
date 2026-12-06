@@ -32,7 +32,7 @@ export function AgentAvatarView({
   avatar,
   mood,
   size = "sm",
-  ambient = size === "xs" ? "off" : "subtle",
+  ambient,
   animated = true,
   interactive = false,
   label,
@@ -72,7 +72,8 @@ export function AgentAvatarView({
         {...look}
         mood={mood}
         size={Math.round(agentAvatarSizes[size] * DRAWING_SCALE)}
-        ambient={ambient}
+        // A conditional default parameter stops the React Compiler, so the default is set here.
+        ambient={ambient ?? (size === "xs" ? "off" : "subtle")}
         animated={animated}
         interactive={interactive}
         outline

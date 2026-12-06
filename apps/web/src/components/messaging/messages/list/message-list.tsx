@@ -4,6 +4,7 @@ import { useSearch } from "@tanstack/react-router";
 import { Fragment, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { MessageListRow } from "./message-list-row";
+import { messageArticles, readAnchor, type ReadingAnchor } from "./reading-anchor";
 import type { Message } from "@/api/messaging/requests";
 import { usePendingAgentReply } from "@/components/agent-work/conversation/agent-work-context";
 import { actorNames, listNames } from "@/components/messaging/messages/list/actor-names";
@@ -74,6 +75,9 @@ export function MessageList({
     ),
     // A loaded page adds messages; the shown ones keep their context while it loads.
     placeholderData: keepPreviousData,
+    // A new message gives the page a new key and fresh rows. Selecting shares the result with
+    // the previous one, so a row whose context is equal keeps its object and does not render.
+    select: samePage,
   });
   const contextById = new Map(context.data?.map((row) => [row.messageId, row]));
   const presence = useActorPresence(
@@ -87,7 +91,7 @@ export function MessageList({
   const content = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const measuredSize = useRef({ scrollHeight: 0, clientHeight: 0, clientWidth: 0 });
-  const readingAnchor = useRef<{ node: HTMLElement; top: number } | null>(null);
+  const readingAnchor = useRef<ReadingAnchor | null>(null);
   const positioned = useRef(false);
   const [away, setAway] = useState(false);
   const [unseen, setUnseen] = useState(false);
@@ -115,7 +119,14 @@ export function MessageList({
     setUnreadAbove(
       !!divider && divider.getBoundingClientRect().bottom < node.getBoundingClientRect().top,
     );
-    readingAnchor.current = follow.current ? null : readAnchor(node, readingAnchor.current);
+    readingAnchor.current = follow.current
+      ? null
+      : readAnchor(
+          node.getBoundingClientRect(),
+          () => messageArticles(node),
+          readingAnchor.current,
+          (row) => node.contains(row),
+        );
     setAway(!follow.current);
     if (follow.current) setUnseen(false);
     onLatestVisibleChange?.(follow.current);
@@ -378,32 +389,11 @@ export function MessageList({
   );
 }
 
+/**
+ * The page as it is. A `select` result is structurally shared with the query observer's previous
+ * result, also across a key change, while the page's own data is not.
+ */
+const samePage = <Page,>(page: Page) => page;
+
 /** How near an edge, in viewport heights, the next page starts to load. */
 const loadReach = 1.5;
-
-/** The shown messages, without the placeholders that stand in for unloaded ones. */
-function messageArticles(node: HTMLElement) {
-  return [...node.querySelectorAll<HTMLElement>("article")].filter(
-    (row) => !row.closest("[data-history-placeholder]"),
-  );
-}
-
-function readAnchor(node: HTMLElement, previous: { node: HTMLElement; top: number } | null) {
-  const viewport = node.getBoundingClientRect();
-  if (previous && node.contains(previous.node)) {
-    const bounds = previous.node.getBoundingClientRect();
-    const top = bounds.top - viewport.top;
-    if (top >= 0 && bounds.top < viewport.bottom && Math.abs(top - previous.top) < 0.5)
-      return { node: previous.node, top };
-  }
-  let clipped: { node: HTMLElement; top: number } | null = null;
-  for (const row of messageArticles(node)) {
-    const bounds = row.getBoundingClientRect();
-    // With only placeholders in view, the first message below still holds the position.
-    if (bounds.top >= viewport.bottom)
-      return clipped ?? { node: row, top: bounds.top - viewport.top };
-    if (bounds.top >= viewport.top) return { node: row, top: bounds.top - viewport.top };
-    if (bounds.bottom > viewport.top) clipped = { node: row, top: bounds.top - viewport.top };
-  }
-  return clipped;
-}

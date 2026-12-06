@@ -4,7 +4,7 @@ import { rejects } from "node:assert/strict";
 
 afterEach(() => jest.useRealTimers());
 
-test("local authority rechecks after sixty seconds even without a realtime hint", async () => {
+test("local authority rechecks after five minutes even without a realtime hint", async () => {
   jest.useFakeTimers();
   let checks = 0;
   const authority = new DesktopSessionAuthority({
@@ -21,12 +21,21 @@ test("local authority rechecks after sixty seconds even without a realtime hint"
     },
   });
   await authority.verify();
+  // Five session reads in five minutes before; one now.
+  for (let minute = 1; minute < 5; minute++) {
+    jest.advanceTimersByTime(60_000);
+    await authority.verify();
+  }
   jest.advanceTimersByTime(59_999);
   await authority.verify();
   expect(checks).toBe(1);
   jest.advanceTimersByTime(1);
   await authority.verify();
   expect(checks).toBe(2);
+  // A cleared cache reads again at once.
+  authority.invalidate();
+  await authority.verify();
+  expect(checks).toBe(3);
 });
 
 test("invalidation rejects an old verification and drops the catalog cache", async () => {

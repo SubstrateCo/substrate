@@ -2,7 +2,6 @@ import { mcpTools, toolCallPolicy, type McpToolName } from "../agent-tools/tools
 import type { ToolDefinition } from "../agent-tools/tools/shared.ts";
 import {
   interfaceCall,
-  interfaceReadTools,
   interfaceWriteTools,
   isInterfaceTool,
   isInterfaceWriteTool,
@@ -28,7 +27,6 @@ test("the shared tool policy drives interface validation and read/write budgets"
     ).toBe(available);
     if (!isInterfaceTool(name)) continue;
     expect(isInterfaceWriteTool(name)).toBe(!tool.readOnly);
-    expect(interfaceReadTools.includes(name)).toBe(tool.readOnly);
     expect(interfaceWriteTools.includes(name)).toBe(!tool.readOnly);
   }
 });

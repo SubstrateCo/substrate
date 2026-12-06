@@ -49,8 +49,9 @@ import {
   turnOptions,
 } from "@/queries/agent-work/server";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
+import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
-import { Bot, ChevronRight, Laptop, Square, X } from "lucide-react";
+import { Bot, ChevronRight, History, Laptop, Square, X } from "lucide-react";
 
 function useLocalTranscript(userId: string, organizationId: string, turn?: AgentWorkTurnView) {
   const enabled = localWorkEnabled(userId) && !!turn;
@@ -162,6 +163,19 @@ function TranscriptBody({
           </div>
         </TranscriptContent>
       );
+    case "removed":
+      return (
+        <TranscriptContent details={details}>
+          <div className="px-5 py-4">
+            <ContentNotice
+              variant="compact"
+              icon={History}
+              title="Older steps were removed"
+              description="Desktops keep a turn’s steps for 90 days after it ends. Its replies and run details stay."
+            />
+          </div>
+        </TranscriptContent>
+      );
     case "loading":
       return (
         <div
@@ -265,7 +279,7 @@ function TurnTranscript({
         body={transcriptBody({
           unavailable,
           device,
-          turn: { loading: turnLoading, loaded: !!turn },
+          turn: { loading: turnLoading, loaded: !!turn, finishedAt: turn?.finishedAt },
           local,
           events: { loaded: !!events.data, pending: events.isPending },
           error: turnError ?? events.error,
@@ -375,7 +389,8 @@ export function ConversationTurnTranscript({
   const { userId, organizationId } = useWorkspaceScope();
   const work = useQuery(turnOptions(userId, organizationId, turnId));
   const requests = useQuery(conversationRequestsOptions(userId, organizationId, conversation.id));
-  const statuses = useQuery(agentStatusOptions(userId, organizationId));
+  const realtimeLive = useRealtimeLive(organizationId);
+  const statuses = useQuery(agentStatusOptions(userId, organizationId, realtimeLive));
   const turn = work.data;
   const agent = conversation.members.find(
     (member) => member.type === "agent" && member.agentId === turn?.userAgentId,

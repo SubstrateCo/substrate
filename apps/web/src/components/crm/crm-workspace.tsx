@@ -1,5 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 
+import { memo } from "react";
+
 import { CrmRecordSheet } from "./deals/deal-detail";
 import { CrmSettings } from "./settings/crm-settings";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -97,9 +99,8 @@ function DealPipeline({ stages, board, onCreate }: RecordPipelineProps) {
       ) : (
         <Board aria-label="Deals pipeline">
           {stages.map((stage) => {
-            const rows = deals.filter(
-              (deal) => deal.stageId === stage.id && deal.outcome === "open",
-            );
+            // The board reads open deals only.
+            const rows = deals.filter((deal) => deal.stageId === stage.id);
             return (
               <BoardColumn
                 key={stage.id}
@@ -109,18 +110,7 @@ function DealPipeline({ stages, board, onCreate }: RecordPipelineProps) {
                 empty={rows.length ? undefined : "No deals in this stage"}
               >
                 {rows.map((deal) => (
-                  <BoardCard key={deal.entityId}>
-                    <Link
-                      {...crmLink(organizationId, "deals", deal.entityId)}
-                      resetScroll={false}
-                      className={cn(boardCardTarget, "block wrap-anywhere")}
-                    >
-                      {deal.title}
-                    </Link>
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      {dealAmount(deal.amount, deal.currency)}
-                    </span>
-                  </BoardCard>
+                  <DealCard key={deal.entityId} deal={deal} organizationId={organizationId} />
                 ))}
               </BoardColumn>
             );
@@ -136,6 +126,32 @@ function DealPipeline({ stages, board, onCreate }: RecordPipelineProps) {
     </>
   );
 }
+
+type PipelineDeal = NonNullable<RecordPipelineProps["board"]>["deals"][number];
+
+/** One deal card. A changed deal is a new object, so the other cards skip rendering. */
+const DealCard = memo(function DealCard({
+  deal,
+  organizationId,
+}: {
+  deal: PipelineDeal;
+  organizationId: string;
+}) {
+  return (
+    <BoardCard>
+      <Link
+        {...crmLink(organizationId, "deals", deal.entityId)}
+        resetScroll={false}
+        className={cn(boardCardTarget, "block wrap-anywhere")}
+      >
+        {deal.title}
+      </Link>
+      <span className="text-xs text-muted-foreground tabular-nums">
+        {dealAmount(deal.amount, deal.currency)}
+      </span>
+    </BoardCard>
+  );
+});
 
 function DealPipelineLoading() {
   return (

@@ -280,8 +280,8 @@ test("pagination returns every event once even with tied timestamps and more tha
   const ids = [...first.items, ...second.items, ...third.items].map((item) => item.id);
   expect(new Set(ids).size).toBe(107);
   expect(ids).toEqual([...ids].sort((left, right) => right.localeCompare(left)));
-  // Pages order by whole milliseconds, which a JavaScript cursor can name.
-  expect(first.nextCursor!.createdAt).toBe("2026-11-12T12:34:56.123Z");
+  // The cursor keeps the microseconds that order the page.
+  expect(first.nextCursor!.createdAt).toBe("2026-11-12T12:34:56.123456Z");
   expect(
     await rejection(
       listRecordActivity(ctx(), target.entityId, {

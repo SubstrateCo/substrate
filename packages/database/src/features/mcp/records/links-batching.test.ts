@@ -1,5 +1,5 @@
 import { RepositoryContext } from "../../../core/repository-context";
-import { member, messageEntityReferences, messagingMessages } from "../../../schema";
+import { member, messageEntityReferences, messagingMessages, storedFiles } from "../../../schema";
 import { contextConversation } from "../../../testing/context";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
@@ -41,6 +41,56 @@ test("record link summaries use a fixed number of queries and count only readabl
   expect(
     await linkSummary(bob, { userId: "bob", organizationId: f.orgA }, four.entityId),
   ).toMatchObject({ records: [], recordCount: 0 });
+});
+
+test("a link summary counts beyond its previews in the statements that read them", async () => {
+  const { repos, project, chat, conversation } = await contextConversation(f);
+  const session = await f.forSession("alice");
+  for (let index = 0; index < 6; index++) {
+    const sent = await chat.sendMessage(conversation.id, `Note ${index}`);
+    await session.context.attach(sent.id, project.entityId);
+  }
+  const buyer = await repos.projects.create({ name: "Buyer" });
+  await repos.links.create({ entityId: project.entityId, otherEntityId: buyer.entityId });
+  const tracked = recordQueries();
+  const ctx = new RepositoryContext(tracked.db, { organizationId: f.orgA, actorEntityId: f.alice });
+  const linked = await linkSummary(ctx, alice, project.entityId);
+  expect(linked.messages).toHaveLength(5);
+  expect(linked.messageCount).toBe(6);
+  expect(linked.records.map((record) => record.id)).toEqual([buyer.entityId]);
+  expect(linked.recordCount).toBe(1);
+  // The message page, the link page and the linked records' titles; no separate counts.
+  expect(tracked.queries).toHaveLength(3);
+});
+
+test("a task's record reads its attachments once and shows them in both places", async () => {
+  await f.verifyEmails();
+  const repos = f.forActor(f.alice);
+  const project = await repos.projects.create({ name: "Launch" });
+  const task = await repos.tasks.create({ projectEntityId: project.entityId, title: "Ship" });
+  const [file] = await f.db
+    .insert(storedFiles)
+    .values({
+      id: crypto.randomUUID(),
+      organizationId: f.orgA,
+      uploadedBy: "alice",
+      purpose: "file",
+      filename: "plan.txt",
+      contentType: "text/plain",
+      size: 4,
+      objectKey: crypto.randomUUID(),
+      sha256: "a".repeat(64),
+    })
+    .returning();
+  await (await f.forSession("alice")).files.add(task.entityId, [file!.id]);
+  const tracked = recordQueries();
+  const ctx = new RepositoryContext(tracked.db, { organizationId: f.orgA, actorEntityId: f.alice });
+  const record = await mcpRecordTools(ctx, alice).get({ recordId: task.entityId });
+  expect(record.attachments.map((attachment) => attachment.filename)).toEqual(["plan.txt"]);
+  expect("attachments" in record.detail && record.detail.attachments).toEqual(record.attachments);
+  expect(
+    tracked.queries.filter((query) => query.includes('from "entity_attachments"')),
+  ).toHaveLength(1);
 });
 
 test("thread messages list their readable records with one reference query", async () => {

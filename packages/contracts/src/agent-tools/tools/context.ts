@@ -151,7 +151,7 @@ export const contextTools = {
   list_activity: {
     title: "Read a record's change history",
     description:
-      "Read a record's change history by people and agents, newest first, for every record kind that keeps history. label says what changed in words. source names the message that caused a change, when you can read it. A table's history also shows each change's row in relatedEntityId and its values before and after. This is not a history of communications with a person. An agent appears under a safe label, not its private name or ID.",
+      "Read a record's change history by people and agents, newest first, for every record kind that keeps history. label says what changed in words. source names the message that caused a change, when you can read it. A table's history also shows each change's row in relatedEntityId and the cell values it changed, before and after. This is not a history of communications with a person. An agent appears under a safe label, not its private name or ID.",
     readOnly: true,
     input: timed({ recordId: id, ...pageInput }),
     output: page(

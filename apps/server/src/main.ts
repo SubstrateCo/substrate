@@ -3,10 +3,8 @@ import {
   claimOutbox,
   finishOutbox,
   fireReviews,
-  fireRoutines,
   pruneRecords,
   recordOutbox,
-  sweepAgentLeases,
 } from "@substrate/database/trusted";
 
 import { createApp } from "./app";
@@ -14,53 +12,70 @@ import { createGoogleLinkTickets } from "./auth/google/link";
 import { createAuthPublisher } from "./auth/realtime/publisher";
 import { createAuth } from "./auth/server";
 import { createSessionApi } from "./auth/session-api";
+import { cacheSessions } from "./auth/session-cache";
 import { environment } from "./environment";
-import { createServerDatabase } from "./infrastructure/database";
+import { createReadOnlyServerDatabase, createServerDatabase } from "./infrastructure/database";
 import { createSmtpMail } from "./mail/service";
 import { createServices } from "./services";
 import { createCommittedPublisher } from "./shared/committed";
 import { createScopes } from "./shared/scope/scope";
 import { changesWorkspace } from "./shared/workspace-changes";
 import { createS3Storage } from "./storage/s3";
+import { createLeaseSweeper } from "./v1/agent-work/lease-sweeper";
+import { createRoutineScheduler } from "./v1/agent-work/routine-scheduler";
 import { createCalendarProviders } from "./v1/calendar/providers";
 import { createCalendarSync } from "./v1/calendar/sync";
 import { createSharpImageCodec } from "./v1/files/images/image";
 import { createMeetingIce } from "./v1/meetings/ice/turn";
 import { createCloudflareSfu } from "./v1/meetings/sfu/sfu";
+import { createMeetingSweeper } from "./v1/meetings/sweeper";
 import { createSharingMail } from "./v1/messaging/sharing/mail";
 import { createPush } from "./v1/notifications/push";
 import { createOutboxRelay } from "./v1/realtime/fanout/outbox-relay";
-import { createRedisPublisher } from "./v1/realtime/fanout/publisher";
+import { batchOutboxFinish, createRedisPublisher } from "./v1/realtime/fanout/publisher";
 import { createRealtimeRoutes } from "./v1/realtime/routes";
 import { createRealtimeService } from "./v1/realtime/service";
 
 const { db, close: closeDatabase } = createServerDatabase();
+const { db: readOnlyDb, close: closeReadOnlyDatabase } = createReadOnlyServerDatabase();
 const { mail, close: closeMail } = createSmtpMail();
+const published = batchOutboxFinish((ids) => finishOutbox(db, ids));
 const refresh = createRedisPublisher({
   record: async (hints) => {
     await recordOutbox(db, hints);
   },
-  finish: (id) => finishOutbox(db, id),
+  finish: published.finish,
+  retry: () => outboxRelay.retry(),
 });
 const outboxRelay = createOutboxRelay({
   claim: () => claimOutbox(db),
   send: refresh.send,
-  finish: (id) => finishOutbox(db, id),
+  // Claimed batches wait at least 5 s before another claim, far beyond the 50 ms delete batch.
+  finish: published.finish,
   reportFailure: (message) => console.warn(message),
 });
-const repositories = createRepositories(db, { workspaceCacheMs: 5_000 });
+const repositories = createRepositories(db, { workspaceCacheMs: 30_000 });
+function forgetWorkspaces(filter?: { userId?: string; organizationId?: string }) {
+  repositories.forgetWorkspaces(filter);
+  sessions.forget(filter);
+}
 const publish = createCommittedPublisher({
   publish: (hints, stored) => {
-    changesWorkspace(hints, (filter) => repositories.forgetWorkspaces(filter));
+    changesWorkspace(hints, forgetWorkspaces);
+    meetingSweeper.changed(hints);
+    leaseSweeper.changed(hints);
     return refresh.publish(hints, stored);
   },
-  sharingMail: { trigger: () => sharingMail.worker.trigger() },
+  sharingMail: { trigger: () => sharingMail.trigger() },
   push: {
-    trigger: () => push?.worker.trigger(),
+    trigger: () => push?.trigger(),
     queueAgentWork: (userIds) => push?.queueAgentWork(userIds),
   },
+  routines: { wake: () => routineScheduler.wake() },
 });
 const sharingMail = createSharingMail({ db, mail, publish });
+const routineScheduler = createRoutineScheduler({ db, publish });
+const leaseSweeper = createLeaseSweeper({ db, publish });
 const push = environment.push
   ? createPush({ db, config: environment.push, webURL: environment.webURL })
   : undefined;
@@ -69,7 +84,7 @@ const auth = createAuth({
   mail,
   publish,
   realtime: createAuthPublisher(db, publish),
-  calendarSync: { trigger: () => calendarSync.worker.trigger() },
+  calendarSync: { trigger: () => calendarSync.trigger() },
 });
 const storage = createS3Storage();
 const calendarProviders = createCalendarProviders(environment.calendarProviders, auth);
@@ -78,11 +93,16 @@ const realtime = createRealtimeService({
   db,
   auth,
   onChanges: (changes) => {
-    changesWorkspace(changes, (filter) => repositories.forgetWorkspaces(filter));
+    changesWorkspace(changes, forgetWorkspaces);
+    meetingSweeper.changed(changes);
+    leaseSweeper.changed(changes);
   },
 });
+// Only API scopes use this cache; realtime and Better Auth's own routes read sessions themselves.
+const sessions = cacheSessions(createSessionApi(auth.api), { ttlMs: 60_000 });
 const services = createServices({
   db,
+  readOnlyDb,
   storage,
   images: createSharpImageCodec(),
   publish,
@@ -95,7 +115,7 @@ const services = createServices({
   },
   calendar: {
     providers: calendarProviders,
-    triggerSync: () => calendarSync.worker.trigger(),
+    triggerSync: () => calendarSync.trigger(),
   },
   googleLink: createGoogleLinkTickets(auth, { apiURL: environment.apiURL }),
   pushPublicKey: environment.push?.publicKey,
@@ -111,8 +131,9 @@ const services = createServices({
     ),
   ),
 });
+const meetingSweeper = createMeetingSweeper(services.meetings);
 const scopes = createScopes({
-  api: createSessionApi(auth.api),
+  api: sessions.api,
   repositories,
 });
 const realtimeRoutes = createRealtimeRoutes(realtime.hub, environment.trustedOrigins);
@@ -157,73 +178,11 @@ void cleanup();
 const cleanupTimer = setInterval(() => void cleanup(), 60 * 60_000);
 cleanupTimer.unref();
 
-let sweeping = false;
-async function sweepLeases() {
-  if (sweeping) return;
-  sweeping = true;
-  try {
-    await publish(await sweepAgentLeases(db));
-  } catch (error) {
-    console.error("Lease sweep failed", error instanceof Error ? error.name : "Unknown error");
-  } finally {
-    sweeping = false;
-  }
-}
-const leaseTimer = setInterval(() => void sweepLeases(), 60_000);
-leaseTimer.unref();
+const stopLeaseSweeper = leaseSweeper.start();
 
-let sweepingMeetings = false;
-async function sweepMeetings() {
-  if (sweepingMeetings) return;
-  sweepingMeetings = true;
-  try {
-    await services.meetings.sweep();
-  } catch (error) {
-    console.error("Meeting cleanup failed", error instanceof Error ? error.name : "Unknown error");
-  } finally {
-    sweepingMeetings = false;
-  }
-}
-void sweepMeetings();
-const meetingTimer = setInterval(() => void sweepMeetings(), 5_000);
-meetingTimer.unref();
+const stopMeetingSweeper = meetingSweeper.start();
 
-let cleaningMeetingMedia = false;
-async function cleanupMeetingMedia() {
-  if (cleaningMeetingMedia) return;
-  cleaningMeetingMedia = true;
-  try {
-    await services.meetings.cleanup();
-  } catch (error) {
-    console.error(
-      "Meeting media cleanup failed",
-      error instanceof Error ? error.name : "Unknown error",
-    );
-  } finally {
-    cleaningMeetingMedia = false;
-  }
-}
-void cleanupMeetingMedia();
-const meetingMediaTimer = setInterval(() => void cleanupMeetingMedia(), 5_000);
-meetingMediaTimer.unref();
-
-let scheduling = false;
-async function scheduleRoutines() {
-  if (scheduling) return;
-  scheduling = true;
-  try {
-    await publish(await fireRoutines(db));
-  } catch (error) {
-    console.error(
-      "Routine scheduling failed",
-      error instanceof Error ? error.name : "Unknown error",
-    );
-  } finally {
-    scheduling = false;
-  }
-}
-const routineTimer = setInterval(() => void scheduleRoutines(), 30_000);
-routineTimer.unref();
+const stopRoutineScheduler = routineScheduler.start();
 
 let reviewing = false;
 async function scheduleReviews() {
@@ -248,10 +207,9 @@ function shutdown() {
   if (stopping) return;
   stopping = true;
   clearInterval(cleanupTimer);
-  clearInterval(leaseTimer);
-  clearInterval(meetingTimer);
-  clearInterval(meetingMediaTimer);
-  clearInterval(routineTimer);
+  void stopLeaseSweeper();
+  void stopMeetingSweeper();
+  void stopRoutineScheduler();
   clearInterval(reviewTimer);
   realtime.stop();
   void server
@@ -260,9 +218,11 @@ function shutdown() {
     .then(() => stopPush())
     .then(() => stopCalendarSync())
     .then(() => stopOutboxRelay())
+    .then(() => published.flush())
     .then(() => refresh.close())
     .then(() => closeMail())
     .then(() => closeDatabase())
+    .then(() => closeReadOnlyDatabase())
     .catch(() => {
       console.error("Server shutdown failed");
       process.exitCode = 1;

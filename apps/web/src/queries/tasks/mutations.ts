@@ -5,6 +5,7 @@ import {
   partialMatchKey,
   useMutation,
   useQueryClient,
+  type InfiniteData,
   type QueryClient,
   type QueryKey,
 } from "@tanstack/react-query";
@@ -12,8 +13,10 @@ import {
 import { followUpsCache } from "../crm/options";
 import { queryKeys } from "../keys";
 import { conversationListCache } from "../messaging/options";
+import { realtimeHealth } from "../realtime/health";
 import { domainTargets, invalidateTargets, type QueryTarget } from "../targets";
-import { mutateTasks, type getProject } from "@/api/tasks/requests";
+import { moveArchivedTask, type ProjectData, type ProjectTask } from "./project-patch";
+import { mutateTasks, type getProjectArchived, type getTask } from "@/api/tasks/requests";
 
 export function useTasksMutation(organizationId: string) {
   const client = useQueryClient();
@@ -24,13 +27,15 @@ export function useTasksMutation(organizationId: string) {
   });
 }
 
-type ProjectData = Awaited<ReturnType<typeof getProject>>;
+type ArchivedPage = Awaited<ReturnType<typeof getProjectArchived>>;
+type TaskData = Awaited<ReturnType<typeof getTask>>;
 type TaskUpdate = Extract<TasksWrite, { action: "updateTask" }>;
 
+/** Patches the project's task item. Its description is in the task's own read. */
 function patchProjectTask(detail: ProjectData, input: TaskUpdate): ProjectData {
-  const { title, description, status, priority, assigneeActorEntityId, dueDate } = input;
+  const { title, status, priority, assigneeActorEntityId, dueDate } = input;
   const fields = Object.fromEntries(
-    Object.entries({ title, description, status, priority, assigneeActorEntityId, dueDate }).filter(
+    Object.entries({ title, status, priority, assigneeActorEntityId, dueDate }).filter(
       ([, value]) => value !== undefined,
     ),
   );
@@ -41,6 +46,29 @@ function patchProjectTask(detail: ProjectData, input: TaskUpdate): ProjectData {
     ),
   };
 }
+
+/**
+ * Shows a committed task update from its input until its hint reads the task. Data that already
+ * shows it, as after an optimistic patch, is left alone: a write would make the hint's read of the
+ * task look outdated and read the whole project instead.
+ */
+function showTaskUpdate(client: QueryClient, input: TaskUpdate) {
+  const { organizationId, projectEntityId, taskEntityId, description } = input;
+  const projectKey = queryKeys.project(organizationId, projectEntityId);
+  const detail = client.getQueryData<ProjectData>(projectKey);
+  const item = detail?.tasks.find((task) => task.entityId === taskEntityId);
+  const shown = (field: (typeof itemFields)[number]) =>
+    input[field] === undefined || item?.[field] === input[field];
+  if (detail && item && !itemFields.every(shown))
+    client.setQueryData(projectKey, patchProjectTask(detail, input));
+  const taskKey = queryKeys.task(organizationId, taskEntityId);
+  const task = client.getQueryData<TaskData>(taskKey);
+  if (description !== undefined && task && task.description !== description)
+    client.setQueryData<TaskData>(taskKey, { ...task, description });
+}
+
+/** The fields of a project's task item that an update can set. */
+const itemFields = ["title", "status", "priority", "assigneeActorEntityId", "dueDate"] as const;
 
 export function taskUpdateOptions(
   client: QueryClient,
@@ -55,7 +83,12 @@ export function taskUpdateOptions(
         data: { ...input, action: "updateTask", organizationId, projectEntityId },
       }),
     onMutate: async (input) => {
-      await client.cancelQueries({ queryKey: key });
+      const taskKey = queryKeys.task(organizationId, input.taskEntityId);
+      const { description } = input;
+      await Promise.all([
+        client.cancelQueries({ queryKey: key }),
+        description === undefined ? undefined : client.cancelQueries({ queryKey: taskKey }),
+      ]);
       const previous = client.getQueryData<ProjectData>(key);
       if (previous)
         client.setQueryData<ProjectData>(
@@ -67,16 +100,28 @@ export function taskUpdateOptions(
             projectEntityId,
           }),
         );
-      return { previous };
+      let previousTask: TaskData | undefined;
+      if (description !== undefined) {
+        previousTask = client.getQueryData<TaskData>(taskKey);
+        if (previousTask) client.setQueryData<TaskData>(taskKey, { ...previousTask, description });
+      }
+      return { previous, previousTask };
     },
-    onError: (_error, _input, context) => {
+    onError: (_error, input, context) => {
       if (context?.previous) client.setQueryData(key, context.previous);
+      if (context?.previousTask)
+        client.setQueryData(
+          queryKeys.task(organizationId, input.taskEntityId),
+          context.previousTask,
+        );
     },
-    onSettled: (_result, _error, input) =>
+    onSettled: (_result, error, input) =>
       invalidateTasksWrite(
         client,
         { ...input, action: "updateTask", organizationId, projectEntityId },
         input.taskEntityId,
+        // A failed write sends no hint; its optimistic patch is read back.
+        !error && realtimeHealth.isLive(organizationId),
       ),
   });
 }
@@ -85,27 +130,70 @@ export function useTaskUpdate(organizationId: string, projectEntityId: string) {
   return useMutation(taskUpdateOptions(useQueryClient(), organizationId, projectEntityId));
 }
 
-export function invalidateTasksWrite(client: QueryClient, input: TasksWrite, id: string) {
+/**
+ * Refreshes what a successful write changed, for the writer. While realtime is live for the
+ * workspace, a task update's own hint reaches the writer too and refreshes every view it changes,
+ * the project through one read of the task; the writer then shows its input and reads nothing.
+ */
+export function invalidateTasksWrite(
+  client: QueryClient,
+  input: TasksWrite,
+  id: string,
+  live = realtimeHealth.isLive(input.organizationId),
+) {
   const organizationId = input.organizationId;
+  if (input.action === "updateTask" && live) {
+    showTaskUpdate(client, input);
+    return Promise.resolve();
+  }
   if (input.action === "archiveTask" || input.action === "restoreTask") {
     const archived = input.action === "archiveTask";
+    const archiveKey = queryKeys.projectArchivedTasks(organizationId, input.projectEntityId);
+    // A restored task comes back from the Archived tab or from its own read.
+    const restored = archived
+      ? undefined
+      : (client
+          .getQueryData<InfiniteData<ArchivedPage>>(archiveKey)
+          ?.pages.flatMap((page) => page.items)
+          .find((task) => task.entityId === input.taskEntityId) ??
+        client.getQueryData<ProjectTask | null>(
+          queryKeys.projectTask(organizationId, input.projectEntityId, input.taskEntityId),
+        ) ??
+        undefined);
+    const projectKey = queryKeys.project(organizationId, input.projectEntityId);
+    const taskKey = queryKeys.projectTask(
+      organizationId,
+      input.projectEntityId,
+      input.taskEntityId,
+    );
+    const cached = client.getQueryData<ProjectData>(projectKey);
+    const listed = cached?.tasks.find((task) => task.entityId === input.taskEntityId);
+    // An archived task leaves the open list; its own read keeps it open where it is shown.
+    if (archived && cached && listed) {
+      const item: ProjectTask = {
+        ...listed,
+        archivedAt: new Date().toISOString(),
+        archivedByActorEntityId: cached.currentActorEntityId,
+      };
+      client.setQueryData(taskKey, item);
+    }
     // Move the row between the list and the Archived tab now; the refetch below confirms it.
     client.setQueryData<ProjectData>(
       queryKeys.project(organizationId, input.projectEntityId),
-      (detail) =>
-        detail && {
-          ...detail,
-          tasks: detail.tasks.map((task) =>
-            task.entityId === input.taskEntityId
-              ? {
-                  ...task,
-                  archivedAt: archived ? new Date().toISOString() : null,
-                  archivedByActorEntityId: archived ? detail.currentActorEntityId : null,
-                }
-              : task,
-          ),
-        },
+      (detail) => detail && moveArchivedTask(detail, input.taskEntityId, archived, restored),
     );
+    if (!archived)
+      client.setQueryData<InfiniteData<ArchivedPage>>(
+        archiveKey,
+        (data) =>
+          data && {
+            ...data,
+            pages: data.pages.map((page) => ({
+              ...page,
+              items: page.items.filter((task) => task.entityId !== input.taskEntityId),
+            })),
+          },
+      );
   }
   if (input.action === "deleteTask")
     client.setQueryData<ProjectData>(
@@ -180,6 +268,7 @@ function removedWorkResets(
           { queryKey: queryKeys.projects(organizationId) },
           { queryKey: queryKeys.projectDetails(organizationId) },
           reset([...queryKeys.tasks(organizationId), "location"]),
+          reset([...queryKeys.tasks(organizationId), "task"]),
         ]
       : [reset(queryKeys.tasks(organizationId))]),
     ...discussionResets(client, organizationId),
@@ -201,11 +290,14 @@ function removedWorkResets(
  * Data in the shared work mapping that the writer knows its write leaves unchanged. A realtime
  * viewer does not know which write a change came from, so it keeps them.
  */
-function unchangedByWrite(action: TasksWrite["action"], organizationId: string): QueryKey[] {
+function unchangedByWrite(input: TasksWrite, organizationId: string): QueryKey[] {
+  const { action } = input;
   // Follow-ups list open tasks created from a CRM record, which `followUpTargets` narrows.
   const followUps = [...queryKeys.crm(organizationId), "follow-ups"];
   // A task's location is its project ID; only a move or a deletion changes it.
   const locations = [...queryKeys.tasks(organizationId), "location"];
+  // A task's own read is its description, which only a description edit changes.
+  const descriptions = [...queryKeys.tasks(organizationId), "task"];
   // Attachments change only through their own mutations or a deletion.
   const attachments = queryKeys.recordAttachments(organizationId);
   // Project edits and archiving record no activity; related feeds list messages.
@@ -218,7 +310,7 @@ function unchangedByWrite(action: TasksWrite["action"], organizationId: string):
   const discussions = queryKeys.conversations(organizationId);
   // Record labels show a record's title, type and location, not its archived state.
   const recordNames = queryKeys.recordLabels(organizationId);
-  const unmoved = [followUps, locations, attachments];
+  const unmoved = [followUps, locations, attachments, descriptions];
   switch (action) {
     case "createProject":
       return [...unmoved, notifications, labels, discussions];
@@ -232,11 +324,12 @@ function unchangedByWrite(action: TasksWrite["action"], organizationId: string):
     case "addTaskLink":
     case "removeTaskLink":
       return [...unmoved, notifications, labels, discussions];
+    case "updateTask":
+      return input.description === undefined ? unmoved : [followUps, locations, attachments];
     case "archiveTask":
     case "restoreTask":
       return [...unmoved, recordNames];
     case "createTask":
-    case "updateTask":
     case "share":
     case "revoke":
       return unmoved;
@@ -268,7 +361,7 @@ function followUpTargets(
 /** The targets a realtime viewer refreshes for the same change, narrowed to what the write changes. */
 function tasksWriteTargets(client: QueryClient, input: TasksWrite, id: string): QueryTarget[] {
   const organizationId = input.organizationId;
-  const unchanged = unchangedByWrite(input.action, organizationId);
+  const unchanged = unchangedByWrite(input, organizationId);
   const work = (projectId: string, taskIds?: string[]) =>
     domainTargets("tasks", organizationId, undefined, undefined, { projectId, taskIds }).filter(
       ({ queryKey }) => !unchanged.some((prefix) => partialMatchKey(queryKey, prefix)),

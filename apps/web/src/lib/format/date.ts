@@ -55,44 +55,40 @@ export function formatDateTime(value: DateInput, now: DateInput = Date.now()) {
   return date ? `${formatShortDate(date, now)}, ${plain(time.format(date))}` : "";
 }
 
-export function formatDateTimeInZone(value: DateInput, zone: string, now: DateInput = Date.now()) {
-  const date = toDate(value);
-  if (!date) return "";
-  try {
-    const years = new Intl.DateTimeFormat(locale, { year: "numeric", timeZone: zone });
-    const sameYear = years.format(date) === years.format(toDate(now) ?? date);
-    const dayText = new Intl.DateTimeFormat(locale, {
-      month: "short",
-      day: "numeric",
-      year: sameYear ? undefined : "numeric",
-      timeZone: zone,
-    }).format(date);
-    const clock = new Intl.DateTimeFormat(locale, {
-      hour: "numeric",
-      minute: "2-digit",
-      timeZone: zone,
-    }).format(date);
-    return `${dayText}, ${plain(clock)}`;
-  } catch {
-    return formatDateTime(date, now);
+const zonedOptions = {
+  dateTime: {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  },
+  offset: { timeZoneName: "shortOffset" },
+} satisfies Record<string, Intl.DateTimeFormatOptions>;
+
+const zonedFormatters = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * One formatter per kind and zone: building an `Intl.DateTimeFormat` costs far more than
+ * formatting with one, and a time-zone list formats hundreds of zones. An unknown zone throws
+ * here, as the constructor does, and is not cached.
+ */
+function zoned(kind: keyof typeof zonedOptions, zone: string) {
+  const key = `${kind}|${zone}`;
+  let formatter = zonedFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, { ...zonedOptions[kind], timeZone: zone });
+    zonedFormatters.set(key, formatter);
   }
+  return formatter;
 }
 
 export function formatZonedDateTime(value: DateInput, zone: string) {
   const date = toDate(value);
   if (!date) return "";
   try {
-    return plain(
-      new Intl.DateTimeFormat(locale, {
-        weekday: "short",
-        month: "short",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-        timeZoneName: "short",
-        timeZone: zone,
-      }).format(date),
-    ).replace(" at ", ", ");
+    return plain(zoned("dateTime", zone).format(date)).replace(" at ", ", ");
   } catch {
     return formatDateTime(date);
   }
@@ -103,7 +99,7 @@ export function formatTimeZone(zone: string, at: DateInput = Date.now()) {
   const date = toDate(at);
   if (!date) return name;
   try {
-    const offset = new Intl.DateTimeFormat(locale, { timeZone: zone, timeZoneName: "shortOffset" })
+    const offset = zoned("offset", zone)
       .formatToParts(date)
       .find((part) => part.type === "timeZoneName")?.value;
     if (!offset) return name;

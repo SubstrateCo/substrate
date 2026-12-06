@@ -26,6 +26,7 @@ import {
 import { CreateConversationDialog } from "@/components/messaging/conversations/create/create-conversation-dialog";
 import { ConversationHeader } from "@/components/messaging/conversations/header/conversation-header";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
+import { withUnreadCounts } from "@/components/messaging/workspace/sidebar-unread";
 import { useDirectMessageTargets } from "@/components/messaging/workspace/use-direct-message-targets";
 import { useSidebarOrganizer } from "@/components/messaging/workspace/use-sidebar-organizer";
 import { Button } from "@/components/ui/button";
@@ -78,7 +79,13 @@ export function MessagingWorkspace({
   );
   const visitedIds = usePreference(preferences.recentConversations({ userId, organizationId }));
   const isMobile = useMediaQuery("(max-width: 767px)");
-  const { people, agents } = useDirectMessageTargets(organizationId, userId);
+  // Only the new message menu shows these, so they load when it opens.
+  const [messageMenuOpen, setMessageMenuOpen] = useState(false);
+  const {
+    people,
+    agents,
+    loading: targetsLoading,
+  } = useDirectMessageTargets(organizationId, userId, messageMenuOpen);
   const navigate = useNavigate({ from: "/messages" });
   const dismiss = usePanelReturn();
   // A phone opened on Messages without a conversation starts at the list, like other chat apps.
@@ -112,20 +119,12 @@ export function MessagingWorkspace({
   };
   const resource = resourceState(conversations);
   const visibleConversations = resource.data ?? [];
-  const sidebarConversations = visibleConversations
-    .filter((conversation) => conversation.joined && conversation.kind !== "discussion")
-    .map((conversation) => {
-      const row = !unread.error
-        ? unread.data?.find((item) => item.conversationId === conversation.id)
-        : undefined;
-      return {
-        ...conversation,
-        unreadCount: row?.unreadCount ?? 0,
-        mentionCount: row?.mentionCount ?? 0,
-        badgeCount: row?.badgeCount ?? 0,
-      };
-    })
-    .filter((conversation) => shownInSidebar(conversation, conversationId));
+  const sidebarConversations = withUnreadCounts(
+    visibleConversations.filter(
+      (conversation) => conversation.joined && conversation.kind !== "discussion",
+    ),
+    unread.error ? undefined : unread.data,
+  ).filter((conversation) => shownInSidebar(conversation, conversationId));
   const sidebarIds = sidebarConversations.map((conversation) => conversation.id);
   const restoredId = lastViewed(lastConversationId, sidebarIds);
   const restored = isMobile
@@ -196,6 +195,8 @@ export function MessagingWorkspace({
                 onCreate={create}
                 onMessagePerson={(person) => messageTarget({ kind: "person", person })}
                 onMessageAgent={(agent) => messageTarget({ kind: "agent", agent })}
+                onOpenChange={setMessageMenuOpen}
+                loading={targetsLoading}
               />
             )
           }

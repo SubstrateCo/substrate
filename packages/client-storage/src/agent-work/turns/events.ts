@@ -44,18 +44,33 @@ const ofAgent = (organizationId: string, userAgentId: string) =>
   and(eq(turnEvents.organizationId, organizationId), eq(turnRuns.userAgentId, userAgentId));
 
 export function eventRepository(run: RunTransaction) {
+  /**
+   * Each agent's newest append position, once read. Only append writes events, and positions
+   * only grow because events are never deleted, so append keeps it exact.
+   */
+  const newest = new Map<string, number>();
+  const agentKey = (organizationId: string, userAgentId: string) =>
+    JSON.stringify([organizationId, userAgentId]);
+  /** Each turn's last event number, once read. Only append numbers events, one at a time. */
+  const lastSeq = new Map<string, number>();
   return {
     /** Newest local append position of this agent, or "0" before its first event. */
-    cursor: (organizationId: string, userAgentId: string) =>
-      run(async (tx) => {
+    cursor: async (organizationId: string, userAgentId: string) => {
+      const key = agentKey(organizationId, userAgentId);
+      const known = newest.get(key);
+      if (known !== undefined) return String(known);
+      return run(async (tx) => {
         const row = await tx
           .select({ position: max(position) })
           .from(turnEvents)
           .innerJoin(turnRuns, eventRun)
           .where(ofAgent(organizationId, userAgentId))
           .get();
-        return String(row?.position ?? 0);
-      }),
+        const value = Number(row?.position ?? 0);
+        newest.set(key, value);
+        return String(value);
+      });
+    },
     /** Across sessions, in append order, after an exclusive cursor through an inclusive cursor. */
     forAgent: (
       organizationId: string,
@@ -85,6 +100,43 @@ export function eventRepository(run: RunTransaction) {
         };
       }),
     /**
+     * The agent's turn_finished events after an exclusive cursor through an inclusive cursor, in
+     * append order, each with its attempt's opening envelope tag: what the memory review check
+     * reads, without the other events' data or the envelopes' bodies.
+     */
+    finishedForAgent: (
+      organizationId: string,
+      userAgentId: string,
+      input: { after: string; through: string },
+    ) =>
+      run(async (tx) => {
+        const rows = await tx
+          .select({
+            turnId: turnEvents.turnId,
+            attempt: turnEvents.attempt,
+            data: turnEvents.data,
+            createdAt: turnEvents.createdAt,
+            opening: sql<string>`substr(${turnRuns.envelope}, 1, instr(${turnRuns.envelope}, '>'))`,
+          })
+          .from(turnEvents)
+          .innerJoin(turnRuns, eventRun)
+          .where(
+            and(
+              ofAgent(organizationId, userAgentId),
+              eq(turnEvents.kind, "turn_finished"),
+              gt(position, cursorPosition(input.after)),
+              lte(position, cursorPosition(input.through)),
+            ),
+          )
+          .orderBy(asc(position))
+          .all();
+        return rows.map(({ data, ...row }) => ({
+          ...row,
+          // SAFETY: the query returns only turn_finished rows, which append writes with this shape.
+          status: (data as TurnEventData["turn_finished"]).status,
+        }));
+      }),
+    /**
      * Appends events to an attempt with the next sequence numbers of the turn, so that the
      * numbers have no gaps across attempts.
      */
@@ -93,26 +145,37 @@ export function eventRepository(run: RunTransaction) {
       turn: { turnId: string; attempt: number },
       events: NewTurnEvent[],
       now: number,
-    ) =>
-      run(async (tx) => {
-        if (!events.length) return [];
+    ) => {
+      if (!events.length) return Promise.resolve([]);
+      const turnKey = JSON.stringify([organizationId, turn.turnId]);
+      const appended = run(async (tx) => {
         const attempt = and(
           eq(turnRuns.organizationId, organizationId),
           eq(turnRuns.turnId, turn.turnId),
           eq(turnRuns.attempt, turn.attempt),
         );
-        const runRow = await tx
-          .select({ eventCount: turnRuns.eventCount })
-          .from(turnRuns)
-          .where(attempt)
-          .get();
+        const runRow = (
+          await tx
+            .update(turnRuns)
+            .set({ eventCount: sql`${turnRuns.eventCount} + ${events.length}` })
+            .where(attempt)
+            .returning({ userAgentId: turnRuns.userAgentId })
+            .all()
+        ).at(0);
         if (!runRow) throw new Error("Turn attempt not found.");
-        const last = await tx
-          .select({ seq: max(turnEvents.seq) })
-          .from(turnEvents)
-          .where(ofTurn(organizationId, turn.turnId))
-          .get();
-        const start = last?.seq ?? 0;
+        const start =
+          lastSeq.get(turnKey) ??
+          (
+            await tx
+              .select({ seq: max(turnEvents.seq) })
+              .from(turnEvents)
+              .where(ofTurn(organizationId, turn.turnId))
+              .get()
+          )?.seq ??
+          0;
+        // Set before the commit, so the next append reads it; a failed append forgets it below.
+        if (lastSeq.size >= 1_000) lastSeq.clear();
+        lastSeq.set(turnKey, start + events.length);
         const rows = events.map((event, index) => ({
           organizationId,
           turnId: turn.turnId,
@@ -123,13 +186,92 @@ export function eventRepository(run: RunTransaction) {
           data: event.data,
           createdAt: now,
         }));
-        await tx.insert(turnEvents).values(rows);
-        await tx
-          .update(turnRuns)
-          .set({ eventCount: runRow.eventCount + events.length })
-          .where(attempt);
-        return rows.map(eventView);
-      }),
+        const inserted = await tx
+          .insert(turnEvents)
+          .values(rows)
+          .returning({ position: sql<number>`rowid` })
+          .all();
+        return {
+          key: agentKey(organizationId, runRow.userAgentId),
+          position: Math.max(...inserted.map((row) => row.position)),
+          views: rows.map(eventView),
+        };
+      });
+      // The rolled-back rows never got their numbers: read the last one again next time.
+      appended.catch(() => lastSeq.delete(turnKey));
+      return appended.then(({ key, position, views }) => {
+        // Set after the commit: a rolled-back append leaves the known position as it was.
+        newest.set(key, Math.max(position, newest.get(key) ?? 0));
+        return views;
+      });
+    },
+    /**
+     * Owner decision D7: deletes the events and attempts of turns whose every attempt here
+     * finished before `cutoff`, `batchTurns` turns per transaction. Keeps each agent's newest turn
+     * and the turn of the newest event, so that append positions and transcript cursors never go
+     * back. A turn with an unfinished attempt (live, or lost before its end) is never deleted.
+     * Returns how many turns went, and when the next turn end crosses the cutoff, or null.
+     */
+    pruneFinished: async (cutoff: number, keepTurnIds: readonly string[], batchTurns = 20) => {
+      let deleted = 0;
+      for (;;) {
+        const batch = await run(async (tx) => {
+          const turns = await tx.all<[string, string]>(sql`
+            SELECT DISTINCT e.organization_id, e.turn_id FROM turn_events e
+            WHERE e.kind = 'turn_finished' AND e.created_at < ${cutoff}
+              AND NOT EXISTS (
+                SELECT 1 FROM turn_runs r
+                WHERE r.organization_id = e.organization_id AND r.turn_id = e.turn_id
+                  AND NOT EXISTS (
+                    SELECT 1 FROM turn_events f
+                    WHERE f.organization_id = r.organization_id AND f.turn_id = r.turn_id
+                      AND f.attempt = r.attempt AND f.kind = 'turn_finished'))
+              AND NOT EXISTS (
+                SELECT 1 FROM turn_events n
+                WHERE n.organization_id = e.organization_id AND n.turn_id = e.turn_id
+                  AND n.kind = 'turn_finished' AND n.created_at >= ${cutoff})
+              AND e.turn_id NOT IN (
+                SELECT turn_id FROM (
+                  SELECT turn_id, max(created_at) FROM turn_runs
+                  GROUP BY organization_id, user_agent_id)
+                UNION ALL
+                SELECT turn_id FROM turn_events
+                WHERE rowid = (SELECT max(rowid) FROM turn_events))
+              ${
+                keepTurnIds.length
+                  ? sql`AND e.turn_id NOT IN (${sql.join(
+                      keepTurnIds.map((id) => sql`${id}`),
+                      sql`, `,
+                    )})`
+                  : sql``
+              }
+            ORDER BY e.created_at
+            LIMIT ${batchTurns}`);
+          if (turns.length) {
+            const pairs = sql.join(
+              turns.map(([organizationId, turnId]) => sql`(${organizationId}, ${turnId})`),
+              sql`, `,
+            );
+            await tx.run(
+              sql`DELETE FROM turn_events WHERE (organization_id, turn_id) IN (VALUES ${pairs})`,
+            );
+            await tx.run(
+              sql`DELETE FROM turn_runs WHERE (organization_id, turn_id) IN (VALUES ${pairs})`,
+            );
+            for (const [organizationId, turnId] of turns)
+              lastSeq.delete(JSON.stringify([organizationId, turnId]));
+          }
+          if (turns.length === batchTurns) return { count: turns.length, next: undefined };
+          const next = await tx.get<[number | null]>(sql`
+            SELECT min(created_at) FROM turn_events
+            WHERE kind = 'turn_finished' AND created_at >= ${cutoff}`);
+          // min() always returns one row.
+          return { count: turns.length, next: next[0] };
+        });
+        deleted += batch.count;
+        if (batch.next !== undefined) return { deleted, nextFinishedAt: batch.next };
+      }
+    },
     /** Events with seq greater than after, oldest first. */
     list: (organizationId: string, turnId: string, after = 0, limit = 1000) =>
       run(async (tx) =>

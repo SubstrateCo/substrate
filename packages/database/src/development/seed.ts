@@ -233,7 +233,6 @@ export async function seedDevelopmentDatabase(db: DatabaseExecutor, passwordHash
     await tx.insert(organizationConnections).values({
       ...organizationPair(host.id, partner.id),
       approval: "active",
-      approvedBy: partner.people[0].id,
     });
     const shared = await messaging(0).createConversation({
       ...developmentPartner.channel,

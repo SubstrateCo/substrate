@@ -18,7 +18,7 @@ import { tableRowActors, tableRowReferences, tableRows } from "../schema";
 import { and, gt, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
-export function textArray(values: string[]) {
+function textArray(values: string[]) {
   return sql`ARRAY[${sql.join(
     values.map((value) => sql`${value}`),
     sql`, `,

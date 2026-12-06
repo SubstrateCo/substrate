@@ -17,7 +17,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { conversationTextLabel, type Conversation } from "@/lib/messaging/conversations";
 import { muteState, muteUntil } from "@/lib/notifications/mute";
 import { useConversationManagement } from "@/queries/messaging/conversations/management";
-import { deleteImpactQueryOptions } from "@/queries/messaging/options";
+import { conversationMembersOptions, deleteImpactQueryOptions } from "@/queries/messaging/options";
 import {
   conversationNotificationPreferencesOptions,
   useUpdateConversationNotificationPreferences,
@@ -67,10 +67,19 @@ export function useConversationActions(
     enabled: dialog === "delete",
   });
   const name = conversationTextLabel(conversation);
-  const candidates: OwnerCandidate[] = ownerCandidates(conversation).flatMap((member) =>
-    member.type === "human" && member.userId
-      ? [{ userId: member.userId, name: member.name, image: member.image }]
-      : [],
+  // The list carries no channel people, and each sidebar row runs this: read them for a dialog only.
+  const channel = conversation.kind === "channel";
+  const people = useQuery({
+    ...conversationMembersOptions(organizationId, conversation.id),
+    enabled: channel && (dialog === "leave" || dialog === "transfer"),
+  });
+  const membersPending = channel && people.isPending;
+  const members = (channel && people.data) || conversation.members;
+  const candidates: OwnerCandidate[] = ownerCandidates({ ...conversation, members }).flatMap(
+    (member) =>
+      member.type === "human" && member.userId
+        ? [{ userId: member.userId, name: member.name, image: member.image }]
+        : [],
   );
   const leaveLabel = conversation.kind === "channel" ? "Leave channel" : "Leave group";
   let deleteLabel = "Delete conversation";
@@ -173,8 +182,8 @@ export function useConversationActions(
           onRestoreFocus={restoreFocus}
         />
       )}
-      {dialog === "leave" && leaveDialog}
-      {dialog === "transfer" && (
+      {dialog === "leave" && !membersPending && leaveDialog}
+      {dialog === "transfer" && !membersPending && (
         <OwnerDialog
           title={`Change the owner of ${name}`}
           description="The new owner can add people, change the owner, and delete the conversation."

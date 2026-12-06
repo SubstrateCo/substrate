@@ -3,19 +3,28 @@ import {
   liveTurnStatuses,
   type AgentSessionKind,
   type InboxStatus,
+  type SubscriptionLevel,
 } from "@substrate/contracts/agent-work";
+import { optionalAppIds, type OptionalAppId } from "@substrate/contracts/apps";
 import type { TurnKind } from "@substrate/contracts/harness-runtime";
 
+import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
+import { organizationApps } from "../../../core/apps/schema";
+import { user } from "../../../core/authentication/schema";
 import { desktopDevices } from "../../../core/devices/schema";
+import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
+import { member } from "../../../core/organizations/schema";
 import type { SessionIdentity } from "../../../core/session/identity";
+import { agentWorkspace, resolvedAgentWorkspace } from "../../../core/session/workspace";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { requirePlace } from "../../agent-work/place";
 import { agentSessions } from "../../agent-work/queue/sessions.schema";
 import { agentWorkItems } from "../../agent-work/queue/work-items.schema";
+import { agentSubscriptions } from "../../agent-work/subscriptions/subscriptions.schema";
 import { agentTurns } from "../../agent-work/turns/turns.schema";
-import { and, eq, notInArray } from "drizzle-orm";
+import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 
 export interface ServerTurn {
   turnId: string;
@@ -35,39 +44,20 @@ const place = (conversationId: string | null, threadId: string | null) =>
 
 const turnEnded = "This turn has ended. Its calls no longer run.";
 
-export async function requireLiveTurn(
-  db: DatabaseExecutor,
-  identity: SessionIdentity & { actorEntityId: string },
-  context: TurnContext,
-  installationId: string | undefined,
-): Promise<ServerTurn> {
-  if (!installationId) throw new AccessDeniedError();
-  const [row] = await db
-    .select({
-      turn: agentTurns,
-      session: agentSessions,
-      homeDeviceId: userAgents.homeDeviceId,
-      callerDeviceId: desktopDevices.id,
-    })
-    .from(agentTurns)
-    .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
-    .innerJoin(userAgents, eq(userAgents.id, agentTurns.userAgentId))
-    .leftJoin(
-      desktopDevices,
-      and(
-        eq(desktopDevices.userId, identity.userId),
-        eq(desktopDevices.installationId, installationId),
-      ),
-    )
-    .where(
-      and(
-        eq(agentTurns.id, context.turnId),
-        eq(agentTurns.organizationId, identity.organizationId),
-        eq(agentTurns.ownerUserId, identity.userId),
-        eq(agentTurns.agentActorEntityId, identity.actorEntityId),
-      ),
-    );
-  if (!row?.callerDeviceId) throw new AccessDeniedError();
+interface TurnRow {
+  turn: typeof agentTurns.$inferSelect | null;
+  session: typeof agentSessions.$inferSelect | null;
+  homeDeviceId: string | null;
+  callerDeviceId: string | null;
+  dmThreadAsked: string | null;
+}
+
+/**
+ * Checks the turn a call names: it must be live, in the called attempt, and leased to the calling
+ * device, which is the agent's home.
+ */
+function liveTurnOf(row: TurnRow | undefined, context: TurnContext): ServerTurn {
+  if (!row?.callerDeviceId || !row.turn || !row.session) throw new AccessDeniedError();
   const { turn, session } = row;
   if (turn.leaseDeviceId !== row.callerDeviceId || row.homeDeviceId !== row.callerDeviceId) {
     if (!liveTurnStatuses.includes(turn.status)) throw new ConflictError(turnEnded);
@@ -86,7 +76,7 @@ export async function requireLiveTurn(
     kind: turn.kind,
     origin:
       session.kind === "dm" && turn.kind === "interactive" && origin
-        ? { ...origin, threadId: await dmThreadAsked(db, turn.id, origin.conversationId) }
+        ? { ...origin, threadId: row.dmThreadAsked }
         : origin,
     destination: place(session.destinationConversationId, session.destinationThreadId),
     handoff: turn.handoff,
@@ -97,29 +87,127 @@ const unusedItemStatuses: readonly InboxStatus[] = ["dropped", "superseded", "ex
 
 /**
  * The DM thread where the owner asked this turn's work, when every owner message of the turn is
- * in that one thread. Otherwise null: the turn answers at the top level of the DM.
+ * in that one thread. Otherwise null: the turn answers at the top level of the DM. Read within the
+ * call's own statement, and only for an interactive DM turn.
  */
-async function dmThreadAsked(db: DatabaseExecutor, turnId: string, conversationId: string) {
-  const items = await db
-    .select({ sourceRef: agentWorkItems.sourceRef })
-    .from(agentWorkItems)
-    .where(
-      and(
-        eq(agentWorkItems.turnId, turnId),
-        eq(agentWorkItems.source, "owner_message"),
-        notInArray(agentWorkItems.status, [...unusedItemStatuses]),
+const dmThreadAsked = sql<string | null>`CASE
+  WHEN ${agentSessions.kind} = 'dm' AND ${agentTurns.kind} = 'interactive' THEN (
+    SELECT CASE WHEN count(*) = count(asked.thread_id) AND count(DISTINCT asked.thread_id) = 1
+      THEN min(asked.thread_id) END
+    FROM (
+      SELECT CASE
+        WHEN ${agentWorkItems.sourceRef}->>'conversationId' = ${agentSessions.originConversationId}::text
+        THEN ${agentWorkItems.sourceRef}->>'threadId' END AS thread_id
+      FROM ${agentWorkItems}
+      WHERE ${agentWorkItems.turnId} = ${agentTurns.id}
+        AND ${agentWorkItems.source} = 'owner_message'
+        AND ${notInArray(agentWorkItems.status, [...unusedItemStatuses])}
+    ) asked
+  ) END`;
+
+export type AgentCaller = {
+  organizationId: string;
+  userId: string;
+  installationId?: string | undefined;
+} & (
+  | { actorEntityId: string; userAgentId?: never }
+  | { userAgentId: string; actorEntityId?: never }
+);
+
+/**
+ * The level the turn runs at, as `subscriptionTurnLevel` decides it: null outside subscription
+ * sessions, and observe when the key names no active subscription of the turn's agent.
+ */
+const subscriptionLevel = sql<SubscriptionLevel | null>`CASE
+  WHEN ${agentSessions.kind} = 'subscription' THEN COALESCE((
+    SELECT ${agentSubscriptions.level} FROM ${agentSubscriptions}
+    WHERE ${agentSubscriptions.id} = CASE
+        WHEN ${agentSessions.key} ~ '^subscription:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+        THEN substr(${agentSessions.key}, 14)::uuid END
+      AND ${agentSubscriptions.userAgentId} = ${agentTurns.userAgentId}
+      AND ${agentSubscriptions.status} = 'active'
+  ), 'observe') END`;
+
+/** The optional apps the organization has enabled, as `enabledApps` reads them. */
+const enabledOptionalApps = sql<OptionalAppId[]>`ARRAY(
+  SELECT ${organizationApps.appId} FROM ${organizationApps}
+  WHERE ${organizationApps.organizationId} = ${member.organizationId}
+    AND ${organizationApps.enabled}
+    AND ${inArray(organizationApps.appId, [...optionalAppIds])}
+)`;
+
+/**
+ * Resolves the calling agent's workspace, as `workspaceContext` does, and the turn its call names,
+ * in one read. The owner names the agent by its actor or by its user agent. The workspace fails
+ * first with AccessDeniedError; `live()` then checks the turn. With `apps`, the same read gives
+ * the organization's enabled optional apps; otherwise `enabledApps` is null.
+ */
+export async function resolveAgentCall(
+  db: DatabaseExecutor,
+  caller: AgentCaller,
+  context: TurnContext,
+  options: { apps?: boolean } = {},
+) {
+  const { installationId } = caller;
+  const [row] = await db
+    .select({
+      ...agentWorkspace.selection,
+      turn: agentTurns,
+      session: agentSessions,
+      homeDeviceId: userAgents.homeDeviceId,
+      callerDeviceId: desktopDevices.id,
+      dmThreadAsked,
+      subscriptionLevel,
+      enabledApps: options.apps ? enabledOptionalApps : sql<null>`NULL`,
+    })
+    .from(user)
+    .innerJoin(member, agentWorkspace.member)
+    .innerJoin(
+      actors,
+      agentWorkspace.actors(
+        caller.actorEntityId === undefined
+          ? eq(actors.userAgentId, caller.userAgentId)
+          : eq(actors.entityId, caller.actorEntityId),
       ),
-    );
-  const threads = new Set(
-    items.map(({ sourceRef }) =>
-      sourceRef.source === "owner_message" && sourceRef.conversationId === conversationId
-        ? sourceRef.threadId
-        : null,
-    ),
-  );
-  const [thread] = threads;
-  return threads.size === 1 && thread ? thread : null;
+    )
+    .innerJoin(userAgents, agentWorkspace.userAgents)
+    .innerJoin(entities, agentWorkspace.entities)
+    .leftJoin(
+      agentTurns,
+      and(
+        eq(agentTurns.id, context.turnId),
+        eq(agentTurns.organizationId, member.organizationId),
+        eq(agentTurns.ownerUserId, user.id),
+        eq(agentTurns.agentActorEntityId, actors.entityId),
+        eq(agentTurns.userAgentId, userAgents.id),
+      ),
+    )
+    .leftJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
+    .leftJoin(
+      desktopDevices,
+      installationId
+        ? and(eq(desktopDevices.userId, user.id), eq(desktopDevices.installationId, installationId))
+        : sql`false`,
+    )
+    .where(agentWorkspace.where(caller));
+  if (!row) throw new AccessDeniedError();
+  const workspace = resolvedAgentWorkspace(db, caller, row);
+  return {
+    ...workspace,
+    /** The caller's identity as the agent's actor. */
+    identity: {
+      organizationId: caller.organizationId,
+      userId: caller.userId,
+      actorEntityId: workspace.actor.entityId,
+    },
+    enabledApps: row.enabledApps,
+    /** The level of the named turn, read with it; meaningful once `live()` accepted the turn. */
+    subscriptionLevel: row.subscriptionLevel,
+    live: () => liveTurnOf(row, context),
+  };
 }
+
+export type AgentCall = Awaited<ReturnType<typeof resolveAgentCall>>;
 
 export async function requireTurnPlaces(
   db: DatabaseExecutor,

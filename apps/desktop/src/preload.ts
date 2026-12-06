@@ -7,8 +7,6 @@ import * as agentWorkIPC from "@substrate/contracts/agent-work/ipc";
 import * as attentionIPC from "@substrate/contracts/desktop/attention-ipc";
 import * as dictationIPC from "@substrate/contracts/desktop/dictation-ipc";
 import { exposeBridge } from "@substrate/contracts/desktop/ipc";
-import type { DesktopMediaAPI, ScreenCaptureRequest } from "@substrate/contracts/desktop/media";
-import * as mediaIPC from "@substrate/contracts/desktop/media-ipc";
 import * as meetingAlertIPC from "@substrate/contracts/desktop/meeting-alert-ipc";
 import * as settingsIPC from "@substrate/contracts/desktop/settings-ipc";
 import * as updatesIPC from "@substrate/contracts/desktop/updates-ipc";
@@ -30,6 +28,7 @@ import {
 } from "@substrate/contracts/realtime";
 import * as realtimeIPC from "@substrate/contracts/realtime/ipc";
 
+import { exposeMediaBridge } from "./media-preload.ts";
 import { isTrustedFrame } from "./trusted-frame.ts";
 import { setupRenderer } from "@better-auth/electron/preload";
 import { contextBridge, ipcRenderer } from "electron";
@@ -75,16 +74,7 @@ if (isTrustedFrame()) {
     },
   };
   contextBridge.exposeInMainWorld("substrateWindow", windowAPI);
-  const media: DesktopMediaAPI = {
-    ...exposeBridge(mediaIPC.channel, mediaIPC.methods, ipcRenderer.invoke.bind(ipcRenderer)),
-    onScreenCaptureRequest: (callback) => {
-      const listener = (_event: Electron.IpcRendererEvent, value: ScreenCaptureRequest) =>
-        callback(value);
-      ipcRenderer.on(mediaIPC.screenCaptureRequestChannel, listener);
-      return () => ipcRenderer.removeListener(mediaIPC.screenCaptureRequestChannel, listener);
-    },
-  };
-  contextBridge.exposeInMainWorld("substrateMedia", media);
+  exposeMediaBridge();
   contextBridge.exposeInMainWorld(
     "substrateMeetingAlert",
     exposeBridge(
@@ -116,6 +106,14 @@ if (isTrustedFrame()) {
         callback(change);
       ipcRenderer.on(harnessIPC.authChangeChannel, listener);
       return () => ipcRenderer.removeListener(harnessIPC.authChangeChannel, listener);
+    },
+    onSkillsChange: (callback) => {
+      const listener = (
+        _event: Electron.IpcRendererEvent,
+        change: harnessIPC.HarnessSkillsChange,
+      ) => callback(change);
+      ipcRenderer.on(harnessIPC.skillsChangeChannel, listener);
+      return () => ipcRenderer.removeListener(harnessIPC.skillsChangeChannel, listener);
     },
   };
   contextBridge.exposeInMainWorld("substrateHarness", api);

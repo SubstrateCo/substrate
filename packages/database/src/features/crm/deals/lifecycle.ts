@@ -15,18 +15,18 @@ export async function archiveDeal(
 ) {
   if (entity.entityType !== "deal") throw new ValidationError("Choose a deal to archive.");
   const { target, changed } = crmRecordAccess(ctx);
+  // Already in that state: nothing to write and nothing for readers to refresh.
+  if (!(await setArchived(ctx, { entity }, archived))) return;
   // A deal's version changes with its archive state, so stale edits fail.
   await ctx.db
     .update(crmDeals)
     .set({ version: sql`${crmDeals.version} + 1` })
     .where(target(crmDeals, entity.entityId));
-  const flipped = await setArchived(ctx, { entity }, archived);
   await ctx.touch(entity.entityId);
   changed(ctx, entity);
-  if (flipped)
-    await recordActivity(
-      ctx,
-      { entityId: entity.entityId, action: archived ? "archived" : "restored" },
-      { entity },
-    );
+  await recordActivity(
+    ctx,
+    { entityId: entity.entityId, action: archived ? "archived" : "restored" },
+    { entity },
+  );
 }

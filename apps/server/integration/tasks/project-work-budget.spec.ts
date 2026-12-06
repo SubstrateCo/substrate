@@ -34,9 +34,9 @@ test("a project read stays within its database-query and decoded-body budgets", 
     };
     samples.push(sample);
     expect(sample.databaseQueries).toBeGreaterThan(0);
-    // Measured baseline: 2 queries and 934 decoded bytes. Allow scope-cache
+    // Measured baseline: 1 query and 933 decoded bytes. Allow scope-cache
     // misses and small contract additions, not unbounded per-record queries.
-    expect(sample.databaseQueries).toBeLessThanOrEqual(4);
+    expect(sample.databaseQueries).toBeLessThanOrEqual(3);
     expect(sample.decodedResponseBodyBytes).toBeGreaterThan(0);
     expect(sample.decodedResponseBodyBytes).toBeLessThanOrEqual(2_048);
   }

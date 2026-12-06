@@ -60,7 +60,6 @@ export const interfaceSpec = z.strictObject({
     ),
   state: json.default({}),
 });
-export type InterfaceSpec = z.output<typeof interfaceSpec>;
 
 export const interfaceScripts = z.strictObject({
   load: script.optional(),

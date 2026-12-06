@@ -2,14 +2,16 @@ import type {
   HostFinishInput,
   HostProgressInput,
   HostReconcileInput,
+  HostReconcileResult,
   HostReceiptInput,
+  HostStartInput,
 } from "@substrate/contracts/agent-work/control";
 
-import { committedWrite } from "../../../core/effects";
+import { committedWrite, type Committed } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../core/session/device";
 import { claimTurns, type ClaimOptions } from "./claims/claim";
-import { reconcileHost, syncTurns } from "./claims/reconcile";
+import { probeHost, reconcileHost, syncTurns } from "./claims/reconcile";
 import {
   finishHeldTurn,
   progressTurn,
@@ -30,18 +32,27 @@ export function createHostRepository(db: DatabaseExecutor, identity: ResolvedDev
     const committed = committedWrite(work);
     return (...args: A) => committed(db, identity, ...args);
   };
+  const reconcile = write((tx, scope, input: HostInput<HostReconcileInput>) =>
+    reconcileHost(tx, scope, input),
+  );
   return {
-    reconcile: write((tx, scope, input: HostInput<HostReconcileInput>) =>
-      reconcileHost(tx, scope, input),
-    ),
+    /** A host that reports no turns usually has nothing to do: a read-only probe skips the write. */
+    async reconcile(input: HostInput<HostReconcileInput>): Promise<Committed<HostReconcileResult>> {
+      if (input.turns.length) return reconcile(input);
+      const probed = await probeHost(db, identity);
+      if (probed.work) return reconcile(input);
+      return {
+        result: { turns: [], inputs: [], nextAvailableAt: probed.nextAvailableAt },
+        hints: [],
+      };
+    },
     receipt: write((tx, scope, input: HostInput<HostReceiptInput>) =>
       receiveInput(tx, scope, input),
     ),
     claim: write((tx, scope, options: ClaimOptions) => claimTurns(tx, scope, options)),
     sync: () => syncTurns(db, identity),
-    start: write(
-      (tx, scope, turnId: string, input: { attempt: number; droppedItemIds: string[] }) =>
-        startTurn(tx, scope, turnId, input),
+    start: write((tx, scope, turnId: string, input: HostInput<HostStartInput>) =>
+      startTurn(tx, scope, turnId, input),
     ),
     progress: write((tx, scope, turnId: string, input: HostInput<HostProgressInput>) =>
       progressTurn(tx, scope, turnId, input),

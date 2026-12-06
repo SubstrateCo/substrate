@@ -1,0 +1,25 @@
+import { lazy } from "react";
+
+/**
+ * The renderer's only dynamic imports, for code splitting alone. Each surface mounts only when it
+ * opens, so its code and libraries stay out of the startup chunk. Route components split through
+ * `autoCodeSplitting`; these surfaces are driven by state or search params, not by a route match.
+ *
+ * Architecture rule W3 forbids `import()` in the renderer and makes one exception: this file
+ * (`architecture.config.json`). A new lazy surface goes here and nowhere else; prefer a route,
+ * which the router splits without `import()`.
+ */
+
+/** Every record type's detail view, shown in the record sheet. */
+export const LazyRecordSheetContent = lazy(() =>
+  import("@/components/workspace/workspace-record-sheet-content").then((module) => ({
+    default: module.RecordSheetContent,
+  })),
+);
+
+/** The workspace search results panel. */
+export const LazyWorkspaceSearch = lazy(() =>
+  import("@/components/context/search/workspace-search").then((module) => ({
+    default: module.WorkspaceSearch,
+  })),
+);

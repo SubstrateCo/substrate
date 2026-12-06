@@ -3,13 +3,15 @@ import {
   managedResourceTypes,
   type ManagedResource,
 } from "@substrate/contracts/organizations/resources";
-import { realtimeKeys } from "@substrate/contracts/realtime";
+import { realtimeKeys, type RealtimeAudience } from "@substrate/contracts/realtime";
 
 import { entities } from "../../core/entities/schema";
+import { humanAdminActors } from "../../core/organizations/roles";
 import { RepositoryContext } from "../../core/repository-context";
 import { ValidationError } from "../../errors";
 import { archiveDeal } from "../crm/deals/lifecycle";
 import { deleteArchivedProject, setProjectArchived } from "../projects/lifecycle";
+import { readerHints } from "../realtime/routing";
 import { deleteContainerRecords } from "./deleted-records";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
@@ -44,6 +46,18 @@ export function resourceRepository(context: RepositoryContext) {
         throw new ValidationError("Choose the current organization.");
       return context.transaction(async (ctx) => {
         const entity = await ctx.requireResourceManagement(input.entityId, input.type);
+        // Its readers lose or regain it and the admins list it. Read before a delete ends it.
+        const organizationId = ctx.scope.organizationId;
+        const access = (audience: Readonly<RealtimeAudience>) => ({
+          audience,
+          domain: "access" as const,
+        });
+        ctx.effects.replay([
+          ...(await readerHints(ctx.db, organizationId, input.entityId, access)),
+          ...(await humanAdminActors(ctx.db, [organizationId])).map((admin) =>
+            access(realtimeKeys.actor(organizationId, admin.actorId)),
+          ),
+        ]);
         switch (input.type) {
           case "project":
             if (input.action === "delete") await deleteArchivedProject(ctx, input.entityId);
@@ -62,10 +76,6 @@ export function resourceRepository(context: RepositoryContext) {
             break;
           }
         }
-        ctx.effects.hint({
-          audience: realtimeKeys.organization(ctx.scope.organizationId),
-          domain: "access",
-        });
       });
     },
   };

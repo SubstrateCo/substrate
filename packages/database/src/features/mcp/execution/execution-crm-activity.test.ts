@@ -2,6 +2,7 @@ import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { AccessDeniedError } from "../../../errors";
+import { measureDatabaseWork } from "../../../measurement";
 import {
   member,
   userAgents,
@@ -325,4 +326,46 @@ test("CRM lists give no cursor when the last page is exactly full", async () => 
   expect((await call("list_crm_records", { kind: "contact", limit: 2 })).nextCursor).toBeNull();
   const page = await call("list_crm_records", { kind: "contact", limit: 1 });
   expect(page.nextCursor).not.toBeNull();
+});
+
+test("a full CRM page learns that more follow from its own read", async () => {
+  const { call } = await fixture();
+  const repos = f.forActor(f.alice);
+  const [stage] = await repos.crm.ensurePipeline();
+  for (const name of ["One", "Two"]) {
+    const company = await repos.companies.createCompany({ name });
+    await repos.contacts.create({ displayName: name });
+    await repos.crm.createDeal({
+      title: name,
+      companyEntityId: company.entityId,
+      stageId: stage!.id,
+    });
+  }
+  const cases = [
+    ["list_contacts", {}],
+    ["list_companies", {}],
+    ["list_crm_records", { kind: "contact" }],
+    ["list_crm_records", { kind: "company" }],
+    ["list_crm_records", { kind: "deal" }],
+  ] as const;
+  // The turn's first call opens its session; measure later calls.
+  await call("get_me", {});
+  for (const [tool, input] of cases) {
+    const full = await measureDatabaseWork(() => call(tool, { ...input, limit: 1 }));
+    const all = await measureDatabaseWork(() => call(tool, { ...input, limit: 5 }));
+    expect([tool, input, full.result.items.length, full.result.nextCursor !== null]).toEqual([
+      tool,
+      input,
+      1,
+      true,
+    ]);
+    expect([tool, input, all.result.items.length, all.result.nextCursor]).toEqual([
+      tool,
+      input,
+      2,
+      null,
+    ]);
+    // A full page costs no more than the whole list: no second read asks whether more follow.
+    expect([tool, input, full.statements]).toEqual([tool, input, all.statements]);
+  }
 });

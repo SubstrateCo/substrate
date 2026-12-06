@@ -7,7 +7,7 @@ import { companiesRepository } from "../../contacts/companies";
 import { contactApplicationRepository } from "../../contacts/repository";
 import { createCrmFromMessageInContext } from "../../crm/from-message";
 import { supplied } from "../formatting";
-import { afterEntityCursor } from "../pagination";
+import { afterEntityCursor, pageAfterEntity } from "../pagination";
 import { linkSummary } from "../records/links";
 import { form } from "./contacts";
 
@@ -19,17 +19,14 @@ export function mcpCompanyTools(context: RepositoryContext, identity: SessionIde
     async list({ cursor, ...input }: McpInput<"list_companies">) {
       const limit = input.limit ?? 25;
       const position = afterEntityCursor(context, "list_companies", { ...input, cursor });
-      const rows = await companies.listCompanies({
-        ...input,
-        afterEntityId: position.value,
+      const page = await pageAfterEntity(
         limit,
-      });
-      const last = rows.at(-1)?.entityId;
-      const more =
-        rows.length === limit &&
-        last !== undefined &&
-        (await companies.listCompanies({ ...input, afterEntityId: last, limit: 1 })).length > 0;
-      return { items: rows, nextCursor: position.next(more ? last : null) };
+        (take) => companies.listCompanies({ ...input, afterEntityId: position.value, limit: take }),
+        async (last) =>
+          (await companies.listCompanies({ ...input, afterEntityId: last, limit: 1 })).length > 0,
+        (row) => row.entityId,
+      );
+      return { items: page.items, nextCursor: position.next(page.next) };
     },
     async get(input: { entityId: string }) {
       const record = await companies.getCompany(input.entityId);

@@ -2,6 +2,7 @@ import { staleProposalError } from "@substrate/contracts/agent-work";
 
 import { organizationApps } from "../../../core/apps/schema";
 import { AppDisabledError, ConflictError } from "../../../errors";
+import { measureDatabaseWork } from "../../../measurement";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { detail, mcpFixture } from "../../../testing/agent-work/mcp";
 import { dmTurn } from "../../../testing/agent-work/turns";
@@ -15,6 +16,38 @@ beforeEach(async () => {
   await f.db
     .insert(organizationApps)
     .values({ organizationId: f.orgA, appId: "tables", enabled: true });
+});
+
+test("listing a few tables reads all their columns in one statement", async () => {
+  const fixture = await mcpFixture(f);
+  const turn = dmTurn(fixture.dm.id);
+  const columns = async (count: number) => {
+    const ids: string[] = [];
+    for (let index = 0; index < count; index++) {
+      const id = crypto.randomUUID();
+      ids.push(id);
+      await fixture.call(
+        "create_table",
+        {
+          requestId: crypto.randomUUID(),
+          name: `Table ${ids.length}`,
+          columns: [{ id, name: "Name", type: "text" }],
+        },
+        turn,
+      );
+    }
+    return ids;
+  };
+  const first = await columns(1);
+  const one = await measureDatabaseWork(() => fixture.call("list_tables", {}, turn));
+  const rest = await columns(2);
+  const three = await measureDatabaseWork(() => fixture.call("list_tables", {}, turn));
+  expect(three.result.tables.map((table) => table.columns?.map((column) => column.id))).toEqual(
+    [...first, ...rest].map((id) => [id]),
+  );
+  // BEGIN, identity, apps, the list, the columns of every listed table, COMMIT.
+  expect(one.statements).toBe(6);
+  expect(three.statements).toBe(one.statements);
 });
 
 test("table tools discover formats, write blank rows, patch only supplied cells and replay writes", async () => {

@@ -1,14 +1,17 @@
+import { commit } from "../../../../core/effects";
+import { workspaceContext } from "../../../../core/session/workspace";
 import { AccessDeniedError, ConflictError } from "../../../../errors";
 import { member, notifications, entityActivity, user } from "../../../../schema";
 import { ownedAgent } from "../../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../../testing/database/database";
 import { backendOf, untilBlockedBy } from "../../../../testing/locks";
 import { createAcceptedMessagingService } from "../../../../testing/messaging";
+import { recordQueries } from "../../../../testing/queries";
 import { rejection } from "../../../../testing/rejection";
 import { messageEntityReferences } from "../../../context/schema";
 import { createContextService } from "../../../context/service";
 import { messagingMessages } from "../../schema";
-import { createMessagingService } from "../../service";
+import { createMessagingRepository, createMessagingService } from "../../service";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -102,7 +105,7 @@ test("a deletion racing an open reaction shows no reaction on the deleted messag
   });
   expect((await f.messaging("alice").listReactions(message.id)).items).toEqual([]);
   const context = createContextService(f.db, { userId: "alice", organizationId: f.orgA });
-  expect((await context.messageTarget(channel.id, message.id)).root.reactions).toEqual([]);
+  expect((await context.messageTarget(channel.id, message.id)).message.reactions).toEqual([]);
 });
 
 test("an edit racing an open deletion cannot restore deleted message state", async () => {
@@ -216,8 +219,9 @@ test("host admins cannot change private membership; the resource owner removes m
     private: true,
     emails: ["carol@example.com"],
   });
-  const [managed] = await f.messaging("alice").listManagedConversations();
-  const carol = managed!.members.find((person) => person.userId === "carol")!;
+  const carol = (await f.messaging("alice").listManagedMembers(channel.id)).find(
+    (person) => person.userId === "carol",
+  )!;
   expect(await rejection(f.messaging("alice").listMessages(channel.id))).toBeInstanceOf(
     AccessDeniedError,
   );
@@ -422,7 +426,7 @@ test("deleted sources cannot create or attach new work and message context hides
   expect(await context.messagePage([sent.id])).toMatchObject([
     { messageId: sent.id, links: [], people: [], messaging: [] },
   ]);
-  expect(await context.messageLinks(sent.id)).toEqual([]);
+  expect((await context.messagePage([sent.id]))[0]!.links).toEqual([]);
   expect(await rejection(context.attach(sent.id, project.entityId))).toBeInstanceOf(
     AccessDeniedError,
   );
@@ -469,4 +473,30 @@ test("public channel removal ends participation but honestly retains public read
   expect((await f.messaging("bob").listMessages(channel.id))[0]!.body).toBe("public words");
   await f.messaging("bob").joinConversation(channel.id);
   expect((await f.messaging("bob").listConversations())[0]).toMatchObject({ joined: true });
+});
+
+test("an edit that drops a mention clears it and hints its record in four queries", async () => {
+  await f.verifyEmails();
+  const project = await f.forActor(f.alice).projects.create({ name: "Mentioned" });
+  const channel = await f.messaging("alice").createConversation({ kind: "channel", name: "edits" });
+  const sent = await f
+    .messaging("alice")
+    .sendMessage(channel.id, `see @[project:${project.entityId}]`);
+  const scope = { userId: "alice", organizationId: f.orgA };
+  const workspace = await workspaceContext(f.db, scope);
+  const recorded = recordQueries();
+  const { hints } = await commit(recorded.db, (tx) =>
+    createMessagingRepository(tx, scope, workspace).editMessage(sent.id, "plain"),
+  );
+  // The message with its conversation, the call guard, the update, and the mention cleanup.
+  expect(recorded.queries).toHaveLength(4);
+  expect(
+    await f.db
+      .select()
+      .from(messageEntityReferences)
+      .where(eq(messageEntityReferences.messageId, sent.id)),
+  ).toEqual([]);
+  expect(hints).toContainEqual(
+    expect.objectContaining({ domain: "records", entityId: project.entityId }),
+  );
 });

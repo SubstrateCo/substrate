@@ -3,10 +3,12 @@ import {
   finishPush,
   forgetPushSubscription,
   loadPushDelivery,
+  pushRetryDelayMs,
   queueAgentPushes,
   type Database,
 } from "@substrate/database/trusted";
 
+import { createWorkerLoop, systemTimers, type Timers } from "../../shared/wake-loop";
 import { PushWorker } from "./push-worker";
 import { createHash } from "node:crypto";
 import { sendNotification, WebPushError } from "web-push";
@@ -17,18 +19,33 @@ export interface PushConfig {
   subject: string;
 }
 
+/** Finds pushes whose wake a crash lost, and attempts a crash left claimed. */
+const pushBackstopMs = 5 * 60_000;
+
 /** A push service keeps only the newest undelivered push of one topic. */
 const topicOf = (tag: string) => createHash("sha256").update(tag).digest("base64url").slice(0, 32);
 
-export function createPush(deps: { db: Database; config: PushConfig; webURL: string }) {
-  const { db, config, webURL } = deps;
+export function createPush(deps: {
+  db: Database;
+  config: PushConfig;
+  webURL: string;
+  timers?: Timers;
+}) {
+  const { db, config, webURL, timers = systemTimers } = deps;
   const vapidDetails = {
     subject: config.subject,
     publicKey: config.publicKey,
     privateKey: config.privateKey,
   };
+  // Set when a run stopped at its batch limit with pushes still claimed: more may wait.
+  let backlog = false;
   const worker = new PushWorker({
-    claim: () => claimPushes(db),
+    async claim() {
+      backlog = false;
+      const claimed = await claimPushes(db);
+      backlog = claimed.length > 0;
+      return claimed;
+    },
     load: (claimed) => loadPushDelivery(db, claimed, webURL),
     async send(subscription, delivery) {
       try {
@@ -53,27 +70,28 @@ export function createPush(deps: { db: Database; config: PushConfig; webURL: str
       }
     },
     forget: (endpoint) => forgetPushSubscription(db, endpoint),
-    finish: (claimed, retry) => finishPush(db, claimed, retry),
+    async finish(claimed, retry) {
+      await finishPush(db, claimed, retry);
+      // A failed attempt is retried when its backoff ends.
+      const delay = retry ? pushRetryDelayMs(claimed.attempt) : null;
+      if (delay !== null) loop.wake(timers.now() + delay);
+    },
     reportFailure: (message) => console.warn(message),
+  });
+  // A new notification wakes the worker as its write commits; failed pushes wake it at their retry.
+  const loop = createWorkerLoop(worker, () => (backlog ? timers.now() : undefined), {
+    backstopMs: pushBackstopMs,
+    timers,
   });
 
   /** Queues pushes for the owners' new agent items after their agent work changed. */
   function queueAgentWork(userIds: string[]) {
     void queueAgentPushes(db, userIds)
       .then((queued) => {
-        if (queued) worker.trigger();
+        if (queued) loop.wake();
       })
       .catch(() => console.warn("Agent Web Push alerts could not be queued."));
   }
 
-  function start() {
-    worker.trigger();
-    const timer = setInterval(() => worker.trigger(), 30_000);
-    timer.unref();
-    return async () => {
-      clearInterval(timer);
-      await worker.idle();
-    };
-  }
-  return { worker, start, queueAgentWork };
+  return { start: loop.start, trigger: () => loop.wake(), idle: loop.idle, queueAgentWork };
 }

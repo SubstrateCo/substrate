@@ -2,56 +2,32 @@ import type { AgentAlert } from "@substrate/contracts/attention";
 import { agentAlertText, type NoticeTarget } from "@substrate/contracts/notifications/notice";
 import type { RealtimeUpdate } from "@substrate/contracts/realtime";
 
-import type { AlertPreferences, NativeAlert } from "./message-notifications.ts";
-
-const defaultPreferences: AlertPreferences = { preview: "hidden", sound: true, flash: "idle" };
-const burstLimit = 3;
-const burstWindow = 60_000;
-const soundWindow = 10_000;
+import { batched, nativeAlerts, type NotifierOptions } from "./native-alerts.ts";
 
 /**
  * Operating system alerts for the account's agent Needs you items and routines awaiting approval,
  * in every workspace. The first read of a session only records what already waits. Each key
  * alerts at most once per session.
  */
-export function createAgentNotifications(options: {
-  read(): Promise<AgentAlert[]>;
-  readPreferences(): Promise<AlertPreferences>;
-  sessionKey(): string;
-  show(alert: NativeAlert, onClick: () => Promise<void>): () => void;
-  open(target: NoticeTarget): void;
-  now?: () => number;
-}) {
-  const now = options.now ?? Date.now;
+export function createAgentNotifications(
+  options: NotifierOptions & { read(): Promise<AgentAlert[]> },
+) {
+  const alerts = nativeAlerts({ ...options, now: options.now ?? Date.now });
   let generation = 0;
   let sessionKey = "";
   let seen = new Set<string>();
   let initialized = false;
-  let preferences = defaultPreferences;
-  const notices = new Map<string, { dismiss: () => void; keys: Set<string> }>();
-  let shownAt: number[] = [];
-  let soundAt = -Infinity;
   let work = Promise.resolve();
-  let pending: {
-    timer: ReturnType<typeof setTimeout>;
-    done: () => void;
-    promise: Promise<void>;
-  } | null = null;
+  const later = batched(() => reconcile());
   const current = (epoch: number) => generation === epoch && options.sessionKey() === sessionKey;
 
   function reset() {
     generation++;
-    if (pending) {
-      clearTimeout(pending.timer);
-      pending.done();
-      pending = null;
-    }
+    later.cancel();
     sessionKey = "";
     seen = new Set();
     initialized = false;
-    shownAt = [];
-    for (const notice of notices.values()) notice.dismiss();
-    notices.clear();
+    alerts.closeAll();
   }
   function display(
     key: string,
@@ -60,23 +36,9 @@ export function createAgentNotifications(options: {
     target: NoticeTarget,
     epoch: number,
   ) {
-    const replaced = notices.get(key);
-    replaced?.dismiss();
-    const quiet = !replaced && now() - soundAt >= soundWindow;
-    const silent = !preferences.sound || !quiet;
-    if (!silent) soundAt = now();
-    const dismiss = options.show(
-      { ...text, silent, flash: replaced ? "never" : preferences.flash },
-      async () => {
-        if (current(epoch)) options.open(target);
-      },
-    );
-    notices.set(key, { dismiss, keys });
-    shownAt.push(now());
-  }
-  async function refreshPreferences(epoch: number) {
-    const read = await options.readPreferences().catch(() => null);
-    if (read && current(epoch)) preferences = read;
+    alerts.display(key, keys, text, async () => {
+      if (current(epoch)) options.open(target);
+    });
   }
   function reconcile(): Promise<void> {
     work = work
@@ -89,7 +51,7 @@ export function createAgentNotifications(options: {
         if (!sessionKey) return;
         const [rows] = await Promise.all([
           options.read(),
-          initialized ? null : refreshPreferences(epoch),
+          initialized ? null : alerts.refreshPreferences(() => current(epoch)),
         ]);
         if (!current(epoch)) return;
         const present = new Set(rows.map((row) => row.key));
@@ -99,12 +61,12 @@ export function createAgentNotifications(options: {
           initialized = true;
           return;
         }
-        for (const [key, notice] of notices) {
-          for (const noticeKey of notice.keys)
-            if (!present.has(noticeKey)) notice.keys.delete(noticeKey);
-          if (notice.keys.size) continue;
+        for (const [key, notice] of alerts.open) {
+          for (const noticeKey of notice.ids)
+            if (!present.has(noticeKey)) notice.ids.delete(noticeKey);
+          if (notice.ids.size) continue;
           notice.dismiss();
-          notices.delete(key);
+          alerts.open.delete(key);
         }
         const alerting = arrivals.filter((row) => row.alert);
         const newest = alerting.reduce<AgentAlert | undefined>(
@@ -112,25 +74,25 @@ export function createAgentNotifications(options: {
           undefined,
         );
         if (!newest) return;
-        shownAt = shownAt.filter((at) => now() - at < burstWindow);
-        const burst = alerting.length > 1 || shownAt.length >= burstLimit || notices.has("summary");
+        const saturated = alerts.saturated();
+        const burst = alerting.length > 1 || saturated || alerts.open.has("summary");
         const target: NoticeTarget = { kind: "feed", organizationId: newest.organizationId };
         if (!burst) {
           display(
             newest.key,
             new Set([newest.key]),
-            agentAlertText(newest, preferences.preview),
+            agentAlertText(newest, alerts.preview()),
             target,
             epoch,
           );
           return;
         }
         const keys = new Set(alerting.map((row) => row.key));
-        for (const [key, notice] of notices) {
-          for (const noticeKey of notice.keys) keys.add(noticeKey);
+        for (const [key, notice] of alerts.open) {
+          for (const noticeKey of notice.ids) keys.add(noticeKey);
           if (key === "summary") continue;
           notice.dismiss();
-          notices.delete(key);
+          alerts.open.delete(key);
         }
         const count = keys.size;
         display(
@@ -148,20 +110,14 @@ export function createAgentNotifications(options: {
     return work;
   }
   function receive(event: RealtimeUpdate): Promise<void> {
-    if (event.type === "change" && event.domain === "notification-preferences")
-      return refreshPreferences(generation);
+    if (event.type === "change" && event.domain === "notification-preferences") {
+      const epoch = generation;
+      return alerts.refreshPreferences(() => current(epoch));
+    }
     // Activity hints report turn progress, which never changes what needs the owner.
     if (event.type !== "change" || event.domain !== "agent-work" || event.scope === "activity")
       return Promise.resolve();
-    if (!pending) {
-      const { promise, resolve } = Promise.withResolvers<void>();
-      const timer = setTimeout(() => {
-        pending = null;
-        void reconcile().then(resolve);
-      }, 1_000);
-      pending = { timer, done: resolve, promise };
-    }
-    return pending.promise;
+    return later.schedule();
   }
   /**
    * The renderer disconnects realtime for every workspace switch. Alerts belong to the account, so

@@ -5,6 +5,7 @@ import { Link, type LinkProps } from "@tanstack/react-router";
 import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { useNow } from "@/hooks/timing/use-now";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { compareEvents, eventEnded, eventOnDay, eventTitle } from "@/lib/calendar/events/days";
 import {
@@ -233,15 +234,7 @@ export function CalendarWeek({ days, events, now, selectedEventId, eventLink }: 
                       </li>
                     );
                   })}
-                  {isSameDay(day, now) && (
-                    <li
-                      aria-hidden="true"
-                      style={{ "--now-top": percent(nowMinutes(new Date(now))) }}
-                      className="pointer-events-none absolute inset-x-0 top-(--now-top) z-10 h-0.5 bg-primary"
-                    >
-                      <span className="absolute -top-1 -left-1 size-2.5 rounded-full bg-primary" />
-                    </li>
-                  )}
+                  {isSameDay(day, now) && <NowLine />}
                 </ul>
               ))}
             </div>
@@ -249,6 +242,20 @@ export function CalendarWeek({ days, events, now, selectedEventId, eventLink }: 
         </div>
       </div>
     </div>
+  );
+}
+
+/** The current time in today's column. It owns the minute clock, so the week does not re-render. */
+function NowLine() {
+  const now = useNow(true, 60_000);
+  return (
+    <li
+      aria-hidden="true"
+      style={{ "--now-top": percent(nowMinutes(new Date(now))) }}
+      className="pointer-events-none absolute inset-x-0 top-(--now-top) z-10 h-0.5 bg-primary"
+    >
+      <span className="absolute -top-1 -left-1 size-2.5 rounded-full bg-primary" />
+    </li>
   );
 }
 

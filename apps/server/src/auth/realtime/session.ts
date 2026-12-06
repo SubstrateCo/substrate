@@ -8,7 +8,7 @@ export interface RealtimeSessionAPI {
     query: { disableCookieCache: true; disableRefresh: true };
   }): Promise<{
     user: Pick<AuthSession["user"], "id" | "emailVerified">;
-    session: Pick<AuthSession["session"], "activeOrganizationId">;
+    session: Pick<AuthSession["session"], "activeOrganizationId" | "expiresAt">;
   } | null>;
 }
 
@@ -30,6 +30,12 @@ export function createRealtimeAuthenticator(
       (session.session.activeOrganizationId ?? null) !== organizationId
     )
       return null;
-    return resolveReceiver({ userId: session.user.id, organizationId });
+    const receiver = await resolveReceiver({ userId: session.user.id, organizationId });
+    return (
+      receiver && {
+        ...receiver,
+        sessionExpiresAt: new Date(session.session.expiresAt).getTime(),
+      }
+    );
   };
 }

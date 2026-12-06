@@ -32,6 +32,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { invalidateRowWrite, type RowsWritten } from "@/queries/tables/invalidation";
 import { tableRowsQueryOptions } from "@/queries/tables/options";
 import { invalidateTableViews } from "@/queries/targets";
 import { Columns3, Plus, UserPlus, Users } from "lucide-react";
@@ -130,7 +131,18 @@ export function TablePane({
   const mutation = useMutation({
     mutationFn: (data: TablesWrite) => mutateTables({ data }),
     onSuccess: () => pages.reset(),
-    onSettled: async (_data, _error, input) => {
+    onSettled: async (data, error, input) => {
+      // A row write that succeeded changed only rows; anything else, or a failure, reads the
+      // table again. New rows have no names or history cached yet.
+      if (!error && input.action === "mutateRows")
+        return invalidateRowWrite(client, organizationId, table.entityId, {
+          rowIds: input.mutations.flatMap((mutation) =>
+            mutation.action === "create" ? [] : [mutation.rowId],
+          ),
+          countChanged: input.mutations.some((mutation) => mutation.action !== "update"),
+          // SAFETY: a `mutateRows` write resolves to the rows it wrote.
+          written: (data as RowsWritten | undefined)?.rows,
+        });
       await invalidateTableViews(
         client,
         organizationId,

@@ -1,3 +1,5 @@
+import { realtimeKeys } from "@substrate/contracts/realtime";
+
 import { actors } from "../../../../core/actors/schema";
 import { entities } from "../../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
@@ -268,15 +270,9 @@ export async function transferThreads(
     )
     .where(inArray(messageEntityReferences.messageId, messageIds));
   for (const hint of [
-    ...messageChangeHints(
-      { conversationId: source.id, organizationId: source.organizationId },
-      { joined: false },
-    ),
+    ...messageChangeHints({ conversationId: source.id, organizationId: source.organizationId }),
     // New former members change the destination's people, so it refreshes in full.
-    ...messageChangeHints(
-      { conversationId: destination.id, organizationId: destination.organizationId },
-      { joined: true },
-    ),
+    { audience: realtimeKeys.conversation(destination.id), domain: "messaging" as const },
     ...referenceChangeHints(destination.organizationId, referenced),
   ])
     ctx.effects.hint(hint);

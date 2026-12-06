@@ -16,7 +16,7 @@ const reads = () => createMessagingService(f.db, { userId: "bob", organizationId
 const mark = (
   conversationId: string,
   messageId: string,
-  options?: { threadId?: string; viewing?: boolean },
+  options?: { threadId?: string; viewing?: boolean; renewal?: boolean },
 ) =>
   commit(f.db, (tx) =>
     createMessagingService(tx, { userId: "bob", organizationId: f.orgA }).markRead(
@@ -127,6 +127,81 @@ test("a read that renews its viewing lease combines authorization and the positi
     .from(messagingReadPositions)
     .where(eq(messagingReadPositions.actorEntityId, f.bob));
   expect(position!.viewingUntil!.getTime()).toBeGreaterThan(Date.now());
+});
+
+test("an author viewing the timeline or a thread reads their own message as they send it", async () => {
+  await f.verifyEmails();
+  const dm = await f
+    .messaging("alice")
+    .createConversation({ kind: "dm", emails: ["bob@example.com"] });
+  const first = (await send(dm.id, "first")).result;
+  const bobSends = (body: string, threadId?: string) =>
+    commit(f.db, (tx) =>
+      createMessagingService(tx, { userId: "bob", organizationId: f.orgA }).sendMessage(
+        dm.id,
+        body,
+        threadId,
+      ),
+    );
+  await mark(dm.id, first.id, { viewing: true });
+  const own = await bobSends("mine");
+  expect(own.hints).not.toContainEqual(bobAlert());
+  const renewed = await mark(dm.id, own.result.id, { viewing: true, renewal: true });
+  expect(renewed.result).toEqual({ read: true, moved: false, cleared: false });
+  expect(renewed.hints).toEqual([]);
+  await mark(dm.id, first.id, { threadId: first.id, viewing: true });
+  const reply = await bobSends("my reply", first.id);
+  const inThread = await mark(dm.id, reply.result.id, { viewing: true, renewal: true });
+  expect(inThread.result.moved).toBe(false);
+  // Alice, who is not viewing, still gets both and their alerts.
+  expect(own.hints).toContainEqual(alertFor(f.orgA, f.alice));
+  expect(await noticeFor(own.result.id, f.alice)).toEqual({ readAt: null });
+});
+
+test("a renewal that does not move the position leaves notifications alone", async () => {
+  await f.verifyEmails();
+  const dm = await f
+    .messaging("alice")
+    .createConversation({ kind: "dm", emails: ["bob@example.com"] });
+  const first = (await send(dm.id, "first")).result;
+  const { db, queries } = recordQueries();
+  const read = (renewal?: boolean) =>
+    commit(db, (tx) =>
+      createMessagingService(tx, { userId: "bob", organizationId: f.orgA }).markRead(
+        dm.id,
+        first.id,
+        { viewing: true, renewal },
+      ),
+    );
+  expect((await read()).result).toEqual({ read: true, moved: true, cleared: true });
+  queries.length = 0;
+  const renewed = await measureDatabaseWork(() => read(true));
+  expect(renewed.result.result).toEqual({ read: true, moved: false, cleared: false });
+  expect(queries).toHaveLength(2);
+  expect(renewed.statements).toBe(4);
+  const [position] = await f.db
+    .select({ viewingUntil: messagingReadPositions.viewingUntil })
+    .from(messagingReadPositions)
+    .where(eq(messagingReadPositions.actorEntityId, f.bob));
+  expect(position!.viewingUntil!.getTime()).toBeGreaterThan(Date.now());
+  // A renewal that moves the position, and any first read, still clear.
+  const second = (await send(dm.id, "second")).result;
+  await f.db
+    .update(messagingReadPositions)
+    .set({ viewingUntil: null })
+    .where(eq(messagingReadPositions.actorEntityId, f.bob));
+  const third = (await send(dm.id, "third")).result;
+  expect((await noticeFor(third.id, f.bob))?.readAt).toBeNull();
+  const moved = await commit(f.db, (tx) =>
+    createMessagingService(tx, { userId: "bob", organizationId: f.orgA }).markRead(
+      dm.id,
+      third.id,
+      { viewing: true, renewal: true },
+    ),
+  );
+  expect(moved.result).toEqual({ read: true, moved: true, cleared: true });
+  expect((await noticeFor(second.id, f.bob))?.readAt).toBeInstanceOf(Date);
+  expect((await noticeFor(third.id, f.bob))?.readAt).toBeInstanceOf(Date);
 });
 
 test("timeline and inferred thread reads preserve leases and the UUID ordering at equal times", async () => {

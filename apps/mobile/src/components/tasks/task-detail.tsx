@@ -96,6 +96,7 @@ function TaskInProject({
   onOpenConversation,
 }: Props & { scope: QueryScope; projectId: string }) {
   const query = useQuery(recordQueries.project(scope, projectId));
+  const taskRead = useQuery(recordQueries.task(scope, taskId));
   const write = useTasksWrite(scope);
   const [picking, setPicking] = useState<Picking>(null);
   const [editing, setEditing] = useState(false);
@@ -105,7 +106,19 @@ function TaskInProject({
   const [linkRelation, setLinkRelation] = useState<TaskLinkRelation | null>(null);
   const [linkMenu, setLinkMenu] = useState<string | null>(null);
   const detail = query.data;
-  const task = detail?.tasks.find((row) => row.entityId === taskId);
+  const listed = detail?.tasks.find((row) => row.entityId === taskId);
+  // The project lists open tasks; an archived one opens through its own read.
+  const archivedRead = useQuery({
+    queryKey: [...recordQueries.task(scope, taskId).queryKey, "archived", projectId],
+    queryFn: ({ signal }) =>
+      recordRequests.projectTasks(
+        { organizationId: scope.organizationId, projectEntityId: projectId, taskEntityIds: taskId },
+        { signal },
+      ),
+    enabled: !!detail && !listed,
+    retry: false,
+  });
+  const task = listed ?? archivedRead.data?.tasks[0];
   const discussion = useMutation({
     retry: false,
     mutationFn: () =>
@@ -113,7 +126,7 @@ function TaskInProject({
     onSuccess: (result) => onOpenConversation?.(result.conversationId),
   });
 
-  if (query.isPending)
+  if (query.isPending || (detail && !listed && archivedRead.isPending))
     return (
       <View className="flex-1 bg-surface">
         <DetailHeader kind="Task" title="Loading…" icon={ListTodo} onClose={onClose} />
@@ -138,6 +151,7 @@ function TaskInProject({
 
   const archived = !!detail.project.archivedAt;
   const editable = projectCapabilities({ level: detail.level, archived }).canEdit;
+  const description = taskRead.data?.description;
   const update = (
     fields: Partial<Pick<ProjectTask, "status" | "priority" | "assigneeActorEntityId" | "dueDate">>,
   ) =>
@@ -148,7 +162,9 @@ function TaskInProject({
       ...fields,
     });
   const assignee = detail.actors.find((actor) => actor.entityId === task.assigneeActorEntityId);
-  const parent = detail.tasks.find((row) => row.entityId === task.parentTaskEntityId);
+  const parent =
+    detail.tasks.find((row) => row.entityId === task.parentTaskEntityId) ??
+    detail.archivedParents.find((row) => row.entityId === task.parentTaskEntityId);
   const subtasks = detail.tasks.filter((row) => row.parentTaskEntityId === taskId);
   const links = taskLinks(detail, taskId);
 
@@ -159,7 +175,7 @@ function TaskInProject({
         title={task.title}
         icon={ListTodo}
         onClose={onClose}
-        onEdit={editable ? () => setEditing(true) : undefined}
+        onEdit={editable && description !== undefined ? () => setEditing(true) : undefined}
         actions={
           editable
             ? [
@@ -220,9 +236,15 @@ function TaskInProject({
           ) : null}
         </View>
         <DetailSection title="Description">
-          <Text className="px-4 py-3 text-sm" selectable>
-            {task.description || "No description."}
-          </Text>
+          {taskRead.error ? (
+            <View className="px-4 py-2">
+              <MutationError error={taskRead.error} />
+            </View>
+          ) : (
+            <Text className="px-4 py-3 text-sm" selectable>
+              {description === undefined ? "Loading…" : description || "No description."}
+            </Text>
+          )}
         </DetailSection>
         {onOpenConversation && (!archived || task.discussionConversationId) ? (
           <DetailSection title="Discussion">
@@ -431,9 +453,9 @@ function TaskInProject({
           }
         />
       ) : null}
-      {editing ? (
+      {editing && description !== undefined ? (
         <TaskForm
-          task={task}
+          task={{ ...task, description }}
           actors={assignableActors(detail, task.assigneeActorEntityId)}
           pending={write.isPending}
           error={write.error}

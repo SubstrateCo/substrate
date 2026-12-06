@@ -1,6 +1,7 @@
 import type { McpInput, RecordDetail } from "@substrate/contracts/agent-tools/tools";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 import { taskLinkRelation } from "@substrate/contracts/tasks/links";
+import { utcTimestamp } from "@substrate/contracts/timestamps";
 
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
@@ -12,8 +13,11 @@ import { queryTasks, queryTaskDetail } from "../../tasks/queries/queries";
 import { taskRepository } from "../../tasks/repository";
 import { messageFiles, recordFiles } from "../files";
 import { iso, messageRef } from "../formatting";
-import { newestFirstPagination, pagination } from "../pagination";
+import { jsonCursor, pagination } from "../pagination";
 import { linkSummary } from "../records/links";
+import { z } from "zod";
+
+const taskCursor = z.strictObject({ at: utcTimestamp, id: z.uuid() });
 
 export function mcpTaskQueries(ctx: RepositoryContext, identity: SessionIdentity) {
   const { scope } = ctx;
@@ -56,7 +60,8 @@ export function mcpTaskQueries(ctx: RepositoryContext, identity: SessionIdentity
       };
     },
     async listTasks(input: McpInput<"list_tasks">) {
-      const p = newestFirstPagination(scope, "list_tasks", input);
+      // The position keeps the microseconds that order the page.
+      const position = jsonCursor(scope, "list_tasks", input, taskCursor);
       const assignee = await resolveActor(ctx, identity, input.assigneeActorId);
       const rows = await queryTasks(ctx, {
         projectEntityId: input.projectId,
@@ -66,11 +71,13 @@ export function mcpTaskQueries(ctx: RepositoryContext, identity: SessionIdentity
         parentTaskEntityId: input.parentTaskId,
         dueBefore: input.dueBefore,
         createdFromEntityId: input.sourceRecordId,
-        before: p.before,
-        limit: p.take,
+        before: position.value,
+        limit: input.limit + 1,
       });
-      return p.page(
-        rows.map(({ task, assignee, projectName, updatedAt, archivedAt }) => ({
+      const page = rows.slice(0, input.limit);
+      const last = rows.length > input.limit ? page.at(-1) : undefined;
+      return {
+        items: page.map(({ task, assignee, projectName, updatedAt, archivedAt }) => ({
           id: task.entityId,
           title: task.title,
           status: task.status,
@@ -82,8 +89,8 @@ export function mcpTaskQueries(ctx: RepositoryContext, identity: SessionIdentity
           project: { id: task.projectEntityId, name: projectName },
           updatedAt: iso(updatedAt),
         })),
-        (task) => ({ id: task.id, ms: Date.parse(task.updatedAt) }),
-      );
+        nextCursor: position.next(last && { at: last.cursorUpdatedAt, id: last.task.entityId }),
+      };
     },
     async getTask(taskId: string): Promise<RecordDetail<"task">> {
       const task = await taskRepository(ctx).get(taskId);

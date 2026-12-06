@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { redirect } from "@tanstack/react-router";
 
 import { isAccessFailure } from "@/api/access-failure";
+import { queryKeys } from "@/queries/keys";
 import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
 
 const trustUntilInvalidated = { staleTime: Infinity };
@@ -12,6 +13,8 @@ export async function requireActiveOrganization(
   options?: {
     redirectTo?: "/organizations" | "/onboarding";
     fresh?: boolean;
+    /** Seeds this person's app settings from the same response, so the frame need not read them. */
+    userId?: string;
   },
 ) {
   const redirectTo = options?.redirectTo ?? "/organizations";
@@ -21,6 +24,9 @@ export async function requireActiveOrganization(
     const organization = await queryClient.query(
       options?.fresh ? query : { ...query, ...trustUntilInvalidated },
     );
+    const apps = options?.userId && queryKeys.organizationApps(organizationId, options.userId);
+    if (apps && queryClient.getQueryData(apps) === undefined)
+      queryClient.setQueryData(apps, organization.apps);
     return { organizationId, organization };
   } catch (error) {
     if (error instanceof Error && isAccessFailure(error)) throw redirect({ to: redirectTo });

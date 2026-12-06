@@ -1,8 +1,8 @@
 import {
+  columnsSchema,
   cellReferences,
   columnDefinition,
   validateCellValue,
-  validateColumns,
   writtenCellValue,
   type TableColumn,
 } from "./input.ts";
@@ -25,7 +25,7 @@ test("column formats require explicit currency and preserve percentage fractions
 });
 
 test("rows need no title and distinguish missing values, zero and false", () => {
-  expect(validateColumns([])).toEqual([]);
+  expect(columnsSchema.parse([])).toEqual([]);
   expect(validateCellValue(column("text"), "")).toBe("");
   expect(validateCellValue(column("number"), 0)).toBe(0);
   expect(validateCellValue(column("checkbox"), false)).toBe(false);
@@ -67,7 +67,7 @@ test("select values must belong to the column and links use safe protocols", () 
 });
 
 test("duplicate column identities are rejected", () => {
-  expect(() => validateColumns([column("text"), column("number")])).toThrow();
+  expect(() => columnsSchema.parse([column("text"), column("number")])).toThrow();
 });
 
 test("record columns name linkable record types and hold record IDs with explicit cardinality", () => {

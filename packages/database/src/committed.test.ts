@@ -5,7 +5,7 @@ import { workspaceContext } from "./core/session/workspace";
 import { AccessDeniedError, ConflictError } from "./errors";
 import { claimTurns } from "./features/agent-work/host/claims/claim";
 import { proposeToolCall } from "./features/mcp/execution/proposals";
-import { requireLiveTurn } from "./features/mcp/execution/turn";
+import { resolveAgentCall } from "./features/mcp/execution/turn";
 import { createRepositories } from "./repositories";
 import { connectionInvitations, member, notifications, organization, user } from "./schema";
 import { agentWorkFixture, hostWork, ownerAgentWork } from "./testing/agent-work/agent-work";
@@ -99,19 +99,27 @@ test("messaging collects send, reaction, membership and removal effects", async 
     kind: "channel",
     name: "Updates",
   });
+  // Membership changes refresh the conversation's row and members for its readers, not every
+  // messaging query about it.
   const hint = {
     audience: realtimeKeys.conversation(channel.result.id),
     domain: "messaging" as const,
+    scope: "members" as const,
   };
   expect(channel.hints).toEqual([hint]);
   const joined = await repositories.messaging.joinConversation(channel.result.id);
   expect(joined.hints).toEqual([]);
   const added = await repositories.messaging.addMembers(channel.result.id, ["bob@example.com"]);
-  expect(added.hints).toContainEqual(hint);
-  expect(added.hints).toContainEqual({
-    audience: realtimeKeys.organization(f.orgA),
-    domain: "messaging",
-  });
+  // A public channel's readers are the whole workspace; Bob also reads his own unread row.
+  expect(added.hints).toEqual([
+    hint,
+    {
+      audience: realtimeKeys.actor(f.orgA, f.bob),
+      domain: "messaging",
+      scope: "read",
+      conversationId: channel.result.id,
+    },
+  ]);
   const duplicate = await repositories.messaging.addMembers(channel.result.id, ["bob@example.com"]);
   expect(duplicate.hints).toEqual([]);
   const sent = await repositories.messaging.sendMessage(
@@ -131,7 +139,14 @@ test("messaging collects send, reaction, membership and removal effects", async 
   const reaction = await repositories.messaging.toggleReaction(sent.result.id, "👍");
   expect(reaction.result.active).toBe(true);
   expect(reaction.hints).toEqual([
-    { ...hint, scope: "reactions", messageId: sent.result.id, threadId: null },
+    {
+      ...hint,
+      scope: "reactions",
+      messageId: sent.result.id,
+      threadId: null,
+      actorId: f.alice,
+      emoji: "\u{1F44D}",
+    },
   ]);
   const bob = await f.forSession("bob");
   const left = await bob.messaging.leaveConversation(channel.result.id);
@@ -205,16 +220,17 @@ test("feed read hints reflect changed rows and repeated reads cause no echo", as
     actorEntityId: f.bob,
     level: "view",
   });
-  await alice.tasks.create({
+  const { result: task } = await alice.tasks.create({
     projectEntityId: project.entityId,
     title: "Assigned",
     assigneeActorEntityId: f.bob,
   });
-  const [notice] = await f.db.select().from(notifications);
   const bob = await f.forSession("bob");
-  const read = await bob.feed.markRead(notice!.id);
-  expect(read.hints).toEqual([{ audience: realtimeKeys.user("bob"), domain: "notifications" }]);
-  expect((await bob.feed.markRead(notice!.id)).hints).toEqual([]);
+  const read = await bob.feed.markEntityRead(task.entityId);
+  expect(read.hints).toEqual([
+    { audience: realtimeKeys.user("bob"), domain: "notifications", scope: "read" },
+  ]);
+  expect((await bob.feed.markEntityRead(task.entityId)).hints).toEqual([]);
   expect((await bob.feed.markAllRead()).hints).toEqual([]);
 });
 
@@ -267,7 +283,8 @@ test("MCP proposals and approved actions expose owner and confirmed notification
   });
   const proposed = await commit(f.db, async (tx) => {
     const { context: ctx } = await workspaceContext(tx, agentIdentity);
-    const live = await requireLiveTurn(tx, agentIdentity, context, agent.identity.installationId);
+    const { installationId } = agent.identity;
+    const live = (await resolveAgentCall(tx, { ...agentIdentity, installationId }, context)).live();
     return proposeToolCall(
       ctx,
       agentIdentity,
@@ -279,8 +296,14 @@ test("MCP proposals and approved actions expose owner and confirmed notification
       },
     );
   });
-  const ownerHint = { audience: realtimeKeys.user("alice"), domain: "agent-work" as const };
-  expect(proposed.hints).toEqual([ownerHint]);
+  const ownerHint = {
+    audience: realtimeKeys.user("alice"),
+    domain: "agent-work" as const,
+    workOrganizationId: f.orgA,
+  };
+  // The proposing host has APPROVAL_PENDING in its call result, so its hint names it as the cause,
+  // and the proposal needs the owner. The owner's approval wakes the host without a scope.
+  expect(proposed.hints).toEqual([{ ...ownerHint, scope: "host-attention" }]);
   const ownerWork = await ownerAgentWork(f.db, owner);
   const approved = await ownerWork.approveProposal(proposed.result);
   expect(approved.result.outcome.status).toBe("executed");
@@ -310,5 +333,53 @@ test("a host claim exposes the owner's agent-work hint, and an empty claim expos
     claimTurns(tx, { ...agent.identity, deviceId: agent.device.id }, {}, later),
   );
   expect(claimed.result).toHaveLength(1);
-  expect(claimed.hints).toEqual([{ audience: realtimeKeys.user("alice"), domain: "agent-work" }]);
+  // The claiming host has the claim in its response, so the hint names it as the cause.
+  expect(claimed.hints).toEqual([
+    {
+      audience: realtimeKeys.user("alice"),
+      domain: "agent-work",
+      scope: "host",
+      workOrganizationId: f.orgA,
+    },
+  ]);
+});
+
+test("a private conversation's membership changes reach its readers and the admins, not the workspace", async () => {
+  const bob = await f.forSession("bob");
+  const secret = await bob.messaging.createConversation({
+    kind: "channel",
+    name: "Secret",
+    private: true,
+  });
+  const members = {
+    audience: realtimeKeys.conversation(secret.result.id),
+    domain: "messaging" as const,
+    scope: "members" as const,
+  };
+  // Alice owns the workspace: her managed list shows the conversation's member count.
+  const admin = {
+    audience: realtimeKeys.actor(f.orgA, f.alice),
+    domain: "messaging" as const,
+    scope: "members" as const,
+    conversationId: secret.result.id,
+  };
+  const added = await bob.messaging.addMembers(secret.result.id, ["alice@example.com"]);
+  expect(added.hints).toEqual([
+    members,
+    {
+      audience: realtimeKeys.actor(f.orgA, f.alice),
+      domain: "messaging",
+      scope: "read",
+      conversationId: secret.result.id,
+    },
+    admin,
+  ]);
+  const removed = await bob.messaging.removeMember(secret.result.id, f.alice);
+  // The removed person loses access, so their devices recheck it in full.
+  expect(removed.hints).toEqual([
+    members,
+    admin,
+    { audience: realtimeKeys.user("alice"), domain: "access" },
+  ]);
+  expect(removed.hints.some((hint) => hint.audience[0] === "organization")).toBe(false);
 });

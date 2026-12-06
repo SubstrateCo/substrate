@@ -1,4 +1,16 @@
-import { infiniteQueryOptions, queryOptions, skipToken } from "@tanstack/react-query";
+import {
+  earliestRefresh,
+  type AgentActivityView,
+  type AgentNeedsYou,
+  type AgentStatusView,
+} from "@substrate/contracts/agent-work";
+
+import {
+  infiniteQueryOptions,
+  queryOptions,
+  skipToken,
+  type InfiniteData,
+} from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
 import { getNeedsYou, listAgentStatus } from "@/api/agent-work/requests";
@@ -6,7 +18,27 @@ import { listRoutines } from "@/api/agent-work/routines";
 import { listSubscriptions } from "@/api/agent-work/subscriptions";
 import { getAgentActivity, getConversationWork, getTurn } from "@/api/agent-work/work";
 
-export const agentStatusOptions = (userId: string, organizationId: string) =>
+const fallbackPollMs = 30_000;
+/** Timers wrap a delay above 2^31 - 1 ms to 0; a later read computes the rest of the wait. */
+const maxRefetchMs = 6 * 60 * 60_000;
+
+/**
+ * While realtime is not `live`, agent work polls. While it is, hints refresh agent work, and a view
+ * reads again only when the server says it changes by time alone, a little after that time, and
+ * at the latest after `maxRefetchMs`.
+ */
+export function agentWorkRefetch<T>(live: boolean, refreshInMs: (data: T) => number | null) {
+  return (query: { state: { data: T | undefined; dataUpdatedAt: number } }) => {
+    if (!live) return fallbackPollMs;
+    const { data, dataUpdatedAt } = query.state;
+    const due = data === undefined ? null : refreshInMs(data);
+    if (due === null) return false;
+    return Math.min(maxRefetchMs, Math.max(1_000, dataUpdatedAt + due + 1_000 - Date.now()));
+  };
+}
+
+/** Device online changes and request expiry hint or carry `refreshInMs`; see `agentWorkRefetch`. */
+export const agentStatusOptions = (userId: string, organizationId: string, live = false) =>
   queryOptions({
     queryKey: queryKeys.agentWorkStatus(userId, organizationId),
     queryFn:
@@ -14,11 +46,20 @@ export const agentStatusOptions = (userId: string, organizationId: string) =>
         ? ({ signal }) => listAgentStatus({ data: { organizationId }, signal })
         : skipToken,
     retry: false,
-    // Offline status changes with time, even when no realtime event arrives.
-    refetchInterval: 30_000,
+    refetchInterval: agentWorkRefetch(live, (views: AgentStatusView[]) =>
+      earliestRefresh(views.map((view) => view.refreshInMs)),
+    ),
   });
 
-export const needsYouOptions = (userId: string, organizationId: string | null | undefined) =>
+/**
+ * Reads again when a listed request expires. Only a view that must stay current without realtime
+ * passes `live`; the others never poll.
+ */
+export const needsYouOptions = (
+  userId: string,
+  organizationId: string | null | undefined,
+  live = true,
+) =>
   queryOptions({
     queryKey: queryKeys.agentWorkNeedsYou(userId, organizationId ?? ""),
     queryFn:
@@ -26,7 +67,8 @@ export const needsYouOptions = (userId: string, organizationId: string | null | 
         ? ({ signal }) => getNeedsYou({ data: { organizationId }, signal })
         : skipToken,
     retry: false,
-    meta: { refreshError: "Couldn’t refresh Needs you" },
+    meta: { refreshError: "Couldn't refresh Needs you" },
+    refetchInterval: agentWorkRefetch(live, (needsYou: AgentNeedsYou) => needsYou.refreshInMs),
   });
 
 export const conversationWorkOptions = (
@@ -100,6 +142,7 @@ export const routineOverviewOptions = (
   organizationId: string,
   agentIds: string[],
   since?: string,
+  live = false,
 ) =>
   infiniteQueryOptions({
     queryKey: queryKeys.routineOverview(userId, organizationId, agentIds, since),
@@ -130,6 +173,10 @@ export const routineOverviewOptions = (
     },
     enabled: !!userId && agentIds.length > 0,
     retry: false,
-    meta: { refreshError: "Couldn’t refresh routine runs" },
-    refetchInterval: 30_000,
+    meta: { refreshError: "Couldn't refresh routine runs" },
+    refetchInterval: agentWorkRefetch(
+      live,
+      (data: InfiniteData<{ agentId: string; activity: AgentActivityView }[]>) =>
+        earliestRefresh((data.pages[0] ?? []).map(({ activity }) => activity.refreshInMs)),
+    ),
   });

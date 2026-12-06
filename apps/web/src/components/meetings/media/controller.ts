@@ -1255,48 +1255,47 @@ export class MeetingMediaController {
     await this.schedule();
   }
   async sampleAudioEnergy(): Promise<AudioEnergySample[]> {
-    const samples = await Promise.all(
-      (["send", "receive"] as const).map(async (direction) => {
-        const connection = this.connection;
-        if (!connection?.pc || this.isLeft()) return [];
-        try {
-          const report = await connection.pc.getStats();
-          if (this.isLeft() || this.connection !== connection) return [];
-          const entries: AudioEnergySample[] = [];
-          report.forEach(
-            (stat: {
-              id: string;
-              type: string;
-              kind?: string;
-              totalAudioEnergy?: number;
-              totalSamplesDuration?: number;
-            }) => {
-              if (
-                stat.type !== (direction === "receive" ? "inbound-rtp" : "media-source") ||
-                stat.kind !== "audio"
-              )
-                return;
-              if (stat.totalAudioEnergy === undefined || stat.totalSamplesDuration === undefined)
-                return;
-              if (
-                !Number.isFinite(stat.totalAudioEnergy) ||
-                !Number.isFinite(stat.totalSamplesDuration)
-              )
-                return;
-              entries.push({
-                id: `${direction}:${stat.id}`,
-                energy: stat.totalAudioEnergy,
-                duration: stat.totalSamplesDuration,
-              });
-            },
-          );
-          return entries;
-        } catch {
-          return [];
-        }
-      }),
-    );
-    return samples.flat();
+    const connection = this.connection;
+    if (!connection?.pc || this.isLeft()) return [];
+    // One report holds both directions; each getStats call gathers every stat of the connection.
+    let report: RTCStatsReport;
+    try {
+      report = await connection.pc.getStats();
+    } catch {
+      return [];
+    }
+    if (this.isLeft() || this.connection !== connection) return [];
+    return (["send", "receive"] as const).flatMap((direction) => {
+      const entries: AudioEnergySample[] = [];
+      report.forEach(
+        (stat: {
+          id: string;
+          type: string;
+          kind?: string;
+          totalAudioEnergy?: number;
+          totalSamplesDuration?: number;
+        }) => {
+          if (
+            stat.type !== (direction === "receive" ? "inbound-rtp" : "media-source") ||
+            stat.kind !== "audio"
+          )
+            return;
+          if (stat.totalAudioEnergy === undefined || stat.totalSamplesDuration === undefined)
+            return;
+          if (
+            !Number.isFinite(stat.totalAudioEnergy) ||
+            !Number.isFinite(stat.totalSamplesDuration)
+          )
+            return;
+          entries.push({
+            id: `${direction}:${stat.id}`,
+            energy: stat.totalAudioEnergy,
+            duration: stat.totalSamplesDuration,
+          });
+        },
+      );
+      return entries;
+    });
   }
   async leave() {
     if (this.left) return;

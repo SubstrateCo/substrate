@@ -99,7 +99,9 @@ export function threadFollowingOperations(
     async setThreadFollowing(conversationId: string, threadId: string, following: boolean) {
       const work = async (tx: DatabaseExecutor) => {
         const { actor } = await threadState(tx, conversationId, threadId);
-        await tx
+        // The same explicit choice again writes nothing and sends no hint. A first explicit
+        // choice is written even when it matches the implicit state: it then stands.
+        const changed = await tx
           .insert(messagingThreadFollowers)
           .values({
             conversationId,
@@ -111,12 +113,17 @@ export function threadFollowingOperations(
           .onConflictDoUpdate({
             target: [messagingThreadFollowers.threadId, messagingThreadFollowers.actorEntityId],
             set: { following },
-          });
+            setWhere: sql`${messagingThreadFollowers.following} IS DISTINCT FROM excluded.following`,
+          })
+          .returning({ threadId: messagingThreadFollowers.threadId });
+        if (!changed.length) return { following, explicit: true };
         // Unread counts and the thread's following state change.
         effectsFor(tx).hint({
           audience: realtimeKeys.actor(scope.organizationId, actor.entityId),
           domain: "messaging",
           scope: "read",
+          conversationId,
+          threadId,
         });
         return { following, explicit: true };
       };

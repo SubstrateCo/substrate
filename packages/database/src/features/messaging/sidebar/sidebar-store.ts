@@ -8,7 +8,7 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import { AccessDeniedError, mapPostgresError, ValidationError } from "../../../errors";
 import { messagingConversations, messagingParticipants } from "../schema";
 import { messagingSidebarSections } from "./sidebar.schema";
-import { and, asc, count, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 
 /** The person whose sidebar it is: always a person, never an agent. */
 export type SidebarOwner = { organizationId: string; actorEntityId: string };
@@ -18,6 +18,27 @@ const duplicateName = {
     messaging_sidebar_sections_name_unique: "You already have a section with this name.",
   },
 };
+
+/** The person's live participation in the conversation, when the conversation matches `kind`. */
+function joinedParticipant(
+  tx: DatabaseExecutor,
+  person: SidebarOwner,
+  conversationId: string,
+  kind: SQL,
+) {
+  return and(
+    eq(messagingParticipants.conversationId, conversationId),
+    eq(messagingParticipants.actorEntityId, person.actorEntityId),
+    isNull(messagingParticipants.leftAt),
+    inArray(
+      messagingParticipants.conversationId,
+      tx
+        .select({ id: messagingConversations.id })
+        .from(messagingConversations)
+        .where(and(eq(messagingConversations.id, conversationId), kind)),
+    ),
+  );
+}
 
 const ownedBy = (person: SidebarOwner) =>
   and(
@@ -140,23 +161,7 @@ export async function placeConversation(
     .update(messagingParticipants)
     .set({ sidebarSectionId: sectionId })
     .where(
-      and(
-        eq(messagingParticipants.conversationId, conversationId),
-        eq(messagingParticipants.actorEntityId, person.actorEntityId),
-        isNull(messagingParticipants.leftAt),
-        inArray(
-          messagingParticipants.conversationId,
-          tx
-            .select({ id: messagingConversations.id })
-            .from(messagingConversations)
-            .where(
-              and(
-                eq(messagingConversations.id, conversationId),
-                isNull(messagingConversations.subjectEntityId),
-              ),
-            ),
-        ),
-      ),
+      joinedParticipant(tx, person, conversationId, isNull(messagingConversations.subjectEntityId)),
     )
     .returning({ conversationId: messagingParticipants.conversationId });
   if (!moved.length) throw new AccessDeniedError();
@@ -176,22 +181,11 @@ export async function hideConversation(
     .update(messagingParticipants)
     .set({ sidebarHiddenAt: hidden ? sql`now()` : null })
     .where(
-      and(
-        eq(messagingParticipants.conversationId, conversationId),
-        eq(messagingParticipants.actorEntityId, person.actorEntityId),
-        isNull(messagingParticipants.leftAt),
-        inArray(
-          messagingParticipants.conversationId,
-          tx
-            .select({ id: messagingConversations.id })
-            .from(messagingConversations)
-            .where(
-              and(
-                eq(messagingConversations.id, conversationId),
-                inArray(messagingConversations.kind, hideableKinds),
-              ),
-            ),
-        ),
+      joinedParticipant(
+        tx,
+        person,
+        conversationId,
+        inArray(messagingConversations.kind, hideableKinds),
       ),
     )
     .returning({ hiddenAt: messagingParticipants.sidebarHiddenAt });

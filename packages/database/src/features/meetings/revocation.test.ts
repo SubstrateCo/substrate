@@ -204,5 +204,6 @@ test("composed channel removal serializes with a competing heartbeat and commits
   expect(removal.hints).toContainEqual({
     audience: ["conversation", conversationId],
     domain: "meetings",
+    scope: "call",
   });
 });

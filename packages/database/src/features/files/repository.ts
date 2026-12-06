@@ -212,24 +212,23 @@ export function createAttachmentRepository(context: RepositoryContext) {
       messageId: string;
       attachmentId: string;
     }) {
-      return db.transaction(async (tx) => {
-        await messagingSession(tx, identity);
-        await loadConversation(tx, identity, input.conversationId);
-        const [row] = await tx
-          .select({ file: storedFiles })
-          .from(messageAttachments)
-          .innerJoin(messagingMessages, attachedLiveMessage)
-          .innerJoin(storedFiles, eq(storedFiles.id, messageAttachments.fileId))
-          .where(
-            and(
-              eq(messageAttachments.conversationId, input.conversationId),
-              eq(messageAttachments.messageId, input.messageId),
-              eq(messageAttachments.id, input.attachmentId),
-            ),
-          );
-        if (!row) throw new AccessDeniedError();
-        return row.file;
-      });
+      // Reads only: a read-committed transaction would add BEGIN and COMMIT, not one snapshot.
+      await messagingSession(db, identity);
+      await loadConversation(db, identity, input.conversationId);
+      const [row] = await db
+        .select({ file: storedFiles })
+        .from(messageAttachments)
+        .innerJoin(messagingMessages, attachedLiveMessage)
+        .innerJoin(storedFiles, eq(storedFiles.id, messageAttachments.fileId))
+        .where(
+          and(
+            eq(messageAttachments.conversationId, input.conversationId),
+            eq(messageAttachments.messageId, input.messageId),
+            eq(messageAttachments.id, input.attachmentId),
+          ),
+        );
+      if (!row) throw new AccessDeniedError();
+      return row.file;
     },
   };
 }

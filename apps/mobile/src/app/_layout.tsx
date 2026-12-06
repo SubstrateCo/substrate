@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { AuthProvider } from "@/auth/provider";
 import { AppErrorScreen } from "@/components/layout/error-screen";
+import { queryDefaults } from "@/queries/defaults";
 import { MobileThemeProvider } from "@/theme";
 import { Stack, type ErrorBoundaryProps } from "expo-router";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -14,15 +15,7 @@ export function ErrorBoundary(props: ErrorBoundaryProps) {
 }
 
 export default function RootLayout() {
-  const [client] = useState(
-    () =>
-      new QueryClient({
-        defaultOptions: {
-          queries: { staleTime: 15_000, retry: 1 },
-          mutations: { retry: false, networkMode: "always" },
-        },
-      }),
-  );
+  const [client] = useState(() => new QueryClient({ defaultOptions: queryDefaults }));
 
   return (
     <GestureHandlerRootView className="flex-1">

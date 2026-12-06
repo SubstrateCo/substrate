@@ -35,6 +35,30 @@ test("project detail hides persistence failures behind the scoped detail read", 
   expect(getDetail).toHaveBeenCalledWith(projectEntityId);
 });
 
+test("the task read returns the description only to readers of its project", async () => {
+  await f.verifyEmails();
+  const alice = f.forActor(f.alice);
+  const project = await alice.projects.create({ name: "Described" });
+  const description = "d".repeat(2000);
+  const task = await alice.tasks.create({
+    projectEntityId: project.entityId,
+    title: "Described",
+    description,
+  });
+  const service = createTasksService({ publish: async (committed) => committed.result });
+  const read = async (userId: string) => {
+    const identity = { userId, organizationId: f.orgA };
+    const scope = {
+      ...scopeFixture(),
+      ...identity,
+      repositories: await createRepositories(f.db).forSession(identity),
+    };
+    return service.getTask(scope, { organizationId: f.orgA, taskEntityId: task.entityId });
+  };
+  expect(await read("alice")).toEqual({ success: true, data: { description } });
+  expect(await read("bob")).toMatchObject({ success: false, error: { code: "NOT_FOUND" } });
+});
+
 test("sharing checks the project type without a project read, publishes hints, and hides tasks as not found", async () => {
   await f.verifyEmails();
   const alice = f.forActor(f.alice);
@@ -130,6 +154,7 @@ test("project export consumes startup records and pages from the last task curso
     assignee: null,
     projectName: project.name,
     updatedAt,
+    cursorUpdatedAt: updatedAt.toISOString(),
     archivedAt: null,
   }));
   const exportStart = mock(async () => ({ project, firstPage: rows.slice(0, 100) }));

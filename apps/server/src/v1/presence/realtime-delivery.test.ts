@@ -4,7 +4,7 @@ import { resolveReceiver } from "@substrate/database/realtime";
 import { member, organization } from "@substrate/database/schema";
 import { realtimeOutbox } from "@substrate/database/schema";
 import { readPresencePreferences, writePresencePreferences } from "@substrate/database/trusted";
-import { claimOutbox, finishOutbox } from "@substrate/database/trusted";
+import { finishOutbox, pruneRecords } from "@substrate/database/trusted";
 
 import { ensureHumanActor } from "../../../../../packages/database/src/core/actors/provisioning/provisioning";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
@@ -15,6 +15,7 @@ import { createRealtimeSubscription } from "../realtime/fanout/subscription";
 import { createRealtimeHub } from "../realtime/hub";
 import { dispatchRealtimeChanges } from "../realtime/service";
 import { createPresenceRealtime } from "./realtime";
+import { presenceCheckMs, presenceDeadlineMs } from "./store/lease-script";
 import { createPresenceStore } from "./store/store";
 import { createPresenceSubscription, type PresenceInterests } from "./subscription";
 import { presenceFixture } from "./test-support";
@@ -207,6 +208,9 @@ test("presence freshness SQL is coalesced per user across devices and healthy re
     expect(queries).toEqual([]);
     setSystemTime(new Date(now + 60_002));
     await Promise.all(["one", "two", "three"].map((id) => Promise.resolve(manager.pong(id))));
+    expect(queries).toEqual([]);
+    setSystemTime(new Date(now + presenceCheckMs + 2));
+    await Promise.all(["one", "two", "three"].map((id) => Promise.resolve(manager.pong(id))));
     expect(queries).toHaveLength(1);
     expect(failures).toBe(0);
     expect(events).toEqual([]);
@@ -224,7 +228,7 @@ test("presence busy actor deltas cannot postpone visibility refresh for other wa
   try {
     setSystemTime(new Date(now + 30_000));
     await s.manager.receive({ type: "state", userId: "bob", state: "active" });
-    setSystemTime(new Date(now + 61_000));
+    setSystemTime(new Date(now + presenceCheckMs + 1_000));
     await s.manager.receive({ type: "state", userId: "bob", state: "active" });
     expect(s.events.at(-1)).toMatchObject({ entries: [[f.outsider, "offline"]] });
   } finally {
@@ -236,7 +240,7 @@ test("presence watched visibility cannot remain cached past its hard safety dead
   const s = await fixture();
   await s.manager.message("alice", { type: "presence.watch", actorIds: [f.outsider] });
   try {
-    setSystemTime(new Date(Date.now() + 90_001));
+    setSystemTime(new Date(Date.now() + presenceDeadlineMs + 1));
     await s.manager.pong("alice");
     expect(s.failures).toBe(1);
   } finally {
@@ -276,7 +280,7 @@ test("presence dropped preference outbox hints cannot leave global offline or wo
       .update(realtimeOutbox)
       .set({ attempts: 12 })
       .where(eq(realtimeOutbox.id, committed.outbox.id));
-    await claimOutbox(f.db);
+    await pruneRecords(f.db);
     expect(
       await f.db.select().from(realtimeOutbox).where(eq(realtimeOutbox.id, committed.outbox.id)),
     ).toEqual([]);
@@ -304,7 +308,7 @@ test("presence dropped preference outbox hints cannot leave global offline or wo
     await manager.message("viewer", { type: "presence.watch", actorIds: [f.outsider] });
     expect(events.at(-1)).toMatchObject({ entries: [[f.outsider, "active"]] });
     await loseHint({ sharing: false });
-    setSystemTime(new Date(now + 61_000));
+    setSystemTime(new Date(now + presenceCheckMs + 1_000));
     await Promise.all(
       ["source", "viewer"].map(async (id) => {
         await manager.pong(id);
@@ -315,7 +319,7 @@ test("presence dropped preference outbox hints cannot leave global offline or wo
     expect(await store.mutate({ userId: "outsider" }, "read")).toBe("active");
     expect(ownerEvents.at(-1)).toMatchObject({ domain: "presence-preferences" });
     await loseHint({ sharing: true });
-    setSystemTime(new Date(now + 122_000));
+    setSystemTime(new Date(now + 2 * (presenceCheckMs + 1_000)));
     await Promise.all(
       ["source", "viewer"].map(async (id) => {
         await manager.pong(id);
@@ -324,7 +328,7 @@ test("presence dropped preference outbox hints cannot leave global offline or wo
     expect(events.at(-1)).toMatchObject({ entries: [[f.outsider, "active"]] });
     const ownerCount = ownerEvents.length;
     await loseHint({ mode: "offline" });
-    setSystemTime(new Date(now + 183_000));
+    setSystemTime(new Date(now + 3 * (presenceCheckMs + 1_000)));
     await Promise.all(
       ["source", "viewer"].map(async (id) => {
         await manager.pong(id);
@@ -385,7 +389,8 @@ test("presence durable preference replay recovers publisher failure and reads la
       record: async () => {
         throw new Error("Committed writes already have an outbox");
       },
-      finish: (id) => finishOutbox(f.db, id),
+      finish: (id) => finishOutbox(f.db, [id]),
+      retry: () => {},
     },
   );
   await publish(committed.hints, committed.outbox);

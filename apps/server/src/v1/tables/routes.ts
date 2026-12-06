@@ -2,6 +2,7 @@ import {
   tableList,
   tableRequest,
   tableRowRequest,
+  tablePeopleRequest,
   tablesMutation,
   tablesQuery,
 } from "@substrate/contracts/tables/input";
@@ -18,6 +19,9 @@ export function createTablesRoutes(service: TablesService, scopes: Scopes) {
     )
     .get("/table", v("query", tableRequest), scopes.workspace("query"), async (c) =>
       respond(c, await service.get(c.var.scope, c.req.valid("query"))),
+    )
+    .get("/people", v("query", tablePeopleRequest), scopes.workspace("query"), async (c) =>
+      respond(c, await service.people(c.var.scope, c.req.valid("query"))),
     )
     .get("/row", v("query", tableRowRequest), scopes.workspace("query"), async (c) =>
       respond(c, await service.row(c.var.scope, c.req.valid("query"))),

@@ -1,6 +1,15 @@
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
-import { messagingConversations, messagingParticipants, user, userAgents } from "../../schema";
+import { commit } from "../../core/effects";
+import { humanAdminActors } from "../../core/organizations/roles";
+import { measureDatabaseWork } from "../../measurement";
+import {
+  member,
+  messagingConversations,
+  messagingParticipants,
+  user,
+  userAgents,
+} from "../../schema";
 import { agentWorkFixture } from "../../testing/agent-work/agent-work";
 import { insertAgentActor } from "../../testing/agent-work/agents";
 import { dmTurn } from "../../testing/agent-work/turns";
@@ -12,7 +21,8 @@ import {
   conversationRemovalHints,
   invitationRefreshHints,
   profileRefreshHints,
-  projectAccessRefreshHints,
+  readerHints,
+  withRemovalHints,
 } from "./routing";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -85,34 +95,6 @@ test("profile changes refresh shared conversation labels across workspace bounda
   ).toBe(false);
 });
 
-test("project access hints reset only the granted actor and an agent's owner", async () => {
-  const workspace = realtimeKeys.organization(fixture.orgA);
-  expect(await projectAccessRefreshHints(fixture.db, fixture.orgA, fixture.bob)).toEqual([
-    { audience: workspace, domain: "tasks" },
-    { audience: realtimeKeys.actor(fixture.orgA, fixture.bob), domain: "access" },
-  ]);
-  const [definition] = await fixture.db
-    .insert(userAgents)
-    .values({
-      userId: "alice",
-      organizationId: fixture.orgA,
-      name: "Helper",
-      instructions: "",
-      avatarCode: "100000",
-      harness: "opencode",
-    })
-    .returning();
-  const agent = await insertAgentActor(fixture.db, {
-    organizationId: fixture.orgA,
-    userAgentId: definition!.id,
-  });
-  expect(await projectAccessRefreshHints(fixture.db, fixture.orgA, agent.entityId)).toEqual([
-    { audience: workspace, domain: "tasks" },
-    { audience: realtimeKeys.actor(fixture.orgA, agent.entityId), domain: "access" },
-    { audience: realtimeKeys.actor(fixture.orgA, fixture.alice), domain: "access" },
-  ]);
-});
-
 test("agent changes refresh the owner's agents and workspace labels without an access hint", async () => {
   const [definition] = await fixture.db
     .insert(userAgents)
@@ -135,25 +117,129 @@ test("agent changes refresh the owner's agents and workspace labels without an a
   ]);
 });
 
-test("invitation hints reach only the verified matching account and inviting workspace", async () => {
+test("invitation hints reach the workspace's admins and the verified invitee, not every member", async () => {
   await fixture.db.update(user).set({ emailVerified: true }).where(eq(user.id, "outsider"));
   const [recipient] = await fixture.db.select().from(user).where(eq(user.id, "outsider"));
   if (!recipient) throw new Error("Missing recipient");
-  expect(await invitationRefreshHints(fixture.db, fixture.orgA, recipient.email)).toEqual([
-    { audience: realtimeKeys.organization(fixture.orgA), domain: "organization" },
-    { audience: realtimeKeys.user("outsider"), domain: "organization" },
+  const admins = await humanAdminActors(fixture.db, [fixture.orgA]);
+  const members = await fixture.db
+    .select()
+    .from(member)
+    .where(eq(member.organizationId, fixture.orgA));
+  // The fixture's workspace has members who are not admins; they get no hint.
+  expect(admins.length).toBeLessThan(members.length);
+  const toAdmins = admins.map(({ actorId }): RealtimeHint => ({
+    audience: realtimeKeys.actor(fixture.orgA, actorId),
+    domain: "organization",
+    scope: "invitations",
+  }));
+  const hints = await invitationRefreshHints(fixture.db, fixture.orgA, recipient.email);
+  expect(hints).toEqual([
+    ...toAdmins,
+    { audience: realtimeKeys.user("outsider"), domain: "organization", scope: "invitations" },
   ]);
+  expect(hints.some((hint) => hint.audience[0] === "organization")).toBe(false);
   await fixture.db.update(user).set({ emailVerified: false }).where(eq(user.id, "outsider"));
-  expect(await invitationRefreshHints(fixture.db, fixture.orgA, recipient.email)).toEqual([
-    { audience: realtimeKeys.organization(fixture.orgA), domain: "organization" },
-  ]);
+  expect(await invitationRefreshHints(fixture.db, fixture.orgA, recipient.email)).toEqual(toAdmins);
+});
+
+test("an access removal rechecks the participants and leaves the workspace's lists on their own hints", async () => {
+  const [conversation] = await fixture.db
+    .insert(messagingConversations)
+    .values({
+      organizationId: fixture.orgA,
+      kind: "channel",
+      name: "Partner",
+      private: false,
+      createdBy: "alice",
+    })
+    .returning();
+  await fixture.db.insert(messagingParticipants).values(
+    [
+      [fixture.alice, fixture.orgA],
+      [fixture.outsider, fixture.orgB],
+    ].map(([actorEntityId, organizationId]) => ({
+      conversationId: conversation!.id,
+      actorEntityId: actorEntityId!,
+      actorType: "human" as const,
+      organizationId: organizationId!,
+    })),
+  );
+  const { hints } = await commit(fixture.db, (tx) =>
+    withRemovalHints(tx, [conversation!], async () => {}, { domain: "access" }),
+  );
+  expect(hints).toHaveLength(4);
+  expect(hints).toEqual(
+    expect.arrayContaining([
+      { audience: realtimeKeys.user("alice"), domain: "access" },
+      { audience: realtimeKeys.user("outsider"), domain: "access" },
+      // The host's members keep their access; only the conversation lists change.
+      { audience: realtimeKeys.organization(fixture.orgA), domain: "messaging" },
+      { audience: realtimeKeys.organization(fixture.orgA), domain: "context" },
+    ]),
+  );
+});
+
+test("deleting a private conversation hints its participants, not the workspace", async () => {
+  const [group] = await fixture.db
+    .insert(messagingConversations)
+    .values({ organizationId: fixture.orgA, kind: "group", createdBy: "alice" })
+    .returning();
+  await fixture.db.insert(messagingParticipants).values(
+    [fixture.alice, fixture.bob].map((actorEntityId) => ({
+      conversationId: group!.id,
+      actorEntityId,
+      actorType: "human" as const,
+      organizationId: fixture.orgA,
+    })),
+  );
+  const hints = await conversationRemovalHints(fixture.db, [group!]);
+  expect(hints).toHaveLength(4);
+  expect(hints).toEqual(
+    expect.arrayContaining(
+      ["alice", "bob"].flatMap((userId) => [
+        { audience: realtimeKeys.user(userId), domain: "messaging" },
+        { audience: realtimeKeys.user(userId), domain: "context" },
+      ]),
+    ),
+  );
+  // Without the private flag the workspace may read it, as before.
+  expect(
+    await conversationRemovalHints(fixture.db, [{ id: group!.id, organizationId: fixture.orgA }]),
+  ).toContainEqual({ audience: realtimeKeys.organization(fixture.orgA), domain: "messaging" });
+});
+
+test("reader hints name each current reader of a record in one read, not the workspace", async () => {
+  const alice = fixture.forActor(fixture.alice);
+  const project = await alice.projects.create({ name: "Shared" });
+  await alice.permissions.grant({
+    entityId: project.entityId,
+    actorEntityId: fixture.bob,
+    level: "view",
+  });
+  const access = (audience: RealtimeHint["audience"]) => ({ audience, domain: "access" as const });
+  const read = await measureDatabaseWork(() =>
+    readerHints(fixture.db, fixture.orgA, project.entityId, access),
+  );
+  expect(read.statements).toBe(1);
+  expect(read.result).toHaveLength(2);
+  expect(read.result).toEqual(
+    expect.arrayContaining([
+      access(realtimeKeys.actor(fixture.orgA, fixture.alice)),
+      access(realtimeKeys.actor(fixture.orgA, fixture.bob)),
+    ]),
+  );
 });
 
 test("removing a conversation with an agent request refreshes the owner's agent work", async () => {
   const { dm, call } = await agentWorkFixture(fixture);
   const removal = (id: string) =>
     conversationRemovalHints(fixture.db, [{ id, organizationId: fixture.orgA }]);
-  const agentWork: RealtimeHint = { audience: realtimeKeys.user("alice"), domain: "agent-work" };
+  const agentWork: RealtimeHint = {
+    audience: realtimeKeys.user("alice"),
+    domain: "agent-work",
+    workOrganizationId: fixture.orgA,
+  };
   expect(await removal(dm.id)).not.toContainEqual(agentWork);
   await call(
     "reply",

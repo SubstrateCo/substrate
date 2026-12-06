@@ -3,11 +3,13 @@ import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { registerDevice } from "../../../../core/devices/repository";
 import { ConflictError } from "../../../../errors";
-import { agentWorkItems } from "../../../../schema";
+import { agentTurnSourceMessages, agentWorkItems } from "../../../../schema";
 import { hostWork } from "../../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../../testing/agent-work/host";
 import { setupDatabase } from "../../../../testing/database/database";
+import { recordQueries } from "../../../../testing/queries";
 import { rejection } from "../../../../testing/rejection";
+import { createHostRepository } from "../repository";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -38,6 +40,59 @@ async function runningTurn() {
   }
   return { ...x, host, source, claimed: claimed!, batch: claimed!.items[0]!.id, steered };
 }
+
+test("a start records the sources of a turn that runs, without a progress post", async () => {
+  const x = await hostFixture(f);
+  const source = await x.alice.sendMessage(x.dm.id, "Summarize the week");
+  const [claimed] = await x.claim();
+  const host = await hostWork(f.db, x.agent.identity);
+  const sourceMessages = [
+    {
+      messageId: source.id,
+      conversationId: x.dm.id,
+      threadId: null,
+      createdAt: source.createdAt.toISOString(),
+    },
+  ];
+  const started = await host.start(claimed!.turn.id, {
+    attempt: 1,
+    droppedItemIds: [],
+    sourceMessages,
+  });
+  expect(started.result).toEqual({ status: "running" });
+  const recorded = await f.db
+    .select({ messageId: agentTurnSourceMessages.messageId })
+    .from(agentTurnSourceMessages)
+    .where(eq(agentTurnSourceMessages.turnId, claimed!.turn.id));
+  expect(recorded).toEqual([{ messageId: source.id }]);
+
+  // A turn that does not run records none: its only item is dropped, so it is cancelled.
+  await host.finish(claimed!.turn.id, {
+    attempt: 1,
+    status: "completed",
+    outcome: null,
+    error: null,
+    attentionReason: null,
+    interruption: null,
+    consumedItemIds: [],
+    stillQueuedItemIds: [],
+    usage: null,
+  });
+  const hidden = await x.alice.sendMessage(x.dm.id, "Hidden");
+  const [next] = await x.claim({}, new Date(Date.now() + 60_000));
+  const cancelled = await host.start(next!.turn.id, {
+    attempt: 1,
+    droppedItemIds: next!.items.map((item) => item.id),
+    sourceMessages: [{ ...sourceMessages[0]!, messageId: hidden.id }],
+  });
+  expect(cancelled.result).toEqual({ status: "cancelled" });
+  expect(
+    await f.db
+      .select()
+      .from(agentTurnSourceMessages)
+      .where(eq(agentTurnSourceMessages.turnId, next!.turn.id)),
+  ).toEqual([]);
+});
 
 test("finishing consumes the batch, requeues steered items still queued, and needs the owner for the rest", async () => {
   const x = await runningTurn();
@@ -148,7 +203,8 @@ test("a turn's inline decisions do not consume the same request's item in anothe
 
 test("a turn that needs attention keeps its batch, and a resume note queues a recovery item", async () => {
   const x = await runningTurn();
-  await x.host.finish(x.claimed.turn.id, {
+  const recorded = recordQueries();
+  await createHostRepository(recorded.db, x.identity).finish(x.claimed.turn.id, {
     attempt: 1,
     status: "needs_attention",
     outcome: null,
@@ -175,6 +231,17 @@ test("a turn that needs attention keeps its batch, and a resume note queues a re
     sourceRef: { source: "recovery", turnId: x.claimed.turn.id },
     lane: "system",
   });
+  // The finish reads the turn's session with the turn, also for the resume note. Before: one
+  // separate session read.
+  const sessionReads = recorded.queries.filter((query) =>
+    query.endsWith('from "agent_sessions" where "agent_sessions"."id" = $1'),
+  );
+  expect(sessionReads).toHaveLength(0);
+  expect(
+    recorded.queries.filter((query) =>
+      query.includes('from "agent_turns" left join "agent_sessions"'),
+    ),
+  ).toHaveLength(1);
 });
 
 test("only the device that holds the current attempt reports the turn", async () => {
@@ -243,8 +310,14 @@ test("progress hints say when only the activity text changed, and repeat nothing
   const report = async (input: { activity?: string | null; state?: "running" | "waiting" }) =>
     (await x.host.progress(x.claimed.turn.id, { attempt: 1, consumedItemIds: [], ...input })).hints;
   const audience = realtimeKeys.user("alice");
-  const owner: RealtimeHint = { audience, domain: "agent-work" };
-  const activity: RealtimeHint = { audience, domain: "agent-work", scope: "activity" };
+  const workOrganizationId = f.orgA;
+  const owner: RealtimeHint = { audience, domain: "agent-work", scope: "host", workOrganizationId };
+  const activity: RealtimeHint = {
+    audience,
+    domain: "agent-work",
+    scope: "activity",
+    workOrganizationId,
+  };
   const reading = { activity: "Reading the thread" };
   expect([await report(reading), await report(reading)]).toEqual([[activity], []]);
   expect(await report({ state: "waiting", activity: "Waiting for approval" })).toEqual([owner]);
@@ -273,6 +346,7 @@ test("progress hints when it first records the turn's source messages, and not a
     audience: realtimeKeys.user("alice"),
     domain: "agent-work",
     scope: "activity",
+    workOrganizationId: f.orgA,
   };
   expect([await report(), await report()]).toEqual([[activity], []]);
 });

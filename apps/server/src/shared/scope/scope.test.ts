@@ -19,14 +19,14 @@ for (const [session, code] of [
 ] as const) {
   test(`workspace rejects ${code} before workspace repositories or service access`, async () => {
     const forSession = mock(async () => scopeFixture().repositories);
-    const forOwnerSession = mock(async () => scopeFixture().owner);
+    const forVerifiedOwner = mock(() => scopeFixture().owner);
     const service = mock(() => success(null));
     const scopes = createTestScopes({
       api: {
         getSession: async () => session,
         getActiveMemberRole: async () => ({ role: "owner" }),
       },
-      repositories: { forSession, forOwnerSession },
+      repositories: { forSession, forVerifiedOwner },
     });
     const app = new Hono<ScopeEnv>().get(
       "/",
@@ -44,7 +44,7 @@ for (const [session, code] of [
 test("removed membership fails before the workspace service", async () => {
   const scopes = createTestScopes({
     repositories: {
-      forOwnerSession: async () => scopeFixture().owner,
+      forVerifiedOwner: () => scopeFixture().owner,
       forSession: async () => {
         throw new AccessDeniedError();
       },
@@ -59,10 +59,10 @@ test("removed membership fails before the workspace service", async () => {
 });
 
 test("workspace requests do not construct unused owner repositories", async () => {
-  const forOwnerSession = mock(async () => scopeFixture().owner);
+  const forVerifiedOwner = mock(() => scopeFixture().owner);
   const scopes = createTestScopes({
     repositories: {
-      forOwnerSession,
+      forVerifiedOwner,
       forSession: async () => scopeFixture().repositories,
     },
   });
@@ -70,17 +70,17 @@ test("workspace requests do not construct unused owner repositories", async () =
     c.json({ userId: c.var.scope.userId }),
   );
   expect(await (await app.request("/")).json()).toEqual({ userId: "user-1" });
-  expect(forOwnerSession).not.toHaveBeenCalled();
+  expect(forVerifiedOwner).not.toHaveBeenCalled();
 });
 
 test("owner scope works without an active workspace and parses only the installation header", async () => {
   const session = sessionFixture({ organizationId: null });
   const installationId = crypto.randomUUID();
-  const forOwnerSession = mock(async () => scopeFixture().owner);
+  const forVerifiedOwner = mock(() => scopeFixture().owner);
   const scopes = createTestScopes({
     api: { getSession: async () => session, getActiveMemberRole: async () => ({ role: "owner" }) },
     repositories: {
-      forOwnerSession,
+      forVerifiedOwner,
       forSession: async () => {
         throw new Error("No workspace");
       },
@@ -93,7 +93,7 @@ test("owner scope works without an active workspace and parses only the installa
     headers: { [desktopInstallationHeader]: installationId },
   });
   expect(await response.json()).toEqual({ userId: session.user.id });
-  expect(forOwnerSession).toHaveBeenCalledWith({
+  expect(forVerifiedOwner).toHaveBeenCalledWith({
     userId: session.user.id,
     installationId,
     organizationId: null,
@@ -139,7 +139,7 @@ test("member scope serves a named organization that is not the active one", asyn
       getSession: async () => sessionFixture({ organizationId: "active" }),
       getActiveMemberRole: async () => ({ role: "owner" }),
     },
-    repositories: { forSession, forOwnerSession: async () => scopeFixture().owner },
+    repositories: { forSession, forVerifiedOwner: () => scopeFixture().owner },
   });
   const app = new Hono<ScopeEnv>().get(
     "/",
@@ -162,7 +162,7 @@ test("member scope serves a named organization that is not the active one", asyn
 test("member scope refuses an organization the user is not a member of", async () => {
   const scopes = createTestScopes({
     repositories: {
-      forOwnerSession: async () => scopeFixture().owner,
+      forVerifiedOwner: () => scopeFixture().owner,
       forSession: async () => {
         throw new AccessDeniedError();
       },
@@ -238,7 +238,7 @@ test("settings membership is checked only for verified sessions with an active w
 test("device middleware constructs only the registered-device repository", async () => {
   const installationId = crypto.randomUUID();
   const forSession = mock(async () => scopeFixture().repositories);
-  const forOwnerSession = mock(async () => scopeFixture().owner);
+  const forVerifiedOwner = mock(() => scopeFixture().owner);
   const forDeviceSession = mock(
     async () =>
       // SAFETY: This boundary-only test never calls the native repository methods.
@@ -247,7 +247,7 @@ test("device middleware constructs only the registered-device repository", async
       >,
   );
   const scopes = createTestScopes({
-    repositories: { forSession, forOwnerSession, forDeviceSession },
+    repositories: { forSession, forVerifiedOwner, forDeviceSession },
   });
   const app = new Hono().post(
     "/",
@@ -263,5 +263,5 @@ test("device middleware constructs only the registered-device repository", async
   expect(await response.json()).toEqual({ userId: "user-1" });
   expect(forDeviceSession).toHaveBeenCalledTimes(1);
   expect(forSession).not.toHaveBeenCalled();
-  expect(forOwnerSession).not.toHaveBeenCalled();
+  expect(forVerifiedOwner).not.toHaveBeenCalled();
 });

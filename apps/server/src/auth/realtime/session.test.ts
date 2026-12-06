@@ -2,13 +2,16 @@ import { testReceiver } from "../../v1/realtime/test-support";
 import { createRealtimeAuthenticator } from "./session";
 import { expect, test } from "bun:test";
 
+const expiresAt = new Date("2026-01-02T00:00:00Z");
+const sessionExpiresAt = expiresAt.getTime();
+
 test("requires a live verified session with exact organization scope without renewing it", async () => {
   let current: {
     user: { id: string; emailVerified: boolean };
-    session: { activeOrganizationId: string | null };
+    session: { activeOrganizationId: string | null; expiresAt: Date };
   } | null = {
     user: { id: "user", emailVerified: true },
-    session: { activeOrganizationId: "org" },
+    session: { activeOrganizationId: "org", expiresAt },
   };
   const queries: unknown[] = [];
   const authenticate = createRealtimeAuthenticator(
@@ -22,9 +25,11 @@ test("requires a live verified session with exact organization scope without ren
     async (identity) => testReceiver({ ...identity, actorId: "actor" }),
   );
   const headers = new Headers({ cookie: "session" });
-  expect(await authenticate(headers, "org")).toEqual(
-    testReceiver({ userId: "user", organizationId: "org", actorId: "actor" }),
-  );
+  // The hub checks the session again when it expires.
+  expect(await authenticate(headers, "org")).toEqual({
+    ...testReceiver({ userId: "user", organizationId: "org", actorId: "actor" }),
+    sessionExpiresAt,
+  });
   expect(await authenticate(headers, null)).toBeNull();
   expect(await authenticate(headers, "other")).toBeNull();
   current.user.emailVerified = false;
@@ -44,7 +49,7 @@ test("connect permission uses the database receiver resolver and supports accoun
     {
       getSession: async () => ({
         user: { id: "user", emailVerified: true },
-        session: { activeOrganizationId: organizationId },
+        session: { activeOrganizationId: organizationId, expiresAt },
       }),
     },
     async (identity) => {
@@ -56,13 +61,15 @@ test("connect permission uses the database receiver resolver and supports accoun
   );
   expect(await authenticate(new Headers(), "org")).toBeNull();
   allowed = true;
-  expect(await authenticate(new Headers(), "org")).toEqual(
-    testReceiver({ userId: "user", organizationId: "org", actorId: "actor" }),
-  );
+  expect(await authenticate(new Headers(), "org")).toEqual({
+    ...testReceiver({ userId: "user", organizationId: "org", actorId: "actor" }),
+    sessionExpiresAt,
+  });
   organizationId = null;
-  expect(await authenticate(new Headers(), null)).toEqual(
-    testReceiver({ userId: "user", organizationId: null, actorId: null }),
-  );
+  expect(await authenticate(new Headers(), null)).toEqual({
+    ...testReceiver({ userId: "user", organizationId: null, actorId: null }),
+    sessionExpiresAt,
+  });
   expect(identities).toEqual([
     { userId: "user", organizationId: "org" },
     { userId: "user", organizationId: "org" },

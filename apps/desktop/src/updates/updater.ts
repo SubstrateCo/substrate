@@ -19,7 +19,15 @@ export interface UpdateEngine {
 
 export type UpdateInstall = DesktopUpdateStatus["install"];
 
-export const updateCheckIntervalMs = 10 * 60 * 1000;
+/** Owner decision D5: once an hour, as VS Code does, plus at start and after sleep or a lock. */
+export const updateCheckIntervalMs = 60 * 60 * 1000;
+
+const powerEvents = ["suspend", "resume", "lock-screen", "unlock-screen"] as const;
+type PowerEvent = (typeof powerEvents)[number];
+export interface UpdatePower {
+  on(event: PowerEvent, listener: () => void): void;
+  removeListener(event: PowerEvent, listener: () => void): void;
+}
 
 /**
  * Windows NSIS builds download and install updates. Unsigned macOS builds cannot install through
@@ -42,6 +50,9 @@ export function createDesktopUpdater(options: {
   openExternal: (url: string) => Promise<void>;
   prepareInstall: () => Promise<void>;
   log: (message: string, error: Error) => void;
+  /** Checks pause while the system sleeps or is locked, and catch up when it returns. */
+  power?: UpdatePower;
+  now?: () => number;
 }) {
   const { appVersion, log, onChange } = options;
   const engine = options.install === "unavailable" ? undefined : options.engine;
@@ -51,6 +62,11 @@ export function createDesktopUpdater(options: {
   let installing = false;
   let attentionVersion: string | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
+  let started = false;
+  let asleep = false;
+  let locked = false;
+  let checkedAt = Number.NEGATIVE_INFINITY;
+  const now = options.now ?? Date.now;
 
   const status = (): DesktopUpdateStatus => ({ appVersion, install, state });
   function set(next: DesktopUpdateState) {
@@ -121,6 +137,7 @@ export function createDesktopUpdater(options: {
   async function check(manual: boolean) {
     const hasUpdate = state.status === "downloading" || state.status === "ready";
     if (engine && !installing && !hasUpdate) {
+      if (!pendingCheck) checkedAt = now();
       pendingCheck ??= runCheck(manual).finally(() => {
         pendingCheck = undefined;
       });
@@ -129,17 +146,57 @@ export function createDesktopUpdater(options: {
     return status();
   }
 
+  /** A found update needs no more checks, unless it fails. */
+  const found = () => state.status === "available" || state.status === "downloading";
+
+  function schedule() {
+    if (timer) clearInterval(timer);
+    timer = undefined;
+    if (!started || asleep || locked) return;
+    timer = setInterval(() => {
+      if (!found()) void check(false);
+    }, updateCheckIntervalMs);
+  }
+
+  const power: Record<PowerEvent, () => void> = {
+    suspend: () => {
+      asleep = true;
+      schedule();
+    },
+    "lock-screen": () => {
+      locked = true;
+      schedule();
+    },
+    resume: () => {
+      asleep = false;
+      returned();
+    },
+    "unlock-screen": () => {
+      locked = false;
+      returned();
+    },
+  };
+  /** Back from sleep or a lock: check once if the last check is an hour old, then hourly. */
+  function returned() {
+    if (!started || asleep || locked) return;
+    if (!found() && now() - checkedAt >= updateCheckIntervalMs) void check(false);
+    schedule();
+  }
+
   return {
     status,
     checkForUpdates: () => check(true),
     start() {
-      if (!engine || timer) return;
+      if (!engine || started) return;
+      started = true;
+      for (const event of powerEvents) options.power?.on(event, power[event]);
       void check(false);
-      timer = setInterval(() => void check(false), updateCheckIntervalMs);
+      schedule();
     },
     stop() {
-      if (timer) clearInterval(timer);
-      timer = undefined;
+      started = false;
+      for (const event of powerEvents) options.power?.removeListener(event, power[event]);
+      schedule();
     },
     async installNow() {
       // After a successful call the app quits. A second call would reset electron-updater's

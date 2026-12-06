@@ -18,6 +18,7 @@ import type {
   removeAgentInput,
   removeMemberInput,
   messageTargetInput,
+  messageSummaryInput,
   editMessageInput,
   settleMessageInput,
   moveThreadInput,
@@ -40,6 +41,14 @@ export const createConversation = ({ data, signal }: ApiInput<z.input<typeof con
   readResult(api.messaging.conversations.$post({ json: data }, { init: { signal } }));
 export const sendMessage = ({ data, signal }: ApiInput<z.input<typeof messageInput>>) =>
   readResult(api.messaging.messages.$post({ json: data }, { init: { signal } }));
+const getMessageSummary = ({ data, signal }: ApiInput<z.input<typeof messageSummaryInput>>) =>
+  readResult(api.messaging.messages.summary.$get({ query: data }, { init: { signal } }));
+/** A message's reactions and reply count, as a history page shows them. */
+export const loadMessageSummary = (
+  organizationId: string,
+  conversationId: string,
+  messageId: string,
+) => getMessageSummary({ data: { organizationId, conversationId, messageId } });
 export const toggleReaction = ({ data, signal }: ApiInput<z.input<typeof reactionInput>>) =>
   readResult(api.messaging.reactions.$post({ json: data }, { init: { signal } }));
 export const listReactions = ({
@@ -92,6 +101,15 @@ export const listManagedConversations = ({
   signal,
 }: ApiInput<z.input<typeof workspaceInput>>) =>
   readResult(api.messaging.conversations.managed.$get({ query: data }, { init: { signal } }));
+export const listManagedMembers = ({
+  data,
+  signal,
+}: ApiInput<z.input<typeof conversationTargetInput>>) =>
+  readResult(
+    api.messaging.conversations.managed.members.$get({ query: data }, { init: { signal } }),
+  );
+export const listMembers = ({ data, signal }: ApiInput<z.input<typeof conversationTargetInput>>) =>
+  readResult(api.messaging.conversations.members.$get({ query: data }, { init: { signal } }));
 export const getDeleteImpact = ({
   data,
   signal,

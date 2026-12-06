@@ -11,7 +11,6 @@ import { actors } from "../../core/actors/schema";
 import { account } from "../../core/authentication/schema";
 import { entities } from "../../core/entities/schema";
 import { entityType } from "../../core/entities/type";
-import { idColumn } from "../../core/ids";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -20,6 +19,7 @@ import {
   index,
   integer,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -133,8 +133,9 @@ export const calendarEvents = pgTable(
       table.calendarEntityId,
       table.startsAt,
     ),
+    // The ended-meeting poll reads each consenting calendar's unprocessed meetings by end time.
     index("calendar_events_completion_idx")
-      .on(table.endsAt)
+      .on(table.organizationId, table.calendarEntityId, table.endsAt)
       .where(
         sql`${table.interactionsRecordedAt} IS NULL AND ${table.kind} = 'default' AND ${table.status} <> 'cancelled'`,
       ),
@@ -144,7 +145,6 @@ export const calendarEvents = pgTable(
 export const calendarEventAttendees = pgTable(
   "calendar_event_attendees",
   {
-    id: idColumn(),
     organizationId: text("organization_id").notNull(),
     eventEntityId: uuid("event_entity_id").notNull(),
     email: text("email").notNull(),
@@ -161,11 +161,7 @@ export const calendarEventAttendees = pgTable(
       columns: [table.organizationId, table.eventEntityId],
       foreignColumns: [calendarEvents.organizationId, calendarEvents.entityId],
     }).onDelete("cascade"),
-    unique("calendar_event_attendees_email_unique").on(
-      table.organizationId,
-      table.eventEntityId,
-      table.normalizedEmail,
-    ),
+    primaryKey({ columns: [table.organizationId, table.eventEntityId, table.normalizedEmail] }),
     check("calendar_event_attendees_email_check", sql`length(trim(${table.normalizedEmail})) > 0`),
     index("calendar_event_attendees_email_idx").on(table.organizationId, table.normalizedEmail),
   ],

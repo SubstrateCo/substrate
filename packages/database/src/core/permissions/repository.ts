@@ -88,10 +88,13 @@ export async function changePermission(
     audience: realtimeKeys.actor(scope.organizationId, input.actorEntityId),
     domain: "access",
   });
-  ctx.effects.hint({
-    audience: realtimeKeys.organization(scope.organizationId),
-    domain: entity.entityType === "project" ? "tasks" : "access",
-  });
+  // Only the container's readers see its grants; the person's own access changes above.
+  const readers = realtimeKeys.entity(scope.organizationId, entityId);
+  ctx.effects.hint(
+    entity.entityType === "project"
+      ? { audience: readers, domain: "tasks", projectId: entityId }
+      : { audience: readers, domain: "access" },
+  );
 }
 
 export function permissionRepository(context: RepositoryContext) {

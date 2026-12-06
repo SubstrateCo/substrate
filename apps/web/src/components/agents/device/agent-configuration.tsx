@@ -33,7 +33,11 @@ import {
   localAgentConfiguration,
   localConfigurationOptions,
 } from "@/queries/agents/local-configuration";
-import { skillPackageController, skillPackagesOptions } from "@/queries/agents/skill-catalog";
+import {
+  skillPackageController,
+  skillPackagesOptions,
+  useSkillChangeSync,
+} from "@/queries/agents/skill-catalog";
 import { Pencil, Plus, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -223,6 +227,7 @@ export function AgentConfiguration({
     restoreFocus,
   } = useStateDialog<ConfigurationDialog>(container);
   const configuration = useQuery(localConfigurationOptions(userId, local));
+  useSkillChangeSync(userId, organizationId);
   const packages = useQuery(
     skillPackagesOptions(
       userId,

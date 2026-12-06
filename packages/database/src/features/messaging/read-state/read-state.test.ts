@@ -1,16 +1,19 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { commit } from "../../../core/effects";
+import { workspaceContext } from "../../../core/session/workspace";
 import { AccessDeniedError } from "../../../errors";
 import { ActorRepositories } from "../../../repositories";
 import { setupDatabase } from "../../../testing/database/database";
+import { explainAnalyze, rowsVisited } from "../../../testing/plans";
+import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { notificationWorkspacePreferences } from "../../notifications/preferences/preferences.schema";
 import { notifications } from "../../notifications/schema";
 import { messagingMessages, messagingParticipants } from "../schema";
-import { createMessagingService } from "../service";
+import { createMessagingRepository, createMessagingService } from "../service";
 import { expect, test } from "bun:test";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 const reads = (userId = "bob", organizationId = f.orgA) =>
@@ -49,6 +52,66 @@ test("read positions persist, exclude own messages, and never move backwards", a
   expect(await reads().unreadCounts()).toEqual([]);
   const next = await alice.sendMessage(conversation.id, "new");
   expect(await reads().unreadCounts()).toEqual([unread(conversation.id, 1, next.id)]);
+});
+
+test("one conversation's unread row matches the full read and visits only that conversation", async () => {
+  await f.verifyEmails();
+  const alice = f.messaging("alice");
+  const busy = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
+  const quiet = await alice.createConversation({
+    kind: "group",
+    emails: ["bob@example.com", "outside@example.com"],
+  });
+  const done = await alice.createConversation({ kind: "channel", name: "Done" });
+  await f.messaging("bob").joinConversation(done.id);
+  const root = await alice.sendMessage(busy.id, "root");
+  await f.db.insert(messagingMessages).values(
+    Array.from({ length: 2000 }, (_, index) => ({
+      authorOrganizationId: f.orgA,
+      conversationId: busy.id,
+      authorActorEntityId: f.alice,
+      body: `Backlog ${index}`,
+      threadId: index % 2 ? root.id : null,
+    })),
+  );
+  const own = await f.messaging("bob").sendMessage(quiet.id, "my topic");
+  await alice.sendMessage(quiet.id, `@[person:${f.bob}] look`);
+  await alice.sendMessage(quiet.id, "a reply", own.id);
+  await mark(done.id, (await alice.sendMessage(done.id, "read")).id);
+  await f.db.execute(sql`analyze ${messagingMessages}`);
+  const scope = { userId: "bob", organizationId: f.orgA };
+  const resolved = await workspaceContext(f.db, scope);
+  const measure = async (conversationId?: string) => {
+    const recorded = recordQueries();
+    const rows = await createMessagingRepository(recorded.db, scope, resolved).unreadCounts(
+      conversationId,
+    );
+    expect(recorded.queries).toHaveLength(2);
+    let visited = 0;
+    for (const [index, query] of recorded.queries.entries())
+      // The candidate messages, not the follow check of a thread, which the planner may scan
+      // whole on a table this small.
+      visited += rowsVisited(
+        await explainAnalyze(query, recorded.parameters[index]!),
+        (node) =>
+          node["Relation Name"] === "messaging_messages" && node.Alias !== "followed_in_thread",
+      );
+    return { rows, visited };
+  };
+  const full = await measure();
+  expect(full.rows.map((row) => row.conversationId).toSorted()).toEqual(
+    [busy.id, quiet.id].toSorted(),
+  );
+  const one = await measure(quiet.id);
+  expect(one.rows).toEqual(full.rows.filter((row) => row.conversationId === quiet.id));
+  console.log(JSON.stringify({ unreadVisited: { full: full.visited, one: one.visited } }));
+  expect(full.visited).toBeGreaterThan(2000);
+  expect(one.visited).toBeLessThan(100);
+  expect(await reads().unreadCounts(busy.id)).toEqual(
+    full.rows.filter((row) => row.conversationId === busy.id),
+  );
+  expect(await reads().unreadCounts(done.id)).toEqual([]);
+  expect(await reads("outsider", f.orgB).unreadCounts(busy.id)).toEqual([]);
 });
 
 test("each reader's first unread message follows their own read position and skips their own messages", async () => {
@@ -206,8 +269,14 @@ test("unchanged and older read positions publish no refresh hints", async () => 
   const conversation = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   const first = await alice.sendMessage(conversation.id, "first");
   const last = await alice.sendMessage(conversation.id, "last");
+  // The hint names the conversation, so the reader's devices recount only its unread row.
   expect((await mark(conversation.id, last.id)).hints).toEqual([
-    { audience: realtimeKeys.actor(f.orgA, f.bob), domain: "messaging", scope: "read" },
+    {
+      audience: realtimeKeys.actor(f.orgA, f.bob),
+      domain: "messaging",
+      scope: "read",
+      conversationId: conversation.id,
+    },
     { audience: realtimeKeys.user("bob"), domain: "notifications" },
   ]);
   expect((await mark(conversation.id, last.id)).hints).toEqual([]);

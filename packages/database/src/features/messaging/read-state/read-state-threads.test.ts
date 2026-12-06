@@ -1,11 +1,15 @@
 import { commit } from "../../../core/effects";
+import { workspaceContext } from "../../../core/session/workspace";
 import { AccessDeniedError } from "../../../errors";
 import { setupDatabase } from "../../../testing/database/database";
+import { explainAnalyze, rowsVisited } from "../../../testing/plans";
+import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { notifications } from "../../notifications/schema";
-import { createMessagingService } from "../service";
+import { messagingMessages } from "../schema";
+import { createMessagingRepository, createMessagingService } from "../service";
 import { expect, test } from "bun:test";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 const reads = () => createMessagingService(f.db, { userId: "bob", organizationId: f.orgA });
@@ -101,6 +105,66 @@ test("outside direct messages, replies count only in threads the reader follows"
     { unreadCount: 1, unreadReplyThreadIds: [own.id] },
   ]);
   expect(await reads().unreadMessageIds()).toEqual([answer.id]);
+});
+
+test("unread replies check whether the reader follows each thread once, not once per reply", async () => {
+  await f.verifyEmails();
+  const alice = f.messaging("alice");
+  const channel = await alice.createConversation({ kind: "channel", name: "Busy" });
+  await f.messaging("bob").joinConversation(channel.id);
+  const busy = await alice.sendMessage(channel.id, "a busy thread");
+  const own = await f.messaging("bob").sendMessage(channel.id, "my question");
+  await mark(channel.id, own.id);
+  const answer = await alice.sendMessage(channel.id, "an answer", own.id);
+  const replies = (count: number) =>
+    f.db.insert(messagingMessages).values(
+      Array.from({ length: count }, (_, index) => ({
+        authorOrganizationId: f.orgA,
+        conversationId: channel.id,
+        authorActorEntityId: f.alice,
+        body: `Reply ${index}`,
+        threadId: busy.id,
+      })),
+    );
+  const measure = async () => {
+    await f.db.execute(sql`analyze ${messagingMessages}`);
+    const scope = { userId: "bob", organizationId: f.orgA };
+    const recorded = recordQueries();
+    const reader = createMessagingRepository(
+      recorded.db,
+      scope,
+      await workspaceContext(f.db, scope),
+    );
+    const [counts, ids] = [await reader.unreadCounts(), await reader.unreadMessageIds()];
+    let visited = 0;
+    for (const [index, query] of recorded.queries.entries())
+      visited += rowsVisited(
+        await explainAnalyze(query, recorded.parameters[index]!),
+        (node) => node["Relation Name"] === "messaging_messages",
+      );
+    return { counts, ids, visited };
+  };
+  await replies(100);
+  const small = await measure();
+  await replies(400);
+  const large = await measure();
+  console.log(JSON.stringify({ replies: { small: small.visited, large: large.visited } }));
+  for (const { counts, ids } of [small, large]) {
+    expect(counts).toEqual([
+      {
+        conversationId: channel.id,
+        unreadCount: 1,
+        mentionCount: 0,
+        badgeCount: 1,
+        firstUnreadMessageId: null,
+        unreadReplyThreadIds: [own.id],
+      },
+    ]);
+    expect(ids).toEqual([answer.id]);
+  }
+  // Five times the replies visit at most about five times the rows: linear, not quadratic.
+  expect(large.visited).toBeLessThan(small.visited * 6);
+  expect(large.visited).toBeLessThan(20_000);
 });
 
 const follow = (conversationId: string, threadId: string, following: boolean) =>

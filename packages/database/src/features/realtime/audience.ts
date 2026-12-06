@@ -7,7 +7,7 @@ import { entities } from "../../core/entities/schema";
 import type { DatabaseExecutor } from "../../core/executor";
 import { entityReaders } from "../../core/permissions/visibility";
 import { conversationReaders } from "../messaging/access";
-import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 
 declare const resolved: unique symbol;
 
@@ -108,10 +108,26 @@ export async function resolveReceivers(
 
 export type AudienceFilter = (receiver: RealtimeReceiver) => boolean;
 
+/**
+ * The receivers of an audience. With `candidates`, the filter is exact for those receivers only
+ * and reads only their rows; it answers false for anyone else.
+ */
 export async function audienceRecipients(
   db: DatabaseExecutor,
   audience: Readonly<RealtimeAudience>,
+  candidates?: readonly RealtimeReceiver[],
 ): Promise<AudienceFilter> {
+  const candidateActors = (organizationId?: string) =>
+    candidates && [
+      ...new Set(
+        candidates.flatMap((candidate) =>
+          candidate.actorId &&
+          (organizationId === undefined || candidate.organizationId === organizationId)
+            ? [candidate.actorId]
+            : [],
+        ),
+      ),
+    ];
   const workspace = (receiver: RealtimeReceiver) =>
     receiver.organizationId !== null && receiver.actorId !== null;
   switch (audience[0]) {
@@ -125,7 +141,7 @@ export async function audienceRecipients(
         receiver.organizationId === audience[1] &&
         receiver.actorId === audience[2];
     case "conversation": {
-      const { publicIn, readers } = await conversationReaders(db, audience[1]);
+      const { publicIn, readers } = await conversationReaders(db, audience[1], candidateActors());
       const members = new Set(
         readers.map((reader) => JSON.stringify([reader.userId, reader.organizationId])),
       );
@@ -136,7 +152,14 @@ export async function audienceRecipients(
     }
     case "entity": {
       const [, organizationId, entityId] = audience;
-      const rows = await db.execute<{ entity_id: string }>(entityReaders(organizationId, entityId));
+      const actorIds = candidateActors(organizationId);
+      if (actorIds && !actorIds.length) return () => false;
+      const rows = await db.execute<{ entity_id: string }>(
+        actorIds
+          ? sql`SELECT entity_id FROM (${entityReaders(organizationId, entityId)}) readers
+              WHERE entity_id = ANY(${sql.param(actorIds)}::uuid[])`
+          : entityReaders(organizationId, entityId),
+      );
       const readers = new Set(rows.map((row) => row.entity_id));
       return (receiver) =>
         workspace(receiver) &&

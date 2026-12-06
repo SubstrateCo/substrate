@@ -113,6 +113,7 @@ export function mcpSidebarTools(ctx: RepositoryContext, identity: SessionIdentit
         tx.effects.hint({
           audience: realtimeKeys.actor(owner.organizationId, owner.actorEntityId),
           domain: "messaging",
+          scope: "sidebar",
         });
         return { section, conversationIds };
       });
@@ -149,6 +150,7 @@ export function mcpSidebarTools(ctx: RepositoryContext, identity: SessionIdentit
         tx.effects.hint({
           audience: realtimeKeys.actor(owner.organizationId, owner.actorEntityId),
           domain: "messaging",
+          scope: "sidebar",
         });
         return { deleted: input.delete, sections: await listSections(tx.db, owner) };
       });

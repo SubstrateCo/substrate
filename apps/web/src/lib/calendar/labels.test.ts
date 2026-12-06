@@ -30,6 +30,10 @@ test("the sync summary says what the sync is doing and what happens next", () =>
   expect(
     calendar({ name: "Work", lastSyncedAt: minutesFromNow(-3), nextSyncAt: minutesFromNow(2) }),
   ).toEqual({ text: "Last synced 3m ago", detail: "Next sync in 2 min", tone: "default" });
+  // A scheduled sync that changed nothing sends no update, so its passed time counts as a sync.
+  expect(
+    calendar({ name: "Work", lastSyncedAt: minutesFromNow(-13), nextSyncAt: minutesFromNow(-8) }),
+  ).toEqual({ text: "Last synced 3m ago", detail: "Next sync in 2 min", tone: "default" });
   expect(calendar({ name: "Work", syncing: true, syncStatus: "error" }).text).toBe("Syncing now…");
   expect(
     calendar({

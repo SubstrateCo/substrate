@@ -5,6 +5,8 @@ export { channel as agentWorkChannel } from "./ipc.ts";
 export const agentWorkChangeChannel = "substrate:agent-work:change";
 /** The most events one turnEvents call returns. A full page means more may follow. */
 export const turnEventsPageSize = 1000;
+/** Owner decision D7: home desktops delete a turn's local steps this long after it finished. */
+export const turnTranscriptRetentionMs = 90 * 24 * 60 * 60_000;
 
 /**
  * One attempt of a server turn that this desktop ran: the input it sent the harness. The
@@ -17,10 +19,7 @@ export interface AgentTurnRunView {
   userAgentId: string;
   /** The local epoch of the native session the attempt ran in. */
   epoch: number;
-  envelope: string;
-  /** The SHA-256 of the managed prefix, to compare prefixes across turns. */
-  prefixHash: string;
-  /** Transcript events of this attempt. */
+  /** Transcript events of this attempt. The envelope and prefix stay in the local store. */
   eventCount: number;
   createdAt: string;
 }

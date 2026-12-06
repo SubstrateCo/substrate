@@ -10,6 +10,21 @@ test("database connections use UTC for SQL time zone operations", async () => {
   expect(rows[0]?.TimeZone).toBe("UTC");
 });
 
+test("idle read-only connections close after a minute; the main pool keeps its connections", async () => {
+  const url = testDatabaseURL().href;
+  const readOnly = createDatabase({ connectionString: url, maxConnections: 1, readOnly: true });
+  const main = createDatabase({ connectionString: url, maxConnections: 1 });
+  try {
+    // Baseline: the read-only pool kept every connection it opened (postgres.js default 0).
+    expect(readOnly.db.$client.options.idle_timeout).toBe(60);
+    expect(main.db.$client.options.idle_timeout).toBe(0);
+    const [setting] = await readOnly.db.execute(sql`SHOW default_transaction_read_only`);
+    expect(setting?.default_transaction_read_only).toBe("on");
+  } finally {
+    await Promise.all([readOnly.close(), main.close()]);
+  }
+});
+
 /** Runs `use` on a pool of one connection, so session state such as prepared statements is visible. */
 async function onOneConnection(
   use: (db: ReturnType<typeof createDatabase>["db"]) => Promise<void>,

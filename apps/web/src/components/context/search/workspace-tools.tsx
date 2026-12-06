@@ -1,9 +1,9 @@
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { useLocation } from "@tanstack/react-router";
 
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
-import { WorkspaceSearch, type SearchKind } from "./workspace-search";
+import type { SearchKind } from "./workspace-search";
 import {
   useWorkspaceSearch,
   WorkspaceSearchContext,
@@ -14,6 +14,8 @@ import { appHotkeys } from "@/components/shortcuts/app-hotkeys";
 import { ShortcutKeys } from "@/components/shortcuts/shortcut-keys";
 import { useShortcut } from "@/components/shortcuts/use-shortcut";
 import { Command, CommandInput } from "@/components/ui/command";
+// The results load when search first opens, not with the workspace shell.
+import { LazyWorkspaceSearch } from "@/components/workspace/lazy-surfaces";
 import { desktopPlatform } from "@/lib/desktop/bridges";
 import { cn } from "cn";
 
@@ -174,14 +176,16 @@ export function WorkspaceTools({
                     : "absolute inset-x-0 top-full mt-2 overflow-hidden rounded-xl border bg-popover shadow-floating"
                 }
               >
-                <WorkspaceSearch
-                  key={request?.id ?? 0}
-                  organizationId={organizationId}
-                  userId={userId}
-                  initialKind={request?.kind}
-                  query={query}
-                  onClose={close}
-                />
+                <Suspense fallback={null}>
+                  <LazyWorkspaceSearch
+                    key={request?.id ?? 0}
+                    organizationId={organizationId}
+                    userId={userId}
+                    initialKind={request?.kind}
+                    query={query}
+                    onClose={close}
+                  />
+                </Suspense>
               </div>
             )}
           </Command>

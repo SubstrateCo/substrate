@@ -49,15 +49,10 @@ const keyIs = (key: RequestKey) =>
  * with the same key. The earlier call must have had the same input. The claim rolls back with
  * the caller's transaction, so a failed call can be retried.
  */
-export async function claimRequest(
-  db: DatabaseExecutor,
-  key: RequestKey,
-  fingerprint: string,
-  turn?: { turnId: string; attempt: number },
-) {
+export async function claimRequest(db: DatabaseExecutor, key: RequestKey, fingerprint: string) {
   const [claimed] = await db
     .insert(idempotentRequests)
-    .values({ ...key, fingerprint, turnId: turn?.turnId, attempt: turn?.attempt })
+    .values({ ...key, fingerprint })
     .onConflictDoNothing()
     .returning({ requestId: idempotentRequests.requestId });
   if (claimed) return null;

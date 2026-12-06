@@ -29,8 +29,12 @@ export async function stopTurns(
       ),
     )
     .returning();
-  for (const userId of new Set(stopped.map((turn) => turn.ownerUserId)))
-    effectsFor(db).hint({ audience: realtimeKeys.user(userId), domain: "agent-work" });
+  for (const turn of stopped)
+    effectsFor(db).hint({
+      audience: realtimeKeys.user(turn.ownerUserId),
+      domain: "agent-work",
+      workOrganizationId: turn.organizationId,
+    });
   return stopped;
 }
 
@@ -55,6 +59,7 @@ export async function endAgentTurns(db: DatabaseExecutor, userAgentId: string, n
     effectsFor(db).hint({
       audience: realtimeKeys.user(live[0]!.ownerUserId),
       domain: "agent-work",
+      workOrganizationId: live[0]!.organizationId,
     });
   return live.length;
 }

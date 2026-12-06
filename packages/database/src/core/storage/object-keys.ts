@@ -21,3 +21,8 @@ export function temporaryObjectKey(upload: UploadObjectKeyInput): string {
 export function finalObjectKey(upload: UploadObjectKeyInput, sha256: string): string {
   return `objects/${uploadObjectPath(upload)}/${sha256}${upload.purpose === "file" ? "" : ".webp"}`;
 }
+
+/** The WebP preview made from an image object. Candidate cleanup deletes it with the object. */
+export function previewObjectKey(objectKey: string): string {
+  return `previews/${objectKey}.webp`;
+}

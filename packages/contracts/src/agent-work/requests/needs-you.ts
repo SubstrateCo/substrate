@@ -1,3 +1,4 @@
+import type { AgentStatusView } from "../status.ts";
 import type { AgentAttentionTurnView, AgentNeedsYou } from "./request-views.ts";
 
 /** The subject of work whose conversation the owner cannot open. It never names the place. */
@@ -16,8 +17,14 @@ export function recoverySubject(reason: AgentAttentionTurnView["attentionReason"
 export const uncertainItemSubject = "Decide whether to resend a message";
 export const stoppedAgentSubject = "Review this agent’s stopped work";
 
-/** Match the Needs you list without counting an agent or uncertain item twice. */
-export function needsYouItems(data: AgentNeedsYou | undefined) {
+/**
+ * Match the Needs you list without counting an agent or uncertain item twice. Agents come from the
+ * agent status list: those whose status is needs_you and that no listed work explains.
+ */
+export function needsYouItems(
+  data: AgentNeedsYou | undefined,
+  statuses: readonly AgentStatusView[] | undefined,
+) {
   const requests = data?.requests ?? [];
   const turns = (data?.turns ?? []).map((turn) => ({
     ...turn,
@@ -32,11 +39,16 @@ export function needsYouItems(data: AgentNeedsYou | undefined) {
     ...turns.map((turn) => turn.userAgentId),
     ...items.map((item) => item.userAgentId),
   ]);
-  const agents = (data?.agents ?? []).filter((status) => !explained.has(status.userAgentId));
+  const agents = (statuses ?? []).filter(
+    (status) => status.state === "needs_you" && !explained.has(status.userAgentId),
+  );
   return { requests, turns, items, agents };
 }
 
-export function needsYouCount(data: AgentNeedsYou | undefined) {
-  const { requests, turns, items, agents } = needsYouItems(data);
+export function needsYouCount(
+  data: AgentNeedsYou | undefined,
+  statuses: readonly AgentStatusView[] | undefined,
+) {
+  const { requests, turns, items, agents } = needsYouItems(data, statuses);
   return requests.length + turns.length + items.length + agents.length;
 }

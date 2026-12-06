@@ -18,15 +18,17 @@ import { archiveFilter, requireUnarchived, setArchived } from "../../core/entiti
 import { appEnabledCondition } from "../../core/permissions/app-visibility";
 import { entityCursor, pageSize, type RepositoryContext } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
+import { containsText } from "../../core/search/matching";
 import { AccessDeniedError } from "../../errors";
 import { recordActivity } from "../activity/activity";
 import { dealHeader, dealHeaderOn, dealRecord } from "../crm/deals/record";
 import { crmDeals } from "../crm/schema";
-import { and, asc, eq, gt, ilike } from "drizzle-orm";
+import { and, asc, eq, gt } from "drizzle-orm";
 import { z } from "zod";
 
 type CompanyInput = z.input<typeof companyFields>;
-export type CompanyListOptions = {
+/** A page of a contact or company list: cursor, size, name search and archive state. */
+export type RecordListOptions = {
   limit?: number;
   afterEntityId?: string;
   search?: string;
@@ -55,24 +57,40 @@ export function companiesRepository(context: RepositoryContext) {
     if (!row) throw new AccessDeniedError();
     return row;
   }
+  /** The readable companies of a list page, after the cursor. */
+  function listWhere(options: RecordListOptions) {
+    const afterEntityId = entityCursor(options.afterEntityId);
+    return and(
+      eq(companies.organizationId, org),
+      context.readable(companies.entityId, "view", "company"),
+      afterEntityId ? gt(companies.entityId, afterEntityId) : undefined,
+      archiveFilter(companyHeader, options.archived),
+      options.search ? containsText(companyHeader.title, options.search) : undefined,
+    );
+  }
   return {
-    async listCompanies(options: CompanyListOptions = {}) {
-      const afterEntityId = entityCursor(options.afterEntityId);
+    /** Every field of each company, for export and agent tools. */
+    async listCompanies(options: RecordListOptions = {}) {
       return db
         .select(companyRecord)
         .from(companies)
         .innerJoin(companyHeader, companyHeaderOn)
-        .where(
-          and(
-            eq(companies.organizationId, org),
-            context.readable(companies.entityId, "view", "company"),
-            afterEntityId ? gt(companies.entityId, afterEntityId) : undefined,
-            archiveFilter(companyHeader, options.archived),
-            options.search
-              ? ilike(companyHeader.title, `%${options.search.replace(/[\\%_]/g, "\\$&")}%`)
-              : undefined,
-          ),
-        )
+        .where(listWhere(options))
+        .orderBy(asc(companies.entityId))
+        .limit(pageSize(options.limit));
+    },
+    /** The fields the company lists and pickers show. */
+    async companyListPage(options: RecordListOptions = {}) {
+      return db
+        .select({
+          entityId: companies.entityId,
+          name: companyHeader.title,
+          domain: companies.domain,
+          archivedAt: companyHeader.archivedAt,
+        })
+        .from(companies)
+        .innerJoin(companyHeader, companyHeaderOn)
+        .where(listWhere(options))
         .orderBy(asc(companies.entityId))
         .limit(pageSize(options.limit));
     },
@@ -101,7 +119,7 @@ export function companiesRepository(context: RepositoryContext) {
           })
           .returning();
         changed(ctx, entity.entityId);
-        await recordActivity(ctx, { entityId: entity.entityId, action: "created" });
+        await recordActivity(ctx, { entityId: entity.entityId, action: "created" }, entity);
         if (input.requestId) await recordRequest(ctx, "company", input.requestId, entity.entityId);
         return { ...row!, name, archivedAt: null };
       });

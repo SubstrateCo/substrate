@@ -3,7 +3,6 @@ import type { InterfaceDefinition } from "@substrate/contracts/interfaces/defini
 import { actors } from "../../core/actors/schema";
 import { entityIdentity } from "../../core/entities/identity";
 import { entities } from "../../core/entities/schema";
-import { idColumn } from "../../core/ids";
 import { sql } from "drizzle-orm";
 import {
   check,
@@ -11,6 +10,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -39,7 +39,6 @@ export const interfaces = pgTable(
 export const interfaceVersions = pgTable(
   "interface_versions",
   {
-    id: idColumn(),
     organizationId: text("organization_id").notNull(),
     interfaceEntityId: uuid("interface_entity_id").notNull(),
     version: integer("version").notNull(),
@@ -48,11 +47,7 @@ export const interfaceVersions = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
-    unique("interface_versions_interface_version_unique").on(
-      table.organizationId,
-      table.interfaceEntityId,
-      table.version,
-    ),
+    primaryKey({ columns: [table.organizationId, table.interfaceEntityId, table.version] }),
     foreignKey({
       columns: [table.organizationId, table.interfaceEntityId],
       foreignColumns: [interfaces.organizationId, interfaces.entityId],

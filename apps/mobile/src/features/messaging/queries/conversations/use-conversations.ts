@@ -1,9 +1,15 @@
 import { queryOptions, skipToken, useQuery } from "@tanstack/react-query";
 
 import { getOrganizationPeople, listAgents } from "../../api/context";
-import { getMessagingProfile, listConversations, unreadCounts } from "../../api/conversations";
+import {
+  getMessagingProfile,
+  listConversations,
+  listMembers,
+  unreadCounts,
+} from "../../api/conversations";
 import { messagingKeys } from "../../keys";
 import { useMessagingScope } from "../../scope";
+import type { Conversation } from "../../types";
 import type { QueryScope } from "@/queries/keys";
 
 const conversationsOptions = (scope: QueryScope, selectedId?: string) =>
@@ -29,6 +35,29 @@ export function useConversation(organizationId: string, conversationId: string |
       ? list.data?.find((conversation) => conversation.id === conversationId)
       : undefined,
   };
+}
+
+/**
+ * Every member of a conversation. The conversation list carries them, except a channel's people,
+ * which load when a view needs them. Undefined while they load.
+ */
+export function useConversationMembers(
+  organizationId: string,
+  conversation: { id: string; kind: string; members: Conversation["members"] },
+) {
+  const scope = useMessagingScope(organizationId);
+  const channel = conversation.kind === "channel";
+  const members = useQuery({
+    queryKey: messagingKeys.members(scope, conversation.id),
+    queryFn: ({ signal }) =>
+      listMembers(
+        { organizationId: scope.organizationId, conversationId: conversation.id },
+        signal,
+      ),
+    enabled: channel,
+    retry: false,
+  });
+  return channel ? members.data : conversation.members;
 }
 
 export function useUnreadCounts(organizationId: string) {

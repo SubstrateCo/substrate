@@ -1,7 +1,9 @@
 import {
   containerSharing,
+  recordTypes,
   rootTypesWithSharing,
   type EntityType,
+  type RecordType,
 } from "@substrate/contracts/records";
 
 import { activeActorCondition, permissionActorEntityId } from "../actors/access";
@@ -24,6 +26,14 @@ const memberEditedTypes = typeList(rootTypesWithSharing("members"));
 
 export function isMemberEdited(type: EntityType) {
   return containerSharing(type) === "members";
+}
+
+/** The root types whose containers can hold a record of the type: its own and its parents'. */
+function containerTypes(type: EntityType, seen = new Set<EntityType>()): Set<EntityType> {
+  if (seen.has(type)) return seen;
+  const rule: RecordType = recordTypes[type];
+  if (rule.sharing) seen.add(type);
+  return rule.parent ? containerTypes(rule.parent, seen) : seen;
 }
 
 function organizationMemberCondition(scope: ScopeExpression, { admin }: { admin: boolean }) {
@@ -51,14 +61,40 @@ export function organizationAdminCondition(scope: ScopeExpression) {
   return organizationMemberCondition(scope, { admin: true });
 }
 
-function visibleEntitiesQuery(scope: ScopeExpression, type?: EntityType) {
+function visibleEntitiesQuery(scope: ScopeExpression) {
   return sql`SELECT e.entity_id, g.level FROM ${entityGrants} g
     JOIN ${entities} c ON c.organization_id = g.organization_id AND c.entity_id = g.entity_id
       AND c.deleted_at IS NULL AND c.entity_type NOT IN (${memberEditedTypes})
     JOIN ${entities} e ON e.organization_id = c.organization_id AND e.access_entity_id = c.entity_id
       AND e.deleted_at IS NULL AND ${entityAppsEnabled(scope.organizationId, sql`e.entity_type`)}
-      ${type ? sql`AND e.entity_type = ${type}` : sql``}
     WHERE g.organization_id = ${scope.organizationId} AND g.actor_entity_id = ${permissionActorEntityId(scope)}`;
+}
+
+/**
+ * The record is in a grant-shared container, one that can hold its type when the type is given,
+ * and the actor has a grant on it. It probes the one record, so its work does not grow with the
+ * actor's other records.
+ */
+function grantReachesCondition(
+  scope: ScopeExpression,
+  entityId: SQLWrapper,
+  minimum: PermissionLevel,
+  type?: EntityType,
+) {
+  const containers = type
+    ? sql`IN (${typeList([...containerTypes(type)].filter((root) => !isMemberEdited(root)))})`
+    : sql`NOT IN (${memberEditedTypes})`;
+  return sql`EXISTS (
+    SELECT 1 FROM ${entities} ge
+    JOIN ${entities} gc ON gc.organization_id = ge.organization_id AND gc.entity_id = ge.access_entity_id
+      AND gc.deleted_at IS NULL AND gc.entity_type ${containers}
+    JOIN ${entityGrants} gg ON gg.organization_id = gc.organization_id AND gg.entity_id = gc.entity_id
+      AND gg.actor_entity_id = ${permissionActorEntityId(scope)}
+      AND gg.level >= ${minimum}::permission_level
+    WHERE ge.organization_id = ${scope.organizationId} AND ge.entity_id = ${entityId}
+      AND ge.deleted_at IS NULL ${type ? sql`AND ge.entity_type = ${type}` : sql``}
+      AND ${entityAppsEnabled(scope.organizationId, sql`ge.entity_type`)}
+  )`;
 }
 
 function visibilityCte(scope: ActorScope) {
@@ -86,18 +122,7 @@ function memberReachesCondition(
   ))`;
 }
 
-function readableFrom(
-  visible: SQL,
-  scope: ScopeExpression,
-  entityId: SQLWrapper,
-  minimum: PermissionLevel,
-  type?: EntityType,
-) {
-  const branches: SQL[] = [
-    sql`${entityId} IN (SELECT entity_id FROM ${visible} WHERE level >= ${minimum}::permission_level)`,
-  ];
-  if (!type || isMemberEdited(type))
-    branches.push(memberReachesCondition(scope, entityId, minimum, type));
+function readableFrom(scope: ScopeExpression, branches: SQL[]) {
   return sql`(${activeScopeActorCondition(scope)} AND (${sql.join(branches, sql` OR `)}))`;
 }
 
@@ -106,7 +131,10 @@ export function readableFromCte(
   entityId: SQLWrapper,
   minimum: PermissionLevel = "view",
 ) {
-  return readableFrom(sql`visible_entities`, scope, entityId, minimum);
+  return readableFrom(scope, [
+    sql`${entityId} IN (SELECT entity_id FROM visible_entities WHERE level >= ${minimum}::permission_level)`,
+    memberReachesCondition(scope, entityId, minimum),
+  ]);
 }
 
 export function readableCondition(
@@ -115,13 +143,17 @@ export function readableCondition(
   minimum: PermissionLevel = "view",
   type?: EntityType,
 ) {
-  return readableFrom(
-    sql`(${visibleEntitiesQuery(scope, type)}) v`,
-    scope,
-    entityId,
-    minimum,
-    type,
-  );
+  // A typed check needs one branch: grants are ignored on member-edited containers.
+  if (type)
+    return readableFrom(scope, [
+      isMemberEdited(type)
+        ? memberReachesCondition(scope, entityId, minimum, type)
+        : grantReachesCondition(scope, entityId, minimum, type),
+    ]);
+  return readableFrom(scope, [
+    grantReachesCondition(scope, entityId, minimum),
+    memberReachesCondition(scope, entityId, minimum),
+  ]);
 }
 
 export function entityReaders(organizationId: string | SQLWrapper, entityId: SQLWrapper | string) {

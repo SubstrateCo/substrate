@@ -14,7 +14,10 @@ export interface UpgradePause {
 }
 
 export async function withMigrationUpgrade(
-  check: (sql: postgres.Sql, upgrade: (pause?: UpgradePause) => Promise<void>) => Promise<void>,
+  check: (
+    sql: postgres.Sql,
+    upgrade: (...pauses: UpgradePause[]) => Promise<void>,
+  ) => Promise<void>,
 ) {
   const base = testDatabaseURL();
   const admin = postgres(base.href, { max: 1 });
@@ -52,8 +55,8 @@ export async function withMigrationUpgrade(
     migrationConnection = postgres(url.href, { max: 1, onnotice: () => {} });
     const db = drizzle(migrationConnection);
     await migrate(db, { migrationsFolder: await firstMigrations(11) });
-    await check(connection, async (pause) => {
-      if (pause) {
+    await check(connection, async (...pauses) => {
+      for (const pause of pauses) {
         const index = journal.entries.findIndex(({ tag }) => tag === pause.after);
         if (index < 0) throw new Error(`Unknown migration ${pause.after}.`);
         await migrate(db, { migrationsFolder: await firstMigrations(index + 1) });

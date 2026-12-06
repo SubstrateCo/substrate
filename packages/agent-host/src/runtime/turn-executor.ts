@@ -9,7 +9,9 @@ import {
 import {
   agentActivityMaxLength,
   type EnvelopeResumeNote,
+  type MemoryEntry,
   type TurnAttentionReason,
+  type TurnEventData,
   type TurnInterruption,
 } from "@substrate/contracts/agent-work";
 import { interruptionNote, type HostTurn } from "@substrate/contracts/agent-work/control";
@@ -103,7 +105,12 @@ interface PendingReport {
 
 export function createTurnExecutor(
   context: RuntimeContext,
-  deps: { requests: RequestBridge; epochs: Epochs },
+  deps: {
+    requests: RequestBridge;
+    epochs: Epochs;
+    /** How many host cycles have read the live turns so far. */
+    cycles: () => number;
+  },
 ) {
   const live = new Map<string, LiveTurn>();
   const starting = new Map<string, HostTurn["turn"]>();
@@ -299,6 +306,7 @@ export function createTurnExecutor(
     agent: CatalogAgent,
     handoff: boolean,
     main: boolean,
+    profileAndNotes: () => Promise<MemoryEntry[]>,
   ) {
     // A session keeps its prefix bytes across policy versions that do not rotate it.
     if (native.prefix && (handoff || (native.policyVersion ?? 0) >= POLICY_ROTATE_BELOW))
@@ -314,7 +322,7 @@ export function createTurnExecutor(
       organizationId: org,
       enabledApps: enabledApps && agentApps(enabledApps, agent),
       profileEntries: main
-        ? await context.store.memories.list(org, agent.id, [{ kind: "profile" }], context.now())
+        ? (await profileAndNotes()).filter((entry) => entry.scope.kind === "profile")
         : [],
     });
     const workspace = native.prefix
@@ -430,6 +438,7 @@ export function createTurnExecutor(
   async function start(hostTurn: HostTurn) {
     const { turn, session } = hostTurn;
     const ref = refOf(turn);
+    const cyclesAtLaunch = deps.cycles();
     let agent;
     try {
       agent = await context.agents.get(turn.userAgentId);
@@ -462,14 +471,27 @@ export function createTurnExecutor(
       if (previous) resume = await resumeNote(previous.turnId, previous.attempt);
     }
     const memoryAt = context.now();
+    // A new epoch reads profile and notes for both its prefix and its memory block: read once.
+    let entries: Promise<MemoryEntry[]> | undefined;
+    const profileAndNotes = () =>
+      (entries ??= context.store.memories.list(
+        org,
+        agent.id,
+        [{ kind: "profile" }, { kind: "notes" }],
+        memoryAt,
+      ));
     const managed =
       session.kind === "memory"
         ? { value: "", policyVersion: POLICY_VERSION, workspace: null }
-        : await prefix(native, agent, turn.handoff, main);
-    const previous = (await context.store.turnRuns.forTurn(org, turn.id)).at(0);
+        : await prefix(native, agent, turn.handoff, main, profileAndNotes);
+    const previous = await context.store.turnRuns.firstMemoryCursor(org, turn.id);
     const memoryCursor = previous ? previous.memoryCursor : native.memoryCursor;
     const memory = main
-      ? await memoryChanges(context, { ...native, prefix: managed.value, memoryCursor })
+      ? await memoryChanges(
+          context,
+          { ...native, prefix: managed.value, memoryCursor },
+          profileAndNotes,
+        )
       : null;
     const envelope = renderEnvelope({
       time: new Date(context.now()).toISOString(),
@@ -487,12 +509,21 @@ export function createTurnExecutor(
     );
     const stop = stopRequests.get(turn.id);
     if (stop) return endUnstarted(ref, stop);
+    // The start records the sources of a turn that runs, so no progress post follows it.
+    const sourceMessages = loaded.sources.messages.map((message) => ({
+      messageId: message.id,
+      conversationId: message.conversationId,
+      threadId: message.threadId,
+      createdAt: message.createdAt,
+    }));
+    const start: Parameters<typeof context.host.start>[2] = {
+      attempt: turn.attempt,
+      droppedItemIds: loaded.inaccessible.map((item) => item.id),
+    };
+    if (sourceMessages.length) start.sourceMessages = sourceMessages;
     let status;
     try {
-      status = await context.host.start(org, turn.id, {
-        attempt: turn.attempt,
-        droppedItemIds: loaded.inaccessible.map((item) => item.id),
-      });
+      status = await context.host.start(org, turn.id, start);
     } catch (error) {
       if (releasedCodes.has(errorCode(error) ?? "")) return context.changed({});
       return retryLater(ref, error);
@@ -516,14 +547,6 @@ export function createTurnExecutor(
       },
       context.now(),
     );
-    const sourceMessages = loaded.sources.messages.map((message) => ({
-      messageId: message.id,
-      conversationId: message.conversationId,
-      threadId: message.threadId,
-      createdAt: message.createdAt,
-    }));
-    if (sourceMessages.length)
-      await progress(ref, { attempt: turn.attempt, sourceMessages, consumedItemIds: [] });
     const laterEpoch = native.epoch > 0;
     const recovery = turn.attempt > 1 || turn.resumesTurnId !== null;
     const requireResume =
@@ -567,11 +590,8 @@ export function createTurnExecutor(
       await context.store.nativeSessions.opened(
         org,
         session.id,
-        {
-          nativeSessionId: opened.nativeSessionId,
-          prefix: managed.value,
-          policyVersion: managed.policyVersion,
-        },
+        // prefix() already stored managed.value and its policy version for this epoch.
+        { nativeSessionId: opened.nativeSessionId },
         context.now(),
       );
     const stopped = stopRequests.get(turn.id);
@@ -670,7 +690,11 @@ export function createTurnExecutor(
       stopRequests.delete(turn.id);
       await requestStop(turn.id, late);
     }
-    context.changed({ userAgentId: turn.userAgentId, turnId: turn.id });
+    // A cycle that read the live turns while this one started could not steer into it: run
+    // another. Without one, nothing for this turn waits, and hints bring what comes later.
+    if (deps.cycles() !== cyclesAtLaunch)
+      context.changed({ userAgentId: turn.userAgentId, turnId: turn.id });
+    else context.progressed({ userAgentId: turn.userAgentId, turnId: turn.id });
   }
 
   function finishedStatus(state: LiveTurn, result: TurnResult): HostFinish["status"] {
@@ -730,12 +754,12 @@ export function createTurnExecutor(
     if (compactable) heldSessions.add(state.sessionId);
     try {
       const finished = state.released ? null : await reportEnd(state, input);
-      await append(state, [
-        {
-          kind: "turn_finished",
-          data: { status: finished?.status ?? status, outcome: input.outcome ?? null },
-        },
-      ]).catch(() => {});
+      const ended: TurnEventData["turn_finished"] = {
+        status: finished?.status ?? status,
+        outcome: input.outcome ?? null,
+      };
+      if (usage) ended.usage = usage;
+      await append(state, [{ kind: "turn_finished", data: ended }]).catch(() => {});
       if (state.session.kind === "memory") {
         if (status === "completed" && state.reflection?.committed && !state.released)
           await context.store.memoryReflections.completed(
@@ -748,8 +772,12 @@ export function createTurnExecutor(
       } else if (state.handoff)
         await context.store.nativeSessions.rotate(org, state.sessionId, context.now());
       else if (compactable && finished?.status !== "needs_attention") {
-        await context.store.nativeSessions.countTurn(org, state.sessionId, context.now());
-        await deps.epochs.afterTurn(state.sessionId, usage, state.capabilities);
+        const epoch = await context.store.nativeSessions.countTurn(
+          org,
+          state.sessionId,
+          context.now(),
+        );
+        await deps.epochs.afterTurn(state.sessionId, epoch, usage, state.capabilities);
       }
     } finally {
       heldSessions.delete(state.sessionId);
@@ -848,7 +876,7 @@ export function createTurnExecutor(
           },
         ]);
         report(state, { activity: event.title.slice(0, agentActivityMaxLength) });
-        context.progressed({ userAgentId: state.userAgentId, turnId: state.turnId });
+        context.progressed({ turnId: state.turnId });
         return;
       case "item.completed":
         await append(state, [
@@ -870,12 +898,12 @@ export function createTurnExecutor(
           state.activity = event.title;
           report(state, { activity: event.title.slice(0, agentActivityMaxLength) });
         }
-        context.progressed({ userAgentId: state.userAgentId, turnId: state.turnId });
+        context.progressed({ turnId: state.turnId });
         return;
       }
       case "plan.updated":
         await append(state, [{ kind: "plan", data: { plan: event.plan } }]);
-        context.progressed({ userAgentId: state.userAgentId, turnId: state.turnId });
+        context.progressed({ turnId: state.turnId });
         return;
       case "request.opened":
         await deps.requests.opened(state, event);
@@ -887,11 +915,11 @@ export function createTurnExecutor(
         state.consumed.add(event.inputId);
         await append(state, [{ kind: "input_consumed", data: { inputId: event.inputId } }]);
         if (state.steered.has(event.inputId)) report(state, { consumed: event.inputId });
-        context.progressed({ userAgentId: state.userAgentId, turnId: state.turnId });
+        context.progressed({ turnId: state.turnId });
         return;
       case "usage.updated":
+        // Owner decision D9: no row per update; turn_finished keeps the attempt's last usage.
         state.usage = event.usage;
-        await append(state, [{ kind: "usage", data: { usage: event.usage } }]);
         report(state, { usage: event.usage });
         return;
       case "compaction":
@@ -924,7 +952,7 @@ export function createTurnExecutor(
     const latest = await context.store.turnRuns.latestInSession(org, event.sessionId);
     if (!latest) return;
     await append(latest, [{ kind: "note", data: { text: event.text } }]);
-    context.progressed({ userAgentId: latest.userAgentId, turnId: latest.turnId });
+    context.progressed({ turnId: latest.turnId });
   }
 
   let outside = Promise.resolve();

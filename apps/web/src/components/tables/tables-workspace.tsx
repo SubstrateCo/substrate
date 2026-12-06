@@ -18,12 +18,8 @@ import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { recordLink, tableLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
-import { queryKeys } from "@/queries/keys";
-import {
-  tableQueryOptions,
-  tableRowQueryOptions,
-  tablesQueryOptions,
-} from "@/queries/tables/options";
+import { useTableDetail } from "@/queries/tables/detail";
+import { tableRowQueryOptions, tablesQueryOptions } from "@/queries/tables/options";
 import { Plus, Table2 } from "lucide-react";
 
 type TableListRow = Pick<
@@ -106,7 +102,7 @@ export function TablesWorkspace({
   const row = useQuery(tableRowQueryOptions(organizationId, rowId));
   const rowState = resourceState(row);
   const selectedId = rowState.data?.tableEntityId ?? tableId;
-  const detail = useQuery(tableQueryOptions(organizationId, selectedId));
+  const detail = useTableDetail(organizationId, selectedId);
   const detailState = resourceState(detail);
   const [creating, setCreating] = useState(false);
   /** One create request per opened dialog, so a retry cannot create a second table. */
@@ -123,7 +119,8 @@ export function TablesWorkspace({
         },
       }),
     onSuccess: async (result) => {
-      await client.invalidateQueries({ queryKey: queryKeys.tables(organizationId) });
+      // A new table changes only the list; other tables' rows and details stay as they are.
+      await client.invalidateQueries({ queryKey: tablesQueryOptions(organizationId).queryKey });
       if ("entityId" in result) {
         setCreating(false);
         await navigate(tableLink(organizationId, result.entityId));
@@ -136,7 +133,7 @@ export function TablesWorkspace({
     setCreating(true);
   };
   const table = (
-    <ResourceBoundary state={detailState} name="table" onRetry={() => void detail.refetch()}>
+    <ResourceBoundary state={detailState} name="table" onRetry={() => detail.refetch()}>
       {(data) => (
         <TablePane
           key={`${organizationId}:${data.table.entityId}`}

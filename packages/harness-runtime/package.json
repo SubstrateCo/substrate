@@ -6,7 +6,8 @@
     ".": "./src/index.ts",
     "./requests": "./src/acp/requests/requests.ts",
     "./paths": "./src/paths.ts",
-    "./loopback": "./src/mcp/loopback.ts"
+    "./loopback": "./src/mcp/loopback.ts",
+    "./skill-updates": "./src/agent-folder/skill-updates.ts"
   },
   "scripts": {
     "typecheck": "bun check",

@@ -16,7 +16,10 @@ import { AddMembersError } from "@/lib/messaging/add-members";
 import { conversationTextLabel, type Conversation } from "@/lib/messaging/conversations";
 import { recipientKey, recipientSummary } from "@/lib/people/people-picker";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
-import { useAddMembers } from "@/queries/messaging/conversations/conversations";
+import {
+  useAddMembers,
+  useConversationMembers,
+} from "@/queries/messaging/conversations/conversations";
 import { workspacePeopleQueryOptions } from "@/queries/organizations/people";
 
 const addCopy: Record<
@@ -65,7 +68,9 @@ export function AddMembersDialog({
   const agents = (canAddAgents ? (catalog.data?.agents ?? []) : []).filter(
     (agent) => agent.enabled && !memberAgents.has(agent.id),
   );
-  const members = new Set(humanMembers(conversation.members).map((member) => member.userId));
+  // A channel's people load with the dialog; until then, everyone is offered.
+  const current = useConversationMembers(organizationId, conversation) ?? conversation.members;
+  const members = new Set(humanMembers(current).map((member) => member.userId));
   const workspacePeople = useQuery({
     ...workspacePeopleQueryOptions(organizationId),
     enabled: allowEmail,

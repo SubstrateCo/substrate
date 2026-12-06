@@ -34,7 +34,20 @@ test("hints for one turn in the same window invalidate each distinct key once", 
     queryKeys.agentWorkHomed("user", "org"),
     queryKeys.agentWorkMemory("user", "org", "a1"),
     queryKeys.agentWorkTurnEvents("user", "org", "t1"),
+    queryKeys.agentWorkTurnRuns("user", "org", "t1"),
   ]);
+  batcher.dispose();
+});
+
+test("transcript progress refreshes only the turn's events, not homed agents or runs", () => {
+  const { invalidated, batcher } = setup();
+  batcher.receive({ turnId: "t1" });
+  jest.advanceTimersByTime(window);
+  // Baseline: homed agents, and the runs with their envelopes under the events key, on each one.
+  expect(invalidated).toEqual([queryKeys.agentWorkTurnEvents("user", "org", "t1")]);
+  const events = queryKeys.agentWorkTurnEvents("user", "org", "t1");
+  const runs = queryKeys.agentWorkTurnRuns("user", "org", "t1");
+  expect(runs.slice(0, events.length)).not.toEqual(events);
   batcher.dispose();
 });
 

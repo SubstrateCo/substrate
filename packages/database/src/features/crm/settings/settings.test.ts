@@ -10,9 +10,10 @@ test("currency defaults are unset, tenant scoped, admin managed, and do not rewr
   expect(await rejection(b.crm.updateSettings({ defaultCurrency: "EUR" }))).toMatchObject({
     name: "AccessDeniedError",
   });
-  expect(await rejection(a.crm.updateSettings({ defaultCurrency: "ZZZ" }))).toMatchObject({
-    name: "ValidationError",
-  });
+  for (const defaultCurrency of ["ZZZ", "usd", "US", "USDX"])
+    expect(await rejection(a.crm.updateSettings({ defaultCurrency }))).toMatchObject({
+      name: "ValidationError",
+    });
   await a.crm.updateSettings({ defaultCurrency: "EUR" });
   expect((await b.crm.settings()).defaultCurrency).toBe("EUR");
   expect((await f.forActor(f.outsider, f.orgB).crm.settings()).defaultCurrency).toBeNull();

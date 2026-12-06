@@ -153,7 +153,12 @@ function sharedWithOrganization(
 
 /** The connected organizations a conversation is shared with. */
 export async function sharedOrganizationIds(db: DatabaseExecutor, conversationId: string) {
-  const rows = await db
+  const rows = await sharedOrganizations(db, conversationId);
+  return rows.map((row) => row.organizationId);
+}
+
+function sharedOrganizations(db: DatabaseExecutor, conversationId: string) {
+  return db
     .select({ organizationId: messagingConnections.organizationId })
     .from(messagingConnections)
     .innerJoin(
@@ -169,7 +174,6 @@ export async function sharedOrganizationIds(db: DatabaseExecutor, conversationId
         isNull(messagingConnections.disconnectedAt),
       ),
     );
-  return rows.map((row) => row.organizationId);
 }
 
 /** A public channel is open to its own workspace and to each connected workspace it is shared with. */
@@ -236,6 +240,20 @@ export function sharesConversation(
         eq(messagingConversations.id, messagingParticipants.conversationId),
       )
       .where(and(liveApprovedParticipant(db), visibleConversations(db, viewer))),
+  );
+}
+
+/** The message in that conversation, when the reader sees the joined conversation. */
+export function visibleMessage(
+  db: DatabaseExecutor,
+  scope: Parameters<typeof visibleConversations>[1],
+  conversationId: string,
+  messageId: string,
+) {
+  return and(
+    eq(messagingMessages.id, messageId),
+    eq(messagingMessages.conversationId, conversationId),
+    visibleConversations(db, scope),
   );
 }
 
@@ -351,17 +369,25 @@ function discussionAccess(
  * The set form of visibleConversations for one conversation: the workspaces that see it as a
  * public channel, and the people who see it, as user and organization pairs. A record discussion's
  * readers are the people who can view the record, computed once with entityReaders, not once per
- * person. Agent rows never grant access. A missing conversation has no readers.
+ * person. Agent rows never grant access. A missing conversation has no readers. With
+ * `actorIds`, only those human actors can be readers.
  */
 export async function conversationReaders(
   db: DatabaseExecutor,
   conversationId: string,
+  actorIds?: readonly string[],
 ): Promise<{ publicIn: string[]; readers: { userId: string; organizationId: string }[] }> {
+  const candidate = (actorEntityId: SQLWrapper) =>
+    actorIds && sql`${actorEntityId} = ANY(${sql.param(actorIds)}::uuid[])`;
   const rows = await db
     .select({
       organizationId: messagingConversations.organizationId,
       subjectEntityId: messagingConversations.subjectEntityId,
       publicChannel: publicChannel(),
+      // Not correlated with the row, so PostgreSQL reads it once for the statement.
+      sharedIn: sql<
+        string[]
+      >`CASE WHEN ${publicChannel()} THEN ARRAY${sharedOrganizations(db, conversationId)} ELSE '{}'::text[] END`,
       userId: actors.userId,
       participantOrganizationId: messagingParticipants.organizationId,
     })
@@ -372,6 +398,7 @@ export async function conversationReaders(
         eq(messagingParticipants.conversationId, messagingConversations.id),
         isNull(messagingConversations.subjectEntityId),
         liveApprovedParticipant(db),
+        candidate(messagingParticipants.actorEntityId),
       ),
     )
     .leftJoin(
@@ -388,7 +415,7 @@ export async function conversationReaders(
   if (!conversation.subjectEntityId)
     return {
       publicIn: conversation.publicChannel
-        ? [conversation.organizationId, ...(await sharedOrganizationIds(db, conversationId))]
+        ? [conversation.organizationId, ...conversation.sharedIn]
         : [],
       readers: rows.flatMap(({ userId, participantOrganizationId: organizationId }) =>
         userId && organizationId ? [{ userId, organizationId }] : [],
@@ -408,6 +435,7 @@ export async function conversationReaders(
       and(
         eq(actors.organizationId, conversation.organizationId),
         isNull(entities.deletedAt),
+        candidate(actors.entityId),
         sql`${actors.entityId} IN (${entityReaders(conversation.organizationId, conversation.subjectEntityId)})`,
       ),
     );
@@ -550,6 +578,7 @@ export async function claimConversation(db: DatabaseExecutor, id: string) {
 const conversationForeignKeys = [
   "messaging_participants_conversation_id_messaging_conversations_id_fk",
   "messaging_read_positions_conversation_id_messaging_conversations_id_fk",
+  "messaging_messages_conversation_id_messaging_conversations_id_fk",
 ].map((name) => name.slice(0, 63));
 
 /** Denies a write whose conversation was deleted during the call, as a read would. */

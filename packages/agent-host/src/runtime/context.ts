@@ -32,6 +32,10 @@ export interface RuntimeContext extends HostCapabilities, Clock, Logger {
   harness: HarnessPort;
   agents: AgentDirectory;
   changed(change: AgentWorkChange): void;
+  /**
+   * Tells the renderer, without a host cycle. Transcript progress names only the turn; the
+   * agent's ID also refreshes its memory, so only memory writes name it.
+   */
   progressed(change: AgentWorkChange): void;
   later(callback: () => void, milliseconds: number): () => void;
 }

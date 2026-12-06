@@ -1,7 +1,6 @@
 import {
   formatDateTime,
   formatDateOnly,
-  formatDateTimeInZone,
   formatDayLabel,
   formatDueDate,
   formatRelativeTime,
@@ -14,12 +13,6 @@ import { expect, test } from "bun:test";
 
 const now = new Date(2026, 10, 8, 12, 0).getTime();
 const ago = (ms: number) => new Date(now - ms).toISOString();
-
-test("a schedule's next run reads in the schedule's own zone", () => {
-  const instant = "2026-11-10T14:00:00.000Z";
-  expect(formatDateTimeInZone(instant, "America/New_York", now)).toBe("Nov 10, 9:00 AM");
-  expect(formatDateTimeInZone(instant, "Europe/Berlin", now)).toBe("Nov 10, 3:00 PM");
-});
 
 test("a zoned moment names the weekday and the zone", () => {
   const instant = "2026-11-10T14:00:00.000Z";
@@ -74,4 +67,31 @@ test("a stored calendar date does not shift to the previous day", () => {
 test("date-only query inputs use the local calendar date with padded month and day", () => {
   expect(formatDateOnly(new Date(2026, 0, 4, 0, 5))).toBe("2026-01-04");
   expect(formatDateOnly(new Date(2026, 10, 21, 23, 55))).toBe("2026-11-21");
+});
+
+test("a time-zone list builds one formatter per zone, however often it renders", () => {
+  const zones = ["America/Toronto", "Europe/Paris", "Asia/Tokyo", "Pacific/Kiritimati"];
+  const Original = Intl.DateTimeFormat;
+  let built = 0;
+  // Counts constructions; formatting itself goes to the real implementation.
+  Intl.DateTimeFormat = new Proxy(Original, {
+    construct(target, args: ConstructorParameters<typeof Original>) {
+      built++;
+      return new target(...args);
+    },
+  });
+  try {
+    const at = new Date("2026-06-01T12:00:00Z");
+    const first = zones.map((zone) => formatTimeZone(zone, at));
+    for (let render = 0; render < 100; render++) for (const zone of zones) formatTimeZone(zone, at);
+    expect(built).toBeLessThanOrEqual(zones.length);
+    expect(first).toEqual([
+      "America / Toronto · UTC−4",
+      "Europe / Paris · UTC+2",
+      "Asia / Tokyo · UTC+9",
+      "Pacific / Kiritimati · UTC+14",
+    ]);
+  } finally {
+    Intl.DateTimeFormat = Original;
+  }
 });

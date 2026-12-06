@@ -6,6 +6,7 @@ import {
   updateCheckIntervalMs,
   updateInstallMode,
   type UpdateInstall,
+  type UpdatePower,
 } from "./updater.ts";
 import { afterEach, describe, expect, test, vi } from "bun:test";
 import { EventEmitter } from "node:events";
@@ -26,7 +27,7 @@ class FakeEngine extends EventEmitter {
   }
 }
 
-function setup(install: UpdateInstall, prepareInstall?: () => Promise<void>) {
+function setup(install: UpdateInstall, prepareInstall?: () => Promise<void>, power?: UpdatePower) {
   const engine = new FakeEngine();
   const changes: DesktopUpdateStatus[] = [];
   const opened: string[] = [];
@@ -47,6 +48,7 @@ function setup(install: UpdateInstall, prepareInstall?: () => Promise<void>) {
       await prepareInstall?.();
     },
     log: () => {},
+    power,
   });
   engine.quitAndInstall = (isSilent, isForceRunAfter) => {
     steps.push("install");
@@ -212,18 +214,62 @@ describe("checks", () => {
     updater.stop();
   });
 
-  test("checks at start and then every four hours", async () => {
+  test("checks at start and then hourly", async () => {
     vi.useFakeTimers();
     const { engine, updater } = setup("automatic");
     updater.start();
     await advanceTimersAsync();
     expect(engine.checks).toBe(1);
-    vi.advanceTimersByTime(updateCheckIntervalMs);
+    // Six feed requests an hour before; one now.
+    vi.advanceTimersByTime(updateCheckIntervalMs / 2);
+    await advanceTimersAsync();
+    expect(engine.checks).toBe(1);
+    vi.advanceTimersByTime(updateCheckIntervalMs / 2);
     await advanceTimersAsync();
     expect(engine.checks).toBe(2);
     updater.stop();
     vi.advanceTimersByTime(updateCheckIntervalMs);
     expect(engine.checks).toBe(2);
+  });
+
+  test("checks pause while asleep or locked and catch up once on return", async () => {
+    vi.useFakeTimers();
+    const power = new EventEmitter();
+    const { engine, updater } = setup("automatic", undefined, power);
+    updater.start();
+    await advanceTimersAsync();
+    power.emit("suspend");
+    vi.advanceTimersByTime(3 * updateCheckIntervalMs);
+    await advanceTimersAsync();
+    expect(engine.checks).toBe(1);
+    power.emit("lock-screen");
+    power.emit("resume");
+    expect(engine.checks).toBe(1);
+    power.emit("unlock-screen");
+    await advanceTimersAsync();
+    expect(engine.checks).toBe(2);
+    // A short lock does not check again on return.
+    power.emit("lock-screen");
+    power.emit("unlock-screen");
+    await advanceTimersAsync();
+    expect(engine.checks).toBe(2);
+    vi.advanceTimersByTime(updateCheckIntervalMs);
+    await advanceTimersAsync();
+    expect(engine.checks).toBe(3);
+    updater.stop();
+    expect(power.listenerCount("resume")).toBe(0);
+  });
+
+  test("a found update stops the hourly checks until it fails", async () => {
+    vi.useFakeTimers();
+    const { engine, updater } = setup("manual");
+    updater.start();
+    await advanceTimersAsync();
+    engine.emit("update-available", { version: "0.3.0" });
+    vi.advanceTimersByTime(3 * updateCheckIntervalMs);
+    await advanceTimersAsync();
+    expect(engine.checks).toBe(1);
+    updater.stop();
   });
 
   test("an installation that cannot update never checks", async () => {

@@ -14,11 +14,12 @@ test("attention uses the verified account without requiring an active workspace"
       },
     },
     repositories: {
-      forOwnerSession: async ({ userId }) => ({
+      forVerifiedOwner: ({ userId }) => ({
         ...scope.owner,
         attention: async () => ({
           count: userId === scope.userId ? 6 : 100,
           organizations: [{ organizationId: "inactive-workspace", count: 6 }],
+          timeZone: null,
         }),
       }),
     },
@@ -30,6 +31,7 @@ test("attention uses the verified account without requiring an active workspace"
     data: {
       count: 6,
       organizations: [{ organizationId: "inactive-workspace", count: 6 }],
+      timeZone: null,
     },
   });
 });
@@ -81,7 +83,7 @@ test("agent alerts use the verified account without requiring an active workspac
       },
     },
     repositories: {
-      forOwnerSession: async ({ userId }) => ({
+      forVerifiedOwner: ({ userId }) => ({
         ...scope.owner,
         agentAlerts: async () => (userId === scope.userId ? [alert] : []),
       }),

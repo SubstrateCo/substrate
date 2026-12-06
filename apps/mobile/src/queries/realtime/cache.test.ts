@@ -138,6 +138,42 @@ test("a read position refreshes only unread counts", async () => {
   expect(invalidated(conversations)).toBe(false);
 });
 
+test("a membership change outside the conversation refreshes only conversation lists", async () => {
+  const { cache } = setup();
+  const conversations = messagingKeys.conversations(scope);
+  client.setQueryData(conversations, []);
+  client.setQueryData(messagingKeys.unread(scope), []);
+  client.setQueryData(timeline, history([[row("m1")]]));
+
+  cache.receive(change({ scope: "members" }));
+  await settle();
+
+  expect(invalidated(conversations)).toBe(true);
+  expect(invalidated(messagingKeys.unread(scope))).toBe(false);
+  expect(invalidated(timeline)).toBe(false);
+});
+
+test("an edit refreshes the message's conversation, and a settlement leaves unread alone", async () => {
+  const { cache } = setup();
+  const conversations = messagingKeys.conversations(scope);
+  const other = latestHistoryKey(scope, { conversationId: "c2" });
+  for (const key of [conversations, messagingKeys.unread(scope), timeline, other])
+    client.setQueryData(key, key === timeline || key === other ? history([[row("m1")]]) : []);
+
+  cache.receive(
+    change({ scope: "settles", conversationId: "c1", messageId: "m1", threadId: null }),
+  );
+  await settle();
+  expect(invalidated(timeline)).toBe(true);
+  expect(invalidated(messagingKeys.unread(scope))).toBe(false);
+
+  cache.receive(change({ scope: "edits", conversationId: "c1", messageId: "m1", threadId: null }));
+  await settle();
+  expect(invalidated(messagingKeys.unread(scope))).toBe(true);
+  expect(invalidated(conversations)).toBe(false);
+  expect(invalidated(other)).toBe(false);
+});
+
 test("a new post marks message searches stale and leaves people searches alone", async () => {
   const { cache } = setup();
   const people = messagingKeys.search(scope, {

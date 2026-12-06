@@ -54,7 +54,9 @@ export const notifications = pgTable(
     index("notification_unread_idx")
       .on(table.organizationId, table.recipientActorEntityId, table.createdAt, table.id)
       .where(sql`${table.readAt} IS NULL`),
-    index("notification_message_idx").on(table.messageId),
+    index("notification_message_idx")
+      .on(table.messageId)
+      .where(sql`${table.messageId} IS NOT NULL`),
     index("notification_read_created_idx")
       .on(table.createdAt)
       .where(sql`${table.readAt} IS NOT NULL`),

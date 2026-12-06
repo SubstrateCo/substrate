@@ -1,3 +1,4 @@
+import { POLICY_VERSION } from "@substrate/contracts/agent-tools";
 import { interruptionNote } from "@substrate/contracts/agent-work/control";
 import type { HarnessCommand } from "@substrate/contracts/harness-runtime";
 
@@ -389,6 +390,36 @@ test("an agent that goes without an app the organization has off keeps its epoch
   await f.settle();
   const after = await f.store.nativeSessions.get(organizationId, sent.sessionId);
   expect(after?.rotation).toBeNull();
+  expect(f.hostCalls("submitEpoch")).toEqual([]);
+});
+
+test("a settings check reads each agent's sessions once, however many it has", async () => {
+  const f = await started();
+  const sent = await f.message();
+  const { prefix } = (await f.store.nativeSessions.get(organizationId, sent.sessionId))!;
+  const check = async () =>
+    (
+      await f.storeStatements(async () => {
+        f.runtime.agentsChanged();
+        await f.settle();
+      })
+    ).statements.length;
+  const one = await check();
+  for (let index = 0; index < 20; index++) {
+    const sessionId = crypto.randomUUID();
+    await f.store.nativeSessions.ensure(
+      organizationId,
+      { sessionId, userAgentId: agentId, harness: "codex" },
+      f.now(),
+    );
+    await f.store.nativeSessions.setPrefix(
+      organizationId,
+      sessionId,
+      { prefix: prefix!, policyVersion: POLICY_VERSION, workspace: null },
+      f.now(),
+    );
+  }
+  expect(await check()).toBe(one);
   expect(f.hostCalls("submitEpoch")).toEqual([]);
 });
 

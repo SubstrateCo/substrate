@@ -26,7 +26,7 @@ import { liveStatuses } from "../held-turn";
 import { sweepExpiredLeases } from "../leases/lease";
 import { leaseUntil } from "../leases/lease-time";
 import { hostTurns } from "../views";
-import { availableAgentSlots, availableDeviceSlots } from "./execution-slots";
+import { availableSlots } from "./execution-slots";
 import { and, eq, exists, inArray, isNull, lte, ne } from "drizzle-orm";
 
 export const deviceTurnCap = 3;
@@ -73,31 +73,64 @@ function homedEnabledAgents(db: DatabaseExecutor, identity: ResolvedDeviceIdenti
     );
 }
 
+/** An agent of the device's user without a home that has work available now. */
+export function homelessWithWork(
+  db: DatabaseExecutor,
+  identity: ResolvedDeviceIdentity,
+  now: Date,
+) {
+  return and(
+    eq(userAgents.userId, identity.userId),
+    eq(userAgents.organizationId, identity.organizationId),
+    isNull(userAgents.homeDeviceId),
+    isNull(userAgents.deletedAt),
+    exists(
+      db
+        .select({ id: agentWorkItems.id })
+        .from(agentWorkItems)
+        .where(
+          and(
+            eq(agentWorkItems.userAgentId, userAgents.id),
+            eq(agentWorkItems.organizationId, identity.organizationId),
+            inArray(agentWorkItems.status, claimableStatuses),
+            lte(agentWorkItems.availableAt, now),
+          ),
+        ),
+    ),
+  );
+}
+
+/** A queued item that the device could claim now, ignoring live sessions and locks. */
+export function claimableItem(db: DatabaseExecutor, identity: ResolvedDeviceIdentity, now: Date) {
+  return and(
+    eq(agentWorkItems.organizationId, identity.organizationId),
+    eq(agentWorkItems.ownerUserId, identity.userId),
+    inArray(agentWorkItems.userAgentId, homedEnabledAgents(db, identity)),
+    inArray(agentWorkItems.status, claimableStatuses),
+    inArray(agentWorkItems.source, startingSources),
+    lte(agentWorkItems.availableAt, now),
+    ne(agentSessions.status, "closed"),
+  );
+}
+
+/** Work items with their session and their agent's turn limit. */
+export function itemsWithSessions(db: DatabaseExecutor) {
+  return db
+    .select({
+      item: agentWorkItems,
+      session: agentSessions,
+      agentLimit: userAgents.maxConcurrentTurns,
+    })
+    .from(agentWorkItems)
+    .innerJoin(agentSessions, eq(agentSessions.id, agentWorkItems.sessionId))
+    .innerJoin(userAgents, eq(userAgents.id, agentWorkItems.userAgentId));
+}
+
 async function adoptHomeless(db: DatabaseExecutor, identity: ResolvedDeviceIdentity, now: Date) {
   const adopted = await db
     .update(userAgents)
     .set({ homeDeviceId: identity.deviceId })
-    .where(
-      and(
-        eq(userAgents.userId, identity.userId),
-        eq(userAgents.organizationId, identity.organizationId),
-        isNull(userAgents.homeDeviceId),
-        isNull(userAgents.deletedAt),
-        exists(
-          db
-            .select({ id: agentWorkItems.id })
-            .from(agentWorkItems)
-            .where(
-              and(
-                eq(agentWorkItems.userAgentId, userAgents.id),
-                eq(agentWorkItems.organizationId, identity.organizationId),
-                inArray(agentWorkItems.status, claimableStatuses),
-                lte(agentWorkItems.availableAt, now),
-              ),
-            ),
-        ),
-      ),
-    )
+    .where(homelessWithWork(db, identity, now))
     .returning({ id: userAgents.id });
   if (adopted.length)
     effectsFor(db).hint({ audience: realtimeKeys.user(identity.userId), domain: "agents" });
@@ -109,50 +142,59 @@ export async function claimTurns(
   options: ClaimOptions = {},
   now = new Date(),
 ): Promise<HostTurn[]> {
-  return hostTurns(db, await claimTurnIds(db, identity, options, now));
+  return hostTurns(db, (await claimTurnIds(db, identity, options, now)).claimed);
 }
 
+/**
+ * The turns claimed now, and, after the claim, the sessions of every live turn leased to the
+ * device and the execution slots of every live turn of the owner, in any organization.
+ */
 export async function claimTurnIds(
   db: DatabaseExecutor,
   identity: ResolvedDeviceIdentity,
   options: ClaimOptions = {},
   now = new Date(),
-): Promise<string[]> {
+): Promise<{
+  claimed: string[];
+  deviceTurns: { sessionId: string }[];
+  ownerTurns: { userAgentId: string; executionSlot: number }[];
+}> {
   const cap = options.deviceCap ?? deviceTurnCap;
   const limit = options.batchLimit ?? turnBatchLimit;
   await sweepExpiredLeases(db, now, { ownerUserId: identity.userId });
   await adoptHomeless(db, identity, now);
+  // Every live turn of the owner: the turns of its agents and of its devices are among them, so
+  // their slots come from this read. The unique slot indexes arbitrate concurrent claims.
   const live = await db
     .select({
       sessionId: agentTurns.sessionId,
       leaseDeviceId: agentTurns.leaseDeviceId,
       organizationId: agentTurns.organizationId,
+      userAgentId: agentTurns.userAgentId,
+      executionSlot: agentTurns.executionSlot,
+      deviceSlot: agentTurns.deviceSlot,
     })
     .from(agentTurns)
     .where(
       and(eq(agentTurns.ownerUserId, identity.userId), inArray(agentTurns.status, liveStatuses)),
     );
+  const claimed: string[] = [];
+  let subscriptionFired = false;
+  const done = () => ({
+    claimed,
+    deviceTurns: live.flatMap((turn) =>
+      turn.leaseDeviceId === identity.deviceId ? [{ sessionId: turn.sessionId }] : [],
+    ),
+    ownerTurns: live,
+  });
   const driven = live.filter((turn) => turn.leaseDeviceId === identity.deviceId);
   let free = cap - driven.length;
-  if (free <= 0) return [];
+  if (free <= 0) return done();
   const busy = new Set([...live.map((turn) => turn.sessionId), ...(options.busySessionIds ?? [])]);
-  const rows = await db
-    .select({ item: agentWorkItems, session: agentSessions })
-    .from(agentWorkItems)
-    .innerJoin(agentSessions, eq(agentSessions.id, agentWorkItems.sessionId))
-    .where(
-      and(
-        eq(agentWorkItems.organizationId, identity.organizationId),
-        eq(agentWorkItems.ownerUserId, identity.userId),
-        inArray(agentWorkItems.userAgentId, homedEnabledAgents(db, identity)),
-        inArray(agentWorkItems.status, claimableStatuses),
-        inArray(agentWorkItems.source, startingSources),
-        lte(agentWorkItems.availableAt, now),
-        ne(agentSessions.status, "closed"),
-      ),
-    )
+  const rows = await itemsWithSessions(db)
+    .where(claimableItem(db, identity, now))
     .for("update", { of: agentWorkItems, skipLocked: true });
-  if (!rows.length) return [];
+  if (!rows.length) return done();
   const blocked = new Set(
     (
       await db
@@ -168,10 +210,14 @@ export async function claimTurnIds(
         )
     ).map((row) => row.sessionId),
   );
-  const groups = new Map<string, { session: SessionRow; items: ItemRow[] }>();
+  const groups = new Map<string, { session: SessionRow; items: ItemRow[]; agentLimit: number }>();
   for (const row of rows) {
     if (blocked.has(row.session.id)) continue;
-    const group = groups.get(row.session.id) ?? { session: row.session, items: [] };
+    const group = groups.get(row.session.id) ?? {
+      session: row.session,
+      items: [],
+      agentLimit: row.agentLimit,
+    };
     group.items.push(row.item);
     groups.set(row.session.id, group);
   }
@@ -194,7 +240,6 @@ export async function claimTurnIds(
       a.rank - b.rank ||
       itemOrder(a.best, b.best),
   );
-  const claimed: string[] = [];
   for (const group of ranked) {
     if (free <= 0) break;
     const folder = folderKey(group.session);
@@ -236,12 +281,31 @@ export async function claimTurnIds(
         "drop",
         { reason: "routine_ended" },
       );
-      effectsFor(db).hint({ audience: realtimeKeys.user(identity.userId), domain: "agent-work" });
+      effectsFor(db).hint({
+        audience: realtimeKeys.user(identity.userId),
+        domain: "agent-work",
+        scope: "host",
+        workOrganizationId: identity.organizationId,
+      });
       continue;
     }
     let turn: { id: string } | undefined;
-    for (const executionSlot of await availableAgentSlots(db, group.session.userAgentId)) {
-      for (const deviceSlot of await availableDeviceSlots(db, identity.deviceId, cap)) {
+    let slots: { executionSlot: number; deviceSlot: number } | undefined;
+    const agentSlots = availableSlots(
+      live.flatMap((other) =>
+        other.userAgentId === group.session.userAgentId ? [{ slot: other.executionSlot }] : [],
+      ),
+      group.agentLimit,
+    );
+    const deviceSlots = availableSlots(
+      live.flatMap((other) =>
+        other.leaseDeviceId === identity.deviceId ? [{ slot: other.deviceSlot }] : [],
+      ),
+      cap,
+    );
+    for (const executionSlot of agentSlots) {
+      for (const deviceSlot of deviceSlots) {
+        slots = { executionSlot, deviceSlot };
         [turn] = await db
           .insert(agentTurns)
           .values({
@@ -269,7 +333,14 @@ export async function claimTurnIds(
       if (turn) break;
     }
     busy.add(group.session.id);
-    if (!turn) continue;
+    if (!turn || !slots) continue;
+    live.push({
+      sessionId: group.session.id,
+      leaseDeviceId: identity.deviceId,
+      organizationId: group.session.organizationId,
+      userAgentId: group.session.userAgentId,
+      ...slots,
+    });
     await setItemStatus(
       db,
       batch.map((item) => item.id),
@@ -278,7 +349,8 @@ export async function claimTurnIds(
     );
     await setSessionStatus(db, group.session.id, "work", now);
     const fired = batch.find((item) => item.sourceRef.source === "subscription_event")?.sourceRef;
-    if (fired?.source === "subscription_event")
+    if (fired?.source === "subscription_event") {
+      subscriptionFired = true;
       await db
         .update(agentSubscriptions)
         .set({ lastFiredAt: now })
@@ -288,10 +360,17 @@ export async function claimTurnIds(
             eq(agentSubscriptions.userAgentId, group.session.userAgentId),
           ),
         );
+    }
     free--;
     claimed.push(turn.id);
   }
+  // A subscription's firing changes its last fired time, which the subscription views show.
   if (claimed.length)
-    effectsFor(db).hint({ audience: realtimeKeys.user(identity.userId), domain: "agent-work" });
-  return claimed;
+    effectsFor(db).hint({
+      audience: realtimeKeys.user(identity.userId),
+      domain: "agent-work",
+      scope: subscriptionFired ? "host-attention" : "host",
+      workOrganizationId: identity.organizationId,
+    });
+  return done();
 }

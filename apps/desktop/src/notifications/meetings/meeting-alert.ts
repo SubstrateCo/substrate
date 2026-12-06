@@ -1,24 +1,9 @@
 import { handleBridge } from "@substrate/contracts/desktop/ipc";
 import { channel, methods } from "@substrate/contracts/desktop/meeting-alert-ipc";
-import { meetingRingStates } from "@substrate/contracts/meeting-rings";
 
 import { trustedSender } from "../../shell/trusted-sender.ts";
-import { createIncomingCallAlert } from "./incoming-call.ts";
+import { createIncomingCallAlert, incomingCallFromInbox, ringInbox } from "./incoming-call.ts";
 import { ipcMain, Notification, type BrowserWindow } from "electron";
-import { z } from "zod";
-
-const inbox = z.object({
-  success: z.literal(true),
-  data: z.object({
-    rings: z.array(
-      z.object({
-        id: z.uuid(),
-        state: z.enum(meetingRingStates),
-        expiresAt: z.iso.datetime(),
-      }),
-    ),
-  }),
-});
 
 export function registerMeetingAlert(options: {
   rendererURL: string;
@@ -34,10 +19,7 @@ export function registerMeetingAlert(options: {
       url.searchParams.set("organizationId", input.organizationId);
       const response = await options.fetchAPI(url.href, { method: "GET", redirect: "error" });
       if (!response.ok) return null;
-      const ring = inbox
-        .parse(await response.json())
-        .data.rings.find((ring) => ring.id === input.ringId && ring.state === "pending");
-      return ring ? { id: ring.id, expiresAt: Date.parse(ring.expiresAt) } : null;
+      return incomingCallFromInbox(ringInbox.parse(await response.json()), input.ringId);
     },
     show() {
       const window = options.getWindow();

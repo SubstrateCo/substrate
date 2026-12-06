@@ -120,6 +120,11 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
               ),
             )
         : [];
+      let attachments: Awaited<ReturnType<typeof recordFiles>> = [];
+      // A task's detail already carries its files.
+      if (entity.entityType === "task" && "attachments" in detail) attachments = detail.attachments;
+      else if (attachmentTypes.some((type) => type === entity.entityType))
+        attachments = await recordFiles(ctx.db, ctx.scope.organizationId, recordId);
       return {
         recordId,
         type: entity.entityType,
@@ -129,9 +134,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
         responsibleActorEntityId: entity.responsibleActorEntityId,
         createdByActorEntityId: entity.createdByActorEntityId,
         createdAt: iso(entity.createdAt),
-        attachments: attachmentTypes.some((type) => type === entity.entityType)
-          ? await recordFiles(ctx.db, ctx.scope.organizationId, recordId)
-          : [],
+        attachments,
         detail,
       };
     },
@@ -252,6 +255,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
         before: position.value,
         limit,
         userId: identity.userId,
+        changes: true,
       });
       return {
         items: page.items.map((event) => ({

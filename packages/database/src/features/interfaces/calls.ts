@@ -4,14 +4,15 @@ import {
   type McpInput,
   type ToolDefinition,
 } from "@substrate/contracts/agent-tools/tools";
-import { isOptionalApp } from "@substrate/contracts/apps";
+import { isOptionalApp, type AppId } from "@substrate/contracts/apps";
 import { interfaceCall, type InterfaceCall } from "@substrate/contracts/interfaces/calls";
 
-import { requireAppsEnabled } from "../../core/apps/access";
+import { enabledApps } from "../../core/apps/access";
 import { commit } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
 import type { SessionIdentity } from "../../core/session/identity";
 import { workspaceContext } from "../../core/session/workspace";
+import { AppDisabledError } from "../../errors";
 import type { FileContentReader } from "../mcp/files";
 import { serverToolHandlers } from "../mcp/handlers";
 import { interfacesRepository } from "./repository";
@@ -33,9 +34,14 @@ export async function executeInterfaceCall(
   const viewer = { userId: identity.userId, organizationId: identity.organizationId };
   return commit(db, async (tx) => {
     const { context: ctx, actor, userName } = await workspaceContext(tx, viewer);
-    await requireAppsEnabled(ctx, ["interfaces"]);
+    // One read of the enabled apps serves both checks, in their order.
+    const enabled = await enabledApps(ctx);
+    const requireApps = (apps: readonly AppId[]) => {
+      if (apps.some((app) => !enabled.includes(app))) throw new AppDisabledError();
+    };
+    requireApps(["interfaces"]);
     await interfacesRepository(ctx).requireVersion(call.interfaceId, call.version);
-    await requireAppsEnabled(ctx, toolApps(call.tool).filter(isOptionalApp));
+    requireApps(toolApps(call.tool).filter(isOptionalApp));
     const definition: ToolDefinition = mcpTools[call.tool];
     const input = definition.input.parse(call.input);
     const handlers = serverToolHandlers(

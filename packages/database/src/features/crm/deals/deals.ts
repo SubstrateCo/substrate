@@ -1,5 +1,5 @@
 import type { ActivityInput } from "@substrate/contracts/activity";
-import { dealFields, crmWrite } from "@substrate/contracts/crm/input";
+import { dealFields, crmBoardLimit, crmWrite } from "@substrate/contracts/crm/input";
 
 import { requireAppEnabled } from "../../../core/apps/access";
 import { companies } from "../../../core/contacts/companies.schema";
@@ -36,6 +36,11 @@ export function crmDealsRepository(context: RepositoryContext) {
     and(eq(companies.organizationId, org), eq(companies.entityId, id));
   const readableCompany = (ctx: RepositoryContext) =>
     ctx.readable(companies.entityId, "view", "company");
+  const dealListWhere = (options: ListOptions) =>
+    and(
+      listWhere(crmDeals, dealHeader, options),
+      options.outcome ? eq(crmDeals.outcome, options.outcome) : undefined,
+    );
   async function validateDeal(
     ctx: RepositoryContext,
     value: z.output<typeof dealFields>,
@@ -147,7 +152,7 @@ export function crmDealsRepository(context: RepositoryContext) {
             .returning();
           await participants(ctx, entity.entityId, value, [], true);
           changed(ctx, entity);
-          await recordActivity(ctx, { entityId: entity.entityId, action: "created" });
+          await recordActivity(ctx, { entityId: entity.entityId, action: "created" }, entity);
           const deal: DealRow = { ...row!, title, ownerActorEntityId, archivedAt: null };
           return deal;
         },
@@ -274,7 +279,6 @@ export function crmDealsRepository(context: RepositoryContext) {
             outcome: input.outcome,
             lostReason: input.outcome === "lost" ? input.lostReason : null,
             version: previous.version + 1,
-            stageEnteredAt: previous.stageId === input.stageId ? previous.stageEnteredAt : now,
             closedAt,
           })
           .where(dealAt(id, previous.version))
@@ -307,12 +311,7 @@ export function crmDealsRepository(context: RepositoryContext) {
         .select(dealRecord)
         .from(crmDeals)
         .innerJoin(dealHeader, dealHeaderOn)
-        .where(
-          and(
-            listWhere(crmDeals, dealHeader, options),
-            options.outcome ? eq(crmDeals.outcome, options.outcome) : undefined,
-          ),
-        )
+        .where(dealListWhere(options))
         .orderBy(asc(crmDeals.entityId))
         .limit(pageSize(options.limit));
       const companyIds = [
@@ -338,6 +337,54 @@ export function crmDealsRepository(context: RepositoryContext) {
             ? row.companyEntityId
             : null,
       }));
+    },
+    /**
+     * A page of the deal lists, with only what a list row shows. It names no company, so it needs
+     * no company check.
+     */
+    async dealListPage(options: ListOptions = {}) {
+      await requireAppEnabled(context, "crm");
+      return db
+        .select({
+          entityId: crmDeals.entityId,
+          title: dealHeader.title,
+          stageId: crmDeals.stageId,
+          outcome: crmDeals.outcome,
+          amount: crmDeals.amount,
+          currency: crmDeals.currency,
+          expectedCloseDate: crmDeals.expectedCloseDate,
+        })
+        .from(crmDeals)
+        .innerJoin(dealHeader, dealHeaderOn)
+        .where(dealListWhere(options))
+        .orderBy(asc(crmDeals.entityId))
+        .limit(pageSize(options.limit));
+    },
+    /**
+     * The open deals of the pipeline board, with only the fields a card shows, in one read. One
+     * more than the limit is read to tell whether the board is cut.
+     */
+    async boardDeals(options: { search?: string } = {}) {
+      await requireAppEnabled(context, "crm");
+      const rows = await db
+        .select({
+          entityId: crmDeals.entityId,
+          title: dealHeader.title,
+          stageId: crmDeals.stageId,
+          amount: crmDeals.amount,
+          currency: crmDeals.currency,
+        })
+        .from(crmDeals)
+        .innerJoin(dealHeader, dealHeaderOn)
+        .where(
+          and(
+            listWhere(crmDeals, dealHeader, { search: options.search, archived: "active" }),
+            eq(crmDeals.outcome, "open"),
+          ),
+        )
+        .orderBy(asc(crmDeals.entityId))
+        .limit(crmBoardLimit + 1);
+      return { deals: rows.slice(0, crmBoardLimit), truncated: rows.length > crmBoardLimit };
     },
     async getDeal(id: string) {
       const access = await requireDeal(context, id);

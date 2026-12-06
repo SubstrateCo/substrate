@@ -13,11 +13,14 @@ export type MeetingWindowMessage =
   | { type: "navigate"; href: string };
 
 /**
- * The meeting window repeats "active" at this interval. A closing window cannot always deliver
- * "closed", so the workspace window treats three missed announcements as closed.
+ * The meeting window announces "active" when it opens, when asked, and again at this interval. A
+ * closing window cannot always deliver "closed", so a workspace window without a handle to it, as
+ * after a reload, treats three missed announcements as closed.
  */
-export const meetingWindowHeartbeatMs = 1_000;
+export const meetingWindowHeartbeatMs = 5_000;
 export const meetingWindowStaleMs = 3 * meetingWindowHeartbeatMs;
+/** While a meeting is open, the workspace window checks this often whether its window closed. */
+export const meetingWindowWatchMs = 1_000;
 
 export function openMeetingWindowChannel(onMessage: (message: MeetingWindowMessage) => void) {
   const channel = new BroadcastChannel("substrate-meeting-window");

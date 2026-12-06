@@ -9,7 +9,7 @@ import {
 import { respond, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
 import type { LibraryService } from "./library-service";
-import { privateFileResponse, privateRedirect } from "./private-response";
+import { previewKeepSeconds, privateFileResponse, privateRedirect } from "./private-response";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -65,6 +65,7 @@ export function createLibraryRoutes(service: LibraryService, scopes: Scopes) {
       return privateFileResponse(c, result.data.bytes, {
         disposition: "inline",
         type: "image/webp",
+        keepSeconds: previewKeepSeconds,
       });
     })
     .post(

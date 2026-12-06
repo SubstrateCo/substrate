@@ -7,7 +7,8 @@ test("page metadata requires a verified workspace session and a trusted mutation
   actors: { owner, outsider },
   request,
 }) => {
-  const data = { organizationId: owner.organizationId, href: "http://127.0.0.1/secret" };
+  const href = "http://127.0.0.1/secret";
+  const data = { organizationId: owner.organizationId, hrefs: [href] };
   const endpoint = "/api/v1/links/metadata";
   await concurrently(
     async () =>
@@ -38,15 +39,18 @@ test("page metadata requires a verified workspace session and a trusted mutation
     async () => {
       const allowed = await owner.request.post(endpoint, { headers: { origin: appOrigin }, data });
       expect(allowed.ok()).toBe(true);
-      expect(await allowed.json()).toEqual({ success: true, data: { title: null } });
+      expect(await allowed.json()).toEqual({
+        success: true,
+        data: { titles: [{ href, title: null }] },
+      });
     },
-    ...["file:///etc/passwd"].map(
-      (href) => async () =>
+    ...[["file:///etc/passwd"], [], Array.from({ length: 33 }, () => href)].map(
+      (hrefs) => async () =>
         expect(
           (
             await owner.request.post(endpoint, {
               headers: { origin: appOrigin },
-              data: { ...data, href },
+              data: { ...data, hrefs },
             })
           ).status(),
         ).toBe(400),

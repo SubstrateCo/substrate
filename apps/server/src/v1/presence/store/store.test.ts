@@ -2,6 +2,7 @@ import { defaultPresencePreferences } from "@substrate/contracts/presence";
 import type { StoredPresencePreferences } from "@substrate/database/trusted";
 
 import { environment } from "../../../environment";
+import { presenceDeadlineMs } from "./lease-script";
 import { createPresenceStore, presencePublication } from "./store";
 import { RedisClient } from "bun";
 import { afterEach, expect, test } from "bun:test";
@@ -177,7 +178,7 @@ test("presence a missing connection fence rejects renewal and a fresh connection
 test("presence stale SQL preferences become offline at the hard deadline despite healthy cached renewals", async () => {
   const f = await fixture();
   await f.mutate("open", "one", 1, "active");
-  const checkedAt = Date.now() - 90_001;
+  const checkedAt = Date.now() - presenceDeadlineMs - 1;
   await f.client.send("HSET", [
     f.key,
     "preference",
@@ -227,4 +228,15 @@ test("presence publishes only aggregate transitions and never activity timestamp
   } finally {
     subscriber.close();
   }
+});
+
+test("a sweep returns when the next presence deadline is due, and nothing when nobody is due", async () => {
+  const f = await fixture();
+  expect(await f.store.sweep()).toBeUndefined();
+  const before = Date.now();
+  await f.mutate("open", "one", 1, "active");
+  const next = await f.store.sweep();
+  // The connection's lease ends 75 s after its renewal unless it is renewed.
+  expect(next).toBeGreaterThanOrEqual(before + 74_000);
+  expect(next).toBeLessThanOrEqual(Date.now() + 76_000);
 });

@@ -81,7 +81,6 @@ async function attachLegacyPartners(
         conversationId: conversation.id,
         hostOrganizationId: conversation.organizationId,
         organizationId: person.organizationId,
-        approvedBy: conversation.createdBy,
       })
       .onConflictDoUpdate({
         target: [messagingConnections.conversationId, messagingConnections.organizationId],
@@ -158,7 +157,6 @@ export async function approveFixtureParticipants(db: DatabaseExecutor, conversat
         conversationId,
         hostOrganizationId: conversation.organizationId,
         organizationId,
-        approvedBy: conversation.createdBy,
       })
       .onConflictDoUpdate({
         target: [messagingConnections.conversationId, messagingConnections.organizationId],

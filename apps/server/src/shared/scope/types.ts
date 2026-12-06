@@ -24,7 +24,12 @@ export interface IdentityScope {
 }
 
 export interface UserScope extends IdentityScope {
-  owner: Awaited<ReturnType<Repositories["forOwnerSession"]>>;
+  owner: ReturnType<Repositories["forVerifiedOwner"]>;
+}
+
+export interface InstallationScope extends IdentityScope {
+  installationId: string;
+  devices: ReturnType<Repositories["forOwnerDevices"]>;
 }
 
 export interface WorkspaceScope extends IdentityScope {

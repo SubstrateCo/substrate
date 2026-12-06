@@ -28,6 +28,9 @@ import { hiddenTaskInline } from "@/lib/tasks/task-status";
 import { useAttachmentUploads } from "@/queries/files/use-attachment-uploads";
 import { useTasksMutation } from "@/queries/tasks/mutations";
 
+/** A task item with the description from its own read. */
+type DescribedTask = Task & Pick<TaskDraft, "description">;
+
 function useTaskForm({
   task,
   initialStatus,
@@ -36,7 +39,7 @@ function useTaskForm({
   onSubmit,
   onDirtyChange,
 }: {
-  task?: Task;
+  task?: DescribedTask;
   initialStatus?: Task["status"];
   assignees: ProjectDetail["actors"];
   pending: boolean;
@@ -220,7 +223,7 @@ export function TaskEditForm({
   onDirtyChange,
 }: {
   detail: ProjectDetail;
-  task: Task;
+  task: DescribedTask;
   onDone: () => void;
   onDirtyChange: (dirty: boolean) => void;
 }) {

@@ -3,25 +3,38 @@ import {
   claimEndedMeetings,
   commitCalendarSync,
   failCalendarSync,
+  nextCalendarWorkAt,
   recordMeetingInteractions,
   type CalendarSyncClaim,
 } from "@substrate/database/calendar";
 import type { Database } from "@substrate/database/trusted";
 
 import type { CommittedPublisher } from "../../shared/committed";
+import { createWorkerLoop, systemTimers, type Timers } from "../../shared/wake-loop";
 import type { CalendarProviders } from "./providers";
 import { CalendarSyncWorker } from "./sync-worker";
 
 const leaseMs = 5 * 60_000;
-const pollMs = 60_000;
+/** Finds work that a lost wake or a gate change (an app or consent turned on) made due. */
+const calendarBackstopMs = 5 * 60_000;
 const endedMeetingBatch = 50;
 
 export function createCalendarSync(deps: {
   db: Database;
   publish: CommittedPublisher;
   providers: CalendarProviders;
+  timers?: Timers;
 }) {
-  const { db, publish, providers } = deps;
+  const { db, publish, providers, timers = systemTimers } = deps;
+  // A full batch of ended meetings may hide more. The same full batch again made no progress, so
+  // it waits for the backstop instead of running again at once.
+  let endedBatch = "";
+  let backlog = false;
+  const takeBacklog = () => {
+    const left = backlog;
+    backlog = false;
+    return left;
+  };
   const worker = new CalendarSyncWorker<
     CalendarSyncClaim,
     Awaited<ReturnType<typeof claimEndedMeetings>>[number]
@@ -43,21 +56,28 @@ export function createCalendarSync(deps: {
     fail: async (claim, { outcome, errorCode }) => {
       await publish(await failCalendarSync(db, { claim, outcome, errorCode }));
     },
-    claimEndedMeetings: () => claimEndedMeetings(db, { limit: endedMeetingBatch }),
+    claimEndedMeetings: async () => {
+      const meetings = await claimEndedMeetings(db, { limit: endedMeetingBatch });
+      const batch = meetings.map((meeting) => meeting.eventEntityId).join();
+      backlog = meetings.length >= endedMeetingBatch && batch !== endedBatch;
+      endedBatch = batch;
+      return meetings;
+    },
     recordMeeting: async (meeting) => {
       await publish(await recordMeetingInteractions(db, meeting));
     },
     reportFailure: (message) => console.warn(message),
   });
 
-  function start() {
-    worker.trigger();
-    const timer = setInterval(() => worker.trigger(), pollMs);
-    timer.unref();
-    return async () => {
-      clearInterval(timer);
-      await worker.idle();
-    };
-  }
-  return { worker, start };
+  // Runs when a sync is requested, when ended meetings are left over, and otherwise when the next
+  // sync or meeting end is due.
+  const loop = createWorkerLoop(
+    worker,
+    async () => {
+      const next = (await nextCalendarWorkAt(db, new Date(timers.now())))?.getTime();
+      return takeBacklog() ? timers.now() : next;
+    },
+    { backstopMs: calendarBackstopMs, timers },
+  );
+  return { start: loop.start, trigger: () => loop.wake(), idle: loop.idle };
 }

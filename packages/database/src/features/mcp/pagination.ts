@@ -65,6 +65,32 @@ export function afterEntityCursor(
   return jsonCursor(ctx.scope, tool, input, uuid);
 }
 
+/** The largest page a repository list returns (`pageSize`). */
+const largestPage = 100;
+
+/**
+ * One page of a list that pages by the last entity ID, and the ID to continue after when more
+ * rows follow. The read asks for one row more than the page; only a page of the largest size
+ * asks for the next row in a second read.
+ */
+export async function pageAfterEntity<T>(
+  limit: number,
+  read: (limit: number) => Promise<T[]>,
+  more: (lastEntityId: string) => Promise<boolean>,
+  entityId: (row: T) => string,
+) {
+  if (limit < largestPage) {
+    const rows = await read(limit + 1);
+    const items = rows.slice(0, limit);
+    const last = items.at(-1);
+    return { items, next: rows.length > limit && last ? entityId(last) : null };
+  }
+  const items = await read(limit);
+  const last = items.at(-1);
+  const next = items.length === limit && last ? entityId(last) : null;
+  return { items, next: next && (await more(next)) ? next : null };
+}
+
 function parsePosition<T>(text: string, schema: z.ZodType<T>): T {
   let json;
   try {

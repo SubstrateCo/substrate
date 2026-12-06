@@ -37,6 +37,43 @@ test("link sources retain message and thread context and reflect edits and delet
   ).toEqual([root.id]);
 });
 
+test("one source page skips plain messages that cannot hold a link", async () => {
+  await f.verifyEmails();
+  const service = f.messaging("alice");
+  const conversation = await service.createConversation({ kind: "channel", name: "Busy" });
+  const message = (body: string, index: number) => ({
+    conversationId: conversation.id,
+    authorActorEntityId: f.alice,
+    authorOrganizationId: f.orgA,
+    body,
+    createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, index)),
+  });
+  // Every way a body can hold a recognized link, including encoded and unusual hosts.
+  const linked = [
+    "https://example.org/plan",
+    "See example.org/help",
+    "[Doc](HTTP://intranet/doc)",
+    "<http://localhost:3000>",
+    "localhost:3000 is up",
+    "[x](https&#58;//example&#46;com)",
+    "Ping 192.168.0.1 now",
+    "[ref]\n\n[ref]: https://example.edu/reference",
+    "Open example。com",
+  ];
+  const plain = ["Done. Next", "Sounds good!", "Ship it.", "Why? Because", "Okay.\n\nThanks"];
+  await f.db
+    .insert(messagingMessages)
+    .values([
+      ...linked.map((body, index) => message(body, index)),
+      ...Array.from({ length: 1000 }, (_, index) =>
+        message(plain[index % plain.length]!, linked.length + index),
+      ),
+    ]);
+  const page = await service.listLinkSources(conversation.id);
+  expect(page.items.map((item) => item.body).toSorted()).toEqual(linked.toSorted());
+  expect(page.nextCursor).toBeNull();
+});
+
 test("private conversation links and foreign cursors do not leak", async () => {
   await f.verifyEmails();
   const alice = f.messaging("alice");
@@ -62,7 +99,7 @@ test("source pages paginate equal timestamps without gaps and reread current con
   const rows = await f.db
     .insert(messagingMessages)
     .values(
-      Array.from({ length: 55 }, (_, index) => ({
+      Array.from({ length: 105 }, (_, index) => ({
         conversationId: conversation.id,
         authorActorEntityId: f.alice,
         authorOrganizationId: f.orgA,
@@ -72,7 +109,7 @@ test("source pages paginate equal timestamps without gaps and reread current con
     )
     .returning();
   const first = await service.listLinkSources(conversation.id);
-  expect(first.items).toHaveLength(50);
+  expect(first.items).toHaveLength(100);
   expect(first.nextCursor).not.toBeNull();
   const second = await service.listLinkSources(conversation.id, {
     beforeMessageId: first.nextCursor!,
@@ -84,9 +121,9 @@ test("source pages paginate equal timestamps without gaps and reread current con
   );
   await f.db
     .update(messagingMessages)
-    .set({ body: "No links" })
+    .set({ body: "See notes.txt" })
     .where(eq(messagingMessages.conversationId, conversation.id));
   const changed = await service.listLinkSources(conversation.id);
-  expect(changed.items.every((item) => item.body === "No links")).toBe(true);
+  expect(changed.items.every((item) => item.body === "See notes.txt")).toBe(true);
   expect(changed.nextCursor).not.toBeNull();
 });

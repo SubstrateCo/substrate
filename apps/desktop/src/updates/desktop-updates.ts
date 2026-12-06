@@ -6,7 +6,7 @@ import { trustedSender } from "../shell/trusted-sender.ts";
 import { emitToRenderer } from "../transport/realtime/events.ts";
 import { releasePageURL, releaseRepositorySchema } from "./release-repository.ts";
 import { createDesktopUpdater, updateInstallMode } from "./updater.ts";
-import { app, type BrowserWindow, ipcMain, Notification, shell } from "electron";
+import { app, type BrowserWindow, ipcMain, Notification, powerMonitor, shell } from "electron";
 import electronUpdater from "electron-updater";
 import { readFileSync } from "node:fs";
 
@@ -77,6 +77,7 @@ export function setupDesktopUpdates(options: {
       options.timing("installer-starting");
     },
     log: (message, error) => console.error(message, error),
+    power: powerMonitor,
   });
   const dispatch = handleBridge(updatesIPC.channel, updatesIPC.methods, {
     get: () => updater.status(),

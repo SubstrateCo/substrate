@@ -41,8 +41,10 @@ import type { AgentSettingsPage, AgentView } from "@/lib/agent-work/agent-sectio
 import { agentStatus } from "@/lib/agent-work/status";
 import { agentLink } from "@/lib/navigation/record-links";
 import { listPhase, resourceState } from "@/lib/resource-state";
+import { useNeedsYouAgents } from "@/queries/agent-work/needs-you";
 import { agentStatusOptions, needsYouOptions } from "@/queries/agent-work/server";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
+import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
 import {
   Bot,
@@ -150,7 +152,8 @@ export function AgentsWorkspace({
   const focusAfterRender = useFocusAfterRender();
   const catalog = useQuery(agentCatalogQueryOptions(userId));
   const catalogState = resourceState(catalog);
-  const statuses = useQuery(agentStatusOptions(userId, organizationId));
+  const realtimeLive = useRealtimeLive(organizationId);
+  const statuses = useQuery(agentStatusOptions(userId, organizationId, realtimeLive));
   const status = (id: string) => statuses.data?.find((entry) => entry.userAgentId === id);
   const agents = (catalogState.data?.agents ?? []).map((agent) => {
     const derived = status(agent.id);
@@ -165,6 +168,7 @@ export function AgentsWorkspace({
   const retryCatalog = () => void catalog.refetch();
   const selected = agents.find((agent) => agent.id === agentId);
   const needsYou = useQuery(needsYouOptions(userId, organizationId));
+  const needingAgents = useNeedsYouAgents(needsYou.data, statuses);
   const desktop = useMediaQuery("(min-width: 768px)");
   const go = ({ agentId: id, ...target }: AgentsSearch) =>
     void navigate(agentLink(organizationId, id, target));
@@ -192,7 +196,7 @@ export function AgentsWorkspace({
   };
   const routinesSelected = section === "routines" && !agentId;
   const needsYouSelected = section === "needs-you" || !!attentionId;
-  const pendingCount = needsYouCount(needsYou.data);
+  const pendingCount = needsYouCount(needsYou.data, needingAgents);
   let content: ReactNode;
   if (routinesSelected)
     content = (

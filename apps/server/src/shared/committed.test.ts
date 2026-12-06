@@ -3,10 +3,11 @@ import type { RealtimeHint } from "@substrate/contracts/realtime";
 import { createCommittedPublisher } from "./committed";
 import { expect, test } from "bun:test";
 
-test("committed publishing preserves the result and only triggers requested mail and push", async () => {
+test("committed publishing preserves the result and only triggers requested mail, push and routines", async () => {
   const published: RealtimeHint[][] = [];
   let triggers = 0;
   let pushes = 0;
+  let routineWakes = 0;
   const publish = createCommittedPublisher({
     publish: async (hints) => {
       published.push(hints);
@@ -21,6 +22,11 @@ test("committed publishing preserves the result and only triggers requested mail
         pushes++;
       },
     },
+    routines: {
+      wake: () => {
+        routineWakes++;
+      },
+    },
   });
   const hints: RealtimeHint[] = [{ audience: ["user", "owner"], domain: "access" }];
   expect(await publish({ result: "saved", hints })).toBe("saved");
@@ -32,6 +38,9 @@ test("committed publishing preserves the result and only triggers requested mail
   expect(pushes).toBe(0);
   await publish({ result: null, hints: [], push: true });
   expect(pushes).toBe(1);
+  expect(routineWakes).toBe(0);
+  await publish({ result: null, hints: [], routines: true });
+  expect(routineWakes).toBe(1);
 });
 
 test("agent-work hints queue agent pushes for their users, but turn progress does not", async () => {

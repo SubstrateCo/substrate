@@ -158,3 +158,16 @@ describe.each(["/api/v1", "/api/mobile"])("%s product API", (prefix) => {
     expect(response.headers.get("Access-Control-Allow-Origin")).toBeNull();
   });
 });
+
+test("sign-out tells the browser to clear its cache, other auth responses do not", async () => {
+  const app = createApplication({
+    ...appFixture(),
+    auth: { handler: async () => Response.json({ success: true }) },
+  });
+  const signOut = await app.request("/api/auth/sign-out", { method: "POST" });
+  expect(signOut.status).toBe(200);
+  // Image previews stay in the browser cache for a day; the next person must not see them.
+  expect(signOut.headers.get("Clear-Site-Data")).toBe('"cache"');
+  const session = await app.request("/api/auth/get-session");
+  expect(session.headers.get("Clear-Site-Data")).toBeNull();
+});

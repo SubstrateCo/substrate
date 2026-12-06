@@ -37,6 +37,23 @@ test("status reads have a bounded statement budget, including empty and visible 
   expect(withPlace.statements).toBe(3);
 });
 
+test("status reads only the live turn and session columns it shows", async () => {
+  const owner = { userId: "alice", organizationId: f.orgA };
+  const { agent, dm } = await agentWorkFixture(f);
+  const turn = await insertTurn(
+    f.db,
+    agent,
+    routineTurn({ conversationId: dm.id, threadId: null }),
+  );
+  await f.db.update(agentTurns).set({ activity: "Writing" }).where(eq(agentTurns.id, turn.id));
+  const recorded = recordQueries();
+  const [view] = await statusViews(recorded.db, owner);
+  expect(view).toMatchObject({ state: "working", liveConversationId: dm.id, activity: "Writing" });
+  const live = recorded.queries.find((query) => query.includes('"updated_sessions"'))!;
+  for (const column of ['"usage"', '"error"', '"outcome"', '"folder_key"', '"reset_reason"'])
+    expect(live).not.toContain(column);
+});
+
 test("status counts requests independently for several owned agents", async () => {
   const owner = { userId: "alice", organizationId: f.orgA };
   const payload = askRequestPayload(agentAsk.parse({ question: "Continue?" }));
@@ -308,6 +325,53 @@ async function sharedThread() {
   return { ...fixture, shared, root };
 }
 
+test("status and needs-you say when they change by time alone, without another statement", async () => {
+  const { agent, owner } = await agentWorkFixture(f);
+  const work = await ownerAgentWork(f.db, owner);
+  expect((await work.listStatus())[0]!.refreshInMs).toBeNull();
+  expect((await work.listNeedsYou()).refreshInMs).toBeNull();
+  const turn = await insertTurn(f.db, agent, routineTurn(null));
+  const ref = {
+    organizationId: f.orgA,
+    userAgentId: agent.agentId,
+    agentActorEntityId: agent.actorId,
+    ownerUserId: "alice",
+  };
+  const wakeAt = new Date(Date.now() + 10 * 60_000);
+  await f.db.insert(agentWorkItems).values({
+    ...ref,
+    sessionId: turn.sessionId,
+    source: "self_wake",
+    sourceRef: { source: "self_wake", setInTurnId: turn.id },
+    lane: "background",
+    dedupeKey: "wake",
+    availableAt: wakeAt,
+    deadlineAt: wakeAt,
+  });
+  const due = (await work.listStatus())[0]!;
+  expect(due).toMatchObject({ state: "working", queuedCount: 0 });
+  expect(due.refreshInMs).toBeGreaterThan(9 * 60_000);
+  expect(due.refreshInMs).toBeLessThanOrEqual(10 * 60_000);
+  await f.db.insert(agentRequests).values({
+    ...ref,
+    sessionKey: "routine:target",
+    turnId: turn.id,
+    kind: "question",
+    mode: "async",
+    payload: askRequestPayload(agentAsk.parse({ question: "Continue?" })),
+    expiresAt: new Date(Date.now() + 60_000),
+  });
+  const measured = await measureDatabaseWork(() => statusViews(f.db, owner));
+  expect(measured.result[0]).toMatchObject({ state: "needs_you" });
+  expect(measured.result[0]!.refreshInMs).toBeLessThanOrEqual(60_000);
+  expect(measured.result[0]!.refreshInMs).toBeGreaterThan(50_000);
+  // The aggregates and the live turns, as before.
+  expect(measured.statements).toBe(2);
+  const needsYou = await work.listNeedsYou();
+  expect(needsYou.requests).toHaveLength(1);
+  expect(needsYou.refreshInMs).toBeLessThanOrEqual(60_000);
+});
+
 test("status is derived from queued items, live turns and turns that need the owner", async () => {
   const { agent, alice, dm, owner } = await agentWorkFixture(f);
   const work = await ownerAgentWork(f.db, owner);
@@ -327,7 +391,8 @@ test("status is derived from queued items, live turns and turns that need the ow
     .where(eq(agentTurns.id, turn.id));
   expect((await work.listStatus())[0]).toMatchObject({ state: "needs_you", activity: null });
   const needsYou = await work.listNeedsYou();
-  expect(needsYou.agents.map((status) => status.userAgentId)).toEqual([agent.agentId]);
+  // The agent's needs_you entry comes from the status list above, not from Needs you.
+  expect(needsYou).not.toHaveProperty("agents");
   expect(needsYou.turns).toEqual([
     expect.objectContaining({ id: turn.id, attentionReason: "unfinished_tool", place: null }),
   ]);
@@ -380,7 +445,7 @@ test("after the owner leaves the live conversation, status and needs-you show no
     .set({ status: "needs_attention", attentionReason: "uncertain_input" })
     .where(eq(agentTurns.id, turn.id));
   const needsYou = await work.listNeedsYou();
-  expect(needsYou.agents[0]).toMatchObject(hidden);
+  expect((await work.listStatus())[0]).toMatchObject({ ...hidden, state: "needs_you" });
   expect(needsYou.turns[0]?.place).toBeNull();
   expect(needsYou.items[0]?.place).toBeNull();
   const text = JSON.stringify([await work.listStatus(), needsYou]);

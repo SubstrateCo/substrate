@@ -87,6 +87,14 @@ export const recordQueries = {
         : skipToken,
       retry: false,
     }),
+  /** The task's description, which the project leaves out. Task hints refresh it with the task. */
+  task: (scope: QueryScope, taskEntityId: string) =>
+    queryOptions({
+      queryKey: [...queryKeys.detail(scope, "tasks", taskEntityId), "task"],
+      queryFn: ({ signal }) =>
+        recordRequests.task({ organizationId: scope.organizationId, taskEntityId }, { signal }),
+      retry: false,
+    }),
   taskLocation: (scope: QueryScope, taskEntityId: string) =>
     queryOptions({
       queryKey: [...queryKeys.detail(scope, "tasks", taskEntityId), "location"],

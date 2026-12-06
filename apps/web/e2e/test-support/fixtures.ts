@@ -2,7 +2,7 @@ import type { connectionInviteInput } from "@substrate/contracts/connections";
 import type { contextEntity, contextSourceTask } from "@substrate/contracts/context/input";
 import type { conversationInput, messageInput } from "@substrate/contracts/messaging/input";
 import type { sharingOrganizationInput } from "@substrate/contracts/messaging/sharing";
-import { realtimeEvent, type RealtimeEvent } from "@substrate/contracts/realtime";
+import { realtimeMessage, type RealtimeEvent } from "@substrate/contracts/realtime";
 import type { ServiceResult } from "@substrate/contracts/result";
 import type { TasksWrite } from "@substrate/contracts/tasks/input";
 
@@ -278,7 +278,10 @@ export const test = base.extend<
         page.on("websocket", (socket) => {
           if (new URL(socket.url()).pathname !== "/api/v1/realtime") return;
           socket.on("framereceived", ({ payload }) => {
-            events.push(realtimeEvent.parse(JSON.parse(payload.toString())));
+            const message = realtimeMessage.parse(JSON.parse(payload.toString()));
+            // Only the connection reads the heartbeat; specs wait for events.
+            if (message.type === "heartbeat") return;
+            events.push(message);
             for (const listener of listeners) listener();
           });
         });

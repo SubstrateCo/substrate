@@ -155,3 +155,44 @@ test("limits uncached title requests per user and resets the quota after a minut
     data: { title: "Public page" },
   });
 });
+
+test("a batch reads each link once, in order, and marks only the links over the quota", async () => {
+  let reads = 0;
+  const service = createLinkMetadataService({
+    read: async (href) => {
+      reads++;
+      return href.endsWith("/none") ? null : `Title ${href.slice(-1)}`;
+    },
+  });
+  const scope = { userId: "owner", organizationId: "workspace" };
+  expect(
+    await service.titles(scope, {
+      hrefs: ["https://example.com/1", "https://example.com/none", "https://example.com/1#part"],
+    }),
+  ).toEqual({
+    success: true,
+    data: {
+      titles: [
+        { href: "https://example.com/1", title: "Title 1" },
+        { href: "https://example.com/none", title: null },
+        { href: "https://example.com/1#part", title: "Title 1" },
+      ],
+    },
+  });
+  expect(reads).toBe(2);
+  // The quota counts uncached links, as it did for one request per link.
+  for (let index = 0; index < 118; index++)
+    await service.metadata(scope, { href: `https://example.com/page/${index}` });
+  const limited = await service.titles(scope, {
+    hrefs: ["https://example.com/1", "https://example.com/over"],
+  });
+  expect(limited).toEqual({
+    success: true,
+    data: {
+      titles: [
+        { href: "https://example.com/1", title: "Title 1" },
+        { href: "https://example.com/over", limited: true },
+      ],
+    },
+  });
+});

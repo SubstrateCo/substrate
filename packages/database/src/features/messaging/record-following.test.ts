@@ -3,6 +3,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { ensureHumanActor } from "../../core/actors/provisioning/provisioning";
 import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError } from "../../errors";
+import { measureDatabaseWork } from "../../measurement";
 import { createRepositories } from "../../repositories";
 import { member, user } from "../../schema";
 import { ownedAgent } from "../../testing/agent-work/agents";
@@ -178,4 +179,19 @@ test("a contact, which has no responsible person, is followed by its creator, co
   const comment = await f.messaging("bob").sendMessage(discussion, "Met them");
   expect(await noticesOf(comment.id)).toEqual([`${f.alice}:reply`, `${carol}:reply`].sort());
   expect(await state("bob", contact.entityId)).toEqual({ following: true, explicit: false });
+});
+
+test("following a record that the person already follows writes nothing and tells nobody", async () => {
+  const { task } = await sharedTask();
+  const first = await follow("bob", task.entityId, true);
+  expect(first.hints.length).toBeGreaterThan(0);
+  const again = await measureDatabaseWork(() => follow("bob", task.entityId, true));
+  // Before: 10 statements and 2 hints, the record read twice.
+  expect(again.result.result).toEqual({ following: true, explicit: true });
+  expect(again.result.hints).toEqual([]);
+  expect(again.statements).toBeLessThanOrEqual(7);
+  // A change still writes and hints.
+  const unfollowed = await follow("bob", task.entityId, false);
+  expect(unfollowed.hints.length).toBeGreaterThan(0);
+  expect(await state("bob", task.entityId)).toEqual({ following: false, explicit: true });
 });

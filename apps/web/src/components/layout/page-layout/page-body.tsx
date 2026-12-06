@@ -28,7 +28,7 @@ const columnVariants = cva("flex w-full min-w-0 flex-col", {
 export function PageBody({
   variant = "page",
   width = "full",
-  scroll = variant === "pane" ? "content" : "page",
+  scroll: scrollProp,
   header,
   footer,
   children,
@@ -40,6 +40,8 @@ export function PageBody({
   footer?: ReactNode;
   children: ReactNode;
 }) {
+  // Not a default parameter: a conditional default stops the React Compiler.
+  const scroll = scrollProp ?? (variant === "pane" ? "content" : "page");
   return (
     <div data-slot="page-body" className={frameVariants({ variant, scroll })}>
       <div className={columnVariants({ variant, width, scroll })}>

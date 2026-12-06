@@ -52,7 +52,7 @@ export function routineView(row: RoutineRow): AgentRoutineView {
       conversationId: row.destinationConversationId,
       threadId: row.destinationThreadId,
     },
-    catchUp: row.catchUp,
+    catchUp: "latest",
     enabled: row.enabled,
     expiresAt: iso(row.expiresAt),
     maxRuns: row.maxRuns,
@@ -87,8 +87,13 @@ async function destinationOf(
   return { conversationId: direct.id, threadId: null };
 }
 
-function changed(db: DatabaseExecutor, row: Pick<RoutineRow, "ownerUserId">) {
-  effectsFor(db).hint({ audience: realtimeKeys.user(row.ownerUserId), domain: "agent-work" });
+function changed(db: DatabaseExecutor, row: Pick<RoutineRow, "ownerUserId" | "organizationId">) {
+  effectsFor(db).hint({
+    audience: realtimeKeys.user(row.ownerUserId),
+    domain: "agent-work",
+    workOrganizationId: row.organizationId,
+  });
+  effectsFor(db).routinesChanged();
 }
 
 export async function requireRoutine(

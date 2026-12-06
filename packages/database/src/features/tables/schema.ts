@@ -3,7 +3,6 @@ import type { RowValues, TableColumn, TableView } from "@substrate/contracts/tab
 import { actors } from "../../core/actors/schema";
 import { entityIdentity } from "../../core/entities/identity";
 import { entities } from "../../core/entities/schema";
-import { idColumn } from "../../core/ids";
 import { sql } from "drizzle-orm";
 import {
   check,
@@ -12,6 +11,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   unique,
   uuid,
@@ -23,7 +23,6 @@ export const dataTables = pgTable(
   {
     ...entityIdentity("table"),
     schemaVersion: integer("schema_version").default(1).notNull(),
-    writeVersion: integer("write_version").default(0).notNull(),
     rowCount: integer("row_count").default(0).notNull(),
     views: jsonb("views").$type<TableView[]>().default([]).notNull(),
     /** The column whose cell is each row's title. Only `primaryColumnTypes` can title rows. */
@@ -102,7 +101,6 @@ export const tableRows = pgTable(
 export const tableRowActors = pgTable(
   "table_row_actors",
   {
-    id: idColumn(),
     organizationId: text("organization_id").notNull(),
     tableEntityId: uuid("table_entity_id").notNull(),
     rowEntityId: uuid("row_entity_id").notNull(),
@@ -110,12 +108,9 @@ export const tableRowActors = pgTable(
     actorEntityId: uuid("actor_entity_id").notNull(),
   },
   (table) => [
-    unique("table_row_actors_cell_actor_unique").on(
-      table.organizationId,
-      table.rowEntityId,
-      table.columnId,
-      table.actorEntityId,
-    ),
+    primaryKey({
+      columns: [table.organizationId, table.rowEntityId, table.columnId, table.actorEntityId],
+    }),
     foreignKey({
       columns: [table.organizationId, table.tableEntityId, table.rowEntityId],
       foreignColumns: [tableRows.organizationId, tableRows.tableEntityId, tableRows.entityId],
@@ -138,7 +133,6 @@ export const tableRowActors = pgTable(
 export const tableRowReferences = pgTable(
   "table_row_references",
   {
-    id: idColumn(),
     organizationId: text("organization_id").notNull(),
     tableEntityId: uuid("table_entity_id").notNull(),
     rowEntityId: uuid("row_entity_id").notNull(),
@@ -148,12 +142,9 @@ export const tableRowReferences = pgTable(
     position: integer("position").notNull(),
   },
   (table) => [
-    unique("table_row_references_cell_entity_unique").on(
-      table.organizationId,
-      table.rowEntityId,
-      table.columnId,
-      table.referencedEntityId,
-    ),
+    primaryKey({
+      columns: [table.organizationId, table.rowEntityId, table.columnId, table.referencedEntityId],
+    }),
     foreignKey({
       columns: [table.organizationId, table.tableEntityId, table.rowEntityId],
       foreignColumns: [tableRows.organizationId, tableRows.tableEntityId, tableRows.entityId],

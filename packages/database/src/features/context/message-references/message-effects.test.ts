@@ -58,7 +58,8 @@ test("five person mentions and five task references resolve in set-based stateme
   ].join(" ");
   const sent = await sender.sendMessage(channel.id, body);
   expect(queries).toHaveLength(single);
-  expect(queries).toHaveLength(11);
+  // The author is already a member, so the send skips the participation upsert (7fcf7f3b7).
+  expect(queries).toHaveLength(10);
   expect(
     (
       await f.db
@@ -112,7 +113,10 @@ test("notification recipients use one conflict-safe insert-select for one or man
         .slice(authors + 1)
         .filter((query) => /^\s*(select|with)/i.test(query) && !query.includes('"user_agents"'))
         .length,
-      inserts: queries.filter((query) => /^\s*insert into "notifications"/i.test(query)).length,
+      // The insert returns its rows to the attention hints through a CTE (eaeaf3b29).
+      inserts: queries.filter((query) =>
+        /^\s*(with inserted as \()?insert into "notifications"/i.test(query),
+      ).length,
     };
   };
   const one = await send();
@@ -308,7 +312,9 @@ test("mention, reply and message alerts share one insert-select, and mentions wi
     queries.filter((query) => /^\s*select distinct "actors"\."organization_id"/i.test(query)),
   ).toEqual([]);
   expect(
-    queries.filter((query) => /^\s*insert into "notifications".*\bselect\b/is.test(query)),
+    queries.filter((query) =>
+      /^\s*(with inserted as \()?insert into "notifications".*\bselect\b/is.test(query),
+    ),
   ).toHaveLength(1);
   expect(
     (await f.db.select().from(notifications).where(eq(notifications.messageId, sent.id)))

@@ -52,17 +52,20 @@ test("Tables enforces app, origin, inherited access and versioned HTTP mutations
       ],
     }),
   );
-  const [detail] = await Promise.all([
+  const [, people] = await Promise.all([
+    (async () => result(await read(owner, created.entityId)))(),
     (async () =>
-      result<{ actors: { entityId: string; name: string }[] }>(
-        await read(owner, created.entityId),
+      result<{ entityId: string; name: string }[]>(
+        await owner.request.get("/api/v1/tables/people", {
+          params: { organizationId: owner.organizationId, tableEntityId: created.entityId },
+        }),
       ))(),
     concurrently(
       async () => rejected(await read(member, created.entityId), ["Private budget"]),
       async () => rejected(await read(outsider, created.entityId), ["Private budget"]),
     ),
   ]);
-  const person = detail.actors.find((actor) => actor.name === member.name)!;
+  const person = people.find((actor) => actor.name === member.name)!;
   await result(
     await write(owner, {
       action: "shareTable",

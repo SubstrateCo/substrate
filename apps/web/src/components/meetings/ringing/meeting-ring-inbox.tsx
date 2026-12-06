@@ -14,9 +14,16 @@ import type { MeetingSoundController } from "@/components/meetings/sounds";
 import type { MeetingOutputStatus } from "@/components/meetings/sounds/output-routing";
 import { PersonAvatar } from "@/components/people/person-avatar";
 import { Button } from "@/components/ui/button";
+import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
 import type { Conversation } from "@/lib/messaging/conversations";
-import { meetingRingInboxOptions, meetingRingListOptions } from "@/queries/meetings/rings";
-import { conversationsQueryOptions } from "@/queries/messaging/options";
+import {
+  meetingRingInboxOptions,
+  meetingRingListOptions,
+  pendingMeetingRings,
+} from "@/queries/meetings/rings";
+import { useConversationMembers } from "@/queries/messaging/conversations/conversations";
+import { conversationsQueryOptions, loadConversation } from "@/queries/messaging/options";
+import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
 import { PhoneIncoming, PhoneOutgoing } from "lucide-react";
 import { toast } from "sonner";
@@ -98,18 +105,21 @@ function PendingMeetingRing({
 }) {
   const workspace = useMeetingWorkspace();
   const client = useQueryClient();
-  const conversations = useQuery(conversationsQueryOptions(organizationId, ring.conversationId));
-  const channel = conversations.error
-    ? undefined
-    : conversations.data?.find((item) => item.id === ring.conversationId);
+  // The loaded Messages list usually has the channel; otherwise read only that conversation.
+  const listed = useQuery({ ...conversationsQueryOptions(organizationId), enabled: false });
+  const fromList = listed.data?.find((item) => item.id === ring.conversationId);
+  const selected = useQuery({
+    ...conversationsQueryOptions(organizationId, ring.conversationId),
+    enabled: !fromList,
+  });
+  const channel =
+    fromList ??
+    (selected.error ? undefined : selected.data?.find((item) => item.id === ring.conversationId));
   const respond = useMutation({
     mutationFn: async (response: "accepted" | "declined") => {
       await respondMeetingRing({ data: { organizationId, ringId: ring.id, response } });
       if (response !== "accepted") return;
-      const channels = await client.query(
-        conversationsQueryOptions(organizationId, ring.conversationId),
-      );
-      const conversation = channels.find((item) => item.id === ring.conversationId);
+      const conversation = await loadConversation(client, organizationId, ring.conversationId);
       if (!conversation) throw new Error("This channel is no longer available.");
       workspace?.openMeeting(organizationId, conversation, ring.threadId, ring.callId);
     },
@@ -166,8 +176,12 @@ function PendingMeetingRing({
 
 export function MeetingRingInbox({ organizationId }: { organizationId: string }) {
   const workspace = useMeetingWorkspace();
-  const inbox = useQuery(meetingRingInboxOptions(organizationId));
-  const ring = inbox.error ? undefined : inbox.data?.rings.find((item) => item.state === "pending");
+  const live = useRealtimeLive(organizationId);
+  const inbox = useQuery(meetingRingInboxOptions(organizationId, live));
+  const rings = inbox.error ? [] : (inbox.data?.rings ?? []);
+  // A ring ends at its expiry without a fetch: hide it then.
+  const now = useExpiryTime(rings.map((item) => item.expiresAt));
+  const ring = pendingMeetingRings(rings, now).at(0);
   useRingSound(workspace?.sounds, ring, "incoming");
   const ringId = ring?.id;
   useEffect(() => {
@@ -205,9 +219,13 @@ export function MeetingCallingMembers({
   sounds: MeetingSoundController;
   presentActorIds: string[];
 }) {
-  const rings = useQuery(meetingRingListOptions(organizationId, conversation.id, callId));
-  const pending = rings.data?.rings.filter((ring) => ring.state === "pending") ?? [];
-  const targets = conversation.members.filter(
+  const live = useRealtimeLive(organizationId);
+  const rings = useQuery(meetingRingListOptions(organizationId, conversation.id, callId, live));
+  // A ring ends at its expiry without a fetch: stop showing it then.
+  const now = useExpiryTime(rings.data?.rings.map((ring) => ring.expiresAt));
+  const pending = pendingMeetingRings(rings.data?.rings ?? [], now);
+  const members = useConversationMembers(organizationId, conversation) ?? [];
+  const targets = members.filter(
     (member) => member.type === "human" && !presentActorIds.includes(member.actorId),
   );
   const call = useMutation({

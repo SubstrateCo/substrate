@@ -16,7 +16,20 @@ import { and, eq, inArray } from "drizzle-orm";
  */
 export async function clearMessageMentions(db: DatabaseExecutor, messageIds: string[]) {
   if (!messageIds.length) return [];
-  const referenced = await db
+  // One statement: its read sees the references as they were before the delete beside it.
+  const removed = db.$with("removed_mentions").as(
+    db
+      .delete(messageEntityReferences)
+      .where(
+        and(
+          inArray(messageEntityReferences.messageId, messageIds),
+          eq(messageEntityReferences.purpose, "mention"),
+        ),
+      )
+      .returning({ entityId: messageEntityReferences.entityId }),
+  );
+  return db
+    .with(removed)
     .select({
       entityId: messageEntityReferences.entityId,
       accessEntityId: entities.accessEntityId,
@@ -31,15 +44,6 @@ export async function clearMessageMentions(db: DatabaseExecutor, messageIds: str
       ),
     )
     .where(inArray(messageEntityReferences.messageId, messageIds));
-  await db
-    .delete(messageEntityReferences)
-    .where(
-      and(
-        inArray(messageEntityReferences.messageId, messageIds),
-        eq(messageEntityReferences.purpose, "mention"),
-      ),
-    );
-  return referenced;
 }
 
 /**

@@ -153,10 +153,6 @@ export const messagingMessages = pgTable(
       foreignColumns: [actors.organizationId, actors.entityId],
     }),
     unique("messaging_message_root_unique").on(table.conversationId, table.id, table.isRoot),
-    foreignKey({
-      columns: [table.conversationId, table.authorActorEntityId],
-      foreignColumns: [messagingParticipants.conversationId, messagingParticipants.actorEntityId],
-    }),
     // A thread that moves to another conversation takes its replies along.
     foreignKey({
       name: "messaging_thread_root_fk",
@@ -173,7 +169,6 @@ export const messagingMessages = pgTable(
       sql`(${table.settledAt} IS NULL) = (${table.settledByActorEntityId} IS NULL) AND (${table.settledAt} IS NULL OR ${table.threadId} IS NULL)`,
     ),
     check("messaging_thread_root_check", sql`${table.threadRoot}`),
-    check("messaging_body_check", sql`length(${table.body}) <= 20000`),
     check("messaging_deleted_body_check", sql`${table.deletedAt} IS NULL OR ${table.body} = ''`),
     index("messaging_messages_search_idx").using("gin", searchDocument(table.body)),
     index("messaging_message_thread_idx").on(
@@ -186,11 +181,15 @@ export const messagingMessages = pgTable(
       .on(table.originTurnId)
       .where(sql`${table.originTurnId} IS NOT NULL`),
     index("messaging_message_conversation_created_idx").on(table.conversationId, table.createdAt),
-    // Deleting a conversation removes its participants; each removal checks their messages.
+    // Profile reads look for an actor's messages in a conversation.
     index("messaging_message_author_idx").on(table.conversationId, table.authorActorEntityId),
     index("messaging_message_unread_idx")
       .on(table.conversationId, table.createdAt, table.id, table.authorActorEntityId)
       .where(sql`${table.deletedAt} IS NULL`),
+    // Removing a participant checks the settled-by key without reading every message.
+    index("messaging_message_settled_by_idx")
+      .on(table.conversationId, table.settledByActorEntityId)
+      .where(sql`${table.settledByActorEntityId} IS NOT NULL`),
   ],
 );
 
@@ -210,11 +209,7 @@ export const messagingReactions = pgTable(
     })
       .onDelete("cascade")
       .onUpdate("cascade"),
-    foreignKey({
-      columns: [table.conversationId, table.actorEntityId],
-      foreignColumns: [messagingParticipants.conversationId, messagingParticipants.actorEntityId],
-    }),
-    check("messaging_emoji_check", sql`length(trim(${table.emoji})) BETWEEN 1 AND 64`),
+    // Profile reads look for an actor's reactions in a conversation.
     index("messaging_reactions_participant_idx").on(table.conversationId, table.actorEntityId),
   ],
 );

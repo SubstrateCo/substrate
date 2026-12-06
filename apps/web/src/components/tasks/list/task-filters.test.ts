@@ -13,7 +13,6 @@ const task = (title: string, fields: Partial<Task> = {}): Task => ({
   projectEntityId: "project",
   parentTaskEntityId: null,
   title,
-  description: "",
   status: "not_started",
   priority: "none",
   assigneeActorEntityId: null,

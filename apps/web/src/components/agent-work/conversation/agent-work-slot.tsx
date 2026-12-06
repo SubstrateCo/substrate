@@ -1,8 +1,15 @@
-import { useContext, type ReactNode } from "react";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 
-import { AgentWorkContext, useAgentWorkMood } from "./agent-work-context";
+import {
+  AgentWorkContext,
+  useAgentWorkMood,
+  useAgentWorkRenderer,
+  useMessageWork,
+} from "./agent-work-context";
+import { createAgentWorkStore } from "./agent-work-store";
 import type { WorkMood } from "@/lib/agent-work/status";
 
+/** Narrows the agent work to the shown messages, with its own store for their slots. */
 export function AgentWorkMessages({
   messageIds,
   threadId,
@@ -12,22 +19,23 @@ export function AgentWorkMessages({
   threadId: string | null;
   children: ReactNode;
 }) {
-  const render = useContext(AgentWorkContext);
-  return (
-    <AgentWorkContext.Provider value={render?.forMessages(messageIds, threadId) ?? null}>
-      {children}
-    </AgentWorkContext.Provider>
-  );
+  const source = useAgentWorkRenderer();
+  const renderer = source?.forMessages(messageIds, threadId) ?? null;
+  const [store] = useState(() => createAgentWorkStore(renderer));
+  useLayoutEffect(() => store.set(renderer), [store, renderer]);
+  return <AgentWorkContext.Provider value={store}>{children}</AgentWorkContext.Provider>;
 }
 
+/**
+ * Each slot below reads its message's work, so a change to another message's work, or to the
+ * agent status of agents this message does not show, does not render it again.
+ */
 export function AgentWorkSlot({ messageId, fromAgent }: { messageId: string; fromAgent: boolean }) {
-  const render = useContext(AgentWorkContext);
-  return render?.work({ id: messageId, fromAgent });
+  return useMessageWork(messageId).renderer?.work({ id: messageId, fromAgent });
 }
 
 export function AgentWorkStatus({ messageId }: { messageId: string }) {
-  const render = useContext(AgentWorkContext);
-  return render?.status(messageId);
+  return useMessageWork(messageId).renderer?.status(messageId);
 }
 
 /**
@@ -45,11 +53,9 @@ export function AgentWorkMood({
 }
 
 export function AgentWorkBadge({ messageId }: { messageId: string }) {
-  const render = useContext(AgentWorkContext);
-  return render?.badge(messageId);
+  return useMessageWork(messageId).renderer?.badge(messageId);
 }
 
 export function AgentWorkNotice({ threadId }: { threadId: string | null }) {
-  const render = useContext(AgentWorkContext);
-  return render?.notice(threadId);
+  return useAgentWorkRenderer()?.notice(threadId);
 }

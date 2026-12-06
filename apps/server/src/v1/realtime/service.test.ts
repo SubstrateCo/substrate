@@ -5,7 +5,7 @@ import { createRealtimeHub } from "./hub";
 import { dispatchRealtimeChanges } from "./service";
 import { expect, test } from "bun:test";
 
-test("dispatch forwards only authorization changes with their audiences to presence", async () => {
+test("dispatch forwards to presence only the changes that can alter who sees whom", async () => {
   const reauthorizations: Pick<RealtimeHint, "audience" | "domain">[][] = [];
   const preferences: string[] = [];
   const presence: PresenceRealtime = {
@@ -29,23 +29,28 @@ test("dispatch forwards only authorization changes with their audiences to prese
     },
     presence,
   });
-  const access = {
+  const change = (domain: RealtimeHint["domain"], audience: RealtimeHint["audience"]) => ({
     id: crypto.randomUUID(),
-    domain: "access",
-    audience: ["entity", "org", "record"],
-  } as const;
-  const session = {
-    id: crypto.randomUUID(),
-    domain: "session",
-    audience: ["user", "alice"],
-  } as const;
+    domain,
+    audience,
+  });
+  // Who sees whom changes with membership, sessions, conversations and connections.
+  const visibility = [
+    change("access", ["organization", "org"]),
+    change("access", ["conversation", "channel"]),
+    change("access", ["user", "alice"]),
+    change("organization", ["organization", "org"]),
+    change("session", ["user", "alice"]),
+  ];
   await dispatchRealtimeChanges(hub, presence, [
-    access,
-    session,
-    { id: crypto.randomUUID(), domain: "presence-preferences", audience: ["user", "alice"] },
-    { id: crypto.randomUUID(), domain: "messaging", audience: ["organization", "org"] },
+    // Access to one record never changes presence: no peer rereads its people.
+    change("access", ["entity", "org", "record"]),
+    change("access", ["actor", "org", "person"]),
+    ...visibility,
+    change("presence-preferences", ["user", "alice"]),
+    change("messaging", ["organization", "org"]),
   ]);
-  expect(reauthorizations).toEqual([[access, session]]);
+  expect(reauthorizations).toEqual([visibility]);
   expect(preferences).toEqual(["alice"]);
   await dispatchRealtimeChanges(hub, presence, [
     { id: crypto.randomUUID(), domain: "profile", audience: ["user", "alice"] },

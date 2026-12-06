@@ -3,14 +3,18 @@ import { measureDatabaseWork } from "../../measurement";
 import { member, user } from "../../schema";
 import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
+import { meetingMembers } from "./access";
 import {
+  callState,
   createMeetingRepository,
   finishMeetingCleanup,
+  hasMeetingWork,
   meetingCleanupWork,
   sweepMeetingState,
 } from "./repository";
 import { createMeetingRingRepository } from "./rings/rings";
-import { meetingCalls, meetingConnections, meetingTracks } from "./schema";
+import { meetingRings } from "./rings/rings.schema";
+import { meetingCalls, meetingConnections, meetingEndpoints, meetingTracks } from "./schema";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -50,6 +54,203 @@ test("snapshot reads only presentation state and retains current membership", as
   expect(
     recorded.queries.filter((query) => query.includes('from "messaging_conversations"')),
   ).toHaveLength(2);
+});
+
+test("a heartbeat that changes nothing renews presence without reconciling the call twice", async () => {
+  const input = await started();
+  const bob = await f.forSession("bob");
+  const second = await bob.meetings.join(input.conversationId);
+  const heartbeat = {
+    ...input,
+    participantId: second.result.participantId,
+    receiveAudio: true,
+    receiveVideo: false,
+    receiveScreen: false,
+    demands: [{ participantId: input.participantId, kind: "audio" as const }],
+  };
+  await bob.meetings.heartbeat(heartbeat);
+  // Alice publishes her microphone on a send connection.
+  const [connection] = await f.db
+    .insert(meetingConnections)
+    .values({
+      organizationId: f.orgA,
+      endpointId: input.participantId,
+      direction: "send",
+      providerSessionId: "alice-session",
+    })
+    .returning();
+  const [track] = await f.db
+    .insert(meetingTracks)
+    .values({
+      organizationId: f.orgA,
+      endpointId: input.participantId,
+      connectionId: connection!.id,
+      kind: "audio",
+      state: "active",
+      providerTrackName: "alice-microphone",
+    })
+    .returning();
+  const before = new Date();
+  const steady = await measureDatabaseWork(() => bob.meetings.heartbeat(heartbeat));
+  expect(steady.result.hints).toEqual([]);
+  expect(
+    steady.result.result.call?.participants.find((p) => p.id === second.result.participantId),
+  ).toMatchObject({ receiveAudio: true, receiveVideo: false });
+  // Alice publishes audio because Bob asks for it.
+  expect(
+    steady.result.result.call?.participants.find((p) => p.id === input.participantId)?.publishKinds,
+  ).toEqual(["audio"]);
+  expect(steady.result.result.call?.tracks).toEqual([
+    {
+      id: track!.id,
+      participantId: input.participantId,
+      kind: "audio",
+      media: { sessionId: "alice-session", trackName: "alice-microphone", location: "remote" },
+    },
+  ]);
+  const [renewed] = await f.db
+    .select({ heartbeatAt: meetingEndpoints.heartbeatAt })
+    .from(meetingEndpoints)
+    .where(eq(meetingEndpoints.id, second.result.participantId));
+  expect(renewed!.heartbeatAt.getTime()).toBeGreaterThanOrEqual(before.getTime());
+  // Was 15: a second reconcile read the connections and the pending rings again, and the
+  // snapshot read the connections a third time. Then 12, until the call's endpoints, tracks,
+  // demands and connections came in one statement.
+  expect(steady.statements).toBe(9);
+});
+
+test("a heartbeat that lists a publication hints only the call and costs one write", async () => {
+  const input = await started();
+  const alice = await f.forSession("alice");
+  // Bob listens to Alice, so her microphone stays open once it is listed.
+  const bob = await f.forSession("bob");
+  const second = await bob.meetings.join(input.conversationId);
+  await bob.meetings.heartbeat({
+    ...input,
+    participantId: second.result.participantId,
+    receiveAudio: true,
+    receiveVideo: false,
+    receiveScreen: false,
+    demands: [{ participantId: input.participantId, kind: "audio" }],
+  });
+  const [connection] = await f.db
+    .insert(meetingConnections)
+    .values({
+      organizationId: f.orgA,
+      endpointId: input.participantId,
+      direction: "send",
+      providerSessionId: "alice-session",
+    })
+    .returning();
+  await f.db.insert(meetingTracks).values({
+    organizationId: f.orgA,
+    endpointId: input.participantId,
+    connectionId: connection!.id,
+    kind: "audio",
+    state: "active",
+    providerTrackName: "alice-microphone",
+    awaitingMedia: true,
+  });
+  const heartbeat = {
+    ...input,
+    receiveAudio: false,
+    receiveVideo: false,
+    receiveScreen: false,
+    demands: [],
+    sending: ["alice-microphone"],
+  };
+  const released = await measureDatabaseWork(() => alice.meetings.heartbeat(heartbeat));
+  expect(released.result.hints).toEqual([
+    { audience: ["conversation", input.conversationId], domain: "meetings", scope: "call" },
+  ]);
+  const [track] = await f.db
+    .select({ awaitingMedia: meetingTracks.awaitingMedia })
+    .from(meetingTracks)
+    .where(eq(meetingTracks.connectionId, connection!.id));
+  expect(track?.awaitingMedia).toBe(false);
+  // A plain renewal plus the release UPDATE and its hint's outbox row. Was 16: it also ran a second
+  // reconcile, which does not read whether a publication is listed.
+  expect(released.statements).toBe(11);
+  const again = await measureDatabaseWork(() => alice.meetings.heartbeat(heartbeat));
+  expect(again.result.hints).toEqual([]);
+  expect(again.statements).toBe(9);
+});
+
+test("closed tracks of a long call stay out of call state, and closing one again still works", async () => {
+  const input = await started();
+  const alice = await f.forSession("alice");
+  const [connection] = await f.db
+    .insert(meetingConnections)
+    .values({
+      organizationId: f.orgA,
+      endpointId: input.participantId,
+      direction: "send",
+      providerSessionId: "alice-session",
+    })
+    .returning();
+  // Fifty camera toggles leave fifty closed publications.
+  const closed = await f.db
+    .insert(meetingTracks)
+    .values(
+      Array.from({ length: 50 }, () => ({
+        organizationId: f.orgA,
+        endpointId: input.participantId,
+        connectionId: connection!.id,
+        kind: "video" as const,
+        state: "closed" as const,
+      })),
+    )
+    .returning();
+  const [call] = await f.db.select().from(meetingCalls).where(eq(meetingCalls.id, input.callId));
+  expect((await callState(f.db, call!)).tracks).toEqual([]);
+  expect((await callState(f.db, call!, true)).tracks).toHaveLength(50);
+  const close = await alice.meetings.close({
+    ...input,
+    connectionId: connection!.id,
+    direction: "send",
+    trackIds: [closed[0]!.id],
+  });
+  expect(close.hints).toEqual([]);
+});
+
+test("call checks read only the call's people, not every member of a large channel", async () => {
+  const emails = ["bob@example.com"];
+  for (let index = 0; index < 25; index++) {
+    const id = `listener-${index}`;
+    await f.db
+      .insert(user)
+      .values({ id, name: id, email: `${id}@example.com`, emailVerified: true });
+    await f.db.insert(member).values({ id, userId: id, organizationId: f.orgA, role: "member" });
+    await ensureHumanActor(f.db, { userId: id, organizationId: f.orgA });
+    emails.push(`${id}@example.com`);
+  }
+  const input = await started(emails);
+  const bob = await f.forSession("bob");
+  const second = await bob.meetings.join(input.conversationId);
+  const all = await meetingMembers(f.db, input.conversationId);
+  expect(all).toHaveLength(27);
+  // Carol is no participant: the scope holds the viewer, and Alice (host) and Bob (in the call).
+  const scoped = await meetingMembers(f.db, input.conversationId, {
+    actorIds: [all.find((person) => person.userId === "listener-0")!.actorId],
+    callId: input.callId,
+  });
+  expect(new Set(scoped.map((person) => person.userId))).toEqual(
+    new Set(["alice", "bob", "listener-0"]),
+  );
+  // The snapshot and a heartbeat still see both participants with their names.
+  const snapshot = await bob.meetings.snapshot(input.conversationId);
+  expect(new Set(snapshot.call?.participants.map((p) => p.displayName))).toEqual(
+    new Set(["Alice", "Bob"]),
+  );
+  const beat = await bob.meetings.heartbeat({
+    ...input,
+    participantId: second.result.participantId,
+    receiveAudio: false,
+    receiveVideo: false,
+    receiveScreen: false,
+    demands: [],
+  });
+  expect(beat.result.call?.participants).toHaveLength(2);
 });
 
 test("cleanup batches tracks without mixing connections or including closed tracks", async () => {
@@ -208,7 +409,7 @@ test("closing multiple publications emits the conversation hint with one endpoin
   const recorded = recordQueries();
   const result = await finishMeetingCleanup(recorded.db, connection!.id, [], true);
   expect(result.hints).toEqual([
-    { audience: ["conversation", input.conversationId], domain: "meetings" },
+    { audience: ["conversation", input.conversationId], domain: "meetings", scope: "call" },
   ]);
   expect(
     recorded.queries.filter(
@@ -276,6 +477,55 @@ test("workspace session empty ring inbox avoids transactions, and pending list a
   );
   expect(responded.result.result).toMatchObject({ id: first.result.id, state: "declined" });
   expect(responded.statements).toBeLessThanOrEqual(11);
+});
+
+test("one meeting work probe finds each kind of sweep and cleanup work, and none when idle", async () => {
+  await f.verifyEmails();
+  const all = { turnCleanup: true, mediaCleanup: true };
+  const idle = await measureDatabaseWork(() => hasMeetingWork(f.db, all));
+  expect(idle).toMatchObject({ result: false, statements: 1 });
+
+  const input = await started();
+  expect(await hasMeetingWork(f.db, all)).toBe(true);
+  const ring = await (
+    await f.forSession("alice")
+  ).meetingRings.create({ ...input, targetActorId: f.bob, requestId: crypto.randomUUID() });
+  await f.db
+    .update(meetingCalls)
+    .set({ endedAt: new Date() })
+    .where(eq(meetingCalls.id, input.callId));
+  expect(await hasMeetingWork(f.db, all)).toBe(true);
+  await f.db
+    .update(meetingRings)
+    .set({ state: "cancelled", resolvedAt: new Date() })
+    .where(eq(meetingRings.id, ring.result.id));
+  expect(await hasMeetingWork(f.db, all)).toBe(false);
+
+  await f.db
+    .update(meetingEndpoints)
+    .set({ endedAt: new Date(), turnUsername: "relay-user" })
+    .where(eq(meetingEndpoints.id, input.participantId));
+  expect(await hasMeetingWork(f.db, all)).toBe(true);
+  expect(await hasMeetingWork(f.db, { ...all, turnCleanup: false })).toBe(false);
+  await f.db
+    .update(meetingEndpoints)
+    .set({ turnUsername: null })
+    .where(eq(meetingEndpoints.id, input.participantId));
+
+  await f.db.insert(meetingConnections).values({
+    organizationId: f.orgA,
+    endpointId: input.participantId,
+    direction: "send",
+    retiredAt: new Date(),
+    providerSessionId: "retired-session",
+  });
+  expect(await hasMeetingWork(f.db, all)).toBe(true);
+  expect(await hasMeetingWork(f.db, { ...all, mediaCleanup: false })).toBe(false);
+  await f.db
+    .update(meetingConnections)
+    .set({ cleanupAt: new Date(Date.now() + 60_000) })
+    .where(eq(meetingConnections.providerSessionId, "retired-session"));
+  expect(await hasMeetingWork(f.db, all)).toBe(false);
 });
 
 test("meeting sweep skips idle transactions, avoids duplicate live ring reconciliation, and still sweeps ended-call rings", async () => {

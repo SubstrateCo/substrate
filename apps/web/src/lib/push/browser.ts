@@ -50,6 +50,7 @@ export async function enablePush(userId: string, publicKey: string) {
 
 export async function disablePush() {
   localStorage.removeItem(ownerKey);
+  localStorage.removeItem(savedKey);
   const subscription = await (await pushManager())?.getSubscription();
   if (!subscription) return;
   const { endpoint } = subscription;
@@ -58,18 +59,43 @@ export async function disablePush() {
 }
 
 /**
- * Saves this browser's subscription again for the account that turned it on. A new session or a
- * new subscription from the push service then still receives alerts. A subscription that another
- * account turned on is removed.
+ * The session and subscription this browser last saved. The server keeps a subscription while the
+ * session that saved it is live, so the same pair needs no second save.
  */
-export async function syncPush(userId: string) {
-  if (permission() !== "granted") return;
-  const subscription = await (await pushManager())?.getSubscription();
-  if (!subscription) return;
-  if (localStorage.getItem(ownerKey) !== userId) {
-    localStorage.removeItem(ownerKey);
-    await subscription.unsubscribe();
+const savedKey = "substrate:push-saved";
+
+/**
+ * Saves this browser's subscription again for the account that turned it on, once per session
+ * and subscription. A new session or a new subscription from the push service then still receives
+ * alerts. A subscription that another account turned on is removed.
+ */
+export async function syncPush(
+  userId: string,
+  sessionId: string,
+  {
+    granted = () => permission() === "granted",
+    subscription = async () => (await pushManager())?.getSubscription() ?? null,
+    save = savePushSubscription,
+    storage = localStorage,
+  }: {
+    granted?: () => boolean;
+    subscription?: () => Promise<Pick<PushSubscription, "toJSON" | "unsubscribe"> | null>;
+    save?: typeof savePushSubscription;
+    storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
+  } = {},
+) {
+  if (!granted()) return;
+  const current = await subscription();
+  if (!current) return;
+  if (storage.getItem(ownerKey) !== userId) {
+    storage.removeItem(ownerKey);
+    storage.removeItem(savedKey);
+    await current.unsubscribe();
     return;
   }
-  await savePushSubscription(pushSubscriptionInput.parse(subscription.toJSON()));
+  const input = pushSubscriptionInput.parse(current.toJSON());
+  const saved = JSON.stringify([sessionId, input.endpoint, input.keys.p256dh, input.keys.auth]);
+  if (storage.getItem(savedKey) === saved) return;
+  await save(input);
+  storage.setItem(savedKey, saved);
 }

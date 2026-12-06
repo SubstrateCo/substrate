@@ -8,6 +8,7 @@ import { sessionKeys } from "@substrate/contracts/agent-work";
 
 import { registerDevice } from "../../core/devices/repository";
 import type { DatabaseExecutor } from "../../core/executor";
+import type { SessionIdentity } from "../../core/session/identity";
 import * as execution from "../../features/mcp/execution/execution";
 import { createMessagingService } from "../../features/messaging/service";
 import { actors, messagingMessages, user, userAgents } from "../../schema";
@@ -17,7 +18,7 @@ import { insertAgentActor } from "./agents";
 import { insertTurn, type TurnSpec } from "./turns";
 import { eq } from "drizzle-orm";
 
-type CallIdentity = Omit<Parameters<typeof execution.executeAgentTool>[1], "installationId">;
+type CallIdentity = SessionIdentity & { actorEntityId: string };
 
 /** Calls server tools as an agent of the fixture, in turns that the helpers insert on demand. */
 export function executionFixture(f: ReturnType<typeof setupDatabase>) {

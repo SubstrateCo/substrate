@@ -21,6 +21,42 @@ export function DictationControl(props: DictationTarget) {
   return bridge ? <ConnectedDictationControl {...props} bridge={bridge} /> : null;
 }
 
+/**
+ * Finishes a recording and inserts its text, or reports why it could not. It is outside the
+ * control because a `try/finally` stops the React Compiler from memoising the control, which
+ * renders with its composer on every keystroke. It never throws.
+ */
+async function finishDictation(
+  bridge: DictationAPI,
+  current: { id: string; insert: (text: string) => boolean },
+  isCurrent: () => boolean,
+) {
+  try {
+    const text = await bridge.finish({ id: current.id });
+    if (!isCurrent()) return;
+    if (!text.trim()) toast.info("Hex didn’t hear any speech.");
+    else if (!current.insert(text))
+      toast("Your draft changed. Copy the dictation to insert it yourself.", {
+        duration: Infinity,
+        action: {
+          label: "Copy text",
+          onClick: () =>
+            void navigator.clipboard
+              .writeText(text)
+              .catch(() => toast.error("Could not copy dictation.")),
+        },
+      });
+  } catch (error) {
+    if (isCurrent())
+      toast.error(
+        actionErrorMessage(
+          error instanceof Error ? error : new Error(),
+          "Could not finish dictation. Please try again.",
+        ),
+      );
+  }
+}
+
 function ConnectedDictationControl({
   bridge,
   disabled,
@@ -74,34 +110,10 @@ function ConnectedDictationControl({
     const current = operation.current;
     if (!current || localPhase !== "recording") return;
     setLocalPhase("transcribing");
-    try {
-      const text = await bridge.finish({ id: current.id });
-      if (operation.current !== current) return;
-      if (!text.trim()) toast.info("Hex didn’t hear any speech.");
-      else if (!current.insert(text))
-        toast("Your draft changed. Copy the dictation to insert it yourself.", {
-          duration: Infinity,
-          action: {
-            label: "Copy text",
-            onClick: () =>
-              void navigator.clipboard
-                .writeText(text)
-                .catch(() => toast.error("Could not copy dictation.")),
-          },
-        });
-    } catch (error) {
-      if (operation.current === current)
-        toast.error(
-          actionErrorMessage(
-            error instanceof Error ? error : new Error(),
-            "Could not finish dictation. Please try again.",
-          ),
-        );
-    } finally {
-      if (operation.current === current) {
-        operation.current = null;
-        setLocalPhase("idle");
-      }
+    await finishDictation(bridge, current, () => operation.current === current);
+    if (operation.current === current) {
+      operation.current = null;
+      setLocalPhase("idle");
     }
   }
   function cancel() {

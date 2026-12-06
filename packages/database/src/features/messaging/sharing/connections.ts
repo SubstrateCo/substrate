@@ -1,7 +1,4 @@
-import { realtimeKeys } from "@substrate/contracts/realtime";
-
 import { actors } from "../../../core/actors/schema";
-import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError } from "../../../errors";
@@ -12,7 +9,7 @@ import { endParticipation } from "../conversations/members";
 import { partnerTargetAllowed } from "../policy";
 import { messagingConversations, messagingParticipants } from "../schema";
 import { messagingConnections } from "../sharing.schema";
-import { requireSharingManager, recordSharingEvents } from "./access";
+import { hintPartnerReaders, requireSharingManager, recordSharingEvents } from "./access";
 import { and, eq, inArray, ne, asc } from "drizzle-orm";
 
 export function connectionOperations(db: DatabaseExecutor, scope: SessionIdentity) {
@@ -44,19 +41,17 @@ export function connectionOperations(db: DatabaseExecutor, scope: SessionIdentit
               ),
             );
           },
-          { domain: "access" },
+          {
+            domain: "access",
+            leaving: eq(messagingParticipants.organizationId, partnerOrganizationId),
+          },
         );
         await recordSharingEvents(tx, scope, conversationId, "disconnected", [
           { targetOrganizationId: partnerOrganizationId },
         ]);
-        effectsFor(tx).hint({
-          audience: realtimeKeys.organization(scope.organizationId),
-          domain: "access",
-        });
-        effectsFor(tx).hint({
-          audience: realtimeKeys.organization(partnerOrganizationId),
-          domain: "access",
-        });
+        // The host keeps its access. Every partner member loses a public channel; a private one
+        // leaves only its partner participants, hinted above, and the partner admins' lists.
+        await hintPartnerReaders(tx, conversation, partnerOrganizationId);
         return {
           disconnected: true,
         };
@@ -88,7 +83,10 @@ export function connectionOperations(db: DatabaseExecutor, scope: SessionIdentit
                 eq(messagingParticipants.actorEntityId, actorId),
               ),
             ),
-          { domain: "access" },
+          {
+            domain: "access",
+            leaving: eq(messagingParticipants.actorEntityId, actorId),
+          },
         );
         await recordSharingEvents(tx, scope, conversationId, "removed", [
           { targetOrganizationId: participant.organizationId },
@@ -151,7 +149,13 @@ export async function clearMembershipSharingInTransaction(
           ),
         );
     },
-    { domain: "access" },
+    {
+      domain: "access",
+      leaving: inArray(
+        messagingParticipants.actorEntityId,
+        people.map((person) => person.id),
+      ),
+    },
   );
   return null;
 }

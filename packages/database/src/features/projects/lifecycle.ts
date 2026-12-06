@@ -1,10 +1,10 @@
-import { realtimeKeys } from "@substrate/contracts/realtime";
+import type { RealtimeAudience } from "@substrate/contracts/realtime";
 
 import { setArchived } from "../../core/entities/archive";
 import { entities } from "../../core/entities/schema";
 import type { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
-import { workHint } from "../realtime/routing";
+import { readerHints, workHint } from "../realtime/routing";
 import { deleteContainerRecords } from "../resources/deleted-records";
 import { and, eq } from "drizzle-orm";
 
@@ -44,9 +44,11 @@ export async function deleteArchivedProject(ctx: RepositoryContext, entityId: st
     );
   if (!project) throw new AccessDeniedError();
   if (!project.archivedAt) throw new ValidationError("Archive the project first.");
-  ctx.effects.hint({
-    audience: realtimeKeys.organization(ctx.scope.organizationId),
-    domain: "access",
+  // Only the project's readers lose it. Read them now: once it is deleted, it has none.
+  const access = (audience: Readonly<RealtimeAudience>) => ({
+    audience,
+    domain: "access" as const,
   });
+  ctx.effects.replay(await readerHints(ctx.db, ctx.scope.organizationId, entityId, access));
   await deleteContainerRecords(ctx, entityId);
 }

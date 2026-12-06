@@ -3,7 +3,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import type { RepositoryContext } from "../../../../core/repository-context";
 import type { SessionIdentity } from "../../../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../../../errors";
-import { messageChangeHints } from "../../../realtime/routing";
+import { membershipHints } from "../../../realtime/routing";
 import { requireMessage } from "../../access";
 import { writeMembers } from "../../conversations/members";
 import { requireDiscussionPost } from "../../discussions";
@@ -65,17 +65,18 @@ export async function setMessageSettled(
       ),
     )
     .returning({ id: messagingMessages.id });
-  const changed = {
-    conversationId: conversation.id,
-    organizationId: identity.organizationId,
-    messageId: rootId,
-    threadId: null,
-  };
-  if (joined) for (const hint of messageChangeHints(changed, { joined })) ctx.effects.hint(hint);
-  else if (updated)
+  if (joined)
+    for (const hint of membershipHints(conversation, {
+      joined: [
+        { entityId: actor.entityId, organizationId: identity.organizationId, type: actor.type },
+      ],
+    }))
+      ctx.effects.hint(hint);
+  if (updated)
     ctx.effects.hint({
       audience: realtimeKeys.conversation(conversation.id),
       domain: "messaging",
+      scope: "settles",
       messageId: rootId,
       threadId: null,
     });

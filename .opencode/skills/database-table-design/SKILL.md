@@ -150,7 +150,7 @@ foreignKey({
 
 **Join table**
 
-A join table is not an entity. It has an `id`, `organization_id`, one composite foreign key for each end, and a unique constraint on the pair. Copy `crm_deal_contacts` in `features/crm/schema.ts`.
+A join table is not an entity. It has `organization_id`, one composite foreign key for each end, and the pair as its primary key, with no separate `id`. Copy `crm_deal_contacts` in `features/crm/schema.ts`.
 
 **Reference cells**
 

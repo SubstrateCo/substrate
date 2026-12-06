@@ -1,5 +1,13 @@
 import type { Context } from "hono";
 
+/**
+ * Image previews are WebP files made once from an original that never changes, and each preview
+ * URL names one attachment or library file, which never points to other bytes. The browser keeps
+ * them privately for a day (D13): after access is revoked, a device can re-show previews it has
+ * already shown until then, but cannot fetch new ones. Sign-out clears the cache.
+ */
+export const previewKeepSeconds = 24 * 60 * 60;
+
 function privateHeaders(c: Context, keepSeconds?: number) {
   c.header(
     "Cache-Control",

@@ -199,9 +199,10 @@ test("batch row audits preserve sorted actors, omitted cells, empty assignments 
     ["row_deleted", { before: { [actor.id]: [f.bob], [text.id]: "Delete" }, after: null }],
     [
       "row_updated",
+      // Only the changed cells; the unchanged number is left out.
       {
-        before: { [actor.id]: [f.alice], [text.id]: "Before", [number.id]: 0 },
-        after: result.rows[0]!.values,
+        before: { [actor.id]: [f.alice], [text.id]: "Before" },
+        after: { [actor.id]: [f.alice, f.bob].sort(), [text.id]: " After " },
       },
     ],
   ]);
@@ -221,8 +222,8 @@ test("batch row audits preserve sorted actors, omitted cells, empty assignments 
     .from(entityActivity)
     .where(eq(entityActivity.requestId, clear.requestId));
   expect(clearedAudit!.changes).toEqual({
-    before: result.rows[0]!.values,
-    after: { [number.id]: 0 },
+    before: { [actor.id]: [f.alice, f.bob].sort(), [text.id]: " After " },
+    after: {},
   });
 });
 

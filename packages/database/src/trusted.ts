@@ -19,19 +19,31 @@ export {
 export type { RealtimeChange } from "./core/outbox/schema";
 export { pruneRecords } from "./maintenance";
 export {
+  endHeldViews,
+  extendHeldViews,
+  heldViewingSeconds,
+  type HeldView,
+} from "./features/messaging/read-state/held-views";
+export {
   claimPushes,
   finishPush,
   forgetPushSubscription,
   loadPushDelivery,
+  pushRetryDelayMs,
   type ClaimedPush,
   type PushDelivery,
 } from "./features/notifications/push/push";
 export { queueAgentPushes } from "./features/notifications/push/agent-pushes";
-export { sweepAgentLeases } from "./features/agent-work/host/leases/sweep";
-export { fireRoutines } from "./features/agent-work/routines/scheduler";
+export {
+  nextAgentSweepAt,
+  sweepAgentLeases,
+  sweepOfflineDevices,
+} from "./features/agent-work/host/leases/sweep";
+export { fireRoutines, nextRoutineFireAt } from "./features/agent-work/routines/scheduler";
 export { fireReviews } from "./features/agent-work/subscriptions/review/review";
 export { migrateDatabase } from "./migrations";
 export {
+  hasMeetingWork,
   sweepMeetingState,
   meetingCleanupWork,
   claimMeetingCleanup,

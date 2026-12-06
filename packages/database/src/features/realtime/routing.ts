@@ -4,7 +4,7 @@ import {
   recordHint,
   type RecordAspect,
 } from "@substrate/contracts/realtime";
-import type { RealtimeHint } from "@substrate/contracts/realtime";
+import type { RealtimeAudience, RealtimeHint } from "@substrate/contracts/realtime";
 import type { EntityType } from "@substrate/contracts/records";
 
 import { actors } from "../../core/actors/schema";
@@ -13,15 +13,29 @@ import { user } from "../../core/authentication/schema";
 import { effectsFor } from "../../core/effects";
 import { entities } from "../../core/entities/schema";
 import type { DatabaseExecutor } from "../../core/executor";
+import { humanAdminActors } from "../../core/organizations/roles";
 import { member } from "../../core/organizations/schema";
+import { entityReaders } from "../../core/permissions/visibility";
 import { agentRequests } from "../agent-work/requests/requests.schema";
+import type { MemberActor } from "../messaging/conversations/members";
 import {
   messagingConversations,
   messagingMessages,
   messagingParticipants,
 } from "../messaging/schema";
 import { notifications } from "../notifications/schema";
-import { and, eq, exists, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  exists,
+  inArray,
+  isNotNull,
+  isNull,
+  notInArray,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 export async function profileRefreshHints(
@@ -93,32 +107,19 @@ export async function agentRefreshHints(
   ];
 }
 
-export async function projectAccessRefreshHints(
+/**
+ * One hint per person who reads the record now, by actor. Call it inside the write, before a
+ * delete ends the record: after commit an entity audience would reach no one. While the record
+ * stays, hint `realtimeKeys.entity(organizationId, entityId)` instead, which costs no read here.
+ */
+export async function readerHints(
   db: DatabaseExecutor,
   organizationId: string,
-  actorEntityId: string,
+  entityId: string,
+  hint: (audience: Readonly<RealtimeAudience>) => RealtimeHint,
 ): Promise<RealtimeHint[]> {
-  const agent = alias(actors, "agent");
-  const owners = await db
-    .select({ id: actors.entityId })
-    .from(agent)
-    .innerJoin(userAgents, eq(userAgents.id, agent.userAgentId))
-    .innerJoin(
-      actors,
-      and(
-        eq(actors.userId, userAgents.userId),
-        eq(actors.organizationId, organizationId),
-        eq(actors.type, "human"),
-      ),
-    )
-    .where(and(eq(agent.organizationId, organizationId), eq(agent.entityId, actorEntityId)));
-  return [
-    { audience: realtimeKeys.organization(organizationId), domain: "tasks" },
-    ...[actorEntityId, ...owners.map(({ id }) => id)].map((id) => ({
-      audience: realtimeKeys.actor(organizationId, id),
-      domain: "access" as const,
-    })),
-  ];
+  const readers = await db.execute<{ entity_id: string }>(entityReaders(organizationId, entityId));
+  return readers.map((reader) => hint(realtimeKeys.actor(organizationId, reader.entity_id)));
 }
 
 export function workHint(
@@ -226,38 +227,90 @@ export async function invitationRefreshHints(
   organizationId: string,
   email: string,
 ): Promise<RealtimeHint[]> {
-  const users = await verifiedUsersByEmail(db, email);
+  // Only admins see a workspace's invitations; the invited person sees their own.
+  const [users, admins] = await Promise.all([
+    verifiedUsersByEmail(db, email),
+    humanAdminActors(db, [organizationId]),
+  ]);
   return [
-    { audience: realtimeKeys.organization(organizationId), domain: "organization" },
+    ...admins.map(({ actorId }) => ({
+      audience: realtimeKeys.actor(organizationId, actorId),
+      domain: "organization" as const,
+      scope: "invitations" as const,
+    })),
     ...users.map(({ id }) => ({
       audience: realtimeKeys.user(id),
       domain: "organization" as const,
+      scope: "invitations" as const,
     })),
   ];
 }
 
+/**
+ * A conversation whose `private` flag is given and true, with no record subject, is read only by
+ * its participants; others may be read by their whole workspace.
+ */
+type RemovedConversation = {
+  id: string;
+  organizationId: string;
+  private?: boolean;
+  subjectEntityId?: string | null;
+};
+
 export async function withRemovalHints<T>(
   tx: DatabaseExecutor,
-  conversations: { id: string; organizationId: string }[],
+  conversations: RemovedConversation[],
   mutate: () => Promise<T>,
-  options: { domain?: Exclude<RealtimeHint["domain"], "messaging" | "records"> } = {},
+  options: {
+    domain?: Exclude<RealtimeHint["domain"], "messaging" | "records" | "attention">;
+    /**
+     * The participants who leave, when the conversations stay: only they get the people hints.
+     * The readers who stay see the member change in their conversation lists.
+     */
+    leaving?: SQL;
+    /** The conversations are deleted: their readers drop only what they show of them. */
+    deleted?: true;
+  } = {},
 ): Promise<T> {
-  const hints = await conversationRemovalHints(tx, conversations);
+  const { domain, leaving, deleted } = options;
+  const hints = await conversationRemovalHints(tx, conversations, leaving, deleted);
   const result = await mutate();
-  const { domain } = options;
   const effects = effectsFor(tx);
-  for (const hint of hints) effects.hint(domain ? { audience: hint.audience, domain } : hint);
+  // A removal changes the access of the people who leave, never of a whole workspace or of the
+  // people who only received notifications or requests there: they refresh their own lists.
+  for (const hint of hints)
+    effects.hint(
+      domain && hint.domain === "messaging" && hint.audience[0] === "user"
+        ? { audience: hint.audience, domain }
+        : hint,
+    );
+  if (leaving)
+    for (const { id } of conversations)
+      effects.hint({
+        audience: realtimeKeys.conversation(id),
+        domain: "messaging",
+        scope: "members",
+      });
   return result;
 }
 
+/**
+ * The hints of conversations that their participants leave: each conversation when `leaving` is
+ * not given, or only the participants it matches while the conversations stay.
+ */
 export async function conversationRemovalHints(
   db: DatabaseExecutor,
-  conversations: { id: string; organizationId: string }[],
+  conversations: RemovedConversation[],
+  leaving?: SQL,
+  deleted?: true,
 ): Promise<RealtimeHint[]> {
   if (!conversations.length) return [];
   const ids = conversations.map((conversation) => conversation.id);
   const participants = await db
-    .selectDistinct({ userId: sql<string>`${actors.userId}` })
+    .selectDistinct({
+      userId: sql<string>`${actors.userId}`,
+      conversationId: messagingParticipants.conversationId,
+    })
     .from(messagingParticipants)
     .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
     .where(
@@ -265,51 +318,114 @@ export async function conversationRemovalHints(
         inArray(messagingParticipants.conversationId, ids),
         isNull(messagingParticipants.leftAt),
         isNotNull(actors.userId),
+        leaving,
       ),
     );
-  const recipients = await db
-    .selectDistinct({
-      organizationId: notifications.organizationId,
-      actorId: notifications.recipientActorEntityId,
-    })
-    .from(notifications)
-    .innerJoin(messagingMessages, eq(messagingMessages.id, notifications.messageId))
-    .where(inArray(messagingMessages.conversationId, ids));
+  // Notifications of people who stay do not change; the people who leave recheck everything.
+  const recipients = leaving
+    ? []
+    : await db
+        .selectDistinct({
+          organizationId: notifications.organizationId,
+          actorId: notifications.recipientActorEntityId,
+        })
+        .from(notifications)
+        .innerJoin(messagingMessages, eq(messagingMessages.id, notifications.messageId))
+        .where(inArray(messagingMessages.conversationId, ids));
+  // An agent can leave without its owner: the owner's requests there change either way.
   const requestOwners = await db
-    .selectDistinct({ userId: agentRequests.ownerUserId })
+    .selectDistinct({
+      userId: agentRequests.ownerUserId,
+      organizationId: agentRequests.organizationId,
+    })
     .from(agentRequests)
     .where(inArray(agentRequests.conversationId, ids));
-  const organizations = [...new Set(conversations.map((row) => row.organizationId))];
-  return [
-    ...participants.map(({ userId }) => ({
-      audience: realtimeKeys.user(userId),
-      domain: "messaging" as const,
+  // Only a workspace-read conversation changes its workspace's lists. The participants of a
+  // private one refresh their own lists and the record context its messages reached.
+  const workspaceRead = conversations.filter((row) => !(row.private && !row.subjectEntityId));
+  const organizations = leaving ? [] : [...new Set(workspaceRead.map((row) => row.organizationId))];
+  const participantContext = !leaving && workspaceRead.length < conversations.length;
+  // A deleted conversation names itself, so readers drop only its views. Other removals, where the
+  // conversation stays for someone, recheck everything.
+  const removed = (audience: Readonly<RealtimeAudience>, conversationId: string): RealtimeHint =>
+    deleted && !leaving
+      ? { audience, domain: "messaging", scope: "removed", conversationId }
+      : { audience, domain: "messaging" };
+  const users = [...new Set(participants.map(({ userId }) => userId))];
+  const hints: RealtimeHint[] = [
+    ...participants.map(({ userId, conversationId }) =>
+      removed(realtimeKeys.user(userId), conversationId),
+    ),
+    ...(participantContext
+      ? users.map((userId) => ({ audience: realtimeKeys.user(userId), domain: "context" as const }))
+      : []),
+    ...(leaving
+      ? []
+      : workspaceRead.map((row) => removed(realtimeKeys.organization(row.organizationId), row.id))),
+    ...organizations.map((id) => ({
+      audience: realtimeKeys.organization(id),
+      domain: "context" as const,
     })),
-    ...organizations.flatMap((id) => [
-      { audience: realtimeKeys.organization(id), domain: "messaging" as const },
-      { audience: realtimeKeys.organization(id), domain: "context" as const },
-    ]),
     ...recipients.map(({ organizationId, actorId }) => ({
       audience: realtimeKeys.actor(organizationId, actorId),
       domain: "notifications" as const,
     })),
-    ...requestOwners.map(({ userId }) => ({
+    ...requestOwners.map(({ userId, organizationId }) => ({
       audience: realtimeKeys.user(userId),
       domain: "agent-work" as const,
+      workOrganizationId: organizationId,
     })),
+  ];
+  // A removal that keeps its conversations sends each person and workspace one hint.
+  return [...new Map(hints.map((hint) => [JSON.stringify(hint), hint])).values()];
+}
+
+/**
+ * A change of who takes part in a conversation, without any message change. Every reader sees
+ * it in the conversation's row, its member list and its context pages (`members` scope); each
+ * person who joined also sees it in their own unread row (`read` scope, to their actor). When a
+ * person of another organization is involved, readers refresh everything about the conversation,
+ * because history rows show the pictures of live participants from other workspaces.
+ */
+export function membershipHints(
+  conversation: { id: string; organizationId: string },
+  { joined = [], left = [] }: { joined?: MemberActor[]; left?: MemberActor[] } = {},
+): RealtimeHint[] {
+  const external = [...joined, ...left].some(
+    (actor) => actor.type === "human" && actor.organizationId !== conversation.organizationId,
+  );
+  return [
+    external
+      ? { audience: realtimeKeys.conversation(conversation.id), domain: "messaging" }
+      : {
+          audience: realtimeKeys.conversation(conversation.id),
+          domain: "messaging",
+          scope: "members",
+        },
+    ...joined.flatMap((actor): RealtimeHint[] =>
+      actor.type === "human"
+        ? [
+            {
+              audience: realtimeKeys.actor(actor.organizationId, actor.entityId),
+              domain: "messaging",
+              scope: "read",
+              conversationId: conversation.id,
+            },
+          ]
+        : [],
+    ),
   ];
 }
 
-export function reactionChangeHints(
-  change: {
-    conversationId: string;
-    organizationId: string;
-    messageId: string;
-    threadId: string | null;
-  },
-  joined: boolean,
-): RealtimeHint[] {
-  if (joined) return messageChangeHints(change, { joined });
+/** Names who toggled which emoji: the readers see both, and the toggling client skips its echo. */
+export function reactionChangeHints(change: {
+  conversationId: string;
+  organizationId: string;
+  messageId: string;
+  threadId: string | null;
+  actorId: string;
+  emoji: string;
+}): RealtimeHint[] {
   return [
     {
       audience: realtimeKeys.conversation(change.conversationId),
@@ -317,6 +433,8 @@ export function reactionChangeHints(
       scope: "reactions",
       messageId: change.messageId,
       threadId: change.threadId,
+      actorId: change.actorId,
+      emoji: change.emoji,
     },
   ];
 }
@@ -328,19 +446,14 @@ export function messageChangeHints(
     messageId?: string;
     threadId?: string | null;
   },
-  effects: {
-    joined: boolean;
-    work?: ContextRecord[];
-  },
+  effects: { work?: ContextRecord[] } = {},
 ): RealtimeHint[] {
   const conversation: RealtimeHint = {
     audience: realtimeKeys.conversation(change.conversationId),
     domain: "messaging",
+    scope: "messages",
   };
-  if (!effects.joined) {
-    conversation.scope = "messages";
-    if (change.messageId) conversation.messageId = change.messageId;
-    if (change.threadId !== undefined) conversation.threadId = change.threadId;
-  }
+  if (change.messageId) conversation.messageId = change.messageId;
+  if (change.threadId !== undefined) conversation.threadId = change.threadId;
   return [conversation, ...referenceChangeHints(change.organizationId, effects.work ?? [])];
 }

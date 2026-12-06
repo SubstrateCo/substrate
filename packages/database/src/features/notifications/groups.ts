@@ -2,7 +2,7 @@ import {
   notificationPosition,
   type NotificationGroupFilters,
 } from "@substrate/contracts/context/notification-groups";
-import { realtimeKeys } from "@substrate/contracts/realtime";
+import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { effectsFor } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
@@ -21,6 +21,8 @@ import type { toFeedItem } from "./feed-item";
 import { visibleRecordTarget } from "./record-target";
 import { notifications } from "./schema";
 import { sql } from "drizzle-orm";
+
+type NotificationsHint = Extract<RealtimeHint, { domain: "notifications" }>;
 
 type FeedItem = NonNullable<ReturnType<typeof toFeedItem>>;
 type Page = { after?: string; limit: number };
@@ -103,10 +105,6 @@ export function createNotificationGroups(
 ) {
   const { db } = ctx;
   return {
-    async attentionKeys() {
-      const rows = await db.execute<{ key: string }>(directUnreadGroupKeys(ctx, scope));
-      return rows.map((row) => row.key);
-    },
     /** `direct` keeps only the notifications Focus lists; groups and counts use only those. */
     async groups({
       after,
@@ -245,8 +243,16 @@ export function createNotificationGroups(
           (SELECT id FROM newest) AS "messageId"
       `);
       if (!result?.allowed) throw new AccessDeniedError();
-      if (result.changed)
-        effectsFor(db).hint({ audience: realtimeKeys.user(scope.userId), domain: "notifications" });
+      // A read names the conversation whose alerts it read, when they were about messages.
+      if (result.changed) {
+        const hint: NotificationsHint = {
+          audience: realtimeKeys.user(scope.userId),
+          domain: "notifications",
+        };
+        if (read) hint.scope = "read";
+        if (result.conversationId) hint.conversationId = result.conversationId;
+        effectsFor(db).hint(hint);
+      }
       // Reading a thread's alerts reads the thread, through the newest message just marked.
       // The timeline is not read: reading it through would also read older, unrelated messages.
       const threadId =

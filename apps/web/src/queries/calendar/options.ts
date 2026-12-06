@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 
+import { cachedQuery, startsInAnyOrganization } from "../cached-data";
 import { queryKeys } from "../keys";
 import {
   getCalendarEvent,
@@ -44,6 +45,19 @@ export const calendarEventOptions = (organizationId: string, entityId: string) =
     retry: false,
     meta: { refreshError: "Couldn’t refresh this event" },
   });
+
+/** An event names contacts: its interactions' participants and the attendees that match one. */
+export const calendarEventCache = cachedQuery<typeof calendarEventOptions>({
+  owns: (queryKey) => startsInAnyOrganization(queryKey, [...queryKeys.calendar(""), "event"]),
+  shows: (event) => ({
+    links: [
+      ...event.interactions.map((interaction) => interaction.contactEntityId),
+      ...event.attendees.flatMap((attendee) =>
+        attendee.contact ? [attendee.contact.entityId] : [],
+      ),
+    ],
+  }),
+});
 
 const contactMeetingsLimit = 20;
 

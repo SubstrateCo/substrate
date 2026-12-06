@@ -1,6 +1,10 @@
+import { realtimeKeys } from "@substrate/contracts/realtime";
+
 import { connectedOrganizations } from "../../../core/connections/access";
 import { organizationConnections } from "../../../core/connections/schema";
+import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
+import { humanAdminActors } from "../../../core/organizations/roles";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { workspaceContext } from "../../../core/session/workspace";
 import { AccessDeniedError } from "../../../errors";
@@ -76,4 +80,28 @@ export async function recordSharingEvents(
       ...input,
     })),
   );
+}
+
+/**
+ * Hints the partner side of a share or disconnect: every partner member for a public channel,
+ * and for a private one only the partner's admins, who list it.
+ */
+export async function hintPartnerReaders(
+  db: DatabaseExecutor,
+  conversation: Pick<Conversation, "private">,
+  partnerOrganizationId: string,
+) {
+  const effects = effectsFor(db);
+  if (!conversation.private)
+    effects.hint({
+      audience: realtimeKeys.organization(partnerOrganizationId),
+      domain: "access",
+    });
+  else
+    for (const admin of await humanAdminActors(db, [partnerOrganizationId]))
+      effects.hint({
+        audience: realtimeKeys.actor(partnerOrganizationId, admin.actorId),
+        domain: "messaging",
+        scope: "members",
+      });
 }

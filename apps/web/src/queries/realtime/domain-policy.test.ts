@@ -61,11 +61,45 @@ test("only deal record changes refresh attention, since a deal can become overdu
 
 test("agent activity and reactions do not refresh attention", async () => {
   expect(await refreshesAttention(change("agent-work", "org", { scope: "activity" }))).toBe(false);
+  // A host's own claim, start, state change or reply never changes what needs the owner.
+  expect(await refreshesAttention(change("agent-work", "org", { scope: "host" }))).toBe(false);
+  expect(await refreshesAttention(change("agent-work", "org", { scope: "host-attention" }))).toBe(
+    true,
+  );
+  // Attention counts every workspace, so another workspace's agent work still refreshes it.
+  expect(
+    await refreshesAttention(change("agent-work", "org", { workOrganizationId: "other" })),
+  ).toBe(true);
   expect(
     await refreshesAttention(
       change("messaging", "org", { conversationId: "conversation", scope: "reactions" }),
     ),
   ).toBe(false);
+});
+
+test("a workspace membership change refreshes only the conversation lists", async () => {
+  const client = new QueryClient();
+  const lists = [queryKeys.conversationList("org"), queryKeys.managedConversations("org")];
+  const others = [
+    queryKeys.messageUnread("org"),
+    queryKeys.messages("org", "conversation"),
+    queryKeys.conversationLinks("org", "conversation"),
+    queryKeys.related("org"),
+    queryKeys.messagePages("org"),
+    queryKeys.messageTargets("org"),
+    queryKeys.attention("user"),
+  ];
+  for (const key of [...lists, ...others]) client.setQueryData(key, {});
+  const cache = testRealtimeCache(client, { batchMs: 5 });
+  try {
+    await cache.receive(change("messaging", "org", { scope: "members" }));
+    await advanceTimersAsync(25);
+    expect(lists.filter((key) => !client.getQueryState(key)?.isInvalidated)).toEqual([]);
+    expect(others.filter((key) => client.getQueryState(key)?.isInvalidated)).toEqual([]);
+  } finally {
+    cache.dispose();
+    client.clear();
+  }
 });
 
 test("only session, profile, organization and access changes revalidate the route", async () => {

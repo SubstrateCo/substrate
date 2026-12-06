@@ -63,21 +63,6 @@ async function reportRows(
   const lost = closed
     .filter((row) => row.outcome === "lost")
     .reduce((sum, row) => sum + row.count, 0);
-  const deals = await db
-    .select({
-      entityId: crmDeals.entityId,
-      title: dealHeader.title,
-      stageId: crmDeals.stageId,
-      outcome: crmDeals.outcome,
-      amount: crmDeals.amount,
-      currency: crmDeals.currency,
-      closedAt: crmDeals.closedAt,
-    })
-    .from(crmDeals)
-    .innerJoin(dealHeader, dealHeaderOn)
-    .where(and(common, gte(crmDeals.closedAt, from), lt(crmDeals.closedAt, to)))
-    .orderBy(asc(crmDeals.entityId))
-    .limit(100);
   const metricRows = db
     .select({
       outcome: crmDeals.outcome,
@@ -118,11 +103,7 @@ async function reportRows(
     winRate: won + lost ? won / (won + lost) : null,
     from: from.toISOString(),
     to: to.toISOString(),
-    dateBasis: "current outcome and latest actual close; [from,to)" as const,
     scope: "readable unarchived deals" as const,
-    generatedAt: new Date().toISOString(),
-    closedDeals: deals,
-    closedDealsTruncated: won + lost > deals.length,
     exceptions: exceptions!,
     asOf: query.asOf,
     timezone: "UTC" as const,
@@ -190,7 +171,6 @@ export async function reportDeals(context: RepositoryContext, input: DrilldownIn
             currency: crmDeals.currency,
             closedAt: crmDeals.closedAt,
             nextActionDueDate: query.nextActionDueDate,
-            lastMeaningfulInteractionAt: query.lastMeaningfulInteractionAt,
           })
           .from(crmDeals)
           .innerJoin(dealHeader, dealHeaderOn)
@@ -202,13 +182,7 @@ export async function reportDeals(context: RepositoryContext, input: DrilldownIn
           )
           .orderBy(asc(crmDeals.entityId))
           .limit(value.limit + 1);
-        const items = rows.slice(0, value.limit).map((row) => ({
-          ...row,
-          lastMeaningfulInteractionAt: row.lastMeaningfulInteractionAt
-            ? new Date(row.lastMeaningfulInteractionAt).toISOString()
-            : null,
-        }));
-        return page(items, total!.count, rows.length > value.limit);
+        return page(rows.slice(0, value.limit), total!.count, rows.length > value.limit);
       }
       const projected = reportQuery(ctx, { ...value, asOf: query.asOf }, true);
       const metricRows = tx
@@ -245,7 +219,6 @@ export async function reportDeals(context: RepositoryContext, input: DrilldownIn
           currency: candidates.currency,
           closedAt: candidates.closedAt,
           nextActionDueDate: candidates.nextActionDueDate,
-          lastMeaningfulInteractionAt: candidates.lastMeaningfulInteractionAt,
         })
         .from(candidates)
         .where(value.afterEntityId ? gt(candidates.entityId, value.afterEntityId) : undefined)
@@ -258,8 +231,7 @@ export async function reportDeals(context: RepositoryContext, input: DrilldownIn
           'entityId', page.entity_id, 'title', page.title, 'stageId', page.stage_id,
           'ownerActorEntityId', page.owner_actor_entity_id, 'outcome', page.outcome,
           'amount', page.amount::text, 'currency', page.currency, 'closedAt', page.closed_at,
-          'nextActionDueDate', page.next_action_due_date,
-          'lastMeaningfulInteractionAt', page.last_meaningful_interaction_at
+          'nextActionDueDate', page.next_action_due_date
         )) from (${pageQuery}) page), '[]'::json)`.as("rows"),
         })
         .from(sql`(select 1) report_total`);
@@ -271,9 +243,6 @@ export async function reportDeals(context: RepositoryContext, input: DrilldownIn
       const items = rows.slice(0, value.limit).map((row) => ({
         ...row,
         closedAt: row.closedAt ? new Date(row.closedAt) : null,
-        lastMeaningfulInteractionAt: row.lastMeaningfulInteractionAt
-          ? new Date(row.lastMeaningfulInteractionAt).toISOString()
-          : null,
       }));
       return page(items, result!.count, rows.length > value.limit);
     },

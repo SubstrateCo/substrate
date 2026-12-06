@@ -12,7 +12,7 @@ import {
   type ProposalOutcome,
 } from "@substrate/contracts/agent-work";
 
-import { approvalPollMs, approvalWaitMs } from "./request-limits.ts";
+import { approvalBackstopMs, approvalPollMs, approvalWaitMs } from "./request-limits.ts";
 
 export interface DecidedInTurn {
   requestId: string;
@@ -24,6 +24,11 @@ export interface ApprovalWaiter {
     requestId: string,
   ): Promise<{ status: AgentRequestStatus; outcome: ProposalOutcome | null }>;
   waiting(request: WorkspaceApiRequest, requestId: string): (() => void) | null;
+  /**
+   * While realtime hints reach this desktop: resolves at the organization's next agent-work change,
+   * which the owner's decision sends, or after milliseconds. Null when hints may not arrive.
+   */
+  nextChange?: (organizationId: string, milliseconds: number) => Promise<void> | null;
   sleep?: (milliseconds: number) => Promise<void>;
   now?: () => number;
 }
@@ -86,7 +91,11 @@ async function awaitDecision(
     if (decision === "closed") return null;
     if (decision) return decision;
     if (!wait || !isActive() || now() + approvalPollMs > deadline) return null;
-    await sleep(approvalPollMs);
+    const hinted = approval.nextChange?.(
+      request.organizationId,
+      Math.min(approvalBackstopMs, deadline - now()),
+    );
+    await (hinted ?? sleep(approvalPollMs));
     if (!isActive()) return null;
   }
 }

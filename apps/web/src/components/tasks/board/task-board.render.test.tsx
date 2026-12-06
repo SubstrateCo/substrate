@@ -1,0 +1,69 @@
+import { taskStatusValues } from "@substrate/contracts/tasks";
+
+import type { Task } from "../types";
+import { isCompiled, renderCounter } from "@/components/test-support";
+import { act, render } from "@testing-library/react";
+import { expect, mock, test } from "bun:test";
+
+const cards = renderCounter();
+// Each card calls useDraggable once per render with its task ID, which counts the card renders.
+const dnd = { ...(await import("@dnd-kit/core")) };
+const { useDraggable } = dnd;
+await mock.module("@dnd-kit/core", () => ({
+  ...dnd,
+  useDraggable: (args: Parameters<typeof useDraggable>[0]) => {
+    cards.hit(String(args.id));
+    return useDraggable(args);
+  },
+}));
+const { TooltipProvider } = await import("@/components/ui/tooltip");
+const { TaskBoard } = await import("./task-board");
+
+const day = (index: number) => `2026-12-${String(index + 1).padStart(2, "0")}`;
+const tasks: Task[] = Array.from({ length: 28 }, (_, index) => ({
+  entityId: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+  projectEntityId: "project",
+  parentTaskEntityId: null,
+  title: `Task ${index}`,
+  status: taskStatusValues[index % taskStatusValues.length]!,
+  priority: "medium",
+  assigneeActorEntityId: null,
+  dueDate: day(index),
+}));
+const onSelect = () => {};
+const onStatusChange = () => {};
+
+function Board({ list, selectedId = null }: { list: Task[]; selectedId?: string | null }) {
+  return (
+    <TooltipProvider>
+      <TaskBoard
+        tasks={list}
+        // A new cue object per task on every render, as the task list builds them.
+        cues={() => ({ assignee: undefined, parentTitle: undefined, blocked: false })}
+        selectedId={selectedId}
+        onSelect={onSelect}
+        onStatusChange={onStatusChange}
+        statusPending={false}
+      />
+    </TooltipProvider>
+  );
+}
+
+test("the board is the compiled production component", () => {
+  expect(isCompiled(TaskBoard)).toBe(true);
+});
+
+test("a patched task renders its own card, not all 28", () => {
+  const view = render(<Board list={tasks} />);
+  expect(cards.total()).toBe(28);
+  cards.reset();
+  const patched = tasks.map((task, index) => (index === 5 ? { ...task, title: "Patched" } : task));
+  act(() => view.rerender(<Board list={patched} />));
+  expect(cards.counts()).toEqual({ [tasks[5]!.entityId]: 1 });
+  expect(view.getByText("Patched")).toBeDefined();
+
+  cards.reset();
+  act(() => view.rerender(<Board list={patched} selectedId={tasks[3]!.entityId} />));
+  expect(cards.counts()).toEqual({ [tasks[3]!.entityId]: 1 });
+  view.unmount();
+});

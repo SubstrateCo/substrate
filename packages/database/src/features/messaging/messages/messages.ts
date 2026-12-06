@@ -27,22 +27,28 @@ import { resolveAgentAttachments } from "../../files/agent-attachments";
 import { insertMessageAttachments, messageAttachmentMetadata } from "../../files/metadata";
 import { publishFiles } from "../../files/publication";
 import { messageAttachments } from "../../files/schema";
-import { messageMeetings } from "../../meetings/messages";
-import { messageChangeHints, reactionChangeHints } from "../../realtime/routing";
+import { messageMeeting, messageMeetingColumn, messageMeetings } from "../../meetings/messages";
+import { membershipHints, messageChangeHints, reactionChangeHints } from "../../realtime/routing";
 import {
+  denyDeletedConversation,
   liveParticipants,
-  loadConversation,
-  requireThreadRoot,
+  requireMessage,
   threadRoot,
   threadRootError,
   visibleConversations,
+  visibleMessage,
 } from "../access";
 import { writeMembers } from "../conversations/members";
 import { requireDiscussionPost, hintDiscussionChange } from "../discussions";
 import { validateBody, validateEmoji } from "../policy";
 import { messagingProfile } from "../profiles";
 import { readForViewers } from "../read-state/read-state";
-import { messagingConversations, messagingMessages, messagingReactions } from "../schema";
+import {
+  messagingConversations,
+  messagingMessages,
+  messagingParticipants,
+  messagingReactions,
+} from "../schema";
 import { joinSettler, settledByName } from "./settler";
 import { and, asc, desc, eq, exists, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -112,21 +118,30 @@ async function messageSummaries(
   );
 }
 
-function messageView(message: typeof messagingMessages.$inferSelect, viewerActorEntityId: string) {
+function messageView(message: typeof messagingMessages.$inferSelect) {
   return {
     id: message.id,
     conversationId: message.conversationId,
     authorActorEntityId: message.authorActorEntityId,
     body: message.body,
-    requestId: message.authorActorEntityId === viewerActorEntityId ? message.requestId : null,
     threadId: message.threadId,
     originTurnId: message.originTurnId,
     editedAt: message.editedAt,
     deletedAt: message.deletedAt,
     settledAt: message.settledAt,
-    settledByActorEntityId: message.settledByActorEntityId,
     createdAt: message.createdAt,
   };
+}
+
+/** The reply count of each selected root message, read through a `replies` alias. */
+function replyCount(db: DatabaseExecutor, conversationId: string, replies: string) {
+  const reply = alias(messagingMessages, replies);
+  return sql<number>`(${db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(reply)
+    .where(
+      and(eq(reply.conversationId, conversationId), eq(reply.threadId, messagingMessages.id)),
+    )})`;
 }
 
 export function selectMessages(db: DatabaseExecutor, scope: SessionIdentity) {
@@ -169,7 +184,7 @@ export async function messageViews(
     rows.map((row) => row.message.id),
   );
   return rows.map(({ message, authorOwnerUserId, ...author }) => ({
-    ...messageView(message, viewerActorEntityId),
+    ...messageView(message),
     canModify:
       !meetings.has(message.id) &&
       !scope.actorEntityId &&
@@ -199,6 +214,11 @@ export async function sendMessageAs(
     originTurnId?: string;
     attachmentFileIds?: string[];
     attachmentSources?: FileSource[];
+    /**
+     * No message holds the request ID yet, as a tool call's claimed ledger row proves, so the
+     * insert needs no read first; a conflicting insert still reads and replays it.
+     */
+    freshRequest?: true;
   },
 ) {
   const { db: tx } = ctx;
@@ -214,7 +234,26 @@ export async function sendMessageAs(
   const fileIds = resolved?.fileIds ?? message.attachmentFileIds ?? [];
   if (originTurnId && actor.type !== "agent")
     throw new ValidationError("Only agent replies record a turn.");
-  const conversation = await loadConversation(tx, scope, conversationId);
+  // The conversation the author can see, and whether a join would change their participation:
+  // a live member, from the conversation's organization or with consent, is already joined, and
+  // any row at all already records an agent's authorship.
+  const [authored] = await tx
+    .select({
+      conversation: messagingConversations,
+      joined: sql<boolean>`exists (select 1 from ${messagingParticipants} p
+        where p.conversation_id = ${messagingConversations.id}
+          and p.actor_entity_id = ${actor.entityId}
+          and p.left_at is null
+          and (p.consented_at is not null
+            or ${scope.organizationId}::text = ${messagingConversations.organizationId}))`,
+      recorded: sql<boolean>`exists (select 1 from ${messagingParticipants} p
+        where p.conversation_id = ${messagingConversations.id}
+          and p.actor_entity_id = ${actor.entityId})`,
+    })
+    .from(messagingConversations)
+    .where(and(eq(messagingConversations.id, conversationId), visibleConversations(tx, scope)));
+  if (!authored) throw new AccessDeniedError();
+  const { conversation } = authored;
   await requireDiscussionPost(ctx, conversation);
   validateBody(body, fileIds.length);
   const findRequest = async (id: string) => {
@@ -244,18 +283,15 @@ export async function sendMessageAs(
       throw new ConflictError("This request was already used for another message.");
     const reactions: { emoji: string; count: number; reacted: boolean }[] = [];
     ctx.effects.replay(
-      messageChangeHints(
-        {
-          conversationId,
-          organizationId: scope.organizationId,
-          messageId: existing.id,
-          threadId: existing.threadId,
-        },
-        { joined: false },
-      ),
+      messageChangeHints({
+        conversationId,
+        organizationId: scope.organizationId,
+        messageId: existing.id,
+        threadId: existing.threadId,
+      }),
     );
     return {
-      ...messageView(existing, actor.entityId),
+      ...messageView(existing),
       attachments,
       authorName,
       authorType: actor.type,
@@ -264,38 +300,39 @@ export async function sendMessageAs(
       settledByName: null,
     };
   };
-  if (requestId) {
+  if (requestId && !message.freshRequest) {
     const existing = await findRequest(requestId);
     if (existing) return replay(existing);
   }
-  if (threadId) await requireThreadRoot(tx, conversationId, threadId);
   let joined = false;
   const self = { ...actor, organizationId: scope.organizationId };
-  if (actor.type === "agent") await writeMembers(tx, conversationId, [self], "author");
-  else joined = (await writeMembers(tx, conversationId, [self], "join")).length > 0;
-  let created: typeof messagingMessages.$inferSelect | undefined;
-  try {
-    [created] = await tx
-      .insert(messagingMessages)
-      .values({
-        conversationId,
-        authorActorEntityId: actor.entityId,
-        authorOrganizationId: scope.organizationId,
-        body,
-        threadId,
-        requestId,
-        originTurnId,
-      })
-      .onConflictDoNothing({
-        target: [messagingMessages.authorActorEntityId, messagingMessages.requestId],
-      })
-      .returning();
-  } catch (error) {
-    // The thread moved to another channel after the check above.
-    if (error instanceof Error && isForeignKeyViolation(error, "messaging_thread_root_fk"))
-      throw new ValidationError(threadRootError);
-    throw error;
-  }
+  if (actor.type === "agent") {
+    if (!authored.recorded) await writeMembers(tx, conversationId, [self], "author");
+  } else if (!authored.joined)
+    joined = (await writeMembers(tx, conversationId, [self], "join")).length > 0;
+  const [created] = await tx
+    .insert(messagingMessages)
+    .values({
+      conversationId,
+      authorActorEntityId: actor.entityId,
+      authorOrganizationId: scope.organizationId,
+      body,
+      threadId,
+      requestId,
+      originTurnId,
+    })
+    .onConflictDoNothing({
+      target: [messagingMessages.authorActorEntityId, messagingMessages.requestId],
+    })
+    .returning()
+    // The thread foreign key accepts only a root message of this conversation, also when the thread
+    // moved to another channel. Its failure rolls back the join above with the transaction.
+    .catch((error: Error) => {
+      if (isForeignKeyViolation(error, "messaging_thread_root_fk"))
+        throw new ValidationError(threadRootError);
+      // A member's post skips the join, so this insert meets a deletion in progress first.
+      return denyDeletedConversation(error);
+    });
   if (!created) {
     const existing = requestId ? await findRequest(requestId) : undefined;
     if (!existing) throw new ConflictError("This request is being retried. Try again.");
@@ -329,14 +366,21 @@ export async function sendMessageAs(
         messageId: created.id,
         threadId: created.threadId,
       },
-      { joined, ...effects },
+      effects,
     ),
+    ...(joined
+      ? membershipHints(conversation, {
+          joined: [
+            { entityId: actor.entityId, organizationId: scope.organizationId, type: actor.type },
+          ],
+        })
+      : []),
     ...wakeHints,
   ])
     ctx.effects.hint(hint);
   const initialReactions: { emoji: string; count: number; reacted: boolean }[] = [];
   return {
-    ...messageView(created, actor.entityId),
+    ...messageView(created),
     attachments,
     authorName,
     authorType: actor.type,
@@ -346,101 +390,137 @@ export async function sendMessageAs(
   };
 }
 
+/** A message's reactions as a history page shows them; a deleted message shows none. */
+function reactionSummary(viewerActorEntityId: string) {
+  return sql<{ emoji: string; count: number; reacted: boolean }[]>`coalesce((
+    select json_agg(reaction) from (
+      select ${messagingReactions.emoji} as emoji, count(*)::int as count,
+        bool_or(${messagingReactions.actorEntityId} = ${viewerActorEntityId}) as reacted
+      from ${messagingReactions}
+      where ${messagingReactions.messageId} = ${messagingMessages.id}
+        and ${messagingMessages.deletedAt} is null
+      group by ${messagingReactions.emoji}
+    ) reaction
+  ), '[]'::json)`;
+}
+
+interface PageOptions {
+  beforeMessageId?: string;
+  aroundMessageId?: string;
+  afterMessageId?: string;
+  startAfterMessageId?: string;
+}
+
 export function messageOperations(
   db: DatabaseExecutor,
   scope: Readonly<SessionIdentity>,
   authenticate: MessagingSessionResolver,
   read: MessagingReader,
 ) {
-  return {
-    async listMessages(
-      conversationId: string,
-      threadId?: string,
-      options: {
-        beforeMessageId?: string;
-        aroundMessageId?: string;
-        afterMessageId?: string;
-        startAfterMessageId?: string;
-      } = {},
-    ) {
-      const { actor } = await authenticate(db);
-      const pageCondition = and(
-        eq(messagingMessages.conversationId, conversationId),
-        threadId ? eq(messagingMessages.threadId, threadId) : isNull(messagingMessages.threadId),
-      );
-      const anchorId =
-        options.beforeMessageId ??
-        options.aroundMessageId ??
-        options.afterMessageId ??
-        options.startAfterMessageId;
-      const anchor = db.$with("page_anchor").as(
-        db
-          .select({ id: messagingMessages.id, at: messagingMessages.createdAt })
-          .from(messagingMessages)
-          .where(and(pageCondition, anchorId ? eq(messagingMessages.id, anchorId) : sql`false`)),
-      );
-      const conversation = db.$with("authorized_conversation").as(
-        db
-          .select({
-            id: messagingConversations.id,
-            validThread: (threadId
-              ? sql<boolean>`${exists(db.select({ id: messagingMessages.id }).from(messagingMessages).where(threadRoot(conversationId, threadId)))}`
-              : sql<boolean>`true`
-            ).as("valid_thread"),
-            validAnchor: (anchorId
-              ? sql<boolean>`${exists(db.select({ id: anchor.id }).from(anchor))}`
-              : sql<boolean>`true`
-            ).as("valid_anchor"),
-          })
-          .from(messagingConversations)
-          .where(
-            and(eq(messagingConversations.id, conversationId), visibleConversations(db, scope)),
-          ),
-      );
-      let boundary;
-      if (anchorId) {
-        const position = sql`(${messagingMessages.createdAt}, ${messagingMessages.id})`;
-        const at = sql`(select ${anchor.at}, ${anchor.id} from ${anchor})`;
-        if (options.beforeMessageId) boundary = sql`${position} < ${at}`;
-        else if (options.aroundMessageId) boundary = sql`${position} <= ${at}`;
-        else boundary = sql`${position} > ${at}`;
-      }
-      const page = db.$with("message_page").as(
-        db
-          .select({ id: messagingMessages.id })
-          .from(messagingMessages)
-          .where(
-            and(
-              pageCondition,
-              exists(
-                db
-                  .select({ id: conversation.id })
-                  .from(conversation)
-                  .where(and(conversation.validThread, conversation.validAnchor)),
-              ),
-              boundary,
-            ),
-          )
-          // A start-after page takes the oldest newer messages; every other page takes the newest.
-          .orderBy(
-            ...(options.startAfterMessageId
-              ? [asc(messagingMessages.createdAt), asc(messagingMessages.id)]
-              : [desc(messagingMessages.createdAt), desc(messagingMessages.id)]),
-          )
-          .limit(50),
-      );
-      const reply = alias(messagingMessages, "page_reply");
-      const participants = liveParticipants(db, conversationId);
-      const query = db
-        .with(anchor, conversation, page, participants)
+  /**
+   * The statements a page reads: the anchor, the authorized conversation with whether the thread
+   * and anchor are valid, and the IDs of the page's messages.
+   */
+  function pageParts(
+    conversationId: string,
+    threadId: string | undefined,
+    options: PageOptions,
+    size: number,
+  ) {
+    const pageCondition = and(
+      eq(messagingMessages.conversationId, conversationId),
+      threadId ? eq(messagingMessages.threadId, threadId) : isNull(messagingMessages.threadId),
+    );
+    const anchorId =
+      options.beforeMessageId ??
+      options.aroundMessageId ??
+      options.afterMessageId ??
+      options.startAfterMessageId;
+    const anchor = db.$with("page_anchor").as(
+      db
+        .select({ id: messagingMessages.id, at: messagingMessages.createdAt })
+        .from(messagingMessages)
+        .where(and(pageCondition, anchorId ? eq(messagingMessages.id, anchorId) : sql`false`)),
+    );
+    const conversation = db.$with("authorized_conversation").as(
+      db
         .select({
-          validThread: conversation.validThread,
-          validAnchor: conversation.validAnchor,
-          message: messagingMessages,
-          ...messageAuthorColumns(isNotNull(participants.actorEntityId)),
-          settledByName: settledByName(),
-          authorOwnerUserId: userAgents.userId,
-          attachments: sql<Awaited<ReturnType<typeof messageAttachmentMetadata>>>`coalesce((
+          id: messagingConversations.id,
+          validThread: (threadId
+            ? sql<boolean>`${exists(db.select({ id: messagingMessages.id }).from(messagingMessages).where(threadRoot(conversationId, threadId)))}`
+            : sql<boolean>`true`
+          ).as("valid_thread"),
+          validAnchor: (anchorId
+            ? sql<boolean>`${exists(db.select({ id: anchor.id }).from(anchor))}`
+            : sql<boolean>`true`
+          ).as("valid_anchor"),
+        })
+        .from(messagingConversations)
+        .where(and(eq(messagingConversations.id, conversationId), visibleConversations(db, scope))),
+    );
+    let boundary;
+    if (anchorId) {
+      const position = sql`(${messagingMessages.createdAt}, ${messagingMessages.id})`;
+      const at = sql`(select ${anchor.at}, ${anchor.id} from ${anchor})`;
+      if (options.beforeMessageId) boundary = sql`${position} < ${at}`;
+      else if (options.aroundMessageId) boundary = sql`${position} <= ${at}`;
+      else boundary = sql`${position} > ${at}`;
+    }
+    const page = db.$with("message_page").as(
+      db
+        .select({ id: messagingMessages.id })
+        .from(messagingMessages)
+        .where(
+          and(
+            pageCondition,
+            exists(
+              db
+                .select({ id: conversation.id })
+                .from(conversation)
+                .where(and(conversation.validThread, conversation.validAnchor)),
+            ),
+            boundary,
+          ),
+        )
+        // A start-after page takes the oldest newer messages; every other page takes the newest.
+        .orderBy(
+          ...(options.startAfterMessageId
+            ? [asc(messagingMessages.createdAt), asc(messagingMessages.id)]
+            : [desc(messagingMessages.createdAt), desc(messagingMessages.id)]),
+        )
+        .limit(size),
+    );
+    return { anchor, conversation, page };
+  }
+
+  /** Throws the errors of a page whose thread or anchor is not valid for the reader. */
+  function requireValidPage(rows: { validThread: boolean; validAnchor: boolean }[]) {
+    if (!rows.length) throw new AccessDeniedError();
+    if (!rows[0]!.validThread)
+      throw new ValidationError("Thread must be a root message in this conversation.");
+    if (!rows[0]!.validAnchor) throw new AccessDeniedError();
+  }
+
+  /** One page of a timeline or thread, oldest first: the newest `size` messages unless a cursor moves it. */
+  async function readPage(
+    conversationId: string,
+    threadId: string | undefined,
+    options: PageOptions,
+    size = 50,
+  ) {
+    const { actor } = await authenticate(db);
+    const { anchor, conversation, page } = pageParts(conversationId, threadId, options, size);
+    const participants = liveParticipants(db, conversationId);
+    const query = db
+      .with(anchor, conversation, page, participants)
+      .select({
+        validThread: conversation.validThread,
+        validAnchor: conversation.validAnchor,
+        message: messagingMessages,
+        ...messageAuthorColumns(isNotNull(participants.actorEntityId)),
+        settledByName: settledByName(),
+        authorOwnerUserId: userAgents.userId,
+        attachments: sql<Awaited<ReturnType<typeof messageAttachmentMetadata>>>`coalesce((
             select json_agg(json_build_object(
               'id', ${messageAttachments.id}, 'messageId', ${messageAttachments.messageId},
               'position', ${messageAttachments.position}, 'fileId', ${storedFiles.id},
@@ -452,67 +532,76 @@ export function messageOperations(
             where ${messageAttachments.messageId} = ${messagingMessages.id}
               and ${messagingMessages.deletedAt} is null
           ), '[]'::json)`,
-          reactions: sql<{ emoji: string; count: number; reacted: boolean }[]>`coalesce((
-            select json_agg(reaction) from (
-              select ${messagingReactions.emoji} as emoji, count(*)::int as count,
-                bool_or(${messagingReactions.actorEntityId} = ${actor.entityId}) as reacted
-              from ${messagingReactions}
-              where ${messagingReactions.messageId} = ${messagingMessages.id}
-                and ${messagingMessages.deletedAt} is null
-              group by ${messagingReactions.emoji}
-            ) reaction
-          ), '[]'::json)`,
-          replyCount: threadId
-            ? sql<number>`0`
-            : sql<number>`(${db
-                .select({ count: sql<number>`count(*)::int` })
-                .from(reply)
-                .where(
-                  and(
-                    eq(reply.conversationId, conversationId),
-                    eq(reply.threadId, messagingMessages.id),
-                  ),
-                )})`,
+        reactions: reactionSummary(actor.entityId),
+        meeting: messageMeetingColumn(messagingMessages.id),
+        replyCount: threadId ? sql<number>`0` : replyCount(db, conversationId, "page_reply"),
+      })
+      .from(conversation)
+      .leftJoin(page, sql`true`)
+      .leftJoin(messagingMessages, eq(messagingMessages.id, page.id))
+      .leftJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
+      .leftJoin(participants, eq(participants.actorEntityId, actors.entityId))
+      .$dynamic();
+    const rows = await joinActorProfile(joinSettler(query), scope.organizationId).orderBy(
+      desc(messagingMessages.createdAt),
+      desc(messagingMessages.id),
+    );
+    requireValidPage(rows);
+    return rows
+      .reverse()
+      .flatMap(
+        ({
+          message,
+          authorOwnerUserId,
+          meeting,
+          validThread: _thread,
+          validAnchor: _anchor,
+          ...view
+        }) =>
+          message
+            ? [
+                {
+                  ...messageView(message),
+                  canModify:
+                    !meeting &&
+                    !scope.actorEntityId &&
+                    !message.deletedAt &&
+                    message.authorActorEntityId === actor.entityId,
+                  body: message.deletedAt ? "" : message.body,
+                  originTurnId: authorOwnerUserId === scope.userId ? message.originTurnId : null,
+                  ...view,
+                  ...(meeting && { meeting: messageMeeting(meeting) }),
+                },
+              ]
+            : [],
+      );
+  }
+  return {
+    listMessages: (conversationId: string, threadId?: string, options: PageOptions = {}) =>
+      readPage(conversationId, threadId, options),
+    /**
+     * A page's message IDs and times, without their content, under the same access rule: what the
+     * agent host compares with the cursor of its native session.
+     */
+    async listMessageTimes(conversationId: string, threadId?: string, options: PageOptions = {}) {
+      await authenticate(db);
+      const { anchor, conversation, page } = pageParts(conversationId, threadId, options, 50);
+      const rows = await db
+        .with(anchor, conversation, page)
+        .select({
+          validThread: conversation.validThread,
+          validAnchor: conversation.validAnchor,
+          id: messagingMessages.id,
+          createdAt: messagingMessages.createdAt,
         })
         .from(conversation)
         .leftJoin(page, sql`true`)
         .leftJoin(messagingMessages, eq(messagingMessages.id, page.id))
-        .leftJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
-        .leftJoin(participants, eq(participants.actorEntityId, actors.entityId))
-        .$dynamic();
-      const rows = await joinActorProfile(joinSettler(query), scope.organizationId).orderBy(
-        desc(messagingMessages.createdAt),
-        desc(messagingMessages.id),
-      );
-      if (!rows.length) throw new AccessDeniedError();
-      if (!rows[0]!.validThread)
-        throw new ValidationError("Thread must be a root message in this conversation.");
-      if (!rows[0]!.validAnchor) throw new AccessDeniedError();
-      const meetings = await messageMeetings(
-        db,
-        rows.flatMap((row) => (row.message ? [row.message.id] : [])),
-      );
+        .orderBy(desc(messagingMessages.createdAt), desc(messagingMessages.id));
+      requireValidPage(rows);
       return rows
         .reverse()
-        .flatMap(
-          ({ message, authorOwnerUserId, validThread: _thread, validAnchor: _anchor, ...view }) =>
-            message
-              ? [
-                  {
-                    ...messageView(message, actor.entityId),
-                    canModify:
-                      !meetings.has(message.id) &&
-                      !scope.actorEntityId &&
-                      !message.deletedAt &&
-                      message.authorActorEntityId === actor.entityId,
-                    body: message.deletedAt ? "" : message.body,
-                    originTurnId: authorOwnerUserId === scope.userId ? message.originTurnId : null,
-                    ...view,
-                    ...meetings.get(message.id),
-                  },
-                ]
-              : [],
-        );
+        .flatMap(({ id, createdAt }) => (id && createdAt ? [{ id, createdAt }] : []));
     },
     async getProfile(conversationId: string, actorEntityId: string) {
       return read(async (tx) => {
@@ -538,21 +627,51 @@ export function messageOperations(
         });
       });
     },
+    /**
+     * A sent message as a history page shows it, with the message that precedes it there, so the
+     * sender's page can append it instead of reading again. Undefined when it is not readable.
+     */
+    async sentMessageRow(message: { id: string; conversationId: string; threadId: string | null }) {
+      const page = await readPage(
+        message.conversationId,
+        message.threadId ?? undefined,
+        { aroundMessageId: message.id },
+        2,
+      ).catch((error: Error) => {
+        if (error instanceof AccessDeniedError) return [];
+        throw error;
+      });
+      const row = page.at(-1);
+      if (row?.id !== message.id) return undefined;
+      return { ...row, previousMessageId: page.length > 1 ? page[0]!.id : null };
+    },
+    /**
+     * What a history page shows of a message that other people change: its reactions, and for a
+     * root its reply count. Pages that show the message read it instead of the whole message.
+     */
+    async messageSummary(conversationId: string, messageId: string) {
+      const { actor } = await authenticate(db);
+      const [summary] = await db
+        .select({
+          reactions: reactionSummary(actor.entityId),
+          replyCount: replyCount(db, conversationId, "summary_reply"),
+        })
+        .from(messagingMessages)
+        .innerJoin(
+          messagingConversations,
+          eq(messagingConversations.id, messagingMessages.conversationId),
+        )
+        .where(visibleMessage(db, scope, conversationId, messageId));
+      if (!summary) throw new AccessDeniedError();
+      return summary;
+    },
     async toggleReaction(messageId: string, emoji: string) {
       if (scope.actorEntityId) throw new AccessDeniedError();
       return db.transaction(async (tx) => {
         const { actor, context } = await authenticate(tx);
         validateEmoji(emoji);
-        const [message] = await tx
-          .select({
-            conversationId: messagingMessages.conversationId,
-            threadId: messagingMessages.threadId,
-            deletedAt: messagingMessages.deletedAt,
-          })
-          .from(messagingMessages)
-          .where(eq(messagingMessages.id, messageId));
-        if (!message || message.deletedAt) throw new AccessDeniedError();
-        const conversation = await loadConversation(tx, scope, message.conversationId);
+        const { message, conversation } = await requireMessage(tx, scope, messageId);
+        if (message.deletedAt) throw new AccessDeniedError();
         await requireDiscussionPost(context, conversation);
         const joined =
           (
@@ -563,41 +682,92 @@ export function messageOperations(
               "join",
             )
           ).length > 0;
-        const hints = reactionChangeHints(
-          {
+        const hints = [
+          ...reactionChangeHints({
             conversationId: message.conversationId,
             threadId: message.threadId,
             messageId,
             organizationId: scope.organizationId,
-          },
-          joined,
-        );
+            actorId: actor.entityId,
+            emoji,
+          }),
+          ...(joined
+            ? membershipHints(conversation, {
+                joined: [
+                  {
+                    entityId: actor.entityId,
+                    organizationId: scope.organizationId,
+                    type: actor.type,
+                  },
+                ],
+              })
+            : []),
+        ];
         for (const hint of hints) effectsFor(tx).hint(hint);
         const key = and(
           eq(messagingReactions.messageId, messageId),
           eq(messagingReactions.actorEntityId, actor.entityId),
           eq(messagingReactions.emoji, emoji),
         );
-        const removed = await tx.delete(messagingReactions).where(key).returning();
-        if (removed.length) return { active: false };
-        const added = await tx
-          .insert(messagingReactions)
-          .select(
-            tx
-              .select({
-                conversationId: messagingMessages.conversationId,
-                messageId: messagingMessages.id,
-                actorEntityId: sql<string>`${actor.entityId}::uuid`.as("actor_entity_id"),
-                emoji: sql<string>`${emoji}::text`.as("emoji"),
-              })
-              .from(messagingMessages)
-              .where(and(eq(messagingMessages.id, messageId), isNull(messagingMessages.deletedAt))),
-          )
-          .onConflictDoNothing()
-          .returning();
-        if (added.length) return { active: true };
-        await tx.delete(messagingReactions).where(key);
-        return { active: false };
+        // Each write also returns the message's reactions as a history page shows them. The
+        // statement reads the reactions before its own write, so it applies that write itself.
+        const summarized = async (write: SQL, change: "removed" | "added") => {
+          const [row] = await tx.execute<{
+            changed: boolean;
+            reactions: { emoji: string; count: number; reacted: boolean }[];
+          }>(sql`WITH changed AS (${write}),
+            current AS (
+              SELECT ${messagingReactions.emoji} AS emoji,
+                ${messagingReactions.actorEntityId} AS actor_entity_id
+              FROM ${messagingReactions}
+              WHERE ${messagingReactions.messageId} = ${messageId}
+                ${
+                  change === "removed"
+                    ? sql`AND NOT (${messagingReactions.actorEntityId} = ${actor.entityId}
+                        AND ${messagingReactions.emoji} = ${emoji}
+                        AND EXISTS (SELECT 1 FROM changed))`
+                    : sql``
+                }
+              ${change === "added" ? sql`UNION ALL SELECT emoji, actor_entity_id FROM changed` : sql``}
+            )
+            SELECT EXISTS (SELECT 1 FROM changed) AS changed, coalesce((
+              SELECT json_agg(reaction) FROM (
+                SELECT emoji, count(*)::int AS count,
+                  bool_or(actor_entity_id = ${actor.entityId}) AS reacted
+                FROM current GROUP BY emoji
+              ) reaction
+            ), '[]'::json) AS reactions`);
+          return row!;
+        };
+        const remove = () =>
+          summarized(tx.delete(messagingReactions).where(key).returning().getSQL(), "removed");
+        const removed = await remove();
+        // The actor lets the toggling client match its echo (reactionChangeHints).
+        const actorId = actor.entityId;
+        if (removed.changed) return { active: false, reactions: removed.reactions, actorId };
+        const added = await summarized(
+          tx
+            .insert(messagingReactions)
+            .select(
+              tx
+                .select({
+                  conversationId: messagingMessages.conversationId,
+                  messageId: messagingMessages.id,
+                  actorEntityId: sql<string>`${actor.entityId}::uuid`.as("actor_entity_id"),
+                  emoji: sql<string>`${emoji}::text`.as("emoji"),
+                })
+                .from(messagingMessages)
+                .where(
+                  and(eq(messagingMessages.id, messageId), isNull(messagingMessages.deletedAt)),
+                ),
+            )
+            .onConflictDoNothing()
+            .returning()
+            .getSQL(),
+          "added",
+        );
+        if (added.changed) return { active: true, reactions: added.reactions, actorId };
+        return { active: false, reactions: (await remove()).reactions, actorId };
       });
     },
   };

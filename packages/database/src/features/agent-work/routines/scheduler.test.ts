@@ -1,10 +1,11 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
+import { measureDatabaseWork } from "../../../measurement";
 import { agentRoutines, agentSessions, userAgents } from "../../../schema";
 import { hostFixture } from "../../../testing/agent-work/host";
 import { setupDatabase } from "../../../testing/database/database";
 import { createRoutine, type NewRoutine } from "./routines";
-import { fireDueRoutines } from "./scheduler";
+import { fireDueRoutines, fireRoutines } from "./scheduler";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -66,6 +67,16 @@ test("a due routine queues one item in its own session and moves to its next loc
     lastFiredAt: at("2026-03-07T21:00:00Z"),
     nextFireAt: at("2026-03-08T20:00:00Z"),
   });
+});
+
+test("an idle scheduler tick is one read, and a due tick still fires", async () => {
+  const x = await scheduled();
+  const idle = await measureDatabaseWork(() => fireRoutines(f.db, at("2026-03-07T20:59:00Z")));
+  expect(idle.result.result).toBe(0);
+  expect(idle.statements).toBe(1);
+  const due = await measureDatabaseWork(() => fireRoutines(f.db, at("2026-03-07T21:00:05Z")));
+  expect(due.result.result).toBe(1);
+  expect(await x.items()).toHaveLength(1);
 });
 
 test("missed ticks collapse into the latest, which supersedes the tick no turn took", async () => {

@@ -1,6 +1,8 @@
 import type { CrmExport } from "@substrate/contracts/crm/export";
 import type { DealOutcome } from "@substrate/contracts/crm/input";
 
+import { numberFormat } from "@/components/table/columns/number-format";
+
 export type CrmSection = "deals" | "settings";
 /** The record lists: people and companies in Contacts, deals in CRM. */
 export type CrmKind = CrmExport["kind"];
@@ -23,7 +25,7 @@ export function outcomeLabel(outcome: DealOutcome) {
 }
 export function dealAmount(amount: string | null, currency: string | null) {
   if (amount === null) return "Amount not set";
-  return new Intl.NumberFormat(
+  return numberFormat(
     "en-US",
     currency ? { style: "currency", currency } : { maximumFractionDigits: 4 },
   ).format(Number(amount));

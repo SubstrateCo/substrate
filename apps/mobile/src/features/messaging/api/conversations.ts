@@ -38,6 +38,8 @@ export const transferOwnership = (json: ConversationTarget & { userId: string })
   readResult(conversations.owner.$post({ json }));
 export const deleteConversation = (json: ConversationTarget) =>
   readResult(conversations.delete.$post({ json }));
+export const listMembers = (query: ConversationTarget, signal?: AbortSignal) =>
+  readResult(conversations.members.$get({ query }, init(signal)));
 export const getDeleteImpact = (query: ConversationTarget, signal?: AbortSignal) =>
   readResult(conversations["delete-impact"].$get({ query }, init(signal)));
 export const unreadCounts = (query: { organizationId: string }, signal?: AbortSignal) =>

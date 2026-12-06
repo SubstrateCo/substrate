@@ -6,13 +6,13 @@ test("editing inserts a workspace reference, canceling and saving preserve a thr
   client,
 }) => {
   const channel = await conversation(actors.sender, [actors.member.email]);
-  const response = await actors.sender.request.get("/api/v1/messaging/conversations", {
-    params: { organizationId: actors.sender.organizationId },
+  const response = await actors.sender.request.get("/api/v1/messaging/conversations/members", {
+    params: { organizationId: actors.sender.organizationId, conversationId: channel.id },
   });
   const { data } = await response.json();
-  const senderActorId = data
-    .find((item: { id: string }) => item.id === channel.id)
-    .members.find((item: { name: string }) => item.name === actors.sender.name).actorId;
+  const senderActorId = data.find(
+    (item: { name: string }) => item.name === actors.sender.name,
+  ).actorId;
   const original = "Review the launch plan";
   const root = await post<{ id: string }>(actors.sender, "messaging/messages", {
     conversationId: channel.id,

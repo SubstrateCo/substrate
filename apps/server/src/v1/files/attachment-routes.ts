@@ -12,7 +12,7 @@ import { fileDisposition } from "../../shared/content-disposition";
 import { respond, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
 import type { AttachmentService } from "./attachments";
-import { privateFileResponse } from "./private-response";
+import { previewKeepSeconds, privateFileResponse } from "./private-response";
 import { Hono, type Context } from "hono";
 
 function downloadResponse(
@@ -97,6 +97,7 @@ export function createAttachmentRoutes(services: AttachmentService, scopes: Scop
         return privateFileResponse(c, result.data.bytes, {
           disposition: "inline",
           type: "image/webp",
+          keepSeconds: previewKeepSeconds,
         });
       },
     )

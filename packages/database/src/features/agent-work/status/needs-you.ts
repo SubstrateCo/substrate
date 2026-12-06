@@ -1,7 +1,8 @@
-import type {
-  AgentAttentionTurnView,
-  AgentNeedsYou,
-  AgentUncertainItemView,
+import {
+  earliestRefresh,
+  type AgentAttentionTurnView,
+  type AgentNeedsYou,
+  type AgentUncertainItemView,
 } from "@substrate/contracts/agent-work";
 
 import { actors } from "../../../core/actors/schema";
@@ -13,7 +14,7 @@ import { agentWorkItems } from "../queue/work-items.schema";
 import { answerableBy, requestViews } from "../requests/request-views";
 import { agentRequests } from "../requests/requests.schema";
 import { agentTurns } from "../turns/turns.schema";
-import { statusViews, visibleAmong, workPlace } from "./status";
+import { visibleAmong, workPlace } from "./status";
 import { and, desc, eq, sql } from "drizzle-orm";
 
 const iso = (value: Date | null) => value?.toISOString() ?? null;
@@ -65,7 +66,8 @@ async function uncertainItems(db: DatabaseExecutor, identity: SessionIdentity) {
 }
 
 /**
- * The keys `needsYouItems(await queryNeedsYou(...))` counts, as `(organization_id, key)` rows for
+ * The keys `needsYouItems(await queryNeedsYou(...), await statusViews(...))` counts, as
+ * `(organization_id, key)` rows for
  * each of the owner's organizations, in one statement whose text does not depend on the work.
  * It reads each table once and selects only IDs: the Needs you list's joins to sessions, actors
  * and user agents always match through the provenance foreign keys, and redaction changes what a
@@ -136,9 +138,9 @@ export async function queryNeedsYou(
   db: DatabaseExecutor,
   identity: SessionIdentity,
 ): Promise<AgentNeedsYou> {
-  const [requests, statuses, turns, items] = await Promise.all([
+  const now = Date.now();
+  const [requests, turns, items] = await Promise.all([
     requestViews(db, identity, answerableBy("answer")),
-    statusViews(db, identity),
     attentionTurns(db, identity),
     uncertainItems(db, identity),
   ]);
@@ -152,7 +154,6 @@ export async function queryNeedsYou(
   );
   return {
     requests,
-    agents: statuses.filter((status) => status.state === "needs_you"),
     turns: turns.map(({ turn, session, agent }): AgentAttentionTurnView => ({
       id: turn.id,
       userAgentId: turn.userAgentId,
@@ -172,5 +173,12 @@ export async function queryNeedsYou(
       place: workPlace(session, "interactive", visible),
       createdAt: item.createdAt.toISOString(),
     })),
+    // A request leaves the list when it expires. Agents come from the status list, which carries
+    // its own refresh time.
+    refreshInMs: earliestRefresh(
+      requests.map((request) =>
+        request.expiresAt ? Math.max(0, Date.parse(request.expiresAt) - now) : null,
+      ),
+    ),
   };
 }

@@ -2,6 +2,7 @@ import type { SessionIdentity } from "../../core/session/identity";
 import { createStorageRepository } from "../../core/storage/repository";
 import { storedFiles } from "../../core/storage/schema";
 import { AccessDeniedError, ConflictError } from "../../errors";
+import { measureDatabaseWork } from "../../measurement";
 import { createRepositories } from "../../repositories";
 import { member } from "../../schema";
 import { setupDatabase } from "../../testing/database/database";
@@ -275,7 +276,11 @@ test("attachment-only messages replay safely and private files do not become adm
     messageId: sent.id,
     attachmentId: sent.attachments[0]!.id,
   };
-  expect((await (await files()).messageContent(target)).id).toBe(file.id);
+  const repository = await files();
+  const read = await measureDatabaseWork(() => repository.messageContent(target));
+  expect(read.result.id).toBe(file.id);
+  // Session, conversation and attachment reads. Before: 5, with BEGIN and COMMIT around them.
+  expect(read.statements).toBe(3);
   await f.db.update(member).set({ role: "admin" }).where(eq(member.id, "bob-a"));
   expect(
     await rejection(
@@ -406,7 +411,7 @@ test("concurrent publication and deletion have exactly one winner", async () => 
   }
 });
 
-test("database constraints reject wrong record organizations and empty messages after final attachment removal", async () => {
+test("database constraints reject attachments from another organization", async () => {
   const target = await task();
   const foreign = await staged("outsider", f.orgB);
   await rejection(
@@ -419,25 +424,6 @@ test("database constraints reject wrong record organizations and empty messages 
         fileId: foreign.id,
         addedByActorEntityId: f.outsider,
         position: 0,
-      })
-      .execute(),
-  );
-  const chat = createAcceptedMessagingService(f.db, scope());
-  const conversation = await chat.createConversation({ kind: "channel", name: "files" });
-  const file = await staged();
-  const sent = await chat.sendMessage(conversation.id, "", undefined, undefined, [file.id]);
-  await rejection(
-    f.db.delete(messageAttachments).where(eq(messageAttachments.messageId, sent.id)).execute(),
-  );
-  expect((await chat.listMessages(conversation.id))[0]!.attachments).toHaveLength(1);
-  await rejection(
-    f.db
-      .insert(messagingMessages)
-      .values({
-        conversationId: conversation.id,
-        authorActorEntityId: f.alice,
-        authorOrganizationId: f.orgA,
-        body: " ",
       })
       .execute(),
   );

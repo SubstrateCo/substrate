@@ -100,22 +100,6 @@ test("joined notification projections show agent avatars to every recipient", as
     expect((await feed(userId).list())[0]).toMatchObject(shown);
 });
 
-test("marking one notification read uses one mutation statement and no-op retries send no hints", async () => {
-  const { chat, channel } = await setup();
-  await chat.addMembers(channel.id, ["bob@example.com"]);
-  await chat.sendMessage(channel.id, `@[person:${f.bob}] hello`);
-  const [notice] = await f.db.select().from(notifications);
-  const { db, queries } = recordQueries();
-  const mark = () =>
-    commit(db, (tx) =>
-      createFeedService(tx, { userId: "bob", organizationId: f.orgA }).markRead(notice!.id),
-    );
-  expect((await mark()).hints).toHaveLength(1);
-  expect(queries.filter((query) => !["begin", "commit"].includes(query))).toHaveLength(2);
-  expect((await mark()).hints).toEqual([]);
-  expect((await feed("bob").list())[0]?.readAt).toBeInstanceOf(Date);
-});
-
 test("a removed notification cursor restarts only the viewer's authorized feed", async () => {
   const { chat, channel } = await setup();
   await chat.addMembers(channel.id, ["bob@example.com"]);
@@ -635,8 +619,10 @@ test("assignment notifications exclude self and unchanged assignments; read stat
     entityId: task.entityId,
     readAt: null,
   });
-  expect(await rejection(feed("alice").markRead(notice!.id))).toBeInstanceOf(AccessDeniedError);
-  await feed("bob").markRead(notice!.id);
+  // Another person's read leaves the recipient's notification unread.
+  await feed("alice").markEntityRead(task.entityId);
+  expect((await feed("bob").list())[0]!.readAt).toBeNull();
+  await feed("bob").markEntityRead(task.entityId);
   expect((await feed("bob").list())[0]!.readAt).not.toBeNull();
   await alice.tasks.update(task.entityId, { assigneeActorEntityId: f.bob, title: "Ship" });
   expect(await feed("bob").list()).toHaveLength(1);
@@ -867,7 +853,7 @@ test("marking a record read reads only the caller's notifications for that recor
       ),
     );
   expect((await mark()).hints).toEqual([
-    { audience: realtimeKeys.user("bob"), domain: "notifications" },
+    { audience: realtimeKeys.user("bob"), domain: "notifications", scope: "read" },
   ]);
   const unread = (await f.db.select().from(notifications))
     .filter((row) => row.readAt === null)

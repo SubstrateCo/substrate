@@ -116,6 +116,11 @@ export interface AgentActivityView {
   subjects: Record<string, string>;
   turns: AgentWorkTurnView[];
   nextCursor: string | null;
+  /**
+   * In how many milliseconds, from the response, current work changes by time alone: scheduled
+   * queued work becomes due. Null when only a change sends a hint.
+   */
+  refreshInMs: number | null;
 }
 
 /** GET /agent-work/conversations/:id/work: the owner's agent work in one conversation. */

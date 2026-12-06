@@ -40,7 +40,7 @@ test("an interface keeps its source and reply mention without duplicating links 
   };
   const created = await fixture.call("create_interface", input, turn);
   expect(await fixture.call("create_interface", input, turn)).toEqual(created);
-  expect(await f.context().messageLinks(source.id)).toMatchObject([
+  expect((await f.context().messagePage([source.id]))[0]!.links).toMatchObject([
     { entityId: created.entityId, entityType: "interface", purpose: "source" },
   ]);
   const reply = await fixture.call(
@@ -48,7 +48,7 @@ test("an interface keeps its source and reply mention without duplicating links 
     { requestId: crypto.randomUUID(), body: `Created @[interface:${created.entityId}].` },
     turn,
   );
-  expect(await f.context().messageLinks(reply.messageId)).toMatchObject([
+  expect((await f.context().messagePage([reply.messageId]))[0]!.links).toMatchObject([
     { entityId: created.entityId, entityType: "interface", purpose: "mention" },
   ]);
   const references = await f.db

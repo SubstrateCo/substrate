@@ -1,5 +1,5 @@
 import { createRealtimeConnection, type RealtimeTransportHandlers } from "./connection.ts";
-import type { RealtimeUpdate } from "./protocol.ts";
+import { realtimeSilenceMs, type RealtimeUpdate } from "./protocol.ts";
 import { afterEach, expect, jest, test } from "bun:test";
 
 const ready = JSON.stringify({ version: 1, type: "ready" });
@@ -317,7 +317,7 @@ test("ready skips empty watches, but clearing a live watch still sends an empty 
   f.connection.disconnect();
 });
 
-test("refresh sends one actorIds-only watch frame even when the normalized set is unchanged", () => {
+test("refresh sends one watch frame that asks for every state, even when the set is unchanged", () => {
   const f = fixture({ presence: true });
   f.connection.connect({ organizationId: "org" });
   f.sockets[0]!.message(ready);
@@ -327,9 +327,114 @@ test("refresh sends one actorIds-only watch frame even when the normalized set i
   f.connection.watchPresence({ actorIds: [actorB, actorA, actorB], refresh: true });
   expect(f.sockets[0]!.sent.map((text) => JSON.parse(text))).toEqual([
     { type: "presence.watch", actorIds: [actorA, actorB] },
-    { type: "presence.watch", actorIds: [actorA, actorB] },
+    { type: "presence.watch", actorIds: [actorA, actorB], refresh: true },
   ]);
   f.connection.watchPresence({ actorIds: [actorA, actorB], refresh: false });
   expect(f.sockets[0]!.sent).toHaveLength(2);
   f.connection.disconnect();
+});
+
+const heartbeat = JSON.stringify({ version: 1, type: "heartbeat" });
+
+test("a connected socket that hears nothing is not live and reconnects", () => {
+  jest.useFakeTimers();
+  const f = fixture();
+  f.connection.connect({ organizationId: null });
+  f.sockets[0]!.message(ready);
+  jest.advanceTimersByTime(realtimeSilenceMs - 1);
+  expect(f.sockets[0]!.closed).toBe(false);
+  jest.advanceTimersByTime(1);
+  expect(f.sockets[0]!.closed).toBe(true);
+  expect(f.updates.at(-1)).toEqual({ type: "status", status: "disconnected" });
+  expect(f.retries).toHaveLength(1);
+});
+
+test("heartbeats keep a quiet connection live and are not emitted", () => {
+  jest.useFakeTimers();
+  const f = fixture();
+  f.connection.connect({ organizationId: null });
+  f.sockets[0]!.message(ready);
+  const updates = f.updates.length;
+  for (let beat = 0; beat < 10; beat++) {
+    jest.advanceTimersByTime(20_000);
+    f.sockets[0]!.message(heartbeat);
+  }
+  expect(f.sockets[0]!.closed).toBe(false);
+  expect(f.updates).toHaveLength(updates);
+});
+
+test("a liveness check after a long sleep reconnects at once", () => {
+  jest.useFakeTimers();
+  const f = fixture();
+  f.connection.connect({ organizationId: null });
+  f.sockets[0]!.message(ready);
+  // A suspended machine runs no timers; only the clock moves.
+  jest.setSystemTime(Date.now() + realtimeSilenceMs);
+  f.connection.checkLiveness();
+  expect(f.sockets[0]!.closed).toBe(true);
+  expect(f.retries).toHaveLength(1);
+});
+
+test("a liveness check soon after a message keeps the connection", () => {
+  jest.useFakeTimers();
+  const f = fixture();
+  f.connection.connect({ organizationId: null });
+  f.sockets[0]!.message(ready);
+  jest.setSystemTime(Date.now() + realtimeSilenceMs - 1);
+  f.connection.checkLiveness();
+  expect(f.sockets[0]!.closed).toBe(false);
+});
+
+test("a reconnect resumes from the last cursor received, and a new connect starts without one", () => {
+  const f = fixture();
+  const stream = "00000000-0000-4000-8000-0000000000aa.0";
+  f.connection.connect({ organizationId: "org" });
+  const first = f.sockets[0]!;
+  first.message(JSON.stringify({ version: 1, type: "ready", cursor: `${stream}:3` }));
+  first.message(
+    JSON.stringify({
+      version: 1,
+      type: "change",
+      id: "00000000-0000-4000-8000-000000000010",
+      organizationId: "org",
+      domain: "tasks",
+      cursor: `${stream}:4`,
+    }),
+  );
+  first.message(JSON.stringify({ version: 1, type: "heartbeat", cursor: `${stream}:7` }));
+  first.end();
+  f.retries[0]!.callback();
+  const resume = new URL(f.sockets[1]!.url).searchParams.get("resume");
+  expect(resume).toBe(`${stream}:7`);
+  f.connection.connect({ organizationId: "org" });
+  expect(new URL(f.sockets[2]!.url).searchParams.has("resume")).toBe(false);
+});
+
+test("views go to every connection, change by change, and again after each reconnect", () => {
+  const f = fixture();
+  const view = { conversationId: actorA };
+  f.connection.connect({ organizationId: "org" });
+  // Set before the socket is ready: sent with ready, not before.
+  f.connection.setViewing({ views: [view] });
+  const first = f.sockets[0]!;
+  expect(first.sent).toEqual([]);
+  first.message(ready);
+  const viewing = (views: unknown[]) => JSON.stringify({ type: "viewing", views });
+  expect(first.sent).toEqual([viewing([view])]);
+  f.connection.setViewing({ views: [view] });
+  f.connection.setViewing({ views: [view, { conversationId: actorA, threadId: actorB }] });
+  expect(first.sent).toHaveLength(2);
+  first.end();
+  f.retries[0]!.callback();
+  const second = f.sockets[1]!;
+  second.message(ready);
+  // The new socket's server knows nothing of the old one: it hears the views again.
+  expect(second.sent).toEqual([viewing([view, { conversationId: actorA, threadId: actorB }])]);
+  f.connection.setViewing({ views: [] });
+  expect(second.sent.at(-1)).toBe(viewing([]));
+  // A new workspace starts with nothing held.
+  f.connection.setViewing({ views: [view] });
+  f.connection.connect({ organizationId: "other" });
+  f.sockets[2]!.message(ready);
+  expect(f.sockets[2]!.sent).toEqual([]);
 });

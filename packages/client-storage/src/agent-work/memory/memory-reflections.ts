@@ -2,11 +2,19 @@ import type { RunTransaction } from "../../database.ts";
 import { memoryReflections } from "../../schema/index.ts";
 import { and, eq } from "drizzle-orm";
 
+type MemoryReflectionRow = typeof memoryReflections.$inferSelect;
+
 export function memoryReflectionRepository(run: RunTransaction) {
+  /** Each agent's row once read: only completed changes it. */
+  const known = new Map<string, MemoryReflectionRow | undefined>();
+  const key = (organizationId: string, userAgentId: string) =>
+    JSON.stringify([organizationId, userAgentId]);
   return {
-    get: (organizationId: string, userAgentId: string) =>
-      run((tx) =>
-        tx
+    get: async (organizationId: string, userAgentId: string) => {
+      const entry = key(organizationId, userAgentId);
+      if (known.has(entry)) return known.get(entry);
+      return run(async (tx) => {
+        const row = await tx
           .select()
           .from(memoryReflections)
           .where(
@@ -15,10 +23,18 @@ export function memoryReflectionRepository(run: RunTransaction) {
               eq(memoryReflections.userAgentId, userAgentId),
             ),
           )
-          .get(),
-      ),
-    completed: (organizationId: string, userAgentId: string, through: string, now: number) =>
-      run((tx) =>
+          .get();
+        known.set(entry, row);
+        return row;
+      });
+    },
+    completed: async (
+      organizationId: string,
+      userAgentId: string,
+      through: string,
+      now: number,
+    ) => {
+      await run((tx) =>
         tx
           .insert(memoryReflections)
           .values({ organizationId, userAgentId, through, reflectedAt: now })
@@ -26,6 +42,14 @@ export function memoryReflectionRepository(run: RunTransaction) {
             target: [memoryReflections.organizationId, memoryReflections.userAgentId],
             set: { through, reflectedAt: now },
           }),
-      ),
+      );
+      // Set after the commit, so that a rolled-back write leaves the known row as it was.
+      known.set(key(organizationId, userAgentId), {
+        organizationId,
+        userAgentId,
+        through,
+        reflectedAt: now,
+      });
+    },
   };
 }

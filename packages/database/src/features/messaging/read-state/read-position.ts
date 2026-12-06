@@ -1,6 +1,6 @@
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
-import { visibleConversations } from "../access";
+import { visibleMessage } from "../access";
 import { messagingConversations, messagingMessages } from "../schema";
 import { messagingReadPositions, messagingThreadReadPositions } from "./read-state.schema";
 import { and, eq, sql } from "drizzle-orm";
@@ -30,9 +30,7 @@ export async function advanceReadPosition(
     )
     .where(
       and(
-        eq(messagingMessages.id, messageId),
-        eq(messagingMessages.conversationId, conversationId),
-        visibleConversations(db, scope),
+        visibleMessage(db, scope, conversationId, messageId),
         options.threadId ? sql`(${thread})::text = ${options.threadId}` : undefined,
       ),
     );

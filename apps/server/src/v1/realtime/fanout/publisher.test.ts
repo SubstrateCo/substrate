@@ -1,6 +1,6 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { createRefreshPublisher } from "./publisher";
+import { batchOutboxFinish, createRefreshPublisher } from "./publisher";
 import { expect, test } from "bun:test";
 
 test("delivery failure does not turn a committed operation into an error", async () => {
@@ -21,6 +21,7 @@ function outboxFixture(available: boolean) {
   const sent: string[] = [];
   const recorded: unknown[][] = [];
   const finished: string[] = [];
+  let retries = 0;
   const publish = createRefreshPublisher(
     async (message) => {
       if (!available) throw new Error("Valkey unavailable");
@@ -34,9 +35,10 @@ function outboxFixture(available: boolean) {
       finish: async (id) => {
         finished.push(id);
       },
+      retry: () => retries++,
     },
   );
-  return { sent, recorded, finished, publish };
+  return { sent, recorded, finished, publish, retries: () => retries };
 }
 
 const hint = { audience: realtimeKeys.organization("org"), domain: "tasks" as const };
@@ -47,6 +49,7 @@ test("a stored batch publishes with its stored event IDs, then leaves the outbox
   await fixture.publish([hint], stored);
   expect(fixture.sent.map((message) => JSON.parse(message))).toEqual([stored.changes]);
   expect(fixture.finished).toEqual(["row"]);
+  expect(fixture.retries()).toBe(0);
 });
 
 test("a stored batch that fails to publish stays for the relay", async () => {
@@ -54,12 +57,51 @@ test("a stored batch that fails to publish stays for the relay", async () => {
   await fixture.publish([hint], stored);
   expect(fixture.finished).toEqual([]);
   expect(fixture.recorded).toEqual([]);
+  expect(fixture.retries()).toBe(1);
+});
+
+test("concurrently published batches leave the outbox in one delete, and only once published", async () => {
+  const deletes: string[][] = [];
+  const finisher = batchOutboxFinish(async (ids) => {
+    deletes.push(ids);
+  }, 60_000);
+  const publish = createRefreshPublisher(
+    async (message) => {
+      if (message.includes("unsent")) throw new Error("Valkey unavailable");
+    },
+    () => {},
+    { record: async () => {}, finish: finisher.finish, retry: () => {} },
+  );
+  const batch = (id: string) => ({ id, changes: [{ ...hint, id: `${id}-event` }] });
+  await Promise.all(["first", "second", "unsent", "third"].map((id) => publish([hint], batch(id))));
+  // Publishing does not wait for the delete; nothing is deleted before the flush.
+  expect(deletes).toEqual([]);
+  await finisher.flush();
+  expect(deletes).toEqual([["first", "second", "third"]]);
+  await finisher.flush();
+  expect(deletes).toHaveLength(1);
+});
+
+test("a failed outbox delete leaves the rows for the relay without failing later deletes", async () => {
+  const deletes: string[][] = [];
+  let fail = true;
+  const finisher = batchOutboxFinish(async (ids) => {
+    if (fail) throw new Error("Database unavailable");
+    deletes.push(ids);
+  }, 1);
+  await finisher.finish("lost");
+  await finisher.flush();
+  fail = false;
+  await finisher.finish("next");
+  await finisher.flush();
+  expect(deletes).toEqual([["next"]]);
 });
 
 test("a batch from outside a transaction is stored for the relay when publishing fails", async () => {
   const fixture = outboxFixture(false);
   await fixture.publish([hint]);
   expect(fixture.recorded).toEqual([[{ ...hint, id: expect.any(String) }]]);
+  expect(fixture.retries()).toBe(1);
 });
 
 test("publishes each committed batch with fresh event IDs and no record content", async () => {

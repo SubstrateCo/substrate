@@ -112,7 +112,7 @@ test("reflect validates the host contract and submits only the agent and transcr
 
 test("reconciliation publishes one committed decision and accepts only execution facts", async () => {
   const reconcile = mock(async () => ({
-    result: { turns: [], inputs: [] },
+    result: { turns: [], inputs: [], nextAvailableAt: null },
     hints: [],
   }));
   const routes = hostApp({ reconcile });
@@ -130,7 +130,10 @@ test("reconciliation publishes one committed decision and accepts only execution
   expect(reconcile).not.toHaveBeenCalled();
   const accepted = await request(facts);
   expect(accepted.status).toBe(200);
-  expect(await accepted.json()).toEqual({ success: true, data: { turns: [], inputs: [] } });
+  expect(await accepted.json()).toEqual({
+    success: true,
+    data: { turns: [], inputs: [], nextAvailableAt: null },
+  });
   expect(reconcile).toHaveBeenCalledWith(facts);
 });
 

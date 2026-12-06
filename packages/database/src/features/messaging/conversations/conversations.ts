@@ -9,12 +9,13 @@ import { effectsFor } from "../../../core/effects";
 import { unarchivedCondition } from "../../../core/entities/archive";
 import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
+import { humanAdminActors } from "../../../core/organizations/roles";
 import { member, organization } from "../../../core/organizations/schema";
 import type { SessionIdentity } from "../../../core/session/identity";
 import type { MessagingReader, MessagingSessionResolver } from "../../../core/session/messaging";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { messageEntityReferences } from "../../context/schema";
-import { withRemovalHints } from "../../realtime/routing";
+import { membershipHints, withRemovalHints } from "../../realtime/routing";
 import {
   claimConversationChange,
   loadConversation,
@@ -36,7 +37,15 @@ import { messagingConversations, messagingMessages, messagingParticipants } from
 import { messagingConnections } from "../sharing.schema";
 import { sidebarChanged } from "../sidebar/sidebar";
 import { directMessageKey } from "./direct-messages/direct-messages";
-import { activeMembers, endParticipation, hasOtherPerson, setOwner, writeMembers } from "./members";
+import {
+  activeMembers,
+  endParticipation,
+  hasOtherPerson,
+  memberCounts,
+  setOwner,
+  writeMembers,
+  type MemberActor,
+} from "./members";
 import { ownedAgents, recipients } from "./recipients";
 import { and, asc, countDistinct, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -95,15 +104,34 @@ export function conversationOperations(
   authenticate: MessagingSessionResolver,
   read: MessagingReader,
 ) {
-  function changed(tx: DatabaseExecutor, conversationId: string, management = false) {
+  /**
+   * Hints a change of who takes part in a conversation (see `membershipHints`). `management`
+   * changes also reach the admins of a private conversation's workspace, whose managed list shows
+   * its member count; a public channel's readers already include every member of the workspace.
+   */
+  async function changed(
+    tx: DatabaseExecutor,
+    conversation: Conversation,
+    people: { joined?: MemberActor[]; left?: MemberActor[] } = {},
+    management = false,
+  ) {
     const effects = effectsFor(tx);
-    effects.hint({ audience: realtimeKeys.conversation(conversationId), domain: "messaging" });
-    if (management)
+    for (const hint of membershipHints(conversation, people)) effects.hint(hint);
+    if (!management || (conversation.kind === "channel" && !conversation.private)) return;
+    for (const admin of await humanAdminActors(tx, [conversation.organizationId]))
       effects.hint({
-        audience: realtimeKeys.organization(scope.organizationId),
+        audience: realtimeKeys.actor(admin.organizationId, admin.actorId),
         domain: "messaging",
+        scope: "members",
+        conversationId: conversation.id,
       });
   }
+
+  const human = (entityId: string, organizationId: string): MemberActor => ({
+    entityId,
+    organizationId,
+    type: "human",
+  });
 
   async function managedConversation(
     tx: DatabaseExecutor,
@@ -134,11 +162,33 @@ export function conversationOperations(
     return conversation;
   }
 
+  function memberView(
+    member: Awaited<ReturnType<typeof activeMembers>> extends Map<string, (infer Member)[]>
+      ? Member
+      : never,
+  ) {
+    const { actorId, type, userId, agentId, ownerUserId, name, image, avatar, organizationId } =
+      member;
+    return {
+      actorId,
+      type,
+      userId,
+      agentId,
+      ownerUserId,
+      name,
+      image,
+      avatar,
+      organizationId,
+      external: organizationId !== scope.organizationId,
+    };
+  }
+
   async function requireManaged(tx: DatabaseExecutor, viewer: Viewer, id: string) {
     return claimConversationChange(tx, await managedConversation(tx, viewer, id));
   }
 
   return {
+    /** The Messages list, or only the selected conversation, which may be a record discussion. */
     async listConversations(selectedConversationId?: string) {
       return read(async (tx) => {
         const { viewer, context, actor } = await authenticate(tx);
@@ -148,12 +198,9 @@ export function conversationOperations(
           .where(
             and(
               visibleConversations(tx, scope),
-              or(
-                isNull(messagingConversations.subjectEntityId),
-                selectedConversationId
-                  ? eq(messagingConversations.id, selectedConversationId)
-                  : undefined,
-              ),
+              selectedConversationId
+                ? eq(messagingConversations.id, selectedConversationId)
+                : isNull(messagingConversations.subjectEntityId),
             ),
           )
           .orderBy(asc(messagingConversations.createdAt), asc(messagingConversations.id));
@@ -179,7 +226,12 @@ export function conversationOperations(
                 ),
               )
           : [];
-        const byConversation = await activeMembers(tx, ids, scope, true);
+        const byConversation = await activeMembers(tx, ids, scope, true, true);
+        const counts = await memberCounts(
+          tx,
+          rows.flatMap((row) => (row.kind === "channel" ? [row.id] : [])),
+          scope.userId,
+        );
         const connections = ids.length
           ? await tx
               .select({
@@ -257,31 +309,12 @@ export function conversationOperations(
                 row.name,
                 members.filter((participant) => participant.userId !== scope.userId),
               ),
-            members: members.map(
-              ({
-                actorId,
-                type,
-                userId,
-                agentId,
-                ownerUserId,
-                name,
-                image,
-                avatar,
-                organizationId,
-              }) => ({
-                actorId,
-                type,
-                userId,
-                agentId,
-                ownerUserId,
-                name,
-                image,
-                avatar,
-                organizationId,
-                external: organizationId !== scope.organizationId,
-              }),
-            ),
-            joined: members.some((participant) => participant.userId === scope.userId),
+            // A channel lists only its agents; `listMembers` reads its people.
+            members: members.map(memberView),
+            memberCount: counts.get(row.id)?.count ?? members.length,
+            joined:
+              counts.get(row.id)?.joined ??
+              members.some((participant) => participant.userId === scope.userId),
             sidebarSectionId: placement?.sectionId ?? null,
             sidebarHidden: placement?.hidden ?? false,
             canShare: canShare(row, viewer, connectedIds.has(scope.organizationId)),
@@ -289,6 +322,16 @@ export function conversationOperations(
             canDelete: canDelete(row, viewer),
           };
         });
+      });
+    },
+
+    /** Every live member of one conversation the reader can see. */
+    async listMembers(conversationId: string) {
+      return read(async (tx) => {
+        await authenticate(tx);
+        await loadConversation(tx, scope, conversationId);
+        const members = await activeMembers(tx, [conversationId], scope, true);
+        return (members.get(conversationId) ?? []).map(memberView);
       });
     },
 
@@ -354,7 +397,7 @@ export function conversationOperations(
           [{ ...actor, organizationId: scope.organizationId }, ...selected],
           "join",
         );
-        changed(tx, conversation.id);
+        await changed(tx, conversation);
         return conversationView(conversation);
       });
     },
@@ -367,7 +410,7 @@ export function conversationOperations(
       if (scope.actorEntityId) throw new AccessDeniedError();
       return db.transaction(async (tx) => {
         const { viewer } = await authenticate(tx);
-        await requireManaged(tx, viewer, conversationId);
+        const conversation = await requireManaged(tx, viewer, conversationId);
         const selected = await recipients(
           tx,
           scope,
@@ -382,7 +425,19 @@ export function conversationOperations(
           ...(await writeMembers(tx, conversationId, own, "join")),
           ...(await writeMembers(tx, conversationId, partners, "consent")),
         ];
-        if (added.length) changed(tx, conversationId, true);
+        if (added.length)
+          await changed(
+            tx,
+            conversation,
+            {
+              joined: added.map((row) => ({
+                entityId: row.actorEntityId,
+                organizationId: row.organizationId,
+                type: row.actorType,
+              })),
+            },
+            true,
+          );
         return { added: added.length };
       });
     },
@@ -421,7 +476,12 @@ export function conversationOperations(
             eq(messagingParticipants.actorEntityId, actorId),
           ),
         );
-        changed(tx, conversationId, true);
+        await changed(
+          tx,
+          conversation,
+          { left: [human(actorId, conversation.organizationId)] },
+          true,
+        );
         effectsFor(tx).hint({
           audience: realtimeKeys.user(target.userId!),
           domain: accessRevoked ? "access" : "messaging",
@@ -441,7 +501,7 @@ export function conversationOperations(
           throw new ValidationError("Start a direct conversation with the agent instead.");
         const [agent] = await ownedAgents(tx, scope, [agentId]);
         const added = await writeMembers(tx, conversationId, [agent!], "join");
-        if (added.length) changed(tx, conversationId);
+        if (added.length) await changed(tx, conversation);
         return { actorId: agent!.entityId };
       });
     },
@@ -471,7 +531,7 @@ export function conversationOperations(
           ),
         );
         if (!removed.length) throw new AccessDeniedError();
-        changed(tx, conversationId);
+        await changed(tx, conversation);
         return { removed: true };
       });
     },
@@ -493,10 +553,10 @@ export function conversationOperations(
             )
           ).length > 0;
         if (changed)
-          effectsFor(tx).hint({
-            audience: realtimeKeys.conversation(conversationId),
-            domain: "messaging",
-          });
+          for (const hint of membershipHints(conversation, {
+            joined: [human(actor.entityId, scope.organizationId)],
+          }))
+            effectsFor(tx).hint(hint);
         return { joined: true, changed };
       });
     },
@@ -519,7 +579,12 @@ export function conversationOperations(
           [{ ...actor, organizationId: scope.organizationId }],
           "leave",
         );
-        changed(tx, conversationId, true);
+        await changed(
+          tx,
+          conversation,
+          { left: [human(actor.entityId, scope.organizationId)] },
+          true,
+        );
         effectsFor(tx).hint({ audience: realtimeKeys.user(scope.userId), domain: "messaging" });
         return { left: true };
       });
@@ -530,7 +595,7 @@ export function conversationOperations(
         const { viewer } = await authenticate(tx);
         const conversation = await requireManaged(tx, viewer, conversationId);
         await setOwner(tx, conversation, userId);
-        if (conversation.createdBy !== userId) changed(tx, conversationId, true);
+        if (conversation.createdBy !== userId) await changed(tx, conversation, {}, true);
         return { ownerUserId: userId };
       });
     },
@@ -559,8 +624,12 @@ export function conversationOperations(
           tx,
           await managedConversation(tx, viewer, conversationId, true),
         );
-        await withRemovalHints(tx, [conversation], () =>
-          tx.delete(messagingConversations).where(eq(messagingConversations.id, conversationId)),
+        await withRemovalHints(
+          tx,
+          [conversation],
+          () =>
+            tx.delete(messagingConversations).where(eq(messagingConversations.id, conversationId)),
+          { deleted: true },
         );
         return { deleted: true };
       });
@@ -592,28 +661,53 @@ export function conversationOperations(
             ),
           )
           .orderBy(asc(messagingConversations.createdAt), asc(messagingConversations.id));
-        const byConversation = await activeMembers(
+        const counts = await memberCounts(
           tx,
           rows.map((row) => row.id),
+          scope.userId,
+        );
+        // Only a conversation without a name is named after its members.
+        const unnamed = await activeMembers(
+          tx,
+          rows.flatMap((row) => (row.name ? [] : [row.id])),
           scope,
         );
-        return rows.map((row) => {
-          const members = (byConversation.get(row.id) ?? []).map(
-            ({ actorId, type, userId, name, image, avatar }) => ({
-              actorId,
-              type,
-              userId,
-              name,
-              image,
-              avatar,
-            }),
+        return rows.map((row) => ({
+          ...row,
+          name: displayName(row.name, unnamed.get(row.id) ?? []),
+          memberCount: counts.get(row.id)?.count ?? 0,
+        }));
+      });
+    },
+
+    /** The members of one conversation in the managed list, which loads them on demand. */
+    async listManagedMembers(conversationId: string) {
+      if (scope.actorEntityId) throw new AccessDeniedError();
+      return read(async (tx) => {
+        const { viewer } = await authenticate(tx);
+        if (!viewer.admin) throw new AccessDeniedError();
+        const [managed] = await tx
+          .select({ id: messagingConversations.id })
+          .from(messagingConversations)
+          .where(
+            and(
+              eq(messagingConversations.id, conversationId),
+              eq(messagingConversations.organizationId, scope.organizationId),
+              inArray(messagingConversations.kind, ["channel", "group"]),
+            ),
           );
-          return {
-            ...row,
-            name: displayName(row.name, members),
-            members,
-          };
-        });
+        if (!managed) throw new AccessDeniedError();
+        const members = await activeMembers(tx, [conversationId], scope);
+        return (members.get(conversationId) ?? []).map(
+          ({ actorId, type, userId, name, image, avatar }) => ({
+            actorId,
+            type,
+            userId,
+            name,
+            image,
+            avatar,
+          }),
+        );
       });
     },
   };

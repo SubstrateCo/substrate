@@ -1,8 +1,8 @@
-import { workspaceInput } from "@substrate/contracts/messaging/input";
 import {
   conversationReadInput,
   threadFollowInput,
   threadFollowingInput,
+  unreadInput,
 } from "@substrate/contracts/messaging/read-state";
 
 import { respond, v } from "../../shared/http";
@@ -12,8 +12,8 @@ import { Hono } from "hono";
 
 export function createReadRoutes(service: ReturnType<typeof createReadService>, scopes: Scopes) {
   return new Hono<ScopeEnv>()
-    .get("/unread", v("query", workspaceInput), scopes.workspace("query"), async (c) =>
-      respond(c, await service.unread(c.var.scope)),
+    .get("/unread", v("query", unreadInput), scopes.workspace("query"), async (c) =>
+      respond(c, await service.unread(c.var.scope, c.req.valid("query").conversationId)),
     )
     .post("/read", v("json", conversationReadInput), scopes.workspace("json"), async (c) =>
       respond(c, await service.markRead(c.var.scope, c.req.valid("json"))),

@@ -1,6 +1,8 @@
 import type {
+  projectArchivedRequest,
   projectList,
   projectRequest,
+  projectTasksRequest,
   taskLocationRequest,
   tasksWrite,
 } from "@substrate/contracts/tasks/input";
@@ -27,6 +29,31 @@ export function createTasksService(deps: { publish: ReturnType<typeof createComm
     return serviceResult(async () => {
       const { repositories } = scope;
       return repositories.projects.getDetail(input.projectEntityId);
+    });
+  }
+
+  /** The named tasks and their links, to patch a cached project detail after a task hint. */
+  function getProjectTasks(scope: WorkspaceScope, input: z.output<typeof projectTasksRequest>) {
+    return serviceResult(() =>
+      scope.repositories.projects.getTasks(input.projectEntityId, input.taskEntityIds),
+    );
+  }
+
+  /** A page of the project's archived tasks, which the project detail leaves out. */
+  function getProjectArchived(
+    scope: WorkspaceScope,
+    input: z.output<typeof projectArchivedRequest>,
+  ) {
+    return serviceResult(() =>
+      scope.repositories.projects.archivedTasks(input.projectEntityId, input.cursor),
+    );
+  }
+
+  /** The task's description, which the project detail leaves out. */
+  function getTask(scope: WorkspaceScope, input: z.output<typeof taskLocationRequest>) {
+    return serviceResult(async () => {
+      const task = await scope.repositories.tasks.get(input.taskEntityId);
+      return { description: task.description };
     });
   }
 
@@ -112,6 +139,9 @@ export function createTasksService(deps: { publish: ReturnType<typeof createComm
     getAssigned,
     listProjects,
     getProject,
+    getProjectTasks,
+    getProjectArchived,
+    getTask,
     getTaskLocation,
     mutateTasks,
   };

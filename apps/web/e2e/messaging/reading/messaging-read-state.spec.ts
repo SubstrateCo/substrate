@@ -135,12 +135,12 @@ test("a conversation opens at a stable New divider and mentions show a badge unt
   const { sender, member } = actors;
   const channel = await conversation(sender, [member.email]);
   const quiet = await conversation(sender, [member.email]);
-  const listed = await sender.request.get("/api/v1/messaging/conversations", {
-    params: { organizationId: sender.organizationId },
+  const listed = await sender.request.get("/api/v1/messaging/conversations/members", {
+    params: { organizationId: sender.organizationId, conversationId: channel.id },
   });
-  const memberActorId: string = (await listed.json()).data
-    .find((item: { id: string }) => item.id === channel.id)
-    .members.find((item: { name: string }) => item.name === member.name).actorId;
+  const memberActorId: string = (await listed.json()).data.find(
+    (item: { name: string }) => item.name === member.name,
+  ).actorId;
   const say = (actor: typeof sender, body: string) =>
     post<{ id: string }>(actor, "messaging/messages", { conversationId: channel.id, body });
   const target = { conversationId: channel.id };
@@ -173,7 +173,9 @@ test("a conversation opens at a stable New divider and mentions show a badge unt
   expect(await top(message("My own note"))).toBeLessThan(await top(divider));
   expect(await top(divider)).toBeLessThan(await top(first));
   await expect(message("New 30")).not.toBeInViewport();
-  await expect(row.getByLabel("1 mention, 32 unread messages", { exact: true })).toBeVisible();
+  // The newest message is not seen yet, so the count stays. The clicked row is hovered and
+  // focused, where desktop swaps the badge for the row menu: it is present, not visible.
+  await expect(row.getByLabel("1 mention, 32 unread messages", { exact: true })).toBeAttached();
 
   await log.evaluate((node) => {
     node.scrollTop = node.scrollHeight;

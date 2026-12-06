@@ -8,6 +8,7 @@ import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, AppDisabledError, ValidationError } from "../../errors";
 import { connectCalendar, providerEvent, syncCalendarEvents } from "../../testing/calendar";
 import { setupDatabase } from "../../testing/database/database";
+import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { entityActivity } from "../activity/schema";
 import { tablesRepository } from "../tables/repository";
@@ -103,6 +104,24 @@ test("a viewer's script reads only the data the viewer can read, not the interfa
     level: "view",
   });
   expect((await run("bob", read)).result).toMatchObject({ rows: [expect.anything()] });
+});
+
+test("a script call reads the enabled apps once", async () => {
+  const { table, call } = await setup();
+  const recorded = recordQueries();
+  const result = await executeInterfaceCall(
+    recorded.db,
+    session("alice"),
+    // SAFETY: query_table_rows is on the interface allowlist.
+    call("query_table_rows", { tableId: table.entityId }) as Parameters<
+      typeof executeInterfaceCall
+    >[2],
+  );
+  expect(result.result).toMatchObject({ rows: [expect.anything()] });
+  // The interfaces check and the tool's own app check share one read. Before: 2.
+  expect(
+    recorded.queries.filter((query) => query.includes('from "organization_apps"')),
+  ).toHaveLength(1);
 });
 
 test("a write from a viewer without edit access is refused and changes nothing", async () => {

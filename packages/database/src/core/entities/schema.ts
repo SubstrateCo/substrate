@@ -1,3 +1,5 @@
+import { libraryRecordTypes } from "@substrate/contracts/files/library";
+
 import { actors } from "../actors/schema";
 import { idColumn } from "../ids";
 import { organization } from "../organizations/schema";
@@ -83,7 +85,12 @@ export const entities = pgTable(
       "entities_archive_check",
       sql`${table.archivedByActorEntityId} IS NULL OR ${table.archivedAt} IS NOT NULL`,
     ),
-    index("entities_organization_access_idx").on(table.organizationId, table.accessEntityId),
+    // The type lets a typed access check reach a granted container without its records.
+    index("entities_organization_access_idx").on(
+      table.organizationId,
+      table.accessEntityId,
+      table.entityType,
+    ),
     index("entities_title_trgm_idx").using("gin", sql`${trigramKey(table.title)} gin_trgm_ops`),
     // Owner turn views list the records each turn created.
     index("entities_origin_turn_idx")
@@ -92,5 +99,20 @@ export const entities = pgTable(
     index("entities_responsible_idx")
       .on(table.organizationId, table.responsibleActorEntityId)
       .where(sql`${table.responsibleActorEntityId} IS NOT NULL AND ${table.deletedAt} IS NULL`),
+    // The hourly prune finds deleted records without reading the live ones.
+    index("entities_deleted_idx")
+      .on(table.organizationId, table.entityId)
+      .where(sql`${table.deletedAt} IS NOT NULL`),
+    // A library page walks its live records in ID order and stops at the page, whatever else the
+    // workspace holds. Without it the planner may read every library record and sort them.
+    index("entities_library_idx")
+      .on(table.organizationId, table.entityId)
+      .where(
+        sql`${table.entityType} IN (${sql.raw(libraryRecordTypes.map((type) => `'${type}'`).join(", "))}) AND ${table.deletedAt} IS NULL`,
+      ),
+    // The cross-project task list pages the newest changed tasks (a backward scan).
+    index("entities_task_updated_idx")
+      .on(table.organizationId, table.updatedAt, table.entityId)
+      .where(sql`${table.entityType} = 'task'`),
   ],
 );

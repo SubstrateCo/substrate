@@ -5,7 +5,6 @@ import {
   deviceHeartbeatInput,
   openRequestInput,
   ownerScopeInput,
-  placeAccessInput,
   registerDeviceInput,
   requestAnswersInput,
   requestParams,
@@ -15,7 +14,7 @@ import {
 
 import { respond, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
-import type { DeviceScope, UserScope } from "../../shared/scope/types";
+import type { DeviceScope, InstallationScope, UserScope } from "../../shared/scope/types";
 import type { DeviceService } from "./device-service";
 import { createHostRoutes } from "./host-routes";
 import type { HostService } from "./host-service";
@@ -80,7 +79,7 @@ export function createAgentWorkRoutes(
     scopes.user(),
     async (c) => respond(c, await device.registerDevice(c.var.scope, c.req.valid("json"))),
   );
-  const heartbeat = new Hono<ScopeEnv<UserScope>>().post(
+  const heartbeat = new Hono<ScopeEnv<InstallationScope>>().post(
     "/device/heartbeat",
     v("json", deviceHeartbeatInput),
     scopes.installation("json"),
@@ -104,9 +103,6 @@ export function createAgentWorkRoutes(
       v("json", requestAnswersInput),
       scopes.device("json"),
       async (c) => respond(c, await device.requestAnswers(c.var.scope, c.req.valid("json"))),
-    )
-    .post("/device/place", v("json", placeAccessInput), scopes.device("json"), async (c) =>
-      respond(c, await device.placeAccess(c.var.scope, c.req.valid("json"))),
     )
     .get(
       "/device/requests/:id",

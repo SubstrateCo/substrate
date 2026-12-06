@@ -10,6 +10,7 @@ import {
 import { HarnessError } from "../errors.ts";
 import { safePath } from "../paths.ts";
 import { harnessDefinitions } from "../registry.ts";
+import { skillUpdateDue } from "./skill-updates.ts";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cp, lstat, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
@@ -25,18 +26,6 @@ const defaults: SkillPackages["updates"] = {
   lastSuccessAt: null,
   error: null,
 };
-const day = 24 * 60 * 60 * 1000;
-
-export function skillUpdateDue(state: SkillPackages["updates"], now: number) {
-  if (state.frequency === "manual") return false;
-  // A failed run waits at least an hour; success follows the selected cadence.
-  if (state.lastAttemptAt !== null && now - state.lastAttemptAt < 60 * 60 * 1000) return false;
-  return (
-    state.lastSuccessAt === null ||
-    now - state.lastSuccessAt >= day * (state.frequency === "weekly" ? 7 : 1)
-  );
-}
-
 /** Vercel owns this directory and its lock. Native agent files are copies, never links. */
 async function packageRoot(directory: string) {
   return safePath(directory, ".substrate-skills", true);

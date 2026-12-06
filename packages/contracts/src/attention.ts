@@ -13,6 +13,11 @@ export const attentionSummary = z.strictObject({
       count: z.number().int().nonnegative(),
     }),
   ),
+  /**
+   * The stored account time zone that decides what is due today, or null when none is stored. A
+   * client compares it with its own zone without reading the notification settings.
+   */
+  timeZone: z.string().nullable(),
 });
 
 export type AttentionSummary = z.infer<typeof attentionSummary>;

@@ -139,5 +139,8 @@ test("hiding refreshes only the person's own devices", async () => {
       true,
     ),
   );
-  expect(hints).toEqual([{ audience: realtimeKeys.actor(f.orgA, f.alice), domain: "messaging" }]);
+  // The sidebar scope refreshes only the person's list and sections.
+  expect(hints).toEqual([
+    { audience: realtimeKeys.actor(f.orgA, f.alice), domain: "messaging", scope: "sidebar" },
+  ]);
 });

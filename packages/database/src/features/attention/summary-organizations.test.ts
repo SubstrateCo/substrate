@@ -19,11 +19,13 @@ test("each workspace counts under its own actor, access, apps and agent work", a
       { organizationId: f.orgB, count: 1 },
       { organizationId: orgC, count: 0 },
     ],
+    timeZone: null,
   };
   expect(await accountAttention(f.db, "alice")).toEqual(expected);
   // Bob's own request and turn only.
   expect(await accountAttention(f.db, "bob")).toEqual({
     count: 2,
     organizations: [{ organizationId: f.orgA, count: 2 }],
+    timeZone: null,
   });
 });

@@ -5,6 +5,7 @@ import { environmentManager, QueryClient, QueryObserver } from "@tanstack/react-
 
 import { meetingPollInterval, meetingQueryOptions } from "./options";
 import { queryKeys } from "@/queries/keys";
+import { testRealtimeCache } from "@/queries/realtime/test-support";
 import { describe, expect, test, vi } from "bun:test";
 
 const activeMeeting: MeetingSnapshot = {
@@ -62,6 +63,38 @@ describe("meeting snapshot polling", () => {
     expect(meetingPollInterval(activeMeeting, "removed")).toBe(30_000);
     expect(meetingPollInterval({ ...activeMeeting, call: null }, "joined")).toBe(30_000);
   });
+
+  test("an admitted participant keeps safety polling while realtime is live", () => {
+    expect(meetingPollInterval(activeMeeting, "joined", true)).toBe(15_000);
+  });
+});
+
+test("prejoin does not poll while realtime hints keep the snapshot current", async () => {
+  vi.useFakeTimers();
+  const wasServer = environmentManager.isServer();
+  environmentManager.setIsServer(() => false);
+  const client = new QueryClient();
+  const options = meetingQueryOptions("organization", "channel", undefined, undefined, true);
+  client.setQueryData(options.queryKey, { ...activeMeeting, call: null });
+  let reads = 0;
+  const observer = new QueryObserver(client, {
+    ...options,
+    staleTime: Infinity,
+    queryFn: async () => {
+      reads++;
+      return activeMeeting;
+    },
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  try {
+    await advanceTimersAsync(5 * 60_000, 1_000);
+    expect(reads).toBe(0);
+  } finally {
+    unsubscribe();
+    client.clear();
+    environmentManager.setIsServer(() => wasServer);
+    vi.useRealTimers();
+  }
 });
 
 test("healthy heartbeat snapshots avoid GETs, but a stalled signaling queue still recovers a missed end", async () => {
@@ -102,6 +135,55 @@ test("healthy heartbeat snapshots avoid GETs, but a stalled signaling queue stil
   }
 });
 
+for (const scope of ["call", undefined] as const) {
+  test(`a ${scope ?? "start or end"} hint reads the snapshot again ${scope ? "only in the call" : "in every view"}`, async () => {
+    vi.useFakeTimers();
+    const client = new QueryClient();
+    const reads = { joined: 0, header: 0 };
+    const observe = (options: ReturnType<typeof meetingQueryOptions>, kind: keyof typeof reads) => {
+      client.setQueryData(options.queryKey, activeMeeting);
+      return new QueryObserver(client, {
+        ...options,
+        staleTime: Infinity,
+        refetchInterval: false,
+        queryFn: async () => {
+          reads[kind]++;
+          return activeMeeting;
+        },
+      }).subscribe(() => {});
+    };
+    // The joined session and a channel header share one snapshot; a thread header has its own.
+    const unsubscribes = [
+      observe(meetingQueryOptions("org", "channel", "joined"), "joined"),
+      observe(meetingQueryOptions("org", "channel"), "joined"),
+      observe(meetingQueryOptions("org", "channel", undefined, "thread"), "header"),
+    ];
+    const cache = testRealtimeCache(client);
+    try {
+      await cache.receive({
+        version: 1,
+        type: "change",
+        id: crypto.randomUUID(),
+        organizationId: "org",
+        domain: "meetings",
+        conversationId: "channel",
+        ...(scope && { scope }),
+      });
+      await advanceTimersAsync(100);
+      expect(reads).toEqual({ joined: 1, header: scope ? 0 : 1 });
+      // A view outside the call reads it again when it next loads.
+      expect(
+        client.getQueryState(queryKeys.meeting("org", "channel", "thread"))?.isInvalidated,
+      ).toBe(!!scope);
+    } finally {
+      cache.dispose();
+      unsubscribes.forEach((unsubscribe) => unsubscribe());
+      client.clear();
+      vi.useRealTimers();
+    }
+  });
+}
+
 test("prejoin recovers missed changes with two snapshot GETs per minute", async () => {
   vi.useFakeTimers();
   const wasServer = environmentManager.isServer();
@@ -132,3 +214,56 @@ test("prejoin recovers missed changes with two snapshot GETs per minute", async 
     vi.useRealTimers();
   }
 });
+
+for (const { call, live, reads } of [
+  { call: false, live: true, reads: 0 },
+  { call: true, live: true, reads: 1 },
+  { call: false, live: false, reads: 1 },
+]) {
+  test(`a conversation switch ${reads ? "reads" : "reads no"} snapshot ${call ? "with a known call" : "with no known call"}${live ? "" : " while realtime is not live"}`, async () => {
+    vi.useFakeTimers();
+    const wasServer = environmentManager.isServer();
+    environmentManager.setIsServer(() => false);
+    const client = new QueryClient();
+    const options = meetingQueryOptions("org", "channel", undefined, undefined, live);
+    // Read a minute ago, when the person last opened this conversation.
+    client.setQueryData(options.queryKey, call ? activeMeeting : { ...activeMeeting, call: null }, {
+      updatedAt: Date.now() - 60_000,
+    });
+    let count = 0;
+    const observer = new QueryObserver(client, {
+      ...options,
+      queryFn: async () => {
+        count++;
+        return activeMeeting;
+      },
+    });
+    const cache = testRealtimeCache(client);
+    // The conversation opens again.
+    const unsubscribe = observer.subscribe(() => {});
+    try {
+      await advanceTimersAsync(100);
+      expect(count).toBe(reads);
+      if (!call && live) {
+        // A call starts: the hint to every viewer reads it.
+        await cache.receive({
+          version: 1,
+          type: "change",
+          id: crypto.randomUUID(),
+          organizationId: "org",
+          domain: "meetings",
+          conversationId: "channel",
+        });
+        await advanceTimersAsync(100);
+        expect(count).toBe(1);
+        expect(observer.getCurrentResult().data).toEqual(activeMeeting);
+      }
+    } finally {
+      cache.dispose();
+      unsubscribe();
+      client.clear();
+      environmentManager.setIsServer(() => wasServer);
+      vi.useRealTimers();
+    }
+  });
+}

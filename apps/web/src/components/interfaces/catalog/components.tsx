@@ -4,7 +4,6 @@ import type {
   InterfaceComponentProps,
 } from "@substrate/contracts/interfaces/catalog";
 
-import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 
 import { useId, useMemo } from "react";
@@ -31,7 +30,7 @@ import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { recordLink, tableLink } from "@/lib/navigation/record-links";
-import { tableQueryOptions } from "@/queries/tables/options";
+import { useTableDetail } from "@/queries/tables/detail";
 import { useBoundProp, type ComponentRenderProps } from "@json-render/react";
 import { cn } from "cn";
 import { CircleAlert, CircleCheck, Info, Rows3, TriangleAlert } from "lucide-react";
@@ -279,16 +278,16 @@ export function RecordLinkView({ element }: CatalogProps<"RecordLink">) {
 export function TableViewView({ element }: CatalogProps<"TableView">) {
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate();
-  const detail = useQuery(tableQueryOptions(organizationId, element.props.tableId));
-  if (detail.isPending) return <LoadingState label="Loading table" />;
+  const detail = useTableDetail(organizationId, element.props.tableId);
   if (detail.error)
     return (
       <ErrorState
         title="Could not open table"
         description={actionErrorMessage(detail.error, "You may not have access to this table.")}
-        onRetry={() => void detail.refetch()}
+        onRetry={() => detail.refetch()}
       />
     );
+  if (!detail.data) return <LoadingState label="Loading table" />;
   return (
     <div className="flex min-h-96 min-w-0 flex-col">
       <TablePane

@@ -272,3 +272,16 @@ test("disabled actors and unverified callers cannot use messaging", async () => 
   ).toBeInstanceOf(AccessDeniedError);
   expect(await fixture.db.select().from(messagingConversations)).toEqual([]);
 });
+
+test("a selected conversation reads as the list shows it, without the rest of the list", async () => {
+  await verified();
+  const alice = service("alice");
+  const channels = [];
+  for (const name of ["one", "two", "three", "four"])
+    channels.push(await alice.createConversation({ kind: "channel", name }));
+  const selected = channels[2]!;
+  const listed = (await alice.listConversations()).find((row) => row.id === selected.id);
+  expect(await alice.listConversations(selected.id)).toEqual([listed!]);
+  const hidden = await alice.createConversation({ kind: "channel", name: "hidden", private: true });
+  expect(await service("bob").listConversations(hidden.id)).toEqual([]);
+});

@@ -29,8 +29,10 @@ import {
 import { hiddenConversation } from "@/lib/agent-work/hidden-records";
 import { agentLink, messageLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
-import { needsYouOptions } from "@/queries/agent-work/server";
+import { useNeedsYouAgents } from "@/queries/agent-work/needs-you";
+import { agentStatusOptions, needsYouOptions } from "@/queries/agent-work/server";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
+import { useRealtimeLive } from "@/queries/realtime/health";
 import {
   ArrowLeft,
   ArrowRight,
@@ -61,14 +63,17 @@ export function NeedsYou({
   agentAvatars: { id: string; avatar: AgentAvatarCode | null }[];
 }) {
   const { userId, organizationId } = useWorkspaceScope();
-  const needsYou = useQuery({
-    ...needsYouOptions(userId, organizationId),
-    refetchInterval: 30_000,
-  });
+  const realtimeLive = useRealtimeLive(organizationId);
+  const needsYou = useQuery(needsYouOptions(userId, organizationId, realtimeLive));
   const conversations = useQuery(conversationsQueryOptions(organizationId));
   const [search, setSearch] = useAgentsSearch();
   const agentId = search.agentFilter ?? "all";
-  const entries = attentionEntries(resourceState(needsYou).data);
+  const listed = resourceState(needsYou).data;
+  const needingAgents = useNeedsYouAgents(
+    listed,
+    useQuery(agentStatusOptions(userId, organizationId, realtimeLive)),
+  );
+  const entries = attentionEntries(listed, needingAgents);
   const agents = [
     ...new Map(
       entries.map((entry) => {

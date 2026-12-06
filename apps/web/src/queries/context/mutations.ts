@@ -3,10 +3,6 @@ import type { QueryClient } from "@tanstack/react-query";
 import { queryKeys } from "../keys";
 import { invalidateTargets, searchTargets } from "../targets";
 
-export function staleSearches(client: QueryClient, organizationId: string) {
-  return invalidateTargets(client, searchTargets(organizationId));
-}
-
 export function invalidateMessageWork(
   client: QueryClient,
   organizationId: string,

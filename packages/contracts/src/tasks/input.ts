@@ -10,9 +10,18 @@ export const tasksWorkspace = z.object({ organizationId });
 export const projectList = tasksWorkspace.extend({ archived: recordListFields.archived });
 export const projectRequest = tasksWorkspace.extend({ projectEntityId: z.uuid() });
 export const taskRequest = projectRequest.extend({ taskEntityId: z.uuid() });
+/** Named tasks of a project, comma-separated: as many as one realtime hint names. */
+export const projectTasksRequest = projectRequest.extend({
+  taskEntityIds: z
+    .string()
+    .transform((value) => [...new Set(value.split(","))])
+    .pipe(z.array(z.uuid()).min(1).max(50)),
+});
+/** A page of a project's archived tasks; the cursor is the previous page's `nextCursor`. */
+export const projectArchivedRequest = projectRequest.extend({
+  cursor: z.string().max(100).optional(),
+});
 export const taskLocationRequest = tasksWorkspace.extend({ taskEntityId: z.uuid() });
-/** A task or a project. */
-export const workRequest = tasksWorkspace.extend({ entityId: z.uuid() });
 const title = z.string().trim().min(1).max(300);
 const description = z.string().max(20000);
 export const taskFields = z.object({

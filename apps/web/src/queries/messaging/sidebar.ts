@@ -1,7 +1,8 @@
-import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
-import { invalidateConversationLists } from "./mutations";
+import { realtimeHealth } from "../realtime/health";
+import { domainTargets, invalidateTargets } from "../targets";
 import { invalidateReadState } from "./unread/read-state";
 import type { unreadCounts } from "@/api/messaging/read-state";
 import {
@@ -42,9 +43,21 @@ function placeConversation(
   );
 }
 
+/**
+ * Every sidebar write hints the person's own devices, this one included, which then read the list
+ * and sections. While realtime is live, a write that succeeded leaves that read to its hint, and
+ * shows itself meanwhile.
+ */
+export function settleSidebarWrite(client: QueryClient, organizationId: string) {
+  return (error: Error | null) =>
+    !error && realtimeHealth.isLive(organizationId)
+      ? undefined
+      : invalidateTargets(client, domainTargets("messaging", organizationId, undefined, "sidebar"));
+}
+
 export function useSidebarSectionActions(organizationId: string) {
   const client = useQueryClient();
-  const settle = () => invalidateConversationLists(client, organizationId);
+  const settle = settleSidebarWrite(client, organizationId);
   const create = useMutation({
     mutationFn: (input: { name: string; conversationId?: string }) =>
       createSidebarSection({ data: { organizationId, ...input } }),
@@ -55,12 +68,16 @@ export function useSidebarSectionActions(organizationId: string) {
       if (input.conversationId)
         placeConversation(client, organizationId, input.conversationId, section.id);
     },
-    onSettled: settle,
+    onSettled: (_result, error) => settle(error),
   });
   const rename = useMutation({
     mutationFn: (input: { sectionId: string; name: string }) =>
       renameSidebarSection({ data: { organizationId, ...input } }),
-    onSettled: settle,
+    onSuccess: (renamed) =>
+      client.setQueryData<Sections>(queryKeys.sidebarSections(organizationId), (sections) =>
+        sections?.map((section) => (section.id === renamed.id ? renamed : section)),
+      ),
+    onSettled: (_result, error) => settle(error),
   });
   const remove = useMutation({
     mutationFn: (sectionId: string) =>
@@ -77,7 +94,7 @@ export function useSidebarSectionActions(organizationId: string) {
         ),
       );
     },
-    onSettled: settle,
+    onSettled: (_result, error) => settle(error),
   });
   const reorder = useMutation({
     mutationFn: (sectionIds: string[]) =>
@@ -89,14 +106,16 @@ export function useSidebarSectionActions(organizationId: string) {
           : sections,
       );
     },
-    onSettled: settle,
+    onSuccess: (sections) =>
+      client.setQueryData<Sections>(queryKeys.sidebarSections(organizationId), sections),
+    onSettled: (_result, error) => settle(error),
   });
   const move = useMutation({
     mutationFn: (input: { conversationId: string; sectionId: string | null }) =>
       moveToSidebarSection({ data: { organizationId, ...input } }),
     onMutate: ({ conversationId, sectionId }) =>
       placeConversation(client, organizationId, conversationId, sectionId),
-    onSettled: settle,
+    onSettled: (_result, error) => settle(error),
   });
   const hide = useMutation({
     mutationFn: (input: { conversationId: string; hidden: boolean }) =>
@@ -115,11 +134,14 @@ export function useSidebarSectionActions(organizationId: string) {
           rows?.filter((row) => row.conversationId !== conversationId),
         );
     },
-    onSettled: () =>
-      Promise.all([
-        settle(),
-        invalidateReadState(client, organizationId, { moved: true, cleared: true }),
-      ]),
+    // Hiding reads the conversation, whose read and notification hints refresh the rest.
+    onSettled: (_result, error) =>
+      !error && realtimeHealth.isLive(organizationId)
+        ? undefined
+        : Promise.all([
+            settle(error),
+            invalidateReadState(client, organizationId, { moved: true, cleared: true }),
+          ]),
   });
   return { create, rename, remove, reorder, move, hide };
 }

@@ -74,6 +74,26 @@ test("email recipients can request approval but cannot approve their organizatio
   expect((await connections().list()).connections).toMatchObject([{ approval: "active" }]);
 });
 
+test("a pending invitation hints only admins and its recipient; acceptance hints both workspaces", async () => {
+  await f.verifyEmails();
+  const access = <const A extends readonly string[]>(audience: A) =>
+    ({ audience, domain: "access" }) as const;
+  const alice = await createRepositories(f.db).forSession(scope());
+  // Bob is a member of the inviting workspace but not an admin: nothing he sees changes.
+  const invited = await alice.connections.invite("outside@example.com");
+  expect(invited.hints).toEqual([access(["actor", f.orgA, f.alice]), access(["user", "outsider"])]);
+  const accepted = await createRepositories(f.db)
+    .forSession(scope("outsider", f.orgB))
+    .then((outsider) => outsider.sharing.accept(invited.result.id));
+  expect(accepted.hints).toEqual(
+    expect.arrayContaining([
+      access(["organization", f.orgA]),
+      access(["organization", f.orgB]),
+      access(["user", "outsider"]),
+    ]),
+  );
+});
+
 test("a channel is shared only with a connected partner, takes effect at once, and sends no email", async () => {
   await f.verifyEmails();
   const channel = await messages().createConversation({
@@ -206,7 +226,6 @@ test("the sharing boundary rejects self-connections, duplicate pairs, mismatched
       conversationId: channel.id,
       hostOrganizationId: f.orgB,
       organizationId: f.orgA,
-      approvedBy: "outsider",
     }),
   );
   expect(postgresErrorCode(mismatched)).toBe("23503");
@@ -216,7 +235,6 @@ test("the sharing boundary rejects self-connections, duplicate pairs, mismatched
       conversationId: channel.id,
       hostOrganizationId: f.orgA,
       organizationId: f.orgB,
-      approvedBy: "outsider",
     }),
   );
   expect(postgresErrorCode(unrelated)).toBe("23503");
@@ -286,7 +304,6 @@ test("mixed-case organization IDs use the same canonical pair in queries and cha
     hostOrganizationId: f.orgA,
     conversationId: channel.id,
     organizationId: partner,
-    approvedBy: "alice",
   });
   expect((await f.db.select().from(messagingConnections))[0]).toMatchObject({
     connectionOrganizationId: partner,

@@ -130,16 +130,18 @@ function useMediaTest() {
         await context.resume();
         if (!run.current()) return;
         const samples = new Uint8Array(analyser.fftSize);
-        let frame = 0;
+        // An object, not a reassigned variable, so the React Compiler can memoise the settings.
+        const loop = { frame: 0 };
         const measure = () => {
           if (!run.current()) return;
           analyser.getByteTimeDomainData(samples);
           const power = samples.reduce((sum, sample) => sum + ((sample - 128) / 128) ** 2, 0);
-          setLevel(Math.min(100, Math.sqrt(power / samples.length) * 300));
-          frame = requestAnimationFrame(measure);
+          // Whole percent: a frame with the same level does not render the settings again.
+          setLevel(Math.round(Math.min(100, Math.sqrt(power / samples.length) * 300)));
+          loop.frame = requestAnimationFrame(measure);
         };
         measure();
-        run.own(() => cancelAnimationFrame(frame));
+        run.own(() => cancelAnimationFrame(loop.frame));
       }
     } catch (cause) {
       if (!run.current()) return;

@@ -1,7 +1,11 @@
 import { badgeCount } from "./app-badge";
 import { expect, test } from "bun:test";
 
-const summary = { count: 7, organizations: [{ organizationId: "org", count: 7 }] };
+const summary = {
+  count: 7,
+  organizations: [{ organizationId: "org", count: 7 }],
+  timeZone: null,
+};
 
 test("the badge shows the account's attention count", async () => {
   expect(await badgeCount(Response.json({ success: true, data: summary }))).toBe(7);

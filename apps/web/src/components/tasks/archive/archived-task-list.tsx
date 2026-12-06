@@ -1,3 +1,5 @@
+import { useInfiniteQuery } from "@tanstack/react-query";
+
 import { TaskAssigneeAvatar, TaskRowTitle, TaskStatusMenu } from "../list/task-list-item";
 import {
   TaskGroupHeaderLayout,
@@ -8,6 +10,8 @@ import {
 import type { ProjectDetail, Task } from "../types";
 import { archivedByName, useTaskArchive } from "./archive-actions";
 import { ContentNotice } from "@/components/feedback/content-notice";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { LoadingState } from "@/components/feedback/states/loading-state";
 import { PageBody } from "@/components/layout/page-layout";
 import { rowStateVariants } from "@/components/layout/row-state";
 import { Timestamp } from "@/components/time/timestamp";
@@ -15,7 +19,8 @@ import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { isArchivedTask } from "@/lib/tasks/task-status";
+import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
+import { projectArchivedOptions } from "@/queries/tasks/options";
 import { cn } from "cn";
 import { Archive, RotateCcw } from "lucide-react";
 
@@ -34,18 +39,32 @@ export function ArchivedTaskList({
 }) {
   const { organizationId } = useWorkspaceScope();
   const archive = useTaskArchive(organizationId);
-  const tasks = detail.tasks
-    .filter(isArchivedTask)
-    .sort((a, b) => (b.archivedAt ?? "").localeCompare(a.archivedAt ?? ""));
+  // The project detail lists open tasks; archived ones load here, newest first, a page at a time.
+  const archivedOptions = projectArchivedOptions(organizationId, detail.project.entityId);
+  const archived = useInfiniteQuery(archivedOptions);
+  // Task hints refresh this list, and a refresh reads each loaded page again.
+  useFirstPageOnLeave(archivedOptions.queryKey);
+  const tasks: Task[] = archived.data?.pages.flatMap((page) => page.items) ?? [];
   const actorsById = new Map(detail.actors.map((actor) => [actor.entityId, actor] as const));
-  const tasksById = new Map(detail.tasks.map((task) => [task.entityId, task] as const));
+  const titles = new Map(
+    [...detail.archivedParents, ...detail.tasks, ...tasks].map(
+      (task) => [task.entityId, task.title] as const,
+    ),
+  );
   return (
     <section
       aria-label="Archived tasks"
       className="@container flex min-h-0 min-w-0 flex-1 flex-col"
     >
       <PageBody variant="pane" scroll="body">
-        {tasks.length ? (
+        {archived.isPending && <LoadingState label="Loading archived tasks" />}
+        {archived.isError && !archived.data && (
+          <ErrorState
+            title="Couldn’t load archived tasks"
+            onRetry={() => void archived.refetch()}
+          />
+        )}
+        {archived.isSuccess && tasks.length > 0 && (
           <div className="pb-6">
             <TaskGroupHeaderLayout>
               <Heading level={2} variant="inherit" className="min-w-0 flex-1">
@@ -74,9 +93,7 @@ export function ArchivedTaskList({
                       : undefined
                   }
                   parentTitle={
-                    task.parentTaskEntityId
-                      ? tasksById.get(task.parentTaskEntityId)?.title
-                      : undefined
+                    task.parentTaskEntityId ? titles.get(task.parentTaskEntityId) : undefined
                   }
                   archivedBy={archivedByName(detail, task.archivedByActorEntityId)}
                   selected={task.entityId === selectedId}
@@ -86,8 +103,20 @@ export function ArchivedTaskList({
                 />
               ))}
             </ul>
+            {archived.hasNextPage && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="mt-2"
+                disabled={archived.isFetchingNextPage}
+                onClick={() => void archived.fetchNextPage()}
+              >
+                Show more archived tasks
+              </Button>
+            )}
           </div>
-        ) : (
+        )}
+        {archived.isSuccess && tasks.length === 0 && (
           <ContentNotice
             icon={Archive}
             title="No archived tasks"

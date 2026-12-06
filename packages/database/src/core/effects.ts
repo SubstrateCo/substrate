@@ -1,4 +1,4 @@
-import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
+import { attentionHint, realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import type { DatabaseExecutor } from "./executor";
 import { recordOutbox, type OutboxBatch } from "./outbox/outbox";
@@ -9,6 +9,8 @@ export interface Committed<T> {
   mail?: "sharing"[];
   /** Set when the work queued Web Push deliveries. */
   push?: true;
+  /** Set when a routine's next run may have moved earlier: the scheduler checks again. */
+  routines?: true;
   outbox?: OutboxBatch;
 }
 
@@ -16,17 +18,23 @@ export class RepositoryEffects {
   private readonly hints = new Map<string, RealtimeHint>();
   private readonly mailKinds = new Set<"sharing">();
   private pushQueued = false;
+  private routinesMoved = false;
 
-  /** Records the unread notifications a write inserted. */
-  async notify<T extends { organizationId: string; actorId: string }>(
+  /**
+   * Records the unread notifications a write inserted. A recipient's `userId`, when known, also
+   * hears that their attention changed in that workspace, in every workspace they have open.
+   */
+  async notify<T extends { organizationId: string; actorId: string; userId?: string | null }>(
     write: () => Promise<T[]>,
   ): Promise<T[]> {
     const inserted = await write();
-    for (const row of inserted)
+    for (const row of inserted) {
       this.hint({
         audience: realtimeKeys.actor(row.organizationId, row.actorId),
         domain: "notifications",
       });
+      if (row.userId) this.hint(attentionHint(row.userId, row.organizationId));
+    }
     if (inserted.length) this.pushQueued = true;
     return inserted;
   }
@@ -43,10 +51,15 @@ export class RepositoryEffects {
     this.mailKinds.add(kind);
   }
 
+  routinesChanged() {
+    this.routinesMoved = true;
+  }
+
   merge(effects: RepositoryEffects) {
     for (const hint of effects.hints.values()) this.hint(hint);
     for (const kind of effects.mailKinds) this.mail(kind);
     if (effects.pushQueued) this.pushQueued = true;
+    if (effects.routinesMoved) this.routinesMoved = true;
   }
 
   committed<T>(result: T): Committed<T> {
@@ -56,6 +69,7 @@ export class RepositoryEffects {
     };
     if (this.mailKinds.size) committed.mail = [...this.mailKinds];
     if (this.pushQueued) committed.push = true;
+    if (this.routinesMoved) committed.routines = true;
     return committed;
   }
 }

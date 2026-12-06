@@ -1,10 +1,11 @@
-import type { CrmTimelineMode } from "@substrate/contracts/crm/input";
+import { crmBoardLimit, type CrmTimelineMode } from "@substrate/contracts/crm/input";
 
 import { queryOptions } from "@tanstack/react-query";
 
 import { cachedQuery, startsInAnyOrganization } from "../cached-data";
 import { queryKeys } from "../keys";
 import {
+  getBoardDeals,
   getDeal,
   getPipeline,
   listDeals,
@@ -29,26 +30,15 @@ export const dealsOptions = (
       }),
     retry: false,
   });
-export const pipelineDealLimit = 1000;
+export const pipelineDealLimit = crmBoardLimit;
 
+/** The open deals of the pipeline board, in one read. */
 export const pipelineDealsOptions = (organizationId: string, search = "") =>
   queryOptions({
     queryKey: [...queryKeys.crmList(organizationId, "deals", search, false), "pipeline"],
     meta: { refreshError: "Couldn’t refresh deals" },
-    queryFn: async ({ signal }) => {
-      const deals = [];
-      let afterEntityId: string | undefined;
-      for (;;) {
-        const page = await listDeals({
-          data: { organizationId, search, archived: "active", afterEntityId, outcome: "open" },
-          signal,
-        });
-        deals.push(...page);
-        afterEntityId = page.at(-1)?.entityId;
-        if (page.length < 100 || !afterEntityId || deals.length >= pipelineDealLimit)
-          return { deals, truncated: page.length === 100 };
-      }
-    },
+    queryFn: ({ signal }) =>
+      getBoardDeals({ data: { organizationId, search: search || undefined }, signal }),
     retry: false,
   });
 export const dealOptions = (organizationId: string, entityId: string) =>
@@ -95,3 +85,17 @@ export const crmTimelineOptions = (
       getCrmTimeline({ data: { organizationId, entityId, mode, ...before }, signal }),
     retry: false,
   });
+
+/** A deal names its company and contacts, whose titles it shows. */
+export const dealRecordCache = cachedQuery<typeof dealOptions>({
+  owns: (queryKey) =>
+    queryKey.length === queryKeys.crmRecord("", "deals", "").length &&
+    startsInAnyOrganization(queryKey, [...queryKeys.crm(""), "deals"]) &&
+    queryKey[4] !== "list",
+  shows: (detail) => ({
+    links: [
+      ...(detail.company ? [detail.company.entityId] : []),
+      ...detail.contacts.map(({ contact }) => contact.entityId),
+    ],
+  }),
+});

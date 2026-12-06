@@ -8,7 +8,7 @@ import type { SessionIdentity } from "../../core/session/identity";
 import { workspaceContext } from "../../core/session/workspace";
 import { proposalInput } from "../../features/agent-work/requests/proposals";
 import { proposeToolCall } from "../../features/mcp/execution/proposals";
-import { requireLiveTurn, type ServerTurn } from "../../features/mcp/execution/turn";
+import { resolveAgentCall, type ServerTurn } from "../../features/mcp/execution/turn";
 import { publishingTools } from "../../features/mcp/messaging/publishing";
 import { createMessagingService } from "../../features/messaging/service";
 import { createRepositories } from "../../repositories";
@@ -49,12 +49,10 @@ export async function agentWorkFixture(f: Fixture) {
     const context = await turn(spec);
     return f.db.transaction(async (tx) => {
       const resolved = await workspaceContext(tx, agentIdentity);
-      const live = await requireLiveTurn(
-        tx,
-        agentIdentity,
-        context,
-        callerOf(spec, agent.identity.installationId),
-      );
+      const installationId = callerOf(spec, agent.identity.installationId);
+      const live = (
+        await resolveAgentCall(tx, { ...agentIdentity, installationId }, context)
+      ).live();
       return work(resolved.context, resolved.actor, live);
     });
   };

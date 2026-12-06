@@ -75,7 +75,8 @@ const pageIcons: Record<AgentSettingsPage, LucideIcon> = {
 const pageDescriptions: Record<AgentSettingsPage, string> = {
   overview: "Its name, model and instructions.",
   appearance: "How it looks in messages, lists and pickers.",
-  running: "Where it runs and which of your messages start its work.",
+  running:
+    "Where it runs and which of your messages start its work. Its home desktop keeps each turn’s steps for 90 days after the turn ends.",
   routines: "Work it starts on a schedule.",
   subscriptions: "Record changes it listens for, and what it may do about them.",
   memory: "What it remembers about you and its work. Stored on its home desktop.",

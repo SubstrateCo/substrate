@@ -67,12 +67,17 @@ export function DirectMessageCreateMenu({
   onCreate,
   onMessagePerson,
   onMessageAgent,
+  onOpenChange,
+  loading = false,
 }: {
+  loading?: boolean;
   people?: PickerPerson[];
   agents?: PickerAgent[];
   onCreate: (kind: StartableConversationKind) => void;
   onMessagePerson?: (person: PickerPerson) => void;
   onMessageAgent?: (agent: PickerAgent) => void;
+  /** Lets the owner load `people` and `agents` only while the menu is open. */
+  onOpenChange?: (open: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -98,6 +103,8 @@ export function DirectMessageCreateMenu({
   const showEmail = (person: PickerPerson) =>
     (names.get(person.name.toLowerCase()) ?? 0) > 1 ||
     (!!search && !person.name.toLowerCase().includes(search));
+  let emptyText = search ? "No one here matches." : "No one else is in this workspace yet.";
+  if (loading) emptyText = "Loading people…";
   const choose = (choice: Choice) => {
     chosen.current = choice;
     setOpen(false);
@@ -107,6 +114,7 @@ export function DirectMessageCreateMenu({
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
+        onOpenChange?.(next);
         if (next) setQuery("");
       }}
     >
@@ -178,9 +186,7 @@ export function DirectMessageCreateMenu({
                 );
               })}
               {!matches.length && !agentMatches.length && (
-                <p className="px-2 py-2 text-sm text-muted-foreground">
-                  {search ? "No one here matches." : "No one else is in this workspace yet."}
-                </p>
+                <p className="px-2 py-2 text-sm text-muted-foreground">{emptyText}</p>
               )}
             </CommandGroup>
             <div className="border-t">

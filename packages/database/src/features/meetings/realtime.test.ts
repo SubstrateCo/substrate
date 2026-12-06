@@ -38,6 +38,12 @@ const conversationHint = (conversationId: string): RealtimeHint => ({
   audience: ["conversation", conversationId],
   domain: "meetings",
 });
+/** A change that only the call's participants see. */
+const callHint = (conversationId: string): RealtimeHint => ({
+  ...conversationHint(conversationId),
+  domain: "meetings",
+  scope: "call",
+});
 
 async function durable(committed: Committed<unknown>) {
   expect(committed.outbox).toBeDefined();
@@ -48,7 +54,7 @@ async function durable(committed: Committed<unknown>) {
   expect(stored?.changes.map(({ id: _id, ...hint }) => hint)).toEqual(committed.hints);
 }
 
-test("joining, leaving and ending a call record durable conversation hints", async () => {
+test("starting and ending a call hint the conversation; joining and leaving hint the call", async () => {
   const { alice, bob, joined, a } = await started();
   const messageHint: RealtimeHint = {
     audience: ["conversation", a.conversationId],
@@ -56,6 +62,7 @@ test("joining, leaving and ending a call record durable conversation hints", asy
     messageId: joined.result.snapshot.call!.threadId,
     threadId: null,
   };
+  const inCall = [callHint(a.conversationId), messageHint];
   const expected = [conversationHint(a.conversationId), messageHint];
   expect(joined.hints).toHaveLength(2);
   expect(joined.hints).toEqual(
@@ -66,14 +73,21 @@ test("joining, leaving and ending a call record durable conversation hints", asy
   );
   await durable(joined);
   const second = await bob.meetings.join(a.conversationId);
-  expect(second.hints).toEqual(expected);
+  expect(second.hints).toEqual(inCall);
   const left = await bob.meetings.leave({ ...a, participantId: second.result.participantId });
-  expect(left.hints).toEqual(expected);
+  expect(left.hints).toEqual(inCall);
   await durable(left);
   const ended = await alice.meetings.end(a);
   expect(ended.result.call).toBeNull();
   expect(ended.hints).toEqual(expected);
   await durable(ended);
+});
+
+test("the last person to leave ends the call with a hint every view reads", async () => {
+  const { alice, a } = await started();
+  const left = await alice.meetings.leave(a);
+  expect(left.result.call).toBeNull();
+  expect(left.hints).toContainEqual(conversationHint(a.conversationId));
 });
 
 test("heartbeats hint only for changed receive flags or demand, not renewal, order or duplicates", async () => {
@@ -93,16 +107,16 @@ test("heartbeats hint only for changed receive flags or demand, not renewal, ord
   expect(unchanged.outbox).toBeUndefined();
   expect(await f.db.select().from(realtimeOutbox)).toHaveLength(before.length);
   const flags = await bob.meetings.heartbeat({ ...heartbeat, receiveAudio: true });
-  expect(flags.hints).toEqual([conversationHint(a.conversationId)]);
+  expect(flags.hints).toEqual([callHint(a.conversationId)]);
   await durable(flags);
   const demand = { participantId: a.participantId, kind: "audio" as const };
   const ready = { ...heartbeat, receiveAudio: true, demands: [demand] };
   const changed = await bob.meetings.heartbeat(ready);
-  expect(changed.hints).toEqual([conversationHint(a.conversationId)]);
+  expect(changed.hints).toEqual([callHint(a.conversationId)]);
   await durable(changed);
   expect((await bob.meetings.heartbeat({ ...ready, demands: [demand, demand] })).hints).toEqual([]);
   expect((await bob.meetings.heartbeat({ ...ready, demands: [] })).hints).toEqual([
-    conversationHint(a.conversationId),
+    callHint(a.conversationId),
   ]);
 });
 
@@ -137,7 +151,7 @@ for (const closure of ["close", "fail", "session-gone"] as const) {
       [{ id: trackId, mid: "0" }],
       false,
     );
-    expect(active.hints).toEqual([conversationHint(a.conversationId)]);
+    expect(active.hints).toEqual([callHint(a.conversationId)]);
     await durable(active);
     const subscription = await bob.meetings.reserve(receiver, "subscribe", {
       ...receiver,
@@ -186,7 +200,7 @@ for (const closure of ["close", "fail", "session-gone"] as const) {
             },
             closePublication,
           );
-    expect(closed.hints).toEqual([conversationHint(a.conversationId)]);
+    expect(closed.hints).toEqual([callHint(a.conversationId)]);
     await durable(closed);
     const [subscriptionTrack] = await f.db
       .select()
@@ -206,7 +220,7 @@ test("the sweep hints when an expired endpoint is retired", async () => {
     .where(eq(meetingEndpoints.id, second.result.participantId));
   const swept = await Array.fromAsync(sweepMeetingState(f.db));
   expect(swept.flatMap((committed) => committed.hints)).toEqual([
-    conversationHint(a.conversationId),
+    callHint(a.conversationId),
     {
       audience: ["conversation", a.conversationId],
       domain: "messaging",

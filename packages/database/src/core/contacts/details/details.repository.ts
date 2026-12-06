@@ -187,21 +187,6 @@ export function contactDetailsRepository(
         return row;
       });
     },
-    setPrimaryIdentifier(contactId: string, id: string) {
-      return edit(contactId, async (ctx) => {
-        const existing = await requireIdentifier(ctx, contactId, id);
-        if (!existing.isPrimary)
-          await clearPrimary(ctx, contactIdentifiers, contactId, id, existing.type);
-        const [row] = await ctx.db
-          .update(contactIdentifiers)
-          .set({ isPrimary: true, updatedAt: new Date() })
-          .where(target(contactIdentifiers, contactId, id))
-          .returning()
-          .catch(primaryChanged);
-        if (!row) throw new AccessDeniedError();
-        return row;
-      });
-    },
     removeIdentifier(contactId: string, id: string) {
       return edit(contactId, async (ctx) => {
         const rows = await ctx.db

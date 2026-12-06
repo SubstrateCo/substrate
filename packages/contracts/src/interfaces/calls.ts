@@ -11,7 +11,6 @@ import { z } from "zod";
 export const interfaceTools = Object.entries(mcpTools)
   .filter(([name]) => toolCallPolicy(name as keyof typeof mcpTools, "interface") === "allow")
   .map(([name]) => name) as ServerToolName[];
-export const interfaceReadTools = interfaceTools.filter((name) => mcpTools[name].readOnly);
 export const interfaceWriteTools = interfaceTools.filter((name) => !mcpTools[name].readOnly);
 
 export function isInterfaceTool(name: string): name is ServerToolName {

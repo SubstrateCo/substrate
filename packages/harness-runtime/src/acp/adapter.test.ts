@@ -392,6 +392,37 @@ test("late ACP tool details improve the label and expose only a short result", a
   }
 });
 
+test("ACP tool updates that change nothing shown emit no item update", async () => {
+  const output = {
+    toolCallId: "t",
+    content: [{ type: "content" as const, content: { type: "text" as const, text: "Line" } }],
+  };
+  const f = await open({
+    protocolVersions: [2],
+    defaultTurn: [
+      { toolUpdate: { toolCallId: "t", title: "Tool", kind: "read", status: "in_progress" } },
+      { toolUpdate: { toolCallId: "t", status: "in_progress" } },
+      { toolUpdate: { toolCallId: "t", status: "in_progress" } },
+      { toolUpdate: output },
+      { toolUpdate: output },
+      { toolUpdate: { toolCallId: "t", status: "completed" } },
+    ],
+  });
+  try {
+    await f.adapter.turn({ inputIds: ["a"], text: "go" }, { mode: "interactive" });
+    const updates = f.events
+      .map((event) => event.body)
+      .filter((body) => body.type === "item.updated");
+    expect(updates).toEqual([
+      { type: "item.updated", itemId: "t", itemType: "read", title: "Read", status: "in_progress" },
+      { type: "item.updated", itemId: "t", itemType: "read", title: "Read", summary: "Line" },
+      { type: "item.updated", itemId: "t", itemType: "read", title: "Read", status: "completed" },
+    ]);
+  } finally {
+    await f.adapter.disconnect();
+  }
+});
+
 test("interactive permission requests open a host request and return the chosen option", async () => {
   const f = await open({ defaultTurn: [{ permission: { toolCallId: "t1" } }] });
   const opened = f.next("request.opened");

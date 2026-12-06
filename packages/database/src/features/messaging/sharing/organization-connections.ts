@@ -11,7 +11,7 @@ import { claimConversation } from "../access";
 import { endParticipation } from "../conversations/members";
 import { messagingConversations, messagingParticipants } from "../schema";
 import { messagingConnections } from "../sharing.schema";
-import { recordSharingEvents, requireSharingManager } from "./access";
+import { hintPartnerReaders, recordSharingEvents, requireSharingManager } from "./access";
 import { and, asc, eq, isNotNull, or } from "drizzle-orm";
 
 export function organizationSharingOperations(db: DatabaseExecutor, scope: SessionIdentity) {
@@ -32,11 +32,10 @@ export function organizationSharingOperations(db: DatabaseExecutor, scope: Sessi
             conversationId,
             hostOrganizationId: scope.organizationId,
             organizationId: partnerOrganizationId,
-            approvedBy: scope.userId,
           })
           .onConflictDoUpdate({
             target: [messagingConnections.conversationId, messagingConnections.organizationId],
-            set: { disconnectedAt: null, approvedBy: scope.userId, approvedAt: new Date() },
+            set: { disconnectedAt: null },
             setWhere: isNotNull(messagingConnections.disconnectedAt),
           })
           .returning();
@@ -46,9 +45,16 @@ export function organizationSharingOperations(db: DatabaseExecutor, scope: Sessi
           { targetOrganizationId: partnerOrganizationId },
         ]);
         const effects = effectsFor(tx);
-        for (const organizationId of [scope.organizationId, partnerOrganizationId])
-          effects.hint({ audience: realtimeKeys.organization(organizationId), domain: "access" });
-        effects.hint({ audience: realtimeKeys.conversation(conversationId), domain: "messaging" });
+        // The channel's readers on both sides see its partners in their conversation lists. The
+        // host's access does not change.
+        effects.hint({
+          audience: realtimeKeys.conversation(conversationId),
+          domain: "messaging",
+          scope: "members",
+        });
+        // Every member of the partner workspace can now read a public channel. No partner member
+        // reads a private channel yet; the partner's admins list it.
+        await hintPartnerReaders(tx, conversation, partnerOrganizationId);
         return { shared: true };
       });
     },

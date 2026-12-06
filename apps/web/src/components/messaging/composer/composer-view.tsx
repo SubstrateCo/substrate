@@ -1,6 +1,14 @@
 import { referenceQuery } from "@substrate/contracts/messaging/references";
 
-import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { ReactNode } from "react";
 
 import { ReferencePicker } from "../../context/references/reference-picker";
@@ -76,7 +84,11 @@ export function Composer({
 }) {
   const drafts = useContext(ComposerDrafts);
   if (!drafts) throw new Error("Composer requires ComposerDraftProvider");
-  const draft = drafts.get(draftKey) ?? "";
+  // Subscribed per draft: typing elsewhere, such as in the thread composer, does not render this one.
+  const draft = useSyncExternalStore(
+    (listener) => drafts.subscribe(draftKey, listener),
+    () => drafts.get(draftKey) ?? "",
+  );
   const setDraft = (value: string) => drafts.set(draftKey, value);
   const [pendingCaret, setPendingCaret] = useState<number | null>(null);
   const [initialFocus] = useState(autoFocus ? draft.length : null);

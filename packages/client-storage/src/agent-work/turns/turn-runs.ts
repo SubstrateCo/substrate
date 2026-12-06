@@ -24,8 +24,6 @@ export function turnRunView(row: TurnRunRow): AgentTurnRunView {
     sessionId: row.sessionId,
     userAgentId: row.userAgentId,
     epoch: row.epoch,
-    envelope: row.envelope,
-    prefixHash: row.prefixHash,
     eventCount: row.eventCount,
     createdAt: new Date(row.createdAt).toISOString(),
   };
@@ -59,6 +57,34 @@ export function turnRunRepository(run: RunTransaction) {
               memoryCursor: input.memoryCursor ?? null,
             },
           }),
+      ),
+    /** Whether an attempt of the turn ran here, without reading its input. */
+    ranHere: (organizationId: string, turnId: string) =>
+      run(async (tx) =>
+        Boolean(
+          await tx
+            .select({ attempt: turnRuns.attempt })
+            .from(turnRuns)
+            .where(and(eq(turnRuns.organizationId, organizationId), eq(turnRuns.turnId, turnId)))
+            .limit(1)
+            .get(),
+        ),
+      ),
+    /**
+     * The memory cursor the turn's first attempt here recorded, or undefined before any attempt.
+     * A retry rebuilds its memory block from it, without reading the attempts' input.
+     */
+    firstMemoryCursor: (organizationId: string, turnId: string) =>
+      run(async (tx) =>
+        (
+          await tx
+            .select({ memoryCursor: turnRuns.memoryCursor })
+            .from(turnRuns)
+            .where(and(eq(turnRuns.organizationId, organizationId), eq(turnRuns.turnId, turnId)))
+            .orderBy(asc(turnRuns.attempt))
+            .limit(1)
+            .all()
+        ).at(0),
       ),
     /** Every attempt of the turn that ran here, oldest first. */
     forTurn: (organizationId: string, turnId: string) =>

@@ -1,9 +1,11 @@
-import { queryOptions, skipToken } from "@tanstack/react-query";
+import { queryOptions, skipToken, type QueryClient } from "@tanstack/react-query";
 
 import {
   getDeleteImpact,
   listConversations,
   listManagedConversations,
+  listManagedMembers,
+  listMembers,
   listMessages,
 } from "@/api/messaging/requests";
 import { cachedQuery, startsInAnyOrganization } from "@/queries/cached-data";
@@ -14,6 +16,22 @@ export const managedConversationsQueryOptions = (organizationId: string) =>
     queryKey: queryKeys.managedConversations(organizationId),
     meta: { refreshError: "Couldn’t refresh conversations" },
     queryFn: ({ signal }) => listManagedConversations({ data: { organizationId }, signal }),
+    retry: false,
+  });
+
+/** One managed conversation's members, which the settings list loads when its member list opens. */
+export const managedMembersOptions = (organizationId: string, conversationId: string) =>
+  queryOptions({
+    queryKey: [...queryKeys.managedConversations(organizationId), "members", conversationId],
+    queryFn: ({ signal }) =>
+      listManagedMembers({ data: { organizationId, conversationId }, signal }),
+    retry: false,
+  });
+
+export const conversationMembersOptions = (organizationId: string, conversationId: string) =>
+  queryOptions({
+    queryKey: queryKeys.conversationMembers(organizationId, conversationId),
+    queryFn: ({ signal }) => listMembers({ data: { organizationId, conversationId }, signal }),
     retry: false,
   });
 
@@ -34,6 +52,20 @@ export const conversationsQueryOptions = (organizationId: string, conversationId
       listConversations({ data: { organizationId, conversationId }, signal }),
     retry: false,
   });
+
+/** One conversation from the loaded Messages list, or else read on its own. */
+export async function loadConversation(
+  client: QueryClient,
+  organizationId: string,
+  conversationId: string,
+) {
+  const listed = client
+    .getQueryData(conversationsQueryOptions(organizationId).queryKey)
+    ?.find((item) => item.id === conversationId);
+  if (listed) return listed;
+  const selected = await client.query(conversationsQueryOptions(organizationId, conversationId));
+  return selected.find((item) => item.id === conversationId);
+}
 
 const conversationLists = queryKeys.conversations("");
 

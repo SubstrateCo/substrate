@@ -59,7 +59,7 @@ export type TaskLinkRow = {
   targetReadable: boolean;
 };
 
-function linkRows(ctx: RepositoryContext, where: SQL) {
+function linkRows(ctx: RepositoryContext, where: SQL, from: SQL = sql`${entityLinks} link`) {
   return sql`
     SELECT link.id, link.relation_type AS kind, link.created_at AS "createdAt",
       src.entity_id AS "sourceId", src_header.title AS "sourceTitle", src.status AS "sourceStatus",
@@ -68,7 +68,7 @@ function linkRows(ctx: RepositoryContext, where: SQL) {
       tgt.entity_id AS "targetId", tgt_header.title AS "targetTitle", tgt.status AS "targetStatus",
       tgt.project_entity_id AS "targetProjectId", tgt_project.title AS "targetProjectName",
       ${ctx.readable(sql`tgt.entity_id`)} AS "targetReadable"
-    FROM ${entityLinks} link
+    FROM ${from}
     JOIN ${tasks} src ON src.organization_id = link.organization_id
       AND src.entity_id = link.source_entity_id
     JOIN ${tasks} tgt ON tgt.organization_id = link.organization_id
@@ -132,11 +132,41 @@ async function linkViews(ctx: RepositoryContext, where: SQL): Promise<TaskLinkVi
  * The caller checks project access and maps each row with toLinkView.
  */
 export function projectTaskLinkRows(ctx: RepositoryContext, projectEntityId: string) {
+  return linksAround(ctx, projectEntityId);
+}
+
+/** Like projectTaskLinkRows, for the links that touch the named tasks of the project. */
+export function namedTaskLinkRows(ctx: RepositoryContext, projectEntityId: string, ids: string[]) {
+  return linksAround(
+    ctx,
+    projectEntityId,
+    sql.join(
+      ids.map((id) => sql`${id}::uuid`),
+      sql`, `,
+    ),
+  );
+}
+
+function linksAround(ctx: RepositoryContext, projectEntityId: string, named?: SQL) {
+  // The links of each chosen task, by index, so links elsewhere are not read. A link between two
+  // chosen tasks comes once, from its source.
+  const linksOf = (end: SQL) => sql`
+    SELECT * FROM ${entityLinks} end_link
+    WHERE end_link.organization_id = project_task.organization_id
+      AND ${end} = project_task.entity_id`;
+  const sourceChosen = named
+    ? sql`(src.project_entity_id = ${projectEntityId} AND src.entity_id IN (${named}))`
+    : sql`src.project_entity_id = ${projectEntityId}`;
   return sql<
     TaskLinkRow[]
   >`coalesce((SELECT json_agg(l ORDER BY l."createdAt", l.id) FROM (${linkRows(
     ctx,
-    sql`(src.project_entity_id = ${projectEntityId} OR tgt.project_entity_id = ${projectEntityId})`,
+    sql`project_task.organization_id = ${ctx.scope.organizationId}
+      AND project_task.project_entity_id = ${projectEntityId}
+      ${named ? sql`AND project_task.entity_id IN (${named})` : sql``}
+      AND (link.source_entity_id = project_task.entity_id OR NOT ${sourceChosen})`,
+    sql`${tasks} project_task CROSS JOIN LATERAL (${linksOf(sql`end_link.source_entity_id`)}
+      UNION ALL ${linksOf(sql`end_link.target_entity_id`)}) link`,
   )}) l), '[]'::json)`;
 }
 
@@ -178,7 +208,8 @@ export async function addTaskLink(
       if (reverse) throw new ValidationError("These tasks are already marked as duplicates.");
     }
   };
-  await requireNewPair();
+  // An existing pair makes the insert conflict; only then is it read, to say which one it is.
+  // An existing link in the other direction cannot pass the cycle check below.
   if (link.relationType === "blocks") {
     const cycle = await db.execute(sql`
       WITH RECURSIVE blocked(entity_id) AS (

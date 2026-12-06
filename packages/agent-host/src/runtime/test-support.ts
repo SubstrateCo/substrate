@@ -21,6 +21,7 @@ import type {
   HostSession,
   HostTurn,
   HostReconcileInput,
+  HostReconcileResult,
   HostSteerResult,
 } from "@substrate/contracts/agent-work/control";
 import type { AgentWorkChange } from "@substrate/contracts/agent-work/desktop";
@@ -144,6 +145,8 @@ function fakeControlPlane(clock: () => number) {
   const waiting: HostItem[] = [];
   const calls: HostCall[] = [];
   const outage = { host: false };
+  /** When the server says the next queued item becomes available. */
+  const queue: Pick<HostReconcileResult, "nextAvailableAt"> = { nextAvailableAt: null };
   const recoveryItems: { turnId: string; body: string }[] = [];
 
   function session(kind: AgentSessionKind, id: string, userAgentId = agentId): HostSession {
@@ -511,12 +514,13 @@ function fakeControlPlane(clock: () => number) {
         if (result.items.length || result.waiting)
           inputs.push({ turnId: facts.turnId, attempt: facts.attempt, ...result });
       }
-      return { turns: await sync(), inputs };
+      return { turns: await sync(), inputs, nextAvailableAt: queue.nextAvailableAt };
     },
   };
 
   return {
     api,
+    queue,
     sessions,
     turns,
     waiting,
@@ -616,7 +620,8 @@ export async function runtimeFixture(
   } = {},
 ) {
   const path = options.path ?? ":memory:";
-  const store = await AgentWorkStore.open(path);
+  const statements: string[] = [];
+  const store = await AgentWorkStore.open(path, undefined, (query) => statements.push(query));
   await mkdir(join(tmpdir(), "opencode"), { recursive: true });
   const accountDirectory = await mkdtemp(join(tmpdir(), "opencode", "agent-work-host-"));
   let now = options.now ?? Date.parse("2026-06-01T10:00:00Z");
@@ -646,6 +651,8 @@ export async function runtimeFixture(
   const hooks: FixtureHooks = {};
   const closedRequests: CloseRequestStatus[] = [];
   const harness = { activeOrganizationId: organizationId };
+  /** Whether realtime hints reach the desktop. */
+  const realtime = { live: false };
   const closedOrganizations: string[] = [];
   const synchronizations = { count: 0 };
 
@@ -686,6 +693,7 @@ export async function runtimeFixture(
       closedRequests.push(status);
     },
     async requestAnswers() {
+      requestPosts.push({ method: "requestAnswers", body: null });
       const result = answers;
       answers = [];
       return result;
@@ -843,6 +851,7 @@ export async function runtimeFixture(
           return () => intervals.delete(milliseconds);
         },
         later,
+        realtimeLive: () => realtime.live,
       },
     );
   }
@@ -912,6 +921,13 @@ export async function runtimeFixture(
 
   return {
     store,
+    /** The local store statements an operation runs, BEGIN and COMMIT included. */
+    async storeStatements<T>(operation: () => Promise<T>) {
+      await settle();
+      statements.length = 0;
+      const result = await operation();
+      return { result, statements: [...statements] };
+    },
     apps,
     get runtime() {
       return runtime;
@@ -944,11 +960,8 @@ export async function runtimeFixture(
       intervals.get(30_000)?.();
       await settle();
     },
-    async heartbeat() {
-      intervals.get(60_000)?.();
-      await settle();
-    },
     closedOrganizations,
+    realtime,
     requestPosts,
     /** The statuses of the server requests the host closed, in order. */
     closedRequests,

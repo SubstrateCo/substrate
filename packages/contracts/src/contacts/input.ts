@@ -119,4 +119,3 @@ export const messageRecordSource = contactsWorkspace.extend({
 export const contactFromMessage = messageRecordSource
   .extend({ fields: contactFields.strict() })
   .strict();
-export type ContactFromMessageInput = z.input<typeof contactFromMessage>;

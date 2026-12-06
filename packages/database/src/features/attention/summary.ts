@@ -1,9 +1,10 @@
 import type { AttentionSummary } from "@substrate/contracts/attention";
+import type { RealtimeDomain } from "@substrate/contracts/realtime";
 
 import { incomingConnectionRequests } from "../../core/connections/invitations";
 import { connectionInvitations } from "../../core/connections/schema";
 import type { DatabaseExecutor } from "../../core/executor";
-import { invitation, member } from "../../core/organizations/schema";
+import { invitation } from "../../core/organizations/schema";
 import { pendingWorkspaceInvitations } from "../../core/organizations/user-invitations";
 import {
   humanWorkspaceContexts,
@@ -18,25 +19,43 @@ import { overdueDeals } from "../crm/deals/owned";
 import { crmDeals } from "../crm/schema";
 import { directUnreadGroupKeys } from "../notifications/groups";
 import { localToday } from "../notifications/preferences/preferences";
+import { notificationPreferences } from "../notifications/preferences/preferences.schema";
 import { dueTasks } from "../tasks/queries/attention";
 import { tasks } from "../tasks/tasks.schema";
-import { eq, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
 
 const key = (prefix: string, id: SQLWrapper) => sql<string>`${prefix} || ${id}::text`.as("key");
 
+/**
+ * Every kind of Focus row `focusKeyRows` counts, with the realtime domain whose user-audience hint
+ * tells its person, in every workspace they have open, that it changed. Clients of people with
+ * several workspaces rely on these hints and read only every 10 minutes as a backstop. A new kind
+ * of row needs an entry here, a hint, and a scenario in `hints.test.ts`.
+ */
+export const focusSources = {
+  /** An unread direct notification: notification inserts. Reads hint the reader. */
+  "direct-notification": "attention",
+  /** An open task due today: task activity that moves it, sent to its assignee. */
+  "due-task": "attention",
+  /** An open deal past its expected close: deal activity that moves it, sent to its owner. */
+  "overdue-deal": "attention",
+  /** A connection request to the workspace: sent to its admins. */
+  "connection-request": "attention",
+  /** An agent request, stopped turn or uncertain item: agent-work hints reach the owner. */
+  "agent-needs-you": "agent-work",
+  /** A routine an agent changed: agent-work hints reach the owner. */
+  "routine-approval": "agent-work",
+  /** An invitation to a workspace: organization hints reach the invited person. */
+  "workspace-invitation": "organization",
+} as const satisfies Record<string, RealtimeDomain>;
+export type FocusSource = keyof typeof focusSources;
+
 /** The workspaces whose Focus the account sees, in membership order. */
 export async function attentionWorkspaces(db: DatabaseExecutor, userId: string) {
-  const [memberships, workspaces] = await Promise.all([
-    db
-      .select({ organizationId: member.organizationId })
-      .from(member)
-      .where(eq(member.userId, userId)),
-    humanWorkspaceContexts(db, userId),
-  ]);
+  // The contexts come keyed by membership, so the memberships need no read of their own.
+  const workspaces = await humanWorkspaceContexts(db, userId);
   const resolved: (ResolvedWorkspace & { organizationId: string })[] = [];
-  for (const { organizationId } of memberships) {
-    const workspace = workspaces.get(organizationId);
-    if (workspace === undefined) continue;
+  for (const [organizationId, workspace] of workspaces) {
     const found =
       workspace ??
       (await workspaceContext(db, { userId, organizationId }).catch((error: Error) => {
@@ -108,11 +127,19 @@ export async function accountAttention(
   userId: string,
 ): Promise<AttentionSummary> {
   const { rows, organizationIds } = await focusKeyRows(db, userId);
-  const counts = await db.execute<{ organizationId: string | null; total: boolean; count: number }>(
+  // The stored zone rides on the total row, so the client needs no settings read to compare it.
+  const counts = await db.execute<{
+    organizationId: string | null;
+    total: boolean;
+    count: number;
+    timeZone: string | null;
+  }>(
     sql`
     WITH attention AS (${rows})
     SELECT organization_id AS "organizationId", GROUPING(organization_id) = 1 AS total,
-      count(DISTINCT key)::int AS count
+      count(DISTINCT key)::int AS count,
+      (SELECT ${notificationPreferences.timeZone} FROM ${notificationPreferences}
+        WHERE ${notificationPreferences.userId} = ${userId}) AS "timeZone"
     FROM attention GROUP BY GROUPING SETS ((organization_id), ())
   `,
   );
@@ -121,11 +148,13 @@ export async function accountAttention(
       !row.total && row.organizationId ? [[row.organizationId, row.count] as const] : [],
     ),
   );
+  const total = counts.find((row) => row.total);
   return {
-    count: counts.find((row) => row.total)?.count ?? 0,
+    count: total?.count ?? 0,
     organizations: organizationIds.map((organizationId) => ({
       organizationId,
       count: byOrganization.get(organizationId) ?? 0,
     })),
+    timeZone: total?.timeZone ?? null,
   };
 }

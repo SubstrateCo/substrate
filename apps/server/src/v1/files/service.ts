@@ -2,6 +2,7 @@ import { MAX_FILE_BYTES, type CreateUploadInput } from "@substrate/contracts/fil
 import { newId } from "@substrate/contracts/ids";
 import {
   finalObjectKey,
+  previewObjectKey,
   type StorageRepository,
   type StorageScope,
 } from "@substrate/database/storage";
@@ -117,11 +118,19 @@ export function createFileService(deps: FileServiceDependencies) {
       for (let round = 0; round < cleanupRounds; round++) {
         const candidates = await repository.cleanupCandidates(before);
         if (!candidates.length) break;
-        const removed = await storage.removeMany(
-          candidates.map((candidate) => candidate.objectKey),
+        // An image's preview goes with its object, whichever path deleted the file row.
+        const removed = new Set(
+          await storage.removeMany(
+            candidates.flatMap(({ objectKey }) => [objectKey, previewObjectKey(objectKey)]),
+          ),
         );
-        await repository.forgetCandidates(removed);
-        if (new Set(removed).size !== candidates.length)
+        const forgotten = candidates
+          .map((candidate) => candidate.objectKey)
+          .filter(
+            (objectKey) => removed.has(objectKey) && removed.has(previewObjectKey(objectKey)),
+          );
+        await repository.forgetCandidates(forgotten);
+        if (forgotten.length !== candidates.length)
           throw new Error("Storage cleanup did not remove every orphan.");
       }
       for (let round = 0; round < cleanupRounds; round++) {

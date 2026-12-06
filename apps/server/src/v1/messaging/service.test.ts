@@ -7,7 +7,7 @@ type SourcePage = Awaited<
   ReturnType<ReturnType<typeof scopeFixture>["repositories"]["messaging"]["listLinkSources"]>
 >;
 
-/** Serves `bodies`, newest first, in source pages of 50 like the repository. */
+/** Serves `bodies`, newest first, in source pages of 50; the repository's pages hold 100. */
 function linkSourceScope(bodies: string[]) {
   const scope = scopeFixture();
   const sources = bodies.map((body, index) => ({

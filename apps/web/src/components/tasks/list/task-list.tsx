@@ -2,7 +2,7 @@ import { taskStatusLabels, taskStatusValues, type TaskStatus } from "@substrate/
 
 import { useNavigate, useSearch } from "@tanstack/react-router";
 
-import { useId, type ReactNode } from "react";
+import { memo, useId, type ReactNode } from "react";
 
 import { ContentNotice } from "../../feedback/content-notice";
 import { TaskBoard } from "../board/task-board";
@@ -18,7 +18,7 @@ import {
   type TaskFilters,
   type TaskView,
 } from "./task-filters";
-import { TaskListItem, TaskListRowPreview } from "./task-list-item";
+import { TaskListItem, TaskListRowPreview, type TaskItemProps } from "./task-list-item";
 import { TaskFilterLayout, TaskGroupHeaderLayout } from "./task-list-layout";
 import { TaskListToolbar } from "./task-list-toolbar";
 import { IconAction } from "@/components/feedback/actions/icon-action";
@@ -29,6 +29,7 @@ import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import { Heading } from "@/components/ui/heading";
 import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useLatestCallback } from "@/hooks/use-latest-callback";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { preferences, usePreference } from "@/lib/device-preferences";
 import { isArchivedTask } from "@/lib/tasks/task-status";
@@ -114,9 +115,12 @@ export function TaskList({
   const collapsed = usePreference(sections);
   const actorsById = new Map(detail.actors.map((actor) => [actor.entityId, actor] as const));
   const tasksById = new Map(detail.tasks.map((task) => [task.entityId, task] as const));
-  // Archived tasks have their own tab. They still name parents and block linked tasks.
+  const parentTitles = new Map(
+    [...detail.archivedParents, ...detail.tasks].map((task) => [task.entityId, task.title]),
+  );
+  // Archived tasks have their own tab and read. They still name parents and block linked tasks.
   const liveTasks = detail.tasks.filter((task) => !isArchivedTask(task));
-  const archivedCount = detail.tasks.length - liveTasks.length;
+  const { archivedCount } = detail;
   const assignees = detail.actors.filter((actor) =>
     liveTasks.some((task) => task.assigneeActorEntityId === actor.entityId),
   );
@@ -125,9 +129,7 @@ export function TaskList({
   const tasks = filterTasks(liveTasks, filters, blocked);
   const cues: TaskCues = (task) => ({
     assignee: task.assigneeActorEntityId ? actorsById.get(task.assigneeActorEntityId) : undefined,
-    parentTitle: task.parentTaskEntityId
-      ? tasksById.get(task.parentTaskEntityId)?.title
-      : undefined,
+    parentTitle: task.parentTaskEntityId ? parentTitles.get(task.parentTaskEntityId) : undefined,
     blocked: blocked.has(task.entityId),
   });
   const onStatusChange = canEdit
@@ -143,6 +145,11 @@ export function TaskList({
           );
       }
     : undefined;
+  // Stable handlers, so a task change re-renders only that task's memoised row or card.
+  const changeStatus = useLatestCallback((taskId: string, status: TaskStatus) =>
+    onStatusChange?.(taskId, status),
+  );
+  const select = useLatestCallback(onSelect);
   return (
     <section aria-label="Project tasks" className="@container flex min-h-0 min-w-0 flex-1 flex-col">
       <PageBody
@@ -175,9 +182,9 @@ export function TaskList({
           tasks={tasks}
           cues={cues}
           selectedId={selectedId}
-          onSelect={onSelect}
+          onSelect={select}
           onCreate={onCreate}
-          onStatusChange={onStatusChange}
+          onStatusChange={onStatusChange && changeStatus}
           statusPending={statusPending}
           collapsed={collapsed}
           onToggle={(status, collapse) => sections.write({ ...collapsed, [status]: collapse })}
@@ -298,6 +305,29 @@ type TaskStatusGroupsProps = {
   onToggle: (status: TaskStatus, collapse: boolean) => void;
 };
 
+/**
+ * One task row. It takes the task's own values and the list's stable handlers, so a change to
+ * another task, such as a patched row, does not render it again.
+ */
+const TaskListRow = memo(function TaskListRow({
+  task,
+  onSelect,
+  onStatusChange,
+  ...row
+}: Omit<TaskItemProps, "onSelect" | "onStatusChange"> & {
+  onSelect: (id: string) => void;
+  onStatusChange?: (taskId: string, status: TaskStatus) => void;
+}) {
+  return (
+    <TaskListItem
+      {...row}
+      task={task}
+      onSelect={() => onSelect(task.entityId)}
+      onStatusChange={onStatusChange && ((next) => onStatusChange(task.entityId, next))}
+    />
+  );
+});
+
 function TaskStatusGroupRows({
   tasks,
   cues,
@@ -339,16 +369,14 @@ function TaskStatusGroupRows({
                 source={status === dragged?.status}
               >
                 {rows?.map((task) => (
-                  <TaskListItem
+                  <TaskListRow
                     key={task.entityId}
                     task={task}
                     {...cues(task)}
                     selected={task.entityId === selectedId}
                     statusPending={statusPending}
-                    onSelect={() => onSelect(task.entityId)}
-                    onStatusChange={
-                      onStatusChange ? (next) => onStatusChange(task.entityId, next) : undefined
-                    }
+                    onSelect={onSelect}
+                    onStatusChange={onStatusChange}
                   />
                 ))}
                 {/* A slot folds open where the dragged row will land. It goes at once on

@@ -53,8 +53,10 @@ test("a follow-up task checks the tasks and CRM apps before cached receipts", as
   const receiptIndex = queries.findIndex((query) => query.includes('"idempotent_requests"'));
   expect(receiptIndex).toBeGreaterThan(0);
   const guards = queries.slice(0, receiptIndex);
-  // One guard for the tool's own app, one for CRM because the task follows up a record.
-  expect(guards.filter((query) => query.includes('from "organization_apps"'))).toHaveLength(1);
+  // The call's identity read gives the enabled apps for both guards: the tool's own app, and CRM
+  // because the task follows up a record. Baseline: a separate apps read.
+  expect(guards.filter((query) => query.includes('"organization_apps"'))).toHaveLength(1);
+  expect(guards.filter((query) => query.startsWith('select "app_id"'))).toEqual([]);
   const setApp = (app: "tasks" | "crm", enabled: boolean) =>
     f.db
       .update(organizationApps)
@@ -75,7 +77,8 @@ test("a follow-up task checks the tasks and CRM apps before cached receipts", as
   }
 });
 
-test("committed MCP reads use one transaction and raw validation opens none", async () => {
+// Audited read-only tools on read-only connections use none: see turn.test.ts.
+test("MCP calls on the main database use one transaction and raw validation opens none", async () => {
   const { identity } = await fixture();
   const tracked = trackedTransactions();
   const result = await executeCommittedTool(tracked.db, identity, "get_me", {}, turn);

@@ -1,67 +1,87 @@
 import type { TurnContext, WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import type { ServerToolName } from "@substrate/contracts/agent-tools/tools";
 
-import { userAgentActor } from "../../../core/actors/provisioning/provisioning";
-import { commit } from "../../../core/effects";
+import { commit, type Committed } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
-import type { SessionIdentity } from "../../../core/session/identity";
-import { workspaceContext } from "../../../core/session/workspace";
 import { ValidationError } from "../../../errors";
-import { subscriptionTurnLevel } from "../../agent-work/subscriptions/level";
 import type { FileContentReader } from "../files";
-import { executeAgentToolInTransaction, parseAgentToolInput } from "./tool-execution";
+import {
+  executeAgentToolInTransaction,
+  parseAgentToolInput,
+  usesOptionalApps,
+} from "./tool-execution";
 import { decideToolCall } from "./tool-policy";
-import { requireLiveTurn, requireTurnPlaces } from "./turn";
+import { requireTurnPlaces, resolveAgentCall, type AgentCaller } from "./turn";
+
+/** The owner of an agent, calling for it from a desktop. */
+type AgentOwner = Extract<AgentCaller, { userAgentId: string }>;
 
 /** Authorize before object storage I/O. Execution rechecks the lease before publishing metadata. */
 export async function authorizeAgentFileUpload(
   db: DatabaseExecutor,
-  owner: SessionIdentity & { userAgentId: string; installationId?: string },
+  owner: AgentOwner,
   turn: TurnContext,
 ) {
-  const actor = await userAgentActor(db, owner);
-  const identity = { ...owner, actorEntityId: actor.entityId };
   await db.transaction(async (tx) => {
-    await workspaceContext(tx, identity);
-    const live = await requireLiveTurn(tx, identity, turn, owner.installationId);
-    const level = await subscriptionTurnLevel(tx, live);
-    const rule = decideToolCall(live, "upload_file", { level });
+    const call = await resolveAgentCall(tx, owner, turn);
+    const live = call.live();
+    const rule = decideToolCall(live, "upload_file", { level: call.subscriptionLevel });
     if (rule.type === "refuse") throw new ValidationError(rule.message);
-    await requireTurnPlaces(tx, identity, live);
+    await requireTurnPlaces(tx, call.identity, live);
   });
 }
 
-type CallerIdentity = SessionIdentity & { actorEntityId: string; installationId?: string };
-
 export async function executeAgentTool<K extends ServerToolName>(
   db: DatabaseExecutor,
-  identity: CallerIdentity,
+  caller: AgentCaller,
   tool: K,
   raw: WorkspaceApiRequest["input"],
   turn: TurnContext,
   reader?: FileContentReader,
 ) {
   const input = parseAgentToolInput(tool, raw);
-  return commit(db, (tx) => executeAgentToolInTransaction(tx, identity, tool, input, turn, reader));
+  return commit(db, (tx) => executeAgentToolInTransaction(tx, caller, tool, input, turn, reader));
 }
 
-/** Runs a call for the owner's agent, as the agent's actor in this organization. */
+/**
+ * Tools whose handlers were audited to only read: no ledger row, no hint, no lazy creation. They
+ * run without BEGIN and COMMIT on a read-only connection, where a write fails instead of running
+ * outside a transaction. Add a tool only after auditing its handler.
+ */
+const autocommitTools: ReadonlySet<ServerToolName> = new Set(["get_me", "list_projects"]);
+
+/**
+ * Runs a call for the owner's agent, as the agent's actor in this organization. The agent and its
+ * turn resolve before the input is parsed: a caller that may not act learns nothing about input.
+ * `readOnly` is a database whose connections are read-only; an audited tool runs on it without a
+ * transaction, every other tool in one transaction on `db`.
+ */
 export async function executeUserAgentTool<K extends ServerToolName>(
   db: DatabaseExecutor,
-  owner: SessionIdentity & { userAgentId: string; installationId?: string },
+  owner: AgentOwner,
   tool: K,
   raw: WorkspaceApiRequest["input"],
   turn: TurnContext,
   reader?: FileContentReader,
+  readOnly?: DatabaseExecutor,
 ) {
-  const { organizationId, userId, installationId } = owner;
-  const actor = await userAgentActor(db, owner);
-  return executeAgentTool(
-    db,
-    { organizationId, userId, actorEntityId: actor.entityId, installationId },
-    tool,
-    raw,
-    turn,
-    reader,
-  );
+  if (readOnly && autocommitTools.has(tool)) {
+    // Each statement sees its own snapshot under READ COMMITTED, as it would inside BEGIN.
+    const call = await resolveAgentCall(readOnly, owner, turn, { apps: usesOptionalApps(tool) });
+    const input = parseAgentToolInput(tool, raw);
+    const result = await executeAgentToolInTransaction(readOnly, call, tool, input, turn, reader);
+    const hints: Committed<typeof result>["hints"] = [];
+    return { result, hints };
+  }
+  return commit(db, async (tx) => {
+    const call = await resolveAgentCall(tx, owner, turn, { apps: usesOptionalApps(tool) });
+    return executeAgentToolInTransaction(
+      tx,
+      call,
+      tool,
+      parseAgentToolInput(tool, raw),
+      turn,
+      reader,
+    );
+  });
 }

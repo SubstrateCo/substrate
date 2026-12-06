@@ -2,7 +2,11 @@ import { QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import { queryKeys } from "../../keys";
 import { domainTargets, invalidateTargets } from "../../targets";
+import { messagesQueryOptions } from "../options";
+import { unreadCountsOptions } from "../unread/read-state";
 import { invalidateChangedMessage } from "./mutations";
+import type { unreadCounts } from "@/api/messaging/read-state";
+import type { Message } from "@/api/messaging/requests";
 import { expect, test } from "bun:test";
 
 test("local message changes refresh their conversation and references, not other histories or profiles", async () => {
@@ -45,6 +49,57 @@ test("local message changes refresh their conversation and references, not other
     expect(reads).toEqual([...affected.map(() => 1), ...untouched.map(() => 0)]);
     for (const key of affected) expect(client.getQueryData(key)).toEqual(["updated"]);
     for (const key of untouched) expect(client.getQueryData(key)).toEqual(["old"]);
+  } finally {
+    stops.forEach((stop) => stop());
+    client.clear();
+  }
+});
+
+test("an own edit or deletion of a loaded message recounts only its conversation's unread row", async () => {
+  const client = new QueryClient();
+  let fullReads = 0;
+  const oneReads: (string | undefined)[] = [];
+  const row = (conversationId: string, unreadCount: number) => ({
+    conversationId,
+    unreadCount,
+    mentionCount: 0,
+    badgeCount: 0,
+    firstUnreadMessageId: null,
+    unreadReplyThreadIds: [],
+  });
+  const stops = [
+    new QueryObserver(client, {
+      ...unreadCountsOptions("org"),
+      initialData: [row("conversation", 2), row("other", 1)],
+      staleTime: Infinity,
+      queryFn: async () => {
+        fullReads++;
+        return [];
+      },
+    }).subscribe(() => {}),
+    new QueryObserver(client, {
+      ...messagesQueryOptions("org", "conversation"),
+      // SAFETY: the change reads only the loaded message's ID and thread.
+      initialData: [{ id: "message", threadId: null } as Message],
+      staleTime: Infinity,
+      queryFn: async () => [],
+    }).subscribe(() => {}),
+  ];
+  // SAFETY: the recount reads only `data.conversationId`.
+  const loadUnread = (async ({ data }: Parameters<typeof unreadCounts>[0]) => {
+    oneReads.push(data.conversationId);
+    return [row("conversation", 1)];
+  }) as typeof unreadCounts;
+  try {
+    await invalidateChangedMessage(client, "org", "conversation", "message", "edits", {
+      loadUnread,
+    });
+    expect(oneReads).toEqual(["conversation"]);
+    expect(fullReads).toBe(0);
+    expect(client.getQueryData(unreadCountsOptions("org").queryKey)).toEqual([
+      row("conversation", 1),
+      row("other", 1),
+    ]);
   } finally {
     stops.forEach((stop) => stop());
     client.clear();
@@ -103,6 +158,45 @@ test("message edits and deletions refresh open search excerpts without touching 
       unsubscribe();
       client.clear();
     }
+  }
+});
+
+test("an own edit of a loaded message refreshes what its echo would, not the conversation list", async () => {
+  const client = new QueryClient();
+  const keys = {
+    list: queryKeys.conversationList("org"),
+    timeline: queryKeys.messages("org", "conversation"),
+    thread: queryKeys.messages("org", "conversation", "root"),
+    unread: queryKeys.messageUnread("org"),
+  };
+  const data = {
+    list: [],
+    timeline: [{ id: "root", threadId: null }],
+    thread: [{ id: "reply", threadId: "root" }],
+    unread: [],
+  };
+  const reads = { list: 0, timeline: 0, thread: 0, unread: 0 };
+  const names = ["list", "timeline", "thread", "unread"] as const;
+  const stops = names.map((name) => {
+    const read = async () => {
+      reads[name]++;
+      return data[name];
+    };
+    return new QueryObserver(client, {
+      queryKey: keys[name],
+      initialData: data[name],
+      staleTime: Infinity,
+      queryFn: () => read(),
+    }).subscribe(() => {});
+  });
+  try {
+    await invalidateChangedMessage(client, "org", "conversation", "reply", "edits");
+    expect(reads).toEqual({ list: 0, timeline: 0, thread: 1, unread: 1 });
+    await invalidateChangedMessage(client, "org", "conversation", "root", "settles");
+    expect(reads).toEqual({ list: 0, timeline: 1, thread: 2, unread: 1 });
+  } finally {
+    stops.forEach((stop) => stop());
+    client.clear();
   }
 });
 

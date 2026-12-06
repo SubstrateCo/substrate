@@ -1,16 +1,27 @@
-import { claimSharingMail, finishSharingMail } from "@substrate/database/messaging";
+import {
+  claimSharingMail,
+  finishSharingMail,
+  mailRetryDelayMs,
+} from "@substrate/database/messaging";
 import type { Database } from "@substrate/database/trusted";
 
 import type { MailService } from "../../../mail/service";
 import type { CommittedPublisher } from "../../../shared/committed";
-import { SharingMailWorker } from "./mail-worker";
+import { createWorkerLoop, systemTimers, type Timers } from "../../../shared/wake-loop";
+import { SharingMailWorker, sharingMailBatch } from "./mail-worker";
+
+/** Finds invitations whose wake a crash lost, and attempts a crash left claimed. */
+const sharingMailBackstopMs = 5 * 60_000;
 
 export function createSharingMail(deps: {
   db: Database;
   mail: MailService;
   publish: CommittedPublisher;
+  timers?: Timers;
 }) {
-  const { db, mail, publish: publishCommitted } = deps;
+  const { db, mail, publish: publishCommitted, timers = systemTimers } = deps;
+  // Invitations attempted in the current run: a full batch means more may wait.
+  let attempted = 0;
   const worker = new SharingMailWorker({
     claim: async () => publishCommitted(await claimSharingMail(db)),
     send: (invitation) =>
@@ -19,22 +30,22 @@ export function createSharingMail(deps: {
         organizationName: invitation.organizationName,
       }),
     finish: async (invitation, sent) => {
+      attempted++;
       await publishCommitted(await finishSharingMail(db, invitation.id, invitation.attempt, sent));
+      // A failed attempt is retried when its backoff ends.
+      if (!sent) loop.wake(timers.now() + mailRetryDelayMs(invitation.attempt));
     },
     reportFailure: (message) => console.warn(message),
   });
-
-  function start() {
-    const trigger = () => {
-      void publishCommitted({ result: null, hints: [], mail: ["sharing"] });
-    };
-    trigger();
-    const timer = setInterval(trigger, 30_000);
-    timer.unref();
-    return async () => {
-      clearInterval(timer);
-      await worker.idle();
-    };
-  }
-  return { worker, start };
+  // A new invitation wakes the worker as its write commits; failed attempts wake it at their retry.
+  const loop = createWorkerLoop(
+    worker,
+    () => {
+      const full = attempted >= sharingMailBatch;
+      attempted = 0;
+      return full ? timers.now() : undefined;
+    },
+    { backstopMs: sharingMailBackstopMs, timers },
+  );
+  return { start: loop.start, trigger: () => loop.wake(), idle: loop.idle };
 }

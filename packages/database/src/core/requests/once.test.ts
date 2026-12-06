@@ -21,18 +21,15 @@ test("a request is claimed once per actor, operation and request ID, and the cla
     operation: "get_record_discussion",
     requestId: crypto.randomUUID(),
   };
-  const turn = { turnId: crypto.randomUUID(), attempt: 2 };
   const output = { conversationId: crypto.randomUUID() };
   const claim = (receipt: typeof key, fingerprint = "parsed input") =>
-    claimRequest(f.db, receipt, fingerprint, turn);
+    claimRequest(f.db, receipt, fingerprint);
   expect(await claim(key)).toBeNull();
   await saveRequestResult(f.db, key, output);
   expect(await claim(key)).toMatchObject({
     ...key,
     fingerprint: "parsed input",
     result: output,
-    turnId: turn.turnId,
-    attempt: 2,
   });
   expect(await rejection(claim(key, "other input"))).toBeInstanceOf(ConflictError);
   for (const other of [
@@ -46,7 +43,7 @@ test("a request is claimed once per actor, operation and request ID, and the cla
   expect(
     await rejection(
       f.db.transaction(async (tx) => {
-        await claimRequest(tx, aborted, "parsed input", turn);
+        await claimRequest(tx, aborted, "parsed input");
         await saveRequestResult(tx, aborted, output);
         throw failure;
       }),

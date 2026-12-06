@@ -10,14 +10,12 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { MeetingNativeShare } from "@/components/meetings/meeting-native-share";
 import { MeetingSession } from "@/components/meetings/session/meeting-session";
-import { createMeetingSoundController } from "@/components/meetings/sounds";
+import { useMeetingSounds } from "@/components/meetings/sounds/use-meeting-sounds";
 import {
   meetingWindowHeartbeatMs,
   openMeetingWindowChannel,
 } from "@/components/meetings/window/meeting-window-channel";
 import { Button } from "@/components/ui/button";
-import { useDisposeOnUnmount } from "@/hooks/use-dispose-on-unmount";
-import { useMeetingRingPreferences } from "@/lib/device-preferences/meeting-ring";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { VideoOff } from "lucide-react";
 
@@ -46,15 +44,7 @@ export function MeetingWindow({
   // Keep the session once it loads. If channel access ends, the session shows that and leaves.
   const [conversation, setConversation] = useState(found);
   if (found && found !== conversation) setConversation(found);
-  const [sounds] = useState(createMeetingSoundController);
-  const preferences = useMeetingRingPreferences(userId);
-  useEffect(() => {
-    void sounds.setOutputDevice(preferences.speakerId);
-  }, [preferences.speakerId, sounds]);
-  useEffect(() => {
-    sounds.setRingVolume(preferences.volume);
-  }, [preferences.volume, sounds]);
-  useDisposeOnUnmount(sounds, (controller) => controller.dispose());
+  const sounds = useMeetingSounds(userId);
   useEffect(() => {
     const scope = { organizationId, conversationId, threadId };
     const channel = openMeetingWindowChannel((message) => {

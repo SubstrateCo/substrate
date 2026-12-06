@@ -1,6 +1,6 @@
 import type { PresenceClientMessage } from "@substrate/contracts/presence";
 import { realtimeEvent, realtimeKeys } from "@substrate/contracts/realtime";
-import type { RealtimeEvent } from "@substrate/contracts/realtime";
+import type { RealtimeEvent, RealtimeMessage } from "@substrate/contracts/realtime";
 import type { RealtimeReceiver } from "@substrate/database/realtime";
 
 import { createRealtimeHub } from "./hub";
@@ -41,7 +41,7 @@ function fixture(options: Parameters<typeof createRealtimeHub>[1] = {}) {
     );
     const connection = await hub.reserve(new Headers({ cookie }), organizationId);
     if (!connection) throw new Error("Reservation rejected");
-    const events: RealtimeEvent[] = [];
+    const events: RealtimeMessage[] = [];
     const closed: number[] = [];
     let buffered = 0;
     let terminated = false;
@@ -193,6 +193,18 @@ test("changes forward their record identifiers, which the client contract accept
     messageId: "message",
     threadId: null,
   });
+  // A read sent to the reader names the conversation it read.
+  await f.hub.publish({
+    id: crypto.randomUUID(),
+    audience: realtimeKeys.actor("org", "user-actor"),
+    domain: "messaging",
+    scope: "read",
+    conversationId: "conversation",
+  });
+  expect(realtimeEvent.parse(viewer.events.pop())).toMatchObject({
+    conversationId: "conversation",
+    scope: "read",
+  });
   const elsewhere = await f.connect("user", "other-org");
   await f.hub.publish({
     id: crypto.randomUUID(),
@@ -252,17 +264,52 @@ test("revocation and workspace drift stop delivery by the next session check", a
   await f.publish(realtimeKeys.organization("org"));
   expect(f.checks).toBe(3);
   for (const peer of peers) expect(peer.events).toHaveLength(2);
+  // Hints force checks on session and access changes, so the periodic check is a 5-minute backstop.
+  for (const peer of peers) f.hub.pong(peer.connection);
   await f.hub.tick(Date.now() + 60_000);
+  expect(f.checks).toBe(3);
+  for (const peer of peers) f.hub.pong(peer.connection);
+  await f.hub.tick(Date.now() + 5 * 60_000);
   await f.publish(realtimeKeys.organization("org"));
   for (const peer of peers) {
-    expect(peer.events).toHaveLength(2);
+    expect(peer.events.filter((event) => event.type !== "heartbeat")).toHaveLength(2);
     expect(peer.closed).toEqual([1008]);
   }
+  expect(f.checks).toBe(6);
   expect(f.hub.size).toBe(0);
 });
 
+test("a session is checked again when it expires, before the backstop", async () => {
+  const f = fixture({ heartbeatMs: 1 });
+  const start = Date.now();
+  const authenticate = f.deps.authenticate.bind(f.deps);
+  f.deps.authenticate = async (headers, organizationId) => {
+    const identity = await authenticate(headers, organizationId);
+    return identity && { ...identity, sessionExpiresAt: start + 30_000 };
+  };
+  const peer = await f.connect("expiring");
+  f.sessions.delete(peer.cookie);
+  await f.hub.tick(start + 29_999);
+  f.hub.pong(peer.connection);
+  expect(peer.closed).toEqual([]);
+  await f.hub.tick(start + 30_000);
+  expect(peer.closed).toEqual([1008]);
+  expect(f.checks).toBe(2);
+});
+
+test("an organization hint, which includes its deletion, rechecks the session before delivery", async () => {
+  const f = fixture();
+  const removed = await f.connect("removed");
+  const live = await f.connect("live");
+  f.sessions.delete(removed.cookie);
+  await f.publish(realtimeKeys.organization("org"), "organization");
+  expect(removed.closed).toEqual([1008]);
+  expect(live.events.slice(1)).toMatchObject([{ domain: "organization" }]);
+  f.hub.stop();
+});
+
 for (const domain of ["session", "access"] as const) {
-  test(`${domain} hints recheck the session before delivery`, async () => {
+  test(`${domain} hints to a person recheck their session before delivery`, async () => {
     const f = fixture();
     const peers = [
       await f.connect("revoked"),
@@ -271,7 +318,8 @@ for (const domain of ["session", "access"] as const) {
     ];
     const live = await f.connect("live");
     drift(f, peers);
-    await f.publish(realtimeKeys.organization("org"), domain);
+    for (const user of ["revoked", "moved", "recreated", "live"])
+      await f.publish(realtimeKeys.user(user), domain);
     for (const peer of peers) {
       expect(peer.events).toMatchObject([{ version: 1, type: "ready" }]);
       expect(peer.closed).toEqual([1008]);
@@ -281,6 +329,23 @@ for (const domain of ["session", "access"] as const) {
     f.hub.stop();
   });
 }
+
+test("an access hint to a workspace, actor or record names grants and checks no session", async () => {
+  const f = fixture();
+  const peers = [await f.connect("first"), await f.connect("second")];
+  const checks = f.checks;
+  await f.publish(realtimeKeys.organization("org"), "access");
+  await f.publish(realtimeKeys.actor("org", "first-actor"), "access");
+  await f.publish(realtimeKeys.entity("org", "project"), "access");
+  expect(f.checks - checks).toBe(0);
+  for (const peer of peers)
+    expect(peer.events.slice(1)).toMatchObject([
+      { domain: "access" },
+      { domain: "access" },
+      { domain: "access" },
+    ]);
+  f.hub.stop();
+});
 
 test("a conversation change to fifty other-workspace connections resolves its audience once without session lookups", async () => {
   const f = fixture();
@@ -316,13 +381,32 @@ test("a change checks only the stale sessions of its recipients", async () => {
     return authenticate(headers, organizationId);
   };
   await f.publish(realtimeKeys.conversation("shared"));
-  await f.publish(realtimeKeys.organization("org"), "access");
+  await f.publish(realtimeKeys.organization("org"), "organization");
   expect(checked).toEqual([member.cookie, member.cookie]);
   expect(member.events.slice(1)).toMatchObject([
     { conversationId: "shared" },
-    { domain: "access" },
+    { domain: "organization" },
   ]);
   for (const other of others) expect(other.events).toHaveLength(1);
+  f.hub.stop();
+});
+
+test("each audience is resolved for exactly the connections it could reach", async () => {
+  const f = fixture();
+  const asked: Record<string, string[]> = {};
+  f.deps.recipients = async (audience, candidates) => {
+    asked[audience[0]] = candidates.map((candidate) => candidate.userId);
+    return (identity) => identity.userId !== "reader-b";
+  };
+  const readers = [await f.connect("reader-a", "org"), await f.connect("reader-b", "org")];
+  const elsewhere = await f.connect("elsewhere", "other-org");
+  await f.hub.publish(
+    { id: crypto.randomUUID(), audience: realtimeKeys.entity("org", "record"), domain: "records" },
+    { id: crypto.randomUUID(), audience: realtimeKeys.organization("other-org"), domain: "access" },
+  );
+  expect(asked).toEqual({ entity: ["reader-a", "reader-b"], organization: ["elsewhere"] });
+  expect(readers.map((reader) => reader.events.length)).toEqual([2, 1]);
+  expect(elsewhere.events).toHaveLength(2);
   f.hub.stop();
 });
 
@@ -394,6 +478,25 @@ test("heartbeat pings without a session lookup until the session check is due", 
   await f.hub.tick(start + 31);
   expect(f.checks - checks).toBe(1);
   expect(live.pings).toBe(3);
+  f.hub.stop();
+});
+
+test("each heartbeat also sends a message that browsers can see", async () => {
+  const f = fixture({ heartbeatMs: 10, sessionCheckMs: 30 });
+  const live = await f.connect("live");
+  const start = Date.now();
+  await f.hub.tick(start + 1);
+  f.hub.pong(live.connection);
+  await f.hub.tick(start + 12);
+  const heartbeats = live.events.filter((event) => event.type === "heartbeat");
+  expect(heartbeats).toHaveLength(2);
+  // Each heartbeat carries the cursor: nothing was published, so it stands at sequence 0.
+  for (const heartbeat of heartbeats)
+    expect(heartbeat).toEqual({
+      version: 1,
+      type: "heartbeat",
+      cursor: expect.stringMatching(/:0$/),
+    });
   f.hub.stop();
 });
 
@@ -517,4 +620,77 @@ test("shutdown while authorization is pending prevents a late delivery", async (
   await rejects(f.hub.reserve(new Headers({ cookie: viewer.cookie }), "org"), {
     message: "Realtime capacity reached",
   });
+});
+
+function recordViewing(f: ReturnType<typeof fixture>) {
+  const extended: string[][] = [];
+  const ended: string[][] = [];
+  const keys = (views: { actorEntityId: string; conversationId: string; threadId?: string }[]) =>
+    views.map((view) => `${view.actorEntityId}:${view.conversationId}:${view.threadId ?? ""}`);
+  f.deps.viewing = {
+    extend: async (views) => {
+      extended.push(keys(views));
+      return views.length;
+    },
+    end: async (views) => {
+      ended.push(keys(views));
+      return views.length;
+    },
+  };
+  return { extended, ended };
+}
+const timeline = "00000000-0000-4000-8000-000000000001";
+const other = "00000000-0000-4000-8000-000000000002";
+const root = "00000000-0000-4000-8000-000000000003";
+
+test("viewing connections hold their leases with one extension per tick, and none once silent", async () => {
+  const f = fixture({ heartbeatMs: 30_000 });
+  const viewing = recordViewing(f);
+  const alice = await f.connect("alice");
+  const bob = await f.connect("bob");
+  // No presence needed: every connection may say what it views.
+  f.hub.message(alice.connection, {
+    type: "viewing",
+    views: [{ conversationId: timeline }, { conversationId: timeline, threadId: root }],
+  });
+  f.hub.message(bob.connection, { type: "viewing", views: [{ conversationId: other }] });
+  const start = Date.now();
+  // Before: each viewer's client renewed over HTTP every 30 s. Now: one statement per tick here.
+  await f.hub.tick(start);
+  expect(viewing.extended).toEqual([
+    [`alice-actor:${timeline}:`, `alice-actor:${timeline}:${root}`, `bob-actor:${other}:`],
+  ]);
+  // Alice's device slept: 26 s without an answer. Her leases run out; Bob's stay held.
+  setSystemTime(new Date(start + 26_000));
+  f.hub.pong(bob.connection);
+  await f.hub.tick(start + 26_000);
+  expect(viewing.extended[1]).toEqual([`bob-actor:${other}:`]);
+  // The heartbeat after the unanswered ping ends her connection and her leases at once.
+  await f.hub.tick(start + 61_000);
+  expect(alice.closed).toEqual([1001]);
+  expect(viewing.ended).toContainEqual([
+    `alice-actor:${timeline}:`,
+    `alice-actor:${timeline}:${root}`,
+  ]);
+  expect(f.failures).toBe(0);
+  f.hub.stop();
+});
+
+test("a view that goes ends its lease, unless another connection of the person here still views it", async () => {
+  const f = fixture();
+  const viewing = recordViewing(f);
+  const desk = await f.connect("alice");
+  const laptop = await f.connect("alice");
+  f.hub.message(desk.connection, {
+    type: "viewing",
+    views: [{ conversationId: timeline }, { conversationId: other }],
+  });
+  f.hub.message(laptop.connection, { type: "viewing", views: [{ conversationId: other }] });
+  f.hub.message(desk.connection, { type: "viewing", views: [{ conversationId: timeline }] });
+  expect(viewing.ended).toEqual([]);
+  f.hub.message(desk.connection, { type: "viewing", views: [] });
+  expect(viewing.ended).toEqual([[`alice-actor:${timeline}:`]]);
+  f.hub.close(laptop.connection);
+  expect(viewing.ended).toEqual([[`alice-actor:${timeline}:`], [`alice-actor:${other}:`]]);
+  f.hub.stop();
 });

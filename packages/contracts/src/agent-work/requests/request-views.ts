@@ -96,12 +96,16 @@ export interface AgentUncertainItemView {
   createdAt: string;
 }
 
+/**
+ * The Needs you list without its agents: an agent whose status is needs_you comes from the status
+ * list (`needsYouItems(data, statuses)`), which clients already read.
+ */
 export interface AgentNeedsYou {
   requests: AgentRequestView[];
-  /** Agents whose derived status is needs_you. */
-  agents: AgentStatusView[];
   turns: AgentAttentionTurnView[];
   items: AgentUncertainItemView[];
+  /** In how many milliseconds, from the response, the list changes by time alone. */
+  refreshInMs: number | null;
 }
 
 const ref = z.string().min(1);

@@ -90,6 +90,12 @@ export function createApp({
     .use("/api/mobile/*", compress())
     .use("/api/v1/*", trustedOrigin(trustedOrigins))
     .use("/api/mobile/*", trustedOrigin(trustedOrigins))
+    .use("/api/auth/sign-out", async (c, next) => {
+      await next();
+      // Image previews stay in the browser cache for a day (D13); the next person on this browser
+      // must not see them. The desktop app clears its own cache: its sign-out runs in Node.
+      c.header("Clear-Site-Data", '"cache"');
+    })
     .on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw))
     .route("/desktop", createDesktopRoutes(services.desktop))
     .route("/api/v1", products)

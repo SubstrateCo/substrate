@@ -15,7 +15,7 @@ test("a subscription is saved for the caller's own session", async () => {
   const saved: unknown[] = [];
   deps.scopes = createTestScopes({
     repositories: {
-      forOwnerSession: async ({ userId }) => ({
+      forVerifiedOwner: ({ userId }) => ({
         ...scope.owner,
         push: {
           save: async (sessionId, input) => {

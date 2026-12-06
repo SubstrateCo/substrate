@@ -19,6 +19,7 @@ import { dmTurn, threadTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
+import { approveProposalInTransaction, declineProposalInTransaction } from "./decisions";
 import { expect, spyOn, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 
@@ -169,6 +170,33 @@ const reply = (conversationId: string, body: string) => ({
   requestId: crypto.randomUUID(),
   body,
   to: { conversationId },
+});
+
+test("a decision claims an owned proposal in its update; only a failed claim reads it to pick the error", async () => {
+  const { dm, owner, alice, propose } = await agentWorkFixture(f);
+  const channel = await alice.createConversation({ kind: "channel", name: "general" });
+  const turn = dmTurn(dm.id, "unattended");
+  const proposalId = await propose("reply", reply(channel.id, "Draft"), turn);
+  const recorded = recordQueries();
+  await recorded.db.transaction((tx) => declineProposalInTransaction(tx, owner, proposalId));
+  // Baseline: a read of the request, then the guarded update.
+  expect(
+    recorded.queries.filter(
+      (query) => query.startsWith("select") && query.includes('from "agent_requests" where'),
+    ),
+  ).toEqual([]);
+  // A closed proposal is a conflict; another person's is denied.
+  expect(
+    await rejection(f.db.transaction((tx) => declineProposalInTransaction(tx, owner, proposalId))),
+  ).toBeInstanceOf(ConflictError);
+  const other = await propose("reply", reply(channel.id, "Other"), turn);
+  expect(
+    await rejection(
+      f.db.transaction((tx) =>
+        approveProposalInTransaction(tx, { ...owner, userId: "bob" }, other),
+      ),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
 });
 
 test("approving a proposal runs the exact call once, even when approved twice at once", async () => {

@@ -1,26 +1,34 @@
-import type { PresenceClientMessage } from "@substrate/contracts/presence";
-import { realtimeKeys } from "@substrate/contracts/realtime";
+import { realtimeCursor, realtimeHeartbeatMs, realtimeKeys } from "@substrate/contracts/realtime";
 import type {
   RealtimeAudience,
+  RealtimeClientMessage,
   RealtimeDomain,
   RealtimeEvent,
+  RealtimeMessage,
   RealtimeReplay,
   RealtimeScope,
+  RealtimeView,
   RecordDetail,
 } from "@substrate/contracts/realtime";
 import type { AudienceFilter, RealtimeReceiver } from "@substrate/database/realtime";
+import type { HeldView } from "@substrate/database/trusted";
 
+import { changesIdentity } from "../../shared/workspace-changes";
 import type { PresenceRealtime } from "../presence/realtime";
 
 export interface Change extends Partial<RecordDetail> {
   id: string;
   audience: Readonly<RealtimeAudience>;
   domain: RealtimeDomain;
+  conversationId?: string;
   scope?: RealtimeScope;
   messageId?: string;
   threadId?: string | null;
+  actorId?: string;
+  emoji?: string;
   projectId?: string;
   taskIds?: string[];
+  workOrganizationId?: string;
 }
 
 export interface Transport {
@@ -31,11 +39,28 @@ export interface Transport {
   bufferedAmount(): number;
 }
 
+/** A receiver whose session was checked, with the session's expiry in epoch milliseconds. */
+type AuthenticatedReceiver = RealtimeReceiver & { sessionExpiresAt?: number };
+
 export interface HubDependencies {
-  authenticate(headers: Headers, organizationId: string | null): Promise<RealtimeReceiver | null>;
-  recipients(audience: Readonly<RealtimeAudience>): Promise<AudienceFilter>;
+  authenticate(
+    headers: Headers,
+    organizationId: string | null,
+  ): Promise<AuthenticatedReceiver | null>;
+  /** The filter must be exact for `candidates`, the only receivers it is asked about. */
+  recipients(
+    audience: Readonly<RealtimeAudience>,
+    candidates: readonly RealtimeReceiver[],
+  ): Promise<AudienceFilter>;
   reportFailure(): void;
   presence?: PresenceRealtime;
+  /** Keeps and ends the viewing leases that connections hold (messaging_read_positions). */
+  viewing?: {
+    /** Resolves to the number of leases it kept. */
+    extend(views: HeldView[]): Promise<number>;
+    /** Resolves to the number of leases it ended. */
+    end(views: HeldView[]): Promise<number>;
+  };
 }
 
 interface Connection {
@@ -48,9 +73,22 @@ interface Connection {
   awaitingPong: boolean;
   ready: boolean;
   verifiedAt: number;
+  /** The checked session's expiry: the next heartbeat after it checks the session again. */
+  sessionExpiresAt: number;
+  /** What the client shows in front, from its last `viewing` message. */
+  views: RealtimeView[];
+  /** When the client last answered a ping, sent a message or became ready, on `Date.now()`. */
+  heardAt: number;
   /** When the latest successful session check started, on the hub's monotonic clock. */
   checkedAt: number;
   checking?: Promise<boolean>;
+  /** Where the client's previous connection stopped, when it asked to resume. */
+  resume?: { stream: string; seq: number };
+  /**
+   * The first sequence number of each published batch still being delivered to this connection.
+   * Every change before the smallest is either sent or not for this connection.
+   */
+  delivering: Set<number>;
 }
 
 /** A change this instance received from fan-out, kept so a new connection can replay it. */
@@ -62,7 +100,25 @@ interface Received {
 
 type ChangeEvent = Extract<RealtimeEvent, { type: "change" }>;
 
-const forcesRecheck = (change: Change) => change.domain === "session" || change.domain === "access";
+// Organization hints include its deletion, which ends its members' workspaces. An access hint
+// rechecks only when it names a person: other access hints name grants, not sessions.
+const forcesRecheck = (change: Change) => change.domain !== "profile" && changesIdentity(change);
+
+/** A cursor is `<stream>:<sequence>`. One of another shape resumes nothing. */
+function parseCursor(text: string) {
+  if (!realtimeCursor.safeParse(text).success) return undefined;
+  const split = text.lastIndexOf(":");
+  return { stream: text.slice(0, split), seq: Number(text.slice(split + 1)) };
+}
+
+const viewKey = (view: RealtimeView) => `${view.conversationId}:${view.threadId ?? ""}`;
+
+/**
+ * A connection keeps its viewing leases alive while it answered within this window. The hub
+ * extends them on every tick (10 s) by heldViewingSeconds (20 s), so a connection that goes
+ * silent leaves them at most 45 s after its last answer, as the 30 s HTTP renewal did.
+ */
+const heldViewWindowMs = 25_000;
 
 /** Replay rounds before ready; changes still arriving after them make the replay cover nothing. */
 const replayRounds = 5;
@@ -85,15 +141,20 @@ function changeEvent(identity: RealtimeReceiver, change: Change): ChangeEvent {
     domain: change.domain,
   };
   if (change.audience[0] === "conversation") event.conversationId = change.audience[1];
+  else if (change.conversationId) event.conversationId = change.conversationId;
   if (change.scope) event.scope = change.scope;
   if (change.messageId) event.messageId = change.messageId;
   if (change.threadId !== undefined) event.threadId = change.threadId;
+  if (change.actorId) event.actorId = change.actorId;
+  if (change.emoji) event.emoji = change.emoji;
   if (change.projectId) event.projectId = change.projectId;
   if (change.taskIds) event.taskIds = change.taskIds;
+  if (change.rowIds) event.rowIds = change.rowIds;
   if (change.entityType) event.entityType = change.entityType;
   if (change.entityId) event.entityId = change.entityId;
   if (change.location !== undefined) event.location = change.location;
   if (change.aspects) event.aspects = change.aspects;
+  if (change.workOrganizationId) event.workOrganizationId = change.workOrganizationId;
   return event;
 }
 
@@ -130,8 +191,10 @@ export function createRealtimeHub(
     sessionCheckMs?: number;
     maxBufferedBytes?: number;
     maxConcurrentChecks?: number;
-    /** How long received changes stay replayable. */
+    /** How long received changes stay replayable to a new connection. */
     replayMs?: number;
+    /** How long received changes stay replayable to a connection that resumes. */
+    resumeMs?: number;
     /** How many received changes the history keeps. */
     historyLimit?: number;
     /** The most change bytes one ready message replays. Clients drop frames over 64 KiB. */
@@ -142,6 +205,14 @@ export function createRealtimeHub(
 ) {
   const connections = new Set<Connection>();
   const replayMs = options.replayMs ?? 15_000;
+  // Ably resumes within 2 minutes; a longer gap reads everything again.
+  const resumeMs = Math.max(replayMs, options.resumeMs ?? 120_000);
+  // A client resumes only on the stream it came from: this instance, while fan-out stayed up.
+  const instanceId = crypto.randomUUID();
+  let streamEpoch = 0;
+  const stream = () => `${instanceId}.${streamEpoch}`;
+  // The newest sequence number the history no longer holds.
+  let droppedSeq = 0;
   const historyLimit = options.historyLimit ?? 2_000;
   const replayBytes = options.replayBytes ?? 32 * 1024;
   const now = options.now ?? (() => performance.now());
@@ -153,8 +224,9 @@ export function createRealtimeHub(
   let dropped = Number.NEGATIVE_INFINITY;
   const maxConnections = options.maxConnections ?? 1_000;
   const maxPerUser = options.maxPerUser ?? 8;
-  const heartbeatMs = options.heartbeatMs ?? 15_000;
-  const sessionCheckMs = options.sessionCheckMs ?? 60_000;
+  const heartbeatMs = options.heartbeatMs ?? realtimeHeartbeatMs;
+  // Hints force a check on session, access and organization changes; this is the backstop.
+  const sessionCheckMs = options.sessionCheckMs ?? 5 * 60_000;
   const maxBufferedBytes = options.maxBufferedBytes ?? 64 * 1024;
   const maxConcurrentChecks = options.maxConcurrentChecks ?? 16;
   let stopped = false;
@@ -165,8 +237,48 @@ export function createRealtimeHub(
   let nextHeartbeat = 0;
   let timer: ReturnType<typeof setInterval> | undefined;
 
+  /**
+   * The leases of these views, except where another connection of the same person on this
+   * instance still views them. Another instance cannot be seen: its reader re-reads when its pane
+   * then shows unread, as when another device's pane closed.
+   */
+  function heldBy(connection: Connection, views: RealtimeView[]): HeldView[] {
+    const actorEntityId = connection.identity.actorId;
+    if (!actorEntityId) return [];
+    const kept = new Set(
+      [...connections]
+        .filter((other) => other !== connection && other.identity.actorId === actorEntityId)
+        .flatMap((other) => other.views.map(viewKey)),
+    );
+    return views.flatMap((view) => (kept.has(viewKey(view)) ? [] : [{ actorEntityId, ...view }]));
+  }
+  function endViews(connection: Connection, views: RealtimeView[]) {
+    const ended = heldBy(connection, views);
+    if (ended.length) void deps.viewing?.end(ended).catch(() => deps.reportFailure());
+  }
+
+  /** Keeps alive, in one statement, the leases of every connection here that answered lately. */
+  async function extendViews(at: number) {
+    const held = new Map<string, HeldView>();
+    for (const connection of connections) {
+      const actorEntityId = connection.identity.actorId;
+      if (!actorEntityId || !connection.ready || at - connection.heardAt > heldViewWindowMs)
+        continue;
+      for (const view of connection.views)
+        held.set(`${actorEntityId}:${viewKey(view)}`, { actorEntityId, ...view });
+    }
+    if (!held.size || !deps.viewing) return;
+    try {
+      await deps.viewing.extend([...held.values()]);
+    } catch {
+      // The next tick tries again; a lease that lapsed meanwhile is read again by its pane.
+      deps.reportFailure();
+    }
+  }
+
   function remove(connection: Connection, code = 1008, reason = "Reconnect required") {
     if (!connections.delete(connection)) return;
+    endViews(connection, connection.views);
     if (connection.presence) void deps.presence?.close(connection.id);
     connection.transport?.close(code, reason);
     connection.transport?.terminate();
@@ -176,22 +288,44 @@ export function createRealtimeHub(
     let index = 0;
     while (
       index < history.length &&
-      (history.length - index > historyLimit || history[index]!.at < at - replayMs)
-    )
-      dropped = Math.max(dropped, history[index++]!.at);
+      (history.length - index > historyLimit || history[index]!.at < at - resumeMs)
+    ) {
+      dropped = Math.max(dropped, history[index]!.at);
+      droppedSeq = Math.max(droppedSeq, history[index++]!.seq);
+    }
     if (index) history = history.slice(index);
   }
 
+  /** Remembers a published batch and returns the sequence number of its first change. */
   function remember(changes: Change[]) {
     const at = now();
+    const first = received + 1;
     for (const change of changes) history.push({ seq: ++received, at, change });
     prune(at);
+    return first;
   }
 
   /** The earliest arrival time from which the history holds every change. */
   function coveredFrom(at: number) {
     prune(at);
     return Math.max(availableSince, dropped, at - replayMs);
+  }
+
+  /**
+   * Where this connection's delivery stands: every change up to the sequence number is sent or not
+   * for it. A batch still being checked holds it back, so a later batch sent first never moves it
+   * past a change that may still be sent.
+   */
+  function cursor(connection: Connection) {
+    const seq = connection.delivering.size ? Math.min(...connection.delivering) - 1 : received;
+    return `${stream()}:${seq}`;
+  }
+
+  /** Whether the history still holds every change after the client's resume point. */
+  function canResume(resume: Connection["resume"]) {
+    return (
+      !!resume && resume.stream === stream() && resume.seq <= received && droppedSeq <= resume.seq
+    );
   }
 
   async function check(connection: Connection) {
@@ -212,6 +346,7 @@ export function createRealtimeHub(
       return false;
     }
     connection.verifiedAt = Math.max(connection.verifiedAt, startedAt);
+    connection.sessionExpiresAt = identity.sessionExpiresAt ?? Infinity;
     connection.checkedAt = Math.max(connection.checkedAt, checkedAt);
     return true;
   }
@@ -228,9 +363,9 @@ export function createRealtimeHub(
   }
 
   const fresh = (connection: Connection, now = Date.now()) =>
-    now - connection.verifiedAt < sessionCheckMs;
+    now - connection.verifiedAt < sessionCheckMs && now < connection.sessionExpiresAt;
 
-  function send(connection: Connection, event: RealtimeEvent) {
+  function send(connection: Connection, event: RealtimeMessage) {
     const transport = connection.transport;
     if (!transport) return;
     if (transport.bufferedAmount() > maxBufferedBytes) {
@@ -275,23 +410,64 @@ export function createRealtimeHub(
     return { coveredMs: Math.floor(at - from), changes: changes.toReversed() };
   }
 
-  function markReady(connection: Connection, replayed: RealtimeReplay) {
-    send(connection, { version: 1, type: "ready", replay: replayed });
+  /**
+   * Every accepted change after the resume point, oldest first, or nothing when the history lost
+   * part of it or one message cannot carry it all.
+   */
+  function resumeReplay(connection: Connection, accepted: Received[], at: number) {
+    if (!canResume(connection.resume)) return undefined;
+    const changes: RealtimeReplay["changes"] = [];
+    let bytes = 0;
+    for (const entry of accepted.toSorted((a, b) => a.seq - b.seq)) {
+      const event = {
+        ...changeEvent(connection.identity, entry.change),
+        ageMs: Math.floor(at - entry.at),
+      };
+      bytes += JSON.stringify(event).length;
+      if (bytes > replayBytes) return undefined;
+      changes.push(event);
+    }
+    return { coveredMs: 0, changes };
+  }
+
+  function markReady(connection: Connection, replayed: RealtimeReplay, resumed = false) {
+    const ready: Extract<RealtimeMessage, { type: "ready" }> = {
+      version: 1,
+      type: "ready",
+      replay: replayed,
+      cursor: cursor(connection),
+    };
+    if (resumed) ready.resumed = true;
+    send(connection, ready);
     connection.ready = connections.has(connection);
+    connection.heardAt = Date.now();
   }
 
   /**
    * Sends ready with the changes this connection may have missed before live delivery, checking
    * access now as live delivery would. The last pass and the send run in one synchronous step after
    * the last await, so each change arrives exactly once: in the replay or live.
+   *
+   * A connection that resumes on this stream, with the history unbroken since its resume point,
+   * gets every accepted change after that point and `resumed`: its client missed nothing else.
+   * Otherwise it gets the changes within the replay window, and its client reads everything.
    */
   async function sendReady(connection: Connection) {
     const accepted = new Map<number, Received>();
-    let checked = 0;
+    const resuming = canResume(connection.resume);
+    const from = coveredFrom(now());
+    let checked = resuming
+      ? connection.resume!.seq
+      : (history.find((entry) => entry.at >= from)?.seq ?? received + 1) - 1;
     for (let round = 0; round < replayRounds; round++) {
       const pending = history.filter((entry) => entry.seq > checked);
       if (!pending.length) {
-        markReady(connection, replay(connection, [...accepted.values()], now()));
+        const at = now();
+        const changes = [...accepted.values()];
+        const resumed = resuming ? resumeReplay(connection, changes, at) : undefined;
+        if (resumed) markReady(connection, resumed, true);
+        else if (resuming) markReady(connection, { coveredMs: 0, changes: [] });
+        else markReady(connection, replay(connection, changes, at));
         return;
       }
       checked = pending.at(-1)!.seq;
@@ -304,7 +480,7 @@ export function createRealtimeHub(
       for (const { change } of candidates) {
         const key = JSON.stringify(change.audience);
         if (filters.has(key)) continue;
-        const filter = deps.recipients(change.audience);
+        const filter = deps.recipients(change.audience, [connection.identity]);
         void filter.catch(() => {});
         filters.set(key, filter);
       }
@@ -327,7 +503,13 @@ export function createRealtimeHub(
   }
 
   return {
-    async reserve(headers: Headers, organizationId: string | null, presence = false) {
+    async reserve(
+      headers: Headers,
+      organizationId: string | null,
+      presence = false,
+      /** The `cursor` the client last received, from `realtimeCursor`. */
+      resume?: string,
+    ) {
       if (isStopped() || !isAvailable() || connections.size >= maxConnections)
         throw new Error("Realtime capacity reached");
       const verifiedAt = Date.now();
@@ -349,8 +531,13 @@ export function createRealtimeHub(
         awaitingPong: false,
         ready: false,
         verifiedAt,
+        sessionExpiresAt: identity.sessionExpiresAt ?? Infinity,
         checkedAt,
+        delivering: new Set(),
+        views: [],
+        heardAt: 0,
       };
+      if (resume) connection.resume = parseCursor(resume);
       connections.add(connection);
       return connection;
     },
@@ -381,9 +568,21 @@ export function createRealtimeHub(
     },
     close(connection: Connection) {
       if (!connections.delete(connection)) return;
+      endViews(connection, connection.views);
       if (connection.presence) void deps.presence?.close(connection.id);
     },
-    message(connection: Connection, data: PresenceClientMessage) {
+    message(connection: Connection, data: RealtimeClientMessage) {
+      if (data.type === "viewing") {
+        if (!connections.has(connection) || !connection.ready) return;
+        connection.heardAt = Date.now();
+        const next = new Set(data.views.map(viewKey));
+        endViews(
+          connection,
+          connection.views.filter((view) => !next.has(viewKey(view))),
+        );
+        connection.views = data.views;
+        return;
+      }
       if (!connection.presence || !deps.presence) {
         remove(connection, 1008, "Client messages are not supported");
         return;
@@ -396,6 +595,7 @@ export function createRealtimeHub(
     },
     pong(connection: Connection) {
       connection.awaitingPong = false;
+      connection.heardAt = Date.now();
       if (connection.presence && connections.has(connection))
         void deps.presence?.pong(connection.id);
     },
@@ -406,7 +606,12 @@ export function createRealtimeHub(
         availableSince = now();
         dropped = Number.NEGATIVE_INFINITY;
       }
-      if (!value) history = [];
+      if (!value) {
+        history = [];
+        // Cursors from before the outage name a stream with a gap: they cannot resume.
+        streamEpoch++;
+        droppedSeq = received;
+      }
       available = value;
       if (!value) for (const connection of connections) remove(connection, 1012, "Resync required");
     },
@@ -415,7 +620,7 @@ export function createRealtimeHub(
       if (isStopped() || !available) return;
       // Remembered before connections are chosen, in the same step, so a connection that is not
       // ready yet replays the change and one that is ready receives it live.
-      remember(changes);
+      const first = remember(changes);
       const candidates: [Connection, Change[]][] = [];
       for (const connection of connections) {
         if (!connection.transport || !connection.ready) continue;
@@ -424,18 +629,29 @@ export function createRealtimeHub(
             (connection.presence || change.domain !== "presence-preferences") &&
             relevant(connection.identity, change.audience),
         );
-        if (matching.length) candidates.push([connection, matching]);
+        if (!matching.length) continue;
+        candidates.push([connection, matching]);
+        // In the same step as `remember`, so the connection's cursor never passes this batch.
+        connection.delivering.add(first);
       }
       if (!candidates.length) return;
-      const filters = new Map<string, Promise<AudienceFilter>>();
-      for (const [, matching] of candidates)
+      const audiences = new Map<
+        string,
+        { audience: Readonly<RealtimeAudience>; receivers: RealtimeReceiver[] }
+      >();
+      for (const [connection, matching] of candidates)
         for (const { audience } of matching) {
           const key = JSON.stringify(audience);
-          if (filters.has(key)) continue;
-          const filter = deps.recipients(audience);
-          void filter.catch(() => {});
-          filters.set(key, filter);
+          const entry = audiences.get(key) ?? { audience, receivers: [] };
+          entry.receivers.push(connection.identity);
+          audiences.set(key, entry);
         }
+      const filters = new Map<string, Promise<AudienceFilter>>();
+      for (const [key, { audience, receivers }] of audiences) {
+        const filter = deps.recipients(audience, receivers);
+        void filter.catch(() => {});
+        filters.set(key, filter);
+      }
       await forEachLimited(candidates, maxConcurrentChecks, async ([connection, matching]) => {
         try {
           const received: Change[] = [];
@@ -448,11 +664,16 @@ export function createRealtimeHub(
           if ((forced || !fresh(connection)) && !(await revalidate(connection, forced))) return;
           for (const change of received) {
             if (isStopped() || !available || !connections.has(connection)) return;
-            send(connection, changeEvent(connection.identity, change));
+            send(connection, {
+              ...changeEvent(connection.identity, change),
+              cursor: cursor(connection),
+            });
           }
         } catch {
           remove(connection, 1012, "Resync required");
           deps.reportFailure();
+        } finally {
+          connection.delivering.delete(first);
         }
       });
     },
@@ -460,6 +681,7 @@ export function createRealtimeHub(
       if (running || isStopped()) return;
       running = true;
       try {
+        await extendViews(now);
         if (now >= nextHeartbeat) {
           nextHeartbeat = now + heartbeatMs;
           await forEachLimited([...connections], maxConcurrentChecks, async (connection) => {
@@ -476,6 +698,9 @@ export function createRealtimeHub(
               if (fresh(connection, now) || (await revalidate(connection))) {
                 connection.awaitingPong = true;
                 connection.transport.ping();
+                // Browsers cannot see pings; clients end a socket that stays silent. The cursor
+                // keeps the client's resume point recent while no change reaches it.
+                send(connection, { version: 1, type: "heartbeat", cursor: cursor(connection) });
               }
             } catch {
               remove(connection, 1012, "Resync required");

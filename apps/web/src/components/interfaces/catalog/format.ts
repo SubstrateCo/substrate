@@ -1,6 +1,7 @@
 import type { JsonValue } from "@substrate/contracts/harness-runtime";
 import type { dataColumnFormats } from "@substrate/contracts/interfaces/catalog";
 
+import { numberFormat } from "@/components/table/columns/number-format";
 import { formatDateTime, formatShortDate, parseDateOnly } from "@/lib/format/date";
 import { z } from "zod";
 
@@ -21,14 +22,14 @@ function formatNumber(
       ? {}
       : { minimumFractionDigits: options.decimals, maximumFractionDigits: options.decimals };
   if (format === "currency" && options.currency)
-    return new Intl.NumberFormat(undefined, {
+    return numberFormat(undefined, {
       style: "currency",
       currency: options.currency,
       ...digits,
     }).format(value);
   if (format === "percent")
-    return new Intl.NumberFormat(undefined, { style: "percent", ...digits }).format(value);
-  return new Intl.NumberFormat(undefined, digits).format(value);
+    return numberFormat(undefined, { style: "percent", ...digits }).format(value);
+  return numberFormat(undefined, digits).format(value);
 }
 
 function formatText(value: string, format: Format) {

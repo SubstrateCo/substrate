@@ -1,16 +1,31 @@
-import { conversationButton, inviteMember, post, test, visit } from "../test-support/fixtures";
+import {
+  conversationButton,
+  inviteMember,
+  post,
+  test,
+  visit,
+  type Actor,
+} from "../test-support/fixtures";
 import { requestsOf } from "../test-support/measurement/request-measurement";
 import { project } from "../test-support/tasks";
 import { expect } from "@playwright/test";
+
+// A new account stores the device's time zone once, on its first load. Store it before the
+// measured load so the budgets do not include that one-time write and the attention read after it.
+async function storeTimeZone(actor: Actor) {
+  const response = await actor.request.patch("/api/v1/notifications/preferences", {
+    data: { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+  });
+  expect(response.ok()).toBe(true);
+}
 
 const shell = [
   "GET /api/auth/get-session",
   "GET /api/v1/agent-work/needs-you",
   "GET /api/v1/attention",
-  "GET /api/v1/context/notifications/unread",
   "GET /api/v1/meetings/rings/inbox",
   "GET /api/v1/messaging/unread",
-  "GET /api/v1/organizations/apps",
+  // It carries the app settings too.
   "GET /api/v1/organizations/current",
 ];
 
@@ -24,6 +39,7 @@ test("messaging stays within its request budget and reuses loaded data", async (
   // The shared worker actors gain agents in other specs, and a viewer with agents also reads
   // their statuses. A new account has none, so the budget does not depend on earlier tests.
   const sender = account;
+  await storeTimeZone(sender);
   const joined = await freshSession(actors.member);
   const invitation = await inviteMember(sender, joined.email);
   const accepted = await joined.request.post("/api/auth/organization/accept-invitation", {
@@ -56,16 +72,20 @@ test("messaging stays within its request budget and reuses loaded data", async (
     expect(await requests.take("messaging-cold-load")).toEqual(
       [
         ...shell,
-        "GET /api/v1/attention",
         "GET /api/v1/messaging/unread",
         "GET /api/v1/agent-work/conversations/:id/work",
+        "GET /api/v1/agent-work/status",
         "GET /api/v1/connections",
         "GET /api/v1/meetings/snapshot",
         "GET /api/v1/messaging/conversations",
+        // A channel's members load on demand, not with the conversation list.
+        "GET /api/v1/messaging/conversations/members",
         "GET /api/v1/messaging/messages",
-        "GET /api/v1/organizations/people",
+        "GET /api/v1/messaging/sidebar/sections",
         "POST /api/v1/agents/list",
         "POST /api/v1/context/message-page",
+        // The first read starts the viewing lease; one renewal follows when realtime becomes live.
+        "POST /api/v1/messaging/read",
         "POST /api/v1/messaging/read",
       ].sort(),
     );
@@ -77,12 +97,12 @@ test("messaging stays within its request budget and reuses loaded data", async (
     await expect(window.page.getByText("From member", { exact: true })).toBeVisible();
     expect(await requests.take("messaging-next-conversation")).toEqual([
       "GET /api/v1/agent-work/conversations/:id/work",
-      "GET /api/v1/attention",
       "GET /api/v1/meetings/snapshot",
+      "GET /api/v1/messaging/conversations/members",
       "GET /api/v1/messaging/messages",
       "GET /api/v1/messaging/unread",
       "POST /api/v1/context/message-page",
-      "POST /api/v1/messaging/read",
+      // The socket ends the previous lease; only the new conversation's read is sent.
       "POST /api/v1/messaging/read",
     ]);
   });
@@ -91,7 +111,6 @@ test("messaging stays within its request budget and reuses loaded data", async (
     await conversationButton(window.page, open.name).click();
     await expect(window.page.getByRole("heading", { name: open.name, level: 1 })).toBeVisible();
     expect(await requests.take("messaging-cached-conversation")).toEqual([
-      "POST /api/v1/messaging/read",
       "POST /api/v1/messaging/read",
     ]);
   });
@@ -105,12 +124,10 @@ test("messaging stays within its request budget and reuses loaded data", async (
     const body = `Incoming ${crypto.randomUUID()}`;
     await post(member, "messaging/messages", { conversationId: open.id, body });
     await expect(window.page.getByText(body, { exact: true })).toBeVisible();
+    // The message arrives under the socket's viewing lease, so it is read without a request.
     expect(await requests.take("messaging-incoming-message")).toEqual([
-      "GET /api/v1/attention",
       "GET /api/v1/messaging/messages?afterMessageId",
       "GET /api/v1/messaging/unread",
-      "POST /api/v1/context/message-page",
-      "POST /api/v1/messaging/read",
     ]);
   });
 
@@ -123,6 +140,9 @@ test("messaging stays within its request budget and reuses loaded data", async (
 });
 
 test("tasks and the deals board read each list once", async ({ account, client }) => {
+  await storeTimeZone(account);
+  // The window's first pipeline read creates the default stages without a hint, so it reads each
+  // CRM view once even in a fresh workspace.
   const work = await project(account);
   const window = await client(account);
   const requests = requestsOf(window);
@@ -143,7 +163,7 @@ test("tasks and the deals board read each list once", async ({ account, client }
   expect(await requests.take("deals-cold-load")).toEqual(
     [
       ...shell,
-      "GET /api/v1/crm/deals",
+      "GET /api/v1/crm/board",
       "GET /api/v1/crm/pipeline",
       "GET /api/v1/crm/settings",
     ].sort(),

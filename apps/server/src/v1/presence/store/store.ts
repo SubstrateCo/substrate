@@ -73,7 +73,11 @@ export function createPresenceStore(options: { url?: string; topic?: string } = 
   }
   return {
     mutate,
-    async sweep() {
+    /**
+     * Recomputes the people whose lease, preference freshness or away status ran out. Returns when
+     * the next one is due on this server's clock, or undefined when nobody is due.
+     */
+    async sweep(): Promise<number | undefined> {
       if (!client.connected) await client.connect();
       // Bounded work on each node. EVAL rechecks the deadline, so concurrent sweepers are safe.
       const time = await client.send("TIME", []);
@@ -86,8 +90,15 @@ export function createPresenceStore(options: { url?: string; topic?: string } = 
             await client.send("ZRANGEBYSCORE", [due, "-inf", String(now), "LIMIT", "0", "128"]),
           );
         await Promise.all(people.map((userId) => mutate({ userId }, "read")));
+        // More may be due: sweep again at once.
+        if (people.length === 128 && batch === 3) return Date.now();
         if (people.length < 128) break;
       }
+      const earliest = z
+        .array(z.tuple([z.string(), z.coerce.number()]))
+        .parse(await client.send("ZRANGE", [due, "0", "0", "WITHSCORES"]))
+        .at(0);
+      return earliest && Date.now() + (earliest[1] - now);
     },
     close() {
       client.close();

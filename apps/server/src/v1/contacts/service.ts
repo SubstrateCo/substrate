@@ -16,7 +16,7 @@ export function createContactsService(deps: { publish: CommittedPublisher }) {
     list: (
       scope: WorkspaceScope,
       input: Parameters<WorkspaceScope["repositories"]["contacts"]["listContacts"]>[0],
-    ) => serviceResult(() => scope.repositories.contacts.listContacts(input)),
+    ) => serviceResult(() => scope.repositories.contacts.contactListPage(input)),
     get: (scope: WorkspaceScope, id: string) =>
       serviceResult(() => scope.repositories.contacts.getContact(id)),
     fromMessage: (scope: WorkspaceScope, input: z.output<typeof contactFromMessage>) =>
@@ -27,10 +27,6 @@ export function createContactsService(deps: { publish: CommittedPublisher }) {
           ),
         ),
       ),
-    candidates: (
-      scope: WorkspaceScope,
-      input: Parameters<WorkspaceScope["repositories"]["contacts"]["findByIdentifier"]>[0],
-    ) => serviceResult(() => scope.repositories.contacts.findByIdentifier(input)),
     mutate: (scope: WorkspaceScope, input: ContactWrite) =>
       serviceResult(async () =>
         deps.publish(
@@ -67,7 +63,7 @@ export function createContactsService(deps: { publish: CommittedPublisher }) {
     listCompanies: (
       scope: WorkspaceScope,
       input: Parameters<WorkspaceScope["repositories"]["companies"]["listCompanies"]>[0],
-    ) => serviceResult(() => scope.repositories.companies.listCompanies(input)),
+    ) => serviceResult(() => scope.repositories.companies.companyListPage(input)),
     getCompany: (scope: WorkspaceScope, id: string) =>
       serviceResult(() => scope.repositories.companies.getCompany(id)),
     mutateCompany: (scope: WorkspaceScope, input: CompanyWrite) =>

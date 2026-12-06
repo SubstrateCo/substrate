@@ -1,9 +1,9 @@
 import {
-  skillUpdateDue,
   setSkillUpdateFrequency,
   scanSkillPackages,
   updateSkillPackages,
 } from "./skill-packages.ts";
+import { skillUpdateDue } from "./skill-updates.ts";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";

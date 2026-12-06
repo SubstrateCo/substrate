@@ -1,7 +1,7 @@
 import { isForeignKeyViolation } from "../../errors";
 import type { Database } from "../executor";
 import { fileUploads, storedFiles, storageCandidates } from "./schema";
-import { and, eq, inArray, isNull, lt, not, notExists, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, lt, not, notExists, sql, type SQL } from "drizzle-orm";
 
 const batchSize = 100;
 // Each prune batch is its own short transaction; the cap bounds one cleanup run.
@@ -69,7 +69,7 @@ export function createStorageCleanup(db: Database, fileReferences: SQL) {
       return db
         .select({ id: fileUploads.id, temporaryKey: fileUploads.temporaryKey })
         .from(fileUploads)
-        .where(and(lt(fileUploads.expiresAt, before), isNull(fileUploads.temporaryCleanedAt)))
+        .where(lt(fileUploads.expiresAt, before))
         .limit(batchSize);
     },
     async forgetUploads(ids: string[]) {

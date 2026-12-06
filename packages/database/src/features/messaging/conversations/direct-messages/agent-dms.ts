@@ -13,6 +13,7 @@ export async function deleteAgentDirectMessages(
     .select({
       id: messagingConversations.id,
       organizationId: messagingConversations.organizationId,
+      private: messagingConversations.private,
     })
     .from(messagingConversations)
     .innerJoin(
@@ -28,12 +29,16 @@ export async function deleteAgentDirectMessages(
       ),
     );
   if (!conversations.length) return;
-  await withRemovalHints(tx, conversations, () =>
-    tx.delete(messagingConversations).where(
-      inArray(
-        messagingConversations.id,
-        conversations.map(({ id }) => id),
+  await withRemovalHints(
+    tx,
+    conversations,
+    () =>
+      tx.delete(messagingConversations).where(
+        inArray(
+          messagingConversations.id,
+          conversations.map(({ id }) => id),
+        ),
       ),
-    ),
+    { deleted: true },
   );
 }

@@ -94,6 +94,12 @@ export function libraryRepository(ctx: RepositoryContext) {
     let location;
     if (input.parentFolderId === null) location = isNull(parentId);
     else if (input.parentFolderId !== undefined) location = eq(parentId, input.parentFolderId);
+    // A level is null exactly when the record is not readable, so one probe per record both
+    // checks access and picks the view. The selected level is computed only for the page rows.
+    const level = ctx.accessLevel(entities.entityId);
+    let access = sql`${level} IS NOT NULL`;
+    if (input.view === "mine") access = sql`${level} = 'owner'`;
+    else if (input.view === "shared") access = sql`${level} <> 'owner'`;
     const rows = await db
       .select({
         entityId: entities.entityId,
@@ -123,16 +129,12 @@ export function libraryRepository(ctx: RepositoryContext) {
           eq(entities.organizationId, org),
           inArray(entities.entityType, types),
           isNull(entities.deletedAt),
-          ctx.readable(entities.entityId),
+          access,
           input.kind
             ? eq(entities.entityType, input.kind === "folder" ? "file_folder" : "file")
             : undefined,
           input.query ? containsText(entities.title, input.query) : undefined,
           location,
-          input.view === "mine" ? sql`${ctx.accessLevel(entities.entityId)} = 'owner'` : undefined,
-          input.view === "shared"
-            ? sql`${ctx.accessLevel(entities.entityId)} <> 'owner'`
-            : undefined,
           input.cursor ? gt(entities.entityId, input.cursor) : undefined,
         ),
       )
@@ -177,15 +179,16 @@ export function libraryRepository(ctx: RepositoryContext) {
     });
   }
 
+  /** The stored file of a file record, with the record's name, which can differ from the upload. */
   async function content(recordId: string) {
-    await ctx.requireAccess(recordId, "view", { type: "file" });
+    const { entity } = await ctx.requireAccess(recordId, "view", { type: "file" });
     const [row] = await db
       .select({ file: storedFiles })
       .from(libraryFiles)
       .innerJoin(storedFiles, eq(storedFiles.id, libraryFiles.storedFileId))
       .where(on(libraryFiles, recordId));
     if (!row) throw new AccessDeniedError();
-    return row.file;
+    return { ...row.file, name: entity.title };
   }
 
   async function save(raw: z.output<typeof saveFile>) {

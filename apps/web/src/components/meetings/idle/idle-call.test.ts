@@ -1,4 +1,4 @@
-import { hasAudibleAudio, idleCallReducer } from "./idle-call";
+import { hasAudibleAudio, idleCallReducer, idlePromptDeadline } from "./idle-call";
 import type { IdleCallState } from "./idle-call";
 import { expect, test } from "bun:test";
 
@@ -57,6 +57,31 @@ test("audible samples refresh activity and dismiss an open prompt", () => {
       phase: "active",
       lastActivityAt: 620_000,
     });
+});
+
+test("ten minutes of talking re-render the meeting 0 times, and silence shows the prompt once", () => {
+  // The meeting renders what idlePromptDeadline returns; the sample state is not rendered.
+  // A function result keeps the union type, so TypeScript does not narrow `state` to "active".
+  const start = (): IdleCallState => ({ phase: "active", lastActivityAt: 0 });
+  let state = start();
+  const shown = (next: IdleCallState) => {
+    const changed = idlePromptDeadline(next) !== idlePromptDeadline(state);
+    state = next;
+    return changed;
+  };
+  let stateChanges = 0;
+  let renders = 0;
+  for (let now = 5_000; now <= 600_000; now += 5_000) {
+    const next = idleCallReducer(state, { type: "sample", audible: true, now });
+    if (next !== state) stateChanges++;
+    if (shown(next)) renders++;
+  }
+  expect(stateChanges).toBe(120);
+  expect(renders).toBe(0);
+  for (let now = 605_000; now <= 1_205_000; now += 5_000)
+    if (shown(idleCallReducer(state, { type: "sample", audible: false, now }))) renders++;
+  expect(state).toEqual({ phase: "prompt", deadline: 1_260_000 });
+  expect(renders).toBe(1);
 });
 
 test("staying restarts the idle window only from a prompt", () => {

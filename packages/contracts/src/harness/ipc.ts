@@ -27,6 +27,15 @@ export interface HarnessAuthChange {
   organizationId: string;
   harness: (typeof harnessKinds)[number];
 }
+export const skillsChangeChannel = "substrate:harness:skills-change";
+/**
+ * Local invalidation hint: an agent's skill files or skill packages may have changed, through a
+ * skill method or a scheduled skill update. Refresh that agent's skill views.
+ */
+export interface HarnessSkillsChange {
+  organizationId: string;
+  agentId: string;
+}
 const id = harnessIdSchema;
 const harness = z.enum(harnessKinds);
 export const rendererLocalSchemas = {
@@ -184,6 +193,7 @@ export const methods = {
 };
 export type HarnessAPI = BridgeAPI<typeof methods> & {
   onAuthChange(callback: (change: HarnessAuthChange) => void): () => void;
+  onSkillsChange(callback: (change: HarnessSkillsChange) => void): () => void;
 };
 export type LocalHarnessMethod = keyof typeof rendererLocalSchemas;
 // SAFETY: schema keys are the nonempty allowlist of renderer-local operations.

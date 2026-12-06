@@ -87,7 +87,9 @@ test("grouped entity alerts insert in one access-checked statement, and the firs
     ),
   );
   expect(statements(queries)).toHaveLength(1);
-  expect(statements(queries)[0]).toMatch(/^\s*insert into "notifications".*\bselect\b/is);
+  expect(statements(queries)[0]).toMatch(
+    /^\s*with inserted as \(insert into "notifications".*\bselect\b/is,
+  );
   expect(await stored(eventKey)).toEqual(
     [`${f.orgA}:${f.alice}:assignment`, `${f.orgA}:${f.bob}:mention`].sort(byText),
   );
@@ -150,7 +152,9 @@ test("message alerts reach cross-organization participants and skip people who c
     ),
   );
   expect(statements(queries)).toHaveLength(1);
-  expect(statements(queries)[0]).toMatch(/^\s*insert into "notifications".*\bselect\b/is);
+  expect(statements(queries)[0]).toMatch(
+    /^\s*with inserted as \(insert into "notifications".*\bselect\b/is,
+  );
   expect(await stored(eventKey)).toEqual(
     [
       `${f.orgA}:${f.alice}:message`,

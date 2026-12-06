@@ -1,5 +1,6 @@
 import { memoryLimits, type MemoryScope } from "@substrate/contracts/agent-work";
 
+import { AgentWorkStore } from "../store.ts";
 import { openTestStore } from "../test-support.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
@@ -164,6 +165,49 @@ test("notes default to 14 days, bound explicit expiry, and expired entries hide 
   });
 });
 
+test("a purge runs no statement until an entry expires or a tombstone's retention ends", async () => {
+  const { store, measure } = fixture;
+  const expiry = now + 60_000;
+  const id = await add({ kind: "notes" }, "short", new Date(expiry).toISOString());
+  const purge = async (at: number) =>
+    (await measure(() => store.memories.purgeExpired(at))).statements;
+  expect((await purge(now)).length).toBeGreaterThan(0);
+  expect(await purge(now + 30_000)).toEqual([]);
+  expect(await purge(expiry - 1)).toEqual([]);
+  expect((await purge(expiry)).length).toBeGreaterThan(0);
+  expect(await store.memories.changedSince("org", "agent", ["notes"], now, expiry)).toEqual({
+    entries: [],
+    removedIds: [id],
+  });
+  const retained = expiry + memoryLimits.tombstoneRetentionMs;
+  expect(await purge(retained)).toEqual([]);
+  expect((await purge(retained + 1)).length).toBeGreaterThan(0);
+  expect(await store.memories.changedSince("org", "agent", ["notes"], now, retained + 1)).toEqual({
+    entries: [],
+    removedIds: [],
+  });
+  // A write may add an earlier expiry: the next purge reads again.
+  const sooner = retained + 2 + 1_000;
+  await fixture.store.memories.apply(
+    "org",
+    "agent",
+    [
+      {
+        op: "add",
+        scope: { kind: "notes" },
+        text: "soon",
+        expiresAt: new Date(sooner).toISOString(),
+      },
+    ],
+    origin,
+    retained + 2,
+  );
+  expect((await purge(retained + 3)).length).toBeGreaterThan(0);
+  expect(await purge(sooner - 1)).toEqual([]);
+  expect((await purge(sooner)).length).toBeGreaterThan(0);
+  expect(await list(undefined, sooner)).toEqual([]);
+});
+
 test("replace keeps the ID and expiry; remember replaces creates an ID and a tombstone", async () => {
   const scope = { kind: "notes" } as const;
   const expiresAt = new Date(now + 1000).toISOString();
@@ -254,6 +298,27 @@ test("reflection completion stores only the covered position, scoped to organiza
   });
   expect(await memoryReflections.get("other", "agent")).toBeUndefined();
   expect(await memoryReflections.get("org", "other")).toBeUndefined();
+});
+
+test("a reflection position is read once, then follows completions without a statement", async () => {
+  const { store, measure } = fixture;
+  const first = await measure(() => store.memoryReflections.get("org", "agent"));
+  expect(first.result).toBeUndefined();
+  expect(first.statements.length).toBeGreaterThan(0);
+  expect(await measure(() => store.memoryReflections.get("org", "agent"))).toEqual({
+    result: undefined,
+    statements: [],
+  });
+  await store.memoryReflections.completed("org", "agent", "30", now);
+  const after = await measure(() => store.memoryReflections.get("org", "agent"));
+  expect(after.statements).toEqual([]);
+  expect(after.result).toMatchObject({ through: "30", reflectedAt: now });
+  const reopened = await AgentWorkStore.open(fixture.path);
+  try {
+    expect(await reopened.memoryReflections.get("org", "agent")).toEqual(after.result);
+  } finally {
+    reopened.close();
+  }
 });
 
 test("private origins and keeper adds stay private through replacements and owner edits", async () => {

@@ -5,9 +5,10 @@ import type { ActorScope } from "../repository-context";
 import { activeActorCondition, visibleActorCondition } from "./access";
 import { actorDisplayName } from "./display-name";
 import { actors } from "./schema";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 
-export function workspacePeople(db: DatabaseExecutor, scope: ActorScope) {
+/** The people of the workspace, or only those among `ids`. */
+export function workspacePeople(db: DatabaseExecutor, scope: ActorScope, ids?: string[]) {
   return db
     .select({
       entityId: actors.entityId,
@@ -27,6 +28,7 @@ export function workspacePeople(db: DatabaseExecutor, scope: ActorScope) {
     .where(
       and(
         eq(actors.organizationId, scope.organizationId),
+        ids ? inArray(actors.entityId, ids) : undefined,
         eq(actors.type, "human"),
         activeActorCondition(),
         visibleActorCondition(scope),

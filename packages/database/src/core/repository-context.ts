@@ -1,6 +1,7 @@
 import { requiredAppsForEntityType } from "@substrate/contracts/apps";
+import { newId } from "@substrate/contracts/ids";
 import type { ManagedResourceType } from "@substrate/contracts/organizations/resources";
-import { recordHint } from "@substrate/contracts/realtime";
+import { recordHint, type RecordAspect } from "@substrate/contracts/realtime";
 import { recordTypes, type EntityType, type RecordType } from "@substrate/contracts/records";
 
 import { AccessDeniedError, AppDisabledError, ConflictError, ValidationError } from "../errors";
@@ -236,6 +237,16 @@ export class RepositoryContext {
     return rows.map(({ entity, level }) => ({ entity, level }) as AuthorizedAccess<Minimum>);
   }
 
+  /**
+   * Claims the container of a root record at the version that this transaction's access check
+   * read, as requireStructuralAccess does, without reading the access again. A grant change since
+   * that check makes the claim fail.
+   */
+  async claimRoot(access: AuthorizedAccess<PermissionLevel>) {
+    if (access.entity.accessEntityId !== access.entity.entityId) throw new AccessDeniedError();
+    await this.claimContainers(new Map([[access.entity.entityId, access.entity.accessVersion]]));
+  }
+
   /** Cleanup authority is not a content grant and cannot be passed as AuthorizedAccess. */
   async requireResourceManagement(entityId: string, type: ManagedResourceType) {
     await this.requireOrganizationAdmin({ human: true });
@@ -333,24 +344,41 @@ export class RepositoryContext {
     parent: AuthorizedAccess<"edit">,
     header: EntityHeader = {},
   ) {
+    const [entity] = await this.createChildEntities(entityType, parent, [header]);
+    return entity!;
+  }
+
+  /** Creates children of one parent in one insert, in the order of `headers`. */
+  async createChildEntities(
+    entityType: EntityType,
+    parent: AuthorizedAccess<"edit">,
+    headers: EntityHeader[],
+  ) {
     const rule: RecordType = recordTypes[entityType];
     if (rule.parent !== parent.entity.entityType)
       throw new ValidationError(`A ${entityType} cannot belong to a ${parent.entity.entityType}.`);
+    if (!headers.length) return [];
     const parentApps = requiredAppsForEntityType(parent.entity.entityType);
     await requireAppsEnabled(
       this,
       requiredAppsForEntityType(entityType).filter((app) => !parentApps.includes(app)),
     );
-    const [entity] = await this.db
+    // Set here so the rows can be returned in the order of `headers`.
+    const ids = headers.map(() => newId());
+    const created = await this.db
       .insert(entities)
-      .values({
-        organizationId: this.scope.organizationId,
-        entityType,
-        accessEntityId: sql`(SELECT access_entity_id FROM ${entities} WHERE organization_id = ${this.scope.organizationId} AND entity_id = ${parent.entity.entityId})`,
-        ...this.headerValues(header),
-      })
+      .values(
+        headers.map((header, index) => ({
+          entityId: ids[index],
+          organizationId: this.scope.organizationId,
+          entityType,
+          accessEntityId: sql`(SELECT access_entity_id FROM ${entities} WHERE organization_id = ${this.scope.organizationId} AND entity_id = ${parent.entity.entityId})`,
+          ...this.headerValues(header),
+        })),
+      )
       .returning();
-    return entity!;
+    const byId = new Map(created.map((entity) => [entity.entityId, entity]));
+    return ids.map((id) => byId.get(id)!);
   }
 
   async deny(
@@ -370,12 +398,13 @@ export class RepositoryContext {
     return entityAccessLevel(this.scope, entityId);
   }
 
-  async touch(entityId: string) {
-    await this.updateHeader(entityId, {});
+  /** Marks the entity as updated. `aspects` names what changed for the record's readers. */
+  async touch(entityId: string, aspects?: RecordAspect[]) {
+    await this.updateHeader(entityId, {}, aspects);
   }
 
   /** Changes the header fields that are set and marks the entity as updated. */
-  async updateHeader(entityId: string, header: EntityHeader) {
+  async updateHeader(entityId: string, header: EntityHeader, aspects: RecordAspect[] = ["detail"]) {
     const [record] = await this.db
       .update(entities)
       // Drizzle leaves out fields that are undefined, so only the supplied ones change.
@@ -395,7 +424,9 @@ export class RepositoryContext {
         entityType: entities.entityType,
         accessEntityId: entities.accessEntityId,
       });
-    if (record) this.effects.hint(recordHint(this.scope.organizationId, record, ["detail"]));
+    // No aspects: the caller sends the record's hint itself.
+    if (record && aspects.length)
+      this.effects.hint(recordHint(this.scope.organizationId, record, aspects));
   }
 }
 

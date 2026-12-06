@@ -1,5 +1,4 @@
-import { presenceClientMessage } from "@substrate/contracts/presence";
-import { realtimeConnectInput } from "@substrate/contracts/realtime";
+import { realtimeClientMessage, realtimeConnectInput } from "@substrate/contracts/realtime";
 
 import { isTrustedOrigin } from "../../shared/origin/check";
 import type { RealtimeHub } from "./hub";
@@ -26,6 +25,8 @@ export function createRealtimeRoutes(hub: RealtimeHub, trustedOrigins: string[])
         .object({
           organizationId: realtimeConnectInput.shape.organizationId.unwrap().optional(),
           presence: z.literal("1").optional(),
+          // An unknown cursor only means a full resync, so it never rejects the connection.
+          resume: z.string().max(200).optional(),
         })
         .strict(),
       (result, c) => {
@@ -35,10 +36,12 @@ export function createRealtimeRoutes(hub: RealtimeHub, trustedOrigins: string[])
     async (c, next) => {
       let connection: Connection | null = null;
       try {
+        const query = c.req.valid("query");
         connection = await hub.reserve(
           c.req.raw.headers,
-          c.req.valid("query").organizationId ?? null,
-          c.req.valid("query").presence === "1",
+          query.organizationId ?? null,
+          query.presence === "1",
+          query.resume,
         );
         if (!connection) return c.body(null, 403);
         c.set("connection", connection);
@@ -76,7 +79,7 @@ export function createRealtimeRoutes(hub: RealtimeHub, trustedOrigins: string[])
               hub.unexpectedMessage(connection);
               return;
             }
-            const message = presenceClientMessage.safeParse(JSON.parse(text.data));
+            const message = realtimeClientMessage.safeParse(JSON.parse(text.data));
             if (!message.success) {
               hub.unexpectedMessage(connection);
               return;

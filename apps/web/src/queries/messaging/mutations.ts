@@ -4,9 +4,13 @@ import { partialMatchKey, type Query, type QueryClient } from "@tanstack/react-q
 
 import { queryKeys } from "../keys";
 import { domainTargets, invalidateTargets, searchTargets } from "../targets";
-import { appendNewMessages, type MessageLocation } from "./messages/new-messages";
+import {
+  appendNewMessages,
+  appendSentMessage,
+  type MessageLocation,
+} from "./messages/new-messages";
 import { messagesQueryOptions } from "./options";
-import type { listMessages } from "@/api/messaging/requests";
+import type { listMessages, Message } from "@/api/messaging/requests";
 import type { getProject } from "@/api/tasks/requests";
 
 export function invalidateDirectMessage(client: QueryClient, organizationId: string) {
@@ -27,6 +31,8 @@ export function invalidateSentMessage(
   conversationId: string,
   body: string,
   threadId?: string,
+  /** The sent message, which narrows the previews to those of its thread's root. */
+  messageId?: string,
 ) {
   const relatedIds = new Set([...body.matchAll(referenceTokenPattern)].map((match) => match[2]!));
   for (const [key, detail] of client.getQueriesData<Awaited<ReturnType<typeof getProject>>>({
@@ -42,9 +48,13 @@ export function invalidateSentMessage(
     queryKeys.messageUnread(organizationId),
   ];
   return invalidateTargets(client, [
-    ...domainTargets("messaging", organizationId, conversationId, "messages").filter(
-      ({ queryKey }) => !replaced.some((prefix) => partialMatchKey(queryKey, prefix)),
-    ),
+    ...domainTargets(
+      "messaging",
+      organizationId,
+      conversationId,
+      "messages",
+      messageId ? { messageId, threadId: threadId ?? null } : {},
+    ).filter(({ queryKey }) => !replaced.some((prefix) => partialMatchKey(queryKey, prefix))),
     ...(threadId
       ? [
           {
@@ -60,10 +70,13 @@ export function invalidateSentMessage(
   ]);
 }
 
+/** What a send returns: the row its page shows, when the server could read it. */
+export type SentMessage = { id: string } | (Message & { previousMessageId: string | null });
+
 export async function updateSentMessageHistory(
   client: QueryClient,
   location: MessageLocation,
-  messageId: string,
+  sent: SentMessage,
   load?: typeof listMessages,
 ) {
   const { organizationId, conversationId, threadId } = location;
@@ -74,7 +87,8 @@ export async function updateSentMessageHistory(
     })
   )
     return;
-  if (await appendNewMessages(client, location, { messageId, load })) return;
+  if ("previousMessageId" in sent && appendSentMessage(client, location, sent)) return;
+  if (await appendNewMessages(client, location, { messageId: sent.id, load })) return;
   await invalidateTargets(client, [
     {
       queryKey: messagesQueryOptions(organizationId, conversationId, threadId).queryKey,

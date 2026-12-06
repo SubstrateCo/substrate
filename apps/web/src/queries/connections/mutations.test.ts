@@ -3,7 +3,7 @@ import { invalidateConnections } from "./mutations";
 import { queryKeys } from "@/queries/keys";
 import { test } from "bun:test";
 
-test("a connection change refreshes that organization's data and sharing invitations only", () =>
+test("a disconnect refreshes that organization's data and sharing invitations only", () =>
   expectInvalidates(
     (client) => invalidateConnections(client, "org"),
     [
@@ -16,5 +16,16 @@ test("a connection change refreshes that organization's data and sharing invitat
       queryKeys.userInvitations,
       queryKeys.connections("other"),
       queryKeys.organizationDetail("other"),
+    ],
+  ));
+
+test("an invitation change refreshes only the connection list and sharing invitations", () =>
+  expectInvalidates(
+    (client) => invalidateConnections(client, "org", false),
+    [queryKeys.connections("org"), queryKeys.sharingInvitations],
+    [
+      queryKeys.organizationDetail("org"),
+      queryKeys.messageUnread("org"),
+      queryKeys.connections("other"),
     ],
   ));

@@ -434,6 +434,9 @@ function EditMessageComposer({
         get: () => body,
         set: (_key, value) => setBody(value),
         clear: () => {},
+        // The body is this component's state: a change gives a new context value, which renders
+        // the composer, so it needs no subscription.
+        subscribe: () => () => {},
       }}
     >
       <ComposerDraftReferences value={references}>

@@ -5,7 +5,15 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  memo,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 import { ContentNotice } from "../feedback/content-notice";
 import { ErrorState } from "../feedback/states/error-state";
@@ -155,9 +163,12 @@ export function AppTable<TData extends RowData>({
   const paginated = pagination.mode === "server" || table.getPageCount() > 1;
   const results = useRef<HTMLDivElement>(null);
   useFitRows(results, pagination.mode === "server" ? pagination.onFitPageSize : undefined);
+  const container = useRef<HTMLDivElement>(null);
+  const narrow = useNarrowContainer(container, !!renderMobileRow);
   return (
     <table.AppTable>
       <div
+        ref={container}
         className={cn(
           "@container min-w-0",
           layout === "ledger" ? "flex min-h-0 flex-col gap-2" : "space-y-3",
@@ -187,7 +198,9 @@ export function AppTable<TData extends RowData>({
             paginated && parts.framed && "scrollbar-gutter-stable",
           )}
         >
-          {parts.renderMobileRow && (
+          {/* Only the layout the width shows is mounted; the first render, before the width is
+              known, mounts the table and lets the container query hide it. */}
+          {parts.renderMobileRow && narrow && (
             <MobileTableRows
               name={name}
               rows={rows}
@@ -197,16 +210,18 @@ export function AppTable<TData extends RowData>({
             />
           )}
           {parts.framed ? (
-            <AppTableFrame
-              table={table}
-              name={name}
-              layout={layout}
-              loading={loading}
-              initialLoading={parts.initialLoading}
-              desktopOnly={!!parts.renderMobileRow}
-              selectedRowId={selectedRowId}
-              onRowClick={onRowClick}
-            />
+            !(parts.renderMobileRow && narrow) && (
+              <AppTableFrame
+                table={table}
+                name={name}
+                layout={layout}
+                loading={loading}
+                initialLoading={parts.initialLoading}
+                desktopOnly={!!parts.renderMobileRow && narrow === undefined}
+                selectedRowId={selectedRowId}
+                onRowClick={onRowClick}
+              />
+            )
           ) : (
             <AppTableNotice error={error} errorTitle={errorTitle} onRetry={onRetry} empty={empty} />
           )}
@@ -218,6 +233,32 @@ export function AppTable<TData extends RowData>({
 }
 
 const ariaSort = { asc: "ascending", desc: "descending", none: "none" } as const;
+
+/** Below this container width, in rem, a table with mobile rows shows them (`@min-[40rem]`). */
+const mobileBelowRem = 40;
+
+/**
+ * Whether the container is narrower than the table layout, or undefined before it is measured.
+ * The layout effect measures before the first paint, so the hidden layout is never mounted.
+ */
+function useNarrowContainer(container: RefObject<HTMLElement | null>, enabled: boolean) {
+  const [narrow, setNarrow] = useState<boolean>();
+  useLayoutEffect(() => {
+    const element = container.current;
+    if (!element || !enabled) return;
+    const measure = (width: number) => {
+      const root = getComputedStyle(element.ownerDocument.documentElement);
+      setNarrow(width < mobileBelowRem * (Number.parseFloat(root.fontSize) || 16));
+    };
+    // oxlint-disable-next-line react/set-state-in-effect -- The width is known only after layout; measuring before paint avoids mounting both layouts.
+    measure(element.clientWidth);
+    // One observed element: every callback reports its size.
+    const observer = new ResizeObserver(() => measure(element.clientWidth));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [container, enabled]);
+  return enabled ? narrow : undefined;
+}
 
 function tableParts<MobileRow>({
   hasRows,
@@ -363,25 +404,71 @@ function AppTableRows<TData extends RowData>({
   selectedRowId?: string | null;
   onRowClick?: (row: TData) => void;
 }) {
-  return table.getRowModel().rows.map((row) => (
-    <TableRow
-      key={row.id}
-      className={cn("group/row", onRowClick && "cursor-pointer")}
-      data-state={row.id === selectedRowId ? "selected" : undefined}
-      onClick={onRowClick && (() => onRowClick(row.original))}
-    >
-      {[
-        ...row.getStartVisibleCells(),
-        ...row.getCenterVisibleCells(),
-        ...row.getEndVisibleCells(),
-      ].map((cell) => (
-        <TableCell key={cell.id} {...columnData(cell.column)}>
-          <table.AppCell cell={cell}>{(boundCell) => <boundCell.FlexRender />}</table.AppCell>
-        </TableCell>
-      ))}
-    </TableRow>
-  ));
+  return table
+    .getRowModel()
+    .rows.map((row) => (
+      <AppTableRow
+        key={row.id}
+        table={table}
+        row={row}
+        record={row.original}
+        columns={table.options.columns}
+        selected={row.id === selectedRowId}
+        onRowClick={onRowClick}
+      />
+    ));
 }
+
+type AppTableRowProps<TData extends RowData> = {
+  table: AppTableInstance<TData>;
+  row: ReturnType<AppTableInstance<TData>["getRowModel"]>["rows"][number];
+  /** The row's record. A patched record is a new object; an unchanged one keeps its identity. */
+  record: TData;
+  /** The column definitions, whose cell renderers decide what a row shows. */
+  columns: unknown;
+  selected: boolean;
+  onRowClick?: (row: TData) => void;
+};
+
+/**
+ * One table row. The row model rebuilds every row object on each data change, so the row is kept
+ * when its record, the columns, its selection and the click handler are equal: a patched record or a
+ * selection change renders one or two rows, not every cell of the page. Cells that read context
+ * still update through it.
+ */
+// SAFETY: memo() drops the generic parameter; the wrapped component takes exactly these props.
+const AppTableRow = memo(
+  function AppTableRow<TData extends RowData>({
+    table,
+    row,
+    record,
+    selected,
+    onRowClick,
+  }: AppTableRowProps<TData>) {
+    return (
+      <TableRow
+        className={cn("group/row", onRowClick && "cursor-pointer")}
+        data-state={selected ? "selected" : undefined}
+        onClick={onRowClick && (() => onRowClick(record))}
+      >
+        {[
+          ...row.getStartVisibleCells(),
+          ...row.getCenterVisibleCells(),
+          ...row.getEndVisibleCells(),
+        ].map((cell) => (
+          <TableCell key={cell.id} {...columnData(cell.column)}>
+            <table.AppCell cell={cell}>{(boundCell) => <boundCell.FlexRender />}</table.AppCell>
+          </TableCell>
+        ))}
+      </TableRow>
+    );
+  },
+  (before, after) =>
+    before.record === after.record &&
+    before.columns === after.columns &&
+    before.selected === after.selected &&
+    before.onRowClick === after.onRowClick,
+) as <TData extends RowData>(props: AppTableRowProps<TData>) => ReactNode;
 
 const rowActionsColumn = "rowActions";
 
@@ -516,7 +603,7 @@ function MobileTableRows<TData extends RowData>({
   skeleton?: ReactNode;
 }) {
   return (
-    <ul aria-label={name} className="space-y-3 @min-[40rem]:hidden">
+    <ul aria-label={name} className="space-y-3">
       {loading
         ? Array.from({ length: 3 }, (_, index) => (
             <li

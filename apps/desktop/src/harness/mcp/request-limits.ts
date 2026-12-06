@@ -6,5 +6,7 @@
  */
 export const approvalWaitMs = 45_000;
 export const approvalPollMs = 1_500;
+/** While realtime is live, the decision's hint ends the wait; this only covers a lost hint. */
+export const approvalBackstopMs = 15_000;
 const apiAnswerAllowanceMs = 15_000;
 export const workspaceRequestTimeoutMs = approvalWaitMs + apiAnswerAllowanceMs;

@@ -6,8 +6,8 @@ import { requireAgent } from "./acp/detect/detect.ts";
 import { acpManifest } from "./acp/detect/manifest.ts";
 import { connectAcpAdapter } from "./acp/index.ts";
 import type { AdapterContext, NativeAdapter } from "./adapters/types.ts";
+import { prefixFilePath } from "./agent-folder/prefix-files.ts";
 import { safePath, readOptional } from "./paths.ts";
-import { createHash } from "node:crypto";
 import { writeFile, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -57,8 +57,8 @@ export async function prepareHarnessEnvironment(
   let prefixFile: string | undefined;
   if (definition.prefixChannel === "instructions") {
     // Immutable prefix files keep concurrent sessions' policy and memory separate in one cwd.
-    const hash = createHash("sha256").update(prefix).digest("hex");
-    prefixFile = await safePath(folder, `.substrate/prefixes/${hash}.md`, false, true);
+    // A file pruned while no session used it is written again here.
+    prefixFile = await safePath(folder, prefixFilePath(prefix), false, true);
     if ((await readOptional(prefixFile)) === undefined) {
       const temporary = `${prefixFile}.${crypto.randomUUID()}.tmp`;
       try {
