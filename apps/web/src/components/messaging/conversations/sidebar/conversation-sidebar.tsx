@@ -139,6 +139,8 @@ export function ConversationSidebar({
   loading?: boolean;
   invitations?: ReactNode;
 }) {
+  const collapsedSections = usePreference(preferences.conversationSections);
+  const recentCollapsed = collapsedSections.recent === true;
   const showList = state !== "unavailable" && state !== "error";
   const groups = sidebarGroups(conversations, links.organizer.sections);
   const customCount = links.organizer.sections.length;
@@ -186,18 +188,44 @@ export function ConversationSidebar({
         >
           <PageSidebarContent onKeyDown={moveBetweenConversations}>
             {recentConversations.length > 0 && (
-              <section aria-label="Recent conversations" className="md:hidden">
-                <PageSidebarGroupTitle>Recent conversations</PageSidebarGroupTitle>
-                <div className="flex flex-col gap-0.5">
-                  {recentConversations.map((conversation) => (
-                    <ConversationSidebarItem
-                      key={conversation.id}
-                      conversation={conversation}
-                      {...links}
-                    />
-                  ))}
-                </div>
-              </section>
+              <Collapsible
+                open={!recentCollapsed}
+                onOpenChange={(open) =>
+                  preferences.conversationSections.write({ ...collapsedSections, recent: !open })
+                }
+                asChild
+              >
+                <section aria-label="Recent conversations" className="md:hidden">
+                  <PageSidebarGroupTitle>
+                    <CollapsibleTrigger asChild>
+                      <Button type="button" variant="disclosure" size="xs" className="-ml-2">
+                        <span>Recent conversations</span>
+                        {recentCollapsed && (
+                          <span className="font-normal tabular-nums">
+                            {recentConversations.length}
+                            <span className="sr-only"> conversations</span>
+                          </span>
+                        )}
+                        <ChevronRight
+                          aria-hidden="true"
+                          className={recentCollapsed ? undefined : "rotate-90"}
+                        />
+                      </Button>
+                    </CollapsibleTrigger>
+                  </PageSidebarGroupTitle>
+                  <CollapsibleContent>
+                    <div className="flex flex-col gap-0.5">
+                      {recentConversations.map((conversation) => (
+                        <ConversationSidebarItem
+                          key={conversation.id}
+                          conversation={conversation}
+                          {...links}
+                        />
+                      ))}
+                    </div>
+                  </CollapsibleContent>
+                </section>
+              </Collapsible>
             )}
             {invitations}
             {groups.map((group, index) => (
