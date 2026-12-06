@@ -3,7 +3,7 @@ import { crmAccessLabels, permissionVerbs } from "@substrate/contracts/access/le
 import { useQuery } from "@tanstack/react-query";
 
 import { useRecordPeople } from "./record-people-directory";
-import { ShareAccessDialog } from "@/components/records/management/share-access-dialog";
+import { ShareAccessSheet } from "@/components/records/management/share-access-sheet";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { crmGrantsOptions } from "@/queries/crm/management";
 import { useCrmMutation } from "@/queries/crm/mutations";
@@ -26,7 +26,7 @@ export function RecordSharing({
   const directory = useRecordPeople();
   const grants = useQuery(crmGrantsOptions(organizationId, entityId));
   return (
-    <ShareAccessDialog
+    <ShareAccessSheet
       name={name}
       idPrefix={`share-${noun}`}
       description="Share this record, not its linked customer records or discussions. Organization roles do not grant access."

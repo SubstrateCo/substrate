@@ -65,6 +65,20 @@ export function recipientAgentIds(value: readonly PickedRecipient[]) {
   return value.flatMap((recipient) => (recipient.agent ? [recipient.agent.id] : []));
 }
 
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+/** Counts chosen people and agents apart, such as "3 people and 1 agent". */
+export function recipientSummary(value: readonly PickedRecipient[]) {
+  const agents = value.filter((recipient) => recipient.agent).length;
+  const people = value.length - agents;
+  return [
+    people ? plural(people, "person", "people") : "",
+    agents ? plural(agents, "agent", "agents") : "",
+  ]
+    .filter(Boolean)
+    .join(" and ");
+}
+
 export function recipientKey(recipient: PickedRecipient) {
   return recipient.agent ? `agent:${recipient.agent.id}` : recipient.email;
 }

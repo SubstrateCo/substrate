@@ -9,13 +9,15 @@ import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";
 import { PageHeader } from "@/components/layout/page-header";
 import { MobileBackButton } from "@/components/layout/page-layout";
-import { ActorAvatar, ActorKindSuffix } from "@/components/people/actor-avatar";
+import { PeopleFilter } from "@/components/people/people-list";
+import { PersonRow } from "@/components/people/person-row";
 import { useActorPresence } from "@/components/presence/use-presence";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { actorIdentity } from "@/lib/actors/identity";
 import type { ConversationVisibility } from "@/lib/messaging/conversations";
+import { matchesPerson, peopleFilterThreshold } from "@/lib/people/people-list";
 import { ChevronDown, Globe, Users } from "lucide-react";
 
 type ChannelOrganization = {
@@ -43,24 +45,43 @@ export type HeaderMember = {
 
 export const membersButtonSelector = "[data-conversation-members]";
 
+/** People first, then agents, each by name. */
+function membersInOrder(members: readonly HeaderMember[]) {
+  return members.toSorted(
+    (a, b) =>
+      Number(a.type === "agent") - Number(b.type === "agent") || a.name.localeCompare(b.name),
+  );
+}
+
 export function MembersButton({
   members,
   organizations,
-  renderMemberAction,
+  memberRemoval,
 }: {
   members: HeaderMember[];
   organizations: ChannelOrganization[];
-  renderMemberAction?: (member: HeaderMember) => ReactNode;
+  memberRemoval?: (member: HeaderMember) => { label: string; onRemove: () => void } | undefined;
 }) {
   const label = `${members.length} ${members.length === 1 ? "member" : "members"}`;
   const list = useRef<HTMLUListElement>(null);
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const presence = useActorPresence(
     open ? members.filter((member) => member.type === "human").map((member) => member.actorId) : [],
     "foreground",
   );
+  const long = members.length > peopleFilterThreshold;
+  const shown = membersInOrder(
+    long ? members.filter((member) => matchesPerson(member, query)) : members,
+  );
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setQuery("");
+      }}
+    >
       <ActionTooltip label="Members">
         <PopoverTrigger asChild>
           <Button
@@ -77,46 +98,44 @@ export function MembersButton({
       <PopoverContent
         variant="reference"
         align="end"
-        className="w-72"
+        className="w-80"
         aria-label="Members"
         onOpenAutoFocus={(event) => {
+          if (long) return;
           event.preventDefault();
           list.current?.focus();
         }}
       >
-        <p className="border-b px-3 py-2 text-xs font-medium text-muted-foreground">{label}</p>
+        <div className="grid gap-2 border-b px-3 py-2">
+          <p className="text-xs font-medium text-muted-foreground">{label}</p>
+          {long && <PeopleFilter label="Filter members" value={query} onChange={setQuery} />}
+        </div>
         <ul ref={list} tabIndex={-1} className="max-h-80 overflow-y-auto p-1 outline-none">
-          {ownOrganizationFirst(organizations).flatMap((org) => [
-            <li key={org.id} className="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground">
-              {org.name}
-              {org.own && " · Your organization"}
-            </li>,
-            ...members
-              .filter((member) => member.organizationId === org.id)
-              .map((member) => (
-                <li
+          {ownOrganizationFirst(organizations).flatMap((org) => {
+            const inOrganization = shown.filter((member) => member.organizationId === org.id);
+            if (!inOrganization.length) return [];
+            return [
+              <li key={org.id} className="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground">
+                {org.name}
+                {org.own && " · Your organization"}
+              </li>,
+              ...inOrganization.map((member) => (
+                <PersonRow
                   key={member.actorId}
-                  className="group/row flex h-9 items-center gap-2 rounded-md px-2 text-sm"
-                >
-                  <ActorAvatar
-                    actor={actorIdentity(member)}
-                    presence={
-                      member.type === "human" ? (presence[member.actorId] ?? "unknown") : undefined
-                    }
-                  />
-                  <ActionTooltip label={member.name}>
-                    <span
-                      className="min-w-0 flex-1 truncate rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
-                      tabIndex={0}
-                    >
-                      {member.name}
-                      <ActorKindSuffix actor={actorIdentity(member)} />
-                    </span>
-                  </ActionTooltip>
-                  {renderMemberAction?.(member)}
-                </li>
+                  actor={actorIdentity(member)}
+                  presence={
+                    member.type === "human" ? (presence[member.actorId] ?? "unknown") : undefined
+                  }
+                  remove={memberRemoval?.(member)}
+                />
               )),
-          ])}
+            ];
+          })}
+          {!shown.length && (
+            <li role="status" className="px-2 py-3 text-sm text-muted-foreground">
+              No one matches.
+            </li>
+          )}
         </ul>
       </PopoverContent>
     </Popover>
@@ -182,7 +201,7 @@ export function ConversationHeader({
   organizations = [],
   addMembers,
   actions,
-  renderMemberAction,
+  memberRemoval,
 }: {
   title: ReactNode;
   visibility?: ConversationVisibility;
@@ -191,7 +210,7 @@ export function ConversationHeader({
   organizations?: ChannelOrganization[];
   addMembers?: ReactNode;
   actions?: ReactNode;
-  renderMemberAction?: (member: HeaderMember) => ReactNode;
+  memberRemoval?: (member: HeaderMember) => { label: string; onRemove: () => void } | undefined;
 }) {
   const dm = visibility?.kind === "dm" || visibility?.kind === "agent_dm";
   const actorId = conversationPresenceActor(visibility?.kind, members, viewerId);
@@ -230,7 +249,7 @@ export function ConversationHeader({
             <MembersButton
               members={members}
               organizations={organizations}
-              renderMemberAction={renderMemberAction}
+              memberRemoval={memberRemoval}
             />
           )}
           {addMembers}

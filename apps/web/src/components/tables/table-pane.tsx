@@ -25,7 +25,7 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { FilterBar, type FilterValue } from "@/components/filters";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageToolbar } from "@/components/layout/page-layout";
-import { ShareAccessDialog } from "@/components/records/management/share-access-dialog";
+import { ShareAccessSheet } from "@/components/records/management/share-access-sheet";
 import { useCursorPages } from "@/components/table";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -446,7 +446,7 @@ export function TablePane({
         />
       )}
       {dialog.value?.kind === "share" && (
-        <ShareAccessDialog
+        <ShareAccessSheet
           name={table.name}
           canManage={table.level === "owner"}
           idPrefix="share"

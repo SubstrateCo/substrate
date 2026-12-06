@@ -1,20 +1,23 @@
-import { humanMembers } from "@substrate/contracts/messaging/conversations";
 import { canLeave, isOwner, ownerCandidates } from "@substrate/contracts/messaging/permissions";
 import { conversationLevel } from "@substrate/contracts/notifications/alerts";
 import { defaultWorkspaceNotificationPreferences } from "@substrate/contracts/notifications/preferences";
 
 import { useQuery } from "@tanstack/react-query";
 
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import { focusConversationSidebar } from "../sidebar/conversation-sidebar-focus";
 import { ConversationActionsMenu } from "./conversation-actions-menu";
 import { DeleteConversationDialog } from "./delete-conversation-dialog";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
-import { SelectField } from "@/components/forms/select-field";
 import { SharingManager } from "@/components/messaging/sharing/sharing-manager";
+import { ActorAvatar } from "@/components/people/actor-avatar";
+import { ActorSelect } from "@/components/people/actor-select";
+import { Button } from "@/components/ui/button";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { actorIdentity } from "@/lib/actors/identity";
 import { conversationTextLabel, type Conversation } from "@/lib/messaging/conversations";
 import { muteState, muteUntil } from "@/lib/notifications/mute";
 import { useConversationManagement } from "@/queries/messaging/conversations/management";
@@ -27,6 +30,7 @@ import {
 import { toast } from "sonner";
 
 type Dialog = "leave" | "transfer" | "delete" | "sharing";
+type OwnerCandidate = { userId: string; name: string; image?: string | null };
 
 const settingError = () => toast.error("We couldn’t change this setting. Try again.");
 
@@ -56,7 +60,11 @@ export function ConversationActions({
     enabled: dialog === "delete",
   });
   const name = conversationTextLabel(conversation);
-  const candidates = humanMembers(ownerCandidates(conversation));
+  const candidates: OwnerCandidate[] = ownerCandidates(conversation).flatMap((member) =>
+    member.type === "human" && member.userId
+      ? [{ userId: member.userId, name: member.name, image: member.image }]
+      : [],
+  );
   const leaveLabel = conversation.kind === "channel" ? "Leave channel" : "Leave group";
   let deleteLabel = "Delete conversation";
   if (conversation.kind === "channel") deleteLabel = "Delete channel";
@@ -218,14 +226,16 @@ function OwnerDialog({
   description: string;
   confirmLabel: string;
   destructive?: boolean;
-  candidates: { userId: string; name: string }[];
+  candidates: OwnerCandidate[];
   pending: boolean;
   error: Error | null;
   onConfirm: (userId: string) => void;
   onClose: () => void;
   onRestoreFocus: () => void;
 }) {
+  const id = useId();
   const [owner, setOwner] = useState<string>();
+  const chosen = candidates.find((person) => person.userId === owner);
   return (
     <ConfirmDialog
       title={title}
@@ -240,13 +250,23 @@ function OwnerDialog({
       onClose={onClose}
       onRestoreFocus={onRestoreFocus}
     >
-      <SelectField
-        label="New owner"
-        value={owner ?? ""}
-        onChange={setOwner}
-        placeholder="Choose a member"
-        options={candidates.map((person) => ({ value: person.userId, label: person.name }))}
-      />
+      <Field>
+        <FieldLabel htmlFor={`${id}-owner`}>New owner</FieldLabel>
+        <ActorSelect
+          value={owner ?? null}
+          unassigned={false}
+          searchLabel="Search members"
+          actors={candidates.map((person) => ({ ...person, entityId: person.userId }))}
+          onChange={(next) => setOwner(next ?? undefined)}
+          disabled={pending}
+          trigger={<Button id={`${id}-owner`} type="button" variant="field" role="combobox" />}
+        >
+          {chosen && <ActorAvatar actor={actorIdentity(chosen)} size="xs" />}
+          <span className="min-w-0 flex-1 truncate text-left">
+            {chosen?.name ?? "Choose a member"}
+          </span>
+        </ActorSelect>
+      </Field>
     </ConfirmDialog>
   );
 }

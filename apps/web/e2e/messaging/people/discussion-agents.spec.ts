@@ -52,7 +52,7 @@ test("task and company discussions add and remove an owned agent without human m
       await expect(dialog.getByRole("option").filter({ hasText: owner.name })).toHaveCount(0);
       await captureScreenshot(user.page, `${kind}-discussion-add-agent`);
       await dialog.getByRole("option").filter({ hasText: agent.name }).click();
-      await dialog.getByRole("button", { name: "Add agents", exact: true }).click();
+      await dialog.getByRole("button", { name: "Add 1 agent", exact: true }).click();
       await expect(dialog).toHaveCount(0);
       const members = user.page.getByRole("button", { name: "Members, 1 member", exact: true });
       await members.click();

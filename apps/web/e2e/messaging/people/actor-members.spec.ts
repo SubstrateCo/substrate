@@ -45,7 +45,7 @@ test("channels and groups add a person and owned agent together through Add peop
       const agentOption = dialog.getByRole("option").filter({ hasText: agent.name });
       await expect(agentOption).toHaveAccessibleName(`${agent.name}, Agent`);
       await agentOption.click();
-      await dialog.getByRole("button", { name: "Add 2 people", exact: true }).click();
+      await dialog.getByRole("button", { name: "Add 1 person and 1 agent", exact: true }).click();
       await expect(dialog).toHaveCount(0);
       await user.page
         .getByRole("button", { name: `Members, ${count} members`, exact: true })
@@ -54,7 +54,7 @@ test("channels and groups add a person and owned agent together through Add peop
         user.page.getByRole("listitem").filter({ hasText: actors.member.name }),
       ).toBeVisible();
       const row = user.page.getByRole("listitem").filter({ hasText: agent.name });
-      await expect(row.locator("[tabindex='0'] .sr-only")).toHaveText(", Agent");
+      await expect(row.getByText("Agent", { exact: true })).toBeVisible();
       await user.page.keyboard.press("Escape");
       await user.page.getByRole("button", { name: "Add people and agents", exact: true }).click();
       await picker.fill(agent.name);
@@ -88,7 +88,7 @@ test("a partial add keeps only the failed agent selected and reports the saved p
     data: { id: agent.id },
   });
   expect(deleted.ok()).toBe(true);
-  await dialog.getByRole("button", { name: "Add 2 people", exact: true }).click();
+  await dialog.getByRole("button", { name: "Add 1 person and 1 agent", exact: true }).click();
   await expect(dialog.getByRole("alert")).toContainText("1 added.");
   await expect(
     dialog.getByRole("button", { name: `Remove ${actors.member.name}`, exact: true }),

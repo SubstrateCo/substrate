@@ -12,6 +12,7 @@ import { useMutation } from "@tanstack/react-query";
 import { createContext, useContext, useMemo, useState } from "react";
 
 import type { DataRow, TableActor } from "../types";
+import { ActorCellEditor } from "./actor-cell-editor";
 import { cellText } from "./cell-value";
 import { RecordPicker, RecordTags } from "./record-cell";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
@@ -412,11 +413,17 @@ function CellEditor({
         </NativeSelect>
       </div>
     );
-  if (column.type === "actor" || column.type === "multi_select") {
-    const options =
-      column.type === "actor"
-        ? actors.map((actor) => ({ id: actor.entityId, name: actor.name }))
-        : column.options;
+  if (column.type === "actor")
+    return (
+      <ActorCellEditor
+        column={column}
+        value={Array.isArray(value) ? value.map(String) : []}
+        actors={actors}
+        onChange={onChange}
+      />
+    );
+  if (column.type === "multi_select") {
+    const options = column.options;
     const chosen = Array.isArray(value) ? value : [];
     return (
       <div role="group" aria-label={column.name} className="grid max-h-64 gap-3 overflow-y-auto">
@@ -428,13 +435,8 @@ function CellEditor({
             <Checkbox
               checked={chosen.includes(option.id)}
               onCheckedChange={(checked) => {
-                let next = chosen.filter((id) => id !== option.id);
-                if (checked)
-                  next =
-                    column.type === "actor" && !column.multiple
-                      ? [option.id]
-                      : [...chosen, option.id];
-                onChange(next);
+                const next = chosen.filter((id) => id !== option.id);
+                onChange(checked ? [...next, option.id] : next);
               }}
             />
             {option.name}

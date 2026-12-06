@@ -78,10 +78,12 @@ flowchart LR
 
 ### People
 
-- `PeoplePicker` adds people to a conversation, project, or group; `allowEmail` adds "Invite <email>". Do not ask for exact email addresses when the people are known. Organization invitations keep an email field.
+- `PeoplePicker` adds people and agents to a conversation, project, record, or group; `allowEmail` adds "Invite <email>". Do not ask for exact email addresses when the people are known. Organization invitations keep an email field.
 - `ActorAvatar` shows anyone who may be an agent, from an `ActorIdentity` (`lib/actors/identity.ts`); `ActorKindTag` and `ActorKindSuffix` name an agent beside its name. `PersonAvatar` is for views that only show people; `Avatar` is for the user menu and picture upload. A person is a circle with initials. An agent draws its stored avatar code, never an uploaded picture; the Bot mark is only its fallback for a missing code. Use `ambient="off"` at `xs`, `subtle` in rows and lists, and `lively` only in the agent's own header and settings. An organization uses `WorkspaceTile`, never an `Avatar`.
 - `Tag` is the small label beside a name ("Agent", "External"). A status passes `tone` and an `icon`, so colour is never the only signal; a surface that carries a status reuses `toneBorder` and `toneFill`.
-- `AccessRow` is one person or agent with access to a record or project.
+- Choose one person or agent (assignee, owner, responsible person, a single People cell) with `ActorSelect`; choose several with `PeoplePicker`. Do not use a plain select or menu for people.
+- "Share" and "View access" open `ShareAccessSheet`, a side sheet, never a dialog. Extra access sections, such as a project's agents, are its `tabs`.
+- `PeopleList` lists people and agents with access or membership, and `PersonRow` is one of them: avatar, name, Agent tag, one line of detail, the level, and a remove action.
 
 ### Dates
 

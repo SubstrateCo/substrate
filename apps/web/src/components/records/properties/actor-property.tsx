@@ -2,9 +2,9 @@ import { recordTypes, type EntityType, type RecordType } from "@substrate/contra
 
 import type { ReactNode } from "react";
 
-import { ActorPicker, type PickerActor } from "./actor-picker";
 import { Property } from "@/components/layout/record-section";
 import { ActorAvatar, ActorKindSuffix } from "@/components/people/actor-avatar";
+import { ActorSelect, type SelectableActor } from "@/components/people/actor-select";
 import { Button } from "@/components/ui/button";
 import { actorIdentity, actorLabel } from "@/lib/actors/identity";
 
@@ -17,7 +17,7 @@ export function ActorProperty({
 }: {
   kind: EntityType;
   value: string | null;
-  actors: readonly PickerActor[];
+  actors: readonly SelectableActor[];
   onChange?: (value: string | null) => void;
   action?: ReactNode;
 }) {
@@ -37,7 +37,7 @@ export function ActorProperty({
     <Property label={label}>
       {onChange ? (
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          <ActorPicker
+          <ActorSelect
             value={value}
             actors={actors}
             onChange={onChange}
@@ -53,7 +53,7 @@ export function ActorProperty({
             }
           >
             {content}
-          </ActorPicker>
+          </ActorSelect>
           {action}
         </div>
       ) : (

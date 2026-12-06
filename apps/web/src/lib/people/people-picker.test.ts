@@ -6,6 +6,7 @@ import {
   recipientAgentIds,
   recipientEmails,
   recipientKey,
+  recipientSummary,
   unfinishedRecipientMessage,
 } from "./people-picker";
 import { expect, test } from "bun:test";
@@ -22,6 +23,16 @@ test("agents stay distinct from people and email invitations", () => {
   expect(recipientAgentIds(selected)).toEqual(["u1"]);
   expect(recipientKey(agent)).not.toBe(recipientKey(person));
   expect(addTypedRecipients([agent], ada.email, [ada], { max: 1 }).overflow).toBe(true);
+});
+
+test("a summary counts people and agents apart, and an invitation counts as a person", () => {
+  const agent = { agent: { id: "a1", name: "Ada's assistant", avatar: "100000" } };
+  const person = { email: ada.email, person: ada };
+  const invitation = { email: "guest@example.test" };
+  expect(recipientSummary([person])).toBe("1 person");
+  expect(recipientSummary([agent])).toBe("1 agent");
+  expect(recipientSummary([person, invitation, agent])).toBe("2 people and 1 agent");
+  expect(recipientSummary([])).toBe("");
 });
 
 test("a recipient shows as its agent or person, and an invitation has no identity", () => {

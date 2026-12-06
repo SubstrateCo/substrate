@@ -142,7 +142,7 @@ test("an owner shares, revokes and reassigns private deals, and reassignment nev
       actors.member.name,
     );
     await captureScreenshot(owner.page, "sharing-deal-access");
-    await sharing.getByRole("button", { name: "Done", exact: true }).click();
+    await sharing.getByRole("button", { name: "Close", exact: true }).click();
     await expect(sharing).toHaveCount(0);
 
     await visit(reader, undefined, "/crm", search);

@@ -18,7 +18,7 @@ import { DateField } from "@/components/forms/date-field";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { SelectField } from "@/components/forms/select-field";
 import { ActorAvatar } from "@/components/people/actor-avatar";
-import { ActorPicker } from "@/components/records/properties/actor-picker";
+import { ActorSelect } from "@/components/people/actor-select";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -353,7 +353,7 @@ function TaskScheduleFields({
           return (
             <Field className="min-w-0" data-invalid={invalid}>
               <FieldLabel htmlFor={`${id}-assignee`}>Assignee</FieldLabel>
-              <ActorPicker
+              <ActorSelect
                 value={value}
                 actors={assignees}
                 onChange={(next) => {
@@ -379,7 +379,7 @@ function TaskScheduleFields({
                     ? "Former member. Choose someone else."
                     : assigneeLabel(value, actors)}
                 </span>
-              </ActorPicker>
+              </ActorSelect>
               <FieldError id={`${id}-assignee-error`} errors={field.state.meta.errors} />
             </Field>
           );

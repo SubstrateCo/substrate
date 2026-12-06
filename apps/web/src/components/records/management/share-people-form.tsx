@@ -61,7 +61,7 @@ export function SharePeopleForm({
           value={recipients}
           onValueChange={onRecipientsChange}
           onPendingTextChange={unfinished.onPendingTextChange}
-          placeholder="Search workspace people"
+          placeholder="Search people"
           disabled={pending}
           invalid={invalid}
           describedBy={invalid ? `${id}-error` : undefined}
@@ -86,6 +86,11 @@ export function SharePeopleForm({
             )}
           </form.Field>
         </div>
+        {selected.length > 0 && (
+          <p role="status" className="flex h-8 items-center text-sm text-muted-foreground">
+            {selected.length} chosen
+          </p>
+        )}
         <PendingButton
           type="submit"
           pending={pending}

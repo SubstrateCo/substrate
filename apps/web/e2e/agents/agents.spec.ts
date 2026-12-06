@@ -179,11 +179,11 @@ test("a member adds and removes their own agent through people and members", asy
   await expect(picker).toHaveAttribute("placeholder", "Search your agents");
   await picker.fill(agent.name);
   await dialog.getByRole("option").filter({ hasText: agent.name }).click();
-  await dialog.getByRole("button", { name: "Add agents", exact: true }).click();
+  await dialog.getByRole("button", { name: "Add 1 agent", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await user.page.getByRole("button", { name: "Members, 3 members", exact: true }).click();
   const row = user.page.getByRole("listitem").filter({ hasText: agent.name });
-  await expect(row.locator("[tabindex='0'] .sr-only")).toHaveText(", Agent");
+  await expect(row.getByText("Agent", { exact: true })).toBeVisible();
   await row.getByRole("button", { name: `Remove ${agent.name}`, exact: true }).click();
   await user.page
     .getByRole("dialog", { name: `Remove ${agent.name}?`, exact: true })

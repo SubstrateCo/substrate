@@ -4,7 +4,7 @@ import type { useRecordPeople } from "./record-people-directory";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { ActorAvatar } from "@/components/people/actor-avatar";
-import { ActorPicker } from "@/components/records/properties/actor-picker";
+import { ActorSelect } from "@/components/people/actor-select";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { actorIdentity } from "@/lib/actors/identity";
@@ -25,20 +25,20 @@ export function RecordPersonField({
   return (
     <Field>
       <FieldLabel htmlFor={id}>Person</FieldLabel>
-      <ActorPicker
+      <ActorSelect
         actors={directory.people.map((person) => ({ ...person, entityId: person.id }))}
         value={value || null}
         onChange={(next) => onValueChange(next ?? "")}
         disabled={disabled || directory.pending || !!directory.error}
         searchLabel="Search people"
-        placeholder="Search people"
+        unassigned={false}
         trigger={<Button id={id} type="button" variant="field" role="combobox" />}
       >
         {chosen && <ActorAvatar actor={actorIdentity(chosen)} size="xs" />}
         <span className="min-w-0 flex-1 truncate text-left">
           {chosen?.name ?? "Choose a person"}
         </span>
-      </ActorPicker>
+      </ActorSelect>
       {directory.pending && (
         <span role="status" aria-label="Loading workspace people">
           <SkeletonText width="12rem" />

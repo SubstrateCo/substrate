@@ -14,7 +14,7 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { AddMembersError } from "@/lib/messaging/add-members";
 import { conversationTextLabel, type Conversation } from "@/lib/messaging/conversations";
-import { recipientKey } from "@/lib/people/people-picker";
+import { recipientKey, recipientSummary } from "@/lib/people/people-picker";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { useAddMembers } from "@/queries/messaging/conversations/conversations";
 import { workspacePeopleQueryOptions } from "@/queries/organizations/people";
@@ -25,7 +25,7 @@ const addCopy: Record<
 > = {
   members: {
     description: "Workspace members and your agents join right away.",
-    placeholder: "Search workspace members and your agents",
+    placeholder: "Search people and agents",
   },
   agents: {
     description: "Add your agents here. They read with your access and run on your desktop.",
@@ -35,12 +35,12 @@ const addCopy: Record<
   channel: {
     description:
       "Add workspace members and your agents. To work with a partner, share this channel with their organization from the channel menu.",
-    placeholder: "Search workspace members and your agents",
+    placeholder: "Search people and agents",
   },
   shared: {
     description:
       "Add workspace members and your agents. To add someone from a partner organization this channel is shared with, type their email.",
-    placeholder: "Search people, agents, or type a partner’s email",
+    placeholder: "Search people and agents, or type a partner’s email",
   },
 };
 
@@ -115,12 +115,13 @@ export function AddMembersDialog({
     unfinishedRecipient.message && (copy.unfinished ?? unfinishedRecipient.message);
   const target = allowEmail ? "people and agents" : "agents";
   const title = name ? `Add ${target} to ${name}` : `Add ${target}`;
-  const peopleLabel = recipients.length > 1 ? `Add ${recipients.length} people` : "Add people";
+  let saveLabel = allowEmail ? "Add people" : "Add agents";
+  if (recipients.length) saveLabel = `Add ${recipientSummary(recipients)}`;
   return (
     <FormDialog
       title={title}
       description={copy.description}
-      saveLabel={allowEmail ? peopleLabel : "Add agents"}
+      saveLabel={saveLabel}
       pending={pending}
       disabled={!recipients.length && !unfinishedRecipient.pendingText.trim()}
       status={recipients.length ? `${recipients.length} chosen` : null}

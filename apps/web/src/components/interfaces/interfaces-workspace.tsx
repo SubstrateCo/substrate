@@ -24,7 +24,7 @@ import {
   PageToolbar,
   PageToolbarActions,
 } from "@/components/layout/page-layout";
-import { ShareAccessDialog } from "@/components/records/management/share-access-dialog";
+import { ShareAccessSheet } from "@/components/records/management/share-access-sheet";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -296,7 +296,7 @@ function InterfacePane({
         detail={detail}
       />
       {sharing && (
-        <ShareAccessDialog
+        <ShareAccessSheet
           name={detail.name}
           canManage={detail.level === "owner"}
           idPrefix="share-interface"

@@ -115,7 +115,7 @@ for (const kind of ["table", "interface", "folder"] as const) {
     await expect(
       sharing.getByRole("button", { name: `Remove ${actors.member.name}`, exact: true }),
     ).toHaveCount(0);
-    await sharing.getByRole("button", { name: "Done", exact: true }).click();
+    await sharing.getByRole("button", { name: "Close", exact: true }).click();
     await owner.page.setViewportSize({ width: 390, height: 844 });
     await owner.page
       .getByRole("button", { name: kind === "folder" ? "View access" : "Share", exact: true })
@@ -124,7 +124,7 @@ for (const kind of ["table", "interface", "folder"] as const) {
     const box = await sharing.boundingBox();
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(390);
-    await sharing.getByRole("button", { name: "Done", exact: true }).click();
+    await sharing.getByRole("button", { name: "Close", exact: true }).click();
 
     const viewer = await client(actors.member);
     await visit(viewer, undefined, pathname, params);
@@ -139,7 +139,7 @@ for (const kind of ["table", "interface", "folder"] as const) {
     await expect(readOnly.getByRole("combobox")).toHaveCount(0);
     await expect(readOnly.getByRole("button", { name: /Remove .*access/ })).toHaveCount(0);
     await captureScreenshot(viewer.page, `sharing-${kind}-read-only`);
-    await readOnly.getByRole("button", { name: "Done", exact: true }).click();
+    await readOnly.getByRole("button", { name: "Close", exact: true }).click();
 
     await owner.page
       .getByRole("button", { name: kind === "folder" ? "View access" : "Share", exact: true })

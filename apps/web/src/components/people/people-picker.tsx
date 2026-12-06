@@ -40,21 +40,21 @@ function suggestionsFor(
   selected: readonly PickedRecipient[],
   allowEmail: boolean,
 ): PickedRecipient[] {
-  const options: PickedRecipient[] = matchPeople(people, query, selected).map((person) => ({
-    email: person.email.toLowerCase(),
-    person,
-  }));
-  options.push(
-    ...agents.flatMap((agent) =>
-      agent.name.toLowerCase().includes(query.trim().toLowerCase()) &&
-      !selected.some((entry) => entry.agent?.id === agent.id)
-        ? [{ agent }]
-        : [],
-    ),
-  );
-  options.sort((a, b) =>
-    (a.agent?.name ?? a.person?.name ?? "").localeCompare(b.agent?.name ?? b.person?.name ?? ""),
-  );
+  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+  // People come first and agents after them, each by name, so each kind reads as one group.
+  const options: PickedRecipient[] = [
+    ...matchPeople(people, query, selected)
+      .toSorted(byName)
+      .map((person) => ({ email: person.email.toLowerCase(), person })),
+    ...agents
+      .filter(
+        (agent) =>
+          agent.name.toLowerCase().includes(query.trim().toLowerCase()) &&
+          !selected.some((entry) => entry.agent?.id === agent.id),
+      )
+      .toSorted(byName)
+      .map((agent) => ({ agent })),
+  ];
   const typed = recipientFor(query, people, allowEmail);
   if (typed && !typed.person && !selected.some((entry) => entry.email === typed.email)) {
     return [...options, typed];
@@ -202,7 +202,7 @@ export function PeoplePicker({
         setOpen(true);
         setActive(next);
       });
-      list.current?.children[next]?.scrollIntoView({ block: "nearest" });
+      document.getElementById(optionId(next))?.scrollIntoView({ block: "nearest" });
     } else if (event.key === "Enter" && showOptions && options[activeIndex]) {
       event.preventDefault();
       choose(options[activeIndex], event.shiftKey);
@@ -216,6 +216,12 @@ export function PeoplePicker({
       addTyped(query, true);
     }
   };
+
+  // Chosen people scroll inside a capped field; keep the typing area in view as the list grows.
+  const chosen = value.length;
+  useEffect(() => {
+    if (chosen && anchor.current) anchor.current.scrollTop = anchor.current.scrollHeight;
+  }, [chosen]);
 
   // Escape closes the suggestions first. The dialog around the field listens at the document, so
   // this must run earlier, on the window.
@@ -237,7 +243,7 @@ export function PeoplePicker({
         data-slot="people-picker"
         data-disabled={disabled || undefined}
         aria-invalid={invalid || undefined}
-        className="flex min-h-8 w-full flex-wrap items-center gap-1 rounded-lg border border-input bg-transparent px-1 py-0.5 transition duration-150 ease-out focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 aria-invalid:border-destructive focus-within:aria-invalid:ring-destructive/20 dark:bg-input/30 dark:aria-invalid:border-destructive data-disabled:pointer-events-none data-disabled:opacity-50"
+        className="flex max-h-24 min-h-8 w-full flex-wrap items-center gap-1 overflow-y-auto overscroll-contain rounded-lg border border-input bg-transparent px-1 py-0.5 transition duration-150 ease-out focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 aria-invalid:border-destructive focus-within:aria-invalid:ring-destructive/20 dark:bg-input/30 dark:aria-invalid:border-destructive data-disabled:pointer-events-none data-disabled:opacity-50"
         onPointerDown={(event) => {
           if (event.target === event.currentTarget) {
             event.preventDefault();
@@ -336,30 +342,57 @@ function PeopleSuggestions({
           : "No one here matches."}
       </FieldDescription>
     );
+  const indexed = options.map((option, index) => ({ option, index }));
+  const agents = indexed.filter(({ option }) => option.agent);
+  const others = indexed.filter(({ option }) => !option.agent);
+  const people = others.filter(({ option }) => option.person);
+  const invitations = others.filter(({ option }) => !option.person);
+  // Name the groups only when both kinds are offered; one kind needs no heading.
+  const labelled = people.length > 0 && agents.length > 0;
+  const renderOption = ({ option, index }: { option: PickedRecipient; index: number }) => {
+    const actor = recipientActor(option);
+    return (
+      <Option
+        key={recipientKey(option)}
+        id={optionId(index)}
+        label={actor?.kind === "agent" ? actorLabel(actor) : undefined}
+        active={index === activeIndex}
+        onHover={() => onHover(index)}
+        onChoose={(keepOpen) => onChoose(option, keepOpen)}
+      >
+        <RecipientOption recipient={option} actor={actor} />
+      </Option>
+    );
+  };
   return (
     <div
       ref={list}
       id={listId}
       role="listbox"
       aria-label="Suggested people"
-      className="grid max-h-56 gap-0.5 overflow-y-auto rounded-lg border bg-popover p-1"
+      className="grid max-h-64 gap-0.5 overflow-y-auto overscroll-contain rounded-lg border bg-popover p-1"
       onMouseDown={(event) => event.preventDefault()}
     >
-      {options.map((option, index) => {
-        const actor = recipientActor(option);
-        return (
-          <Option
-            key={recipientKey(option)}
-            id={optionId(index)}
-            label={actor?.kind === "agent" ? actorLabel(actor) : undefined}
-            active={index === activeIndex}
-            onHover={() => onHover(index)}
-            onChoose={(keepOpen) => onChoose(option, keepOpen)}
-          >
-            <RecipientOption recipient={option} actor={actor} />
-          </Option>
-        );
-      })}
+      <SuggestionGroup label={labelled ? "People" : undefined}>
+        {people.map(renderOption)}
+      </SuggestionGroup>
+      <SuggestionGroup label={labelled ? "Agents" : undefined}>
+        {agents.map(renderOption)}
+      </SuggestionGroup>
+      {invitations.map(renderOption)}
+    </div>
+  );
+}
+
+function SuggestionGroup({ label, children }: { label?: string; children: ReactNode[] }) {
+  if (!children.length) return null;
+  if (!label) return children;
+  return (
+    <div role="group" aria-label={label} className="grid gap-0.5">
+      <div aria-hidden="true" className="px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground">
+        {label}
+      </div>
+      {children}
     </div>
   );
 }
@@ -375,10 +408,12 @@ function RecipientOption({
     return (
       <>
         <ActorAvatar actor={actor} />
-        <span className="truncate font-medium">{actor.name}</span>
-        {recipient.person && (
-          <span className="min-w-0 truncate text-muted-foreground">{recipient.email}</span>
-        )}
+        <span className="grid min-w-0 flex-1">
+          <span className="truncate font-medium">{actor.name}</span>
+          <span className="truncate text-xs text-muted-foreground">
+            {recipient.person ? recipient.email : "Your agent"}
+          </span>
+        </span>
       </>
     );
   return (
@@ -414,7 +449,7 @@ function Option({
       role="option"
       aria-label={label}
       aria-selected={active}
-      className="flex h-9 min-w-0 cursor-default items-center gap-2 rounded-md px-2 text-sm select-none aria-selected:bg-row-hover"
+      className="flex min-h-11 min-w-0 cursor-default items-center gap-2 rounded-md px-2 py-1 text-sm select-none aria-selected:bg-row-hover"
       onPointerMove={onHover}
       onClick={(event) => onChoose(event.shiftKey)}
     >

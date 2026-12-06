@@ -2,28 +2,14 @@ import { atLeast } from "@substrate/contracts/access/levels";
 
 import { useQuery } from "@tanstack/react-query";
 
-import type { DiscussionAgent } from "@/api/messaging/requests";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ErrorState } from "@/components/feedback/states/error-state";
-import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { ActorAvatar } from "@/components/people/actor-avatar";
+import { ActorSelect } from "@/components/people/actor-select";
+import { PeopleList } from "@/components/people/people-list";
+import { PersonRow } from "@/components/people/person-row";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { FieldDescription } from "@/components/ui/field";
 import { Heading } from "@/components/ui/heading";
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-} from "@/components/ui/item";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { actorIdentity } from "@/lib/actors/identity";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
@@ -32,7 +18,7 @@ import {
   useDiscussionAgentMutations,
 } from "@/queries/messaging/discussion-agents";
 import { useLoadedProject } from "@/queries/tasks/use-project";
-import { Bot, ChevronDown, X } from "lucide-react";
+import { Bot, X } from "lucide-react";
 import { toast } from "sonner";
 
 /** The agents that join every task discussion in a project. Commenters add their own agents. */
@@ -73,107 +59,65 @@ export function ProjectDiscussionAgents({ projectEntityId }: { projectEntityId: 
           </FieldDescription>
         </div>
         {canAdd && available.length > 0 && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" disabled={pending}>
-                <Bot aria-hidden="true" />
-                Add agent <ChevronDown aria-hidden="true" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {available.map((agent) => (
-                <DropdownMenuItem
-                  key={agent.id}
-                  onSelect={() =>
-                    add.mutate(agent.id, {
-                      onSuccess: () => toast.success(`${agent.name} joins this project’s tasks.`),
-                      onError: onError("Couldn’t add the agent. Try again."),
-                    })
-                  }
-                >
-                  <ActorAvatar
-                    actor={actorIdentity({
-                      type: "agent",
-                      name: agent.name,
-                      avatar: agent.avatar,
-                    })}
-                    size="xs"
-                  />
-                  {agent.name}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <ActorSelect
+            value={null}
+            unassigned={false}
+            searchLabel="Search your agents"
+            actors={available.map((agent) => ({
+              entityId: agent.id,
+              type: "agent",
+              name: agent.name,
+              avatar: agent.avatar,
+            }))}
+            disabled={pending}
+            onChange={(agentId) => {
+              const agent = available.find((candidate) => candidate.id === agentId);
+              if (!agent) return;
+              add.mutate(agent.id, {
+                onSuccess: () => toast.success(`${agent.name} joins this project’s tasks.`),
+                onError: onError("Couldn’t add the agent. Try again."),
+              });
+            }}
+            trigger={<Button type="button" variant="outline" size="sm" />}
+          >
+            <Bot aria-hidden="true" />
+            Add agent
+          </ActorSelect>
         )}
       </div>
       {defaults.data.length ? (
-        <ul aria-label="Agents in task discussions" className="grid min-w-0 gap-1">
-          {defaults.data.map((agent) => (
-            <DiscussionAgentRow
-              key={agent.actorId}
-              agent={agent}
+        <PeopleList
+          label="Agents in task discussions"
+          items={defaults.data.toSorted((a, b) => a.name.localeCompare(b.name))}
+          itemKey={(agent) => agent.actorId}
+          searchable={(agent) => agent}
+          renderItem={(agent) => (
+            <PersonRow
+              actor={actorIdentity({ type: "agent", name: agent.name, avatar: agent.avatar })}
+              meta={agent.agentId ? "Your agent" : "Another member’s agent"}
               disabled={pending}
-              onRemove={
+              remove={
                 agent.agentId
-                  ? () =>
-                      remove.mutate(agent.actorId, {
-                        onSuccess: () =>
-                          toast.success(
-                            `${agent.name} no longer joins new tasks. It stays in discussions it joined.`,
-                          ),
-                        onError: onError("Couldn’t remove the agent. Try again."),
-                      })
+                  ? {
+                      label: `Stop adding ${agent.name} to new tasks`,
+                      icon: <X aria-hidden="true" />,
+                      onRemove: () =>
+                        remove.mutate(agent.actorId, {
+                          onSuccess: () =>
+                            toast.success(
+                              `${agent.name} no longer joins new tasks. It stays in discussions it joined.`,
+                            ),
+                          onError: onError("Couldn’t remove the agent. Try again."),
+                        }),
+                    }
                   : undefined
               }
             />
-          ))}
-        </ul>
+          )}
+        />
       ) : (
         <FieldDescription>No agents join this project’s tasks yet.</FieldDescription>
       )}
     </section>
-  );
-}
-
-function DiscussionAgentRow({
-  agent,
-  disabled,
-  onRemove,
-}: {
-  agent: DiscussionAgent;
-  disabled: boolean;
-  onRemove?: () => void;
-}) {
-  const actor = actorIdentity({ type: "agent", name: agent.name, avatar: agent.avatar });
-  return (
-    <Item asChild size="xs" className="group/row min-w-0 flex-nowrap">
-      <li>
-        <ItemMedia>
-          <ActorAvatar actor={actor} />
-        </ItemMedia>
-        <ItemContent className="min-w-0">
-          <ItemTitle className="max-w-full">
-            <span className="truncate">{agent.name}</span>
-          </ItemTitle>
-          <ItemDescription>
-            {agent.agentId ? "Your agent" : "Another member’s agent"}
-          </ItemDescription>
-        </ItemContent>
-        {onRemove && (
-          <ItemActions>
-            <RowActions label={`Actions for ${agent.name}`}>
-              <RowAction
-                label={`Stop adding ${agent.name} to new tasks`}
-                destructive
-                disabled={disabled}
-                onClick={onRemove}
-              >
-                <X aria-hidden="true" />
-              </RowAction>
-            </RowActions>
-          </ItemActions>
-        )}
-      </li>
-    </Item>
   );
 }

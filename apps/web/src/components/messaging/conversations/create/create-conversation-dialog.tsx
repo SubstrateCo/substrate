@@ -34,13 +34,13 @@ const copy = {
     title: "New channel",
     description: "A place for your team to talk about one topic.",
     submit: "Create channel",
-    placeholder: "Search workspace members and your agents",
+    placeholder: "Search people and agents",
   },
   dm: {
     title: "New direct message",
     description: "Message one person. Only the two of you can read it.",
     submit: "Start conversation",
-    placeholder: "Search by name or email",
+    placeholder: "Search people and agents",
   },
   agent_dm: {
     title: "New agent DM",
@@ -52,7 +52,7 @@ const copy = {
     title: "New group message",
     description: "A private conversation with several people.",
     submit: "Start conversation",
-    placeholder: "Search by name or email",
+    placeholder: "Search people and agents",
   },
 };
 

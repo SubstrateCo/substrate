@@ -235,7 +235,7 @@ test("project sharing needs confirmation and revocation removes cached private c
     sender.page.getByRole("list", { name: "People with access", exact: true }),
   ).toContainText(actors.member.name);
   await captureScreenshot(sender.page, "sharing-project-access");
-  await sender.page.getByRole("button", { name: "Done", exact: true }).click();
+  await sender.page.getByRole("button", { name: "Close", exact: true }).click();
   await member.page.getByRole("link", { name: created.name, exact: true }).click();
   await member.page.getByRole("button", { name: new RegExp(`^Not started: ${title}`) }).click();
   await expect.poll(() => new URL(member.page.url()).searchParams.get("taskId")).toBe(task.id);
@@ -253,6 +253,7 @@ test("project sharing needs confirmation and revocation removes cached private c
   await board.getByRole("button", { name: `Open ${title}`, exact: true }).click();
   await expect(member.page.getByRole("heading", { name: title, exact: true })).toBeVisible();
   const since = member.events.length;
+  await sender.page.getByRole("button", { name: "Share", exact: true }).click();
   await sender.page
     .getByRole("button", { name: `Remove ${actors.member.name}’s access`, exact: true })
     .click();

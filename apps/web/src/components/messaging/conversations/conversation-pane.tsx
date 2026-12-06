@@ -39,7 +39,6 @@ import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { InlineNotice } from "@/components/feedback/inline-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
-import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageContent, PageLayout } from "@/components/layout/page-layout";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
@@ -59,7 +58,7 @@ import { resourceState } from "@/lib/resource-state";
 import { messageTargetOptions } from "@/queries/context/links";
 import { useConversationManagement } from "@/queries/messaging/conversations/management";
 import { useConversationRead, useOpeningUnread } from "@/queries/messaging/unread/read-state";
-import { Hash, MessagesSquare, UserMinus, UserPlus } from "lucide-react";
+import { Hash, MessagesSquare, UserPlus } from "lucide-react";
 
 export function ConversationPane({
   conversation,
@@ -131,18 +130,13 @@ export function ConversationPane({
   const unavailable = resource.status === "unavailable";
   const title = unavailable ? "Conversation unavailable" : conversationName(conversation);
   const agentMembers = conversation.members.filter((member) => member.type === "agent");
-  const memberAction = (member: HeaderMember) =>
-    canRemoveMember(conversation, userId, member) ? (
-      <RowActions label={`Actions for ${member.name}`}>
-        <RowAction
-          destructive
-          label={`Remove ${member.name}`}
-          onClick={() => dialog.open({ kind: "removeMember", member })}
-        >
-          <UserMinus aria-hidden="true" />
-        </RowAction>
-      </RowActions>
-    ) : null;
+  const memberRemoval = (member: HeaderMember) =>
+    canRemoveMember(conversation, userId, member)
+      ? {
+          label: `Remove ${member.name}`,
+          onRemove: () => dialog.open({ kind: "removeMember", member }),
+        }
+      : undefined;
   const addMembers = (
     <>
       <IconAction
@@ -301,7 +295,7 @@ export function ConversationPane({
                         <MembersButton
                           members={agentMembers}
                           organizations={conversation.organizations}
-                          renderMemberAction={memberAction}
+                          memberRemoval={memberRemoval}
                         />
                       )}
                       {canManageOwnAgents(conversation) && addMembers}
@@ -316,7 +310,7 @@ export function ConversationPane({
                     visibility={conversation}
                     viewerId={userId}
                     members={conversation.members}
-                    renderMemberAction={memberAction}
+                    memberRemoval={memberRemoval}
                     organizations={conversation.organizations}
                     addMembers={
                       (conversation.canManage || canManageOwnAgents(conversation)) && addMembers

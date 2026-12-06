@@ -1,5 +1,7 @@
 import { permissionVerbs, type PermissionLevel } from "@substrate/contracts/access/levels";
 
+import { useQuery } from "@tanstack/react-query";
+
 import { useRef, useState } from "react";
 
 import { ProjectDiscussionAgents } from "../editor/project-discussion-agents";
@@ -7,9 +9,10 @@ import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { useFocusReturn } from "@/components/feedback/dialogs/use-focus-return";
 import type { AccessPerson } from "@/components/people/access-list";
-import { ShareAccessDialog } from "@/components/records/management/share-access-dialog";
+import { ShareAccessSheet } from "@/components/records/management/share-access-sheet";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { discussionAgentsQueryOptions } from "@/queries/messaging/discussion-agents";
 import { useTasksMutation } from "@/queries/tasks/mutations";
 import { useLoadedProject } from "@/queries/tasks/use-project";
 import { UserPlus, Users } from "lucide-react";
@@ -36,6 +39,11 @@ export function ProjectSharing({
   const button = useRef<HTMLButtonElement>(null);
   const focus = useFocusReturn(button);
   const [open, setOpen] = useState(false);
+  // The same query as the Agents tab, so the tab label can count them.
+  const agents = useQuery({
+    ...discussionAgentsQueryOptions(organizationId, projectEntityId),
+    enabled: open,
+  });
   const detail = resource.data;
   if (!detail) return null;
   const canManage = capabilities.canManageAccess;
@@ -84,7 +92,7 @@ export function ProjectSharing({
         </Button>
       )}
       {open && (
-        <ShareAccessDialog
+        <ShareAccessSheet
           name={project}
           canManage={canManage}
           idPrefix="project-sharing"
@@ -116,9 +124,21 @@ export function ProjectSharing({
             setOpen(false);
           }}
           onRestoreFocus={focus.restore}
-        >
-          <ProjectDiscussionAgents projectEntityId={projectEntityId} />
-        </ShareAccessDialog>
+          tabs={[
+            {
+              value: "agents",
+              label: (
+                <>
+                  Agents{" "}
+                  {agents.data && (
+                    <span className="text-muted-foreground tabular-nums">{agents.data.length}</span>
+                  )}
+                </>
+              ),
+              content: <ProjectDiscussionAgents projectEntityId={projectEntityId} />,
+            },
+          ]}
+        />
       )}
     </>
   );

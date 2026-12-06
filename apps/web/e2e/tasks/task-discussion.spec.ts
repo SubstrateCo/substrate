@@ -119,6 +119,7 @@ test("a view-only task discussion cannot send, and revocation clears its open me
   await visit(sender, undefined, "/tasks", { projectId: created.entityId });
   await sender.page.getByRole("tab", { name: "Settings", exact: true }).click();
   const since = member.events.length;
+  await sender.page.getByRole("button", { name: "Share", exact: true }).click();
   await sender.page
     .getByRole("button", { name: `Remove ${actors.member.name}’s access`, exact: true })
     .click();

@@ -22,7 +22,7 @@ import {
   RecordDetailLayout,
   RecordDetailLoading,
 } from "@/components/records/detail/record-detail-layout";
-import { ShareAccessDialog } from "@/components/records/management/share-access-dialog";
+import { ShareAccessSheet } from "@/components/records/management/share-access-sheet";
 import { RecordPicker } from "@/components/records/record-picker";
 import { RelatedPanel } from "@/components/records/related/related-panel";
 import { Timestamp } from "@/components/time/timestamp";
@@ -247,7 +247,7 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
         />
       )}
       {dialog === "share" && (
-        <ShareAccessDialog
+        <ShareAccessSheet
           name={record.name}
           idPrefix="file-access"
           description="Choose who can open this item. Folder access also applies to all its contents."
