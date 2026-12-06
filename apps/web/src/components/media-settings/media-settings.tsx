@@ -390,7 +390,7 @@ export function MediaSettings({ userId }: { userId: string }) {
                   playsInline
                   muted
                   aria-label="Camera preview"
-                  className="w-full max-w-sm rounded-lg bg-inset"
+                  className="w-full max-w-sm -scale-x-100 rounded-lg bg-inset"
                 />
               )}
             </MediaDeviceSelect>

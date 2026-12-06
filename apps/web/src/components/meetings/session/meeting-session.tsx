@@ -311,7 +311,7 @@ function MeetingSession({
       local,
       host: participant.isHost,
       microphoneEnabled,
-      video: camera ? <MeetingVideo track={camera} local={local} /> : undefined,
+      video: camera ? <MeetingVideo track={camera} local={local} mirrored={local} /> : undefined,
     };
   });
   const remoteScreen = media.remote.find((entry) => entry.publication.source === "screen");
@@ -364,7 +364,9 @@ function MeetingSession({
   let surface = (
     <MeetingPrejoin
       title={title}
-      preview={media.local.camera.track && <MeetingVideo track={media.local.camera.track} local />}
+      preview={
+        media.local.camera.track && <MeetingVideo track={media.local.camera.track} local mirrored />
+      }
       controls={controls}
       cameraStatus={
         !media.local.camera.intended

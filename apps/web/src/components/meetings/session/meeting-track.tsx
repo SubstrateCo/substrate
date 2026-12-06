@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { cn } from "cn";
 
 export function MeetingVideo({
   track,
   local = false,
   contain = false,
+  mirrored = false,
 }: {
   track: MediaStreamTrack;
   local?: boolean;
   contain?: boolean;
+  /** Flips only this element, as a mirror. The transmitted track is unchanged. */
+  mirrored?: boolean;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
@@ -29,7 +33,11 @@ export function MeetingVideo({
       playsInline
       muted
       aria-label={local ? "Your camera preview" : "Participant video"}
-      className={contain ? "h-full w-full object-contain" : "h-full w-full object-cover"}
+      className={cn(
+        "h-full w-full",
+        contain ? "object-contain" : "object-cover",
+        mirrored && "-scale-x-100",
+      )}
     />
   );
 }
