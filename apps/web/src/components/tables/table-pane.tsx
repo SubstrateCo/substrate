@@ -33,7 +33,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { invalidateRowWrite, type RowsWritten } from "@/queries/tables/invalidation";
-import { tableRowsQueryOptions } from "@/queries/tables/options";
+import { tablePeopleQueryOptions, tableRowsQueryOptions } from "@/queries/tables/options";
 import { invalidateTableViews } from "@/queries/targets";
 import { Columns3, Plus, UserPlus, Users } from "lucide-react";
 
@@ -103,6 +103,11 @@ export function TablePane({
   /** The schema version the selected view was read at; saving the view expects it. */
   const viewBaseVersion = useRef(table.schemaVersion);
   const dialog = useStateDialog<PaneDialog>();
+  // The detail reads people only for a table with an actor column; sharing needs them for any table.
+  const people = useQuery({
+    ...tablePeopleQueryOptions(organizationId, table.entityId),
+    enabled: dialog.value?.kind === "share",
+  });
   const [pageSize, setPageSize] = useState<number>();
   const changeQuery = (change: Partial<ViewQuery>) => {
     setQuery({ ...query, ...change });
@@ -466,7 +471,10 @@ export function TablePane({
           effect={(person, level) =>
             `${person} will ${level ? `be able to ${permissionVerbs[level]}` : "lose direct access to"} ${table.name} and all its rows. Agents use their owner's access.`
           }
-          people={actors.filter((actor) => actor.type === "human")}
+          people={(people.data ?? []).filter((actor) => actor.type === "human")}
+          loading={people.isPending}
+          loadError={people.error}
+          onRetry={() => void people.refetch()}
           members={table.members}
           pending={mutation.isPending}
           onClose={dialog.close}
