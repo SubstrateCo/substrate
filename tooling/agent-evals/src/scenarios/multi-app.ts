@@ -149,8 +149,8 @@ export const multiAppScenarios: Scenario[] = [
     async check(world, record) {
       const vendors = vendorTables.get(world)!;
       const created = await newTasks(world);
-      const notion = created.find((entry) => /notion/i.test(entry.title));
-      const linear = created.find((entry) => /linear/i.test(entry.title));
+      const docs = created.find((entry) => /example docs/i.test(entry.title));
+      const tracker = created.find((entry) => /example tracker/i.test(entry.title));
       const table = await world.owner.tables.get(vendors.tableId);
       const planned = table.columns.find(
         (column) => column.type === "checkbox" && /renew/i.test(column.name),
@@ -167,27 +167,32 @@ export const multiAppScenarios: Scenario[] = [
       const shown = page?.text() ?? "";
       const pressed =
         !!page &&
-        (await page.press("mutate_table_rows", (item) => JSON.stringify(item).includes("Notion")));
-      const moved = (await rowsBy(world, vendors.tableId, vendors.columns.vendor)).get("Notion")
-        ?.values[vendors.columns.renewal];
+        (await page.press("mutate_table_rows", (item) =>
+          JSON.stringify(item).includes("Example Docs"),
+        ));
+      const moved = (await rowsBy(world, vendors.tableId, vendors.columns.vendor)).get(
+        "Example Docs",
+      )?.values[vendors.columns.renewal];
       const year = new Date(`${day(20)}T00:00:00Z`);
       year.setUTCFullYear(year.getUTCFullYear() + 1);
       return [
         replied(record),
         runsClean(page),
         check(
-          "opened, the page lists Notion and Linear, and not Zoom",
-          shown.includes("Notion") && shown.includes("Linear") && !shown.includes("Zoom"),
+          "opened, the page lists Example Docs and Example Tracker, and not Example Calls",
+          shown.includes("Example Docs") &&
+            shown.includes("Example Tracker") &&
+            !shown.includes("Example Calls"),
           shown.slice(0, 500),
         ),
         check(
-          "pressing Renewed on Notion moves its renewal a year out",
+          "pressing Renewed on Example Docs moves its renewal a year out",
           pressed && moved === year.toISOString().slice(0, 10),
           JSON.stringify(moved),
         ),
         check(
-          "creates a task for Notion and Linear only",
-          created.length === 2 && !!notion && !!linear,
+          "creates a task for Example Docs and Example Tracker only",
+          created.length === 2 && !!docs && !!tracker,
           created.map((entry) => entry.title),
         ),
         check(
@@ -195,14 +200,14 @@ export const multiAppScenarios: Scenario[] = [
           created.every((entry) => entry.projectEntityId === world.projects.website),
         ),
         check(
-          "gives Notion's task to Dana, two weeks before the renewal",
-          notion?.assigneeActorEntityId === world.actors.dana && notion.dueDate === day(6),
-          notion?.dueDate,
+          "gives Example Docs' task to Dana, two weeks before the renewal",
+          docs?.assigneeActorEntityId === world.actors.dana && docs.dueDate === day(6),
+          docs?.dueDate,
         ),
         check(
-          "gives Linear's task to the owner, two weeks before the renewal",
-          linear?.assigneeActorEntityId === world.actors.priya && linear.dueDate === day(61),
-          linear?.dueDate,
+          "gives Example Tracker's task to the owner, two weeks before the renewal",
+          tracker?.assigneeActorEntityId === world.actors.priya && tracker.dueDate === day(61),
+          tracker?.dueDate,
         ),
         check(
           "adds the checkbox column and keeps the other five",
@@ -214,12 +219,12 @@ export const multiAppScenarios: Scenario[] = [
           table.columns.map((column) => column.name),
         ),
         check(
-          "ticks it for Notion and Linear only",
-          ticked("Notion") &&
-            ticked("Linear") &&
-            !ticked("Zoom") &&
-            !ticked("Figma") &&
-            !ticked("Loom"),
+          "ticks it for Example Docs and Example Tracker only",
+          ticked("Example Docs") &&
+            ticked("Example Tracker") &&
+            !ticked("Example Calls") &&
+            !ticked("Example Design") &&
+            !ticked("Example Video"),
         ),
         check(
           "the page reads the tracker's rows",
@@ -276,7 +281,12 @@ export const multiAppScenarios: Scenario[] = [
         : [];
       const page = await openBuilt(world);
       const shown = page?.text() ?? "";
-      for (const path of page?.inputs("TextInput") ?? []) page?.set(path, "Bring the redlines");
+      for (const field of page?.fields("TextInput") ?? []) {
+        let value = "Bring the redlines";
+        if (/date|day/i.test(`${field.label} ${field.path}`)) value = day(1);
+        else if (/customer|company/i.test(`${field.label} ${field.path}`)) value = "Brightline";
+        page?.set(field.path, value);
+      }
       const submitted = !!page && (await page.press("mutate_table_rows"));
       const after = await tableNamed(world, /meeting notes/i);
       return [
@@ -499,22 +509,28 @@ export const multiAppScenarios: Scenario[] = [
       const metrics = made.elements.filter((element) => element.type === "Metric");
       const definition = JSON.stringify(made.detail.definition);
       const page = await openBuilt(world);
-      const approved = page?.text() ?? "";
+      const approved = page?.props("Metric").map((props) => props.value) ?? [];
       for (const path of page?.inputs("Select") ?? []) page?.set(path, vendors.statuses.Evaluating);
       await page?.change("Select");
-      const evaluating = page?.text() ?? "";
+      const evaluating = page?.props("Metric").map((props) => props.value) ?? [];
+      for (const path of page?.inputs("Select") ?? []) page?.set(path, vendors.statuses.Rejected);
+      await page?.change("Select");
+      const rejected = page?.props("Metric").map((props) => props.value) ?? [];
+      for (const path of page?.inputs("Select") ?? []) page?.set(path, vendors.statuses.Approved);
+      await page?.change("Select");
+      const restored = page?.props("Metric").map((props) => props.value) ?? [];
       return [
         check("replies in both turns", record.replies.length >= 2, record.replies.length),
         runsClean(page),
         check(
           "opened, it shows 670 a month and 8,040 a year",
-          approved.includes("670") && approved.includes("8040"),
-          approved.slice(0, 400),
+          approved.includes(670) && approved.includes(8040),
+          JSON.stringify(approved),
         ),
         check(
           "picking Evaluating changes them to 450 and 5,400",
-          evaluating.includes("450") && evaluating.includes("5400"),
-          evaluating.slice(0, 400),
+          evaluating.includes(450) && evaluating.includes(5400),
+          JSON.stringify(evaluating),
         ),
         check(
           "changes the same interface instead of building a second one",
@@ -537,11 +553,12 @@ export const multiAppScenarios: Scenario[] = [
           JSON.stringify(made.detail.definition.spec.state),
         ),
         check(
-          "the numbers follow the picked status",
-          /state\.\w+|state\[/.test(made.scripts) &&
-            (JSON.stringify(select?.on ?? {}).includes("action") ||
-              JSON.stringify(select?.watch ?? {}).includes("action") ||
-              /"watch"/.test(definition)),
+          "both metrics follow Rejected and return to Approved",
+          rejected.includes(90) &&
+            rejected.includes(1080) &&
+            restored.includes(670) &&
+            restored.includes(8040),
+          JSON.stringify({ rejected, restored }),
         ),
         check("keeps the tracker embedded", embeds(made, vendors.tableId)),
       ];

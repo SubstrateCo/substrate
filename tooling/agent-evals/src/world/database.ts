@@ -10,9 +10,7 @@ export async function createEvalDatabase() {
   if (!url.pathname.endsWith("_test")) throw new Error("The test database name must end in _test.");
   const name = `substrate_evals_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}_test`;
   const admin = postgres(url.href, { max: 1 });
-  const stale = await admin<{ datname: string }[]>`
-    SELECT datname FROM pg_database WHERE datname LIKE 'substrate_evals_%_test'`;
-  for (const row of stale) await admin`DROP DATABASE ${admin(row.datname)} WITH (FORCE)`;
+  // Other worktrees may be running evals. Only remove the database this run creates.
   await admin`CREATE DATABASE ${admin(name)}`;
   url.pathname = `/${name}`;
   // One connection, so that the notice level applies to every migration statement.

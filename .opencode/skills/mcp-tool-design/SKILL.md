@@ -146,7 +146,7 @@ bun run evals:trace my-change <scenario> <model>             # what the agent di
 bun run evals:models                                        # model IDs that each harness offers
 ```
 
-The evals need `bun run services:test`. One run at a time: a run drops the eval databases of other runs. Reports are in `.runtime/evals/<label>/summary.md`.
+Evals require explicit owner consent and `TEST_DATABASE_URL` pointing to a dedicated PostgreSQL database ending in `_test`. Each run creates and drops only its own temporary database. Use distinct labels to preserve every batch; reports are in `.runtime/evals/<label>/summary.md`.
 
 Read the report in this order:
 

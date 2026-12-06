@@ -48,6 +48,7 @@ import {
 import { agentRoutines, agentWorkItems, organizationApps } from "@substrate/database/schema";
 import { userAgentActor, fireRoutines, type Database } from "@substrate/database/trusted";
 import { createHarnessHost } from "@substrate/harness-runtime";
+import { agentDirectory } from "@substrate/harness-runtime/paths";
 import { acpRequestData } from "@substrate/harness-runtime/requests";
 
 import type { Change, Scenario, ScenarioAgent, Step } from "./scenario.ts";
@@ -83,9 +84,19 @@ interface TurnRecord {
   calls: ToolCallRecord[];
   nativeItems: { type: string; title: string }[];
   nativeFailed: string[];
+  /** Canonical native progress, retained to diagnose shell checks and failed edits. */
+  nativeUpdates?: {
+    itemId: string;
+    title: string;
+    itemType?: string;
+    status?: string;
+    summary?: string | null;
+  }[];
   nudged?: boolean;
   /** The inputs that joined the live turn after it started. */
   steered?: string[];
+  steeredEnvelopes?: string[];
+  consumedInputIds?: string[];
   permissionPrompts: string[];
   text: string;
 }
@@ -190,6 +201,7 @@ export async function runScenario(
       id: agent.id,
       actorId: agentActor.entityId,
       conversationId: dm.id,
+      directory: await agentDirectory(directory, organizationId, agent.id),
       async remember(scope, text) {
         await store.memories.apply(
           organizationId,
@@ -411,23 +423,25 @@ export async function runScenario(
           await receipt("inaccessible");
           continue;
         }
+        const text = renderEnvelope({
+          time: new Date().toISOString(),
+          local: localTime(Date.now()),
+          session: session.kind,
+          kind: turn.kind,
+          attempt: turn.attempt,
+          changes: [],
+          items: rendered,
+          resume: null,
+        });
         await host.execute({
           type: "steer",
           organizationId,
           sessionId: session.id,
           turnId: turn.id,
           inputId: item.id,
-          text: renderEnvelope({
-            time: new Date().toISOString(),
-            local: localTime(Date.now()),
-            session: session.kind,
-            kind: turn.kind,
-            attempt: turn.attempt,
-            changes: [],
-            items: rendered,
-            resume: null,
-          }),
+          text,
         });
+        turnRecord.steeredEnvelopes?.push(text);
         await receipt("delivered");
         turnRecord.steered?.push(item.id);
       }
@@ -477,7 +491,9 @@ export async function runScenario(
         calls,
         nativeItems: [],
         nativeFailed: [],
+        nativeUpdates: [],
         steered: [],
+        steeredEnvelopes: [],
         permissionPrompts: [],
         text: "",
       };
@@ -498,6 +514,15 @@ export async function runScenario(
           case "item.completed":
             if (event.status === "failed")
               turnRecord.nativeFailed.push(titles.get(event.itemId) ?? event.itemId);
+            return;
+          case "item.updated":
+            turnRecord.nativeUpdates?.push({
+              itemId: event.itemId,
+              title: event.title,
+              itemType: event.itemType,
+              status: event.status,
+              summary: event.summary?.slice(0, 12_000),
+            });
             return;
           case "request.opened": {
             const data = acpRequestData.parse(event.data);
@@ -530,7 +555,6 @@ export async function runScenario(
           case "error":
           case "notice":
           case "input.consumed":
-          case "item.updated":
           case "plan.updated":
           case "request.closed":
           case "turn.started":
@@ -604,6 +628,7 @@ export async function runScenario(
         turnRecord.status = result.status;
         turnRecord.error = result.error;
         turnRecord.usage = result.usage;
+        turnRecord.consumedInputIds = result.consumedInputIds;
       } catch (error) {
         turnRecord.error = error instanceof Error ? error.message : String(error);
       } finally {
@@ -806,7 +831,17 @@ export async function runScenario(
   } catch (error) {
     record.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
   }
-  return { record, world, close };
+  return {
+    record,
+    world,
+    async close() {
+      try {
+        await close();
+      } finally {
+        if (world) await scenario.cleanup?.(world);
+      }
+    },
+  };
 }
 
 async function readable(world: World, body: string) {

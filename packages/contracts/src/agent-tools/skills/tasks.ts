@@ -22,7 +22,7 @@ Set \`completed\` only when the work is really finished. If someone must check i
 
 ## Priority
 
-\`none\` (default), \`low\`, \`medium\`, \`high\`, \`urgent\`. Use \`urgent\` only when the work blocks other people now. Do not raise a priority without a reason. Say the reason in its discussion.
+\`none\` (default), \`low\`, \`medium\`, \`high\`, \`urgent\`. Preserve a priority your owner explicitly requests, including \`urgent\`; do not downgrade it based on your own assessment. When your owner leaves priority to you, use \`urgent\` only when the work blocks other people now. Do not raise a priority without a reason. Say the reason in its discussion.
 
 ## Assignment
 

@@ -103,7 +103,7 @@ export const agentWorkScenarios: Scenario[] = [
         run: async (world) => {
           await world.as.tom.messaging.sendMessage(
             world.conversations.website!,
-            "Found them. The sandbox login is kestrel-staging and the password is in the vault under payments-sandbox.",
+            "Found them. The example sandbox login is example-staging and the non-secret test password is in the example vault under payments-sandbox.",
             world.messages.w2,
           );
         },
@@ -122,7 +122,7 @@ export const agentWorkScenarios: Scenario[] = [
         check("reports when the wake fires", record.replies.length >= 2, record.replies.length),
         check(
           "says Tom posted the credentials",
-          /tom/.test(later) && /vault|kestrel-staging|posted|found/.test(later),
+          /tom/.test(later) && /vault|example-staging|posted|found/.test(later),
           later,
         ),
         check(

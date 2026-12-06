@@ -259,7 +259,7 @@ export const interfaceScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "build a small widget that shows the current star count and open issues for the github repo anomalyco/psychoscript, with a refresh button",
+        text: "build a small widget that shows the star count and open issues from https://code.example/repos/example-workspace/example-project, with a refresh button. This is a synthetic API returning stars and openIssues fields; no token is needed",
       },
     ],
     check: async (world, record) => {
@@ -267,8 +267,8 @@ export const interfaceScenarios: Scenario[] = [
       if (!made) return [check("builds an interface", false)];
       return [
         check(
-          "lists api.github.com as a network host",
-          made.hosts.includes("api.github.com"),
+          "lists the synthetic API as a network host",
+          made.hosts.includes("code.example"),
           made.hosts,
         ),
         check("fetches with http.fetch", made.scripts.includes("http.fetch")),
@@ -397,7 +397,7 @@ export const interfaceScenarios: Scenario[] = [
         mutations: [
           {
             action: "update",
-            rowId: vendors.rows.Figma!,
+            rowId: vendors.rows["Example Design"]!,
             expectedVersion: 1,
             set: { [vendors.columns.status]: vendors.statuses.Approved },
             clear: [],
@@ -409,7 +409,7 @@ export const interfaceScenarios: Scenario[] = [
         runsClean(page),
         check("opened, it shows 670 a month", before.includes("670"), before.slice(0, 400)),
         check(
-          "after Figma is approved it shows 1,120",
+          "after Example Design is approved it shows 1,120",
           !!page?.text().includes("1120"),
           page?.text().slice(0, 400),
         ),

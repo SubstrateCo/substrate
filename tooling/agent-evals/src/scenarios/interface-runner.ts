@@ -11,6 +11,7 @@ import {
 import { executeInterfaceCall } from "@substrate/database/interfaces";
 
 import type { World } from "../world/world.ts";
+import { resolveElementProps } from "@json-render/core";
 import { Host, Runtime } from "psychoscript";
 import { z } from "zod";
 
@@ -150,6 +151,22 @@ async function openInterface(world: World, interfaceId: string) {
       (bindings.safeParse(value).data ?? []).map((entry) => ({ key, element, ...entry })),
     ),
   );
+  const inputFields = (type: InterfaceElement["type"]) =>
+    elements.flatMap(([key, element]) =>
+      element.type === type
+        ? Object.values(element.props).flatMap((prop) => {
+            const parsed = expression.safeParse(prop);
+            return parsed.success && "$bindState" in parsed.data
+              ? [
+                  {
+                    path: parsed.data.$bindState,
+                    label: z.string().safeParse(element.props.label).data ?? key,
+                  },
+                ]
+              : [];
+          })
+        : [],
+    );
 
   await load();
   return {
@@ -160,15 +177,14 @@ async function openInterface(world: World, interfaceId: string) {
     text: () => JSON.stringify(state),
     load,
     /** The state paths that inputs of a component type write to. */
-    inputs: (type: InterfaceElement["type"]) =>
-      elements.flatMap(([, element]) =>
-        element.type === type
-          ? Object.values(element.props).flatMap((prop) => {
-              const parsed = expression.safeParse(prop);
-              return parsed.success && "$bindState" in parsed.data ? [parsed.data.$bindState] : [];
-            })
-          : [],
-      ),
+    inputs: (type: InterfaceElement["type"]) => inputFields(type).map((field) => field.path),
+    /** Labels let a workflow enter a date into its date field, not prose into every input. */
+    fields: inputFields,
+    /** Resolve component props with the renderer's own expression engine, not all hidden state. */
+    props: (type: InterfaceElement["type"]) =>
+      elements
+        .filter(([, element]) => element.type === type)
+        .map(([, element]) => resolveElementProps(element.props, { stateModel: state })),
     /** Writes a top-level or nested state value, as an input does. */
     set(pointer: string, value: JsonValue) {
       const parts = pointer.split("/").slice(1);

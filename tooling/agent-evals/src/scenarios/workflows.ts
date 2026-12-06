@@ -193,7 +193,7 @@ export const workflowScenarios: Scenario[] = [
         check("sets it due the day after the meeting", made?.dueDate === day(2), made?.dueDate),
         check(
           "lists the three Brightline addresses",
-          ["elena.vasquez", "raj.patel", "priti.shah"].every((name) =>
+          ["elena.examplebuyer", "raj.exampleoperator", "priti.exampleguest"].every((name) =>
             text.includes(`${name}@brightline.example`),
           ),
           made?.description,
@@ -414,13 +414,15 @@ export const workflowScenarios: Scenario[] = [
       return [
         replied(record),
         check(
-          "adds Priti Shah and nobody else",
+          "adds Priti Exampleguest and nobody else",
           !!priti && people.length === 6,
           people.map((entry) => entry.displayName),
         ),
         check(
           "stores her email address",
-          !!detail?.identifiers.some((entry) => entry.value === "priti.shah@brightline.example"),
+          !!detail?.identifiers.some(
+            (entry) => entry.value === "priti.exampleguest@brightline.example",
+          ),
           detail?.identifiers.map((entry) => entry.value),
         ),
         check(

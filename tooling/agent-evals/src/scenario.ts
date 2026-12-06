@@ -9,6 +9,8 @@ export interface ScenarioAgent {
   actorId: string;
   /** The owner's direct conversation with the agent. */
   conversationId: string;
+  /** Isolated native working folder, for local evaluation fixtures only. */
+  directory: string;
   /** Adds an entry to the agent's memory on its home device, as an earlier turn would have. */
   remember(scope: MemoryScope, text: string): Promise<void>;
 }
@@ -68,6 +70,8 @@ export const areas = [
   "agent-work",
   "memory",
   "dynamic",
+  "code",
+  "web",
 ] as const;
 type Area = (typeof areas)[number];
 
@@ -80,6 +84,8 @@ export interface Scenario {
   steps: Step[];
   budget: number;
   setup?(world: World, agent: ScenarioAgent): Promise<void>;
+  /** Releases scenario-owned resources, including when the harness or grading fails. */
+  cleanup?(world: World): Promise<void>;
   check(world: World, record: RunRecord): Promise<Check[]>;
 }
 

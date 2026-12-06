@@ -52,7 +52,8 @@ export function grade(scenario: Scenario, record: RunRecord, checks: Check[]): G
 
 const mean = (values: number[]) =>
   values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
-const percent = (value: number) => `${Math.round(value * 100)}%`;
+const percent = (value: number) =>
+  `${value === 0 || value === 1 ? value * 100 : (value * 100).toFixed(1)}%`;
 const fixed = (value: number) => value.toFixed(1);
 
 export interface ModelSummary {
@@ -67,6 +68,29 @@ export interface ModelSummary {
   questions: number;
   efficiency: number;
   seconds: number;
+}
+
+/** A later pass never erases an earlier failure in a repeated batch. */
+export function repeatReliability(
+  runs: readonly Pick<GradedRun, "model" | "scenario" | "success">[],
+) {
+  return [...new Set(runs.map((run) => run.model))].map((model) => {
+    const of = runs.filter((run) => run.model === model);
+    const groups = [...new Set(of.map((run) => run.scenario))].map((scenario) =>
+      of.filter((run) => run.scenario === scenario),
+    );
+    const repeated = groups.filter((group) => group.length > 1);
+    return {
+      model,
+      repeated: repeated.length,
+      allPassed: repeated.filter((group) => group.every((run) => run.success)).length,
+      mixed: repeated.filter(
+        (group) => group.some((run) => run.success) && group.some((run) => !run.success),
+      ).length,
+      allFailed: repeated.filter((group) => group.every((run) => !run.success)).length,
+      single: groups.filter((group) => group.length === 1).length,
+    };
+  });
 }
 
 export function summarize(runs: GradedRun[]): ModelSummary[] {
@@ -99,22 +123,27 @@ export function summarize(runs: GradedRun[]): ModelSummary[] {
   ];
 }
 
-export function markdown(
-  label: string,
-  runs: GradedRun[],
-  previous?: { summary: ModelSummary[]; scenarios: string[] },
-) {
+export function markdown(label: string, runs: GradedRun[], previous?: GradedRun[]) {
   const lines = [`# Agent evals: ${label}`, ""];
   const compared = previous
-    ? runs.filter((run) => previous.scenarios.includes(run.scenario))
+    ? runs.filter((run) =>
+        previous.some((prior) => prior.scenario === run.scenario && prior.model === run.model),
+      )
     : runs;
+  const baseline = previous
+    ? summarize(
+        previous.filter((prior) =>
+          compared.some((run) => run.scenario === prior.scenario && run.model === prior.model),
+        ),
+      )
+    : [];
   const added = runs.filter((run) => !compared.includes(run));
   const delta = (
     model: string,
     key: "success" | "calls" | "errors" | "efficiency",
     now: number,
   ) => {
-    const before = previous?.summary.find((entry) => entry.model === model)?.[key];
+    const before = baseline.find((entry) => entry.model === model)?.[key];
     if (before === undefined) return "";
     const change = now - before;
     if (Math.abs(change) < 0.005) return " (=)";
@@ -137,6 +166,22 @@ export function markdown(
   if (added.length) {
     lines.push("", "### New scenarios, first measurement", "");
     table(added, () => "");
+  }
+  const reliability = repeatReliability(runs);
+  if (reliability.some((entry) => entry.repeated > 0)) {
+    lines.push(
+      "",
+      "## Repeat reliability",
+      "",
+      "Every recorded repeat counts. Mixed outcomes remain failures of reliability; a later pass does not erase them. Single-run scenarios are not reliability measurements.",
+      "",
+      "| Model | Repeated scenarios | All repeats passed | Mixed outcomes | All repeats failed | Single-run scenarios |",
+      "|---|---|---|---|---|---|",
+    );
+    for (const entry of reliability)
+      lines.push(
+        `| ${entry.model} | ${entry.repeated} | ${entry.allPassed} | ${entry.mixed} | ${entry.allFailed} | ${entry.single} |`,
+      );
   }
   const models = [...new Set(runs.map((run) => run.model))];
   const scenarios = [...new Set(runs.map((run) => run.scenario))];

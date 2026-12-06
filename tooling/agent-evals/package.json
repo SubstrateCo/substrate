@@ -4,9 +4,11 @@
   "type": "module",
   "scripts": {
     "typecheck": "bun check",
+    "test": "bun test src",
     "evals": "bun --env-file=../../.env src/cli.ts"
   },
   "dependencies": {
+    "@json-render/core": "0.23.2",
     "@substrate/agent-host": "workspace:*",
     "@substrate/client-storage": "workspace:*",
     "@substrate/contracts": "workspace:*",
