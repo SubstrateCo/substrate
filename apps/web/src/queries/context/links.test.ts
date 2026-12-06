@@ -110,6 +110,32 @@ test("a context page that refetches requests every ID", async () => {
   }
 });
 
+test("a context page longer than the server's request limit loads and refetches in batches", async () => {
+  const client = new QueryClient();
+  const requests: string[][] = [];
+  const getPage: typeof getMessagePage = async ({ data }) => {
+    requests.push(data.messageIds);
+    if (data.messageIds.length > 50) throw new Error("At most 50 messages are allowed.");
+    return data.messageIds.map((id) => pageRow(id));
+  };
+  const ids = Array.from({ length: 120 }, (_, index) => `m${index}`);
+  const page = (messageIds: string[]) =>
+    messagePageOptions("org", "conversation", messageIds, getPage);
+  try {
+    await client.query(page(ids.slice(0, 50)));
+    await client.query(page(ids.slice(0, 51)));
+    // Archiving linked work or settling a thread refetches the shown page.
+    await client.invalidateQueries({ queryKey: queryKeys.messagePages("org", "conversation") });
+    const refetched = await client.query({ ...page(ids.slice(0, 51)), staleTime: 0 });
+    const loaded = await client.query(page(ids));
+    expect(refetched.map((row) => row.messageId)).toEqual(ids.slice(0, 51));
+    expect(loaded.map((row) => row.messageId)).toEqual(ids);
+    expect(requests.filter((request) => request.length > 50)).toEqual([]);
+  } finally {
+    client.clear();
+  }
+});
+
 test("no context request is sent when every ID is cached", async () => {
   const client = new QueryClient();
   const { requests, page } = fakeMessagePageServer();

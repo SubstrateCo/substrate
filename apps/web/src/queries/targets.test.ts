@@ -320,6 +320,33 @@ test("work label refreshes match pages linking a named entity, not other work or
   client.clear();
 });
 
+test("a work change refreshes record labels that show the changed work, or records in a changed project", async () => {
+  for (const detail of [{ projectId: "project", taskIds: ["task"] }, { projectId: "project" }]) {
+    const client = new QueryClient();
+    const task = queryKeys.recordLabels("org", ["task"]);
+    const project = queryKeys.recordLabels("org", ["project"]);
+    const taskLink = queryKeys.recordLabels("org", ["link"]);
+    const other = queryKeys.recordLabels("org", ["other"]);
+    const foreign = queryKeys.recordLabels("foreign", ["task"]);
+    client.setQueryData(task, [{ id: "task", location: "project" }]);
+    client.setQueryData(project, [{ id: "project", location: null }]);
+    client.setQueryData(taskLink, [{ id: "link", location: "project" }]);
+    client.setQueryData(other, [{ id: "other", location: "elsewhere" }]);
+    client.setQueryData(foreign, [{ id: "task", location: "project" }]);
+    try {
+      await invalidateTargets(client, domainTargets("tasks", "org", undefined, undefined, detail));
+      expect(client.getQueryState(task)?.isInvalidated).toBe(true);
+      // A task change leaves its project's other records as they were.
+      for (const key of [project, taskLink])
+        expect(client.getQueryState(key)?.isInvalidated).toBe(!detail.taskIds);
+      for (const key of [other, foreign])
+        expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+    } finally {
+      client.clear();
+    }
+  }
+});
+
 test("a task change refreshes notification groups only in its workspace", async () => {
   const client = new QueryClient();
   const groups = queryKeys.notificationGroups("org", "all");

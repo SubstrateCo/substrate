@@ -1,3 +1,5 @@
+import { contextMessagePageLimit } from "@substrate/contracts/context/input";
+
 import { keepPreviousData, queryOptions, replaceEqualDeep, skipToken } from "@tanstack/react-query";
 
 import { cachedQuery, startsInAnyOrganization } from "../cached-data";
@@ -37,11 +39,19 @@ export const messagePageOptions = (
         }
       }
       const missing = messageIds.filter((id) => !cached.has(id));
+      // A window holds several history pages, but one request names only a limited number.
+      const batches = Array.from(
+        { length: Math.ceil(missing.length / contextMessagePageLimit) },
+        (_, index) =>
+          missing.slice(index * contextMessagePageLimit, (index + 1) * contextMessagePageLimit),
+      );
+      const rows = await Promise.all(
+        batches.map((batch) => getPage({ data: { organizationId, messageIds: batch }, signal })),
+      );
       const fetched = new Map(
-        (missing.length > 0
-          ? await getPage({ data: { organizationId, messageIds: missing }, signal })
-          : []
-        ).map((row) => [row.messageId, replaceEqualDeep(previous.get(row.messageId), row)]),
+        rows
+          .flat()
+          .map((row) => [row.messageId, replaceEqualDeep(previous.get(row.messageId), row)]),
       );
       return messageIds.flatMap((id) => {
         const row = cached.get(id) ?? fetched.get(id);
@@ -77,6 +87,9 @@ export const recordLabelsOptions = (organizationId: string, ids: readonly string
 
 export const recordLabelsCache = cachedQuery<typeof recordLabelsOptions>({
   owns: (queryKey) => startsInAnyOrganization(queryKey, queryKeys.recordLabels("")),
+  shows: (labels) => ({
+    links: labels.flatMap((label) => (label.location ? [label.id, label.location] : [label.id])),
+  }),
 });
 
 /** The newest 100 messages that reference or discuss a record, oldest first. */

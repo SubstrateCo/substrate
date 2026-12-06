@@ -43,6 +43,7 @@ export type RecordDomain = Extract<
 
 const cachedQueries = [
   messagePageCache,
+  recordLabelsCache,
   relatedContextCache,
   conversationListCache,
   messageHistoryCache,
@@ -224,6 +225,7 @@ function workTargets(
       { queryKey: queryKeys.related(organizationId, projectId) },
       { queryKey: queryKeys.activity(organizationId, projectId) },
       { queryKey: queryKeys.messagePages(organizationId), linksTo: [projectId] },
+      { queryKey: queryKeys.recordLabels(organizationId), linksTo: [projectId] },
       { queryKey: queryKeys.notifications(organizationId) },
       ...shared,
     ];
@@ -235,6 +237,7 @@ function workTargets(
       { queryKey: queryKeys.activity(organizationId, taskId) },
     ]),
     { queryKey: queryKeys.messagePages(organizationId), linksTo: taskIds },
+    { queryKey: queryKeys.recordLabels(organizationId), linksTo: taskIds },
     { queryKey: queryKeys.notificationGroupLists(organizationId) },
     { queryKey: queryKeys.notificationEvents(organizationId) },
     ...shared,
@@ -404,6 +407,7 @@ export function domainTargets(
         { queryKey: queryKeys.activity(organizationId) },
         { queryKey: queryKeys.related(organizationId) },
         { queryKey: queryKeys.messagePages(organizationId), withLinks: true },
+        { queryKey: queryKeys.recordLabels(organizationId), withLinks: true },
         { queryKey: queryKeys.notifications(organizationId) },
         ...searchTargets(organizationId),
       ];

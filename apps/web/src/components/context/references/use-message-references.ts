@@ -1,3 +1,5 @@
+import type { EntityType } from "@substrate/contracts/records";
+
 import type { MessagePageContext } from "@/api/context/links";
 import type { WorkspaceReference } from "@/components/messaging/references/entity-reference";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
@@ -11,10 +13,35 @@ export type MessageContextState = {
   onRetry: () => void;
 };
 
-export function useMessageReferences(context: MessageContextState): WorkspaceReference[] {
-  const { organizationId } = useWorkspaceScope();
-  const apps = useOrganizationApps();
-  if (context.error) return [];
+/**
+ * One message's context from a context page query. A placeholder page from earlier messages may
+ * not hold this message yet, so the message is still loading.
+ */
+export function pageMessageContext(
+  page: {
+    data?: MessagePageContext[];
+    isPending: boolean;
+    isPlaceholderData: boolean;
+    error: Error | null;
+    refetch: () => void;
+  },
+  messageId: string | undefined,
+): MessageContextState {
+  const data = page.data?.find((row) => row.messageId === messageId);
+  return {
+    data,
+    loading: page.isPending || (page.isPlaceholderData && !data),
+    error: page.error,
+    onRetry: () => page.refetch(),
+  };
+}
+
+/** A failed refresh keeps the cached context, so its references stay named. */
+export function messageReferences(
+  organizationId: string,
+  entityEnabled: (type: EntityType) => boolean,
+  context: MessageContextState,
+): WorkspaceReference[] {
   return [
     ...(context.data?.messaging ?? []).map((reference) => ({
       id: reference.id,
@@ -23,7 +50,7 @@ export function useMessageReferences(context: MessageContextState): WorkspaceRef
       link: messageLink(organizationId, reference.conversationId, reference.threadId ?? undefined),
     })),
     ...(context.data?.links ?? [])
-      .filter((link) => apps.entityEnabled(link.entityType))
+      .filter((link) => entityEnabled(link.entityType))
       .map((link) => ({
         id: link.entityId,
         kind: link.entityType,
@@ -45,4 +72,10 @@ export function useMessageReferences(context: MessageContextState): WorkspaceRef
       label: agent.name,
     })),
   ];
+}
+
+export function useMessageReferences(context: MessageContextState): WorkspaceReference[] {
+  const { organizationId } = useWorkspaceScope();
+  const apps = useOrganizationApps();
+  return messageReferences(organizationId, apps.entityEnabled, context);
 }

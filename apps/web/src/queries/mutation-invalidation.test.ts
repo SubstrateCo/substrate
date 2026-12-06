@@ -84,6 +84,31 @@ test("task archive and restore move the cached task at once, then refresh the pr
   }
 });
 
+test("a task edit refreshes the labels that name the task, not other records' labels", async () => {
+  const client = new QueryClient();
+  const named = queryKeys.recordLabels("org", [taskId]);
+  const other = queryKeys.recordLabels("org", ["other"]);
+  client.setQueryData(named, [{ id: taskId, location: "source" }]);
+  client.setQueryData(other, [{ id: "other", location: "elsewhere" }]);
+  try {
+    await invalidateTasksWrite(
+      client,
+      {
+        action: "updateTask",
+        organizationId: "org",
+        projectEntityId: "source",
+        taskEntityId: taskId,
+        title: "Renamed",
+      },
+      taskId,
+    );
+    expect(client.getQueryState(named)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(other)?.isInvalidated).toBe(false);
+  } finally {
+    client.clear();
+  }
+});
+
 test("project deletion and task moves clear cached work and references without touching another organization", async () => {
   for (const action of ["deleteProject", "moveTask"] as const) {
     const client = new QueryClient();
@@ -101,6 +126,7 @@ test("project deletion and task moves clear cached work and references without t
       queryKeys.activity("org", taskId),
       queryKeys.notifications("org"),
       [...queryKeys.messagePages("org"), "conversation", ["message"]],
+      queryKeys.recordLabels("org", [taskId]),
       ...queryKeys.searches("org").map((key) => [...key, "private task"]),
     ];
     for (const key of keys) client.setQueryData(key, []);

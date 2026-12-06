@@ -190,6 +190,7 @@ function removedWorkResets(
       queryKeys.activity(organizationId),
       queryKeys.messagePages(organizationId),
       queryKeys.messageTargets(organizationId),
+      queryKeys.recordLabels(organizationId),
       queryKeys.notifications(organizationId),
       ...queryKeys.searches(organizationId),
     ].map(reset),
@@ -215,6 +216,8 @@ function unchangedByWrite(action: TasksWrite["action"], organizationId: string):
   // Labels and discussion lists show a record's title, status, project and archived state.
   const labels = queryKeys.messagePages(organizationId);
   const discussions = queryKeys.conversations(organizationId);
+  // Record labels show a record's title, type and location, not its archived state.
+  const recordNames = queryKeys.recordLabels(organizationId);
   const unmoved = [followUps, locations, attachments];
   switch (action) {
     case "createProject":
@@ -222,17 +225,18 @@ function unchangedByWrite(action: TasksWrite["action"], organizationId: string):
     case "updateProject":
       return [...unmoved, activity, related, discussions];
     case "setProjectPicture":
-      return [...unmoved, activity, related, labels, discussions];
+      return [...unmoved, activity, related, labels, discussions, recordNames];
     case "archiveProject":
     case "restoreProject":
-      return [...unmoved, activity, notifications];
+      return [...unmoved, activity, notifications, recordNames];
     case "addTaskLink":
     case "removeTaskLink":
       return [...unmoved, notifications, labels, discussions];
-    case "createTask":
-    case "updateTask":
     case "archiveTask":
     case "restoreTask":
+      return [...unmoved, recordNames];
+    case "createTask":
+    case "updateTask":
     case "share":
     case "revoke":
       return unmoved;

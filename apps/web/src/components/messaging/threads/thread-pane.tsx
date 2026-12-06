@@ -15,7 +15,10 @@ import {
   AgentWorkNotice,
 } from "@/components/agent-work/conversation/agent-work-slot";
 import { ConversationTurnTranscript } from "@/components/agent-work/transcript/turn-transcript";
-import type { MessageContextState } from "@/components/context/references/use-message-references";
+import {
+  pageMessageContext,
+  type MessageContextState,
+} from "@/components/context/references/use-message-references";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
@@ -164,12 +167,7 @@ function useRootContext(
     ),
     refetchOnMount: !reuseContext,
   });
-  return {
-    data: rootContext.data?.find((row) => row.messageId === root?.id),
-    loading: rootContext.isPending,
-    error: rootContext.error,
-    onRetry: () => void rootContext.refetch(),
-  };
+  return pageMessageContext(rootContext, root?.id);
 }
 
 /** The conversation's aside: an agent turn's transcript, or the open thread. */

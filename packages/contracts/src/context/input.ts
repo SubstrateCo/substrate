@@ -18,8 +18,9 @@ export const contextResponsible = contextWorkspace
     path: ["entityType"],
   });
 export const contextMessage = contextWorkspace.extend({ messageId: z.uuid() });
+export const contextMessagePageLimit = 50;
 export const contextMessagePage = contextWorkspace.extend({
-  messageIds: z.array(z.uuid()).max(50),
+  messageIds: z.array(z.uuid()).max(contextMessagePageLimit),
 });
 export const contextTarget = contextMessage.extend({ conversationId: z.uuid() });
 export const contextTargetsLimit = 50;
