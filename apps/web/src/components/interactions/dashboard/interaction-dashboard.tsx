@@ -101,13 +101,7 @@ export function InteractionDashboard({
       hint: "Other records logged manually",
     },
   ];
-  let empty = (
-    <ContentNotice
-      title="No interactions in this period"
-      icon={Activity}
-      description="Create an interaction or try a longer period."
-    />
-  );
+  let empty = <ContentNotice title="No interactions in this period" icon={Activity} />;
   if (period.loggedBy === "me") empty = <OwnInteractionsNotice onShowEveryone={onShowEveryone} />;
   return (
     <div className="flex flex-col gap-4 md:min-h-0 md:flex-1">
@@ -364,7 +358,6 @@ function InteractionDay({ period }: { period: InteractionPeriod }) {
         empty={{
           title: "No interactions on this day",
           icon: Activity,
-          description: "Select another bar to explore a different day.",
         }}
       />
     </div>

@@ -59,13 +59,9 @@ export function OrganizationSelection({ destination = "/messages" }: { destinati
   const listed = data ?? [];
   const hasInvitations = pending.some((invitation) => !invitation.expired);
   const collapsible = listed.length > 0 || hasInvitations;
-  const description =
-    hasInvitations && !loading && listed.length === 0
-      ? "Join a workspace you were invited to, or create one for your team."
-      : "Open a workspace you belong to, or create one for your team.";
 
   return (
-    <AuthFrame title="Choose a workspace" description={description} actions={<SignOutButton />}>
+    <AuthFrame title="Choose a workspace" actions={<SignOutButton />}>
       <CreateWorkspace
         collapsible={collapsible}
         loading={loading}

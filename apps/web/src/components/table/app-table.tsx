@@ -80,7 +80,7 @@ export type AppTablePagination =
 
 type AppTableEmpty = {
   title: string;
-  description: string;
+  description?: string;
   icon: LucideIcon;
   action?: ReactNode;
   variant?: "pane" | "compact";

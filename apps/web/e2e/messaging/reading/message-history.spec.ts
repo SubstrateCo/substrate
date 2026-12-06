@@ -2,8 +2,6 @@ import { conversation, post, test } from "../../test-support/fixtures";
 import { numbered, postAll } from "../seed-messages";
 import { expect } from "@playwright/test";
 
-const conversationStart = "This is the start of the conversation.";
-
 test("a conversation with exactly one page of messages shows its start after scrolling up", async ({
   actors,
   client,
@@ -21,7 +19,7 @@ test("a conversation with exactly one page of messages shows its start after scr
   await log.evaluate((node) => {
     node.scrollTop = 0;
   });
-  await expect(log.getByText(conversationStart, { exact: true })).toBeVisible();
+  await expect(log.getByText(`Welcome to ${channel.name}`, { exact: true })).toBeVisible();
   await expect(log.getByRole("article")).toHaveCount(50);
   await expect(viewer.page.getByText(/No messages yet/)).toHaveCount(0);
 });
@@ -47,7 +45,7 @@ test("scrolling up loads older pages on its own and keeps the reader's place", a
   const { page } = viewer;
   const log = page.getByRole("log", { name: "Messages", exact: true });
   const articles = log.getByRole("article");
-  const start = log.getByText(conversationStart, { exact: true });
+  const start = log.getByText(`Welcome to ${channel.name}`, { exact: true });
   await expect(articles.last()).toBeInViewport();
   // A page may already be loading, so read the shown count and message at the moment of the scroll.
   const scrollToTop = () =>

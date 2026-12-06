@@ -10,7 +10,6 @@ export function DownloadScreen({ destination }: { destination: string }) {
   return (
     <AuthFrame
       title={phone ? "Open Substrate" : "Substrate for desktop"}
-      description="Messages, docs, tasks, and agents for your team in one app."
       footer={
         <>
           New to Substrate?{" "}

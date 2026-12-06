@@ -118,11 +118,7 @@ export function AssignedWork({ today }: { today: string }) {
           ))}
         </section>
       ) : (
-        <ContentNotice
-          icon={CheckCheck}
-          title="Nothing assigned to you"
-          description="Open tasks assigned to you and deals you own appear here."
-        />
+        <ContentNotice icon={CheckCheck} title="Nothing assigned to you" />
       )}
       <div className="flex flex-wrap gap-2">
         {tasks?.hasMore && filter !== "deal" && (

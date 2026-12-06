@@ -96,7 +96,7 @@ export function SharingSettings({
           </TabPanel>
         </TabsContent>
         <TabsContent value="conversations">
-          <TabPanel description="Channels you share with partner organizations, or that partners share with you.">
+          <TabPanel>
             <SharedConversationTable
               conversations={conversations.data ?? []}
               loading={conversations.isPending}
@@ -107,7 +107,7 @@ export function SharingSettings({
           </TabPanel>
         </TabsContent>
         <TabsContent value="invitations">
-          <TabPanel description="Connection requests that are waiting for an answer.">
+          <TabPanel>
             <CollaborationInvitationTable
               invitations={invitations}
               loading={connections.isPending}
@@ -170,10 +170,10 @@ function CollaborationPanel({ actions, children }: { actions?: ReactNode; childr
   );
 }
 
-function TabPanel({ description, children }: { description: string; children: ReactNode }) {
+function TabPanel({ description, children }: { description?: string; children: ReactNode }) {
   return (
     <div className="space-y-3 pt-4">
-      <p className="text-sm text-muted-foreground">{description}</p>
+      {description && <p className="text-sm text-muted-foreground">{description}</p>}
       {children}
     </div>
   );

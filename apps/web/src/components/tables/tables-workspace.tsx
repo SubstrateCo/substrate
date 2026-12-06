@@ -77,7 +77,6 @@ function TableList({
       empty={{
         icon: Table2,
         title: "No tables yet",
-        description: "Create a table, add optional columns, and start with any blank row.",
         action: (
           <Button onClick={onCreate}>
             <Plus aria-hidden="true" />
@@ -225,7 +224,7 @@ export function TablesWorkspace({
         {creating && (
           <NameDialog
             title="New table"
-            description="Create a blank table. A row name or title column is never required."
+            description="A row name or title column is never required."
             saveLabel="Create table"
             field={{ id: "table-name", label: "Table name", maxLength: 200, autoFocus: true }}
             schema={tableFormSchema}

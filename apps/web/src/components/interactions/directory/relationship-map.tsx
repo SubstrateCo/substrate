@@ -117,11 +117,7 @@ export function RelationshipMap(props: {
             </ReactFlowProvider>
           )
         ) : (
-          <ContentNotice
-            icon={Link2}
-            title="No saved connections you can access"
-            description="Affiliations, deals, and record links appear here."
-          />
+          <ContentNotice icon={Link2} title="No saved connections you can access" />
         )}
       </div>
     </div>

@@ -67,7 +67,6 @@ const layouts = [
 ] as const;
 const empty = {
   title: "A place for your files",
-  description: "Upload a file or create a folder.",
   icon: Folder,
 };
 

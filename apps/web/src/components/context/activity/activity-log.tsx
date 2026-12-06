@@ -109,7 +109,6 @@ export function ActivityLog({
             >
               {(rows) => (
                 <>
-                  <p className="mb-2 text-xs text-muted-foreground">Newest first</p>
                   <ol aria-label="Activity, newest first">
                     {rows.map((event) => (
                       <ActivityRow key={event.id} event={event} />

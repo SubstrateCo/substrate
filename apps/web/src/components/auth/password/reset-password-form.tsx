@@ -39,7 +39,7 @@ export function ResetPasswordForm({
     return (
       <AuthFrame
         title="This reset link doesn’t work"
-        description="It may have expired or already been used. Request a new one to choose a password."
+        description="It may have expired or already been used."
         footer={backToSignIn}
       >
         <Button asChild size="lg" className="w-full">
@@ -50,10 +50,7 @@ export function ResetPasswordForm({
 
   if (reset.isSuccess)
     return (
-      <AuthFrame
-        title="Password changed"
-        description="Your password was changed. You can now sign in."
-      >
+      <AuthFrame title="Password changed">
         <Button asChild size="lg" className="w-full">
           <Link {...loginLink}>Sign in</Link>
         </Button>
@@ -63,7 +60,6 @@ export function ResetPasswordForm({
   return (
     <AuthFrame
       title="Choose a new password"
-      description="Enter a new password for your account."
       footer={
         <>
           Link not working? <AuthLink {...requestResetLink}>Request a new link</AuthLink>

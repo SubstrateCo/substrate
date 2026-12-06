@@ -85,7 +85,6 @@ function DealPipeline({ stages, board, onCreate }: RecordPipelineProps) {
         <ContentNotice
           icon={Handshake}
           title="No open deals"
-          description="Create a deal to track a customer pursuit through your pipeline."
           action={
             onCreate && (
               <Button onClick={onCreate}>

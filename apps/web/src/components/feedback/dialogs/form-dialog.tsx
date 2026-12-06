@@ -49,7 +49,7 @@ export function FormDialog({
 }: {
   title: string;
   saveLabel: string;
-  description: ReactNode;
+  description?: ReactNode;
   children: ReactNode;
   pending: boolean;
   onClose: () => void;
@@ -71,7 +71,7 @@ export function FormDialog({
       <DialogContent size={size} {...modal.content}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
         <form
           id={formId}

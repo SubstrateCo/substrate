@@ -319,21 +319,7 @@ export function RecordCollection({
 }
 
 function RecordCollectionHeader({ kind, actions }: { kind: CrmKind; actions: ReactNode }) {
-  const mobile = useMediaQuery("(max-width: 639px)");
-  return (
-    <PageHeader
-      title={sectionLabels[kind]}
-      description={
-        !mobile &&
-        {
-          companies: "Customer businesses and the people who work there.",
-          contacts: "Customer relationships, contact history, and shared context.",
-          deals: "Track each pursuit. Keep stages and closed outcomes separate.",
-        }[kind]
-      }
-      actions={actions}
-    />
-  );
+  return <PageHeader title={sectionLabels[kind]} actions={actions} />;
 }
 
 function RecordCollectionActions({

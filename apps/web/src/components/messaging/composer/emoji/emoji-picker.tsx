@@ -191,13 +191,11 @@ function EmojiPanel({ onPick: pick }: { onPick: (emoji: string) => void }) {
         ))}
       </div>
       <div aria-hidden="true" className="flex h-12 shrink-0 items-center gap-2 border-t px-3">
-        {shown ? (
+        {shown && (
           <>
             <span className="text-2xl leading-none">{shown.emoji}</span>
             <span className="truncate text-sm">{shown.name}</span>
           </>
-        ) : (
-          <span className="text-xs text-muted-foreground">Pick an emoji</span>
         )}
       </div>
     </>

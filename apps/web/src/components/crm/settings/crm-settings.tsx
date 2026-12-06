@@ -56,10 +56,7 @@ export function CrmSettings() {
     !organization.error && organizationSettingsAccess(organization.data?.role).allowed;
   return (
     <PageBody width="reading">
-      <SettingsPanel
-        title="CRM settings"
-        description="Manage your sales pipeline and defaults for new deals."
-      >
+      <SettingsPanel title="CRM settings">
         <div>
           <CrmResourceBoundary
             state={state}
@@ -67,10 +64,7 @@ export function CrmSettings() {
             loading={
               <div role="status" aria-label="Loading CRM settings">
                 <DealDefaultsSection>
-                  <SettingsDetail
-                    title="Currency"
-                    description="The starting currency for new deals."
-                  >
+                  <SettingsDetail title="Currency">
                     <div className="max-w-56">
                       <SelectFieldLoading label="Default currency" />
                     </div>
@@ -158,7 +152,7 @@ function DealDefaultsForm({ saved, canEdit }: { saved: string; canEdit: boolean 
                 )
               }
             >
-              <SettingsDetail title="Currency" description="The starting currency for new deals.">
+              <SettingsDetail title="Currency">
                 <div className="grid min-w-0 gap-4">
                   <div className="max-w-56">
                     <form.Field name="currency">
@@ -343,10 +337,7 @@ function PipelineStageRow({
 
 function PipelineSection({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
   return (
-    <SettingsSection
-      title="Pipeline"
-      description="Arrange open stages in sales order. Renaming or reordering keeps deal history."
-    >
+    <SettingsSection title="Pipeline" description="Renaming or reordering keeps deal history.">
       <SettingsCard label="CRM pipeline" footer={footer}>
         {children}
       </SettingsCard>

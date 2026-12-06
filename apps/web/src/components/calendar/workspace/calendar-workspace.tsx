@@ -339,7 +339,7 @@ function CalendarEvents({
       <ContentNotice
         icon={CalendarDays}
         title="No calendars connected"
-        description="Connect your Google Calendar to see your meetings here. Calendars sync read-only."
+        description="Calendars sync read-only."
         action={
           <SettingsLink>
             <Plus aria-hidden />
@@ -365,7 +365,7 @@ function CalendarEvents({
           <ContentNotice
             icon={CalendarDays}
             title="Nothing scheduled"
-            description="No events in these two weeks. Hidden calendars are not shown."
+            description="Hidden calendars are not shown."
           />
         )}
       </div>

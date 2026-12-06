@@ -32,11 +32,7 @@ export function ForgotPasswordForm({ redirect }: { redirect: string }) {
       </AuthFrame>
     );
   return (
-    <AuthFrame
-      title="Reset your password"
-      description="Enter your account email. We’ll send you a link to choose a new password."
-      footer={footer}
-    >
+    <AuthFrame title="Reset your password" footer={footer}>
       <NativeForm
         pending={reset.isPending}
         onSubmit={(form) => reset.mutate(formText(form, "email"))}

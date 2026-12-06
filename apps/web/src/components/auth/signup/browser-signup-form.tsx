@@ -23,7 +23,7 @@ export function BrowserSignupForm({ redirect }: { redirect: string }) {
       description={
         invitation
           ? "Use the email address that received the invitation. After you verify your email and sign in, you can accept it."
-          : "A shared home for your team and its work."
+          : undefined
       }
       footer={
         <>

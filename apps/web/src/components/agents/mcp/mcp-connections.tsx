@@ -318,9 +318,7 @@ export function McpConnections({
                 used.map((view) => row(view, true))
               ) : (
                 <li className="px-3 py-2.5 text-sm text-muted-foreground">
-                  {query.trim()
-                    ? "No connections match."
-                    : "This agent uses no connections yet. Add one to give it more tools."}
+                  {query.trim() ? "No connections match." : "This agent uses no connections yet."}
                 </li>
               )}
             </ConfigurationList>

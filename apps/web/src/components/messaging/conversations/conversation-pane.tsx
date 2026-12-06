@@ -214,12 +214,7 @@ export function ConversationPane({
   else if (timeline.length === 0)
     messageContent = (
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto p-4 wrap-anywhere">
-        <ContentNotice
-          title={emptyTitle}
-          description={
-            subject ? "No messages yet." : "No messages yet. Send the first message below."
-          }
-        />
+        <ContentNotice title={emptyTitle} />
       </div>
     );
   else
@@ -245,12 +240,7 @@ export function ConversationPane({
         newer={history.newer}
         beginning={
           <div className="px-4 pb-4">
-            <ContentNotice
-              variant="compact"
-              icon={MessagesSquare}
-              title={emptyTitle}
-              description="This is the start of the conversation."
-            />
+            <ContentNotice variant="compact" icon={MessagesSquare} title={emptyTitle} />
           </div>
         }
         footer={<JumpToLatest {...history} />}

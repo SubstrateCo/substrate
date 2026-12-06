@@ -4,13 +4,7 @@ import { Link } from "@tanstack/react-router";
 
 import { useMemo } from "react";
 
-import {
-  dealAmount,
-  outcomeLabel,
-  sectionLabels,
-  singularLabels,
-  type CrmKind,
-} from "../record-kinds";
+import { dealAmount, outcomeLabel, singularLabels, type CrmKind } from "../record-kinds";
 import {
   AppTable,
   createAppColumnHelper,
@@ -103,9 +97,7 @@ export function RecordList({
       empty={{
         icon: { companies: Building2, contacts: Users, deals: Handshake }[kind],
         title: filtered ? `No ${kind} found` : `No ${kind} yet`,
-        description: filtered
-          ? "Try a different search or filter."
-          : `${sectionLabels[kind]} you create appear here.`,
+        description: filtered ? "Try a different search or filter." : undefined,
         action: !filtered && onCreate && (
           <Button onClick={onCreate}>
             <Plus aria-hidden />

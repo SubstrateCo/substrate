@@ -52,11 +52,7 @@ export function AcceptInvitationScreen({ invitationId }: { invitationId: string 
   );
   if (accepted) {
     return (
-      <AuthFrame
-        title="Invitation accepted"
-        description="You’re a member now. Continue to open the workspace."
-        actions={actions}
-      >
+      <AuthFrame title="Invitation accepted" actions={actions}>
         <FormMessage
           error={activate.error}
           errorDescription="You joined the workspace, but we couldn’t open it. Try again without accepting the invitation again."
@@ -142,7 +138,7 @@ function invitationCopy(state: InvitationScreenState<Invitation>) {
   if (state.kind === "ready")
     return {
       title: `Join ${state.invitation.organizationName}`,
-      description: "You were invited to this workspace. Accept to open it.",
+      description: undefined,
     };
   if (state.kind === "missing")
     return {
@@ -152,7 +148,7 @@ function invitationCopy(state: InvitationScreenState<Invitation>) {
     };
   return {
     title: "Join your team",
-    description: "You were invited to this workspace. Accept to open it.",
+    description: undefined,
   };
 }
 

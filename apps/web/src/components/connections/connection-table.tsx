@@ -68,7 +68,6 @@ export function ConnectionTable({
         variant: "compact",
         icon: Globe,
         title: "No connections yet",
-        description: "Connect a partner organization to start sharing channels.",
       }}
       rowActions={{ label: (row) => `${row.name} actions`, render: actions }}
       renderMobileRow={(row) => (

@@ -123,11 +123,7 @@ export function InboxFocus({
         <StaleNotice title="Some actions may be missing or out of date." onRetry={onRetry} />
       )}
       {empty ? (
-        <ContentNotice
-          icon={CheckCheck}
-          title="Nothing needs your action"
-          description="Decisions, messages for you, due work and invitations appear here. Updates keeps everything else."
-        />
+        <ContentNotice icon={CheckCheck} title="Nothing needs your action" />
       ) : (
         <>
           {decisions > 0 && (

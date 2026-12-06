@@ -14,7 +14,6 @@ import {
   Dialog,
   DialogBody,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -141,7 +140,6 @@ export function ReactionPeopleDialog({
       <DialogContent {...modal.content}>
         <DialogHeader>
           <DialogTitle>Reactions</DialogTitle>
-          <DialogDescription>See who reacted to this message.</DialogDescription>
           <Tabs value={emoji} onValueChange={setEmoji} className="mt-2">
             <TabsList
               aria-label="Filter reactions"

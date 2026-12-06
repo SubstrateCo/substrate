@@ -114,7 +114,6 @@ export function UserInvitations() {
           empty={{
             variant: "compact",
             title: "No pending invitations",
-            description: "When someone invites you to their workspace, you can review it here.",
             icon: Mail,
           }}
           mobileSkeleton={<InvitationSkeleton />}

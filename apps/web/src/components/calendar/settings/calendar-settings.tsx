@@ -229,7 +229,6 @@ function CalendarSettingsContent({
             variant="compact"
             icon={CalendarDays}
             title="No calendars connected"
-            description="Connect a calendar to see your meetings here and keep contacts up to date."
             action={settings.providers.length > 0 ? connectButtons("default") : undefined}
           />
         ) : (

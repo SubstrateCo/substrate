@@ -139,12 +139,10 @@ function MeetingSharePicker({
         </DialogBody>
         <DialogFooter>
           <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
-            {chosen ? (
+            {chosen && (
               <>
                 Sharing <span className="font-medium text-foreground">{chosen.name}</span>
               </>
-            ) : (
-              "Choose a screen or window."
             )}
           </span>
           <Button variant="outline" onClick={() => onSelect(null)}>

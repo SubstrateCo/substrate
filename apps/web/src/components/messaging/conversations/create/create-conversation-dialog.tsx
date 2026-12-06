@@ -32,7 +32,7 @@ import { workspacePeopleQueryOptions } from "@/queries/organizations/people";
 const copy = {
   channel: {
     title: "New channel",
-    description: "A place for your team to talk about one topic.",
+    description: undefined,
     submit: "Create channel",
     placeholder: "Search people and agents",
   },

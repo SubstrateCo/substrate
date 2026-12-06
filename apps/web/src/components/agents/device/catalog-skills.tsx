@@ -108,10 +108,7 @@ export function CatalogSkills({
         />
       );
     return (
-      <SettingsSection
-        title="Automatic updates"
-        description="Choose how often to update skills from the catalog."
-      >
+      <SettingsSection title="Automatic updates">
         <SettingsCard>
           <div className="divide-y">
             <SettingsRow

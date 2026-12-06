@@ -224,8 +224,7 @@ function DirectoryPage({
       onRetry={() => void query.refetch()}
       empty={{
         title: input.type === "people" ? "No matching people" : "No matching organizations",
-        description:
-          "Try another search or period. Only records with readable logged interactions appear here.",
+        description: "Only records with readable logged interactions appear here.",
         icon: input.type === "people" ? Users : Building2,
       }}
       pagination={{

@@ -213,7 +213,7 @@ function TaskListBody({
       <ContentNotice
         icon={SearchX}
         title="No matching tasks"
-        description="Try a different filter, or clear the filters to see every task."
+        description="Try a different filter."
         action={
           <Button variant="outline" onClick={onClearFilters}>
             Clear filters
@@ -249,11 +249,7 @@ function TaskListBody({
       <ContentNotice
         icon={ListTodo}
         title="No tasks yet"
-        description={
-          onCreate
-            ? "Break the project into tasks, then assign and schedule them."
-            : "Tasks appear here when a project editor creates them."
-        }
+        description={onCreate ? undefined : "Tasks appear here when a project editor creates them."}
         action={
           onCreate && (
             <Button onClick={() => onCreate()}>

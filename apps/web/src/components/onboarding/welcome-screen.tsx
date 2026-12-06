@@ -10,7 +10,6 @@ export function WelcomeScreen() {
   return (
     <AuthFrame
       title="Your team’s connected workspace"
-      description="Create your account and workspace in the browser. Install the desktop app when you’re ready."
       footer={<AuthLink to="/download">Download the desktop app</AuthLink>}
     >
       <div className="grid gap-2">

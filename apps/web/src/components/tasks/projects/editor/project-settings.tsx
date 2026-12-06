@@ -140,9 +140,7 @@ export function ProjectForm({
                   <SettingsDetail title="Name" description="The name everyone with access sees.">
                     {nameField}
                   </SettingsDetail>
-                  <SettingsDetail title="Description" description="What this project is for.">
-                    {descriptionField}
-                  </SettingsDetail>
+                  <SettingsDetail title="Description">{descriptionField}</SettingsDetail>
                 </fieldset>
               </SettingsCard>
             </>

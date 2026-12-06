@@ -206,7 +206,7 @@ function InvitationOutcomeView({
   if (outcome.kind === "accepted")
     return (
       <>
-        <FormMessage message="Invitation accepted. Your access is saved." />
+        <FormMessage message="Invitation accepted." />
         <PendingButton
           className="w-full"
           size="lg"

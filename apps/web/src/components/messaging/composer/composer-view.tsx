@@ -395,11 +395,6 @@ export function Composer({
           </div>
         </Popover>
         {error && <FormMessage error={error} errorDescription={errorDescription} />}
-        {error && (
-          <p className="text-xs text-muted-foreground" role="status">
-            Your draft is still here.
-          </p>
-        )}
       </Field>
     </form>
   );

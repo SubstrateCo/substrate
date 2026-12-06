@@ -213,7 +213,6 @@ function NoProjectSelected({
       <ContentNotice
         icon={FolderKanban}
         title="No projects yet"
-        description="Create a project to plan work with tasks, subtasks, and comments."
         action={
           <Button onClick={onCreate}>
             <Plus aria-hidden />

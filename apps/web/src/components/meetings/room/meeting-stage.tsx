@@ -158,13 +158,7 @@ export function MeetingStage({
     onVisibleParticipantsChange?.(Object.keys(qualities), qualities);
   }, [qualityPairs, onVisibleParticipantsChange]);
   if (participants.length === 0)
-    return (
-      <ContentNotice
-        icon={Users}
-        title="Connecting to the meeting"
-        description="Your meeting will appear here when the connection is ready."
-      />
-    );
+    return <ContentNotice icon={Users} title="Connecting to the meeting" />;
   const staged = screenShare || focused;
   const filmstripHeight = bounds.height / 4;
   return (

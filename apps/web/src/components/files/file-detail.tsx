@@ -161,12 +161,7 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
                     </>
                   );
                 const unavailable = (
-                  <ContentNotice
-                    variant="inline"
-                    icon={File}
-                    title="Preview unavailable"
-                    description="Download to open."
-                  />
+                  <ContentNotice variant="inline" icon={File} title="Preview unavailable" />
                 );
                 if (data.image)
                   return (

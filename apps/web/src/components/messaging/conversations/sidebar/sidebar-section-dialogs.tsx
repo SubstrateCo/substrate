@@ -27,8 +27,7 @@ export function SidebarSectionNameDialog({
   onSave: (name: string) => void;
 }) {
   const renaming = name !== undefined;
-  let description =
-    "Group channels and direct messages in your sidebar. Only you see your sections.";
+  let description = "Only you see your sections.";
   if (renaming) description = "Only you see your sections.";
   else if (conversationName)
     description = `${conversationName} moves into the new section. Only you see your sections.`;

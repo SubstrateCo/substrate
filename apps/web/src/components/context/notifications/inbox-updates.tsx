@@ -71,7 +71,7 @@ export function InboxUpdates({
     );
   if (state === "error") return <ErrorState title="Couldn't load updates" onRetry={onRetry} />;
   let emptyTitle = "No updates yet";
-  let emptyDescription = "Mentions, replies and assignments will appear here.";
+  let emptyDescription: string | undefined;
   if (filtered) {
     emptyTitle = unreadOnly ? "You’re all caught up" : "No matching updates";
     emptyDescription = unreadOnly
@@ -419,12 +419,7 @@ function NotificationGroupEvents({ groupKey, onOpen }: { groupKey: string; onOpe
             <ErrorState variant="compact" title="Couldn’t load events" onRetry={retry} />
           )
         }
-        empty={
-          <ContentNotice
-            title="No events available"
-            description="This activity is no longer available."
-          />
-        }
+        empty={<ContentNotice title="No events available" />}
         stale={<StaleNotice title="Couldn’t load events" onRetry={retry} />}
       >
         {(rows) => (

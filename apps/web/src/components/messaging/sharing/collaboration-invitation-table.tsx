@@ -39,8 +39,6 @@ export function CollaborationInvitationTable({
         variant: "compact",
         icon: Inbox,
         title: "No pending invitations",
-        description:
-          "Connection requests and invitations to share a conversation appear here until someone accepts them.",
       }}
       renderMobileRow={(row) => (
         <>

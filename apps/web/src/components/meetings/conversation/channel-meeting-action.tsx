@@ -39,28 +39,24 @@ export function ChannelMeetingAction({
   if (sameScope) label = "Return to call";
   if (unavailable) label = "Meetings are unavailable";
   if (otherMeeting) label = "Leave your current meeting before joining another";
-  let tooltip = label;
-  if (unavailable && !otherMeeting)
-    tooltip =
-      snapshot.data?.unavailableReason ||
-      "Meetings are unavailable. Check your channel access and workspace connection.";
-  return (
-    <ActionTooltip label={tooltip}>
-      <span
-        role="group"
-        aria-label={threadHeader || threadId ? "Thread call" : "Conversation call"}
+  const tooltip =
+    unavailable && !otherMeeting
+      ? snapshot.data?.unavailableReason ||
+        "Meetings are unavailable. Check your channel access and workspace connection."
+      : null;
+  const trigger = (
+    <span role="group" aria-label={threadHeader || threadId ? "Thread call" : "Conversation call"}>
+      <Button
+        variant="outline"
+        size="sm"
+        aria-label={label}
+        disabled={!!otherMeeting || !!unavailable || snapshot.isPending}
+        onClick={() => meetings.openMeeting(organizationId, conversation, threadId, callId)}
       >
-        <Button
-          variant="outline"
-          size="sm"
-          aria-label={label}
-          disabled={!!otherMeeting || !!unavailable || snapshot.isPending}
-          onClick={() => meetings.openMeeting(organizationId, conversation, threadId, callId)}
-        >
-          <Video />
-          {label}
-        </Button>
-      </span>
-    </ActionTooltip>
+        <Video />
+        {label}
+      </Button>
+    </span>
   );
+  return tooltip ? <ActionTooltip label={tooltip}>{trigger}</ActionTooltip> : trigger;
 }

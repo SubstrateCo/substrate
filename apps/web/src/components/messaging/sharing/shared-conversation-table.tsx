@@ -78,7 +78,7 @@ export function SharedConversationTable({
         variant: "compact",
         icon: Globe,
         title: "No shared channels",
-        description: "Share a channel from its menu. Channels shared with partners appear here.",
+        description: "Share a channel from its menu.",
       }}
       onRowClick={onManage}
       rowActions={{

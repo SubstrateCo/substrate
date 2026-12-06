@@ -417,9 +417,7 @@ export function AgentForm({
                 <Field>
                   <FieldLabel htmlFor={`${formId}-model`}>Model</FieldLabel>
                   {modelField}
-                  <FieldDescription>
-                    The model it thinks with. Leave the default if you’re not sure.
-                  </FieldDescription>
+                  <FieldDescription>Leave the default if you’re not sure.</FieldDescription>
                 </Field>
                 {memoryModelField}
                 {concurrencyField}
@@ -450,13 +448,8 @@ export function AgentForm({
             />
             <SettingsCard label="Agent details" footer={(dirty || busy || error) && footer}>
               <fieldset disabled={busy} className="min-w-0 divide-y">
-                <SettingsDetail
-                  title="Name"
-                  description="How this agent appears in your workspace."
-                >
-                  {nameField}
-                </SettingsDetail>
-                <SettingsDetail title="Model" description="The model it thinks with.">
+                <SettingsDetail title="Name">{nameField}</SettingsDetail>
+                <SettingsDetail title="Model">
                   <Field>
                     <FieldLabel htmlFor={`${formId}-model`}>Model</FieldLabel>
                     {modelField}
@@ -468,22 +461,9 @@ export function AgentForm({
                 >
                   {memoryModelField}
                 </SettingsDetail>
-                <SettingsDetail
-                  title="Capacity"
-                  description="How much work this agent can run at once."
-                >
-                  {concurrencyField}
-                </SettingsDetail>
-                <SettingsDetail
-                  title="Instructions"
-                  description="Additional guidance for this agent’s work."
-                >
-                  {instructionsField}
-                </SettingsDetail>
-                <SettingsDetail
-                  title="Workspace guide"
-                  description="The built-in guide for working in Substrate."
-                >
+                <SettingsDetail title="Capacity">{concurrencyField}</SettingsDetail>
+                <SettingsDetail title="Instructions">{instructionsField}</SettingsDetail>
+                <SettingsDetail title="Workspace guide">
                   <form.Field name="substrateGuide">
                     {(field) => (
                       <SettingsToggle

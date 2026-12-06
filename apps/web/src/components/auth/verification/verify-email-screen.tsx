@@ -10,8 +10,7 @@ import { useSendVerificationEmail } from "@/queries/auth/mutations";
 
 const verifyCopy = {
   title: "Verify your email",
-  description:
-    "Open the link we emailed you to finish setting up your account. Need a new one? Resend it below.",
+  description: "Open the link we emailed you to finish setting up your account.",
   action: "Resend verification email",
 };
 

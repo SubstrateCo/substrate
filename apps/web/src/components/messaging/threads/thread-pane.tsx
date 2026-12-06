@@ -112,11 +112,7 @@ export function ThreadPane({
               {!resource.data ? (
                 <MessageLoading label="Loading replies" />
               ) : (
-                <ContentNotice
-                  icon={MessagesSquare}
-                  title="No replies yet"
-                  description={canPost ? "Reply below to start the thread." : undefined}
-                />
+                <ContentNotice icon={MessagesSquare} title="No replies yet" />
               )}
             </div>
           ) : (

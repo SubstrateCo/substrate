@@ -313,7 +313,6 @@ function WorkspaceEmpty({ onCreate }: { onCreate: (kind: StartableConversationKi
     <ContentNotice
       icon={MessageCircle}
       title="Your conversations start here"
-      description="Create a channel for your team, join an existing one, or message someone directly."
       action={
         <div className="flex flex-wrap justify-center gap-2">
           <Button onClick={() => onCreate("channel")}>New channel</Button>

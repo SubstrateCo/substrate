@@ -70,9 +70,7 @@ test("password recovery replaces the password and invalidates old sessions", asy
   await page.getByLabel("New password", { exact: true }).fill(password);
   await page.getByLabel("Confirm password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Save new password", exact: true }).click();
-  await expect(
-    page.getByText("Your password was changed. You can now sign in.", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Password changed", exact: true })).toBeVisible();
   await old.page.goto("/messages");
   await expect(old.page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Sign in", exact: true }).click();

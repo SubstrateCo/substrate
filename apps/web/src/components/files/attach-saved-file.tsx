@@ -40,7 +40,7 @@ export function AttachSavedFile({ recordId, disabled }: { recordId: string; disa
         <FormDialog
           title="Choose from Files"
           saveLabel="Review attachment"
-          description="Select a saved file to attach to this record. The original stays in its folder."
+          description="The original stays in its folder."
           pending={false}
           disabled={!file}
           onClose={() => setStep("closed")}

@@ -124,10 +124,7 @@ export function SkillCatalogBrowser({
   return (
     <div className="grid min-w-0 gap-6">
       <div className="grid gap-3">
-        <GroupTitle
-          title="Find a skill"
-          description="Give this agent a new way to help. Search the skills.sh catalog."
-        />
+        <GroupTitle title="Find a skill" />
         <Input
           type="search"
           aria-label="Search skill catalog"

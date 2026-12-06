@@ -60,10 +60,7 @@ export function NotificationSettings({
   };
   const retry = () => void account.refetch();
   return (
-    <SettingsPanel
-      title="Notifications"
-      description="Choose when Substrate alerts you and what alerts show."
-    >
+    <SettingsPanel title="Notifications">
       <div className="min-w-0 space-y-6">
         {state.status === "loading" && <LoadingState label="Loading notification settings" />}
         {state.status === "stale" && (

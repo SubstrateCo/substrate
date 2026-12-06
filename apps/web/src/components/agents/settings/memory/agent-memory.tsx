@@ -145,12 +145,7 @@ export function AgentMemory({
       <div className="grid min-w-0 gap-6">
         {error && <StaleNotice title="Couldn't refresh memory" onRetry={onRetry} />}
         {groups.length === 0 ? (
-          <ContentNotice
-            variant="compact"
-            icon={Brain}
-            title="No memory yet"
-            description="What this agent learns about you and its work will appear here."
-          />
+          <ContentNotice variant="compact" icon={Brain} title="No memory yet" />
         ) : (
           groups.map((group) => (
             <SettingsSection key={group.key} title={group.title}>

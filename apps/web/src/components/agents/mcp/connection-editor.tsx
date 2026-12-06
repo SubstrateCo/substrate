@@ -289,7 +289,6 @@ export function McpConnectionEditor({
           <TextField
             id={`${id}-url`}
             label="URL"
-            description="The server's MCP endpoint."
             placeholder="https://mcp.example.com/mcp"
             type="url"
             required

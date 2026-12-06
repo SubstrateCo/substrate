@@ -39,7 +39,7 @@ export function BrowserLoginForm({ redirect, email }: { redirect: string; email:
       description={
         invitation
           ? "New to Substrate? Create an account first, then verify your email to accept your invitation."
-          : "Open your Substrate workspace."
+          : undefined
       }
       footer={
         invitation ? undefined : (
@@ -121,11 +121,7 @@ function BrowserElectronReturn({ redirect, email }: { redirect: string; email?: 
   // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Each successful transfer restarts the wait for the desktop app.
   useEffect(() => ensureElectronRedirect(), [transferred]);
   return (
-    <AuthFrame
-      title="Return to Substrate"
-      description="You’re signed in. Continue in the desktop app."
-      actions={<SignOutButton destination={redirect} />}
-    >
+    <AuthFrame title="Return to Substrate" actions={<SignOutButton destination={redirect} />}>
       {email && (
         <p className="rounded-md bg-muted px-3 py-2 text-sm wrap-anywhere text-muted-foreground">
           Signed in as {email}

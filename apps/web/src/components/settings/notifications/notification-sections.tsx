@@ -170,7 +170,6 @@ export function AlertAppearanceSettings({
           <SettingsToggle
             label="Sound"
             id="notification-sound"
-            description="Play your system’s notification sound."
             checked={preferences.sound}
             disabled={pending}
             onCheckedChange={(sound) => onChange({ sound })}

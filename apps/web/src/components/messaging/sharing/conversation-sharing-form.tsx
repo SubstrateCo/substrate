@@ -220,7 +220,7 @@ function SharingDetailsDialog({
   return (
     <AccessSheet
       title={title}
-      description="This channel is shared with your organization. You can remove your people or stop sharing it with your organization."
+      description="Shared with your organization."
       pending={pending}
       onClose={onClose}
       onRestoreFocus={onRestoreFocus}
