@@ -7,6 +7,7 @@ const member = (userId: string, organizationId = "org"): ConversationMember => (
   type: "human",
   userId,
   agentId: null,
+  ownerUserId: null,
   name: userId,
   image: null,
   avatar: null,

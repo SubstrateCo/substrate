@@ -125,7 +125,8 @@ export async function endParticipation(db: DatabaseExecutor, condition: SQL | un
 }
 
 /**
- * Live, approved members by conversation. `agentId` is set only for the viewer's own agents.
+ * Live, approved members by conversation. `agentId` is set only for the viewer's own agents;
+ * `ownerUserId` names an agent's owner only while that owner is a member too.
  * Pass `visible` only when the viewer sees every conversation: it shows the pictures of members
  * from other workspaces, which the viewer may see through the shared conversation.
  */
@@ -147,6 +148,7 @@ export async function activeMembers(
             agentId: sql<
               string | null
             >`case when ${userAgents.userId} = ${scope.userId} then ${userAgents.id} end`,
+            ownerUserId: sql<string | null>`${userAgents.userId}`,
             name,
             image: joinedActorPicture(actors, visible ? sql`true` : undefined),
             avatar: joinedActorAvatar(),
@@ -175,6 +177,15 @@ export async function activeMembers(
     const group = byConversation.get(row.conversationId) ?? [];
     group.push(row);
     byConversation.set(row.conversationId, group);
+  }
+  for (const [conversationId, group] of byConversation) {
+    const people = new Set(group.map((row) => row.userId));
+    byConversation.set(
+      conversationId,
+      group.map((row) =>
+        row.ownerUserId && !people.has(row.ownerUserId) ? { ...row, ownerUserId: null } : row,
+      ),
+    );
   }
   return byConversation;
 }

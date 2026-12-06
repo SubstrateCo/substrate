@@ -10,9 +10,10 @@ export type Conversation = Awaited<ReturnType<typeof listConversations>>[number]
 
 export type ConversationMember = Omit<
   Conversation["members"][number],
-  "agentId" | "external" | "organizationId"
+  "agentId" | "ownerUserId" | "external" | "organizationId"
 > & {
   agentId?: string | null;
+  ownerUserId?: string | null;
   external?: boolean;
 };
 

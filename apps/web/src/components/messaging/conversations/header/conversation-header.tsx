@@ -17,6 +17,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { actorIdentity } from "@/lib/actors/identity";
 import type { ConversationVisibility } from "@/lib/messaging/conversations";
+import { membersByOwner } from "@/lib/messaging/members-by-owner";
 import { matchesPerson, peopleFilterThreshold } from "@/lib/people/people-list";
 import { ChevronDown, Globe, Users } from "lucide-react";
 
@@ -39,19 +40,12 @@ export type HeaderMember = {
   avatar?: AgentAvatarCode | null;
   type: "human" | "agent";
   agentId?: string | null;
+  ownerUserId?: string | null;
   external?: boolean;
   organizationId: string;
 };
 
 export const membersButtonSelector = "[data-conversation-members]";
-
-/** People first, then agents, each by name. */
-function membersInOrder(members: readonly HeaderMember[]) {
-  return members.toSorted(
-    (a, b) =>
-      Number(a.type === "agent") - Number(b.type === "agent") || a.name.localeCompare(b.name),
-  );
-}
 
 export function MembersButton({
   members,
@@ -71,9 +65,21 @@ export function MembersButton({
     "foreground",
   );
   const long = members.length > peopleFilterThreshold;
-  const shown = membersInOrder(
-    long ? members.filter((member) => matchesPerson(member, query)) : members,
+  const row = (member: HeaderMember) => (
+    <PersonRow
+      key={member.actorId}
+      actor={actorIdentity(member)}
+      presence={member.type === "human" ? (presence[member.actorId] ?? "unknown") : undefined}
+      remove={memberRemoval?.(member)}
+    />
   );
+  const groups = ownOrganizationFirst(organizations).flatMap((org) => {
+    const owners = membersByOwner(
+      members.filter((member) => member.organizationId === org.id),
+      (member) => !long || matchesPerson(member, query),
+    );
+    return owners.length ? [{ org, owners }] : [];
+  });
   return (
     <Popover
       open={open}
@@ -111,27 +117,30 @@ export function MembersButton({
           {long && <PeopleFilter label="Filter members" value={query} onChange={setQuery} />}
         </div>
         <ul ref={list} tabIndex={-1} className="max-h-80 overflow-y-auto p-1 outline-none">
-          {ownOrganizationFirst(organizations).flatMap((org) => {
-            const inOrganization = shown.filter((member) => member.organizationId === org.id);
-            if (!inOrganization.length) return [];
-            return [
-              <li key={org.id} className="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground">
-                {org.name}
-                {org.own && " · Your organization"}
-              </li>,
-              ...inOrganization.map((member) => (
-                <PersonRow
-                  key={member.actorId}
-                  actor={actorIdentity(member)}
-                  presence={
-                    member.type === "human" ? (presence[member.actorId] ?? "unknown") : undefined
-                  }
-                  remove={memberRemoval?.(member)}
-                />
-              )),
-            ];
-          })}
-          {!shown.length && (
+          {groups.flatMap(({ org, owners }) => [
+            <li key={org.id} className="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground">
+              {org.name}
+              {org.own && " · Your organization"}
+            </li>,
+            ...owners.flatMap(({ member, agents }) => [
+              row(member),
+              ...(agents.length
+                ? [
+                    <li key={`${member.actorId}:agents`}>
+                      {/* Each agent hangs off an elbow from its owner's avatar; the line continues
+                          past every agent but the last. */}
+                      <ul
+                        aria-label={`Agents of ${member.name}`}
+                        className="ml-7 [&>li]:relative [&>li]:before:absolute [&>li]:before:-top-2 [&>li]:before:-left-1.5 [&>li]:before:h-7 [&>li]:before:w-3 [&>li]:before:rounded-bl-md [&>li]:before:border-b [&>li]:before:border-l [&>li]:before:border-border [&>li:not(:last-child)]:after:absolute [&>li:not(:last-child)]:after:inset-y-0 [&>li:not(:last-child)]:after:-left-1.5 [&>li:not(:last-child)]:after:border-l [&>li:not(:last-child)]:after:border-border"
+                      >
+                        {agents.map((agent) => row(agent))}
+                      </ul>
+                    </li>,
+                  ]
+                : []),
+            ]),
+          ])}
+          {!groups.length && (
             <li role="status" className="px-2 py-3 text-sm text-muted-foreground">
               No one matches.
             </li>

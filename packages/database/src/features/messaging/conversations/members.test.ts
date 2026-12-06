@@ -1,10 +1,10 @@
-import { user, userAgents } from "../../../schema";
+import { messagingParticipants, user, userAgents } from "../../../schema";
 import { insertAgentActor } from "../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
-import { activeMembers } from "./members";
+import { activeMembers, endParticipation } from "./members";
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -67,5 +67,45 @@ test("joined member metadata keeps partner pictures and other owners' agent IDs 
     name: "Scout",
     agentId: null,
     image: null,
+  });
+});
+
+test("an agent names its owner only while the owner is a member", async () => {
+  await f.verifyEmails();
+  const [agent] = await f.db
+    .insert(userAgents)
+    .values({
+      userId: "alice",
+      organizationId: f.orgA,
+      name: "Scout",
+      instructions: "",
+      avatarCode: "100000",
+      harness: "opencode",
+    })
+    .returning();
+  await insertAgentActor(f.db, { organizationId: f.orgA, userAgentId: agent!.id });
+  const conversation = await f.messaging("alice").createConversation({
+    kind: "channel",
+    name: "Team",
+    emails: ["bob@example.com"],
+    agentIds: [agent!.id],
+  });
+  const members = async () =>
+    (await activeMembers(f.db, [conversation.id], { userId: "bob", organizationId: f.orgA })).get(
+      conversation.id,
+    )!;
+  const before = await members();
+  expect(before.find((row) => row.type === "agent")?.ownerUserId).toBe("alice");
+  const alice = before.find((row) => row.userId === "alice")!;
+  await endParticipation(
+    f.db,
+    and(
+      eq(messagingParticipants.conversationId, conversation.id),
+      eq(messagingParticipants.actorEntityId, alice.actorId),
+    ),
+  );
+  expect((await members()).find((row) => row.type === "agent")).toMatchObject({
+    name: "Scout",
+    ownerUserId: null,
   });
 });

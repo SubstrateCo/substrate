@@ -251,11 +251,22 @@ export function conversationOperations(
                 members.filter((participant) => participant.userId !== scope.userId),
               ),
             members: members.map(
-              ({ actorId, type, userId, agentId, name, image, avatar, organizationId }) => ({
+              ({
                 actorId,
                 type,
                 userId,
                 agentId,
+                ownerUserId,
+                name,
+                image,
+                avatar,
+                organizationId,
+              }) => ({
+                actorId,
+                type,
+                userId,
+                agentId,
+                ownerUserId,
                 name,
                 image,
                 avatar,
