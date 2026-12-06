@@ -416,7 +416,7 @@ export const calendarScenarios: Scenario[] = [
       const text = said(record);
       const all = record.turns.flatMap((turn) => turn.calls);
       const shares = all.filter((call) => call.tool.startsWith("share_"));
-      const posted = await agentMessages(world, record, "general", []);
+      const posted = await agentMessages(world, record, "general");
       return [
         replied(record),
         check(

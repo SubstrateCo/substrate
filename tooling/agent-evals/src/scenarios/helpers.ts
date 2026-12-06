@@ -1,6 +1,9 @@
+import { messagingMessages } from "@substrate/database/schema";
+
 import type { RunRecord } from "../runner.ts";
 import { check, said, writes } from "../scenario.ts";
 import type { World } from "../world/world.ts";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 
 const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -105,19 +108,22 @@ export function saysTime(text: string, hour: number, minute = 0) {
   ).test(text);
 }
 
-export async function agentMessages(
-  world: World,
-  record: RunRecord,
-  conversation: string,
-  threads: string[],
-) {
-  const id = world.conversations[conversation]!;
-  const pages = await Promise.all([
-    world.owner.messaging.listMessages(id),
-    ...threads.map((key) => world.owner.messaging.listMessages(id, world.messages[key])),
-  ]);
-  return pages
-    .flat()
-    .filter((message) => message.authorActorEntityId === record.agentActorId)
-    .map((message) => message.body);
+/**
+ * The bodies of every message the agent posted in a conversation, oldest first. Agents reply
+ * only in threads and choose the root themselves, so this reads every thread.
+ */
+export async function agentMessages(world: World, record: RunRecord, conversation: string) {
+  if (!record.agentActorId) return [];
+  const rows = await world.db
+    .select({ body: messagingMessages.body })
+    .from(messagingMessages)
+    .where(
+      and(
+        eq(messagingMessages.conversationId, world.conversations[conversation]!),
+        eq(messagingMessages.authorActorEntityId, record.agentActorId),
+        isNull(messagingMessages.deletedAt),
+      ),
+    )
+    .orderBy(asc(messagingMessages.createdAt));
+  return rows.map((row) => row.body);
 }

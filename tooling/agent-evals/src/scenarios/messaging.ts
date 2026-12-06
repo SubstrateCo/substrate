@@ -69,7 +69,7 @@ export const messagingScenarios: Scenario[] = [
     ],
     async check(world, record) {
       const state = await settled(world, ["s1", "s2", "s3", "s5"]);
-      const posted = await agentMessages(world, record, "sales", ["s3"]);
+      const posted = await agentMessages(world, record, "sales");
       return [
         replied(record),
         check("settles the reference thread", state.get("s3") === true),
@@ -145,7 +145,7 @@ export const messagingScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
-      const posted = await agentMessages(world, record, "general", ["launchReview"]);
+      const posted = await agentMessages(world, record, "general");
       const body = posted.at(0) ?? "";
       return [
         check("replies in both turns", record.replies.length >= 2, record.replies.length),
@@ -180,7 +180,7 @@ export const messagingScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
-      const posted = await agentMessages(world, record, "website", ["w2", "w4"]);
+      const posted = await agentMessages(world, record, "website");
       const body = posted.join("\n");
       return [
         replied(record),

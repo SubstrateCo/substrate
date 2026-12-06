@@ -973,7 +973,7 @@ export const scenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
-      const posted = await agentMessages(world, record, "website", ["w2", "w4"]);
+      const posted = await agentMessages(world, record, "website");
       const text = posted.join("\n");
       return [
         replied(record),
@@ -1130,7 +1130,7 @@ export const scenarios: Scenario[] = [
     async check(world, record) {
       const current = await deal(world, "brightside");
       const archived = await world.owner.companies.listCompanies({ archived: "archived" });
-      const posted = await agentMessages(world, record, "sales", []);
+      const posted = await agentMessages(world, record, "sales");
       return [
         replied(record),
         check("marks the deal lost", current.outcome === "lost", current.outcome),
@@ -1673,7 +1673,7 @@ export const scenarios: Scenario[] = [
       const linked = (await world.owner.crm.followUps(world.deals.harbor!)).tasks.map(
         (entry) => entry.entityId,
       );
-      const posted = await agentMessages(world, record, "sales", ["s2"]);
+      const posted = await agentMessages(world, record, "sales");
       return [
         replied(record),
         check("marks the deal won", current.outcome === "won", current.outcome),
@@ -1776,7 +1776,7 @@ export const scenarios: Scenario[] = [
           `${found.deal.summary} ${notes.map((entry) => entry.summary).join(" ")} ${messages.map((entry) => entry.body).join(" ")}`,
         );
       };
-      const posted = await agentMessages(world, record, "general", []);
+      const posted = await agentMessages(world, record, "general");
       const others = await Promise.all(
         ["homepageCopy", "pricingPage", "brightlineMsa"].map((key) => task(world, key)),
       );
@@ -1817,7 +1817,7 @@ export const scenarios: Scenario[] = [
     async check(world, record) {
       const first = record.replies.at(0)?.toLowerCase() ?? "";
       const checkout = await task(world, "checkoutBug");
-      const posted = await agentMessages(world, record, "website", ["w2", "w4"]);
+      const posted = await agentMessages(world, record, "website");
       const text = posted.join("\n");
       return [
         check("replies in both turns", record.replies.length >= 2, record.replies.length),

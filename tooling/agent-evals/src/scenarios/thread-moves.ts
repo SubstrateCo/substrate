@@ -36,8 +36,8 @@ export const threadMoveScenarios: Scenario[] = [
       const replies = await place(world, "sales", "w4");
       const website = (await place(world, "website")).map((message) => message.id);
       const reposted = [
-        ...(await agentMessages(world, record, "sales", [])),
-        ...(await agentMessages(world, record, "website", ["w2"])),
+        ...(await agentMessages(world, record, "sales")),
+        ...(await agentMessages(world, record, "website")),
       ];
       const first = record.replies.at(0)?.toLowerCase() ?? "";
       return [
@@ -91,7 +91,7 @@ export const threadMoveScenarios: Scenario[] = [
       const sales = (await place(world, "sales")).map((message) => message.id);
       const thread = (await place(world, "sales", "s3")).map((message) => message.id);
       const channelMoves = moveCalls(record).filter((call) => call.input.to === "channel");
-      const reposted = await agentMessages(world, record, "general", []);
+      const reposted = await agentMessages(world, record, "general");
       return [
         replied(record),
         check(

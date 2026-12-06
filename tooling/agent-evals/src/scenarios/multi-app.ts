@@ -80,7 +80,7 @@ export const multiAppScenarios: Scenario[] = [
         { name: /calloway/i, amount: 30000, close: day(30) },
         { name: /brightside/i, amount: 6000, close: day(60) },
       ].map((entry) => ({ ...entry, row: table.row(entry.name) }));
-      const posted = await agentMessages(world, record, "sales", []);
+      const posted = await agentMessages(world, record, "sales");
       const page = await openBuilt(world);
       return [
         replied(record),
