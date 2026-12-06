@@ -43,6 +43,7 @@ export const notificationGroupsOptions = (
       }),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     retry: false,
+    meta: { refreshError: "Couldn’t refresh updates" },
   });
 
 export const notificationGroupEventsOptions = (
@@ -62,6 +63,7 @@ export const notificationGroupEventsOptions = (
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     staleTime: 60_000,
     retry: false,
+    meta: { refreshError: "Couldn’t refresh events" },
   });
 
 export type NotificationGroup = Awaited<ReturnType<typeof getNotificationGroups>>["items"][number];

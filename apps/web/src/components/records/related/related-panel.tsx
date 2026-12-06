@@ -12,7 +12,6 @@ import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { RowAction } from "@/components/layout/actions/row-actions";
 import { RecordSection, RecordSectionAction } from "@/components/layout/record-section";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -110,9 +109,6 @@ function RelatedGroup({
   } else {
     body = (
       <>
-        {state.status === "stale" && (
-          <StaleNotice title="Couldn’t refresh related records" onRetry={retry} />
-        )}
         {records.length ? (
           <RelatedRecords
             records={records}

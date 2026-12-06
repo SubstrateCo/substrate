@@ -12,7 +12,6 @@ import { RecordDiscussion } from "@/components/context/discussions/record-discus
 import { WorkDiscussions } from "@/components/context/discussions/work-discussions";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ErrorState } from "@/components/feedback/states/error-state";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { Property } from "@/components/layout/record-section";
 import { PageSheetHeader, PageSheetBody } from "@/components/layout/sheet/page-sheet";
 import { RecordActivity } from "@/components/records/detail/record-activity";
@@ -61,15 +60,6 @@ export function RowDetailsContent({
           name={data.title}
           archived={false}
           tools={{ link: tableLink(organizationId, detail.table.entityId, rowId) }}
-          notice={
-            state.status === "stale" && (
-              <StaleNotice
-                className="px-4 pt-4"
-                title="Could not refresh row"
-                onRetry={() => void row.refetch()}
-              />
-            )
-          }
           properties={
             <RecordProperties>
               <Property label="Table">

@@ -8,7 +8,7 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import { cancelMeetingRing, createMeetingRing, respondMeetingRing } from "@/api/meetings/rings";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { InlineNotice } from "@/components/feedback/inline-notice";
+import { FloatingNotice } from "@/components/feedback/floating-notice";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
 import type { MeetingSoundController } from "@/components/meetings/sounds";
 import type { MeetingOutputStatus } from "@/components/meetings/sounds/output-routing";
@@ -17,7 +17,9 @@ import { Button } from "@/components/ui/button";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { meetingRingInboxOptions, meetingRingListOptions } from "@/queries/meetings/rings";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
-import { CircleAlert, PhoneIncoming, PhoneOutgoing } from "lucide-react";
+import { cn } from "cn";
+import { PhoneIncoming, PhoneOutgoing } from "lucide-react";
+import { toast } from "sonner";
 
 /** Rings while `ring` is pending, and stops when it ends. Incoming rings unlock audio first. */
 function useRingSound(
@@ -38,7 +40,13 @@ function useRingSound(
   }, [direction, expiresAt, ringId, sounds]);
 }
 
-export function MeetingRingSoundNotice({ sounds }: { sounds: MeetingSoundController }) {
+export function MeetingRingSoundNotice({
+  sounds,
+  className,
+}: {
+  sounds: MeetingSoundController;
+  className?: string;
+}) {
   const status = useSyncExternalStore(sounds.subscribe, sounds.getStatus);
   const output = useSyncExternalStore(sounds.subscribe, sounds.getOutputStatus);
   const outputIssues: Partial<Record<MeetingOutputStatus, string>> = {
@@ -53,7 +61,10 @@ export function MeetingRingSoundNotice({ sounds }: { sounds: MeetingSoundControl
   return (
     <div
       role="status"
-      className="flex flex-wrap items-center gap-2 border-b bg-inset px-4 py-1 text-xs text-muted-foreground"
+      className={cn(
+        "flex flex-wrap items-center gap-2 border-b bg-inset px-4 py-1 text-xs text-muted-foreground",
+        className,
+      )}
     >
       <span>
         {outputIssue ||
@@ -106,15 +117,16 @@ function PendingMeetingRing({
       workspace?.sounds.setRing(null);
       onResponded();
     },
+    onError: (error) => toast.error(actionErrorMessage(error, "Couldn’t answer this call.")),
   });
   const sounds = workspace?.sounds;
   const callerName = ring.callerDisplayName;
   return (
-    <>
+    <FloatingNotice>
       <section
         role="region"
         aria-label="Incoming meeting call"
-        className="flex min-w-0 shrink-0 flex-wrap items-center gap-3 border-b bg-inset px-4 py-3"
+        className="flex min-w-0 flex-wrap items-center gap-3 px-4 py-3"
       >
         <PersonAvatar name={callerName} size="md" />
         <div className="min-w-0 flex-1">
@@ -147,13 +159,8 @@ function PendingMeetingRing({
           </Button>
         </div>
       </section>
-      {sounds && <MeetingRingSoundNotice sounds={sounds} />}
-      {respond.error && (
-        <InlineNotice icon={CircleAlert} tone="warning">
-          {actionErrorMessage(respond.error, "Couldn’t answer this call.")}
-        </InlineNotice>
-      )}
-    </>
+      {sounds && <MeetingRingSoundNotice sounds={sounds} className="border-t border-b-0" />}
+    </FloatingNotice>
   );
 }
 
@@ -220,6 +227,7 @@ export function MeetingCallingMembers({
       if (results.length && results.every((result) => result.status === "rejected"))
         throw new Error("No eligible channel members could be called.");
     },
+    onError: (error) => toast.error(actionErrorMessage(error, "Couldn’t update the call.")),
     onSettled: () => {
       void rings.refetch();
     },
@@ -233,52 +241,48 @@ export function MeetingCallingMembers({
       workspace?.sounds.setRing(null);
       void rings.refetch();
     },
+    onError: (error) => toast.error(actionErrorMessage(error, "Couldn’t update the call.")),
   });
   const sounds = workspace?.sounds;
-  const error = call.error || cancel.error;
   useRingSound(sounds, pending[0], "outgoing");
   if (!targets.length && !pending.length) return null;
+  // Sits inline in the room's fixed status row; its text truncates instead of wrapping.
   return (
-    <div className="shrink-0 border-b px-4 py-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p role="status" className="text-xs text-muted-foreground">
-          {pending.length
-            ? `Calling ${pending.length} ${pending.length === 1 ? "channel member" : "channel members"}…`
-            : "Call people who already have channel access."}
-        </p>
-        {pending.length ? (
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={cancel.isPending}
-            onClick={() => cancel.mutate()}
-          >
-            Cancel ringing
-          </Button>
-        ) : (
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={call.isPending || !targets.length}
-            onClick={() => {
-              void sounds?.activate();
-              call.mutate(
-                targets.map((member) => ({
-                  targetActorId: member.actorId,
-                  requestId: crypto.randomUUID(),
-                })),
-              );
-            }}
-          >
-            <PhoneOutgoing />
-            Call channel members
-          </Button>
-        )}
-      </div>
-      {error && (
-        <InlineNotice icon={CircleAlert} tone="warning">
-          {actionErrorMessage(error, "Couldn’t update the call.")}
-        </InlineNotice>
+    <div className="flex min-w-0 shrink items-center gap-2">
+      <p role="status" className="hidden min-w-0 truncate text-xs text-muted-foreground md:block">
+        {pending.length
+          ? `Calling ${pending.length} ${pending.length === 1 ? "channel member" : "channel members"}…`
+          : "Call people who already have channel access."}
+      </p>
+      {pending.length ? (
+        <Button
+          variant="outline"
+          size="sm"
+          className="shrink-0"
+          disabled={cancel.isPending}
+          onClick={() => cancel.mutate()}
+        >
+          Cancel ringing
+        </Button>
+      ) : (
+        <Button
+          variant="outline"
+          size="sm"
+          className="shrink-0"
+          disabled={call.isPending || !targets.length}
+          onClick={() => {
+            void sounds?.activate();
+            call.mutate(
+              targets.map((member) => ({
+                targetActorId: member.actorId,
+                requestId: crypto.randomUUID(),
+              })),
+            );
+          }}
+        >
+          <PhoneOutgoing />
+          Call channel members
+        </Button>
       )}
     </div>
   );

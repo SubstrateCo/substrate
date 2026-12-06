@@ -36,7 +36,6 @@ export function RecordDetailView({
   children,
   tools: featureTools = [],
   properties,
-  notice,
 }: {
   entityId: string;
   kind: CrmKind;
@@ -50,7 +49,6 @@ export function RecordDetailView({
   children: ReactNode;
   tools?: RecordTool[];
   properties?: ReactNode;
-  notice?: ReactNode;
 }) {
   const { organizationId } = useWorkspaceScope();
   const menuTrigger = useRef<HTMLButtonElement>(null);
@@ -103,7 +101,6 @@ export function RecordDetailView({
             </RecordProperties>
           )
         }
-        notice={notice}
       >
         {children}
       </RecordDetailLayout>

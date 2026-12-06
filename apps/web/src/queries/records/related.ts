@@ -10,6 +10,7 @@ export const relatedRecordsOptions = (
 ) =>
   infiniteQueryOptions({
     queryKey: [...queryKeys.related(organizationId, entityId), group],
+    meta: { refreshError: "Couldn’t refresh related records" },
     // SAFETY: The first page has no cursor; later pages use the server's opaque cursor.
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ signal, pageParam }) => {

@@ -21,7 +21,6 @@ import {
 } from "@/components/context/references/use-message-references";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageAside } from "@/components/layout/page-layout";
 import { ChannelMeetingAction } from "@/components/meetings/conversation/channel-meeting-action";
@@ -103,9 +102,6 @@ export function ThreadPane({
         />
       ) : (
         <>
-          {resource.status === "stale" && (
-            <StaleNotice className="px-4 py-2" title="Replies may be out of date." />
-          )}
           {!resource.data || empty ? (
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-4">
               <div className="shrink-0">{rootMessage}</div>

@@ -16,6 +16,7 @@ export const sharingInvitationOptions = (invitationId: string) =>
 export const sharingOptions = (organizationId: string, conversationId: string) =>
   queryOptions({
     queryKey: queryKeys.conversationSharing(organizationId, conversationId),
+    meta: { refreshError: "Couldn’t refresh sharing" },
     queryFn: ({ signal }) => listSharing({ data: { organizationId, conversationId }, signal }),
   });
 export const sharingConversationOptions = (organizationId: string) =>

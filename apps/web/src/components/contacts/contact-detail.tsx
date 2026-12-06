@@ -66,11 +66,7 @@ export function ContactDetail({ entityId }: { entityId: string }) {
   const [dialog, setDialog] = useState<RecordChangeDialog | "interaction" | "affiliation" | null>(
     null,
   );
-  const { data, fallback, staleNotice } = crmResource(
-    query,
-    <RecordDetailLoading kind="contacts" />,
-    "contact",
-  );
+  const { data, fallback } = crmResource(query, <RecordDetailLoading kind="contacts" />, "contact");
   if (!data) return fallback;
   if (sectionsPending || !history.isFetched) return <RecordDetailLoading kind="contacts" />;
   const { profile, affiliations, level } = data;
@@ -83,7 +79,6 @@ export function ContactDetail({ entityId }: { entityId: string }) {
       <RecordDetailView
         entityId={entityId}
         kind="contacts"
-        notice={staleNotice}
         name={profile.displayName}
         summary={profile.notes}
         archived={archived}

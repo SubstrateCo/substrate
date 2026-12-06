@@ -8,7 +8,6 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { rowStateVariants } from "@/components/layout/row-state";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
@@ -181,7 +180,6 @@ export function WorkList({
           <ErrorState title="Couldn’t load work" onRetry={onRetry} />
         )
       }
-      stale={<StaleNotice title="Couldn’t refresh work" onRetry={onRetry} />}
       empty={empty}
     >
       {() => (

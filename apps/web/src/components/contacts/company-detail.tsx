@@ -35,7 +35,7 @@ export function CompanyDetail({ entityId }: { entityId: string }) {
     retryOnMount: false,
   });
   const [dialog, setDialog] = useState<RecordChangeDialog | null>(null);
-  const { data, fallback, staleNotice } = crmResource(
+  const { data, fallback } = crmResource(
     query,
     <RecordDetailLoading kind="companies" />,
     "company",
@@ -50,7 +50,6 @@ export function CompanyDetail({ entityId }: { entityId: string }) {
       <RecordDetailView
         entityId={entityId}
         kind="companies"
-        notice={staleNotice}
         name={company.name}
         summary={company.summary}
         archived={archived}

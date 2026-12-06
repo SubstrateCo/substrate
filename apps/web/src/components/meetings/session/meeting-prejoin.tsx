@@ -119,12 +119,17 @@ export function MeetingPrejoin({
               <Settings />
             </IconAction>
           </div>
+          {/* Floats over the preview, so a device or join error does not move the Join row. */}
+          {error && (
+            <InlineNotice
+              icon={TriangleAlert}
+              tone="warning"
+              className="absolute inset-x-4 top-4 w-auto"
+            >
+              {error}
+            </InlineNotice>
+          )}
         </div>
-        {error && (
-          <InlineNotice icon={TriangleAlert} tone="warning">
-            {error}
-          </InlineNotice>
-        )}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <p className="flex items-center gap-2 text-xs text-muted-foreground">
             <LockKeyhole aria-hidden="true" className="size-3.5 shrink-0" />

@@ -34,4 +34,5 @@ export const invitationQueryOptions = (invitationId: string) =>
         }),
       ),
     retry: false,
+    meta: { refreshError: "Couldn’t refresh this invitation" },
   });

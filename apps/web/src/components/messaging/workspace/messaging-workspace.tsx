@@ -17,7 +17,6 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { PageContent, PageLayout, SidebarNav } from "@/components/layout/page-layout";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import {
@@ -218,21 +217,16 @@ export function MessagingWorkspace({
               onRetry={state === "unavailable" ? undefined : () => void conversations.refetch()}
             />
           ) : (
-            <>
-              {state === "stale" && (
-                <StaleNotice className="px-4 py-2" title="Conversations may be out of date." />
-              )}
-              <WorkspaceSelection
-                selected={selected}
-                messageId={messageId}
-                turnId={turnId}
-                source={source}
-                sheet={sheet}
-                missing={!!conversationId && !selecting}
-                loading={loading}
-                onCreate={create}
-              />
-            </>
+            <WorkspaceSelection
+              selected={selected}
+              messageId={messageId}
+              turnId={turnId}
+              source={source}
+              sheet={sheet}
+              missing={!!conversationId && !selecting}
+              loading={loading}
+              onCreate={create}
+            />
           )}
         </PageContent>
       </PageLayout>

@@ -6,12 +6,12 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
 
+import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import { SettingsSection } from "@/components/layout/settings-section";
 import {
@@ -32,6 +32,7 @@ import {
 } from "@/queries/organizations/apps/apps";
 import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
 import { Blocks, Sparkles, type LucideIcon } from "lucide-react";
+import { toast } from "sonner";
 
 type AppAgentSupport = { mcp: boolean; skill?: string };
 
@@ -174,7 +175,16 @@ export function OrganizationApps({
     if (!canManage) return;
     const current = settings.data.enabledApps;
     const next = appIds.filter((item) => (item === app ? enabled : current.includes(item)));
-    organizationMutation.mutate(next, { onSuccess: () => setDisabling(null) });
+    organizationMutation.mutate(next, {
+      onSuccess: () => setDisabling(null),
+      // The disable dialog shows its own error; a switch has no submit button beside it.
+      onError: (mutationError) => {
+        if (enabled)
+          toast.error(
+            actionErrorMessage(mutationError, "Couldn’t update apps. Your change was not saved."),
+          );
+      },
+    });
   };
   const state = resourceState(settings);
   const { data } = state;
@@ -190,68 +200,59 @@ export function OrganizationApps({
         />
       )}
       {data && (
-        <>
-          {state.status === "stale" && <StaleNotice title="Couldn’t load apps" onRetry={onRetry} />}
-          <SettingsSection
-            title="Workspace apps"
-            description="Owners and admins manage these apps for everyone in this workspace."
-          >
-            <div className="min-w-0 divide-y rounded-xl border bg-card px-4 sm:px-6">
-              {orderedCatalog.map((entry) => {
-                const app =
-                  entry.id === "contacts"
-                    ? contactsApp
-                    : workspaceApps.find((item) => item.id === entry.id)!;
-                const Icon = app.icon;
-                const controlId = `organization-app-${entry.id}`;
-                const mode = appCardMode({
-                  entry,
-                  canChange: canManage,
-                  enabled: data.enabledApps.includes(entry.id),
-                  pending,
-                  onChange: (optionalApp, checked) => {
-                    organizationMutation.reset();
-                    if (!checked) setDisabling(optionalApp);
-                    else change(optionalApp, true);
-                  },
-                });
-                return (
-                  <section key={entry.id} aria-label={app.label} className="py-2">
-                    <Item>
-                      <ItemMedia>
-                        <div className="flex size-9 items-center justify-center rounded-lg bg-muted">
-                          <Icon className="size-5" aria-hidden />
-                        </div>
-                      </ItemMedia>
-                      <ItemContent className="min-w-0 basis-48">
-                        <ItemTitle>
-                          {mode.kind === "editable" ? (
-                            <Label htmlFor={controlId}>{app.label}</Label>
-                          ) : (
-                            app.label
-                          )}
-                        </ItemTitle>
-                        <p className="text-sm text-muted-foreground">{entry.description}</p>
-                      </ItemContent>
-                      <ItemActions className="ml-auto">
-                        <AppAgentSupportFooter app={app.label} support={entry.agentSupport} />
-                        <div className="flex w-20 justify-end">
-                          <AppControl id={controlId} mode={mode} />
-                        </div>
-                      </ItemActions>
-                    </Item>
-                  </section>
-                );
-              })}
-            </div>
-          </SettingsSection>
-          {error && !disabling && (
-            <ErrorState
-              title="Couldn’t update apps"
-              description="Your change was not saved. Please try again."
-            />
-          )}
-        </>
+        <SettingsSection
+          title="Workspace apps"
+          description="Owners and admins manage these apps for everyone in this workspace."
+        >
+          <div className="min-w-0 divide-y rounded-xl border bg-card px-4 sm:px-6">
+            {orderedCatalog.map((entry) => {
+              const app =
+                entry.id === "contacts"
+                  ? contactsApp
+                  : workspaceApps.find((item) => item.id === entry.id)!;
+              const Icon = app.icon;
+              const controlId = `organization-app-${entry.id}`;
+              const mode = appCardMode({
+                entry,
+                canChange: canManage,
+                enabled: data.enabledApps.includes(entry.id),
+                pending,
+                onChange: (optionalApp, checked) => {
+                  organizationMutation.reset();
+                  if (!checked) setDisabling(optionalApp);
+                  else change(optionalApp, true);
+                },
+              });
+              return (
+                <section key={entry.id} aria-label={app.label} className="py-2">
+                  <Item>
+                    <ItemMedia>
+                      <div className="flex size-9 items-center justify-center rounded-lg bg-muted">
+                        <Icon className="size-5" aria-hidden />
+                      </div>
+                    </ItemMedia>
+                    <ItemContent className="min-w-0 basis-48">
+                      <ItemTitle>
+                        {mode.kind === "editable" ? (
+                          <Label htmlFor={controlId}>{app.label}</Label>
+                        ) : (
+                          app.label
+                        )}
+                      </ItemTitle>
+                      <p className="text-sm text-muted-foreground">{entry.description}</p>
+                    </ItemContent>
+                    <ItemActions className="ml-auto">
+                      <AppAgentSupportFooter app={app.label} support={entry.agentSupport} />
+                      <div className="flex w-20 justify-end">
+                        <AppControl id={controlId} mode={mode} />
+                      </div>
+                    </ItemActions>
+                  </Item>
+                </section>
+              );
+            })}
+          </div>
+        </SettingsSection>
       )}
       {disabling && (
         <ConfirmDialog

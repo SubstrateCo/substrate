@@ -73,7 +73,7 @@ export function DealDetail({ entityId }: { entityId: string }) {
   const { pipeline, options: stages } = useActiveStages(organizationId, true);
   const mutation = useRecordMutation(organizationId, "deals");
   const [dialog, setDialog] = useState<RecordChangeDialog | "transition" | null>(null);
-  const { data, fallback, staleNotice } = crmResource(query, <RecordDetailLoading kind="deals" />);
+  const { data, fallback } = crmResource(query, <RecordDetailLoading kind="deals" />);
   if (!data) return fallback;
   if (sectionsPending || !timeline.isFetched) return <RecordDetailLoading kind="deals" />;
   const { deal, level, company, contacts: participants } = data;
@@ -93,7 +93,6 @@ export function DealDetail({ entityId }: { entityId: string }) {
       <RecordDetailView
         entityId={entityId}
         kind="deals"
-        notice={staleNotice}
         name={deal.title}
         summary={deal.summary}
         archived={archived}

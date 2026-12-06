@@ -3,7 +3,6 @@ import { useState, type ReactNode } from "react";
 import { fieldOperators, isOptionChecked, orderOptions, toggleValue } from "../filter-value";
 import type { FilterClause, FilterOption, OptionFilterField } from "../types";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Command,
@@ -108,10 +107,7 @@ export function OptionEditor({
 
 function optionNotice(field: OptionFilterField, matches: number): ReactNode {
   if (field.options.length)
-    return (
-      (field.error && <StaleNotice title={field.error} />) ||
-      (!matches && <ContentNotice variant="inline" title="No matches." />)
-    );
+    return !matches && <ContentNotice variant="inline" title="No matches." />;
   if (field.error) return <ContentNotice variant="inline" tone="error" title={field.error} />;
   if (field.loading)
     return (

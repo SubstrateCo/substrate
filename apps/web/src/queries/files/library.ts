@@ -34,12 +34,14 @@ export const fileLibraryOptions = (organizationId: string, input: ListLibrary) =
 export const fileRecordOptions = (organizationId: string, recordId?: string) =>
   queryOptions({
     queryKey: [...queryKeys.fileLibrary(organizationId), "record", recordId],
+    meta: { refreshError: "Couldn’t refresh file" },
     queryFn: recordId ? ({ signal }) => getFileRecord(organizationId, recordId, signal) : skipToken,
     retry: false,
   });
 export const filePreviewOptions = (organizationId: string, recordId?: string) =>
   queryOptions({
     queryKey: [...queryKeys.fileLibrary(organizationId), "preview", recordId],
+    meta: { refreshError: "Couldn’t refresh the preview" },
     queryFn: recordId
       ? ({ signal }) => getFilePreview(organizationId, recordId, signal)
       : skipToken,

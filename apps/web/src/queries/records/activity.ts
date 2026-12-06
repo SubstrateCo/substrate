@@ -15,4 +15,5 @@ export const recordActivityOptions = (organizationId: string, entityId: string) 
       getActivity({ data: { organizationId, entityId, before: pageParam }, signal }),
     getNextPageParam: (lastPage) => lastPage.nextCursor,
     retry: false,
+    meta: { refreshError: "Couldn’t refresh activity" },
   });

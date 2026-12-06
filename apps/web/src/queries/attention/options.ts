@@ -21,6 +21,7 @@ export const focusOptions = (userId: string, organizationId: string) =>
     queryKey: queryKeys.attentionFocus(userId, organizationId),
     queryFn: ({ signal }) => getFocus(organizationId, signal),
     ...dayRollover,
+    meta: { refreshError: "Couldn’t refresh Focus" },
   });
 
 export type Focus = Awaited<ReturnType<typeof getFocus>>;

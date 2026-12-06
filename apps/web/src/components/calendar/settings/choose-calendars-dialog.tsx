@@ -136,7 +136,9 @@ export function ChooseCalendars({
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
-          {accessRequired && (
+          {!(accessRequired && loadError) && list}
+          {/* Below the list: a failed connect can report this, and it must not push the list. */}
+          {accessRequired ? (
             <InlineNotice
               icon={TriangleAlert}
               tone="warning"
@@ -154,9 +156,7 @@ export function ChooseCalendars({
             >
               Substrate can’t read this account’s calendars. Reconnect to grant calendar access.
             </InlineNotice>
-          )}
-          {!(accessRequired && loadError) && list}
-          {!accessRequired && (
+          ) : (
             <FormMessage
               error={error}
               errorDescription="Couldn’t connect these calendars. Try again."

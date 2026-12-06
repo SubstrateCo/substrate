@@ -116,9 +116,10 @@ test("the agent catalog stays usable while it loads, fails, recovers or is forbi
         },
       });
       expect(changed.ok()).toBe(true);
-      const feedback = agents(page)
-        .getByRole(status === 403 ? "alert" : "status")
-        .filter({ hasText: status === 403 ? "Agents unavailable" : "Couldn’t load agents" });
+      const feedback =
+        status === 403
+          ? agents(page).getByRole("alert").filter({ hasText: "Agents unavailable" })
+          : page.locator("[data-sonner-toast]").filter({ hasText: "Couldn’t refresh agents" });
       await expect(feedback).toBeVisible();
       await expect(page.getByText("Private diagnostic that must not be shown")).toHaveCount(0);
       if (status === 403) {
@@ -132,7 +133,7 @@ test("the agent catalog stays usable while it loads, fails, recovers or is forbi
         await expect(agents(page).getByRole("link", { name: agent.name })).toBeVisible();
         await expect(page.getByRole("button", { name: "Start conversation" })).toBeVisible();
         failing = false;
-        await agents(page).getByRole("button", { name: "Try again" }).click();
+        await feedback.getByRole("button", { name: "Retry" }).click();
         await expect(feedback).toHaveCount(0);
         await expect(agents(page).getByRole("link", { name: agent.name })).toBeVisible();
       }

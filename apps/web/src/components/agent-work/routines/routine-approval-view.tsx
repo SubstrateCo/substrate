@@ -59,7 +59,8 @@ export function RoutineApprovalView({
     </Button>
   );
   if (loading) return <PaneState label="Loading routine approval" />;
-  if (error)
+  // A failed refresh over a loaded routine is the query's toast.
+  if (error && !routine)
     return (
       <ErrorState variant="compact" title="Couldn’t load routine approval" onRetry={onRetry} />
     );

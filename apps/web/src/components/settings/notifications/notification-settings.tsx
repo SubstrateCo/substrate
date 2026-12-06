@@ -12,7 +12,6 @@ import {
 } from "./notification-sections";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import {
   SettingsCard,
@@ -63,9 +62,6 @@ export function NotificationSettings({
     <SettingsPanel title="Notifications">
       <div className="min-w-0 space-y-6">
         {state.status === "loading" && <LoadingState label="Loading notification settings" />}
-        {state.status === "stale" && (
-          <StaleNotice title="Couldn’t load notification settings" onRetry={retry} />
-        )}
         {state.data === undefined && state.status !== "loading" && (
           <ErrorState
             variant="compact"
@@ -157,15 +153,10 @@ function WorkspaceNotificationSettings({
       />
     );
   return (
-    <>
-      {state.status === "stale" && (
-        <StaleNotice title="Couldn’t load workspace settings" onRetry={retry} />
-      )}
-      <WorkspaceAlertSettings
-        preferences={state.data}
-        pending={update.isPending}
-        onChange={(change) => update.mutate(change, { onError: settingError })}
-      />
-    </>
+    <WorkspaceAlertSettings
+      preferences={state.data}
+      pending={update.isPending}
+      onChange={(change) => update.mutate(change, { onError: settingError })}
+    />
   );
 }

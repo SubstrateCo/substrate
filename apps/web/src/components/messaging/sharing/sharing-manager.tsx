@@ -13,7 +13,6 @@ import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { PeopleList } from "@/components/people/people-list";
 import { PersonRow } from "@/components/people/person-row";
 import { Timestamp } from "@/components/time/timestamp";
@@ -164,11 +163,7 @@ export function SharingManager({
 
 function SharingLoadNotice({ status, onRetry }: { status: ResourceStatus; onRetry: () => void }) {
   if (status === "loading") return <SharingDetailsLoading />;
-  if (status === "ready") return null;
-  if (status === "stale")
-    return (
-      <StaleNotice title="This list is from earlier and may be out of date." onRetry={onRetry} />
-    );
+  if (status === "ready" || status === "stale") return null;
   if (status === "unavailable")
     return (
       <ErrorState

@@ -6,7 +6,6 @@ import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { PageSheet, PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
 import { LinkPreview } from "@/components/links/domain-link";
 import { Pager } from "@/components/table/pagination/table-pagination";
@@ -75,7 +74,6 @@ function ConversationLinksContent({
   if (status === "error") return <ErrorState title="Couldn’t load links" onRetry={onRetry} />;
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      {status === "stale" && <StaleNotice title="Links may be out of date." onRetry={onRetry} />}
       {!items.length && (
         <ContentNotice
           icon={Link2}

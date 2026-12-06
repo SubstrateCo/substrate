@@ -12,7 +12,6 @@ import type { Project } from "../types";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { actionRow, RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { MobileSectionNav } from "@/components/layout/mobile-section-nav";
 import {
@@ -39,7 +38,6 @@ export function ProjectSidebar({
   selectedId,
   loading,
   error,
-  onRetry,
   onCreate,
   onSelect,
   createButtonRef,
@@ -48,7 +46,6 @@ export function ProjectSidebar({
   selectedId?: string;
   loading: boolean;
   error?: Error | null;
-  onRetry: () => void;
   onCreate: () => void;
   onSelect: (id: string) => void;
   createButtonRef?: Ref<HTMLButtonElement>;
@@ -129,9 +126,6 @@ export function ProjectSidebar({
                   title={archivedProjects.length ? "No active projects" : "No projects yet"}
                 />
               </div>
-            }
-            stale={
-              <StaleNotice className="px-2" title="Couldn’t load projects" onRetry={onRetry} />
             }
           >
             {(rows) => (

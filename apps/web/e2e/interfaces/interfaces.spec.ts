@@ -130,10 +130,13 @@ test("the interface page keeps stale content but removes it after access is lost
     expectedVersion: 1,
     description: "Updated dashboard",
   });
-  await expect(user.page.getByText("Could not refresh interface", { exact: true })).toBeVisible();
+  const stale = user.page
+    .locator("[data-sonner-toast]")
+    .filter({ hasText: "Couldn’t refresh interface" });
+  await expect(stale).toBeVisible();
   await expect(content).toBeVisible();
   status = 403;
-  await user.page.getByRole("button", { name: "Try again", exact: true }).click();
+  await stale.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(user.page.getByText("Interface unavailable", { exact: true })).toBeVisible();
   await expect(content).toHaveCount(0);
   await expect(

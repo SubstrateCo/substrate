@@ -22,6 +22,7 @@ import {
 export const interactionsOptions = (organizationId: string, contactEntityId: string) =>
   queryOptions({
     queryKey: [...queryKeys.contactInteractions(organizationId), contactEntityId],
+    meta: { refreshError: "Couldn’t refresh interactions" },
     queryFn: ({ signal }) =>
       listInteractions({ data: { organizationId, contactEntityId }, signal }),
     retry: false,
@@ -47,6 +48,7 @@ export const interactionDirectoryOptions = (data: InteractionDirectory) =>
 export const interactionRecordOptions = (organizationId: string, entityId: string) =>
   queryOptions({
     queryKey: [...queryKeys.contactInteractions(organizationId), "record", entityId],
+    meta: { refreshError: "Couldn’t refresh interaction" },
     queryFn: ({ signal }) => getInteractionRecord({ data: { organizationId, entityId }, signal }),
     retry: false,
   });

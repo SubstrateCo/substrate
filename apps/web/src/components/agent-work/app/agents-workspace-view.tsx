@@ -23,7 +23,6 @@ import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { PaneState } from "@/components/feedback/states/pane-state";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { PageHeader } from "@/components/layout/page-header";
 import {
   PageContent,
@@ -401,13 +400,6 @@ export function AgentsWorkspace({
                   <div className="px-2">
                     <ContentNotice variant="inline" title="No agents yet" />
                   </div>
-                }
-                stale={
-                  <StaleNotice
-                    className="px-2"
-                    title="Couldn’t load agents"
-                    onRetry={retryCatalog}
-                  />
                 }
               >
                 {(rows) =>

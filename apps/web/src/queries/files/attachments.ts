@@ -12,6 +12,7 @@ import { queryKeys } from "@/queries/keys";
 export const recordAttachmentsOptions = ({ organizationId, entityId }: RecordAttachmentTarget) =>
   queryOptions({
     queryKey: queryKeys.recordAttachments(organizationId, entityId),
+    meta: { refreshError: "Couldn’t refresh attachments" },
     queryFn: ({ signal }) => listRecordAttachments({ organizationId, entityId }, signal),
   });
 

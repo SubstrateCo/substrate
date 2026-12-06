@@ -26,6 +26,7 @@ export const needsYouOptions = (userId: string, organizationId: string | null | 
         ? ({ signal }) => getNeedsYou({ data: { organizationId }, signal })
         : skipToken,
     retry: false,
+    meta: { refreshError: "Couldn’t refresh Needs you" },
   });
 
 export const conversationWorkOptions = (
@@ -70,6 +71,7 @@ export const agentActivityOptions = (userId: string, organizationId: string, age
     initialPageParam: undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     retry: false,
+    meta: { refreshError: "Couldn’t refresh work" },
   });
 
 export const routinesOptions = (userId: string, organizationId: string, agentId: string) =>
@@ -79,6 +81,7 @@ export const routinesOptions = (userId: string, organizationId: string, agentId:
       ? ({ signal }) => listRoutines({ data: { organizationId, agentId }, signal })
       : skipToken,
     retry: false,
+    meta: { refreshError: "Couldn’t refresh routines" },
   });
 
 export const subscriptionsOptions = (userId: string, organizationId: string, agentId: string) =>
@@ -89,6 +92,7 @@ export const subscriptionsOptions = (userId: string, organizationId: string, age
           listSubscriptions({ data: { organizationId, userAgentId: agentId }, signal })
       : skipToken,
     retry: false,
+    meta: { refreshError: "Couldn’t refresh subscriptions" },
   });
 
 export const routineOverviewOptions = (
@@ -126,5 +130,6 @@ export const routineOverviewOptions = (
     },
     enabled: !!userId && agentIds.length > 0,
     retry: false,
+    meta: { refreshError: "Couldn’t refresh routine runs" },
     refetchInterval: 30_000,
   });

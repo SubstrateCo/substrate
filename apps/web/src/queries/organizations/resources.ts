@@ -11,6 +11,7 @@ export const managedResourcesQueryOptions = (organizationId: string) =>
     queryKey: queryKeys.managedResources(organizationId),
     queryFn: ({ signal }) => listManagedResources({ data: { organizationId }, signal }),
     retry: false,
+    meta: { refreshError: "Couldn’t refresh resources" },
   });
 
 export function useManageResource(organizationId: string) {

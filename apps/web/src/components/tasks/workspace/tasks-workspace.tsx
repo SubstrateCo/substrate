@@ -113,7 +113,6 @@ export function TasksWorkspace({
           selectedId={selectedProjectId}
           loading={projects.isPending}
           error={projects.error}
-          onRetry={onRetry}
           onCreate={openCreate}
           createButtonRef={createProjectButton}
           onSelect={() => setCreating(false)}

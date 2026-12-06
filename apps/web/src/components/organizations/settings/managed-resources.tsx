@@ -15,7 +15,6 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import { AppTable, createAppColumnHelper } from "@/components/table";
@@ -110,9 +109,6 @@ export function ManagedResources({ organizationId }: { organizationId: string })
         )}
         {resource.data && (
           <div className="space-y-3">
-            {resource.status === "stale" && (
-              <StaleNotice title="This list may be out of date." onRetry={onRetry} />
-            )}
             <AppTable
               name="Organization resources"
               columns={columns}

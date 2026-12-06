@@ -10,7 +10,6 @@ import { isInvitationUnavailable } from "@/api/access-failure";
 import { SignOutButton } from "@/components/auth/sign-out/sign-out-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { useDeclineInvitationConfirm } from "@/components/organizations/invitations/accept/use-decline-invitation";
 import { Button } from "@/components/ui/button";
 import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
@@ -89,9 +88,6 @@ export function AcceptInvitationScreen({ invitationId }: { invitationId: string 
       )}
       {state.kind === "ready" && (
         <>
-          {invitation.isError && (
-            <StaleNotice title="This invitation may be out of date." onRetry={onRetry} />
-          )}
           <InvitationDetails invitation={state.invitation} />
           <FormMessage
             error={accept.error}

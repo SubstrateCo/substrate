@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { FloatingNotice } from "@/components/feedback/floating-notice";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 
@@ -160,32 +161,39 @@ export function MeetingAudio({
           onOutputError={onOutputError}
         />
       ))}
-      {blocked.size > 0 && (
-        <div className="shrink-0 border-b px-4 py-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              for (const audio of elements.current)
-                void audio.play().then(
-                  () => {
-                    if (elements.current.has(audio)) onBlocked(audio, false);
-                  },
-                  () => {
-                    if (elements.current.has(audio)) onBlocked(audio, true);
-                  },
-                );
-            }}
-          >
-            Enable meeting audio
-          </Button>
-        </div>
-      )}
-      {outputErrors.size > 0 && (
-        <p role="status" className="shrink-0 border-b px-4 py-2 text-xs text-muted-foreground">
-          Your selected speaker could not be used. Check Device settings or your system sound
-          settings.
-        </p>
+      {(blocked.size > 0 || outputErrors.size > 0) && (
+        <FloatingNotice className="divide-y">
+          {blocked.size > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
+              <p className="text-xs text-muted-foreground">
+                Meeting audio is paused until you allow it.
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  for (const audio of elements.current)
+                    void audio.play().then(
+                      () => {
+                        if (elements.current.has(audio)) onBlocked(audio, false);
+                      },
+                      () => {
+                        if (elements.current.has(audio)) onBlocked(audio, true);
+                      },
+                    );
+                }}
+              >
+                Enable meeting audio
+              </Button>
+            </div>
+          )}
+          {outputErrors.size > 0 && (
+            <p role="status" className="px-4 py-2 text-xs text-muted-foreground">
+              Your selected speaker could not be used. Check Device settings or your system sound
+              settings.
+            </p>
+          )}
+        </FloatingNotice>
       )}
     </>
   );

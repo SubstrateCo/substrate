@@ -10,6 +10,7 @@ export const conversationLinksOptions = (
 ) =>
   queryOptions({
     queryKey: [...queryKeys.conversationLinks(organizationId, conversationId), beforeMessageId],
+    meta: { refreshError: "Couldn’t refresh links" },
     queryFn: ({ signal }) =>
       listConversationLinks({
         data: { organizationId, conversationId, beforeMessageId },

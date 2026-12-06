@@ -96,6 +96,7 @@ export const recordLabelsCache = cachedQuery<typeof recordLabelsOptions>({
 export const relatedContextOptions = (organizationId: string, entityId: string) =>
   queryOptions({
     queryKey: queryKeys.related(organizationId, entityId),
+    meta: { refreshError: "Couldn’t refresh related messages" },
     queryFn: async ({ signal }) => {
       const related = await getRelatedContext({
         data: { organizationId, entityId, group: "messages", limit: 100 },
@@ -124,6 +125,7 @@ export const relatedContextCache = cachedQuery<typeof relatedContextOptions>({
 export const recordDiscussionOptions = (organizationId: string, entityId: string) =>
   queryOptions({
     queryKey: queryKeys.recordDiscussion(organizationId, entityId),
+    meta: { refreshError: "Couldn’t refresh discussion" },
     queryFn: ({ signal }) => getRecordDiscussion({ data: { organizationId, entityId }, signal }),
     retry: false,
   });

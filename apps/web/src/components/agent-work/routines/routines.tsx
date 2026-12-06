@@ -18,7 +18,6 @@ import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { SettingsList } from "@/components/layout/settings-section";
@@ -279,7 +278,6 @@ function RoutineList({
             action={<NewRoutineButton onAdd={onAdd} />}
           />
         }
-        stale={<StaleNotice title="Couldn’t refresh routines" onRetry={onRetry} />}
       >
         {() =>
           groups.length ? (

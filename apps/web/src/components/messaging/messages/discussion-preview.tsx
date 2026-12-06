@@ -9,7 +9,6 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { RecordSection } from "@/components/layout/record-section";
 import { messageAuthor, messageAuthorName } from "@/components/messaging/messages/message-author";
 import { DeletedMessageBody } from "@/components/messaging/messages/message-placeholders";
@@ -53,7 +52,6 @@ export function DiscussionPreview({
         loading={<LoadingState label="Loading discussion" variant="inline" />}
         error={<ErrorState variant="compact" title="Couldn’t load discussion" onRetry={onRetry} />}
         empty={<ContentNotice variant="inline" title="No messages yet" />}
-        stale={<StaleNotice title="Couldn’t load discussion" onRetry={onRetry} />}
       >
         {() => (
           <ol className="space-y-4">

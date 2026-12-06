@@ -12,7 +12,6 @@ import { WorkDiscussions } from "@/components/context/discussions/work-discussio
 import { Tag } from "@/components/feedback/badges/tag";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import {
   InteractionChangeDialog,
   type InteractionChange,
@@ -111,15 +110,6 @@ export function InteractionDetail({
             </DropdownMenu>
           ),
         }}
-        notice={
-          state.status === "stale" && (
-            <StaleNotice
-              className="px-4 pt-4"
-              title="Couldn’t refresh interaction"
-              onRetry={() => void query.refetch()}
-            />
-          )
-        }
         summary={
           <div className="grid gap-2">
             <RecordDescription description={interaction.summary} />

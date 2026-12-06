@@ -24,6 +24,7 @@ export const organizationQueryOptions = (organizationId: string) =>
         }),
       ),
     retry: false,
+    meta: { refreshError: "Couldn’t refresh the organization" },
   });
 
 export const currentOrganizationQueryOptions = (organizationId: string | null | undefined) =>

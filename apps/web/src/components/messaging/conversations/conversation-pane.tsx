@@ -38,7 +38,6 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { InlineNotice } from "@/components/feedback/inline-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageContent, PageLayout } from "@/components/layout/page-layout";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
@@ -373,12 +372,7 @@ export function ConversationPane({
             {resource.status === "loading" ? (
               <MessageLoading label="Loading messages" />
             ) : (
-              <>
-                {resource.status === "stale" && (
-                  <StaleNotice className="px-4 py-2" title="Messages may be out of date." />
-                )}
-                {messageContent}
-              </>
+              messageContent
             )}
           </ConversationPaneLayout>
         )}

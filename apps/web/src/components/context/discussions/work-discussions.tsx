@@ -16,7 +16,6 @@ import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { RecordSection } from "@/components/layout/record-section";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
 import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
@@ -205,7 +204,6 @@ function DiscussionsBody({
       loading={<DiscussionLoading />}
       error={<ErrorState variant="compact" title="Couldn’t load discussions" onRetry={onRetry} />}
       empty={empty}
-      stale={<StaleNotice title="Couldn’t load discussions" onRetry={onRetry} />}
     >
       {(rows) =>
         rows.length > 0 && (

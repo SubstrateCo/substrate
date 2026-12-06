@@ -15,6 +15,7 @@ export const organizationAppsOptions = (
     refetchOnReconnect: "always",
     refetchInterval: 5 * 60_000,
     retry: false,
+    meta: { refreshError: "Couldn’t refresh apps" },
   });
 
 export function useUpdateOrganizationApps(organizationId: string, userId: string) {

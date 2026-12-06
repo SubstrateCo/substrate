@@ -213,14 +213,6 @@ export function MeetingStage({
   const filmstripTileWidth = videoWidth(Math.max(0, filmstripHeight - labelHeight));
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden p-3 sm:p-4">
-      {participants.length === 1 && !screenShare && (
-        <div role="status" className="flex flex-col gap-1 text-center">
-          <p className="text-sm font-medium">You’re the first one here</p>
-          <p className="text-xs text-muted-foreground">
-            Other channel members can join this meeting. Chat stays in the channel.
-          </p>
-        </div>
-      )}
       <div ref={setViewport} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden">
         {staged ? (
           <>

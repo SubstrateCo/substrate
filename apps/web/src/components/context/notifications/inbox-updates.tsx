@@ -19,7 +19,6 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { emphasisVariants } from "@/components/layout/emphasis";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
@@ -85,7 +84,6 @@ export function InboxUpdates({
   }
   return (
     <div className="grid w-full min-w-0 content-start gap-4">
-      {state === "stale" && <StaleNotice title="Updates may be out of date." onRetry={onRetry} />}
       {!items.length ? (
         <ContentNotice
           icon={Inbox}
@@ -420,7 +418,6 @@ function NotificationGroupEvents({ groupKey, onOpen }: { groupKey: string; onOpe
           )
         }
         empty={<ContentNotice title="No events available" />}
-        stale={<StaleNotice title="Couldn’t load events" onRetry={retry} />}
       >
         {(rows) => (
           <>

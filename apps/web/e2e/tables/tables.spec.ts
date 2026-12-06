@@ -256,12 +256,15 @@ test("tables and rows keep stale data after a failed refresh, but hide it after 
         },
       ],
     });
-    await expect(sheet.getByText("Could not refresh row", { exact: true })).toBeVisible();
+    const stale = user.page
+      .locator("[data-sonner-toast]")
+      .filter({ hasText: "Couldn’t refresh row" });
+    await expect(stale).toBeVisible();
     await expect(
       sheet.getByRole("heading", { name: "Review onboarding", exact: true }),
     ).toBeVisible();
     reads.status = 403;
-    await sheet.getByRole("button", { name: "Try again", exact: true }).click();
+    await stale.getByRole("button", { name: "Retry", exact: true }).click();
     await expect(
       sheet.getByRole("heading", { name: "Review onboarding", exact: true }),
     ).toHaveCount(0);
@@ -286,11 +289,14 @@ test("tables and rows keep stale data after a failed refresh, but hide it after 
       expectedSchemaVersion: 1,
       name: lostTable.table.name,
     });
-    await expect(user.page.getByText("Could not refresh table", { exact: true })).toBeVisible();
+    const stale = user.page
+      .locator("[data-sonner-toast]")
+      .filter({ hasText: "Couldn’t refresh table" });
+    await expect(stale).toBeVisible();
     await expect(heading).toBeVisible();
     await expect(sheet).toBeVisible();
     reads.status = 403;
-    await user.page.getByRole("button", { name: "Try again", exact: true }).click();
+    await stale.getByRole("button", { name: "Retry", exact: true }).click();
     await expect(user.page.getByText("Table unavailable", { exact: true })).toBeVisible();
     await expect(heading).toHaveCount(0);
     await expect(sheet).toHaveCount(0);

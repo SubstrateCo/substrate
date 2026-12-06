@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps } from "@tanstack/react-router";
 
 import { ErrorState } from "@/components/feedback/states/error-state";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -92,7 +91,7 @@ export function DesktopInstall({
       ) : (
         summary
       )}
-      <InstallError mode={mode} error={mobile ? null : release.error} onRetry={onRetry} />
+      <InstallError mode={mode} onRetry={onRetry} />
       <div className="flex flex-col gap-2">
         {phone && (
           <Button asChild size="lg">
@@ -145,26 +144,16 @@ function installCopy(platform: InstallerPlatform | undefined, mode: InstallMode)
   return { title, description: "Install Substrate, then sign in with the same account." };
 }
 
-function InstallError({
-  mode,
-  error,
-  onRetry,
-}: {
-  mode: InstallMode;
-  error: Error | null;
-  onRetry: () => void;
-}) {
-  if (mode.kind === "error")
-    return (
-      <ErrorState
-        variant="compact"
-        title="Couldn’t check for the installer"
-        description="You can still open an installed app or continue in your browser."
-        onRetry={onRetry}
-      />
-    );
-  if (!error || mode.kind === "loading") return null;
-  return <StaleNotice title="Couldn’t refresh the installers" onRetry={onRetry} />;
+function InstallError({ mode, onRetry }: { mode: InstallMode; onRetry: () => void }) {
+  if (mode.kind !== "error") return null;
+  return (
+    <ErrorState
+      variant="compact"
+      title="Couldn’t check for the installer"
+      description="You can still open an installed app or continue in your browser."
+      onRetry={onRetry}
+    />
+  );
 }
 
 function InstallPrimaryAction({

@@ -7,24 +7,18 @@ export function ListBody<T>({
   loading,
   error,
   empty,
-  stale,
   children,
 }: {
   phase: ListPhase<T>;
   loading: ReactNode;
   error: ReactNode;
   empty: ReactNode;
-  stale: ReactNode;
   children: (items: T[]) => ReactNode;
 }) {
   if (phase.status === "loading") return loading;
   if (phase.status === "error") return error;
   if (phase.status === "empty") return empty;
-  if (phase.status === "ready") return children(phase.items);
-  return (
-    <>
-      {stale}
-      {children(phase.items)}
-    </>
-  );
+  // A failed refresh over shown items is the query's `refreshError` toast, so stale items render
+  // like ready ones and nothing is inserted above them.
+  return children(phase.items);
 }

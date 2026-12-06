@@ -8,7 +8,6 @@ import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { RowActions } from "@/components/layout/actions/row-actions";
 import { SettingsSection } from "@/components/layout/settings-section";
 import { ConversationActionsMenu } from "@/components/messaging/conversations/actions/conversation-actions-menu";
@@ -85,9 +84,6 @@ export function ManagedConversations({ organizationId }: { organizationId: strin
         )}
         {resource.data && (
           <div className="space-y-3">
-            {resource.status === "stale" && (
-              <StaleNotice title="This list may be out of date." onRetry={onRetry} />
-            )}
             <AppTable
               name="Channels and group messages"
               columns={columns}

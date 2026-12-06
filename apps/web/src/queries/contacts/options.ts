@@ -17,6 +17,7 @@ export const contactsOptions = (
       archived,
       afterEntityId ?? "",
     ],
+    meta: { refreshError: "Couldn’t refresh contacts" },
     queryFn: ({ signal }) =>
       listContacts({
         data: { organizationId, search, archived: archived ? "archived" : "active", afterEntityId },
@@ -27,6 +28,7 @@ export const contactsOptions = (
 export const contactOptions = (organizationId: string, entityId: string) =>
   queryOptions({
     queryKey: [...queryKeys.contacts(organizationId), "record", entityId],
+    meta: { refreshError: "Couldn’t refresh contact" },
     queryFn: ({ signal }) => getContact({ data: { organizationId, entityId }, signal }),
     retry: false,
   });
@@ -44,6 +46,7 @@ export const companiesOptions = (
       archived,
       afterEntityId ?? "",
     ],
+    meta: { refreshError: "Couldn’t refresh companies" },
     queryFn: ({ signal }) =>
       listCompanies({
         data: { organizationId, search, archived: archived ? "archived" : "active", afterEntityId },
@@ -54,6 +57,7 @@ export const companiesOptions = (
 export const companyOptions = (organizationId: string, entityId: string) =>
   queryOptions({
     queryKey: [...queryKeys.contacts(organizationId), "company", entityId],
+    meta: { refreshError: "Couldn’t refresh company" },
     queryFn: ({ signal }) => getCompany({ data: { organizationId, entityId }, signal }),
     retry: false,
   });

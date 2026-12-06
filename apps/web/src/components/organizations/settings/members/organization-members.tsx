@@ -8,7 +8,6 @@ import { useMemo, useRef } from "react";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { SkeletonPropertyRows, SkeletonText } from "@/components/feedback/states/skeleton-text";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { OptionSelect } from "@/components/forms/option-select";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { SettingsPanel } from "@/components/layout/settings-page";
@@ -144,9 +143,6 @@ export function OrganizationMembers({ organizationId }: { organizationId: string
       }
     >
       <div ref={list} tabIndex={-1} className="space-y-3">
-        {resource.status === "stale" && (
-          <StaleNotice title="This list may be out of date." onRetry={onRetry} />
-        )}
         <AppTable
           name="Members"
           columns={columns}

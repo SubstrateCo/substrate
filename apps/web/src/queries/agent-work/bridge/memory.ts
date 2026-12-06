@@ -11,6 +11,7 @@ export const memoryOptions = (userId: string, organizationId: string, agentId: s
     queryFn: () => agentWorkBridge().memory.list(agentId),
     enabled: localWorkEnabled(userId),
     retry: false,
+    meta: { refreshError: "Couldn’t refresh memory" },
   });
 
 export function invalidateMemory(

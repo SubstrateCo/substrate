@@ -4,7 +4,6 @@ import {
   PictureUploadLoading,
   type PictureUploadProps,
 } from "../../upload/picture-upload";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { SettingsCard, SettingsDetail } from "@/components/layout/settings-section";
 import type { ResourceStatus } from "@/lib/resource-state";
 
@@ -61,16 +60,6 @@ function PictureSettingsBody({
         <ErrorState variant="compact" title={`Couldn’t load the ${subject}`} onRetry={onRetry} />
       );
     case "stale":
-      return (
-        <>
-          <StaleNotice
-            title={`Couldn’t refresh the ${subject}`}
-            description="The current one is still shown."
-            onRetry={onRetry}
-          />
-          <PictureUpload {...upload} />
-        </>
-      );
     case "ready":
       return <PictureUpload {...upload} />;
   }

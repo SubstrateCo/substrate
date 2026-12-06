@@ -184,7 +184,8 @@ export function NotificationList({ onClose }: { onClose?: () => void }) {
         onOpenMessage={open}
         onReadMessage={mark}
         loading={needsYou.isPending || focus.isPending}
-        error={needsYou.isError || focus.isError}
+        // A failed refresh over loaded rows is the query's toast, so only missing rows count.
+        error={(needsYou.isError && !needsYou.data) || (focus.isError && !focus.data)}
         organizationId={organizationId}
         onRetry={() => {
           void needsYou.refetch();

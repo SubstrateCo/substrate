@@ -9,12 +9,14 @@ import { getTable, getTableRow, listTables, queryTableRows } from "@/api/tables/
 export const tablesQueryOptions = (organizationId: string) =>
   queryOptions({
     queryKey: [...queryKeys.tables(organizationId), "list"],
+    meta: { refreshError: "Couldn’t refresh tables" },
     queryFn: ({ signal }) => listTables({ data: { organizationId }, signal }),
     retry: false,
   });
 export const tableQueryOptions = (organizationId: string, tableId?: string) =>
   queryOptions({
     queryKey: [...queryKeys.tables(organizationId), "table", tableId],
+    meta: { refreshError: "Couldn’t refresh table" },
     queryFn: tableId
       ? ({ signal }) => getTable({ data: { organizationId, tableId }, signal })
       : skipToken,
@@ -23,6 +25,7 @@ export const tableQueryOptions = (organizationId: string, tableId?: string) =>
 export const tableRowQueryOptions = (organizationId: string, rowId?: string) =>
   queryOptions({
     queryKey: [...queryKeys.tables(organizationId), "row", rowId],
+    meta: { refreshError: "Couldn’t refresh row" },
     queryFn: rowId
       ? ({ signal }) => getTableRow({ data: { organizationId, rowId }, signal })
       : skipToken,

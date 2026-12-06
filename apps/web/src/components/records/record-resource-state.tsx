@@ -4,7 +4,6 @@ import { isAccessFailure } from "@/api/access-failure";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { PageSheetHeader, PageSheetBody } from "@/components/layout/sheet/page-sheet";
 import { usePageSheet } from "@/components/layout/sheet/page-sheet-context";
 import { useDelayedLoading } from "@/hooks/timing/use-delayed-loading";
@@ -34,21 +33,7 @@ export function CrmResourceBoundary<T>({
     return (
       <CrmResourceFallback pending={state.status === "loading"} error={state.error} {...views} />
     );
-  return (
-    <>
-      {state.status === "stale" && (
-        <StaleNotice
-          title={
-            views.noun
-              ? `These ${views.noun} may be out of date.`
-              : "This information may be out of date."
-          }
-          onRetry={views.onRetry}
-        />
-      )}
-      {children(state.data)}
-    </>
-  );
+  return children(state.data);
 }
 
 export function CrmResourceFallback({

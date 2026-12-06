@@ -48,19 +48,24 @@ export function AssignedWork({ today }: { today: string }) {
     queryFn: ({ signal }) => getAssignedTasks({ data: { organizationId }, signal }),
     retry: false,
     enabled: tasksEnabled,
+    meta: { refreshError: "Couldn’t refresh your tasks" },
   });
   const dealQuery = useQuery({
     queryKey: [...queryKeys.responsible(organizationId), "deals"],
     queryFn: ({ signal }) => getOwnedDeals({ data: { organizationId }, signal }),
     retry: false,
     enabled: crmEnabled,
+    meta: { refreshError: "Couldn’t refresh your deals" },
   });
   const [filter, setFilter] = useState<Filter>("all");
   /** Undefined when the app is off. */
   const tasks = tasksEnabled ? (taskQuery.data ?? { items: [], hasMore: false }) : undefined;
   const deals = crmEnabled ? (dealQuery.data ?? { items: [], hasMore: false }) : undefined;
   const loading = (tasksEnabled && taskQuery.isPending) || (crmEnabled && dealQuery.isPending);
-  const error = (tasksEnabled && taskQuery.isError) || (crmEnabled && dealQuery.isError);
+  // A failed refresh over loaded work is the query's toast, so only work that never loaded counts.
+  const error =
+    (tasksEnabled && taskQuery.isError && !taskQuery.data) ||
+    (crmEnabled && dealQuery.isError && !dealQuery.data);
   const onRetry = () => {
     if (tasksEnabled) void taskQuery.refetch();
     if (crmEnabled) void dealQuery.refetch();

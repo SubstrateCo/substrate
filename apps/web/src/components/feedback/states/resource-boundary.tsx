@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import type { ResourceState } from "@/lib/resource-state";
 
 export function ResourceBoundary<T>({
@@ -35,12 +34,5 @@ export function ResourceBoundary<T>({
       />
     );
   }
-  return (
-    <>
-      {state.status === "stale" && (
-        <StaleNotice title={`Could not refresh ${name}`} onRetry={onRetry} />
-      )}
-      {children(state.data)}
-    </>
-  );
+  return children(state.data);
 }

@@ -13,6 +13,7 @@ export const taskAttentionOptions = (organizationId: string, today: string) =>
 export const projectsQueryOptions = (organizationId: string) =>
   queryOptions({
     queryKey: queryKeys.projects(organizationId),
+    meta: { refreshError: "Couldn’t refresh projects" },
     queryFn: ({ signal }) => listProjects({ data: { organizationId }, signal }),
     retry: false,
   });

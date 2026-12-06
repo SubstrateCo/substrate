@@ -11,7 +11,6 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { RecordSection } from "@/components/layout/record-section";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
 import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
@@ -105,7 +104,6 @@ export function ActivityLog({
                 <ErrorState variant="compact" title="Couldn’t load activity" onRetry={onRetry} />
               }
               empty={<ContentNotice variant="inline" title="No activity yet" />}
-              stale={<StaleNotice title="Couldn’t load activity" onRetry={onRetry} />}
             >
               {(rows) => (
                 <>

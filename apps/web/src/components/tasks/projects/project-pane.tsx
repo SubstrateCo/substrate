@@ -24,7 +24,6 @@ import { DownloadMenu } from "@/components/exports/download-menu";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { useFocusReturn } from "@/components/feedback/dialogs/use-focus-return";
 import { ErrorState } from "@/components/feedback/states/error-state";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { UnsavedDraftsProvider } from "@/components/feedback/unsaved/unsaved-drafts";
 import { MobileSectionActions } from "@/components/layout/mobile-section-nav";
 import { PageHeader } from "@/components/layout/page-header";
@@ -150,12 +149,6 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                     </TabsList>
                   </ProjectTabLayout>
                 </ProjectHeaderLayout>
-                {resource.status === "stale" && (
-                  <StaleNotice
-                    className="border-b px-6 py-2"
-                    title="This project may be out of date."
-                  />
-                )}
                 {archivedAt && (
                   <div className="px-6 pt-4">
                     <ArchivedNotice

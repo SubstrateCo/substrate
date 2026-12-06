@@ -6,7 +6,7 @@ import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, type LinkProps } from "@tanstack/react-router";
 
-import { useContext, useEffect, useRef, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { ErrorState } from "../feedback/states/error-state";
 import { notificationsApp, workspaceApps, type WorkspaceAppId } from "./apps/workspace-apps";
@@ -18,6 +18,8 @@ import {
 } from "@/components/context/search/workspace-tools";
 import { DesktopUpdateRail } from "@/components/desktop-updates/desktop-updates";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { FloatingNotice, FloatingNoticeLayer } from "@/components/feedback/floating-notice";
+import { FloatingNoticeContext } from "@/components/feedback/floating-notice-context";
 import { MeetingNativeShare } from "@/components/meetings/meeting-native-share";
 import { MeetingWorkspaceProvider } from "@/components/meetings/meeting-workspace-provider";
 import { MeetingRingInbox } from "@/components/meetings/ringing/meeting-ring-inbox";
@@ -72,6 +74,7 @@ export function WorkspaceFrame({
   useAccountTimeZone(userId);
   const showSearch = !!organizationId && !isAccessFailure(organization.error);
   const realtimeContainerRef = useContext(RealtimeContainerContext);
+  const [noticeLayer, setNoticeLayer] = useState<HTMLDivElement | null>(null);
   const apps = useOrganizationApps();
   const desktop = useMediaQuery("(min-width: 768px)");
   const agentsNeedYou = !needsYou.error && needsYouCount(needsYou.data) > 0;
@@ -149,29 +152,32 @@ export function WorkspaceFrame({
             ref={realtimeContainerRef}
             className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface pt-safe-0 md:rounded-tl-2xl"
           >
-            <MeetingNativeShare />
-            {showSearch && (
-              <WorkspaceTools
-                key={organizationId}
-                organizationId={organizationId}
-                userId={userId}
-              />
-            )}
-            {organizationId && <MeetingRingInbox organizationId={organizationId} />}
-            {organization.error && (
-              <div className="shrink-0 p-3">
-                <ErrorState
-                  variant="compact"
-                  title="Couldn’t load workspace details"
-                  description="Some workspace controls may be unavailable. Try again to update your workspace details."
-                  onRetry={() => void organization.refetch()}
+            <FloatingNoticeContext value={noticeLayer}>
+              <MeetingNativeShare />
+              {showSearch && (
+                <WorkspaceTools
+                  key={organizationId}
+                  organizationId={organizationId}
+                  userId={userId}
                 />
+              )}
+              {organizationId && <MeetingRingInbox organizationId={organizationId} />}
+              {organization.error && (
+                <FloatingNotice className="p-3">
+                  <ErrorState
+                    variant="compact"
+                    title="Couldn’t load workspace details"
+                    description="Some workspace controls may be unavailable. Try again to update your workspace details."
+                    onRetry={() => void organization.refetch()}
+                  />
+                </FloatingNotice>
+              )}
+              <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                <MeetingWorkspaceSurface />
+                {!isAccessFailure(organization.error) && children}
+                <FloatingNoticeLayer ref={setNoticeLayer} />
               </div>
-            )}
-            <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-              <MeetingWorkspaceSurface />
-              {!isAccessFailure(organization.error) && children}
-            </div>
+            </FloatingNoticeContext>
           </div>
         </main>
       </WorkspaceSearchProvider>

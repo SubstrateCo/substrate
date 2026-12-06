@@ -1,7 +1,6 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 
 import { IconAction } from "@/components/feedback/actions/icon-action";
-import { InlineNotice } from "@/components/feedback/inline-notice";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageLayout, PageContent, PageAside } from "@/components/layout/page-layout";
 import { MeetingStage } from "@/components/meetings/room/meeting-stage";
@@ -12,7 +11,6 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Users,
-  WifiOff,
   Video,
   X,
   CircleAlert,
@@ -89,6 +87,54 @@ function MeetingControls({
   );
 }
 
+/**
+ * A fixed-height row for call status, warnings and ringing. It is always present, so a status
+ * change or a new warning never moves the stage below it. Long text truncates; the full text stays
+ * in the accessible name and the tooltip.
+ */
+function MeetingStatusRow({
+  participantCount,
+  warning,
+  action,
+  children,
+}: {
+  participantCount: number;
+  warning?: string | null;
+  action?: ReactNode;
+  children?: ReactNode;
+}) {
+  let status: ReactNode = null;
+  if (warning)
+    status = (
+      <p role="alert" title={warning} className="flex min-w-0 items-center gap-2 text-xs">
+        <CircleAlert aria-hidden="true" className="size-3.5 shrink-0 text-warning" />
+        <span className="truncate">{warning}</span>
+      </p>
+    );
+  else if (participantCount === 1)
+    status = (
+      <p role="status" className="flex min-w-0 items-baseline gap-2 text-xs">
+        <span className="shrink-0 font-medium">You’re the first one here</span>
+        <span className="truncate text-muted-foreground">
+          Other channel members can join this meeting. Chat stays in the channel.
+        </span>
+      </p>
+    );
+  else if (participantCount > 1)
+    status = (
+      <p role="status" className="truncate text-xs text-muted-foreground">
+        {participantCount} in meeting
+      </p>
+    );
+  return (
+    <div className="flex h-11 shrink-0 items-center gap-3 border-b px-4">
+      <div className="min-w-0 flex-1">{status}</div>
+      {action}
+      {children}
+    </div>
+  );
+}
+
 export function MeetingPopoutView({
   title,
   status,
@@ -113,11 +159,7 @@ export function MeetingPopoutView({
           </Button>
         }
       />
-      {status && (
-        <p role="status" className="px-4 py-2 text-sm text-muted-foreground">
-          {status}
-        </p>
-      )}
+      <MeetingStatusRow participantCount={stage.participants.length} warning={status} />
       <div className="flex min-h-0 flex-1 flex-col">
         <MeetingStage {...stage} />
       </div>
@@ -276,29 +318,22 @@ export function MeetingRoomView({
           </>
         }
       />
-      {notice}
-      {connection === "error" && (
-        <div className="shrink-0 px-4 pt-3">
-          <InlineNotice
-            icon={WifiOff}
-            tone="warning"
-            action={
-              <Button variant="outline" size="sm" onClick={onRetry}>
-                Reconnect
-              </Button>
-            }
-          >
-            {error || "Meeting media connection lost. Reconnect to try again."}
-          </InlineNotice>
-        </div>
-      )}
-      {connection !== "error" && error && (
-        <div className="shrink-0 px-4 pt-3">
-          <InlineNotice icon={CircleAlert} tone="warning">
-            {error}
-          </InlineNotice>
-        </div>
-      )}
+      <MeetingStatusRow
+        participantCount={participants.length}
+        warning={
+          error ||
+          (connection === "error" ? "Meeting media connection lost. Reconnect to try again." : null)
+        }
+        action={
+          connection === "error" && (
+            <Button variant="outline" size="sm" onClick={onRetry}>
+              Reconnect
+            </Button>
+          )
+        }
+      >
+        {notice}
+      </MeetingStatusRow>
       <PageLayout id="meeting" aria-label="Meeting">
         <PageContent variant="pane" scroll="content">
           <MeetingStage {...stage} />

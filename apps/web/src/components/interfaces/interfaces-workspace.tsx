@@ -3,7 +3,7 @@ import { permissionVerbs, type PermissionLevel } from "@substrate/contracts/acce
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { interfaceRegistry } from "./catalog/registry";
 import { useInterfaceRuntime } from "./use-interface-runtime";
@@ -14,7 +14,6 @@ import {
 } from "@/api/interfaces/requests";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
-import { InlineNotice } from "@/components/feedback/inline-notice";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { BackLink, PageHeader } from "@/components/layout/page-header";
 import {
@@ -59,10 +58,10 @@ import {
   LayoutDashboard,
   RotateCw,
   Search,
-  TriangleAlert,
   UserPlus,
   Users,
 } from "lucide-react";
+import { toast } from "sonner";
 
 export function InterfacesWorkspace({ interfaceId }: { interfaceId?: string }) {
   const { organizationId } = useWorkspaceScope();
@@ -349,21 +348,18 @@ function InterfaceView({
   const { store, handlers, run, refresh } = useInterfaceRuntime(organizationId, detail);
   // SAFETY: the server accepted this spec only after checking it against the component catalog.
   const spec = detail.definition.spec as Spec;
+  // A script fails after the interface has rendered, so its error is a toast, not a banner.
+  const runError = `interface-run:${detail.entityId}`;
+  useEffect(() => {
+    if (!run.error) return;
+    toast.error(run.error, {
+      id: runError,
+      action: { label: "Try again", onClick: () => void refresh() },
+    });
+    return () => void toast.dismiss(runError);
+  }, [run.error, runError, refresh]);
   return (
     <div className="@container flex min-w-0 flex-col gap-4" aria-busy={run.running > 0}>
-      {run.error && (
-        <InlineNotice
-          icon={TriangleAlert}
-          tone="warning"
-          action={
-            <Button size="sm" variant="outline" onClick={() => void refresh()}>
-              Try again
-            </Button>
-          }
-        >
-          {run.error}
-        </InlineNotice>
-      )}
       <StateProvider store={store}>
         <VisibilityProvider>
           <ValidationProvider>

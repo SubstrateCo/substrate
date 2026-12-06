@@ -139,7 +139,9 @@ async function checkDetail(account: Actor, client: (actor: Actor) => Promise<Cli
   await user.waitForEvent(since, (event) => event.type === "ready", "Live updates are connected");
   setStatus(500);
   await saved.refresh();
-  const stale = detail.getByRole("status").filter({ hasText: "This record may be out of date." });
+  const stale = page.locator("[data-sonner-toast]").filter({
+    hasText: `Couldn’t refresh ${{ contacts: "contact", companies: "company", deals: "deal" }[kind]}`,
+  });
   await expect(stale).toBeVisible();
   await expect(heading).toBeVisible();
   await expect(detail.getByText(saved.summary, { exact: true })).toBeVisible();
@@ -147,7 +149,7 @@ async function checkDetail(account: Actor, client: (actor: Actor) => Promise<Cli
   await expect(detail.getByText(failure, { exact: true })).toHaveCount(0);
   await expect(page.getByText("Unreviewed private server message")).toHaveCount(0);
   setStatus(200);
-  await stale.getByRole("button", { name: "Try again", exact: true }).click();
+  await stale.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(stale).toHaveCount(0);
   await expect(heading).toBeVisible();
   setStatus(403);
@@ -190,16 +192,21 @@ async function checkCollection(
   }
   setStatus(500);
   await saved.refresh();
-  const stale = page.getByRole("status").filter({ hasText: `These ${kind} may be out of date.` });
-  await expect(stale).toBeVisible();
+  const stale = page.locator("[data-sonner-toast]").filter({ hasText: `Couldn’t refresh ${kind}` });
+  await expect(stale.first()).toBeVisible();
   await expect(name).toBeVisible();
   if (kind === "deals") {
     await page.getByRole("radio", { name: "List", exact: true }).click();
     await expect(name).toBeVisible();
   }
   setStatus(200);
-  await stale.getByRole("button", { name: "Try again", exact: true }).click();
-  await expect(stale).toHaveCount(0);
+  // The deal list and pipeline are separate reads, so each failed refresh has its own toast.
+  await expect(async () => {
+    const toast = stale.first();
+    if (await toast.isVisible())
+      await toast.getByRole("button", { name: "Retry", exact: true }).click({ timeout: 1000 });
+    await expect(stale).toHaveCount(0, { timeout: 1000 });
+  }).toPass();
   await expect(name).toBeVisible();
   setStatus(403);
   await saved.refresh();

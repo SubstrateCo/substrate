@@ -50,7 +50,6 @@ function ContactMeetingList({ contactEntityId }: { contactEntityId: string }) {
           />
         }
         // A failed refresh keeps the list and reports through the query's refresh toast.
-        stale={null}
       >
         {(rows) => (
           <ul className={recordRows}>

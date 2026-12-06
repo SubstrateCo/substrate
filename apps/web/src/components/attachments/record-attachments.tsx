@@ -16,7 +16,6 @@ import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ListBody } from "@/components/feedback/list-body";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import { AttachSavedFile } from "@/components/files/attach-saved-file";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
@@ -145,12 +144,6 @@ export function RecordAttachments({
           loading={<LoadingState label="Loading attachments" variant="compact" rows={1} />}
           error={loadError}
           empty={<AttachmentEmptyState canEdit={canEdit} hasDrafts={uploads.items.length > 0} />}
-          stale={
-            <StaleNotice
-              title="Couldn’t load attachments"
-              description={`Reopen the ${noun} to try again.`}
-            />
-          }
         >
           {(attachments) => (
             <AttachmentList

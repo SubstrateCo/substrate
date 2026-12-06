@@ -24,6 +24,7 @@ export const accountNotificationPreferencesOptions = (userId: string) =>
   queryOptions({
     queryKey: queryKeys.notificationPreferences(userId),
     queryFn: ({ signal }) => getAccountNotificationPreferences(signal),
+    meta: { refreshError: "Couldn’t refresh notification settings" },
   });
 
 export const workspaceNotificationPreferencesOptions = (
@@ -35,6 +36,7 @@ export const workspaceNotificationPreferencesOptions = (
     queryFn: organizationId
       ? ({ signal }) => getWorkspaceNotificationPreferences({ data: { organizationId }, signal })
       : skipToken,
+    meta: { refreshError: "Couldn’t refresh workspace notification settings" },
   });
 
 export const conversationNotificationPreferencesOptions = (

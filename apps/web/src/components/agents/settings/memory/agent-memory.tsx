@@ -11,7 +11,6 @@ import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { SettingsList, SettingsSection } from "@/components/layout/settings-section";
@@ -143,7 +142,6 @@ export function AgentMemory({
       );
     return (
       <div className="grid min-w-0 gap-6">
-        {error && <StaleNotice title="Couldn't refresh memory" onRetry={onRetry} />}
         {groups.length === 0 ? (
           <ContentNotice variant="compact" icon={Brain} title="No memory yet" />
         ) : (

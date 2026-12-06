@@ -8,4 +8,5 @@ export const desktopReleaseQueryOptions = () =>
     queryKey: queryKeys.desktopRelease,
     queryFn: ({ signal }) => getDesktopRelease(signal),
     staleTime: 60_000,
+    meta: { refreshError: "Couldn’t refresh the installers" },
   });
