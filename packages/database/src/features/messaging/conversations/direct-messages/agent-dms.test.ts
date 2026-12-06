@@ -147,16 +147,14 @@ test("only the owner and the paired agent can read or post, not admins or siblin
     organizationId: f.orgA,
     actorEntityId: sibling.actorId,
   });
-  await alice.sendMessage(dm.id, "Private request");
-  await paired.sendMessage(dm.id, "Private answer");
-  expect((await paired.listMessages(dm.id)).map(({ body }) => body)).toEqual([
-    "Private request",
-    "Private answer",
-  ]);
+  const request = await alice.sendMessage(dm.id, "Private request");
+  const answer = await paired.sendMessage(dm.id, "Private answer", request.id);
+  expect(answer.threadId).toBe(request.id);
+  expect((await paired.listMessages(dm.id)).map(({ body }) => body)).toEqual(["Private request"]);
   for (const reader of [f.messaging("bob"), f.messaging("outsider", f.orgB), otherAgent]) {
     expect((await reader.listConversations()).map(({ id }) => id)).not.toContain(dm.id);
     expect(await rejection(reader.listMessages(dm.id))).toBeInstanceOf(AccessDeniedError);
-    expect(await rejection(reader.sendMessage(dm.id, "Not allowed"))).toBeInstanceOf(
+    expect(await rejection(reader.sendMessage(dm.id, "Not allowed", request.id))).toBeInstanceOf(
       AccessDeniedError,
     );
   }

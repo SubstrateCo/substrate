@@ -26,6 +26,7 @@ const ids = {
   orphan: id(22),
   unreadableParent: id(23),
   secretTask: id(24),
+  discussionRoot: id(25),
   dana: id(30),
   lee: id(31),
   stranger: id(32),
@@ -210,7 +211,7 @@ describe("replies to another conversation", () => {
 
   test("a reply to a record's discussion names the record", () => {
     const target = proposalTarget(
-      call("reply", { body: "Done", to: { recordId: ids.copy } }),
+      call("reply", { body: "Done", to: { recordId: ids.copy, threadId: ids.discussionRoot } }),
       lookups,
     );
     expect(target).toMatchObject({
@@ -222,7 +223,10 @@ describe("replies to another conversation", () => {
     if (target.type !== "reply") throw new Error("Expected a reply preview");
     expectOverlayRecord(target.conversation, ids.copy);
     const secret = proposalTarget(
-      call("reply", { body: "Done", to: { recordId: ids.secretTask } }),
+      call("reply", {
+        body: "Done",
+        to: { recordId: ids.secretTask, threadId: ids.discussionRoot },
+      }),
       lookups,
     );
     expect(secret).toMatchObject({ discussion: true, conversation: hidden });

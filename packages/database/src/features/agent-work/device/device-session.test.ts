@@ -21,7 +21,7 @@ test("source pages join current human and agent names without per-message lookup
     userId: "alice",
     organizationId: f.orgA,
     actorEntityId: agent.actorId,
-  }).sendMessage(dm.id, "Agent text");
+  }).sendMessage(dm.id, "Agent text", ownerMessage.id);
   await f.db.update(user).set({ name: "Alice renamed" }).where(eq(user.id, "alice"));
   await f.db
     .update(userAgents)

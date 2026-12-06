@@ -54,11 +54,12 @@ test("discussion agent membership cannot bypass record access or wake after revo
     actorEntityId: f.bob,
     level: "comment",
   });
+  const root = await bob.sendMessage(id, "Notes");
   await bob.addAgent(id, agent.agentId);
   expect(await rejection(f.messaging("alice").removeAgent(id, agent.actorId))).toBeInstanceOf(
     AccessDeniedError,
   );
-  await f.messaging("bob", f.orgA, agent.actorId).sendMessage(id, "I can reply");
+  await f.messaging("bob", f.orgA, agent.actorId).sendMessage(id, "I can reply", root.id);
   await f.db.delete(entityGrants).where(eq(entityGrants.actorEntityId, f.bob));
   expect(await rejection(bob.listMessages(id))).toBeInstanceOf(AccessDeniedError);
   expect(

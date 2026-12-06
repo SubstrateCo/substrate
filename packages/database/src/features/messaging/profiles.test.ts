@@ -107,7 +107,8 @@ test("agent profiles show the owner to members and configuration only to the own
   expect(await rejection(chat("bob").getProfile(general.id, agent.entityId))).toBeInstanceOf(
     AccessDeniedError,
   );
-  await chat("alice", f.orgA, agent.entityId).sendMessage(general.id, "agent work");
+  const root = await chat("alice").sendMessage(general.id, "Research this");
+  await chat("alice", f.orgA, agent.entityId).sendMessage(general.id, "agent work", root.id);
 
   expect((await chat("alice").getProfile(general.id, agent.entityId)).agent).toEqual({
     ownerName: "Alice",

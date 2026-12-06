@@ -297,18 +297,16 @@ test("related discussions and message targets retain agent attribution after own
     organizationId: f.orgA,
     actorEntityId: actor.entityId,
   });
-  const root = await agentChat.sendMessage(conversation.id, "Agent root");
+  const root = await chat.sendMessage(conversation.id, "Owner root");
   const reply = await agentChat.sendMessage(conversation.id, "Agent reply", root.id);
-  await context().attach(root.id, project.entityId);
   await context().attach(reply.id, project.entityId);
   await f.db.update(user).set({ name: "Alice renamed" }).where(eq(user.id, "alice"));
   const attribution = { authorName: "Research", authorType: "agent" };
   expect((await context().related(project.entityId)).messages!.items).toMatchObject([
     { messageId: reply.id, ...attribution },
-    { messageId: root.id, ...attribution },
   ]);
   expect(await context().messageTarget(conversation.id, reply.id)).toMatchObject({
-    root: { id: root.id, ...attribution, authorExternal: false },
+    root: { id: root.id, authorName: "Alice renamed", authorType: "human" },
     message: { id: reply.id, ...attribution, authorExternal: false },
   });
 });

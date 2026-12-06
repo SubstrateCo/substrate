@@ -311,7 +311,9 @@ test("page agents resolve mentions with constant reads under the same rules as c
     .where(eq(actors.entityId, agent.entityId));
   expect(await agentsFor("alice")).toEqual([]);
   await f.db.update(actors).set({ disabledAt: null }).where(eq(actors.entityId, agent.entityId));
-  await f.messaging("alice", f.orgA, agent.entityId).sendMessage(conversation.id, "agent work");
+  await f
+    .messaging("alice", f.orgA, agent.entityId)
+    .sendMessage(conversation.id, "agent work", ids[0]!);
   expect(await agentsFor("bob")).toEqual(research);
   await f.db.update(userAgents).set({ name: "Renamed" }).where(eq(userAgents.id, definition!.id));
   expect(await agentsFor("bob")).toEqual([{ id: agent.entityId, name: "Renamed" }]);

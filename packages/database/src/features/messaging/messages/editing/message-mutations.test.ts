@@ -196,7 +196,7 @@ test("agent scopes cannot mutate messages, and owners cannot edit an agent's pub
     actorEntityId: agent.actorId,
   });
   const human = await chat.sendMessage(channel.id, "Human text");
-  const published = await automation.sendMessage(channel.id, "Agent text");
+  const published = await automation.sendMessage(channel.id, "Agent text", human.id);
   expect(await rejection(automation.editMessage(published.id, "edit"))).toBeInstanceOf(
     AccessDeniedError,
   );

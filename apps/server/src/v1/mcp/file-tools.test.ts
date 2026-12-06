@@ -252,13 +252,15 @@ test("attach_file shares a readable message file once, only in interactive turns
 });
 
 test("reply can share an accessible attachment and replay without posting twice", async () => {
-  const { alice, call, stored } = await tools();
+  const { alice, dm, call, stored } = await tools();
   const channel = await alice.createConversation({ kind: "channel", name: "reports" });
   const text = await stored("report.txt", "text/plain", new TextEncoder().encode("report"));
   const original = await alice.sendMessage(channel.id, "Report", undefined, undefined, [text.id]);
+  const question = await alice.sendMessage(dm.id, "Share the report");
   const input = {
     requestId: crypto.randomUUID(),
     body: "",
+    to: { conversationId: dm.id, threadId: question.id },
     attachments: [
       {
         type: "message_attachment",
@@ -270,19 +272,21 @@ test("reply can share an accessible attachment and replay without posting twice"
   const first = await call("reply", input);
   const replay = await call("reply", input);
   expect(replay).toEqual(first);
-  const posted = await call("read_thread", { messageId: first.messageId });
-  expect(posted.root.attachments.map((file) => file.filename)).toEqual(["report.txt"]);
-  expect(
-    (await call("read_file", { file: posted.root.attachments[0]!.file })).content,
-  ).toMatchObject({
+  const thread = await call("read_thread", { messageId: first.messageId });
+  const posted = thread.replies.items.find((message) => message.id === first.messageId)!;
+  expect(thread.replies.items).toHaveLength(1);
+  expect(posted.attachments.map((file) => file.filename)).toEqual(["report.txt"]);
+  expect((await call("read_file", { file: posted.attachments[0]!.file })).content).toMatchObject({
     kind: "text",
     text: "report",
   });
 });
 
 test("record attachments can be reused on records and replies without copying bytes", async () => {
-  const { alice, call, stored, project } = await tools();
+  const { alice, dm, call, stored, project } = await tools();
   const channel = await alice.createConversation({ kind: "channel", name: "files" });
+  const question = await alice.sendMessage(dm.id, "Share the report");
+  const to = { conversationId: dm.id, threadId: question.id };
   const text = await stored("report.txt", "text/plain", new TextEncoder().encode("report"));
   const message = await alice.sendMessage(channel.id, "Report", undefined, undefined, [text.id]);
   const { id: projectId } = await project();
@@ -317,6 +321,7 @@ test("record attachments can be reused on records and replies without copying by
   const sent = await call("reply", {
     requestId: crypto.randomUUID(),
     body: "",
+    to,
     attachments: [source.file],
   });
   expect((await call("read_file", { file: sent.attachments[0]!.file })).content).toMatchObject({
@@ -329,6 +334,7 @@ test("record attachments can be reused on records and replies without copying by
       call("reply", {
         requestId: crypto.randomUUID(),
         body: "Duplicates",
+        to,
         attachments: [source.file, original],
       }),
     ),
@@ -336,8 +342,10 @@ test("record attachments can be reused on records and replies without copying by
 });
 
 test("reply refuses private sources and files outside an accessible source record", async () => {
-  const { bob, call, stored, project } = await tools();
+  const { alice, bob, dm, call, stored, project } = await tools();
   const channel = await bob.createConversation({ kind: "channel", name: "private", private: true });
+  const question = await alice.sendMessage(dm.id, "Share the file");
+  const to = { conversationId: dm.id, threadId: question.id };
   const text = await stored("secret.txt", "text/plain", new TextEncoder().encode("secret"), "bob");
   const message = await bob.sendMessage(channel.id, "Private", undefined, undefined, [text.id]);
   expect(
@@ -345,6 +353,7 @@ test("reply refuses private sources and files outside an accessible source recor
       call("reply", {
         requestId: crypto.randomUUID(),
         body: "Share",
+        to,
         attachments: [
           {
             type: "message_attachment",
@@ -366,6 +375,7 @@ test("reply refuses private sources and files outside an accessible source recor
       call("reply", {
         requestId: crypto.randomUUID(),
         body: "Share",
+        to,
         attachments: [
           {
             type: "record_attachment",

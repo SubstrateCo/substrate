@@ -88,11 +88,18 @@ test("agent scopes cannot read human unread counts", async () => {
     kind: "dm",
     emails: ["bob@example.com"],
   });
-  const update = await reader.sendMessage(conversation.id, "agent update");
+  const root = await f.messaging("alice").sendMessage(conversation.id, "status?");
+  const update = await reader.sendMessage(conversation.id, "agent update", root.id);
   expect(await rejection(reader.markRead(conversation.id, update.id))).toBeInstanceOf(
     AccessDeniedError,
   );
-  expect(await f.messaging("bob").unreadCounts()).toEqual([unread(conversation.id, update.id)]);
+  expect(await f.messaging("bob").unreadCounts()).toEqual([
+    {
+      ...unread(conversation.id, root.id, 0, 2),
+      unreadCount: 2,
+      unreadReplyThreadIds: [root.id],
+    },
+  ]);
 });
 
 test("unread counts exclude the person's authorship from another organization", async () => {

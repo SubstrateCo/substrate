@@ -44,7 +44,9 @@ async function fixture() {
       agentId: base.agent.agentId,
       turn,
     });
-  return { ...base, storage, call, current };
+  const question = await base.alice.sendMessage(base.dm.id, "Share the report");
+  const to = { conversationId: base.dm.id, threadId: question.id };
+  return { ...base, storage, call, current, to };
 }
 
 const uploadInput = () => ({
@@ -60,7 +62,7 @@ function data(result: Awaited<ReturnType<Awaited<ReturnType<typeof fixture>>["ca
 }
 
 test("an agent uploads once, publishes exact bytes, and can reuse the result on a record", async () => {
-  const { agent, call, storage } = await fixture();
+  const { agent, call, storage, to } = await fixture();
   const input = uploadInput();
   const uploaded = mcpTools.upload_file.output.parse(data(await call("upload_file", input)));
   expect(data(await call("upload_file", input))).toEqual(uploaded);
@@ -77,6 +79,7 @@ test("an agent uploads once, publishes exact bytes, and can reuse the result on 
       await call("reply", {
         requestId: crypto.randomUUID(),
         body: "",
+        to,
         attachments: [uploaded.file],
       }),
     ),
@@ -126,6 +129,7 @@ test("an unpublished upload can go directly to a record and not to another agent
     await other.call("reply", {
       requestId: crypto.randomUUID(),
       body: "Not mine",
+      to: other.to,
       attachments: [uploaded.file],
     }),
   ).toMatchObject({ success: false });
@@ -163,7 +167,7 @@ test("an unpublished upload can go directly to a record and not to another agent
 });
 
 test("upload authorization and invalid bytes fail before storage; background turns cannot share files", async () => {
-  const { call, storage, current, turn } = await fixture();
+  const { call, storage, current, turn, to } = await fixture();
   expect(
     await call("upload_file", uploadInput(), { ...current, attempt: current.attempt + 1 }),
   ).toMatchObject({ success: false });
@@ -183,6 +187,7 @@ test("upload authorization and invalid bytes fail before storage; background tur
       {
         requestId: crypto.randomUUID(),
         body: "Report",
+        to,
         attachments: [uploaded.file],
       },
       background,

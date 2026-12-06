@@ -65,6 +65,8 @@ test("a comment in a record's discussion reaches comments subscriptions that cov
 
 test("a comment by the subscribed agent, or by another agent the owner did not include, matches nothing", async () => {
   const x = await discussed();
+  // Agents reply only in threads; the root comes before the subscription so it matches nothing.
+  const root = await x.comment("alice", "Notes go here");
   const subscription = await x.subscribe({
     scope: "record",
     recordId: x.task.entityId,
@@ -72,16 +74,18 @@ test("a comment by the subscribed agent, or by another agent the owner did not i
     instructions: "Follow the discussion.",
   });
   const other = await ownedAgent(f, "bob", "Other");
-  await f.messaging("alice", f.orgA, x.agent.actorId).sendMessage(x.discussion, "My own note");
+  await f
+    .messaging("alice", f.orgA, x.agent.actorId)
+    .sendMessage(x.discussion, "My own note", root.id);
   const byOther = await f
     .messaging("bob", f.orgA, other.actorId)
-    .sendMessage(x.discussion, "Another agent's note");
+    .sendMessage(x.discussion, "Another agent's note", root.id);
   expect(await x.items()).toEqual([]);
 
   await x.run((tx) => updateSubscription(tx, subscription, { includeAgents: true }, "owner"));
   const again = await f
     .messaging("bob", f.orgA, other.actorId)
-    .sendMessage(x.discussion, "Another agent's second note");
+    .sendMessage(x.discussion, "Another agent's second note", root.id);
   expect((await x.items()).map((item) => item.sourceRef)).toEqual([
     expect.objectContaining({ subscriptionId: subscription.id, messageIds: [again.id] }),
   ]);
