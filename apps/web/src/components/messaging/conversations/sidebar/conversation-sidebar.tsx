@@ -395,8 +395,18 @@ function ConversationSidebarItem({
       onCreate={() => organizer.onCreate(conversation)}
       onRemoved={() => organizer.onRemoved(conversation.id)}
       renderRow={(menuButton) => (
-        <div ref={drag.ref} className={cn("group/row relative", drag.isDragging && "opacity-40")}>
-          <Button asChild variant="sidebar" className="w-full justify-start">
+        <div
+          ref={drag.ref}
+          className={cn(
+            "group/row relative max-md:flex max-md:items-center max-md:gap-1",
+            drag.isDragging && "opacity-40",
+          )}
+        >
+          <Button
+            asChild
+            variant="sidebar"
+            className="w-full justify-start max-md:min-w-0 max-md:flex-1"
+          >
             <Link
               {...conversationLink(conversation.id)}
               {...drag.listeners}
@@ -418,7 +428,7 @@ function ConversationSidebarItem({
               />
             </Link>
           </Button>
-          <div className="absolute inset-y-0 right-1 flex items-center opacity-0 transition-opacity duration-150 group-focus-within/row:opacity-100 group-hover/row:opacity-100 has-aria-expanded:opacity-100 motion-reduce:transition-none any-pointer-coarse:opacity-100">
+          <div className="absolute inset-y-0 right-1 flex items-center opacity-0 transition-opacity duration-150 group-focus-within/row:opacity-100 group-hover/row:opacity-100 has-aria-expanded:opacity-100 motion-reduce:transition-none max-md:static max-md:shrink-0 max-md:opacity-100 any-pointer-coarse:opacity-100">
             {menuButton}
           </div>
         </div>
@@ -474,8 +484,8 @@ function ConversationItemContent({
           </span>
         </ActionTooltip>
       )}
-      {/* The row's menu button takes this place while the row is hovered or focused. */}
-      <span className="ml-auto flex shrink-0 group-focus-within/row:invisible group-hover/row:invisible group-has-aria-expanded/row:invisible">
+      {/* Phones keep the count beside the always-visible menu; desktop swaps them on hover. */}
+      <span className="ml-auto flex shrink-0 md:group-focus-within/row:invisible md:group-hover/row:invisible md:group-has-aria-expanded/row:invisible">
         <ConversationUnreadBadge conversation={conversation} />
       </span>
     </SidebarItemContent>
