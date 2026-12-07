@@ -24,6 +24,7 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import { member } from "../../../core/organizations/schema";
 import { AccessDeniedError, ValidationError, violatedConstraint } from "../../../errors";
 import { deleteExternalAssistantDirectMessages } from "../../messaging/conversations/direct-messages/agent-dms";
+import { endSignalUrl, signalUrlStatusOf } from "../receiving/receiving";
 import { externalAssistantCredentials } from "./credentials.schema";
 import { and, count, eq, isNull, lt, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
@@ -42,14 +43,10 @@ function generateExternalKey(): IssuedExternalKey {
   return { key: `${externalKeyPrefix}${random}`, keyPrefix: random.slice(0, 8) };
 }
 
-/** Whether the assistant has a live signal URL. No assistant has one yet. */
-function signalUrlStatus(_assistant: AssistantRow): SignalUrlStatus {
-  return "missing";
-}
-
 function configuration(
   row: AssistantRow,
   credential: LiveCredential,
+  signalUrlStatus: SignalUrlStatus,
 ): ExternalAssistantConfiguration {
   return {
     id: row.id,
@@ -66,7 +63,7 @@ function configuration(
       keyPrefix: credential?.keyPrefix ?? null,
       keyCreatedAt: credential?.createdAt.toISOString() ?? null,
       lastSeenAt: credential?.lastUsedAt?.toISOString() ?? null,
-      signalUrl: signalUrlStatus(row),
+      signalUrl: signalUrlStatus,
     },
   };
 }
@@ -103,7 +100,12 @@ export function createExternalAssistantRepository(
   }
   function select(tx: DatabaseExecutor, where: ReturnType<typeof own>) {
     return tx
-      .select({ assistant: externalAssistants, credential: liveCredential })
+      .select({
+        assistant: externalAssistants,
+        credential: liveCredential,
+        // In the same statement as the list: one index probe per assistant.
+        signalUrl: signalUrlStatusOf(externalAssistants.id),
+      })
       .from(externalAssistants)
       .leftJoin(
         externalAssistantCredentials,
@@ -117,7 +119,7 @@ export function createExternalAssistantRepository(
   async function read(tx: DatabaseExecutor, id: string) {
     const [row] = await select(tx, own(id));
     if (!row) throw new AccessDeniedError();
-    return configuration(row.assistant, row.credential);
+    return configuration(row.assistant, row.credential, row.signalUrl);
   }
   return {
     async list(): Promise<ExternalAssistantConfiguration[]> {
@@ -129,7 +131,7 @@ export function createExternalAssistantRepository(
           isNull(externalAssistants.deletedAt),
         ),
       ).orderBy(externalAssistants.createdAt, externalAssistants.id);
-      return rows.map((row) => configuration(row.assistant, row.credential));
+      return rows.map((row) => configuration(row.assistant, row.credential, row.signalUrl));
     },
     /** The assistant and its actor are created together, so every assistant has its actor. */
     async create(input: CreateExternalAssistantValues): Promise<ExternalAssistantConfiguration> {
@@ -169,7 +171,7 @@ export function createExternalAssistantRepository(
           .returning();
         await createActor(tx, { organizationId, type: "agent", externalAssistantId: id });
         changed(tx, true);
-        return configuration(row!, null);
+        return configuration(row!, null, "missing");
       });
     },
     /** Changes only the supplied fields. */
@@ -221,6 +223,7 @@ export function createExternalAssistantRepository(
               isNull(externalAssistantCredentials.revokedAt),
             ),
           );
+        await endSignalUrl(tx, row.id, "assistant_removed");
         await deleteExternalAssistantDirectMessages(tx, userId, row.id);
         changed(tx, true);
         return null;
@@ -245,6 +248,8 @@ export function createExternalAssistantRepository(
                 isNull(externalAssistantCredentials.revokedAt),
               ),
             );
+          // The hook was set up with the old key; the assistant sets it up again with the new one.
+          await endSignalUrl(tx, assistant.id, "credential_replaced");
           await tx.insert(externalAssistantCredentials).values({
             assistantId: assistant.id,
             keyHash: hashExternalKey(issued.key),

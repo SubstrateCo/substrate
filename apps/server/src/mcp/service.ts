@@ -3,6 +3,7 @@ import {
   executeExternalTool,
   externalAssistantFirstContactHint,
   externalAssistantSetup,
+  externalReceivingTools,
   type ExternalAssistantIdentity,
   type ExternalToolArguments,
 } from "@substrate/database/external-assistants";
@@ -20,11 +21,14 @@ export function createExternalMcpService({
   publish,
   storage,
   images,
+  apiURL,
 }: {
   db: Database;
   publish: CommittedPublisher;
   storage: ObjectStorage;
   images: ImageCodec;
+  /** The server's public base URL, which signal URLs start with. */
+  apiURL: string;
 }) {
   // Read tools get file content as agent calls do. Uploads are not offered.
   const reader = storageFileReader(storage, images);
@@ -55,7 +59,11 @@ export function createExternalMcpService({
           db,
           assistant,
           { name, input },
-          { reader, validateInput: validateWorkspaceToolCall },
+          {
+            reader,
+            validateInput: validateWorkspaceToolCall,
+            receiving: externalReceivingTools(assistant, { signalBaseUrl: apiURL }),
+          },
         ),
       );
     },

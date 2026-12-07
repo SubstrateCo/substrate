@@ -1,4 +1,5 @@
 import { failure, publicFailure } from "@substrate/contracts/result";
+import { signalPath } from "@substrate/database/external-assistants";
 import { measureDatabaseWork } from "@substrate/database/trusted";
 
 import type { Auth } from "./auth/server";
@@ -9,6 +10,7 @@ import type { Services } from "./services";
 import { respond } from "./shared/http";
 import { trustedOrigin } from "./shared/origin/origin";
 import type { Scopes } from "./shared/scope/scope";
+import { createSignalRoutes } from "./signals/route";
 import type { createRealtimeRoutes } from "./v1/realtime/routes";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -62,6 +64,8 @@ export function createApp({
   // outside /api and its CORS, cookie and trusted-origin middleware. The renderer never calls it,
   // so it stays out of AppType.
   app.route("/mcp", createExternalMcpRoutes(services.externalMcp));
+  // Signal URLs carry no credential and are checked by hooks, not browsers: also outside /api.
+  app.route(signalPath, createSignalRoutes(services.signals));
   return wired
     .use(
       "/api/*",

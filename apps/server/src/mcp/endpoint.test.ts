@@ -26,6 +26,7 @@ function endpoint() {
     },
     storage: memoryStorage(),
     images: createSharpImageCodec(),
+    apiURL: "https://api.example.test",
   });
   return { app: new Hono().route("/mcp", createExternalMcpRoutes(service)), published };
 }
@@ -232,6 +233,24 @@ test("search returns an operation's schema by name and never offers a denied too
     .parse(found.structuredContent);
   expect(items.length).toBeGreaterThan(0);
   expect(items.map((item) => item.name)).not.toContain("delete_records");
+});
+
+test("configure_receiving issues a signal URL on the server's base URL; the settings show it", async () => {
+  const { app, key, assistant } = await connected();
+  const result = await callTool(app, key, "configure_receiving", { signalUrl: true });
+  expect(result.isError).toBeUndefined();
+  expect(result.structuredContent).toMatchObject({
+    signalUrlStatus: "active",
+    pollAfterSeconds: 900,
+  });
+  expect(String(result.structuredContent?.signalUrl)).toMatch(
+    /^https:\/\/api\.example\.test\/agent-signals\/[\w-]{43}$/,
+  );
+  const [listed] = await createExternalAssistantRepository(f.db, "alice", f.orgA).list();
+  expect(listed).toMatchObject({ id: assistant.id, connection: { signalUrl: "active" } });
+  expect((await callTool(app, key, "get_overview")).structuredContent?.receiving).toEqual({
+    signalUrl: "active",
+  });
 });
 
 test("turning the assistant off stops its key at once", async () => {

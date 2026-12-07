@@ -9,6 +9,7 @@ import type { GoogleLinkTickets } from "./auth/google/link";
 import { createDesktopService, type DesktopConfig } from "./desktop/service";
 import { createExternalMcpService } from "./mcp/service";
 import type { CommittedPublisher } from "./shared/committed";
+import { createSignalReader } from "./signals/route";
 import type { ObjectStorage } from "./storage/types";
 import { createDeviceService } from "./v1/agent-work/device-service";
 import { createHostService } from "./v1/agent-work/host-service";
@@ -118,6 +119,7 @@ export function createServices(deps: {
     work: createWorkService(deps),
     mcp: createMcpService(deps),
     externalMcp: createExternalMcpService(deps),
+    signals: createSignalReader(deps),
     organizations: createOrganizationService(deps),
     notificationPreferences: createNotificationPreferencesService(deps),
     push: createPushService({ publish: deps.publish, publicKey: deps.pushPublicKey }),
