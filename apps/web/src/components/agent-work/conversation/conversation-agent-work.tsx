@@ -6,7 +6,6 @@ import type {
 } from "@substrate/contracts/agent-work";
 
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
@@ -40,7 +39,6 @@ import {
   presenceStatus,
   presenceThread,
 } from "@/lib/agent-work/conversation/presence";
-import { proposalSourceLink } from "@/lib/agent-work/links";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
 import {
   agentStatus,
@@ -48,7 +46,6 @@ import {
   queueAhead,
   turnMood,
   turnTone,
-  waits,
 } from "@/lib/agent-work/status";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { agentLink } from "@/lib/navigation/record-links";
@@ -61,7 +58,6 @@ import {
 } from "@/queries/agent-work/server";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { useRealtimeLive } from "@/queries/realtime/health";
-import { CornerUpLeft } from "lucide-react";
 
 /** Reads which turns are in view, so scrolling re-renders only the notice. */
 function VisibleTurns({
@@ -225,7 +221,7 @@ export function ConversationAgentWork({
       threadId,
     );
     const waitingItems = itemPlacements(items, turns, conversation.id);
-    const { cards, backlinks } = requestPlacements(requests.data ?? [], anchors, conversation.id);
+    const cards = requestPlacements(requests.data ?? [], anchors, conversation.id);
     const agentOf = (item: AgentWorkItemView) => sessions.get(item.sessionId)?.userAgentId ?? "";
     const { openRequest, outputs, itemsByAgent, uncertainIds } = messageWorkLookups(
       turns,
@@ -356,39 +352,17 @@ export function ConversationAgentWork({
       work: (message) => {
         const placed = placements.get(message.id) ?? [];
         const requestCards = cards.get(message.id) ?? [];
-        const waiting = waitingItems.get(message.id) ?? [];
-        const created = backlinks.get(message.id) ?? [];
-        const present = presenceAt.get(message.id) ?? [];
-        const empty = [placed, requestCards, waiting, created, present].every(
-          (list) => !list.length,
+        // Under the owner's message, only a message the owner must resend or discard shows.
+        const waiting = (waitingItems.get(message.id) ?? []).filter(
+          (item) => queuedReplies.has(item.id) || item.status === "uncertain",
         );
+        const present = presenceAt.get(message.id) ?? [];
+        const empty = [placed, requestCards, waiting, present].every((list) => !list.length);
         if (empty) return null;
         return (
           <>
-            {created.map((request) => {
-              const link = proposalSourceLink(organizationId, request);
-              return (
-                <div key={`b${request.id}`} className="pr-4 pl-16">
-                  <p className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                    <CornerUpLeft aria-hidden="true" className="size-3.5 shrink-0" />
-                    <span>You approved this</span>
-                    {link?.link && link.label ? (
-                      <Link
-                        {...link.link}
-                        className="min-w-0 truncate font-medium text-primary hover:underline"
-                      >
-                        from {link.label}
-                      </Link>
-                    ) : (
-                      <span>from a conversation you can’t open</span>
-                    )}
-                  </p>
-                </div>
-              );
-            })}
             {waiting.map((item) => {
               const asReply = queuedReplies.has(item.id);
-              if (waits(item) && !asReply) return null;
               const agentId = agentOf(item);
               const sameAgent = itemsByAgent.get(agentId) ?? [];
               const status = statusByAgent?.get(agentId);
@@ -488,7 +462,6 @@ export function ConversationAgentWork({
           status: [...shared, ...placed.flatMap((entry) => [entry, openRequest(entry.id)])],
           work: [
             ...shared,
-            ...(backlinks.get(messageId) ?? []),
             ...(waitingItems.get(messageId) ?? []).flatMap((item) => {
               const agentId = agentOf(item);
               const status = statusByAgent?.get(agentId);

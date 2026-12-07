@@ -129,15 +129,7 @@ export function requestPlacements(
   conversationId: string,
 ) {
   const cards = new Map<string, AgentRequestView[]>();
-  const backlinks = new Map<string, AgentRequestView[]>();
   for (const request of requests) {
-    const receipt = request.proposal?.outcome;
-    if (
-      receipt?.status === "executed" &&
-      receipt.receipt.kind === "message" &&
-      receipt.receipt.conversationId === conversationId
-    )
-      add(backlinks, receipt.receipt.id, request);
     const { place } = request;
     // Closed requests leave no result here; the Agents app keeps their history.
     if (!isOpenRequest(request)) continue;
@@ -145,5 +137,5 @@ export function requestPlacements(
     const anchor = place.anchorMessageId ?? turnAnchors.get(request.turnId);
     if (anchor) add(cards, anchor, request);
   }
-  return { cards, backlinks };
+  return cards;
 }

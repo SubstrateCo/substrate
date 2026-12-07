@@ -40,7 +40,6 @@ export function PendingReply({
   mood,
   tone,
   status,
-  line,
   shared,
   children,
 }: {
@@ -49,7 +48,6 @@ export function PendingReply({
   mood: WorkMood | null;
   tone: WorkTone;
   status: ReactNode;
-  line?: ReactNode;
   /** Every reader of the conversation sees it, so it carries no "Only visible to you" lock. */
   shared?: boolean;
   children?: ReactNode;
@@ -86,7 +84,6 @@ export function PendingReply({
           ),
         }}
       >
-        {line && <p className="text-sm leading-6 text-muted-foreground">{line}</p>}
         {children}
       </MessageRowLayout>
     </section>

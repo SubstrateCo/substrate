@@ -11,7 +11,6 @@ import { useRef, useState } from "react";
 
 import { NeedsAttention } from "../attention/needs-attention";
 import type { TurnVisibilityChange } from "../conversation/turn-visibility";
-import { TechnicalDetails } from "../work-ui";
 import { PendingReply } from "./pending-reply";
 import { useStopTurn } from "./use-stop-turn";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
@@ -26,10 +25,8 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { useNow } from "@/hooks/timing/use-now";
 import { useVisibilityReport } from "@/hooks/use-visibility-report";
 import {
-  failedWorkNote,
   itemStatus,
   queuedMood,
-  silentLabel,
   stoppedNeedsYouLabel,
   turnLabel,
   turnMood,
@@ -56,7 +53,6 @@ export function TurnLabel({ turn, openRequest }: Pick<TurnProps, "turn" | "openR
 }
 
 export function TurnStatus(props: TurnProps) {
-  if (turnTone(props.turn, props.openRequest) === "muted") return null;
   return <LiveTurnStatus {...props} />;
 }
 
@@ -116,6 +112,7 @@ function LiveTurnStatus({ turn, openRequest, onTranscript, onVisibilityChange }:
   );
 }
 
+/** The message row shows only the turn's status, except a stop that needs the owner to act. */
 function TurnBody({
   turn,
   agentName,
@@ -125,22 +122,14 @@ function TurnBody({
   agentName: string;
   uncertainItemIds?: readonly string[];
 }) {
-  if (turn.status === "failed")
-    return (
-      <div className="mt-1 grid max-w-180 gap-1.5">
-        <p className="text-xs text-destructive">{failedWorkNote}</p>
-        {turn.error?.trim() && <TechnicalDetails>{turn.error}</TechnicalDetails>}
-      </div>
-    );
-  if (turn.status === "needs_attention")
-    return (
-      <MessageCard icon={TriangleAlert} tone="attention" title={stoppedNeedsYouLabel}>
-        <MessageCardBody>
-          <NeedsAttention turn={turn} agentName={agentName} uncertainItemIds={uncertainItemIds} />
-        </MessageCardBody>
-      </MessageCard>
-    );
-  return null;
+  if (turn.status !== "needs_attention") return null;
+  return (
+    <MessageCard icon={TriangleAlert} tone="attention" title={stoppedNeedsYouLabel}>
+      <MessageCardBody>
+        <NeedsAttention turn={turn} agentName={agentName} uncertainItemIds={uncertainItemIds} />
+      </MessageCardBody>
+    </MessageCard>
+  );
 }
 
 export function TurnWork({
@@ -157,18 +146,9 @@ export function TurnWork({
   const { userId } = useWorkspaceScope();
   const { data: avatar } = useQuery(agentAvatarQueryOptions(userId, turn.userAgentId));
   const tone = turnTone(turn, openRequest);
-  if (underReply)
-    return (
-      <div className="pr-4 pl-16">
-        {tone === "muted" ? (
-          <p className="mt-1 text-xs text-muted-foreground">{silentLabel}</p>
-        ) : (
-          <TurnBody turn={turn} agentName={agentName} uncertainItemIds={uncertainItemIds} />
-        )}
-      </div>
-    );
   const body = <TurnBody turn={turn} agentName={agentName} uncertainItemIds={uncertainItemIds} />;
-  const line = tone === "muted" ? silentLabel : undefined;
+  if (underReply)
+    return turn.status === "needs_attention" && <div className="pr-4 pl-16">{body}</div>;
   return (
     <PendingReply
       name={agentName}
@@ -176,7 +156,6 @@ export function TurnWork({
       mood={turnMood(turn, openRequest)}
       tone={tone}
       status={<TurnStatus {...props} />}
-      line={line}
     >
       {body}
     </PendingReply>
@@ -287,7 +266,6 @@ export function InboxReceipt({
             {status.label}
           </span>
         }
-        line="Hasn’t started yet"
       />
     );
   return (
