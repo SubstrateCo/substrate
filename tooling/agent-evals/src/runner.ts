@@ -902,10 +902,13 @@ export async function runScenario(
       return turnRecord;
     }
 
+    // One claim can lease a turn in each of several sessions, such as a weekly review and a memory
+    // review. The turns run one at a time, so the others wait here.
+    const leased: HostTurn[] = [];
     async function claim(attempts = 40) {
       for (let attempt = 0; attempt < attempts; attempt++) {
-        const claimed = await device.host.claim({});
-        const first = claimed.result.at(0);
+        if (!leased.length) leased.push(...(await device.host.claim({})).result);
+        const first = leased.shift();
         if (first) return first;
         await sleep(500);
       }
@@ -1093,6 +1096,12 @@ export async function runScenario(
       const turnRecord = await runTurn(hostTurn, around);
       turnRecord.step = entry.id ?? entry.type;
       record.turns.push(turnRecord);
+      // Turns leased together with this one run now, as on a host, not in place of a later step's.
+      for (let other = leased.shift(); other; other = leased.shift()) {
+        const otherRecord = await runTurn(other);
+        otherRecord.step = `${entry.id ?? entry.type}:other`;
+        record.turns.push(otherRecord);
+      }
       // A failed memory review loses one review, not the run.
       if (entry.type === "reflect") continue;
       if (turnRecord.status !== "completed") {
