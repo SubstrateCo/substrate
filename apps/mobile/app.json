@@ -5,13 +5,19 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "scheme": "substrate-mobile",
+    "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.substrate.mobile"
     },
     "android": {
-      "package": "com.substrate.mobile"
+      "package": "com.substrate.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-foreground.png",
+        "monochromeImage": "./assets/adaptive-monochrome.png",
+        "backgroundColor": "#195daa"
+      }
     },
     "web": {
       "bundler": "metro",
@@ -19,7 +25,15 @@
     },
     "plugins": [
       "expo-router",
-      "expo-splash-screen",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 96,
+          "backgroundColor": "#f6f7f8",
+          "dark": { "backgroundColor": "#101213" }
+        }
+      ],
       "expo-status-bar",
       "expo-secure-store",
       "@apollohg/react-native-rich-text-editor",
@@ -32,7 +46,10 @@
         }
       ],
       "expo-image",
-      "expo-notifications",
+      [
+        "expo-notifications",
+        { "icon": "./assets/notification-icon.png", "color": "#195daa" }
+      ],
       "@react-native-community/datetimepicker"
     ],
     "experiments": {
