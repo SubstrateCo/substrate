@@ -14,6 +14,7 @@ import {
   MessageActionSheet,
   MessageActionsMenu,
   MessageReactions,
+  MessageRepliesLink,
   MessageToolbar,
 } from "./message-interactions";
 import { MoveThreadDialog } from "./move-thread-dialog";
@@ -181,7 +182,18 @@ export function MessageItem({
     content = (
       <>
         {message.meeting ? (
-          <CallMessage message={{ ...message, meeting: message.meeting }} />
+          <CallMessage
+            message={{ ...message, meeting: message.meeting }}
+            replies={
+              onThread && (
+                <MessageRepliesLink
+                  message={message}
+                  onThread={onThread}
+                  unreadReplies={unreadReplies}
+                />
+              )
+            }
+          />
         ) : (
           <ReferencedMessageBody context={context} body={message.body} />
         )}
@@ -286,7 +298,8 @@ export function MessageItem({
             message={message}
             onReact={onReact}
             pending={reaction.isPending}
-            onThread={onThread}
+            // A call shows its replies on the call line.
+            onThread={message.meeting ? undefined : onThread}
             unreadReplies={unreadReplies}
             onViewAll={(emoji, trigger) => open({ kind: "reactions", emoji }, trigger)}
           />
