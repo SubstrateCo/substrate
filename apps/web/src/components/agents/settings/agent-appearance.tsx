@@ -47,6 +47,14 @@ const bodyLabels: Record<AvatarBody, string> = {
   heart: "Heart",
   snowflake: "Snowflake",
   crystal: "Crystal",
+  cloud: "Cloud",
+  star: "Star",
+  clover: "Clover",
+  shield: "Shield",
+  flower: "Flower",
+  egg: "Egg",
+  diamond: "Diamond",
+  gear: "Gear",
 };
 
 const colorLabels: Record<BodyColorName, string> = {

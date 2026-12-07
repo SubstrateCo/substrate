@@ -93,7 +93,8 @@ describe("character bodies", () => {
         expect(end.detailOpacity).toBe(1);
       }
     }
-  });
+    // Pairs grow with the square of the body count, past the default 5 s.
+  }, 30_000);
 
   test("details hide on the back of a turn and return at the front", () => {
     for (const body of ["prism", "lumen"] as const) {

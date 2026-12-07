@@ -45,7 +45,27 @@ describe("avatar codes", () => {
     });
   });
   test("stored codes keep their meaning: preset lists only ever grow at the end", () => {
-    expect(BODIES.slice(0, 6)).toEqual(["circle", "squircle", "pill", "blob", "drop", "hexagon"]);
+    expect(BODIES.slice(0, 19)).toEqual([
+      "circle",
+      "squircle",
+      "pill",
+      "blob",
+      "drop",
+      "hexagon",
+      "prism",
+      "lumen",
+      "heart",
+      "snowflake",
+      "crystal",
+      "cloud",
+      "star",
+      "clover",
+      "shield",
+      "flower",
+      "egg",
+      "diamond",
+      "gear",
+    ]);
     expect(BODY_COLOR_NAMES.slice(0, 11)).toEqual([
       "slate",
       "ink",

@@ -17,14 +17,23 @@ import {
 } from "../../src/index.ts";
 import "./shape-showcase.css";
 
-const FEATURED: readonly AvatarBody[] = ["heart", "hexagon", "snowflake", "crystal"];
+const FEATURED: readonly AvatarBody[] = [
+  "cloud",
+  "star",
+  "clover",
+  "shield",
+  "flower",
+  "egg",
+  "diamond",
+  "gear",
+];
 function look(body: AvatarBody, color: BodyColorName) {
   const config = { ...DEFAULT_CONFIG, body, color };
   return { ...config, eyeColor: readableEyeColors(encodeAvatarCode(config))[0] ?? "ink" };
 }
 
 function bodyDescription(body: AvatarBody): string {
-  return FEATURED.includes(body) && body !== "hexagon" ? "New silhouette" : "Existing silhouette";
+  return FEATURED.includes(body) ? "New silhouette" : "Existing silhouette";
 }
 
 function GesturePreview({
@@ -142,7 +151,7 @@ export function AvatarShowcase() {
           {running ? "Pause animations" : "Resume animations"}
         </button>
         <button aria-pressed={all} onClick={() => setAll(!all)}>
-          {all ? "Show four featured shapes" : "Show all 10 shapes"}
+          {all ? "Show the new shapes" : `Show all ${AVAILABLE_BODIES.length} shapes`}
         </button>
       </div>
 
@@ -235,6 +244,12 @@ export function AvatarShowcase() {
           The snowflake uses six broad arms and a solid face core rather than tiny branches that
           disappear at avatar size. Crystal is an upright, pointed six-sided silhouette. Hexagon
           keeps its original rounded geometry. Heart has two lobes, a clear notch, and a lower tip.
+        </p>
+        <p>
+          Cloud has three bumps over a flat base. Star is a fat five-point star with soft tips.
+          Clover has four lobes and stands on two of them. Flower has eight petals. Shield has a
+          flat top and a pointed base. Egg is narrow at the top. Diamond is a rounded square on its
+          corner. Gear has eight flat teeth around a round core.
         </p>
         <p>
           Reduced-motion settings are respected. Offscreen avatars stop drawing until visible. On

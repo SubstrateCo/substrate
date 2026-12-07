@@ -128,6 +128,87 @@ function snowflake(): Point[] {
   }).flat();
 }
 
+type Circle = readonly [x: number, y: number, radius: number];
+
+/** The outline of overlapping circles, seen from the centre. */
+function circleUnion(circles: readonly Circle[]): number[] {
+  return ANGLES.map((angle) => {
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    let farthest = 0;
+    for (const [cx, cy, r] of circles) {
+      const along = cx * dx + cy * dy;
+      const reach = r * r - (cx * cx + cy * cy) + along * along;
+      if (reach >= 0) farthest = Math.max(farthest, along + Math.sqrt(reach));
+    }
+    return farthest;
+  });
+}
+
+function lobes(count: number, distance: number, radius: number, rotation: number): Circle[] {
+  return Array.from({ length: count }, (_, k): Circle => {
+    const angle = rotation + (k * TAU) / count;
+    return [distance * Math.cos(angle), distance * Math.sin(angle), radius];
+  });
+}
+
+/** Three bumps over a flat base. */
+function cloud(): number[] {
+  const base = 0.58;
+  const radii = circleUnion([
+    [-0.5, 0.2, 0.42],
+    [-0.04, -0.14, 0.5],
+    [0.5, 0.22, 0.4],
+    [0, 0.2, 0.42],
+  ]);
+  return radii.map((r, i) => {
+    const down = Math.sin(ANGLES[i] ?? 0);
+    return down > 0 ? Math.min(r, base / down) : r;
+  });
+}
+
+function star(points: number, inner: number): Point[] {
+  return Array.from({ length: points * 2 }, (_, k): Point => {
+    const angle = -Math.PI / 2 + (k * Math.PI) / points;
+    const radius = k % 2 === 0 ? 1 : inner;
+    return [radius * Math.cos(angle), radius * Math.sin(angle)];
+  });
+}
+
+function egg(): Point[] {
+  return Array.from({ length: 160 }, (_, i): Point => {
+    const t = (i / 160) * TAU;
+    return [0.8 * Math.cos(t) * (1 + 0.16 * Math.sin(t)), Math.sin(t)];
+  });
+}
+
+function shield(): Point[] {
+  const right: Point[] = [
+    [0, -0.9],
+    ...arc(0.62, -0.7, 0.2, -Math.PI / 2, 0),
+    ...cubicOutline(
+      [
+        [
+          [0.82, 0.05],
+          [0.82, 0.55],
+          [0.4, 0.85],
+          [0, 1],
+        ],
+      ],
+      40,
+    ),
+  ];
+  return [...right, ...right.toReversed().map(([x, y]): Point => [-x, y])];
+}
+
+/** Flat teeth around a round core, with a tooth at the top. */
+function gear(teeth: number, core: number): number[] {
+  return ANGLES.map((angle) => {
+    const tooth = Math.min(1, Math.max(0, 0.5 + 1.6 * Math.cos(teeth * (angle + Math.PI / 2))));
+    return core + (1 - core) * tooth;
+  });
+}
+
 function soften(radii: number[], passes: number): number[] {
   let out = radii;
   for (let p = 0; p < passes; p++) {
@@ -213,6 +294,14 @@ const BODY_PROFILES: Record<AvatarBody, BodyGeometry> = {
       0,
     ),
   ),
+  cloud: geometry(soften(cloud(), 1), 0.04),
+  star: coreFace(geometry(soften(radialFromOutline(star(5, 0.58)), 2), 0.04), 0.88),
+  clover: coreFace(geometry(circleUnion(lobes(4, 0.55, 0.45, Math.PI / 4)), 0), 0.92),
+  shield: geometry(soften(radialFromOutline(shield()), 1), -0.12),
+  flower: coreFace(geometry(circleUnion(lobes(8, 0.66, 0.27, -Math.PI / 2)), 0), 0.92),
+  egg: geometry(radialFromOutline(egg()), 0.1),
+  diamond: coreFace(geometry(radialFromOutline(roundedPolygon(4, 1, 0.2, 0)), 0), 0.92),
+  gear: coreFace(geometry(gear(8, 0.8), 0), 0.92),
   lumen: {
     ...geometry(
       ANGLES.map(() => 1),
