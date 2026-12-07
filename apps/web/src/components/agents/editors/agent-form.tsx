@@ -170,6 +170,7 @@ export function AgentForm({
                         field={field}
                         id={`${formId}-name`}
                         label="Agent name"
+                        hideLabel
                         fieldClassName="min-w-0"
                         form={formId}
                         required
@@ -207,7 +208,9 @@ export function AgentForm({
                     <>
                       <SettingsDetail title="Model">
                         <Field>
-                          <FieldLabel htmlFor={`${formId}-model`}>Model</FieldLabel>
+                          <FieldLabel htmlFor={`${formId}-model`} className="sr-only">
+                            Model
+                          </FieldLabel>
                           <ModelPicker
                             id={`${formId}-model`}
                             agentId={agent.id}
@@ -223,7 +226,9 @@ export function AgentForm({
                         description="The model it uses to review and organize its memory."
                       >
                         <Field>
-                          <FieldLabel htmlFor={`${formId}-memory-model`}>Memory model</FieldLabel>
+                          <FieldLabel htmlFor={`${formId}-memory-model`} className="sr-only">
+                            Memory model
+                          </FieldLabel>
                           <ModelPicker
                             id={`${formId}-memory-model`}
                             agentId={agent.id}
