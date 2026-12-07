@@ -14,8 +14,8 @@ export function useConversationDrag(
 ) {
   const { setNodeRef, listeners, isDragging } = useDraggable({ id: conversationId });
   const data: RowData = { sectionId, label, rowId: conversationId };
-  // A conversation can show twice, in Recent conversations and in its section, so each drop target
-  // names its section too.
+  // A conversation shows in Recent conversations or in its section, so each drop target names its
+  // list too.
   const { setNodeRef: setDropRef } = useDroppable({
     id: `row:${label}:${conversationId}`,
     data,
