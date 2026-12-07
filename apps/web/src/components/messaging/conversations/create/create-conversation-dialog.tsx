@@ -27,7 +27,7 @@ import {
 } from "@/components/ui/field";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { recipientAgentIds, recipientEmails } from "@/lib/people/people-picker";
-import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
+import { useOwnAgentTargets } from "@/queries/agents/own-agent-targets";
 import { useCreateConversation } from "@/queries/messaging/conversations/conversations";
 import { workspacePeopleQueryOptions } from "@/queries/organizations/people";
 
@@ -84,7 +84,7 @@ export function CreateConversationDialog({
 }) {
   const { organizationId, userId } = useWorkspaceScope();
   const workspacePeople = useQuery(workspacePeopleQueryOptions(organizationId));
-  const catalog = useQuery(agentCatalogQueryOptions(userId));
+  const own = useOwnAgentTargets(userId, organizationId);
   const people = workspacePeople.isSuccess
     ? workspacePeople.data.filter((person) => person.id !== userId)
     : [];
@@ -148,7 +148,7 @@ export function CreateConversationDialog({
       pending={pending}
       disabled={missing > 0 && !unfinishedRecipient.pendingText.trim()}
       status={missing > 0 ? recipientStatus(kind, chosen) : null}
-      error={submit.error ?? catalog.error}
+      error={submit.error ?? own.error}
       errorDescription="We couldn’t create this conversation. Check the people and try again."
       onClose={onClose}
       onRestoreFocus={onRestoreFocus}
@@ -170,7 +170,7 @@ export function CreateConversationDialog({
               <PeoplePicker
                 id="conversation-recipients"
                 people={kind === "agent_dm" ? [] : people}
-                agents={(catalog.data?.agents ?? []).filter((agent) => agent.enabled)}
+                agents={own.targets}
                 allowEmail={false}
                 value={field.state.value}
                 max={isDirectConversation(kind) ? 1 : undefined}

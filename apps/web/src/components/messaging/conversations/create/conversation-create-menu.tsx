@@ -1,8 +1,9 @@
 import type { StartableConversationKind } from "@substrate/contracts/messaging/input";
-import type { PickerAgent, PickerPerson } from "@substrate/contracts/people/picker";
+import type { PickerPerson } from "@substrate/contracts/people/picker";
 
 import { useRef, useState, type ReactNode } from "react";
 
+import { ProviderMark } from "@/components/agents/provider-mark/provider-mark";
 import { useWorkspaceSearch } from "@/components/context/search/workspace-search-request";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { IconAction } from "@/components/feedback/actions/icon-action";
@@ -17,6 +18,7 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { actorIdentity, actorLabel } from "@/lib/actors/identity";
+import type { OwnAgentTarget } from "@/lib/agents/own-agent-targets";
 import { Compass, MessageCircle, Plus, Users } from "lucide-react";
 
 // Section tools stay small beside a label, but a finger needs a larger target.
@@ -25,7 +27,7 @@ const sectionActionClass = "pointer-coarse:size-9 [&_svg:not([class*='size-'])]:
 type Choice =
   | { kind: "create"; conversation: StartableConversationKind }
   | { kind: "person"; person: PickerPerson }
-  | { kind: "agent"; agent: PickerAgent };
+  | { kind: "agent"; agent: OwnAgentTarget };
 
 function SectionAction({
   label,
@@ -72,10 +74,10 @@ export function DirectMessageCreateMenu({
 }: {
   loading?: boolean;
   people?: PickerPerson[];
-  agents?: PickerAgent[];
+  agents?: OwnAgentTarget[];
   onCreate: (kind: StartableConversationKind) => void;
   onMessagePerson?: (person: PickerPerson) => void;
-  onMessageAgent?: (agent: PickerAgent) => void;
+  onMessageAgent?: (agent: OwnAgentTarget) => void;
   /** Lets the owner load `people` and `agents` only while the menu is open. */
   onOpenChange?: (open: boolean) => void;
 }) {
@@ -182,6 +184,7 @@ export function DirectMessageCreateMenu({
                   >
                     <ActorAvatar actor={actor} />
                     <span className="truncate font-medium">{agent.name}</span>
+                    {agent.provider && <ProviderMark provider={agent.provider} size="xs" />}
                   </CommandItem>
                 );
               })}

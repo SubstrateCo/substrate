@@ -15,7 +15,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { AddMembersError } from "@/lib/messaging/add-members";
 import { conversationTextLabel, type Conversation } from "@/lib/messaging/conversations";
 import { recipientKey, recipientSummary } from "@/lib/people/people-picker";
-import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
+import { useOwnAgentTargets } from "@/queries/agents/own-agent-targets";
 import {
   useAddMembers,
   useConversationMembers,
@@ -31,7 +31,7 @@ const addCopy: Record<
     placeholder: "Search people and agents",
   },
   agents: {
-    description: "Add your agents here. They read with your access and run on your desktop.",
+    description: "Your agents and assistants act with your access.",
     placeholder: "Search your agents",
     unfinished: "Choose an agent from the list, or clear your search.",
   },
@@ -59,15 +59,13 @@ export function AddMembersDialog({
   const { organizationId, userId } = useWorkspaceScope();
   const allowEmail = conversation.canManage;
   const canAddAgents = canManageOwnAgents(conversation);
-  const catalog = useQuery({ ...agentCatalogQueryOptions(userId), enabled: canAddAgents });
+  const own = useOwnAgentTargets(userId, organizationId, canAddAgents);
   const memberAgents = new Set(
     conversation.members.flatMap((member) =>
       member.type === "agent" && member.agentId ? [member.agentId] : [],
     ),
   );
-  const agents = (canAddAgents ? (catalog.data?.agents ?? []) : []).filter(
-    (agent) => agent.enabled && !memberAgents.has(agent.id),
-  );
+  const agents = (canAddAgents ? own.targets : []).filter((agent) => !memberAgents.has(agent.id));
   // A channel's people load with the dialog; until then, everyone is offered.
   const current = useConversationMembers(organizationId, conversation) ?? conversation.members;
   const members = new Set(humanMembers(current).map((member) => member.userId));
@@ -80,9 +78,7 @@ export function AddMembersDialog({
   );
   const add = useAddMembers(organizationId, conversation.id);
   const error =
-    add.error ??
-    (allowEmail ? workspacePeople.error : null) ??
-    (canAddAgents ? catalog.error : null);
+    add.error ?? (allowEmail ? workspacePeople.error : null) ?? (canAddAgents ? own.error : null);
   const name = conversationTextLabel(conversation);
   const channel = conversation.kind === "channel";
   const pending = add.isPending;
