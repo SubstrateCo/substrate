@@ -9,7 +9,13 @@ import {
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { recordActivities } from "../../activity/activity";
-import { asAssistant, assistantDm, externalAssistant, inboxOf, joinConversation } from "./test-support";
+import {
+  asAssistant,
+  assistantDm,
+  externalAssistant,
+  inboxOf,
+  joinConversation,
+} from "./test-support";
 import { newestInboxItemId } from "./tools";
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
@@ -83,10 +89,12 @@ test("get_item_context returns the thread, and hides it once the owner leaves th
     instructions: null,
     truncated: false,
   });
-  expect(context.messages.map(({ id, body, author }) => ({ id, body, kind: author.kind }))).toEqual([
-    { id: root.id, body: "Launch plan", kind: "owner" },
-    { id: asked.id, body: `${mention(assistant.actorId)} summarize`, kind: "owner" },
-  ]);
+  expect(context.messages.map(({ id, body, author }) => ({ id, body, kind: author.kind }))).toEqual(
+    [
+      { id: root.id, body: "Launch plan", kind: "owner" },
+      { id: asked.id, body: `${mention(assistant.actorId)} summarize`, kind: "owner" },
+    ],
+  );
 
   await f.db
     .update(messagingParticipants)
@@ -103,9 +111,9 @@ test("get_item_context returns the thread, and hides it once the owner leaves th
     record: null,
     instructions: expect.stringContaining("no longer available"),
   });
-  expect(
-    (await rejection(tools.reply({ itemId: item!.id, body: "Done" }))).message,
-  ).toContain("Post with to instead");
+  expect((await rejection(tools.reply({ itemId: item!.id, body: "Done" }))).message).toContain(
+    "Post with to instead",
+  );
 });
 
 test("get_item_context names the record of a record item, with the work to do", async () => {
@@ -118,9 +126,10 @@ test("get_item_context names the record of a record item, with the work to do", 
     .set({ responsibleActorEntityId: assistant.actorId })
     .where(eq(entities.entityId, task.entityId));
   await f.db.transaction((tx) =>
-    recordActivities(new RepositoryContext(tx, { organizationId: f.orgA, actorEntityId: f.alice }), [
-      { entityId: task.entityId, action: "assignee_changed" },
-    ]),
+    recordActivities(
+      new RepositoryContext(tx, { organizationId: f.orgA, actorEntityId: f.alice }),
+      [{ entityId: task.entityId, action: "assignee_changed" }],
+    ),
   );
   const [item] = await inboxOf(f);
   expect(await asAssistant(f, assistant).getItemContext(item!.id)).toMatchObject({
@@ -136,7 +145,10 @@ test("reply with itemId answers in the item's thread as the assistant and marks 
   const alice = f.messaging("alice");
   const channel = await alice.createConversation({ kind: "channel", name: "planning" });
   await joinConversation(f, channel.id, assistant);
-  const asked = await alice.sendMessage(channel.id, `${mention(assistant.actorId)} draft the brief`);
+  const asked = await alice.sendMessage(
+    channel.id,
+    `${mention(assistant.actorId)} draft the brief`,
+  );
   const [item] = await inboxOf(f);
   const verifiedAt = async () =>
     (
@@ -203,13 +215,21 @@ test("acknowledge_item compares the revision, and repeating a handled acknowledg
 
   const claimed = await tools.acknowledge({ itemId, state: "in_progress", expectedRevision: 1 });
   expect(claimed.item).toMatchObject({ state: "in_progress", revision: 2, handledAt: null });
-  const stale = await rejection(tools.acknowledge({ itemId, state: "handled", expectedRevision: 1 }));
+  const stale = await rejection(
+    tools.acknowledge({ itemId, state: "handled", expectedRevision: 1 }),
+  );
   expect(stale).toBeInstanceOf(ConflictError);
   expect(stale.message).toContain("revision 2 with state in_progress");
 
   const handled = await tools.acknowledge({ itemId, state: "handled", expectedRevision: 2 });
-  expect(handled.item).toMatchObject({ state: "handled", revision: 3, handledAt: expect.any(String) });
-  expect(await tools.acknowledge({ itemId, state: "handled", expectedRevision: 3 })).toEqual(handled);
+  expect(handled.item).toMatchObject({
+    state: "handled",
+    revision: 3,
+    handledAt: expect.any(String),
+  });
+  expect(await tools.acknowledge({ itemId, state: "handled", expectedRevision: 3 })).toEqual(
+    handled,
+  );
   expect(
     await rejection(tools.acknowledge({ itemId, state: "in_progress", expectedRevision: 3 })),
   ).toBeInstanceOf(ConflictError);

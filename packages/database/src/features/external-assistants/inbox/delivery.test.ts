@@ -62,9 +62,10 @@ test("the owner's mention delivers, and wins over a direct message", () => {
 
 test("a message outside an agent DM without a mention, also a thread reply, delivers nothing", () => {
   for (const conversationKind of ["channel", "group", "dm", "discussion"] as const)
-    expect(
-      decideExternalDelivery(messageInput({ conversationKind, threadId: "root" })),
-    ).toEqual({ type: "deny", reason: "not_triggered" });
+    expect(decideExternalDelivery(messageInput({ conversationKind, threadId: "root" }))).toEqual({
+      type: "deny",
+      reason: "not_triggered",
+    });
 });
 
 test("agents never give an assistant work, including the assistant itself", () => {
@@ -82,7 +83,9 @@ test("agents never give an assistant work, including the assistant itself", () =
 
 test("another person's message delivers nothing", () => {
   expect(
-    decideExternalDelivery(messageInput({ author: { kind: "human", userId: "bob" }, mentioned: true })),
+    decideExternalDelivery(
+      messageInput({ author: { kind: "human", userId: "bob" }, mentioned: true }),
+    ),
   ).toEqual({ type: "deny", reason: "not_owner" });
 });
 

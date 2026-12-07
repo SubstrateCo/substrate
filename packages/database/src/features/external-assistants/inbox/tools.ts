@@ -10,7 +10,12 @@ import { externalAssistants } from "../../../core/actors/external-assistants.sch
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
-import { AccessDeniedError, AppDisabledError, ConflictError, ValidationError } from "../../../errors";
+import {
+  AccessDeniedError,
+  AppDisabledError,
+  ConflictError,
+  ValidationError,
+} from "../../../errors";
 import { mcpMessagingQueries } from "../../mcp/messaging/messaging";
 import { replyConversation } from "../../mcp/messaging/publishing";
 import { afterEntityCursor } from "../../mcp/pagination";
@@ -42,8 +47,14 @@ function view(row: Row): InboxItem {
   };
 }
 
-function denied(error: unknown) {
-  return error instanceof AccessDeniedError || error instanceof AppDisabledError;
+/** The read's result, or null when the reader can no longer open its source. */
+async function unlessDenied<T>(read: () => Promise<T>): Promise<T | null> {
+  try {
+    return await read();
+  } catch (error) {
+    if (error instanceof AccessDeniedError || error instanceof AppDisabledError) return null;
+    throw error;
+  }
 }
 
 /** The newest item of an assistant, for its signal. One read of the assistant index. */
@@ -85,28 +96,25 @@ export function externalInboxTools(ctx: RepositoryContext, assistant: ExternalAs
 
   /** Where a reply to a message item goes, when the assistant can still open the message. */
   async function messagePlace(messageId: string) {
-    try {
-      const { message } = await requireMessage(db, identity, messageId);
-      return { conversationId: message.conversationId, threadId: message.threadId ?? message.id };
-    } catch (error) {
-      if (denied(error)) return null;
-      throw error;
-    }
+    const found = await unlessDenied(() => requireMessage(db, identity, messageId));
+    if (!found) return null;
+    const { message } = found;
+    return { conversationId: message.conversationId, threadId: message.threadId ?? message.id };
   }
 
   async function messageContext(messageId: string) {
-    let thread;
-    try {
-      thread = await mcpMessagingQueries(ctx, identity).readThread({
-        messageId,
-        limit: threadCap,
-      });
-    } catch (error) {
-      if (!denied(error)) throw error;
-      return { place: null, messages: [], instructions: unavailable, truncated: false };
-    }
+    const thread = await unlessDenied(() =>
+      mcpMessagingQueries(ctx, identity).readThread({ messageId, limit: threadCap }),
+    );
+    if (!thread) return { place: null, messages: [], instructions: unavailable, truncated: false };
     const messages = [thread.root, ...thread.replies.items].map(
-      ({ id, author, body, createdAt, attachments }) => ({ id, author, body, createdAt, attachments }),
+      ({ id, author, body, createdAt, attachments }) => ({
+        id,
+        author,
+        body,
+        createdAt,
+        attachments,
+      }),
     );
     return {
       place: { conversationId: thread.conversationId, threadId: thread.root.id },
@@ -117,13 +125,8 @@ export function externalInboxTools(ctx: RepositoryContext, assistant: ExternalAs
   }
 
   async function recordContext(entityId: string) {
-    let access;
-    try {
-      access = await ctx.requireAccess(entityId, "view");
-    } catch (error) {
-      if (!denied(error)) throw error;
-      return { record: null, instructions: unavailable };
-    }
+    const access = await unlessDenied(() => ctx.requireAccess(entityId, "view"));
+    if (!access) return { record: null, instructions: unavailable };
     const { entity } = access;
     const type: RecordType = recordTypes[entity.entityType];
     const role = type.responsible?.label.toLowerCase() ?? "responsible actor";
@@ -133,8 +136,26 @@ export function externalInboxTools(ctx: RepositoryContext, assistant: ExternalAs
     };
   }
 
+  /** The thread a reply posts in: the item's place, or the `to` thread. */
+  async function replyTarget(input: ExternalToolInput<"reply">) {
+    if (input.to)
+      return {
+        conversationId: await replyConversation(ctx, input.to),
+        threadId: input.to.threadId,
+      };
+    const row = await loadItem(input.itemId!);
+    const place = row.sourceRef.messageId ? await messagePlace(row.sourceRef.messageId) : null;
+    if (!place)
+      throw new ValidationError(
+        `Item ${row.id} has no thread you can answer in. Post with to instead, then mark the item handled with acknowledge_item.`,
+      );
+    return place;
+  }
+
   return {
-    async get_inbox(input: ExternalToolInput<"get_inbox">): Promise<ExternalToolOutput<"get_inbox">> {
+    async get_inbox(
+      input: ExternalToolInput<"get_inbox">,
+    ): Promise<ExternalToolOutput<"get_inbox">> {
       const cursor = afterEntityCursor(ctx, "get_inbox", input);
       const rows = await db
         .select()
@@ -175,24 +196,18 @@ export function externalInboxTools(ctx: RepositoryContext, assistant: ExternalAs
         throw new ValidationError(
           "Set itemId to answer an inbox item, or to to post in another thread: one of them, not both.",
         );
-      let target: { conversationId: string; threadId: string };
-      if (input.itemId) {
-        const row = await loadItem(input.itemId);
-        const place = row.sourceRef.messageId ? await messagePlace(row.sourceRef.messageId) : null;
-        if (!place)
-          throw new ValidationError(
-            `Item ${row.id} has no thread you can answer in. Post with to instead, then mark the item handled with acknowledge_item.`,
-          );
-        target = place;
-      } else {
-        const to = input.to!;
-        target = { conversationId: await replyConversation(ctx, to), threadId: to.threadId };
-      }
+      const target = await replyTarget(input);
       const message = await sendMessageAs(
         ctx,
         identity,
         { actor: { entityId: assistant.actorEntityId, type: "agent" }, authorName: assistant.name },
-        { ...target, body: input.body, requestId: input.requestId },
+        {
+          ...target,
+          body: input.body,
+          requestId: input.requestId,
+          // The executor claimed this request's ledger row, and a replay never reaches the handler.
+          freshRequest: true,
+        },
       );
       let handledItemId: string | null = null;
       if (input.itemId) {

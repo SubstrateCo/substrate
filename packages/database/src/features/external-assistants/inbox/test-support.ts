@@ -1,5 +1,4 @@
 import { externalStaticTools } from "@substrate/contracts/external-assistants/tools";
-import type { z } from "zod";
 
 import { workspaceContext } from "../../../core/session/workspace";
 import { actors, messagingConversations, messagingParticipants } from "../../../schema";
@@ -9,6 +8,7 @@ import type { ExternalAssistantIdentity } from "../identity/repository";
 import { externalInboxItems } from "./inbox.schema";
 import { externalInboxTools } from "./tools";
 import { asc, eq } from "drizzle-orm";
+import type { z } from "zod";
 
 type Fixture = ReturnType<typeof setupDatabase>;
 type Tools = typeof externalStaticTools;
@@ -86,8 +86,7 @@ export function asAssistant(f: Fixture, assistant: Assistant) {
   return {
     getInbox: (input: z.input<Tools["get_inbox"]["input"]> = {}) =>
       run((tools) => tools.get_inbox(externalStaticTools.get_inbox.input.parse(input))),
-    getItemContext: (itemId: string) =>
-      run((tools) => tools.get_item_context({ itemId })),
+    getItemContext: (itemId: string) => run((tools) => tools.get_item_context({ itemId })),
     reply: (input: Omit<z.input<Tools["reply"]["input"]>, "requestId">) =>
       run((tools) =>
         tools.reply(
@@ -95,6 +94,8 @@ export function asAssistant(f: Fixture, assistant: Assistant) {
         ),
       ),
     acknowledge: (input: z.input<Tools["acknowledge_item"]["input"]>) =>
-      run((tools) => tools.acknowledge_item(externalStaticTools.acknowledge_item.input.parse(input))),
+      run((tools) =>
+        tools.acknowledge_item(externalStaticTools.acknowledge_item.input.parse(input)),
+      ),
   };
 }

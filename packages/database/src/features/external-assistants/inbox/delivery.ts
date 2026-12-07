@@ -20,14 +20,18 @@ import { externalInboxItems } from "./inbox.schema";
 import { and, eq, exists, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
-/** The assistant a delivery is for, with what decides whether it receives work. */
-export type DeliveryAssistant = {
-  assistantId: string;
-  actorId: string;
-  ownerUserId: string;
-  enabled: boolean;
-  deleted: boolean;
-};
+/**
+ * The assistant a delivery is for, with what decides whether it receives work. `responsibleColumns`
+ * names one when a record now has one.
+ */
+export const responsibleAssistant = z.object({
+  assistantId: z.string(),
+  actorId: z.string(),
+  ownerUserId: z.string(),
+  enabled: z.boolean(),
+  deleted: z.boolean(),
+});
+export type DeliveryAssistant = z.infer<typeof responsibleAssistant>;
 
 /** A change that made an assistant responsible for a record. `changedByUserId` is null for an agent. */
 export type ExternalRecordTrigger = {
@@ -94,14 +98,16 @@ export function decideExternalDelivery(input: ExternalDeliveryInput): ExternalDe
   });
   if (kind !== "mention" && kind !== "direct_message")
     return { type: "deny", reason: "not_triggered" };
+  const sourceRef: InboxSourceRef = {
+    messageId: message.id,
+    conversationId: message.conversationId,
+  };
+  // The contract leaves threadId out for a top-level message.
+  if (message.threadId) sourceRef.threadId = message.threadId;
   return {
     type: "deliver",
     reason: kind,
-    sourceRef: {
-      messageId: message.id,
-      conversationId: message.conversationId,
-      ...(message.threadId ? { threadId: message.threadId } : {}),
-    },
+    sourceRef,
     dedupeKey: inboxDedupeKeys.message(message.id),
   };
 }
@@ -125,7 +131,9 @@ async function insertItems(db: DatabaseExecutor, deliveries: Delivery[]) {
         dedupeKey: delivery.dedupeKey,
       })),
     )
-    .onConflictDoNothing({ target: [externalInboxItems.assistantId, externalInboxItems.dedupeKey] });
+    .onConflictDoNothing({
+      target: [externalInboxItems.assistantId, externalInboxItems.dedupeKey],
+    });
   // Wake delivery is queued here (signal URL, webhook).
 }
 
@@ -206,20 +214,17 @@ export async function deliverMessageToExternal(
         facts: { assistant, mentioned: mentioned.has(assistant.actorId) },
       });
       return decision.type === "deliver"
-        ? [{ ...decision, organizationId: scope.organizationId, assistantId: assistant.assistantId }]
+        ? [
+            {
+              ...decision,
+              organizationId: scope.organizationId,
+              assistantId: assistant.assistantId,
+            },
+          ]
         : [];
     }),
   );
 }
-
-/** The assistant that `responsibleColumns` names, when the record now has one. */
-export const responsibleAssistant = z.object({
-  assistantId: z.string(),
-  actorId: z.string(),
-  ownerUserId: z.string(),
-  enabled: z.boolean(),
-  deleted: z.boolean(),
-});
 
 type RecordedEvent = {
   id: string;
