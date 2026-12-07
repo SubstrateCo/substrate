@@ -1,9 +1,10 @@
+import { formatShortDate, parseDateOnly } from "@substrate/contracts/format/date";
+
 import { useId, type ReactNode } from "react";
 
 import { RecordDatePicker } from "@/components/records/properties/date-picker";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
-import { formatShortDate, parseDateOnly } from "@/lib/format/date";
 import { ChevronDown } from "lucide-react";
 
 export function DateField({

@@ -1,3 +1,4 @@
+import { harnessLabel } from "@substrate/contracts/agents/presentation/harness-meta";
 import type { HarnessAuthMethod, HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,7 +17,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { harnessLabel } from "@/lib/agents/harness/harness-meta";
 import { harnessBridge } from "@/lib/desktop/bridges";
 import { harnessModelsQueryOptions } from "@/queries/agents/harness/models";
 import {

@@ -1,4 +1,12 @@
 import type { CalendarEventSummary } from "@substrate/contracts/calendar";
+import {
+  formatDayLabel,
+  formatHour,
+  formatTime,
+  formatTimeRange,
+  formatWeekdayShort,
+  isSameDay,
+} from "@substrate/contracts/format/date";
 
 import { Link, type LinkProps } from "@tanstack/react-router";
 
@@ -14,14 +22,6 @@ import {
   layoutDay,
   nowMinutes,
 } from "@/lib/calendar/events/week-layout";
-import {
-  formatDayLabel,
-  formatHour,
-  formatTime,
-  formatTimeRange,
-  formatWeekdayShort,
-  isSameDay,
-} from "@/lib/format/date";
 import { cva } from "class-variance-authority";
 import { cn } from "cn";
 

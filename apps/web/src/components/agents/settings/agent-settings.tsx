@@ -1,9 +1,17 @@
 import {
+  agentAppCopy,
+  agentSettingsPageDescriptions,
+  agentSettingsPageLabels,
+  agentSettingsPages,
+  type AgentSettingsPage,
+} from "@substrate/contracts/agent-work/presentation/agent-sections";
+import {
   agentOptionalAppIds,
   agentTriggers,
   type AgentConfiguration as AgentConfigurationView,
   type AgentOptionalAppId,
 } from "@substrate/contracts/agents";
+import { savedAgentInput } from "@substrate/contracts/agents/presentation/saved-agent";
 
 import { useQuery } from "@tanstack/react-query";
 import type { LinkProps } from "@tanstack/react-router";
@@ -40,12 +48,6 @@ import { SettingsSectionMenu } from "@/components/layout/settings-section-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import {
-  agentSettingsPageLabels,
-  agentSettingsPages,
-  type AgentSettingsPage,
-} from "@/lib/agent-work/agent-sections";
-import { savedAgentInput } from "@/lib/agents/saved-agent";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { useAgentMutations } from "@/queries/agents/mutations";
 import {
@@ -72,22 +74,8 @@ const pageIcons: Record<AgentSettingsPage, LucideIcon> = {
   mcps: Blocks,
 };
 
-const pageDescriptions: Record<AgentSettingsPage, string> = {
-  overview: "Its name, model and instructions.",
-  appearance: "How it looks in messages, lists and pickers.",
-  running:
-    "Where it runs and which of your messages start its work. Its home desktop keeps each turn’s steps for 90 days after the turn ends.",
-  routines: "Work it starts on a schedule.",
-  subscriptions: "Record changes it listens for, and what it may do about them.",
-  memory: "What it remembers about you and its work. Stored on its home desktop.",
-  skills: "Substrate apps and the skills it can load when a task needs them.",
-  mcps: "Services it can use through MCP. Connections stay on its desktop.",
-};
-
-const appCopy: Record<AgentOptionalAppId, { label: string; description: string }> = {
-  tasks: { label: "Tasks", description: "Create, update and assign tasks and projects." },
-  crm: { label: "CRM", description: "Work with accounts, deals and pipeline stages." },
-};
+const pageDescriptions = agentSettingsPageDescriptions;
+const appCopy: Record<AgentOptionalAppId, { label: string; description: string }> = agentAppCopy;
 
 function PageLoading({ page }: { page: AgentSettingsPage }) {
   switch (page) {

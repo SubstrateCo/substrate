@@ -1,3 +1,13 @@
+import { agentFields } from "@substrate/contracts/agents/presentation/agent-fields";
+import { harnessLabel } from "@substrate/contracts/agents/presentation/harness-meta";
+import {
+  canUseHarness,
+  defaultHarness,
+} from "@substrate/contracts/agents/presentation/harness-readiness";
+import {
+  defaultModelLabel,
+  newAgentSteps,
+} from "@substrate/contracts/agents/presentation/new-agent-steps";
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
@@ -8,7 +18,7 @@ import { useId, useState, type ComponentProps } from "react";
 import { StepList } from "./step-list";
 import { InstructionsField } from "@/components/agents/editors/instructions-field";
 import { HarnessIcon } from "@/components/agents/model-picker/harness-icon";
-import { defaultModelLabel, ModelList } from "@/components/agents/model-picker/model-list";
+import { ModelList } from "@/components/agents/model-picker/model-list";
 import { HarnessSetup } from "@/components/agents/runtime/harness-setup";
 import { RuntimeChoice } from "@/components/agents/runtime/runtime-choice";
 import { useHarnessReadiness } from "@/components/agents/runtime/use-harness-readiness";
@@ -20,32 +30,13 @@ import { SettingsNote } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
 import { FieldDescription, FieldSet } from "@/components/ui/field";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { agentFields } from "@/lib/agents/agent-fields";
-import { harnessLabel } from "@/lib/agents/harness/harness-meta";
-import { canUseHarness, defaultHarness } from "@/lib/agents/harness/harness-readiness";
 import { withSavedModel } from "@/lib/agents/harness/model-choices";
 import { harnessBridge } from "@/lib/desktop/bridges";
 import { harnessModelsQueryOptions } from "@/queries/agents/harness/models";
 import { useAgentMutations } from "@/queries/agents/mutations";
 import { ArrowLeft, Laptop } from "lucide-react";
 
-const steps = [
-  {
-    label: "Runtime",
-    next: "Next: Model",
-    description: "Choose the agent that does the work. It runs on your desktop with your account.",
-  },
-  {
-    label: "Model",
-    next: "Next: Details",
-    description: "Choose the model it thinks with. You can change it later.",
-  },
-  {
-    label: "Details",
-    next: "Create agent",
-    description: "Name it and say what it should help with. You can change everything later.",
-  },
-] as const;
+const steps = newAgentSteps;
 
 const detailFields = agentFields.pick({ name: true, instructions: true });
 

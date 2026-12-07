@@ -1,8 +1,8 @@
 import { memoryLimits, type MemoryEntry, type MemoryScope } from "@substrate/contracts/agent-work";
+import { hiddenSubscriptionRecord } from "@substrate/contracts/agent-work/presentation/subscriptions/subscriptions";
+import { subscription } from "@substrate/contracts/agent-work/presentation/test-support";
 
 import { groupMemories, memoryEditError, memoryTextLimit } from "./memory";
-import { hiddenSubscriptionRecord } from "./subscriptions/subscriptions";
-import { subscription } from "./test-support";
 import { expect, test } from "bun:test";
 
 const entry = (id: string, scope: MemoryScope, text = "Keep replies short."): MemoryEntry => ({

@@ -4,14 +4,13 @@ import type {
   AgentRequestView,
   AgentStatusView,
   AgentUncertainItemView,
-} from "@substrate/contracts/agent-work";
+} from "../../index";
 import {
   needsYouItems,
   recoverySubject,
   stoppedAgentSubject,
   uncertainItemSubject,
-} from "@substrate/contracts/agent-work/needs-you";
-
+} from "../../requests/needs-you";
 import { hiddenConversation } from "../hidden-records";
 import { workSubject } from "../work-console";
 
@@ -88,4 +87,25 @@ export function attentionAgent(entry: AttentionEntry) {
   if (entry.kind === "turn") return { id: entry.turn.userAgentId, ...entry.turn.agent };
   if (entry.kind === "item") return { id: entry.item.userAgentId, ...entry.item.agent };
   return { id: entry.status.userAgentId, ...entry.status.agent };
+}
+
+/**
+ * The agents with entries, by name, and the entries of the chosen one. A filter that names no
+ * agent with entries shows every agent.
+ */
+export function attentionAgentFilter(entries: readonly AttentionEntry[], agentId?: string) {
+  const agents = [
+    ...new Map(
+      entries.map((entry) => {
+        const agent = attentionAgent(entry);
+        return [agent.id, { id: agent.id, name: agent.name }];
+      }),
+    ).values(),
+  ].sort((a, b) => a.name.localeCompare(b.name));
+  const filter =
+    agentId !== undefined && agents.some((agent) => agent.id === agentId) ? agentId : "all";
+  const filtered = entries.filter(
+    (entry) => filter === "all" || attentionAgent(entry).id === filter,
+  );
+  return { agents, filter, filtered };
 }

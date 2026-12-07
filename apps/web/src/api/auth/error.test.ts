@@ -1,6 +1,7 @@
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
+
 import { authError } from "./error";
 import { unwrap } from "./result";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { expect, test } from "bun:test";
 
 test("adapts known auth codes without trusting provider wording", () => {

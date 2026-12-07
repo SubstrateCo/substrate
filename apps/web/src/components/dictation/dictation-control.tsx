@@ -1,8 +1,8 @@
 import type { DictationAPI } from "@substrate/contracts/desktop/dictation-ipc";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
 import { useEffect, useRef, useState } from "react";
 
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";

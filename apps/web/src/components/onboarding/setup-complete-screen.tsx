@@ -1,3 +1,5 @@
+import { invitationRoles } from "@substrate/contracts/organizations/member-policy";
+
 import { linkOptions, useRouter } from "@tanstack/react-router";
 
 import { AuthFrame } from "@/components/auth/auth-frame";
@@ -6,7 +8,6 @@ import { SignOutButton } from "@/components/auth/sign-out/sign-out-button";
 import { DesktopInstall } from "@/components/onboarding/desktop-install";
 import { InvitationManager } from "@/components/organizations/invitations/invitation-manager";
 import { Separator } from "@/components/ui/separator";
-import { invitationRoles } from "@/lib/organizations/member-policy";
 
 export function SetupCompleteScreen({
   organizationId,

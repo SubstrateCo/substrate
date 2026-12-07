@@ -4,6 +4,14 @@ import { z } from "zod";
 /** Unread counts of every conversation, or only of the one named. */
 export const unreadInput = workspaceInput.extend({ conversationId: z.uuid().optional() });
 
+/** The unread counts of one conversation, as a sidebar shows them. */
+export type UnreadRow = {
+  conversationId: string;
+  unreadCount: number;
+  mentionCount: number;
+  badgeCount: number;
+};
+
 export const conversationReadInput = workspaceInput.extend({
   conversationId: z.uuid(),
   messageId: z.uuid(),

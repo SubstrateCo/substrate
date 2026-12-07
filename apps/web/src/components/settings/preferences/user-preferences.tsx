@@ -1,3 +1,8 @@
+import {
+  defaultQuickReactions,
+  replaceQuickReaction,
+} from "@substrate/contracts/messaging/quick-reactions";
+
 import { DesktopUpdateSettings } from "@/components/desktop-updates/desktop-updates";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { SegmentedControl } from "@/components/forms/segmented-control";
@@ -5,8 +10,6 @@ import { SettingsPanel } from "@/components/layout/settings-page";
 import { SettingsCard, SettingsSection, SettingsRow } from "@/components/layout/settings-section";
 import { EmojiPopover } from "@/components/messaging/composer/emoji/emoji-picker";
 import {
-  defaultQuickReactions,
-  replaceQuickReaction,
   setQuickReactions,
   useQuickReactions,
 } from "@/components/messaging/composer/emoji/quick-reactions";

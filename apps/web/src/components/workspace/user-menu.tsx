@@ -1,4 +1,10 @@
+import { initials } from "@substrate/contracts/people/initials";
 import type { PresenceState } from "@substrate/contracts/presence";
+import {
+  availabilityChange,
+  availabilityChoice,
+  availabilityChoiceSchema,
+} from "@substrate/contracts/presence/availability";
 
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -7,11 +13,6 @@ import { useState, type KeyboardEvent } from "react";
 
 import { SignOutButton } from "@/components/auth/sign-out/sign-out-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import {
-  availabilityChange,
-  availabilityChoice,
-  availabilityChoiceSchema,
-} from "@/components/presence/availability";
 import { PresenceIndicator } from "@/components/presence/presence-indicator";
 import { ThemeControl } from "@/components/theme/theme-control";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -27,7 +28,6 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { useInstallOffer } from "@/hooks/use-install-offer";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { initials } from "@/lib/people/initials";
 import { promptInstall } from "@/lib/pwa/install";
 import {
   presencePreferencesOptions,

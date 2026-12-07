@@ -1,5 +1,4 @@
-import type { PresencePreferences } from "@substrate/contracts/presence";
-
+import type { PresencePreferences } from "./index.ts";
 import { z } from "zod";
 
 export const availabilityChoiceSchema = z.enum(["automatic", "hour", "today", "away", "offline"]);

@@ -1,3 +1,10 @@
+import { outputLabel } from "@substrate/contracts/agent-work/presentation/links";
+import { formatDuration } from "@substrate/contracts/agent-work/presentation/time";
+import {
+  groupTranscriptEntries,
+  type TranscriptEntry,
+  type TranscriptGroup,
+} from "@substrate/contracts/agent-work/presentation/transcript/transcript";
 import type { HarnessPlan } from "@substrate/contracts/harness-runtime";
 
 import { Link } from "@tanstack/react-router";
@@ -19,13 +26,6 @@ import {
   TraceLine,
   TraceTitle,
 } from "@/components/ui/trace";
-import { outputLabel } from "@/lib/agent-work/links";
-import { formatDuration } from "@/lib/agent-work/time";
-import {
-  groupTranscriptEntries,
-  type TranscriptEntry,
-  type TranscriptGroup,
-} from "@/lib/agent-work/transcript/transcript";
 import type { RecordLink } from "@/lib/navigation/record-links";
 import {
   Bot,

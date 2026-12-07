@@ -1,7 +1,8 @@
+import { invitationRoles } from "@substrate/contracts/organizations/member-policy";
+
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import { InvitationManager } from "@/components/organizations/invitations/invitation-manager";
-import { invitationRoles } from "@/lib/organizations/member-policy";
 import { LockKeyhole } from "lucide-react";
 
 export function OrganizationInvitations({

@@ -1,6 +1,30 @@
 import type { AgentRequestPayload, AgentRequestView } from "@substrate/contracts/agent-work";
+import {
+  approvalOptions,
+  hiddenRequestTitle,
+  requestFailure,
+  requestPending,
+  requestTitle,
+} from "@substrate/contracts/agent-work/presentation/actions";
+import { hiddenConversation } from "@substrate/contracts/agent-work/presentation/hidden-records";
+import { proposalResultLink } from "@substrate/contracts/agent-work/presentation/links";
+import {
+  proposalDetailTask,
+  proposalRecordIds,
+  proposalTarget,
+  proposalTargetHidden,
+  proposalTargetLoading,
+  type ProposalLookups,
+  type ProposalTarget,
+} from "@substrate/contracts/agent-work/presentation/requests/proposal-target";
+import {
+  isOpenRequest,
+  requestDeadline,
+  requestOutcome,
+} from "@substrate/contracts/agent-work/presentation/requests/requests";
+import { formatDuration } from "@substrate/contracts/agent-work/presentation/time";
 import type { RecordLabel } from "@substrate/contracts/context/input";
-import { ApiError } from "@substrate/contracts/http-result";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -9,7 +33,6 @@ import type { ReactNode } from "react";
 
 import { ProposalPreview } from "./proposal-preview";
 import { QuestionsRequest } from "./questions-request";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { MessageCard, MessageCardBody } from "@/components/messaging/messages/message-card";
 import { Fold } from "@/components/motion/fold";
@@ -23,21 +46,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
-import { hiddenConversation } from "@/lib/agent-work/hidden-records";
-import { proposalResultLink } from "@/lib/agent-work/links";
-import {
-  proposalDetailTask,
-  proposalRecordIds,
-  proposalTarget,
-  proposalTargetHidden,
-  proposalTargetLoading,
-  type ProposalLookups,
-  type ProposalTarget,
-} from "@/lib/agent-work/requests/proposal-target";
-import { isOpenRequest, requestDeadline, requestOutcome } from "@/lib/agent-work/requests/requests";
-import { formatDuration } from "@/lib/agent-work/time";
+import { workLinks } from "@/lib/agent-work/work-links";
 import type { RecordLink } from "@/lib/navigation/record-links";
-import { useRequestAction, type RequestAction } from "@/queries/agent-work/mutations";
+import { useRequestAction } from "@/queries/agent-work/mutations";
 import { recordLabelsOptions } from "@/queries/context/links";
 import { projectQueryOptions } from "@/queries/tasks/options";
 import {
@@ -49,27 +60,13 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-type RequestPending =
-  | { kind: "approve" }
-  | { kind: "decline" }
-  | { kind: "answer" }
-  | { kind: "option"; optionId: string };
-
-const hiddenRequestTitle = "A request you can’t open";
-
-const failures: Record<RequestAction["kind"], string> = {
-  respond: "We couldn’t send your answer. Try again.",
-  approve: "We couldn’t approve this. Try again.",
-  decline: "We couldn’t decline this. Try again.",
-};
-
 const labelBatch = 50;
 
 function useProposalTarget(
   organizationId: string,
   request: AgentRequestView,
   { enabled = true }: { enabled?: boolean } = {},
-): ProposalTarget | null {
+): ProposalTarget<RecordLink> | null {
   const action = enabled ? request.proposal?.action : undefined;
   const ids = action ? proposalRecordIds(action) : [];
   const batches = Array.from({ length: Math.ceil(ids.length / labelBatch) }, (_, index) =>
@@ -90,8 +87,8 @@ function useProposalTarget(
   const detail = useQuery(projectQueryOptions(organizationId, projectId));
   if (!action) return null;
 
-  const lookups: ProposalLookups = {
-    organizationId,
+  const lookups: ProposalLookups<RecordLink> = {
+    links: workLinks(organizationId),
     label: (id) => {
       const label = labels.get(id);
       if (label) return label;
@@ -106,19 +103,6 @@ function useProposalTarget(
   return proposalTarget(action, lookups);
 }
 
-function failure(error: Error, fallback: string) {
-  return error instanceof ApiError && error.code === "CONFLICT"
-    ? "Already answered on another device."
-    : actionErrorMessage(error, fallback);
-}
-
-function pendingOf(input: RequestAction): RequestPending {
-  if (input.kind !== "respond") return { kind: input.kind };
-  return input.response.type === "approval"
-    ? { kind: "option", optionId: input.response.optionId }
-    : { kind: "answer" };
-}
-
 function RequestResult({
   request,
   link,
@@ -126,9 +110,7 @@ function RequestResult({
   request: AgentRequestView;
   link?: { link: RecordLink; label: string };
 }) {
-  const { payload } = request;
-  let title = hiddenRequestTitle;
-  if (payload) title = payload.type === "proposal" ? payload.summary : payload.title;
+  const title = requestTitle(request);
   return (
     <p className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
       <span className="min-w-0 truncate" title={title}>
@@ -203,14 +185,7 @@ function ApprovalRequest({
   onRespond: (optionId: string) => void;
 }) {
   const pending = pendingOptionId !== undefined;
-  const styled = [
-    ...payload.options.filter((option) => option.style === "approve"),
-    ...payload.options.filter((option) => option.style === "deny"),
-  ];
-  const primary = styled.length ? styled : payload.options.slice(0, 2);
-  const more = styled.length
-    ? payload.options.filter((option) => option.style === "neutral")
-    : payload.options.slice(2);
+  const { primary, more } = approvalOptions(payload);
   const sendingMore = more.find((option) => option.id === pendingOptionId);
   return (
     <div className="grid gap-2.5">
@@ -278,12 +253,15 @@ export function RequestCard({
   if (!open)
     return (
       <Fold state="closed">
-        <RequestResult request={request} link={proposalResultLink(organizationId, request)} />
+        <RequestResult
+          request={request}
+          link={proposalResultLink(workLinks(organizationId), request)}
+        />
       </Fold>
     );
-  const pending = attempt.isPending ? pendingOf(attempt.variables) : undefined;
+  const pending = attempt.isPending ? requestPending(attempt.variables) : undefined;
   const error = attempt.isError
-    ? failure(attempt.error, failures[attempt.variables.kind])
+    ? requestFailure(attempt.error, attempt.variables, actionErrorMessage)
     : undefined;
   const requestId = request.id;
   const deadline = requestDeadline(request);

@@ -1,5 +1,4 @@
-import type { TurnEventView } from "@substrate/contracts/agent-work";
-
+import type { TurnEventView } from "../../index";
 import { groupTranscriptEntries, transcriptBody, transcriptEntries } from "./transcript";
 import { usageLabel } from "./usage";
 import { describe, expect, test } from "bun:test";

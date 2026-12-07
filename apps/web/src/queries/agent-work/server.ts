@@ -1,9 +1,14 @@
 import {
   earliestRefresh,
-  type AgentActivityView,
   type AgentNeedsYou,
   type AgentStatusView,
 } from "@substrate/contracts/agent-work";
+import {
+  loadRoutinePage,
+  nextRoutineCursor,
+  type RoutineActivityPage,
+  type RoutineCursor,
+} from "@substrate/contracts/agent-work/presentation/routines/activity";
 
 import {
   infiniteQueryOptions,
@@ -150,33 +155,21 @@ export const routineOverviewOptions = (
       pageParam,
       signal,
     }: {
-      pageParam: { agentId: string; cursor: string | undefined }[] | undefined;
+      pageParam: RoutineCursor | undefined;
       signal: AbortSignal;
-    }) =>
-      Promise.all(
-        (pageParam ?? agentIds.map((agentId) => ({ agentId, cursor: undefined }))).map(
-          async ({ agentId, cursor }) => ({
-            agentId,
-            activity: await getAgentActivity({
-              data: { organizationId, agentId, cursor, since, sessionKind: "routine" },
-              signal,
-            }),
-          }),
-        ),
+    }): Promise<RoutineActivityPage> =>
+      loadRoutinePage(agentIds, pageParam, (agentId, cursor) =>
+        getAgentActivity({
+          data: { organizationId, agentId, cursor, since, sessionKind: "routine" },
+          signal,
+        }),
       ),
     initialPageParam: undefined,
-    getNextPageParam: (page) => {
-      const next = page.flatMap(({ agentId, activity }) =>
-        activity.nextCursor ? [{ agentId, cursor: activity.nextCursor }] : [],
-      );
-      return next.length ? next : undefined;
-    },
+    getNextPageParam: nextRoutineCursor,
     enabled: !!userId && agentIds.length > 0,
     retry: false,
     meta: { refreshError: "Couldn't refresh routine runs" },
-    refetchInterval: agentWorkRefetch(
-      live,
-      (data: InfiniteData<{ agentId: string; activity: AgentActivityView }[]>) =>
-        earliestRefresh((data.pages[0] ?? []).map(({ activity }) => activity.refreshInMs)),
+    refetchInterval: agentWorkRefetch(live, (data: InfiniteData<RoutineActivityPage>) =>
+      earliestRefresh((data.pages[0] ?? []).map(({ activity }) => activity.refreshInMs)),
     ),
   });

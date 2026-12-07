@@ -11,8 +11,11 @@ import {
   type MeetingOutcome,
   type MeetingSkipReason,
 } from "@substrate/contracts/calendar";
-
-import { formatRelativeTime, formatShortDate, type DateInput } from "@/lib/format/date";
+import {
+  formatRelativeTime,
+  formatShortDate,
+  type DateInput,
+} from "@substrate/contracts/format/date";
 
 export const providerLabels: Record<CalendarProvider, string> = {
   google: "Google",

@@ -1,6 +1,7 @@
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
+
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import {
   followThreadOptions,

@@ -1,29 +1,13 @@
-import { useEffect, useState } from "react";
+import { nextExpiry, waitUntil } from "@substrate/contracts/timestamps";
 
-const maxDelay = 2 ** 31 - 1;
+import { useEffect, useState } from "react";
 
 export function useExpiryTime(expiries: readonly (string | Date)[] = []) {
   const [now, setNow] = useState(Date.now);
-  const next = Math.min(
-    ...expiries.flatMap((expiry) => {
-      const time = new Date(expiry).getTime();
-      return time >= now ? [time] : [];
-    }),
-  );
+  const next = nextExpiry(expiries, now);
   useEffect(() => {
-    if (!Number.isFinite(next)) return;
-    let timer: ReturnType<typeof setTimeout>;
-    // Waits again until the expiry has passed: browsers cap timer delays near 24.8 days, and a
-    // timer can fire early when the clock changes.
-    const wait = () => {
-      const delay = next - Date.now() + 1;
-      timer = setTimeout(
-        delay > 0 ? wait : () => setNow(Date.now()),
-        Math.min(Math.max(delay, 0), maxDelay),
-      );
-    };
-    wait();
-    return () => clearTimeout(timer);
+    if (next === undefined) return;
+    return waitUntil(next, () => setNow(Date.now()));
   }, [next]);
   return now;
 }

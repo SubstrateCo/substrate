@@ -1,4 +1,5 @@
 import { toInteractionInput } from "@substrate/contracts/context/interaction-forms";
+import { formatDateTime } from "@substrate/contracts/format/date";
 
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -14,7 +15,6 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldContent, FieldLabel } from "@/components/ui/field";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { formatDateTime } from "@/lib/format/date";
 import { messageLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { useInteractionMutation } from "@/queries/context/interactions";

@@ -1,6 +1,5 @@
-import { mutedIndefinitely } from "@substrate/contracts/notifications/alerts";
-
-import { muteState, muteUntil } from "./mute";
+import { mutedIndefinitely } from "./alerts.ts";
+import { muteState, muteUntil } from "./mute.ts";
 import { expect, test } from "bun:test";
 
 const now = new Date(2026, 10, 27, 22, 15);

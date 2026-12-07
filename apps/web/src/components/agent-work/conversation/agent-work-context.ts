@@ -1,12 +1,12 @@
-import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
-
 import {
   emptyMessageSlot,
-  type AgentWorkStore,
-  type MessageSlot,
+  type AgentWorkStore as Store,
+  type MessageSlot as Slot,
   type MessageWork,
-} from "./agent-work-store";
-import type { WorkMood } from "@/lib/agent-work/status";
+} from "@substrate/contracts/agent-work/presentation/conversation/message-work-store";
+import type { WorkMood } from "@substrate/contracts/agent-work/presentation/status";
+
+import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
 
 export type AgentWorkRenderer = {
   forMessages: (messageIds: ReadonlySet<string>, threadId: string | null) => AgentWorkRenderer;
@@ -21,6 +21,9 @@ export type AgentWorkRenderer = {
   view: (messageId: string) => MessageWork;
   notice: (threadId: string | null) => ReactNode;
 };
+
+type AgentWorkStore = Store<AgentWorkRenderer>;
+type MessageSlot = Slot<AgentWorkRenderer>;
 
 /** A store, not the renderer, so each message slot subscribes to its own message's work. */
 export const AgentWorkContext = createContext<AgentWorkStore | null>(null);

@@ -1,3 +1,5 @@
+import { roleLabel } from "@substrate/contracts/organizations/member-policy";
+
 import { Link } from "@tanstack/react-router";
 
 import { DateTimeDisplay } from "../../table/columns/date-time-cell";
@@ -6,7 +8,6 @@ import { invitationState } from "./invitation-state";
 import { SkeletonPropertyRows, SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { roleLabel } from "@/lib/organizations/member-policy";
 import { cn } from "cn";
 
 export function InvitationStatus({ status, expired }: { status: string; expired: boolean }) {

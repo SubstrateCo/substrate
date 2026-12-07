@@ -1,3 +1,5 @@
+import { formatTimeZone, localTimeZone } from "@substrate/contracts/format/date";
+
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
@@ -46,7 +48,6 @@ import {
   providerLabels,
   sortAttendees,
 } from "@/lib/calendar/labels";
-import { formatTimeZone, localTimeZone } from "@/lib/format/date";
 import { calendarLink, calendarSettingsLink, contactLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { calendarEventOptions } from "@/queries/calendar/options";

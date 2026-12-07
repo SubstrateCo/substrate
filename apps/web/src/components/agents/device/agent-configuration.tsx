@@ -1,6 +1,7 @@
 import { startupSkillIds, startupSkills } from "@substrate/contracts/agent-tools";
 import { saveSkillInput, type SaveSkillInput } from "@substrate/contracts/agents";
 import { type HarnessKind, type HarnessSkill } from "@substrate/contracts/harness-runtime";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
@@ -17,7 +18,6 @@ import {
   ConfigurationStatus,
 } from "./configuration-page";
 import { matchesSearch, type AgentSection } from "./configuration-sections";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";

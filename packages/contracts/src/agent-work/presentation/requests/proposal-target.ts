@@ -1,18 +1,13 @@
-import { mcpTools } from "@substrate/contracts/agent-tools/tools";
-import type { ProposalAction } from "@substrate/contracts/agent-work";
-import {
-  contextTargetTypes,
-  type RecordLabel,
-  type RecordLabelType,
-} from "@substrate/contracts/context/input";
-
-import { messageLink, recordLink, workLink, type RecordLink } from "@/lib/navigation/record-links";
+import { mcpTools } from "../../../agent-tools/tools/index";
+import { contextTargetTypes, type RecordLabel, type RecordLabelType } from "../../../context/input";
+import type { ProposalAction } from "../../index";
+import type { WorkLinks } from "../links";
 import { z } from "zod";
 
-export type ProposalRecord =
+export type ProposalRecord<L = unknown> =
   | { access: "loading" }
   | { access: "hidden" }
-  | { access: "visible"; label: string; link?: RecordLink };
+  | { access: "visible"; label: string; link?: L };
 
 export interface ProposalProject {
   project: { entityId: string; name: string };
@@ -29,8 +24,8 @@ export type RecordKind =
   | "record"
   | "interaction";
 
-export interface ProposalLookups {
-  organizationId: string;
+export interface ProposalLookups<L> {
+  links: WorkLinks<L>;
   label: (id: string) => RecordLabel | null | undefined;
   project: (projectId: string) => ProposalProject | null | undefined;
 }
@@ -60,101 +55,99 @@ function typedAction(action: ProposalAction): TypedAction | null {
   return { tool, input: parsed.data } as TypedAction;
 }
 
-export type ProposalField =
+export type ProposalField<L = unknown> =
   | { label: string; kind: "text"; text: string; markdown: boolean }
-  | { label: string; kind: "record"; record: ProposalRecord; recordKind: RecordKind };
+  | { label: string; kind: "record"; record: ProposalRecord<L>; recordKind: RecordKind };
 
 /** What a generic record verb acts on, once its record's label is known. */
 export type RecordVerbKind = "task" | "project" | "interaction" | "record";
 
-export type ProposalTarget =
+export type ProposalTarget<L = unknown> =
   | {
       type: "reply";
       input: Input<"reply">;
       /** The conversation, or the record whose discussion gets the post. */
-      conversation: ProposalRecord;
+      conversation: ProposalRecord<L>;
       discussion: boolean;
-      thread: ProposalRecord | null;
+      thread: ProposalRecord<L> | null;
     }
   | {
       type: "move_messages";
       input: Input<"move_messages">;
-      messages: ProposalRecord[];
-      thread: ProposalRecord | null;
+      messages: ProposalRecord<L>[];
+      thread: ProposalRecord<L> | null;
       /** The channel a move to another channel takes the threads to. */
-      destination: ProposalRecord | null;
+      destination: ProposalRecord<L> | null;
     }
   | {
       type: "create_task";
       input: Input<"create_task">;
-      project: ProposalRecord;
-      parentTask: ProposalRecord | null;
-      sourceMessage: ProposalRecord | null;
-      assignee: ProposalRecord | null;
+      project: ProposalRecord<L>;
+      parentTask: ProposalRecord<L> | null;
+      sourceMessage: ProposalRecord<L> | null;
+      assignee: ProposalRecord<L> | null;
     }
   | {
       type: "update_task";
       input: Input<"update_task">;
-      task: ProposalRecord;
-      project: ProposalRecord;
-      parentTask: ProposalRecord | null;
-      assignee: ProposalRecord | null;
+      task: ProposalRecord<L>;
+      project: ProposalRecord<L>;
+      parentTask: ProposalRecord<L> | null;
+      assignee: ProposalRecord<L> | null;
       /** The project a move takes the task to, when it changes project. */
-      destination: ProposalRecord | null;
+      destination: ProposalRecord<L> | null;
     }
   | {
       type: "delete_records";
       input: Input<"delete_records">;
-      records: ProposalRecord[];
+      records: ProposalRecord<L>[];
     }
   | {
       type: "archive_record";
       input: Input<"archive_record">;
       kind: RecordVerbKind | null;
-      record: ProposalRecord;
+      record: ProposalRecord<L>;
     }
   | {
       type: "share_record";
       input: Input<"share_record">;
-      record: ProposalRecord;
-      person: ProposalRecord;
+      record: ProposalRecord<L>;
+      person: ProposalRecord<L>;
     }
   | {
       type: "assign_crm_owner";
       input: Input<"assign_crm_owner">;
-      record: ProposalRecord;
-      person: ProposalRecord;
+      record: ProposalRecord<L>;
+      person: ProposalRecord<L>;
     }
-  | { type: "generic"; title: string; fields: ProposalField[] };
+  | { type: "generic"; title: string; fields: ProposalField<L>[] };
 
-const loading: ProposalRecord = { access: "loading" };
-const hidden: ProposalRecord = { access: "hidden" };
+const loading = { access: "loading" } as const satisfies ProposalRecord;
+const hidden = { access: "hidden" } as const satisfies ProposalRecord;
 
-function resolve<T>(value: T | null | undefined, visible: (value: T) => ProposalRecord) {
+function resolve<T, L>(value: T | null | undefined, visible: (value: T) => ProposalRecord<L>) {
   if (value === undefined) return loading;
   if (value === null) return hidden;
   return visible(value);
 }
 
-function labelLink(lookups: ProposalLookups, label: RecordLabel): RecordLink | undefined {
-  const { organizationId } = lookups;
-  if (label.type === "conversation") return messageLink(organizationId, label.id);
+function labelLink<L>(lookups: ProposalLookups<L>, label: RecordLabel): L | undefined {
+  const { links } = lookups;
+  if (label.type === "conversation") return links.message(label.id);
   if (label.type === "message")
-    return label.conversationId
-      ? messageLink(organizationId, label.conversationId, label.id)
-      : undefined;
+    return label.conversationId ? links.message(label.conversationId, label.id) : undefined;
   // People, pipeline stages, task links and contact details have no page of their own.
   const entityType = contextTargetTypes.find((type) => type === label.type);
   return entityType
-    ? recordLink(organizationId, { entityType, entityId: label.id, location: label.location })
+    ? links.record({ entityType, entityId: label.id, location: label.location })
     : undefined;
 }
 
-function labelRecord(
-  lookups: ProposalLookups,
+function labelRecord<L>(
+  lookups: ProposalLookups<L>,
   id: string,
   types?: readonly RecordLabelType[],
-): ProposalRecord {
+): ProposalRecord<L> {
   return resolve(lookups.label(id), (label) =>
     types && !types.includes(label.type)
       ? hidden
@@ -162,25 +155,29 @@ function labelRecord(
   );
 }
 
-function projectRecord(organizationId: string, detail: ProposalProject): ProposalRecord {
+function projectRecord<L>(links: WorkLinks<L>, detail: ProposalProject): ProposalRecord<L> {
   return {
     access: "visible",
     label: detail.project.name,
-    link: workLink(organizationId, detail.project.entityId),
+    link: links.work(detail.project.entityId),
   };
 }
 
-function parentRecord(organizationId: string, detail: ProposalProject, taskId: string) {
+function parentRecord<L>(
+  links: WorkLinks<L>,
+  detail: ProposalProject,
+  taskId: string,
+): ProposalRecord<L> {
   const task = detail.tasks.find((entry) => entry.entityId === taskId);
   if (!task) return hidden;
   return {
     access: "visible",
     label: task.title,
-    link: workLink(organizationId, detail.project.entityId, task.entityId),
-  } satisfies ProposalRecord;
+    link: links.work(detail.project.entityId, task.entityId),
+  };
 }
 
-function taskProject(lookups: ProposalLookups, taskId: string) {
+function taskProject<L>(lookups: ProposalLookups<L>, taskId: string) {
   const label = lookups.label(taskId);
   if (label === undefined) return undefined;
   return label?.type === "task" && label.location ? lookups.project(label.location) : null;
@@ -272,7 +269,7 @@ export function proposalDetailTask(action: ProposalAction): string | undefined {
   return undefined;
 }
 
-function namedRecords(target: ProposalTarget): (ProposalRecord | null)[] {
+function namedRecords<L>(target: ProposalTarget<L>): (ProposalRecord<L> | null)[] {
   switch (target.type) {
     case "reply":
       return [target.conversation, target.thread];
@@ -294,11 +291,11 @@ function namedRecords(target: ProposalTarget): (ProposalRecord | null)[] {
   }
 }
 
-export function proposalTargetLoading(target: ProposalTarget) {
+export function proposalTargetLoading<L>(target: ProposalTarget<L>) {
   return namedRecords(target).some((record) => record?.access === "loading");
 }
 
-export function proposalTargetHidden(target: ProposalTarget) {
+export function proposalTargetHidden<L>(target: ProposalTarget<L>) {
   return namedRecords(target).some((record) => record?.access === "hidden");
 }
 
@@ -307,7 +304,7 @@ function toolTitle(tool: string) {
   return Object.hasOwn(mcpTools, tool) ? mcpTools[tool as keyof typeof mcpTools].title : tool;
 }
 
-const person = (lookups: ProposalLookups, actorId: string) =>
+const person = <L>(lookups: ProposalLookups<L>, actorId: string) =>
   labelRecord(lookups, actorId, ["actor"]);
 /** The record types whose access the sharing tools change, from the tool's own targets. */
 const grantTypes: readonly RecordLabelType[] = mcpTools.share_record.targets.flatMap(
@@ -318,15 +315,15 @@ const ownerTypes: readonly RecordLabelType[] = mcpTools.assign_crm_owner.targets
 );
 
 /** What a record verb acts on: undefined while its label loads, null when it is hidden. */
-function verbKind(lookups: ProposalLookups, id: string): RecordVerbKind | null | undefined {
+function verbKind<L>(lookups: ProposalLookups<L>, id: string): RecordVerbKind | null | undefined {
   const label = lookups.label(id);
   if (!label) return label;
   if (label.type === "task" || label.type === "project") return label.type;
   return label.type === "contact_interaction" ? "interaction" : "record";
 }
 
-function typedTarget(action: TypedAction, lookups: ProposalLookups): ProposalTarget {
-  const { organizationId } = lookups;
+function typedTarget<L>(action: TypedAction, lookups: ProposalLookups<L>): ProposalTarget<L> {
+  const { links } = lookups;
   switch (action.tool) {
     case "reply": {
       const { conversationId = "", recordId, threadId } = action.input.to ?? {};
@@ -392,8 +389,8 @@ function typedTarget(action: TypedAction, lookups: ProposalLookups): ProposalTar
         type: "update_task",
         input: action.input,
         task: labelRecord(lookups, taskId, ["task"]),
-        project: resolve(detail, (project) => projectRecord(organizationId, project)),
-        parentTask: detail && parentId ? parentRecord(organizationId, detail, parentId) : null,
+        project: resolve(detail, (project) => projectRecord(links, project)),
+        parentTask: detail && parentId ? parentRecord(links, detail, parentId) : null,
         assignee: changes.assigneeActorId ? person(lookups, changes.assigneeActorId) : null,
         destination: changes.projectId
           ? labelRecord(lookups, changes.projectId, ["project"])
@@ -437,7 +434,10 @@ function typedTarget(action: TypedAction, lookups: ProposalLookups): ProposalTar
   }
 }
 
-export function proposalTarget(action: ProposalAction, lookups: ProposalLookups): ProposalTarget {
+export function proposalTarget<L>(
+  action: ProposalAction,
+  lookups: ProposalLookups<L>,
+): ProposalTarget<L> {
   const typed = typedAction(action);
   if (typed) return typedTarget(typed, lookups);
   return {

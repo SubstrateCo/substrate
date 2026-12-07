@@ -1,6 +1,7 @@
 import {
   notificationPosition,
   type NotificationGroupFilters,
+  type NotificationPage,
 } from "@substrate/contracts/context/notification-groups";
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
@@ -25,7 +26,6 @@ import { sql } from "drizzle-orm";
 type NotificationsHint = Extract<RealtimeHint, { domain: "notifications" }>;
 
 type FeedItem = NonNullable<ReturnType<typeof toFeedItem>>;
-type Page = { after?: string; limit: number };
 
 /**
  * Notifications addressed to the recipient: mentions, assignments, replies, and messages in
@@ -112,7 +112,7 @@ export function createNotificationGroups(
       filter,
       kinds,
       direct = false,
-    }: Page & NotificationGroupFilters & { direct?: boolean }) {
+    }: NotificationPage & NotificationGroupFilters & { direct?: boolean }) {
       const readCondition = {
         all: sql`true`,
         unread: sql`unread_count > 0`,
@@ -186,7 +186,7 @@ export function createNotificationGroups(
       after,
       limit,
       kinds,
-    }: Page & { groupKey: string; kinds?: string }) {
+    }: NotificationPage & { groupKey: string; kinds?: string }) {
       const rows = await db.execute<{ id: string; at: string }>(sql`
         WITH eligible AS (${eligible(db, ctx, scope)})
         SELECT id, ${positionText} AS at FROM eligible

@@ -3,6 +3,8 @@ import {
   type AgentConfiguration,
   type AgentRunSettings as AgentRunSettingsData,
 } from "@substrate/contracts/agents";
+import { savedAgentInput } from "@substrate/contracts/agents/presentation/saved-agent";
+import { homeDeviceLabel, triggersInput } from "@substrate/contracts/agents/presentation/triggers";
 
 import { useQuery } from "@tanstack/react-query";
 
@@ -17,8 +19,6 @@ import {
   SettingsToggle,
 } from "@/components/layout/settings-section";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { savedAgentInput } from "@/lib/agents/saved-agent";
-import { homeDeviceLabel, triggersInput } from "@/lib/agents/triggers";
 import { isDesktop } from "@/lib/desktop/auth";
 import { useAgentConfigurationMutations } from "@/queries/agents/configuration-mutations";
 import {

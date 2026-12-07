@@ -1,3 +1,4 @@
+import { formatDateTime, formatDueDate } from "@substrate/contracts/format/date";
 import { recordTypes } from "@substrate/contracts/records";
 import {
   cellReferences,
@@ -10,7 +11,6 @@ import {
 
 import type { TableActor } from "../types";
 import { numberFormat } from "@/components/table/columns/number-format";
-import { formatDateTime, formatDueDate } from "@/lib/format/date";
 import { z } from "zod";
 
 /** A reference's label. A record the reader cannot open shows its type, never its name. */

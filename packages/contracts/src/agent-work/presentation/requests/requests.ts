@@ -1,4 +1,4 @@
-import type { AgentRequestView } from "@substrate/contracts/agent-work";
+import type { AgentRequestView } from "../../index";
 
 export function requestOutcome(request: AgentRequestView) {
   const outcome = request.proposal?.outcome;

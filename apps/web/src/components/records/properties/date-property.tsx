@@ -1,8 +1,9 @@
+import { formatDueDate } from "@substrate/contracts/format/date";
+
 import { RecordDatePicker } from "./date-picker";
 import { NotSet } from "@/components/layout/record-section";
 import { DueDate } from "@/components/time/due-date";
 import { Button } from "@/components/ui/button";
-import { formatDueDate } from "@/lib/format/date";
 import { CalendarDays, ChevronDown } from "lucide-react";
 
 export function DateProperty({

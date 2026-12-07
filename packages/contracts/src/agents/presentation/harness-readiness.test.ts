@@ -1,5 +1,4 @@
-import type { HarnessInspection, HarnessModelCatalog } from "@substrate/contracts/harness-runtime";
-
+import type { HarnessInspection, HarnessModelCatalog } from "../../harness-runtime/index";
 import { canUseHarness, defaultHarness, harnessReadiness } from "./harness-readiness";
 import { expect, test } from "bun:test";
 

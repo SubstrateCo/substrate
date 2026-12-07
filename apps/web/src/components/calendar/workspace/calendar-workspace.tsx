@@ -1,4 +1,5 @@
 import type { CalendarEventSummary } from "@substrate/contracts/calendar";
+import { formatDateOnly, formatDateRange, formatMonthYear } from "@substrate/contracts/format/date";
 import type { GoogleLinkOutcome } from "@substrate/contracts/integrations/google-link";
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -56,7 +57,6 @@ import { collapseSharedMeetings } from "@/lib/calendar/events/shared-meetings";
 import { groupCalendarsByAccount, type CalendarGroup } from "@/lib/calendar/groups";
 import { calendarHealth, type CalendarHealth } from "@/lib/calendar/health";
 import { preferences } from "@/lib/device-preferences";
-import { formatDateOnly, formatDateRange, formatMonthYear } from "@/lib/format/date";
 import { calendarSettingsLink } from "@/lib/navigation/record-links";
 import { calendarEventsOptions, calendarSettingsOptions } from "@/queries/calendar/options";
 import {

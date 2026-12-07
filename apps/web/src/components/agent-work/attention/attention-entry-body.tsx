@@ -1,12 +1,15 @@
 import type { AgentUncertainItemView } from "@substrate/contracts/agent-work";
+import {
+  attentionAgent,
+  type AttentionEntry,
+} from "@substrate/contracts/agent-work/presentation/attention/inbox";
+import { attentionReasonText } from "@substrate/contracts/agent-work/presentation/status";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
 import { RequestCard } from "../requests/request-card";
 import { InboxReceiptView } from "../turns/turn-work";
 import { NeedsAttention } from "./needs-attention";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { attentionAgent, type AttentionEntry } from "@/lib/agent-work/attention/inbox";
-import { attentionReasonText } from "@/lib/agent-work/status";
 import { useDiscardItem, useResendItem } from "@/queries/agent-work/mutations";
 import { toast } from "sonner";
 

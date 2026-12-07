@@ -4,6 +4,7 @@ import {
   type CalendarView,
 } from "@substrate/contracts/calendar";
 import type { GoogleLinkOutcome } from "@substrate/contracts/integrations/google-link";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -20,7 +21,6 @@ import { ChooseCalendars } from "./choose-calendars-dialog";
 import { useReconnectToast, type ReconnectStatusState } from "./use-reconnect-toast";
 import { authClient } from "@/api/auth/client";
 import { isCalendarAccessRequired } from "@/api/calendar/access";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";

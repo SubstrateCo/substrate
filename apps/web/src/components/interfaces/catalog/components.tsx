@@ -3,13 +3,13 @@ import type {
   InterfaceComponentName,
   InterfaceComponentProps,
 } from "@substrate/contracts/interfaces/catalog";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
 import { Link, useNavigate } from "@tanstack/react-router";
 
 import { useId, useMemo } from "react";
 
 import { formatValue } from "./format";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { Tag, type TagTone } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";

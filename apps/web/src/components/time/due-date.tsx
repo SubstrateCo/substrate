@@ -1,5 +1,6 @@
+import { formatDueDate } from "@substrate/contracts/format/date";
+
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
-import { formatDueDate } from "@/lib/format/date";
 import { cn } from "cn";
 
 export function DueDate({

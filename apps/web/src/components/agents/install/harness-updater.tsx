@@ -1,3 +1,4 @@
+import { harnessLabel } from "@substrate/contracts/agents/presentation/harness-meta";
 import type { HarnessInstallStatus, HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -21,7 +22,6 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { harnessLabel } from "@/lib/agents/harness/harness-meta";
 import { harnessBridge } from "@/lib/desktop/bridges";
 import {
   harnessInstallQueryOptions,

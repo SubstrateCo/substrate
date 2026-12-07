@@ -1,20 +1,19 @@
-import { eventGroups, type EventGroup } from "@substrate/contracts/activity";
-import {
-  subscriptionTiming,
-  type SubscriptionCreator,
-  type SubscriptionFigures,
-  type SubscriptionView,
-} from "@substrate/contracts/agent-work";
-import { contextEntityTypes, type ContextEntityType } from "@substrate/contracts/context/input";
+import { eventGroups, type EventGroup } from "../../../activity/activity";
+import { contextEntityTypes, type ContextEntityType } from "../../../context/input";
+import { formatDateTime } from "../../../format/date";
 import {
   entityTypes,
   recordTypes,
   type EntityType,
   type RecordType,
-} from "@substrate/contracts/records";
-
+} from "../../../records/registry";
+import {
+  subscriptionTiming,
+  type SubscriptionCreator,
+  type SubscriptionFigures,
+  type SubscriptionView,
+} from "../../index";
 import { hiddenConversation } from "../hidden-records";
-import { formatDateTime } from "@/lib/format/date";
 
 export const hiddenSubscriptionRecord = "A record you can’t open";
 
@@ -26,6 +25,25 @@ export const eventGroupLabels: Record<EventGroup, string> = {
   related: "Links and follow-ups",
   comments: "Comments",
 };
+
+export const eventGroupDescriptions: Record<EventGroup, string> = {
+  lifecycle: "Records created, archived or restored.",
+  responsibility: "Changes to who is responsible.",
+  progress: "Work moves to a different status or stage.",
+  content: "Changes to record fields, such as dates or titles.",
+  related: "Records or discussions linked or unlinked.",
+  comments: "New messages in a record’s discussion.",
+};
+
+/** What a new subscription can listen to. */
+export const subscriptionScopeOptions = [
+  { value: "record", label: "One record" },
+  { value: "container", label: "Everything in…" },
+  { value: "type", label: "Record types" },
+  { value: "conversation", label: "A conversation" },
+] as const;
+
+export const subscriptionGroupTitles = { active: "Active", paused: "Paused" } as const;
 
 export function subscriptionStatusLabel(
   subscription: Pick<SubscriptionView, "status" | "pauseReason">,
@@ -40,17 +58,23 @@ export function subscriptionCreatorLabel(createdBy: SubscriptionCreator, agentNa
   return "Built in";
 }
 
-const list = new Intl.ListFormat("en-US", { type: "conjunction" });
+/** "a, b and c", or "a, b or c". Hermes has no `Intl.ListFormat`, so it joins by hand there. */
+function formatList(items: readonly string[], type: "conjunction" | "disjunction" = "conjunction") {
+  if ("ListFormat" in Intl) return new Intl.ListFormat("en-US", { type }).format(items);
+  const word = type === "conjunction" ? "and" : "or";
+  if (items.length < 3) return items.join(` ${word} `);
+  return `${items.slice(0, -1).join(", ")}, ${word} ${items.at(-1)}`;
+}
 
 /** The record types a type scope names, as running text: "All tasks and deals". */
 function describeRecordTypes(types: readonly EntityType[]) {
-  return `All ${list.format(types.map((type) => recordTypes[type].plural.toLowerCase()))}`;
+  return `All ${formatList(types.map((type) => recordTypes[type].plural.toLowerCase()))}`;
 }
 
 /** The events a subscription listens for, as running text. */
 export function describeEventGroups(groups: readonly EventGroup[]) {
   if (eventGroups.every((group) => groups.includes(group))) return "All changes";
-  return list.format(
+  return formatList(
     eventGroups
       .filter((group) => groups.includes(group))
       .map((group, index) => {
@@ -181,6 +205,12 @@ export const subscribableRecordKinds: readonly ContextEntityType[] = contextEnti
 /** Types that hold other records, so "everything in" one means something. */
 export const subscribableContainerKinds: readonly ContextEntityType[] = contextEntityTypes.filter(
   (type) => entityTypes.some((child) => recordTypeParent(child) === type),
+);
+
+/** "Project, Company or Table": what "Everything in…" can name. */
+export const subscribableContainerLabel = formatList(
+  subscribableContainerKinds.map((kind) => recordTypes[kind].label),
+  "disjunction",
 );
 
 function recordTypeParent(type: EntityType): EntityType | undefined {

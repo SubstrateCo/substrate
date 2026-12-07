@@ -1,3 +1,7 @@
+import { isInvitationExpired } from "@substrate/contracts/organizations/invitations";
+import { roleLabel } from "@substrate/contracts/organizations/member-policy";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
+
 import { useQuery } from "@tanstack/react-query";
 
 import { useEffect, useRef, useState, type RefObject } from "react";
@@ -10,7 +14,6 @@ import { InvitationResponseButtons, InvitationStatus } from "../invitations/invi
 import { WorkspaceTile } from "../workspace-tile";
 import { CreateOrganizationForm } from "./create-organization-form";
 import { SignOutButton } from "@/components/auth/sign-out/sign-out-button";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { useDeclineInvitationConfirm } from "@/components/organizations/invitations/accept/use-decline-invitation";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
@@ -19,8 +22,6 @@ import { Heading } from "@/components/ui/heading";
 import { Item, ItemActions, ItemContent, ItemDescription } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
 import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
-import { isInvitationExpired } from "@/lib/organizations/invitations";
-import { roleLabel } from "@/lib/organizations/member-policy";
 import { resourceState } from "@/lib/resource-state";
 import { userInvitationsQueryOptions } from "@/queries/organizations/invitations/options";
 import { organizationsQueryOptions } from "@/queries/organizations/options";

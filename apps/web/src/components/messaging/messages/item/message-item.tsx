@@ -1,4 +1,5 @@
 import type { PresenceState } from "@substrate/contracts/presence";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
 import { useSearch } from "@tanstack/react-router";
 
@@ -27,7 +28,6 @@ import {
   AgentWorkSlot,
   AgentWorkStatus,
 } from "@/components/agent-work/conversation/agent-work-slot";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";

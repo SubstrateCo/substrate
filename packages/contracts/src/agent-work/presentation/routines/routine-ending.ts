@@ -1,5 +1,25 @@
 const day = 86_400_000;
 
+export type RoutineEnding = "never" | "duration" | "date" | "runs" | "both";
+export const routineEndings: { value: RoutineEnding; label: string }[] = [
+  { value: "never", label: "Never" },
+  { value: "duration", label: "After a duration" },
+  { value: "date", label: "On a date" },
+  { value: "runs", label: "After a run count" },
+  { value: "both", label: "On a date or after a run count" },
+];
+
+/** How a saved routine ends, from its deadline and run limit. */
+export function initialRoutineEnding(draft: {
+  expiresAt?: string | null;
+  maxRuns?: number | null;
+}): RoutineEnding {
+  if (draft.expiresAt && draft.maxRuns) return "both";
+  if (draft.expiresAt) return "date";
+  if (draft.maxRuns) return "runs";
+  return "never";
+}
+
 export function dateInZone(value: number, timezone: string) {
   // oxlint-disable-next-line design/no-adhoc-date-format -- Calendar arithmetic needs ISO date parts, not a display label.
   const parts = new Intl.DateTimeFormat("en-US", {

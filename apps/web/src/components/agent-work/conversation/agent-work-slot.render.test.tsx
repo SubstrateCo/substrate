@@ -1,11 +1,13 @@
+import type { MessageWork } from "@substrate/contracts/agent-work/presentation/conversation/message-work-store";
+
 import type { AgentWorkRenderer } from "./agent-work-context";
-import type { MessageWork } from "./agent-work-store";
 import { isCompiled, renderCounter } from "@/components/test-support";
 import { act, render } from "@testing-library/react";
 import { expect, test } from "bun:test";
 
 const { AgentWorkContext } = await import("./agent-work-context");
-const { createAgentWorkStore, emptyMessageWork } = await import("./agent-work-store");
+const { createAgentWorkStore, emptyMessageWork } =
+  await import("@substrate/contracts/agent-work/presentation/conversation/message-work-store");
 const { AgentWorkBadge, AgentWorkMessages, AgentWorkMood, AgentWorkSlot, AgentWorkStatus } =
   await import("./agent-work-slot");
 

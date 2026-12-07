@@ -27,6 +27,8 @@ const page = z.object({
   after: cursor.optional(),
   limit: z.coerce.number().int().min(1).max(20).default(20),
 });
+/** One page of a notification list: up to `limit` items after the cursor. */
+export type NotificationPage = Pick<z.output<typeof page>, "after" | "limit">;
 
 const kinds = z
   .string()

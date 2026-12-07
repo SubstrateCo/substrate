@@ -1,3 +1,5 @@
+import { unreadOpening, type UnreadOpening } from "@substrate/contracts/messaging/unread-replies";
+
 import {
   mutationOptions,
   MutationObserver,
@@ -13,7 +15,6 @@ import { useEffect, useRef, useState } from "react";
 import { markConversationRead, unreadCounts } from "@/api/messaging/read-state";
 import { queryKeys } from "@/queries/keys";
 import { startRowPatch } from "@/queries/messaging/row-patch";
-import { unreadRepliesByThread } from "@/queries/messaging/unread/unread-replies";
 import { realtimeHealth } from "@/queries/realtime/health";
 import { realtimeViewing } from "@/queries/realtime/viewing";
 import { domainTargets, invalidateTargets } from "@/queries/targets";
@@ -107,47 +108,16 @@ export function useOpeningUnread(
   openThreadId?: string,
 ) {
   const unread = useQuery(unreadCountsOptions(organizationId));
-  const [opening, setOpening] = useState<{
-    conversationId: string;
-    messageId: string | null;
-    replyThreadIds: string[];
-    openedThreadIds: string[];
-  }>();
+  const [opening, setOpening] = useState<UnreadOpening>();
   const row = unread.data?.find((item) => item.conversationId === conversationId);
-  if (opening?.conversationId === conversationId) {
-    if (openThreadId && !opening.openedThreadIds.includes(openThreadId))
-      setOpening({ ...opening, openedThreadIds: [...opening.openedThreadIds, openThreadId] });
-    return {
-      ready: true,
-      messageId: opening.messageId,
-      unreadReplies: unreadRepliesByThread({
-        opening: opening.replyThreadIds,
-        live: row?.unreadReplyThreadIds ?? [],
-        opened: opening.openedThreadIds,
-        openThreadId,
-      }),
-    };
-  }
-  if (unread.isPending)
-    return { ready: false, messageId: null, unreadReplies: new Map<string, number>() };
-  const messageId = row?.firstUnreadMessageId ?? null;
-  const replyThreadIds = row?.unreadReplyThreadIds ?? [];
-  setOpening({
+  const state = unreadOpening(opening, row, {
     conversationId,
-    messageId,
-    replyThreadIds,
-    openedThreadIds: openThreadId ? [openThreadId] : [],
+    openThreadId,
+    pending: unread.isPending,
   });
-  return {
-    ready: true,
-    messageId,
-    unreadReplies: unreadRepliesByThread({
-      opening: replyThreadIds,
-      live: replyThreadIds,
-      opened: [],
-      openThreadId,
-    }),
-  };
+  // The opening is fixed while it renders, as the state of a view that is opening.
+  if (state.next) setOpening(state.next);
+  return { ready: state.ready, messageId: state.messageId, unreadReplies: state.unreadReplies };
 }
 
 /** A read moved the unread marker or cleared notifications. */

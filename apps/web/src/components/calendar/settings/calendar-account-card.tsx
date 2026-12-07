@@ -3,6 +3,7 @@ import type {
   CalendarSyncStatus,
   CalendarView,
 } from "@substrate/contracts/calendar";
+import { formatFullTimestamp, formatShortDate } from "@substrate/contracts/format/date";
 import type { GoogleLinkOutcome } from "@substrate/contracts/integrations/google-link";
 
 import { useId, type ReactNode } from "react";
@@ -36,7 +37,6 @@ import {
   type StatusTone,
 } from "@/lib/calendar/labels";
 import { accountAccess, type AccountAccess } from "@/lib/calendar/reconnect";
-import { formatFullTimestamp, formatShortDate } from "@/lib/format/date";
 import { cn } from "cn";
 import {
   Check,

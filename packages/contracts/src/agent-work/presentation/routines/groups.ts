@@ -1,7 +1,23 @@
-import type { AgentRoutineView } from "@substrate/contracts/agent-work";
+import type { AgentRoutineView } from "../../index";
 
 export type RoutineGroup = "needsYou" | "soon" | "later" | "paused" | "ended";
 export type RoutineFilter = "all" | "needsYou" | "active" | "paused" | "ended";
+
+export const routineGroupTitles: Record<RoutineGroup, string> = {
+  needsYou: "Needs you",
+  soon: "Next 24 hours",
+  later: "Later",
+  paused: "Paused",
+  ended: "Ended",
+};
+
+export const routineFilterOptions = [
+  { value: "all", label: "All" },
+  { value: "needsYou", label: "Needs you" },
+  { value: "active", label: "Active" },
+  { value: "paused", label: "Paused" },
+  { value: "ended", label: "Ended" },
+] as const satisfies readonly { value: RoutineFilter; label: string }[];
 
 const day = 24 * 60 * 60 * 1000;
 

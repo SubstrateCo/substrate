@@ -1,7 +1,9 @@
+import { localTimeZone } from "@substrate/contracts/format/date";
 import type {
   AccountNotificationPreferences,
   NotificationSchedule,
 } from "@substrate/contracts/notifications/preferences";
+import { changedSchedule } from "@substrate/contracts/notifications/schedule";
 
 import { useQuery } from "@tanstack/react-query";
 
@@ -19,7 +21,6 @@ import {
   SettingsToggle,
 } from "@/components/layout/settings-section";
 import { isDesktop } from "@/lib/desktop/auth";
-import { localTimeZone } from "@/lib/format/date";
 import type { PushState } from "@/lib/push/support";
 import { resourceState } from "@/lib/resource-state";
 import {
@@ -32,8 +33,6 @@ import { pushStateOptions, useSetPush } from "@/queries/notifications/push";
 import { toast } from "sonner";
 
 const settingError = () => toast.error("We couldn’t change this setting. Try again.");
-
-const defaultSchedule = { days: [1, 2, 3, 4, 5], start: 9 * 60, end: 18 * 60 };
 
 export function NotificationSettings({
   userId,
@@ -53,10 +52,7 @@ export function NotificationSettings({
   const saveSchedule = (
     current: NotificationSchedule | null,
     change: Partial<Omit<NotificationSchedule, "timeZone">>,
-  ) => {
-    const { timeZone: _, ...base } = current ?? { ...defaultSchedule, timeZone: "" };
-    save({ schedule: { ...base, ...change, timeZone: localTimeZone() } });
-  };
+  ) => save({ schedule: changedSchedule(current, change, localTimeZone()) });
   const retry = () => void account.refetch();
   return (
     <SettingsPanel title="Notifications">

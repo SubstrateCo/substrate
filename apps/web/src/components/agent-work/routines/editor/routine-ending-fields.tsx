@@ -1,34 +1,29 @@
-import { useState } from "react";
-
-import type { RoutineDraft, RoutineErrors, RoutineField } from "./routine-draft";
+import type {
+  RoutineDraft,
+  RoutineErrors,
+  RoutineField,
+} from "@substrate/contracts/agent-work/presentation/routines/routine-draft";
 import {
   dateInZone,
   durationExpiration,
   endOfMonthDate,
   expirationThroughDate,
-} from "./routine-ending";
+  initialRoutineEnding,
+  routineEndings,
+  type RoutineEnding,
+} from "@substrate/contracts/agent-work/presentation/routines/routine-ending";
+import { formatZonedDateTime } from "@substrate/contracts/format/date";
+
+import { useState } from "react";
+
 import { DateField } from "@/components/forms/date-field";
 import { SelectField } from "@/components/forms/select-field";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { formatZonedDateTime } from "@/lib/format/date";
 
-type Ending = "never" | "duration" | "date" | "runs" | "both";
-const endings = [
-  { value: "never", label: "Never" },
-  { value: "duration", label: "After a duration" },
-  { value: "date", label: "On a date" },
-  { value: "runs", label: "After a run count" },
-  { value: "both", label: "On a date or after a run count" },
-] as const;
-
-function initialEnding(draft: RoutineDraft): Ending {
-  if (draft.expiresAt && draft.maxRuns) return "both";
-  if (draft.expiresAt) return "date";
-  if (draft.maxRuns) return "runs";
-  return "never";
-}
+const endings = routineEndings;
+const initialEnding = initialRoutineEnding;
 
 export function RoutineEndingFields({
   draft,
@@ -43,7 +38,7 @@ export function RoutineEndingFields({
   fieldId: (field: RoutineField) => string;
   onChange: (changes: Partial<RoutineDraft>) => void;
 }) {
-  const [ending, setEnding] = useState<Ending>(() => initialEnding(draft));
+  const [ending, setEnding] = useState<RoutineEnding>(() => initialEnding(draft));
   const date =
     draft.expiresAt && Number.isFinite(Date.parse(draft.expiresAt))
       ? dateInZone(Date.parse(draft.expiresAt) - 1, draft.timezone)
@@ -70,7 +65,7 @@ export function RoutineEndingFields({
         value={ending}
         options={[...endings]}
         disabled={pending}
-        onChange={(value: Ending) => {
+        onChange={(value: RoutineEnding) => {
           setEnding(value);
           onChange({
             expiresAt: value === "date" || value === "both" ? draft.expiresAt || "" : null,

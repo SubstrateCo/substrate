@@ -1,6 +1,7 @@
 import { needsYouCount } from "@substrate/contracts/agent-work/needs-you";
 import { isOptionalApp } from "@substrate/contracts/apps";
 import type { ShortcutId } from "@substrate/contracts/desktop/shortcuts";
+import { localTimeZone } from "@substrate/contracts/format/date";
 
 import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -33,7 +34,6 @@ import { useOrganizationApps } from "@/components/workspace/apps/organization-ap
 import { UserMenu } from "@/components/workspace/user-menu";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { attentionBridge, desktopPlatform } from "@/lib/desktop/bridges";
-import { localTimeZone } from "@/lib/format/date";
 import { applyAppBadge } from "@/lib/push/app-badge";
 import { useAgentWorkBridgeSync } from "@/queries/agent-work/bridge/sync";
 import { needsYouOptions } from "@/queries/agent-work/server";

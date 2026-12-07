@@ -1,3 +1,11 @@
+import { formatDayLabel, isSameDay } from "@substrate/contracts/format/date";
+import {
+  runTitle,
+  settledByNames,
+  timelineRows,
+  toggledRuns,
+} from "@substrate/contracts/messaging/timeline";
+
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 
@@ -7,8 +15,7 @@ import { MessageListRow } from "./message-list-row";
 import { messageArticles, readAnchor, type ReadingAnchor } from "./reading-anchor";
 import type { Message } from "@/api/messaging/requests";
 import { usePendingAgentReply } from "@/components/agent-work/conversation/agent-work-context";
-import { actorNames, listNames } from "@/components/messaging/messages/list/actor-names";
-import { timelineRows } from "@/components/messaging/messages/list/message-grouping";
+import { actorNames } from "@/components/messaging/messages/list/actor-names";
 import { MessageRun } from "@/components/messaging/messages/list/message-run";
 import { messageAuthor } from "@/components/messaging/messages/message-author";
 import {
@@ -18,7 +25,6 @@ import {
 import { useActorPresence } from "@/components/presence/use-presence";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { formatDayLabel, isSameDay } from "@/lib/format/date";
 import { messagePageOptions } from "@/queries/context/links";
 import { ArrowDown, ArrowUp } from "lucide-react";
 
@@ -233,20 +239,9 @@ export function MessageList({
     messages.map((message, index) => [message.id, messages[index - 1]?.id]),
   );
   const toggleRun = (id: string, open: boolean) =>
-    setOpenRuns((current) => {
-      const next = new Set(current);
-      if (open) next.add(id);
-      else next.delete(id);
-      return next;
-    });
+    setOpenRuns((current) => toggledRuns(current, id, open));
   const runAuthors = (authors: Message[]) =>
     authors.map((author) => ({ key: author.id, actor: messageAuthor(author) }));
-  const settlers = (rows: { message: Message }[]) =>
-    listNames([
-      ...new Set(
-        rows.flatMap(({ message }) => (message.settledByName ? [message.settledByName] : [])),
-      ),
-    ]);
   const unreadIn = (rows: { message: Message }[]) =>
     rows.reduce((total, { message }) => total + (unreadReplies?.get(message.id) ?? 0), 0);
   const item = ({ message, grouped }: { message: Message; grouped: boolean }) => (
@@ -322,12 +317,8 @@ export function MessageList({
                 {entry.kind === "message" && item(entry)}
                 {entry.kind === "settled-run" && (
                   <MessageRun
-                    title={
-                      entry.rows.length === 1
-                        ? "1 settled thread"
-                        : `${entry.rows.length} settled threads`
-                    }
-                    description={`Settled by ${settlers(entry.rows)}`}
+                    title={runTitle(entry)}
+                    description={`Settled by ${settledByNames(entry.rows)}`}
                     createdAt={first.createdAt}
                     authors={runAuthors(entry.authors)}
                     unread={unreadIn(entry.rows)}
@@ -341,7 +332,7 @@ export function MessageList({
                 )}
                 {entry.kind === "deleted-run" && (
                   <MessageRun
-                    title={`${entry.rows.length} deleted messages`}
+                    title={runTitle(entry)}
                     description={`Deleted by ${actorNames(runAuthors(entry.authors))}`}
                     createdAt={first.createdAt}
                     authors={runAuthors(entry.authors)}

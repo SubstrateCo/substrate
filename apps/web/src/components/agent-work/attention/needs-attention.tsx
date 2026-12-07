@@ -1,39 +1,17 @@
 import type { AgentWorkTurnView } from "@substrate/contracts/agent-work";
+import {
+  attentionFailures,
+  stoppedActions,
+  uncertainActions,
+} from "@substrate/contracts/agent-work/presentation/actions";
+import { attentionReasonText } from "@substrate/contracts/agent-work/presentation/status";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
 import { TechnicalDetails } from "../work-ui";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { attentionReasonText } from "@/lib/agent-work/status";
 import { useAttentionAction } from "@/queries/agent-work/mutations";
 import { CircleAlert } from "lucide-react";
-
-type NeedsAttentionAction = "retry" | "dismiss" | "startFresh" | "resend" | "discard";
-
-const failures: Record<NeedsAttentionAction, string> = {
-  retry: "We couldn’t retry. Try again.",
-  dismiss: "We couldn’t dismiss this. Try again.",
-  startFresh: "We couldn’t start a fresh session. Try again.",
-  resend: "We couldn’t resend the message. Try again.",
-  discard: "We couldn’t discard the message. Try again.",
-};
-
-type ActionButton = {
-  action: NeedsAttentionAction;
-  label: string;
-  variant: "default" | "outline" | "ghost";
-};
-
-const uncertainActions: ActionButton[] = [
-  { action: "resend", label: "Resend", variant: "default" },
-  { action: "discard", label: "Discard", variant: "outline" },
-];
-
-const stoppedActions: ActionButton[] = [
-  { action: "retry", label: "Retry", variant: "default" },
-  { action: "startFresh", label: "Start fresh", variant: "outline" },
-  { action: "dismiss", label: "Dismiss", variant: "ghost" },
-];
 
 export function NeedsAttention({
   turn,
@@ -48,7 +26,7 @@ export function NeedsAttention({
   const attempt = useAttentionAction(userId, organizationId);
   const pending = attempt.isPending ? attempt.variables.kind : undefined;
   const failure = attempt.isError
-    ? actionErrorMessage(attempt.error, failures[attempt.variables.kind])
+    ? actionErrorMessage(attempt.error, attentionFailures[attempt.variables.kind])
     : undefined;
   const uncertain = turn.attentionReason === "uncertain_input" && uncertainItemIds.length > 0;
   const error = turn.error ?? null;

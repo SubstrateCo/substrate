@@ -1,9 +1,10 @@
 import { routineLimits } from "@substrate/contracts/agent-work";
-
-import { useForm, useSelector } from "@tanstack/react-form";
-
-import { useId, useRef, useState, type ReactNode } from "react";
-
+import {
+  routineErrors,
+  routineDraftSchema,
+  type RoutineDraft,
+  type RoutineField,
+} from "@substrate/contracts/agent-work/presentation/routines/routine-draft";
 import {
   describeSchedule,
   parseSchedule,
@@ -13,13 +14,13 @@ import {
   weekdayNames,
   type Frequency,
   type Schedule,
-} from "../schedule";
-import {
-  routineErrors,
-  routineDraftSchema,
-  type RoutineDraft,
-  type RoutineField,
-} from "./routine-draft";
+} from "@substrate/contracts/agent-work/presentation/routines/schedule";
+import { formatTimeZone } from "@substrate/contracts/format/date";
+
+import { useForm, useSelector } from "@tanstack/react-form";
+
+import { useId, useRef, useState, type ReactNode } from "react";
+
 import { RoutineEndingFields } from "./routine-ending-fields";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { SegmentedControl } from "@/components/forms/segmented-control";
@@ -47,7 +48,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { formatTimeZone } from "@/lib/format/date";
 
 const fieldOrder: readonly RoutineField[] = [
   "name",

@@ -1,3 +1,6 @@
+import { createAgentWorkStore } from "@substrate/contracts/agent-work/presentation/conversation/message-work-store";
+import type { WorkMood } from "@substrate/contracts/agent-work/presentation/status";
+
 import { useLayoutEffect, useState, type ReactNode } from "react";
 
 import {
@@ -6,8 +9,6 @@ import {
   useAgentWorkRenderer,
   useMessageWork,
 } from "./agent-work-context";
-import { createAgentWorkStore } from "./agent-work-store";
-import type { WorkMood } from "@/lib/agent-work/status";
 
 /** Narrows the agent work to the shown messages, with its own store for their slots. */
 export function AgentWorkMessages({

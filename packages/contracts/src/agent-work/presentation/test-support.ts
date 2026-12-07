@@ -8,7 +8,7 @@ import {
   type AgentWorkItemView,
   type AgentWorkTurnView,
   type SubscriptionView,
-} from "@substrate/contracts/agent-work";
+} from "../index";
 
 export const conversationId = "conversation";
 

@@ -5,6 +5,7 @@ import {
   type ReferenceKind,
   type ReferenceTab,
 } from "@substrate/contracts/messaging/references";
+import { plainReferenceText } from "@substrate/contracts/messaging/references";
 import { recordTypes } from "@substrate/contracts/records";
 import { taskStatusLabels, type TaskStatus } from "@substrate/contracts/tasks";
 
@@ -32,7 +33,6 @@ import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { actorIdentity } from "@/lib/actors/identity";
-import { plainReferenceText } from "@/lib/messaging/reference-token";
 import { listPhase, type ListPhase } from "@/lib/resource-state";
 import { cn } from "cn";
 

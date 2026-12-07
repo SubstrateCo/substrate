@@ -1,4 +1,4 @@
-import { invitationScreenState, isInvitationExpired } from "./invitations";
+import { invitationCopy, invitationScreenState, isInvitationExpired } from "./invitations.ts";
 import { describe, expect, test } from "bun:test";
 
 const expiresAt = "2026-11-25T12:00:00.000Z";
@@ -33,5 +33,19 @@ describe("invitationScreenState", () => {
   test("a failed first load is an error, not a missing invitation", () => {
     expect(state({ failed: true })).toBe("error");
     expect(state({})).toBe("loading");
+  });
+});
+
+describe("invitationCopy", () => {
+  test("a ready invitation names its workspace", () => {
+    const invitation = { organizationName: "Acme", role: "member", email: "a@example.com" };
+    expect(invitationCopy({ kind: "ready", invitation }).title).toBe("Join Acme");
+  });
+  test("only a missing invitation explains what went wrong", () => {
+    expect(invitationCopy({ kind: "missing" }).description).toContain("ask the owner");
+    expect(invitationCopy({ kind: "error" })).toEqual({
+      title: "Join your team",
+      description: undefined,
+    });
   });
 });

@@ -1,4 +1,5 @@
 import type { PictureKind } from "@substrate/contracts/files/pictures";
+import { initials } from "@substrate/contracts/people/initials";
 
 import { useEffect, useRef, useState } from "react";
 
@@ -13,7 +14,6 @@ import { Field, FieldDescription } from "@/components/ui/field";
 import { Image } from "@/components/ui/image";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { initials } from "@/lib/people/initials";
 import { ImageIcon, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 

@@ -1,6 +1,28 @@
 import type { SubscriptionScope, SubscriptionView } from "@substrate/contracts/agent-work";
+import {
+  blankSubscriptionDraft,
+  subscriptionChanges,
+  subscriptionCreateFields,
+  subscriptionDraft,
+  type SubscriptionDraft,
+} from "@substrate/contracts/agent-work/presentation/subscriptions/draft";
+import {
+  describeEventGroups,
+  describeNextRun,
+  describeSubscriptionFigures,
+  groupSubscriptions,
+  subscriptionCreatorLabel,
+  subscriptionGroupTitles,
+  subscriptionStatusLabel,
+  subscriptionTarget,
+  subscriptionTargetText,
+  type SubscriptionGroup,
+  type SubscriptionTarget,
+} from "@substrate/contracts/agent-work/presentation/subscriptions/subscriptions";
 import { contextTargetTypes, type ContextTargetType } from "@substrate/contracts/context/input";
+import { formatDateTime } from "@substrate/contracts/format/date";
 import type { EntityType } from "@substrate/contracts/records";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -10,7 +32,6 @@ import { useRef } from "react";
 import { WorkRowLoading } from "../work-ui";
 import { SubscriptionEditor } from "./subscription-editor";
 import { entityKinds } from "@/components/context/entity-kinds";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -32,26 +53,6 @@ import {
 } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import {
-  blankSubscriptionDraft,
-  subscriptionChanges,
-  subscriptionCreateFields,
-  subscriptionDraft,
-  type SubscriptionDraft,
-} from "@/lib/agent-work/subscriptions/draft";
-import {
-  describeEventGroups,
-  describeNextRun,
-  describeSubscriptionFigures,
-  groupSubscriptions,
-  subscriptionCreatorLabel,
-  subscriptionStatusLabel,
-  subscriptionTarget,
-  subscriptionTargetText,
-  type SubscriptionGroup,
-  type SubscriptionTarget,
-} from "@/lib/agent-work/subscriptions/subscriptions";
-import { formatDateTime } from "@/lib/format/date";
 import { messageLink, recordLink } from "@/lib/navigation/record-links";
 import { listPhase } from "@/lib/resource-state";
 import { useSubscriptionActions } from "@/queries/agent-work/mutations";
@@ -61,10 +62,7 @@ import { toast } from "sonner";
 
 const saveFailed = "We couldn’t save this subscription. Try again.";
 
-const groupTitles: Record<SubscriptionGroup, string> = {
-  active: "Active",
-  paused: "Paused",
-};
+const groupTitles: Record<SubscriptionGroup, string> = subscriptionGroupTitles;
 
 const nameOf = (subscription: SubscriptionView) =>
   subscriptionTargetText(subscriptionTarget(subscription));

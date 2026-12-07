@@ -1,4 +1,5 @@
 import { permissionVerbs, type PermissionLevel } from "@substrate/contracts/access/levels";
+import { formatDateTime } from "@substrate/contracts/format/date";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -37,7 +38,6 @@ import {
 } from "@/components/ui/item";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { formatDateTime } from "@/lib/format/date";
 import { interfaceLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import {

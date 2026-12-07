@@ -1,5 +1,5 @@
-import { mutedIndefinitely } from "@substrate/contracts/notifications/alerts";
-import type { NotificationLevel } from "@substrate/contracts/notifications/preferences";
+import { mutedIndefinitely } from "./alerts.ts";
+import type { NotificationLevel } from "./preferences.ts";
 
 export const levelLabels: Record<NotificationLevel, string> = {
   all: "All",
@@ -45,4 +45,12 @@ export function muteState(until: string | null, now: Date = new Date()): MuteSta
   if (until === null || Date.parse(until) <= now.getTime()) return { kind: "off" };
   if (until === mutedIndefinitely) return { kind: "forever" };
   return { kind: "until", until };
+}
+
+/** What Pause alerts says about the current pause. `format` writes its end date and time. */
+export function pauseDescription(pausedUntil: string | null, format: (until: string) => string) {
+  const state = muteState(pausedUntil);
+  if (state.kind === "forever") return "Alerts are paused until you turn them back on.";
+  if (state.kind === "until") return `Alerts are paused until ${format(state.until)}.`;
+  return "Stop all alerts on every workspace for a time.";
 }

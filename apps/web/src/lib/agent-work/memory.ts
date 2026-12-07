@@ -5,8 +5,10 @@ import {
   type MemoryScope,
   type SubscriptionView,
 } from "@substrate/contracts/agent-work";
-
-import { subscriptionTarget, subscriptionTargetText } from "./subscriptions/subscriptions";
+import {
+  subscriptionTarget,
+  subscriptionTargetText,
+} from "@substrate/contracts/agent-work/presentation/subscriptions/subscriptions";
 
 export function groupMemories(
   entries: readonly MemoryEntry[],

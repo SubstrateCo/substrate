@@ -1,7 +1,12 @@
 import type { AgentRoutineView } from "@substrate/contracts/agent-work";
+import {
+  needsApproval,
+  routineEnded,
+} from "@substrate/contracts/agent-work/presentation/routines/groups";
+import { describeSchedule } from "@substrate/contracts/agent-work/presentation/routines/schedule";
+import { formatZonedDateTime } from "@substrate/contracts/format/date";
 
 import type { RoutineRowActions } from "./routines";
-import { describeSchedule } from "./schedule";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { Tag, type TagTone } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -14,8 +19,6 @@ import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Switch } from "@/components/ui/switch";
 import { useNow } from "@/hooks/timing/use-now";
-import { needsApproval, routineEnded } from "@/lib/agent-work/routines/groups";
-import { formatZonedDateTime } from "@/lib/format/date";
 import {
   ArrowLeft,
   CalendarClock,

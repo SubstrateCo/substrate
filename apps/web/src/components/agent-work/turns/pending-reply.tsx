@@ -1,4 +1,6 @@
 import type { AgentPresenceView } from "@substrate/contracts/agent-work";
+import { presenceStatus } from "@substrate/contracts/agent-work/presentation/conversation/presence";
+import type { WorkMood, WorkTone } from "@substrate/contracts/agent-work/presentation/status";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 
 import type { ReactNode } from "react";
@@ -10,8 +12,6 @@ import { Tag } from "@/components/feedback/badges/tag";
 import { toneText } from "@/components/feedback/badges/tag-styles";
 import { emphasisVariants } from "@/components/layout/emphasis";
 import { MessageRowLayout } from "@/components/messaging/messages/message-row-layout";
-import { presenceStatus } from "@/lib/agent-work/conversation/presence";
-import type { WorkMood, WorkTone } from "@/lib/agent-work/status";
 import { cn } from "cn";
 import { LockKeyhole } from "lucide-react";
 

@@ -2,6 +2,7 @@ import type {
   InteractionKind,
   InteractionTimeline as TimelineInput,
 } from "@substrate/contracts/context/interactions";
+import { formatMonthYear } from "@substrate/contracts/format/date";
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
@@ -38,7 +39,6 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
-import { formatMonthYear } from "@/lib/format/date";
 import { useInteractionSources } from "@/queries/calendar/interaction-sources";
 import { interactionTimelineOptions } from "@/queries/context/interactions";
 import { Activity } from "lucide-react";

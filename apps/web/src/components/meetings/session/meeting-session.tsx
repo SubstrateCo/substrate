@@ -1,12 +1,12 @@
 import type { MeetingJoinResult, MeetingSnapshot } from "@substrate/contracts/meetings";
 import { conversationName } from "@substrate/contracts/messaging/conversations";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { isAccessFailure } from "@/api/access-failure";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useIdleCallGuard } from "@/components/meetings/idle/idle-call";
 import { MeetingMediaController } from "@/components/meetings/media/controller";

@@ -1,6 +1,26 @@
-import { recentConversations, visitConversation } from "./recent-conversations";
-import { preferences } from "@/lib/device-preferences";
-import { describe, expect, it } from "bun:test";
+import {
+  recentConversations,
+  shownInSidebar,
+  sidebarGroups,
+  visitConversation,
+} from "./sidebar-rows";
+import { describe, expect, it, test } from "bun:test";
+
+describe("hidden conversations", () => {
+  const hidden = { id: "dm", sidebarHidden: true, unreadCount: 0 };
+
+  it("leaves a read hidden conversation out of the sidebar", () => {
+    expect(shownInSidebar(hidden, "other")).toBe(false);
+  });
+
+  it("lists a hidden conversation that has unread messages", () => {
+    expect(shownInSidebar({ ...hidden, unreadCount: 2 })).toBe(true);
+  });
+
+  it("lists a hidden conversation while it is open", () => {
+    expect(shownInSidebar(hidden, "dm")).toBe(true);
+  });
+});
 
 describe("recent conversations", () => {
   it("moves a revisited conversation to the front without duplicates", () => {
@@ -62,13 +82,20 @@ describe("recent conversations", () => {
       [],
     );
   });
+});
 
-  it("separates visited IDs by account and workspace", () => {
-    const scope = { userId: "user-a", organizationId: "workspace-a" };
-    const key = preferences.recentConversations(scope).key;
-    expect(key).not.toBe(preferences.recentConversations({ ...scope, userId: "user-b" }).key);
-    expect(key).not.toBe(
-      preferences.recentConversations({ ...scope, organizationId: "workspace-b" }).key,
-    );
-  });
+test("conversations go to their own section, and the rest to the built-in sections", () => {
+  const rows = [
+    { id: "a", kind: "channel", partner: false, sidebarSectionId: "s1" },
+    { id: "b", kind: "channel", partner: false, sidebarSectionId: null },
+    { id: "c", kind: "channel", partner: true, sidebarSectionId: "gone" },
+    { id: "d", kind: "dm", partner: false },
+  ];
+  const groups = sidebarGroups(rows, [{ id: "s1", name: "Clients" }]);
+  expect(groups.map((group) => [group.label, group.items.map((row) => row.id)])).toEqual([
+    ["Clients", ["a"]],
+    ["Channels", ["b"]],
+    ["Partner channels", ["c"]],
+    ["Direct messages", ["d"]],
+  ]);
 });

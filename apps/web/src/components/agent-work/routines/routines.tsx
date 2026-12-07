@@ -1,15 +1,32 @@
 import type { AgentRoutineView } from "@substrate/contracts/agent-work";
+import {
+  groupRoutines,
+  needsApproval,
+  routineEnded,
+  routineFilterOptions,
+  routineGroupTitles,
+  type RoutineFilter,
+  type RoutineGroup,
+} from "@substrate/contracts/agent-work/presentation/routines/groups";
+import {
+  routineWriteDraft,
+  type RoutineDraft,
+} from "@substrate/contracts/agent-work/presentation/routines/routine-draft";
+import { describeSchedule } from "@substrate/contracts/agent-work/presentation/routines/schedule";
+import {
+  formatDateTime,
+  formatTimeZone,
+  formatZonedDateTime,
+} from "@substrate/contracts/format/date";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
 import { useQuery } from "@tanstack/react-query";
 
 import { useRef, useState, type ReactNode } from "react";
 
 import { WorkRowLoading } from "../work-ui";
-import { routineWriteDraft, type RoutineDraft } from "./editor/routine-draft";
 import { RoutineEditor } from "./editor/routine-editor";
 import { RoutineApprovalView } from "./routine-approval-view";
-import { describeSchedule } from "./schedule";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { Tag } from "@/components/feedback/badges/tag";
@@ -34,35 +51,14 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
-import {
-  groupRoutines,
-  needsApproval,
-  routineEnded,
-  type RoutineFilter,
-  type RoutineGroup,
-} from "@/lib/agent-work/routines/groups";
-import { formatDateTime, formatTimeZone, formatZonedDateTime } from "@/lib/format/date";
 import { listPhase } from "@/lib/resource-state";
 import { useRoutineActions } from "@/queries/agent-work/mutations";
 import { routinesOptions } from "@/queries/agent-work/server";
 import { CalendarClock, Hand, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
-const groupTitles: Record<RoutineGroup, string> = {
-  needsYou: "Needs you",
-  soon: "Next 24 hours",
-  later: "Later",
-  paused: "Paused",
-  ended: "Ended",
-};
-
-const filterOptions = [
-  { value: "all", label: "All" },
-  { value: "needsYou", label: "Needs you" },
-  { value: "active", label: "Active" },
-  { value: "paused", label: "Paused" },
-  { value: "ended", label: "Ended" },
-] as const satisfies readonly { value: RoutineFilter; label: string }[];
+const groupTitles: Record<RoutineGroup, string> = routineGroupTitles;
+const filterOptions = routineFilterOptions;
 
 function nextRun(routine: AgentRoutineView) {
   if (!routine.enabled || !routine.nextFireAt) return undefined;

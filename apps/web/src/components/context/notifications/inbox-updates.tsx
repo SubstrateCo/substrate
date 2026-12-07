@@ -1,18 +1,17 @@
+import { formatDayLabel } from "@substrate/contracts/format/date";
 import { rowSwipeAxis, rowSwipeCommits, rowSwipeOffset } from "@substrate/contracts/motion";
+import {
+  notificationActor,
+  showsNotification,
+  updateSummary,
+} from "@substrate/contracts/notifications/inbox";
 
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import { useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
-import {
-  navigateInboxRows,
-  notificationActor,
-  notificationPresentation,
-  showsNotification,
-  updateSummary,
-  type Notification,
-} from "./inbox-model";
+import { navigateInboxRows, notificationPresentation, type Notification } from "./inbox-model";
 import { isAccessFailure } from "@/api/access-failure";
 import { entityKinds } from "@/components/context/entity-kinds";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
@@ -32,7 +31,6 @@ import { Heading } from "@/components/ui/heading";
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { formatDayLabel } from "@/lib/format/date";
 import { listPhase, type ResourceStatus } from "@/lib/resource-state";
 import { notificationGroupEventsOptions } from "@/queries/context/notifications/groups";
 import { useFirstPageOnLeave } from "@/queries/pagination/first-page";

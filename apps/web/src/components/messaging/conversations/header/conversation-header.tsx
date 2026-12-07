@@ -1,4 +1,5 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
+import { membersByOwner } from "@substrate/contracts/messaging/members-by-owner";
 
 import { useRef, useState, type ReactNode } from "react";
 
@@ -17,7 +18,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { actorIdentity } from "@/lib/actors/identity";
 import type { ConversationVisibility } from "@/lib/messaging/conversations";
-import { membersByOwner } from "@/lib/messaging/members-by-owner";
 import { matchesPerson, peopleFilterThreshold } from "@/lib/people/people-list";
 import { ChevronDown, Globe, Users } from "lucide-react";
 

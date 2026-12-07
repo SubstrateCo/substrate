@@ -1,4 +1,16 @@
 import { liveTurnStatuses } from "@substrate/contracts/agent-work";
+import { isOpenRequest } from "@substrate/contracts/agent-work/presentation/requests/requests";
+import {
+  routineOverviewEntries,
+  visibleRoutineEntries,
+} from "@substrate/contracts/agent-work/presentation/routines/activity";
+import {
+  routineDateRanges,
+  routineHistorySince,
+  type RoutineDateRange,
+} from "@substrate/contracts/agent-work/presentation/routines/date-range";
+import { routineEnded } from "@substrate/contracts/agent-work/presentation/routines/groups";
+import type { WorkGroup } from "@substrate/contracts/agent-work/presentation/work-console";
 import type { AgentConfiguration } from "@substrate/contracts/agents";
 
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
@@ -25,15 +37,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
-import { isOpenRequest } from "@/lib/agent-work/requests/requests";
-import { routineActivity } from "@/lib/agent-work/routines/activity";
-import {
-  routineDateRanges,
-  routineHistorySince,
-  type RoutineDateRange,
-} from "@/lib/agent-work/routines/date-range";
-import { routineEnded } from "@/lib/agent-work/routines/groups";
-import type { WorkGroup } from "@/lib/agent-work/work-console";
 import type { ResourceState } from "@/lib/resource-state";
 import {
   needsYouOptions,
@@ -84,16 +87,11 @@ export function RoutinesOverview({
   const needsYou = useQuery(needsYouOptions(userId, organizationId));
   const requests = needsYou.data?.requests ?? [];
   const pages = activity.data?.pages ?? [];
-  // History pages load by cursor, so a page index past the loaded pages starts over.
-  const pageIndex = Math.min(filters.page ?? 0, Math.max(pages.length - 1, 0));
-  const page = pages.at(pageIndex);
-  const current = routineActivity(pages[0] ? [pages[0]] : [], requests).filter(
-    ({ entry }) => entry.group !== "History",
+  const { pageIndex, page, history, entries } = routineOverviewEntries(
+    pages,
+    filters.page ?? 0,
+    requests,
   );
-  const history = routineActivity(page ? [page] : [], requests).filter(
-    ({ entry }) => entry.group === "History",
-  );
-  const entries = [...current, ...history];
   const second = useNow(
     entries.some(
       ({ entry }) => entry.kind === "turn" && liveTurnStatuses.includes(entry.turn.status),
@@ -101,13 +99,7 @@ export function RoutinesOverview({
   );
   const now = Math.max(minute, second);
   const needle = search.trim().toLowerCase();
-  const visible = entries.filter(({ agentId: id, entry }) => {
-    const agent = agents.find((agent) => agent.id === id);
-    return (
-      (agentId === "all" || id === agentId) &&
-      (!needle || `${entry.subject} ${agent?.name ?? ""}`.toLowerCase().includes(needle))
-    );
-  });
+  const visible = visibleRoutineEntries(entries, agents, agentId, search);
   const labels: { label: WorkGroup; icon: WorkListGroup["icon"] }[] = [
     { label: "Needs you", icon: Hand },
     { label: "Running", icon: ListTodo },

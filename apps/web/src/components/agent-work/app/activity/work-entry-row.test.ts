@@ -1,6 +1,7 @@
+import { output, turn } from "@substrate/contracts/agent-work/presentation/test-support";
+import { turnEntry } from "@substrate/contracts/agent-work/presentation/work-console";
+
 import { workEntryRow } from "./work-entry-row";
-import { output, turn } from "@/lib/agent-work/test-support";
-import { turnEntry } from "@/lib/agent-work/work-console";
 import { expect, test } from "bun:test";
 
 test("history distinguishes completed work from a quiet check", () => {

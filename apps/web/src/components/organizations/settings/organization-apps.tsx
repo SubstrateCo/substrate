@@ -1,12 +1,18 @@
 import type { AppId, OptionalAppId } from "@substrate/contracts/apps";
 import { appIds, isOptionalApp } from "@substrate/contracts/apps";
+import {
+  appDisableCopy,
+  orderedAppCatalog,
+  type appCatalog,
+  type AppAgentSupport,
+} from "@substrate/contracts/apps/catalog";
 import { organizationSettingsAccess } from "@substrate/contracts/auth/settings-access";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
 import { useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
 
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -35,104 +41,6 @@ import { useRealtimeLive } from "@/queries/realtime/health";
 import { Blocks, Sparkles, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 
-type AppAgentSupport = { mcp: boolean; skill?: string };
-
-const catalog = [
-  {
-    id: "files",
-    description:
-      "Organize files in folders and connect them to meetings, tasks, and other records.",
-    agentSupport: { mcp: true, skill: "substrate-files" },
-  },
-  {
-    id: "tables",
-    description: "Create typed tables and shared trackers with safe user and agent edits.",
-    agentSupport: { mcp: true, skill: "substrate-tables" },
-  },
-  {
-    id: "interfaces",
-    description:
-      "Let agents build dashboards, boards and small tools that run on each person's device with their own access.",
-    agentSupport: { mcp: true, skill: "substrate-interfaces" },
-  },
-  {
-    id: "messages",
-    description: "Keep conversations, channels, and shared context together.",
-    agentSupport: { mcp: true, skill: "substrate-messaging" },
-  },
-  {
-    id: "contacts",
-    description: "Keep the people you work with outside the workspace, with their details.",
-    agentSupport: { mcp: true, skill: "substrate-contacts" },
-  },
-  {
-    id: "interactions",
-    description:
-      "Record calls, meetings, emails and notes with contacts, and review them over time.",
-    agentSupport: { mcp: true, skill: "substrate-contacts" },
-  },
-  {
-    id: "agents",
-    description: "Work with your agents, review requests, and manage their home desktops.",
-    agentSupport: { mcp: false },
-  },
-  {
-    id: "tasks",
-    description:
-      "Plan projects, assign tasks, and track work. Includes Projects and CRM follow-up tasks.",
-    agentSupport: { mcp: true, skill: "substrate-tasks" },
-  },
-  {
-    id: "crm",
-    description:
-      "Manage accounts, deals, and customer relationships. Enable independently of Tasks.",
-    agentSupport: { mcp: true, skill: "substrate-crm" },
-  },
-  {
-    id: "calendar",
-    description:
-      "Members sync their calendars read-only. Meetings with outside attendees can create contacts and interactions.",
-    agentSupport: { mcp: false },
-  },
-] as const satisfies ReadonlyArray<{
-  id: AppId;
-  description: string;
-  agentSupport: AppAgentSupport;
-}>;
-
-/** Required apps first; the sort is stable, so each group keeps its catalog order. */
-const orderedCatalog = [...catalog].sort(
-  (a, b) => Number(isOptionalApp(a.id)) - Number(isOptionalApp(b.id)),
-);
-
-const disableCopy = {
-  interfaces: {
-    label: "Interfaces",
-    description:
-      "Interfaces will be unavailable to everyone in this organization, and agents cannot build them. Their definitions and the records they show are preserved. Enable Interfaces again to restore access.",
-  },
-  tables: {
-    label: "Tables",
-    description:
-      "Tables and their rows will be unavailable to everyone in this organization. Existing data is preserved. Enable Tables again to restore access.",
-  },
-  tasks: {
-    label: "Tasks",
-    description:
-      "Tasks, Projects, and CRM follow-up tasks will be unavailable to everyone in this organization. Existing projects and tasks are preserved. Enable Tasks again to restore access.",
-  },
-  crm: {
-    label: "CRM",
-    description:
-      "Accounts and deals will be unavailable to everyone in this organization. Existing CRM data is preserved. Contacts, interactions and Tasks stay available. Enable CRM again to restore access.",
-  },
-  calendar: {
-    label: "Calendar",
-    description:
-      "Calendar and calendar settings will be unavailable to everyone in this organization. Contacts and interactions from past meetings are preserved. Enable Calendar again to restore access.",
-  },
-} as const satisfies Record<OptionalAppId, { label: string; description: string }>;
-
 type AppCardMode =
   | { kind: "required" }
   | { kind: "editable"; enabled: boolean; pending: boolean; onChange: (enabled: boolean) => void }
@@ -145,7 +53,7 @@ function appCardMode({
   pending,
   onChange,
 }: {
-  entry: (typeof catalog)[number];
+  entry: (typeof appCatalog)[number];
   canChange: boolean;
   enabled: boolean;
   pending: boolean;
@@ -207,7 +115,7 @@ export function OrganizationApps({
           description="Owners and admins manage these apps for everyone in this workspace."
         >
           <div className="min-w-0 divide-y rounded-xl border bg-card px-4 sm:px-6">
-            {orderedCatalog.map((entry) => {
+            {orderedAppCatalog.map((entry) => {
               const app =
                 entry.id === "contacts"
                   ? contactsApp
@@ -258,9 +166,9 @@ export function OrganizationApps({
       )}
       {disabling && (
         <ConfirmDialog
-          title={`Disable ${disableCopy[disabling].label}?`}
-          description={disableCopy[disabling].description}
-          confirmLabel={`Disable ${disableCopy[disabling].label}`}
+          title={`Disable ${appDisableCopy[disabling].label}?`}
+          description={appDisableCopy[disabling].description}
+          confirmLabel={`Disable ${appDisableCopy[disabling].label}`}
           pending={pending}
           error={error}
           errorDescription="Couldn’t disable this app. Please try again."

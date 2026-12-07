@@ -3,6 +3,7 @@ import {
   type InteractionPeriod,
   type InteractionTimeline,
 } from "@substrate/contracts/context/interactions";
+import { formatDayLabel, formatShortDate, parseDateOnly } from "@substrate/contracts/format/date";
 
 import { bandX, barY, defineChart, stack } from "@tanstack/charts";
 import { decorative } from "@tanstack/charts/mark/decorative";
@@ -41,7 +42,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Heading } from "@/components/ui/heading";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
-import { formatDayLabel, formatShortDate, parseDateOnly } from "@/lib/format/date";
 import { useInteractionSources } from "@/queries/calendar/interaction-sources";
 import {
   interactionActivityOptions,

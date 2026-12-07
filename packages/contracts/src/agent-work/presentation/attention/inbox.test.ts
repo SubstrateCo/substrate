@@ -1,5 +1,5 @@
 import { attentionTurn, hiddenRequest, request, status, uncertainItem } from "../test-support";
-import { attentionEntries } from "./inbox";
+import { attentionAgentFilter, attentionEntries } from "./inbox";
 import { expect, test } from "bun:test";
 
 test("inbox rows show the actual question or approval instead of a generic card heading", () => {
@@ -72,4 +72,39 @@ test("hidden requests never use private titles or source names", () => {
     [],
   );
   expect(entries[0]?.subject).toBe("A conversation you can’t open");
+});
+
+test("the agent filter lists waiting agents by name and keeps only the chosen agent's entries", () => {
+  const entries = attentionEntries(
+    {
+      requests: [
+        request({ id: "r1", userAgentId: "zed", agent: { actorId: "zed", name: "Zed" } }),
+        request({ id: "r2", userAgentId: "amy", agent: { actorId: "amy", name: "Amy" } }),
+        request({ id: "r3", userAgentId: "zed", agent: { actorId: "zed", name: "Zed" } }),
+      ],
+      turns: [],
+      items: [],
+      refreshInMs: null,
+    },
+    [],
+  );
+  const zed = attentionAgentFilter(entries, "zed");
+  expect(zed.agents).toEqual([
+    { id: "amy", name: "Amy" },
+    { id: "zed", name: "Zed" },
+  ]);
+  expect(zed.filter).toBe("zed");
+  expect(zed.filtered.map((entry) => entry.id)).toEqual(["request:r1", "request:r3"]);
+});
+
+test("an agent filter with nothing waiting shows every agent", () => {
+  const entries = attentionEntries(
+    { requests: [request({ id: "r1" })], turns: [], items: [], refreshInMs: null },
+    [],
+  );
+  for (const agentId of ["gone", undefined]) {
+    const { filter, filtered } = attentionAgentFilter(entries, agentId);
+    expect(filter).toBe("all");
+    expect(filtered).toHaveLength(1);
+  }
 });

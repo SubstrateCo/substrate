@@ -1,3 +1,8 @@
+import { harnessLabel } from "@substrate/contracts/agents/presentation/harness-meta";
+import {
+  defaultModelLabel,
+  sameModelLabel,
+} from "@substrate/contracts/agents/presentation/new-agent-steps";
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import { useQuery } from "@tanstack/react-query";
@@ -7,11 +12,10 @@ import { useState } from "react";
 import type { StartUpdate } from "../install/harness-updater";
 import type { StartSignIn } from "../sign-in/harness-account";
 import { HarnessIcon } from "./harness-icon";
-import { defaultModelLabel, ModelList, sameModelLabel } from "./model-list";
+import { ModelList } from "./model-list";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { harnessLabel } from "@/lib/agents/harness/harness-meta";
 import { withSavedModel } from "@/lib/agents/harness/model-choices";
 import { harnessBridge } from "@/lib/desktop/bridges";
 import { harnessModelsQueryOptions } from "@/queries/agents/harness/models";

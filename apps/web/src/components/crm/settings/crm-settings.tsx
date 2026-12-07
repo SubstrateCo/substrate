@@ -5,6 +5,7 @@ import {
   toStagesInput,
 } from "@substrate/contracts/crm/forms";
 import type { CrmWrite } from "@substrate/contracts/crm/input";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
@@ -12,7 +13,6 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 import type { getPipeline } from "@/api/crm/requests";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import { SelectField, SelectFieldLoading } from "@/components/forms/select-field";

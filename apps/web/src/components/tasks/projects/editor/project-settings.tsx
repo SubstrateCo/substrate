@@ -1,3 +1,4 @@
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 import { projectFormSchema } from "@substrate/contracts/tasks/forms";
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
@@ -6,7 +7,6 @@ import { useNavigate } from "@tanstack/react-router";
 import { useId } from "react";
 
 import type { Project } from "../../types";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { DangerZoneCard } from "@/components/feedback/dialogs/danger-zone-card";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";

@@ -1,6 +1,5 @@
-import type { ProposalAction } from "@substrate/contracts/agent-work";
-import type { RecordLabel, RecordLabelType } from "@substrate/contracts/context/input";
-
+import type { RecordLabel, RecordLabelType } from "../../../context/input";
+import type { ProposalAction } from "../../index";
 import {
   proposalDetailTask,
   proposalRecordIds,
@@ -79,8 +78,22 @@ const project: ProposalProject = {
   ],
 };
 
-const lookups: ProposalLookups = {
-  organizationId: "org",
+type TestLink =
+  | { kind: "message"; conversationId: string; messageId?: string }
+  | { kind: "record"; entityType: string; entityId: string; location?: string | null }
+  | { kind: "work"; projectId: string; taskId?: string };
+
+const lookups: ProposalLookups<TestLink> = {
+  links: {
+    message: (conversationId, messageId) => ({ kind: "message", conversationId, messageId }),
+    record: ({ entityType, entityId, location }) => ({
+      kind: "record",
+      entityType,
+      entityId,
+      location,
+    }),
+    work: (projectId, taskId) => ({ kind: "work", projectId, taskId }),
+  },
   label: (entry) => labels.get(entry) ?? null,
   project: (projectId) => (projectId === ids.launch ? project : null),
 };
@@ -89,17 +102,9 @@ const hidden = { access: "hidden" } as const;
 const loading = { access: "loading" } as const;
 const call = (tool: string, input: ProposalAction["input"]): ProposalAction => ({ tool, input });
 
-function expectOverlayRecord(record: ProposalRecord | null, entityId: string) {
+function expectOverlayRecord(record: ProposalRecord<TestLink> | null, entityId: string) {
   if (record?.access !== "visible") throw new Error("Expected a readable record");
-  expect(record.link).toMatchObject({ to: ".", resetScroll: false });
-  const search = record.link?.search;
-  // oxlint-disable-next-line deslop/no-runtime-typeof -- Resolve the router search union to verify the actual record destination.
-  if (typeof search !== "function") throw new Error("Expected overlay search");
-  expect(search({ workspaceId: "org", projectId: ids.launch, record: ids.ada })).toMatchObject({
-    workspaceId: "org",
-    projectId: ids.launch,
-    record: entityId,
-  });
+  expect(record.link).toMatchObject({ kind: "record", entityId });
 }
 
 describe("message moves", () => {
@@ -170,18 +175,12 @@ describe("replies to another conversation", () => {
       conversation: {
         access: "visible",
         label: "General",
-        link: {
-          to: "/messages",
-          search: { workspaceId: "org", conversationId: ids.general, messageId: undefined },
-        },
+        link: { kind: "message", conversationId: ids.general, messageId: undefined },
       },
       thread: {
         access: "visible",
         label: "Can we ship Friday?",
-        link: {
-          to: "/messages",
-          search: { workspaceId: "org", conversationId: ids.general, messageId: ids.question },
-        },
+        link: { kind: "message", conversationId: ids.general, messageId: ids.question },
       },
     });
   });
@@ -413,7 +412,7 @@ describe("delete-records calls", () => {
     );
     expect(interaction).toMatchObject({
       input: { recordType: "contact_interaction" },
-      records: [{ access: "visible", label: "Ada Park: Intro call", link: { to: "." } }],
+      records: [{ access: "visible", label: "Ada Park: Intro call", link: { kind: "record" } }],
     });
   });
 
@@ -451,7 +450,11 @@ describe("archive-record calls", () => {
       type: "archive_record",
       input: { archived: true },
       kind: "project",
-      record: { access: "visible", label: "Launch", link: { to: "/tasks" } },
+      record: {
+        access: "visible",
+        label: "Launch",
+        link: { kind: "record", entityType: "project" },
+      },
     });
     expect(proposalTargetHidden(project)).toBe(false);
     const deal = proposalTarget(
@@ -464,11 +467,11 @@ describe("archive-record calls", () => {
     );
     expect(deal).toMatchObject({
       kind: "record",
-      record: { access: "visible", label: "Northwind renewal", link: { to: "." } },
+      record: { access: "visible", label: "Northwind renewal", link: { kind: "record" } },
     });
     expect(contact).toMatchObject({
       input: { archived: false },
-      record: { access: "visible", label: "Ada Park", link: { to: "." } },
+      record: { access: "visible", label: "Ada Park", link: { kind: "record" } },
     });
   });
 
@@ -565,9 +568,10 @@ describe("calls without a typed preview", () => {
             access: "visible",
             label: "Headline",
             link: {
-              to: ".",
-              search: expect.any(Function),
-              resetScroll: false,
+              kind: "record",
+              entityType: "task",
+              entityId: ids.headline,
+              location: ids.launch,
             },
           },
         },
@@ -578,23 +582,12 @@ describe("calls without a typed preview", () => {
           record: {
             access: "visible",
             label: "Launch",
-            link: {
-              to: "/tasks",
-              search: { workspaceId: "org", projectId: ids.launch, taskId: undefined },
-            },
+            link: { kind: "record", entityType: "project", entityId: ids.launch, location: null },
           },
         },
         { label: "Relation", kind: "text", text: "related_to", markdown: false },
       ],
     });
-    if (target.type !== "generic") throw new Error("Expected generic fields");
-    const taskField = target.fields[0];
-    if (taskField.kind !== "record" || taskField.record.access !== "visible")
-      throw new Error("Expected a readable task");
-    const search = taskField.record.link?.search;
-    // oxlint-disable-next-line deslop/no-runtime-typeof -- The router union needs narrowing before the test can resolve the overlay target.
-    if (typeof search !== "function") throw new Error("Expected overlay search");
-    expect(search({})).toMatchObject({ workspaceId: "org", record: ids.headline });
     expect(proposalTargetHidden(target)).toBe(false);
     expect(proposalTargetLoading(target)).toBe(false);
   });
@@ -623,11 +616,11 @@ describe("calls without a typed preview", () => {
       fields: [
         {
           label: "Message",
-          record: { access: "visible", label: "Can we ship Friday?", link: { to: "/messages" } },
+          record: { access: "visible", label: "Can we ship Friday?", link: { kind: "message" } },
         },
         {
           label: "Target",
-          record: { access: "visible", label: "Northwind renewal", link: { to: "." } },
+          record: { access: "visible", label: "Northwind renewal", link: { kind: "record" } },
         },
       ],
     });

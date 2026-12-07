@@ -1,3 +1,4 @@
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 import {
   cellReferences,
   validateCellValue,
@@ -15,7 +16,6 @@ import type { DataRow, TableActor } from "../types";
 import { ActorCellEditor } from "./actor-cell-editor";
 import { cellText } from "./cell-value";
 import { RecordPicker, RecordTags } from "./record-cell";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { CopyButton } from "@/components/feedback/actions/copy-button";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { DateField } from "@/components/forms/date-field";

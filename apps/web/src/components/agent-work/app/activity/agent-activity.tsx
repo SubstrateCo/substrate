@@ -3,7 +3,12 @@ import {
   type AgentActivityView,
   type AgentStatusView,
 } from "@substrate/contracts/agent-work";
-import { conversationName } from "@substrate/contracts/messaging/conversations";
+import {
+  agentActivityEntries,
+  selectedWorkEntry,
+  workEntryDetails,
+  type WorkGroup,
+} from "@substrate/contracts/agent-work/presentation/work-console";
 
 import { useInfiniteQuery, useQuery, type InfiniteData } from "@tanstack/react-query";
 
@@ -23,10 +28,6 @@ import { Pager, type PagerProps } from "@/components/table/pagination/table-pagi
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
-import { hiddenConversation } from "@/lib/agent-work/hidden-records";
-import { isOpenRequest } from "@/lib/agent-work/requests/requests";
-import { sessionKindLabels } from "@/lib/agent-work/status";
-import { queueEntry, queueReasons, turnEntry, type WorkGroup } from "@/lib/agent-work/work-console";
 import { resourceState } from "@/lib/resource-state";
 import {
   agentActivityOptions,
@@ -97,43 +98,18 @@ export function AgentActivity({
     ...(selectedTurn.data ? [selectedTurn.data] : []),
   ].some((turn) => liveTurnStatuses.includes(turn.status));
   const now = useNow(true, counting ? 1000 : 60_000);
-  const page = pages.at(Math.min(pageIndex, pages.length - 1));
-  const sessions = new Map(
-    pages.flatMap((entry) => entry.sessions).map((session) => [session.id, session]),
-  );
   const requests = (resourceState(needsYou).data?.requests ?? []).filter(
     (request) => request.userAgentId === agentId,
   );
-  const current = (first?.currentTurns ?? []).map((turn) =>
-    turnEntry(turn, first?.subjects[turn.id], sessions.get(turn.sessionId), requests),
+  const work = agentActivityEntries(pages, pageIndex, requests);
+  const { page, sessions, current, waiting, entries, all } = work;
+  const selectedEntry = selectedWorkEntry(
+    work,
+    { itemId: selectedItemId, turnId: selectedTurnId },
+    resourceState(selectedTurn).data,
+    agentId,
+    requests,
   );
-  const waiting = (first?.queue ?? []).map((queue) =>
-    queueEntry(queue, sessions.get(queue.sessionId)),
-  );
-  const history = (page?.turns ?? []).map((turn) =>
-    turnEntry(turn, page?.subjects[turn.id], sessions.get(turn.sessionId), requests, true),
-  );
-  const entries = [...current, ...waiting, ...history];
-  const all = [
-    ...current,
-    ...waiting,
-    ...pages.flatMap((page) =>
-      page.turns.map((turn) =>
-        turnEntry(turn, page.subjects[turn.id], sessions.get(turn.sessionId), requests, true),
-      ),
-    ),
-  ];
-  const selectedData = resourceState(selectedTurn).data;
-  const selectedEntry = selectedItemId
-    ? all.find((entry) =>
-        entry.kind === "queue"
-          ? entry.queue.items.some((item) => item.id === selectedItemId)
-          : entry.turn.itemIds.includes(selectedItemId),
-      )
-    : (all.find((entry) => entry.id === selectedTurnId) ??
-      (selectedData?.userAgentId === agentId
-        ? turnEntry(selectedData, undefined, sessions.get(selectedData.sessionId), requests)
-        : undefined));
   const selected =
     isAccessFailure(activity.error) || isAccessFailure(selectedTurn.error)
       ? undefined
@@ -147,38 +123,18 @@ export function AgentActivity({
     }
   };
   const rows: (WorkListRow & { group: WorkGroup })[] = entries.map((entry) => {
-    const session = sessions.get(
-      entry.kind === "turn" ? entry.turn.sessionId : entry.queue.sessionId,
+    const { request, summary, context } = workEntryDetails(
+      entry,
+      sessions,
+      conversations.data,
+      requests,
     );
-    const place = session?.origin ?? session?.destination;
-    const conversation = conversations.data?.find(
-      (conversation) => conversation.id === place?.conversationId,
-    );
-    let context = session ? sessionKindLabels[session.kind] : "";
-    if (conversation) context = conversationName(conversation);
-    if (session?.placeVisible === false) context = hiddenConversation;
-    const request =
-      entry.kind === "turn"
-        ? requests.find((request) => request.turnId === entry.id && isOpenRequest(request))
-        : undefined;
-    let summary =
-      entry.kind === "turn"
-        ? (entry.turn.activity ?? undefined)
-        : queueReasons[entry.queue.waitReason];
-    const prompt = request?.payload;
-    if (prompt?.type === "questions")
-      summary = prompt.questions.map((question) => question.question).join(" · ");
-    else if (prompt?.type === "proposal") summary = prompt.summary;
-    else if (prompt) summary = prompt.title;
     return {
       ...workEntryRow(entry, organizationId, now, request),
       group: entry.group,
       selected: selected?.id === entry.id,
       summary,
-      context:
-        entry.kind === "queue"
-          ? `${context}${entry.queue.items.length > 1 ? ` · ${entry.queue.items.length} inputs` : ""}`
-          : context,
+      context,
     };
   });
   const activeCount = current.filter(

@@ -1,4 +1,6 @@
 import type { AttentionSummary } from "@substrate/contracts/attention";
+import { initials } from "@substrate/contracts/people/initials";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -8,7 +10,6 @@ import { useState } from "react";
 import { ErrorState } from "../../feedback/states/error-state";
 import { SkeletonText } from "../../feedback/states/skeleton-text";
 import { WorkspaceTile } from "../workspace-tile";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { badgeCount } from "@/components/feedback/badges/badge-count";
 import { CountBadge } from "@/components/feedback/badges/count-badge";
@@ -25,7 +26,6 @@ import {
 import { Image } from "@/components/ui/image";
 import { Spinner } from "@/components/ui/spinner";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { initials } from "@/lib/people/initials";
 import { resourceState } from "@/lib/resource-state";
 import {
   currentOrganizationQueryOptions,

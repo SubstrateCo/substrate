@@ -2,6 +2,7 @@ import { calendarEventRange } from "./calendar/input.ts";
 import { interactionFields } from "./context/interactions.ts";
 import { notificationPosition } from "./context/notification-groups.ts";
 import { crmReportDeals } from "./crm/report-input.ts";
+import { nextExpiry, waitUntil } from "./timestamps.ts";
 import { expect, test } from "bun:test";
 
 const organizationId = "00000000-0000-4000-8000-000000000001";
@@ -44,4 +45,23 @@ test("calendar ranges and CRM report bounds reach services as UTC", () => {
   expect(
     crmReportDeals.parse({ organizationId, cohort: "closed", from: range.from, to: range.until }),
   ).toMatchObject({ from: "2026-11-22T21:00:00.000Z", to: "2026-11-22T22:00:00.000Z" });
+});
+
+test("the next expiry is the earliest one not yet past; the expiry instant itself still counts", () => {
+  const now = Date.parse("2026-11-22T12:00:00.000Z");
+  const expiries = ["2026-11-22T11:00:00.000Z", new Date(now + 5_000), "2026-11-22T12:00:00.000Z"];
+  expect(nextExpiry(expiries, now)).toBe(now);
+  expect(nextExpiry(expiries, now + 1)).toBe(now + 5_000);
+  expect(nextExpiry(expiries, now + 5_001)).toBeUndefined();
+});
+
+test("waitUntil calls back once the time has passed, and a cancelled wait never does", async () => {
+  const fired: number[] = [];
+  const due = Date.now() + 10;
+  waitUntil(due, () => fired.push(Date.now()));
+  const cancel = waitUntil(due, () => fired.push(-1));
+  cancel();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(fired).toHaveLength(1);
+  expect(fired[0]).toBeGreaterThan(due);
 });

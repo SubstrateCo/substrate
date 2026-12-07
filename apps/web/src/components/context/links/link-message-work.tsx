@@ -1,4 +1,5 @@
 import { contextEntityTypes } from "@substrate/contracts/context/input";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -7,7 +8,6 @@ import { useState } from "react";
 
 import { createCrmFromMessage } from "@/api/context/crm-from-message";
 import { messageRecordInput, type MessageRecordDraft } from "@/api/context/crm-from-message-input";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";

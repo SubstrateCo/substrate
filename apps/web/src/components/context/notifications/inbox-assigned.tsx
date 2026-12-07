@@ -1,3 +1,4 @@
+import { assignedWorkGroups } from "@substrate/contracts/notifications/inbox";
 import { taskStatusLabels } from "@substrate/contracts/tasks";
 
 import { useQuery } from "@tanstack/react-query";
@@ -5,7 +6,7 @@ import { Link } from "@tanstack/react-router";
 
 import { useId, useState, type ReactNode } from "react";
 
-import { dueGroups, navigateInboxRows } from "./inbox-model";
+import { navigateInboxRows } from "./inbox-model";
 import { getOwnedDeals } from "@/api/crm/requests";
 import { getAssignedTasks } from "@/api/tasks/requests";
 import { entityKinds } from "@/components/context/entity-kinds";
@@ -29,12 +30,9 @@ import { ArrowRight, CheckCheck } from "lucide-react";
 
 type AssignedTask = Awaited<ReturnType<typeof getAssignedTasks>>["items"][number];
 type OwnedDeal = Awaited<ReturnType<typeof getOwnedDeals>>["items"][number];
-type Work = { kind: "task"; task: AssignedTask } | { kind: "deal"; deal: OwnedDeal };
-type Filter = "all" | Work["kind"];
+type Filter = "all" | "task" | "deal";
 
 const DealIcon = entityKinds.deal.icon;
-const due = (work: Work) =>
-  work.kind === "task" ? work.task.dueDate : work.deal.expectedCloseDate;
 
 /** The viewer's open tasks and deals, for the inbox's Assigned view. */
 export function AssignedWork({ today }: { today: string }) {
@@ -71,20 +69,13 @@ export function AssignedWork({ today }: { today: string }) {
     if (crmEnabled) void dealQuery.refetch();
   };
   if (loading) return <LoadingState label="Loading your assigned work" variant="compact" />;
-  const work: Work[] = [
-    ...(tasks?.items ?? []).map((task) => ({ kind: "task" as const, task })),
-    ...(deals?.items ?? []).map((deal) => ({ kind: "deal" as const, deal })),
-  ];
-  if (!work.length && error)
-    return <ErrorState title="Couldn't load your work" onRetry={onRetry} />;
-  // Undated work sorts last; otherwise the soonest date comes first, as each list arrives.
-  const sorted = work.toSorted((a, b) => (due(a) ?? "9999").localeCompare(due(b) ?? "9999"));
-  const shown = filter === "all" ? sorted : sorted.filter((item) => item.kind === filter);
-  const groups = dueGroups(shown, due, today);
+  const workCount = (tasks?.items.length ?? 0) + (deals?.items.length ?? 0);
+  if (!workCount && error) return <ErrorState title="Couldn't load your work" onRetry={onRetry} />;
+  const groups = assignedWorkGroups(tasks?.items ?? [], deals?.items ?? [], filter, today);
   return (
     <div className="grid w-full min-w-0 content-start gap-4">
       {error && <StaleNotice title="Some assigned work may be missing." onRetry={onRetry} />}
-      {tasks && deals && work.length > 0 && (
+      {tasks && deals && workCount > 0 && (
         <SegmentedControl
           aria-label="Assigned work type"
           value={filter}

@@ -1,3 +1,5 @@
+import { formatShortDate, parseDateOnly } from "@substrate/contracts/format/date";
+
 import type { ReactNode } from "react";
 
 import type {
@@ -8,7 +10,6 @@ import type {
   FilterValue,
   OptionFilterField,
 } from "./types";
-import { formatShortDate, parseDateOnly } from "@/lib/format/date";
 
 export function fieldOperators(field: FilterField): readonly FilterOperator[] {
   if (field.kind === "text") return field.operators ?? ["contains", "is", "is not"];

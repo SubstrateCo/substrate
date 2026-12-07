@@ -1,3 +1,5 @@
+import { threadDestinations } from "@substrate/contracts/messaging/permissions";
+
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
@@ -30,14 +32,7 @@ export function MoveThreadDialog({
   const conversations = useQuery(conversationsQueryOptions(organizationId));
   const move = useMoveThread(organizationId, message.conversationId, message.id);
   const [destinationId, setDestinationId] = useState<string>();
-  // The server refuses shared channels, so they are not offered.
-  const channels = (conversations.data ?? []).filter(
-    (conversation) =>
-      conversation.kind === "channel" &&
-      !conversation.partner &&
-      conversation.canPost &&
-      conversation.id !== message.conversationId,
-  );
+  const channels = threadDestinations(conversations.data ?? [], message.conversationId);
   const destination = channels.find((channel) => channel.id === destinationId);
   let placeholder = "Choose a channel";
   if (conversations.isPending) placeholder = "Loading channels…";

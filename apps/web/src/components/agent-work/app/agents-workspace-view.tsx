@@ -1,4 +1,9 @@
 import { needsYouCount } from "@substrate/contracts/agent-work/needs-you";
+import type {
+  AgentSettingsPage,
+  AgentView,
+} from "@substrate/contracts/agent-work/presentation/agent-sections";
+import { agentStatus } from "@substrate/contracts/agent-work/presentation/status";
 
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -37,8 +42,6 @@ import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import type { AgentSettingsPage, AgentView } from "@/lib/agent-work/agent-sections";
-import { agentStatus } from "@/lib/agent-work/status";
 import { agentLink } from "@/lib/navigation/record-links";
 import { listPhase, resourceState } from "@/lib/resource-state";
 import { useNeedsYouAgents } from "@/queries/agent-work/needs-you";

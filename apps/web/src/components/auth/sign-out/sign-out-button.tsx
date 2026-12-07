@@ -1,5 +1,6 @@
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
+
 import { PendingButton } from "../../feedback/actions/pending-button";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { useAuthHref } from "@/hooks/use-auth-href";
 import { leaveDocument } from "@/lib/navigation/unsaved-drafts";
 import { useSignOut } from "@/queries/auth/mutations";

@@ -1,8 +1,4 @@
-import type {
-  AgentRequestView,
-  AgentStatusView,
-  AgentWorkTurnView,
-} from "@substrate/contracts/agent-work";
+import type { AgentRequestView, AgentStatusView, AgentWorkTurnView } from "../../index";
 
 export interface ConversationAgent {
   agentId: string;

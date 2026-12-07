@@ -6,6 +6,17 @@ import type {
   AgentWorkTurnView,
 } from "@substrate/contracts/agent-work";
 import { wakeReason } from "@substrate/contracts/agent-work";
+import { hiddenConversation } from "@substrate/contracts/agent-work/presentation/hidden-records";
+import { outputLabel, outputLink } from "@substrate/contracts/agent-work/presentation/links";
+import { isOpenRequest } from "@substrate/contracts/agent-work/presentation/requests/requests";
+import { turnLabel, turnTone } from "@substrate/contracts/agent-work/presentation/status";
+import {
+  queueReasons,
+  queueStatus,
+  workSubject,
+  type WorkEntry,
+} from "@substrate/contracts/agent-work/presentation/work-console";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
 import { Link } from "@tanstack/react-router";
 
@@ -16,7 +27,6 @@ import { RequestCard } from "../../requests/request-card";
 import { InboxReceipt } from "../../turns/turn-work";
 import { useStopTurn } from "../../turns/use-stop-turn";
 import { WorkStatusTag } from "../../work-ui";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { RecordSection } from "@/components/layout/record-section";
@@ -25,16 +35,7 @@ import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { hiddenConversation } from "@/lib/agent-work/hidden-records";
-import { outputLabel, outputLink } from "@/lib/agent-work/links";
-import { isOpenRequest } from "@/lib/agent-work/requests/requests";
-import { turnLabel, turnTone } from "@/lib/agent-work/status";
-import {
-  queueReasons,
-  queueStatus,
-  workSubject,
-  type WorkEntry,
-} from "@/lib/agent-work/work-console";
+import { workLinks } from "@/lib/agent-work/work-links";
 import { agentLink, messageLink } from "@/lib/navigation/record-links";
 import { useAttentionAction, useCancelWake } from "@/queries/agent-work/mutations";
 import { ArrowRight, ArrowUpRight, FileText, Square, Trash2 } from "lucide-react";
@@ -243,7 +244,7 @@ export function WorkDetail({
     <RecordSection title="Results" count={outputs.length || undefined}>
       {outputs.length ? (
         outputs.map((output) => {
-          const link = outputLink(organizationId, output);
+          const link = outputLink(workLinks(organizationId), output);
           const label = output.kind === "message" ? "Published reply" : outputLabel(output);
           return link ? (
             <Link

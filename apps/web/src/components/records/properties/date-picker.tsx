@@ -1,3 +1,5 @@
+import { formatShortDate, parseDateOnly } from "@substrate/contracts/format/date";
+
 import { useId, useState, type ReactNode } from "react";
 
 import { dateOnly, parseRecordDate } from "./date-input";
@@ -6,7 +8,6 @@ import { Calendar } from "@/components/ui/calendar";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { formatShortDate, parseDateOnly } from "@/lib/format/date";
 import { Check } from "lucide-react";
 
 const quick: { label: string; days: (today: Date) => number }[] = [

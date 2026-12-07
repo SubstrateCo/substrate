@@ -4,27 +4,6 @@ import type {
   AgentWorkTurnView,
 } from "@substrate/contracts/agent-work";
 import { liveTurnStatuses } from "@substrate/contracts/agent-work";
-
-import { useQuery } from "@tanstack/react-query";
-
-import { useRef, useState } from "react";
-
-import { NeedsAttention } from "../attention/needs-attention";
-import type { TurnVisibilityChange } from "../conversation/turn-visibility";
-import { TechnicalDetails } from "../work-ui";
-import { PendingReply } from "./pending-reply";
-import { useStopTurn } from "./use-stop-turn";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
-import { PendingButton } from "@/components/feedback/actions/pending-button";
-import { toneText } from "@/components/feedback/badges/tag-styles";
-import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
-import { MessageCard, MessageCardBody } from "@/components/messaging/messages/message-card";
-import { Button } from "@/components/ui/button";
-import { Pressable } from "@/components/ui/pressable";
-import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useNow } from "@/hooks/timing/use-now";
-import { useVisibilityReport } from "@/hooks/use-visibility-report";
 import {
   failedWorkNote,
   itemStatus,
@@ -36,7 +15,28 @@ import {
   turnTone,
   type ItemContext,
   type WorkTone,
-} from "@/lib/agent-work/status";
+} from "@substrate/contracts/agent-work/presentation/status";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
+
+import { useQuery } from "@tanstack/react-query";
+
+import { useRef, useState } from "react";
+
+import { NeedsAttention } from "../attention/needs-attention";
+import type { TurnVisibilityChange } from "../conversation/turn-visibility";
+import { TechnicalDetails } from "../work-ui";
+import { PendingReply } from "./pending-reply";
+import { useStopTurn } from "./use-stop-turn";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
+import { toneText } from "@/components/feedback/badges/tag-styles";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
+import { MessageCard, MessageCardBody } from "@/components/messaging/messages/message-card";
+import { Button } from "@/components/ui/button";
+import { Pressable } from "@/components/ui/pressable";
+import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useNow } from "@/hooks/timing/use-now";
+import { useVisibilityReport } from "@/hooks/use-visibility-report";
 import { useDiscardItem, useResendItem, useSendNow } from "@/queries/agent-work/mutations";
 import { agentAvatarQueryOptions } from "@/queries/agents/catalog";
 import { cn } from "cn";

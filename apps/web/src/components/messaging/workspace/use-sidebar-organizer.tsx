@@ -1,5 +1,6 @@
 import { conversationName } from "@substrate/contracts/messaging/conversations";
 import type { SidebarSection } from "@substrate/contracts/messaging/sidebar";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
 import { useQuery } from "@tanstack/react-query";
 
@@ -11,7 +12,6 @@ import {
   DeleteSidebarSectionDialog,
   SidebarSectionNameDialog,
 } from "../conversations/sidebar/sidebar-section-dialogs";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { sidebarSectionsOptions, useSidebarSectionActions } from "@/queries/messaging/sidebar";

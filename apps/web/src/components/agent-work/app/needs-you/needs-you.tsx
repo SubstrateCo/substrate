@@ -1,3 +1,11 @@
+import {
+  attentionAgent,
+  attentionAgentFilter,
+  attentionEntries,
+  type AttentionEntry,
+  type AttentionGroup,
+} from "@substrate/contracts/agent-work/presentation/attention/inbox";
+import { hiddenConversation } from "@substrate/contracts/agent-work/presentation/hidden-records";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import { conversationName } from "@substrate/contracts/messaging/conversations";
 
@@ -20,13 +28,6 @@ import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import {
-  attentionAgent,
-  attentionEntries,
-  type AttentionEntry,
-  type AttentionGroup,
-} from "@/lib/agent-work/attention/inbox";
-import { hiddenConversation } from "@/lib/agent-work/hidden-records";
 import { agentLink, messageLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { useNeedsYouAgents } from "@/queries/agent-work/needs-you";
@@ -74,18 +75,7 @@ export function NeedsYou({
     useQuery(agentStatusOptions(userId, organizationId, realtimeLive)),
   );
   const entries = attentionEntries(listed, needingAgents);
-  const agents = [
-    ...new Map(
-      entries.map((entry) => {
-        const agent = attentionAgent(entry);
-        return [agent.id, { id: agent.id, name: agent.name }];
-      }),
-    ).values(),
-  ].sort((a, b) => a.name.localeCompare(b.name));
-  const filter = agents.some((agent) => agent.id === agentId) ? agentId : "all";
-  const filtered = entries.filter(
-    (entry) => filter === "all" || attentionAgent(entry).id === filter,
-  );
+  const { agents, filter, filtered } = attentionAgentFilter(entries, agentId);
   const selected = entries.find((entry) => entry.id === selectedId);
   const source = (entry: AttentionEntry) => {
     if (entry.kind === "agent") return { label: "Open this agent’s work", link: undefined };

@@ -5,7 +5,7 @@ import {
   isSameDay,
   toDate,
   type DateInput,
-} from "@/lib/format/date";
+} from "@substrate/contracts/format/date";
 
 type TimedActivity = { id: string; createdAt: string };
 

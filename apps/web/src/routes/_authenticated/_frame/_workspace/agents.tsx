@@ -1,7 +1,11 @@
+import {
+  agentSettingsPages,
+  agentViews,
+} from "@substrate/contracts/agent-work/presentation/agent-sections";
+
 import { createFileRoute } from "@tanstack/react-router";
 
 import { AgentsWorkspace } from "@/components/agent-work/app/agents-workspace-view";
-import { agentSettingsPages, agentViews } from "@/lib/agent-work/agent-sections";
 import { z } from "zod";
 
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/agents")({

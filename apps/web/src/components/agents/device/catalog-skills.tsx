@@ -3,6 +3,7 @@ import type {
   SkillPackages,
   SkillUpdateFrequency,
 } from "@substrate/contracts/harness-runtime";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 
@@ -11,7 +12,6 @@ import { useState } from "react";
 import { ConfigurationList } from "./configuration-page";
 import { SkillCatalogBrowser } from "./skill-catalog-browser";
 import { SkillSearchPaused } from "@/api/agents/skill-catalog";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";

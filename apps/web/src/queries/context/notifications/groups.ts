@@ -1,7 +1,9 @@
+import type { NotificationFilter } from "@substrate/contracts/context/notification-groups";
 import {
-  notificationPosition,
-  type NotificationFilter,
-} from "@substrate/contracts/context/notification-groups";
+  readEvents,
+  readGroups,
+  type GroupRead,
+} from "@substrate/contracts/notifications/inbox-reads";
 
 import {
   infiniteQueryOptions,
@@ -70,14 +72,6 @@ export type NotificationGroup = Awaited<ReturnType<typeof getNotificationGroups>
 export type NotificationEvent = Awaited<
   ReturnType<typeof getNotificationGroupEvents>
 >["items"][number];
-export type GroupRead = { groupKey: string; through: string } | null;
-
-export function atOrBefore(cursor: string, through: string) {
-  const event = notificationPosition(cursor);
-  const cutoff = notificationPosition(through);
-  return event.at < cutoff.at || (event.at === cutoff.at && event.id <= cutoff.id);
-}
-
 export function markNotificationGroupsRead(
   client: QueryClient,
   organizationId: string,
@@ -86,29 +80,19 @@ export function markNotificationGroupsRead(
   const readAt = new Date().toISOString();
   type GroupPage = Awaited<ReturnType<typeof getNotificationGroups>>;
   type Groups = InfiniteData<GroupPage>;
-  const markPage = (page: GroupPage, filter: NotificationFilter) => ({
-    ...page,
-    items: page.items
-      .map((item) => {
-        if (
-          target &&
-          (item.groupKey !== target.groupKey || !atOrBefore(item.newestCursor, target.through))
-        )
-          return item;
-        return { ...item, unreadCount: 0, readAt: item.readAt ?? readAt };
-      })
-      .filter((item) => filter !== "unread" || item.unreadCount > 0),
-  });
   for (const [key] of client.getQueriesData<Groups>({
     queryKey: queryKeys.notificationGroupLists(organizationId),
   })) {
-    const filter = key[queryKeys.notificationGroupLists(organizationId).length];
+    const unreadOnly = key[queryKeys.notificationGroupLists(organizationId).length] === "unread";
     client.setQueryData<Groups>(
       key,
       (feed) =>
         feed && {
           ...feed,
-          pages: feed.pages.map((page) => markPage(page, filter === "unread" ? "unread" : "all")),
+          pages: feed.pages.map((page) => ({
+            ...page,
+            items: readGroups(page.items, target, readAt, unreadOnly),
+          })),
         },
     );
   }
@@ -120,11 +104,7 @@ export function markNotificationGroupsRead(
         ...feed,
         pages: feed.pages.map((page) => ({
           ...page,
-          items: page.items.map((item) =>
-            !target || atOrBefore(item.eventCursor, target.through)
-              ? { ...item, readAt: item.readAt ?? readAt }
-              : item,
-          ),
+          items: readEvents(page.items, target?.through, readAt),
         })),
       },
   );

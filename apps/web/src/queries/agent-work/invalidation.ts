@@ -1,8 +1,8 @@
 import type { ProposalAction } from "@substrate/contracts/agent-work";
+import { replyConversation } from "@substrate/contracts/agent-work/presentation/actions";
 
 import { queryKeys } from "../keys";
 import { domainTargets, type QueryTarget } from "../targets";
-import { z } from "zod";
 
 export type AgentWorkEffect =
   | { kind: "agent-work" }
@@ -26,11 +26,4 @@ export function agentWorkInvalidations(
       ...domainTargets("context", organizationId),
     );
   return targets;
-}
-
-const replyPlace = z.object({ to: z.object({ conversationId: z.uuid() }) });
-
-function replyConversation(action: ProposalAction) {
-  const parsed = replyPlace.safeParse(action.input);
-  return parsed.success ? parsed.data.to.conversationId : undefined;
 }

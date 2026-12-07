@@ -1,3 +1,8 @@
+import { harnessLabel } from "@substrate/contracts/agents/presentation/harness-meta";
+import {
+  defaultModelLabel,
+  sameModelLabel,
+} from "@substrate/contracts/agents/presentation/new-agent-steps";
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -17,7 +22,6 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { harnessLabel } from "@/lib/agents/harness/harness-meta";
 import { modelCatalogState } from "@/lib/agents/harness/model-catalog-state";
 import {
   customModelAllowed,
@@ -30,9 +34,6 @@ import { harnessModelsQueryOptions } from "@/queries/agents/harness/models";
 import { harnessStatusQueryOptions } from "@/queries/agents/harness/status";
 import { cn } from "cn";
 import { Check, RefreshCw } from "lucide-react";
-
-export const defaultModelLabel = "Default model";
-export const sameModelLabel = "Same as the agent's model";
 
 function SelectionMark({ checked }: { checked: boolean }) {
   return (

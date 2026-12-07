@@ -1,4 +1,5 @@
 import { contextEntityTypes, type ContextSearchKind } from "@substrate/contracts/context/input";
+import { formatFullTimestamp, formatRelativeTime } from "@substrate/contracts/format/date";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import { taskStatusLabels, type TaskStatus } from "@substrate/contracts/tasks";
 
@@ -13,7 +14,6 @@ import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
 import { CommandItem } from "@/components/ui/command";
-import { formatFullTimestamp, formatRelativeTime } from "@/lib/format/date";
 import { conversationLabel } from "@/lib/messaging/conversations";
 import type { RecordLink } from "@/lib/navigation/record-links";
 import { CornerDownLeft, LockKeyhole, type LucideIcon } from "lucide-react";

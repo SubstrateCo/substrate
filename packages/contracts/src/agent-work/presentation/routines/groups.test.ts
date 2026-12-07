@@ -1,5 +1,4 @@
-import type { AgentRoutineView } from "@substrate/contracts/agent-work";
-
+import type { AgentRoutineView } from "../../index";
 import { groupRoutines } from "./groups";
 import { expect, test } from "bun:test";
 

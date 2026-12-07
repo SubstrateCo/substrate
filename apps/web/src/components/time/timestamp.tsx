@@ -1,4 +1,3 @@
-import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import {
   formatDateTime,
   formatFullTimestamp,
@@ -7,7 +6,9 @@ import {
   formatTime,
   toDate,
   type DateInput,
-} from "@/lib/format/date";
+} from "@substrate/contracts/format/date";
+
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { cn } from "cn";
 
 const formats = {

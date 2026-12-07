@@ -1,4 +1,4 @@
-import { availabilityChange } from "./availability";
+import { availabilityChange } from "./availability.ts";
 import { expect, test } from "bun:test";
 
 test("manual away expires in one hour or at the local end of today", () => {

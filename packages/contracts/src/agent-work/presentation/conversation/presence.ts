@@ -1,5 +1,4 @@
-import type { AgentPresenceView } from "@substrate/contracts/agent-work";
-
+import type { AgentPresenceView } from "../../index";
 import type { WorkMood, WorkTone } from "../status";
 import { noticeThread } from "./composer-notice";
 

@@ -1,6 +1,7 @@
+import type { AgentSettingsPage } from "@substrate/contracts/agent-work/presentation/agent-sections";
+
 import { useRouter, type RouterHistory } from "@tanstack/react-router";
 
-import type { AgentSettingsPage } from "@/lib/agent-work/agent-sections";
 import { panelReturnDelta } from "@/lib/navigation/panel-history";
 
 type PanelSearch = {

@@ -1,4 +1,4 @@
-import type { AgentConfiguration, SaveAgentInput } from "@substrate/contracts/agents";
+import type { AgentConfiguration, SaveAgentInput } from "../index";
 
 export function savedAgentInput(
   agent: AgentConfiguration,

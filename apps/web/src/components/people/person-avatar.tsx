@@ -1,8 +1,8 @@
+import { initials } from "@substrate/contracts/people/initials";
 import type { PresenceState } from "@substrate/contracts/presence";
 
 import { PresenceIndicator } from "@/components/presence/presence-indicator";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { initials } from "@/lib/people/initials";
 import { cva } from "class-variance-authority";
 import { cn } from "cn";
 import { UserRound } from "lucide-react";

@@ -1,8 +1,9 @@
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
+
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 
 import { RecordFollowAction } from "@/components/context/discussions/record-follow-action";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ConversationLinks } from "@/components/links/conversation-links";
 import { DiscussionPreview } from "@/components/messaging/messages/discussion-preview";
 import { Button } from "@/components/ui/button";

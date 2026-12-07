@@ -1,3 +1,5 @@
+import { harnessOptions } from "@substrate/contracts/agents/presentation/harness-meta";
+import type { HarnessReadiness } from "@substrate/contracts/agents/presentation/harness-readiness";
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import { useId } from "react";
@@ -7,8 +9,6 @@ import { Tag, type TagTone } from "@/components/feedback/badges/tag";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Spinner } from "@/components/ui/spinner";
-import { harnessOptions } from "@/lib/agents/harness/harness-meta";
-import type { HarnessReadiness } from "@/lib/agents/harness/harness-readiness";
 import { Check } from "lucide-react";
 
 const readinessTags: Record<

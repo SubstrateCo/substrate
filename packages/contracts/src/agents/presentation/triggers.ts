@@ -1,4 +1,4 @@
-import type { AgentTriggerSetting, SaveAgentTriggersInput } from "@substrate/contracts/agents";
+import type { AgentTriggerSetting, SaveAgentTriggersInput } from "../index";
 
 export function triggersInput(
   agentId: string,

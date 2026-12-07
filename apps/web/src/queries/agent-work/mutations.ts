@@ -1,12 +1,13 @@
-import type {
-  AgentRequestResponse,
-  CreateRoutineInput,
-  ownerCreateSubscriptionInput,
-  ownerUpdateSubscriptionInput,
-  ProposalAction,
-  UpdateRoutineInput,
-} from "@substrate/contracts/agent-work";
+import type { CreateRoutineInput, UpdateRoutineInput } from "@substrate/contracts/agent-work";
 import { createRoutineInput, updateRoutineInput } from "@substrate/contracts/agent-work";
+import {
+  runAttentionAction,
+  type AttentionAction,
+  type CreateSubscription,
+  type ItemCommand,
+  type RequestAction,
+  type UpdateSubscription,
+} from "@substrate/contracts/agent-work/presentation/actions";
 
 import {
   mutationOptions,
@@ -30,18 +31,7 @@ import {
   requestSubscriptionReview,
   updateSubscription,
 } from "@/api/agent-work/subscriptions";
-import {
-  runItemCommand,
-  runTurnCommand,
-  type ItemCommand,
-  type TurnCommand,
-} from "@/api/agent-work/work";
-import type { z } from "zod";
-
-export type RequestAction =
-  | { kind: "respond"; requestId: string; response: AgentRequestResponse }
-  | { kind: "approve"; requestId: string; action: ProposalAction | null }
-  | { kind: "decline"; requestId: string };
+import { runItemCommand, runTurnCommand } from "@/api/agent-work/work";
 
 export function requestActionMutationOptions(
   client: QueryClient,
@@ -116,33 +106,15 @@ export const useStop = (userId: string, organizationId: string) =>
     runTurnCommand({ data: { organizationId, turnId, command: "stop" } }),
   );
 
-export type AttentionAction = "retry" | "dismiss" | "startFresh" | "resend" | "discard";
-
-const attentionCommands: Record<
-  AttentionAction,
-  { target: "turn"; command: TurnCommand } | { target: "item"; command: ItemCommand }
-> = {
-  retry: { target: "turn", command: "retry" },
-  dismiss: { target: "turn", command: "dismiss" },
-  startFresh: { target: "turn", command: "start-fresh" },
-  resend: { target: "item", command: "resend" },
-  discard: { target: "item", command: "discard" },
-};
-
 export function useAttentionAction(userId: string, organizationId: string) {
   return useWorkAction(
     userId,
     organizationId,
-    ({ kind, ids }: { kind: AttentionAction; ids: readonly string[] }) => {
-      const action = attentionCommands[kind];
-      return Promise.all(
-        ids.map((id) =>
-          action.target === "turn"
-            ? runTurnCommand({ data: { organizationId, turnId: id, command: action.command } })
-            : runItemCommand({ data: { organizationId, itemId: id, command: action.command } }),
-        ),
-      );
-    },
+    (input: { kind: AttentionAction; ids: readonly string[] }) =>
+      runAttentionAction(input, {
+        turn: (turnId, command) => runTurnCommand({ data: { organizationId, turnId, command } }),
+        item: (itemId, command) => runItemCommand({ data: { organizationId, itemId, command } }),
+      }),
   );
 }
 
@@ -170,12 +142,6 @@ export function useRoutineActions(userId: string, organizationId: string) {
     ),
   };
 }
-
-type CreateSubscription = Omit<z.input<typeof ownerCreateSubscriptionInput>, "organizationId">;
-type UpdateSubscription = {
-  subscriptionId: string;
-  changes: z.input<typeof ownerUpdateSubscriptionInput>["changes"];
-};
 
 export function useSubscriptionActions(userId: string, organizationId: string) {
   const options = workMutationOptions(useQueryClient(), userId, organizationId);

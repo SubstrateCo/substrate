@@ -1,3 +1,17 @@
+import {
+  timeOptions,
+  weekdayNames,
+} from "@substrate/contracts/agent-work/presentation/routines/schedule";
+import { formatDateTime, formatTimeZone } from "@substrate/contracts/format/date";
+import {
+  levelLabels,
+  muteLabels,
+  muteState,
+  muteUntil,
+  pauseDescription,
+  type MuteChoice,
+  type MuteState,
+} from "@substrate/contracts/notifications/mute";
 import type {
   AccountNotificationPreferences,
   NotificationFlashMode,
@@ -8,7 +22,6 @@ import type {
 } from "@substrate/contracts/notifications/preferences";
 import { notificationLevels } from "@substrate/contracts/notifications/preferences";
 
-import { timeOptions, weekdayNames } from "@/components/agent-work/routines/schedule";
 import { OptionSelect } from "@/components/forms/option-select";
 import {
   SettingsCard,
@@ -20,15 +33,6 @@ import { Separator } from "@/components/ui/separator";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { attentionBridge } from "@/lib/desktop/bridges";
-import { formatDateTime, formatTimeZone } from "@/lib/format/date";
-import {
-  levelLabels,
-  muteLabels,
-  muteState,
-  muteUntil,
-  type MuteChoice,
-  type MuteState,
-} from "@/lib/notifications/mute";
 
 type AccountChange = Partial<AccountNotificationPreferences>;
 
@@ -70,13 +74,6 @@ const levelOptions = notificationLevels.map((level) => ({
   label: levelLabels[level],
 }));
 
-function pauseDescription(pausedUntil: string | null) {
-  const state = muteState(pausedUntil);
-  if (state.kind === "forever") return "Alerts are paused until you turn them back on.";
-  if (state.kind === "until") return `Alerts are paused until ${formatDateTime(state.until)}.`;
-  return "Stop all alerts on every workspace for a time.";
-}
-
 export function AlertSettings({
   preferences,
   pending,
@@ -113,7 +110,9 @@ export function AlertSettings({
           <SettingsRow
             label="Pause alerts"
             htmlFor="notification-pause"
-            description={pauseDescription(preferences.pausedUntil)}
+            description={pauseDescription(preferences.pausedUntil, (until) =>
+              formatDateTime(until),
+            )}
             control={
               <MuteSelect
                 id="notification-pause"

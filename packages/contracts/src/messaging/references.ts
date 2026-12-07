@@ -35,6 +35,11 @@ export function referenceToken(kind: ReferenceKind, id: string): string {
   return `@[${kind}:${id}]`;
 }
 
+/** The text with each mention token replaced by "[Reference]", for plain previews. */
+export function plainReferenceText(text: string): string {
+  return text.replace(/@\[[^\]]+\]/g, "[Reference]");
+}
+
 /** A picker tab: one kind, or "all" for a mixed list. */
 export type ReferenceTab = ReferenceKind | "all";
 

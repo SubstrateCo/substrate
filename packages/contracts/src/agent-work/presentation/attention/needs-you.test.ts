@@ -1,5 +1,4 @@
-import { needsYouCount, needsYouItems } from "@substrate/contracts/agent-work/needs-you";
-
+import { needsYouCount, needsYouItems } from "../../requests/needs-you";
 import { attentionTurn, request, status, uncertainItem } from "../test-support";
 import { expect, test } from "bun:test";
 

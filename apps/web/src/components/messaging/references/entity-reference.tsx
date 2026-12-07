@@ -1,4 +1,5 @@
 import type { ReferenceKind } from "@substrate/contracts/messaging/references";
+import { plainReferenceText } from "@substrate/contracts/messaging/references";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
 import { Link } from "@tanstack/react-router";
@@ -9,7 +10,6 @@ import { PersonCardTarget } from "@/components/messaging/people/person-card";
 import { useHasPersonCard } from "@/components/messaging/people/person-card-context";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
 import { Spinner } from "@/components/ui/spinner";
-import { plainReferenceText } from "@/lib/messaging/reference-token";
 import type { RecordLink } from "@/lib/navigation/record-links";
 import { AtSign, LockKeyhole } from "lucide-react";
 

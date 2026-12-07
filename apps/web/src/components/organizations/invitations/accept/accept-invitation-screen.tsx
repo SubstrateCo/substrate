@@ -1,3 +1,10 @@
+import {
+  invitationCopy,
+  invitationScreenState,
+  type ReceivedInvitation,
+} from "@substrate/contracts/organizations/invitations";
+import { roleLabel } from "@substrate/contracts/organizations/member-policy";
+
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 
@@ -14,8 +21,6 @@ import { useDeclineInvitationConfirm } from "@/components/organizations/invitati
 import { Button } from "@/components/ui/button";
 import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
 import { isDesktop } from "@/lib/desktop/auth";
-import { invitationScreenState, type InvitationScreenState } from "@/lib/organizations/invitations";
-import { roleLabel } from "@/lib/organizations/member-policy";
 import { sessionQueryOptions } from "@/queries/auth/session";
 import { invitationQueryOptions } from "@/queries/organizations/invitations/options";
 import {
@@ -128,27 +133,7 @@ export function AcceptInvitationScreen({ invitationId }: { invitationId: string 
   );
 }
 
-type Invitation = { organizationName: string; role: string; email: string; inviterEmail?: string };
-
-function invitationCopy(state: InvitationScreenState<Invitation>) {
-  if (state.kind === "ready")
-    return {
-      title: `Join ${state.invitation.organizationName}`,
-      description: undefined,
-    };
-  if (state.kind === "missing")
-    return {
-      title: "This invitation isn’t available",
-      description:
-        "It may have expired, been canceled, or been sent to another email. Sign in with the invited email, or ask the owner for a new invitation.",
-    };
-  return {
-    title: "Join your team",
-    description: undefined,
-  };
-}
-
-function InvitationDetails({ invitation }: { invitation: Invitation }) {
+function InvitationDetails({ invitation }: { invitation: ReceivedInvitation }) {
   return (
     <div className="flex items-start gap-3 rounded-lg border p-3 wrap-anywhere">
       <WorkspaceTile name={invitation.organizationName} />

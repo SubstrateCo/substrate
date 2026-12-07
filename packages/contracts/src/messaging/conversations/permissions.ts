@@ -84,3 +84,19 @@ export function canRemoveMember(
   if (member.type === "agent") return !!member.agentId && canManageOwnAgents(conversation);
   return canRemovePerson(conversation, viewerId, member);
 }
+
+/**
+ * The channels a thread can move to from another conversation. The server refuses channels shared
+ * with other organizations, so they are not offered.
+ */
+export function threadDestinations<
+  C extends { id: string; kind: ConversationKind; partner: boolean; canPost: boolean },
+>(conversations: readonly C[], fromConversationId: string) {
+  return conversations.filter(
+    (conversation) =>
+      conversation.kind === "channel" &&
+      !conversation.partner &&
+      conversation.canPost &&
+      conversation.id !== fromConversationId,
+  );
+}

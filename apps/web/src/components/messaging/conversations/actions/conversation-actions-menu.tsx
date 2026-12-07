@@ -1,3 +1,10 @@
+import { formatDateTime } from "@substrate/contracts/format/date";
+import {
+  levelLabels,
+  muteLabels,
+  type MuteChoice,
+  type MuteState,
+} from "@substrate/contracts/notifications/mute";
 import {
   notificationLevels,
   type NotificationLevel,
@@ -12,8 +19,6 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { formatDateTime } from "@/lib/format/date";
-import { levelLabels, muteLabels, type MuteChoice, type MuteState } from "@/lib/notifications/mute";
 import { Bell, BellOff, Crown, Ellipsis, Globe, LogOut, Trash2 } from "lucide-react";
 
 const muteChoices = ["off", "1h", "8h", "24h", "forever"] as const satisfies readonly MuteChoice[];

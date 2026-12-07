@@ -1,5 +1,6 @@
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
+
 import type { ProjectDetail, Task } from "../types";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { useTasksMutation } from "@/queries/tasks/mutations";
 import { toast } from "sonner";
 

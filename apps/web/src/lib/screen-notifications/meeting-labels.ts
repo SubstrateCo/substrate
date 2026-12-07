@@ -1,6 +1,5 @@
 import type { MeetingNotification } from "@substrate/contracts/desktop/screen-notifications-ipc";
-
-import { formatTimeRange, toDate, type DateInput } from "@/lib/format/date";
+import { formatTimeRange, toDate, type DateInput } from "@substrate/contracts/format/date";
 
 const minute = 60_000;
 const startingNowWindow = 30_000;

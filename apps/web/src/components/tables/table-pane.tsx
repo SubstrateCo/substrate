@@ -1,4 +1,5 @@
 import { permissionVerbs } from "@substrate/contracts/access/levels";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 import { viewFormSchema } from "@substrate/contracts/tables/forms";
 import {
   canTitleRows,
@@ -18,7 +19,6 @@ import { TableGrid, type SaveCell } from "./grid/table-grid";
 import { NameDialog } from "./name-dialog";
 import type { DataRow, TableDetail } from "./types";
 import { mutateTables } from "@/api/tables/requests";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";

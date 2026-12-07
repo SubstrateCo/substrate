@@ -1,11 +1,6 @@
-import type {
-  AgentRequestKind,
-  TurnEventView,
-  TurnOutputView,
-} from "@substrate/contracts/agent-work";
-import { turnTranscriptRetentionMs } from "@substrate/contracts/agent-work/desktop";
-import type { HarnessPlan, ToolProgress } from "@substrate/contracts/harness-runtime";
-
+import type { HarnessPlan, ToolProgress } from "../../../harness-runtime/index";
+import { turnTranscriptRetentionMs } from "../../desktop";
+import type { AgentRequestKind, TurnEventView, TurnOutputView } from "../../index";
 import { transcriptNotice } from "../status";
 
 type StepState = "done" | "current" | "error" | "interrupted" | "pending" | "paused" | "cancelled";

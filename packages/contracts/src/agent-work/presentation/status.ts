@@ -1,12 +1,12 @@
 import type { Mood } from "@substrate/agent-avatars/config";
+
 import type {
   AgentRequestView,
   AgentStatusView,
   AgentWorkItemView,
   AgentWorkTurnView,
   TurnAttentionReason,
-} from "@substrate/contracts/agent-work";
-
+} from "../index";
 import { formatDuration, ordinal } from "./time";
 
 export type WorkTone = "idle" | "working" | "attention" | "done" | "failed" | "muted";

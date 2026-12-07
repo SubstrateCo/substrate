@@ -1,8 +1,8 @@
+import { formatDateTime, formatShortDate, parseDateOnly } from "@substrate/contracts/format/date";
 import type { JsonValue } from "@substrate/contracts/harness-runtime";
 import type { dataColumnFormats } from "@substrate/contracts/interfaces/catalog";
 
 import { numberFormat } from "@/components/table/columns/number-format";
-import { formatDateTime, formatShortDate, parseDateOnly } from "@/lib/format/date";
 import { z } from "zod";
 
 type Format = (typeof dataColumnFormats)[number];

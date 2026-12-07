@@ -1,5 +1,4 @@
-import type { AgentPresenceView } from "@substrate/contracts/agent-work";
-
+import type { AgentPresenceView } from "../../index";
 import { turnMood, turnTone } from "../status";
 import { turn } from "../test-support";
 import { presencePlacements, presenceStatus } from "./presence";

@@ -1,1 +1,1 @@
-export const hiddenConversation = "A conversation you can’t open";
+export { hiddenConversation } from "../requests/needs-you";

@@ -1,5 +1,5 @@
-import type { AgentConfiguration } from "@substrate/contracts/agents";
-import type { HarnessInspection } from "@substrate/contracts/harness-runtime";
+import type { HarnessInspection } from "../../harness-runtime/index";
+import type { AgentConfiguration } from "../index";
 
 export const harnessOptions: {
   value: AgentConfiguration["harness"];

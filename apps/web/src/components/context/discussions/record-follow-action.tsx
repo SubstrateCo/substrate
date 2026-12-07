@@ -1,6 +1,7 @@
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
+
 import { useQuery } from "@tanstack/react-query";
 
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { useFollowRecord } from "@/queries/context/link-mutations";
 import { recordFollowingOptions } from "@/queries/context/links";

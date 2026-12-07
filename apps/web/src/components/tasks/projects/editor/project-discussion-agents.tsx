@@ -1,8 +1,8 @@
 import { atLeast } from "@substrate/contracts/access/levels";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
 import { useQuery } from "@tanstack/react-query";
 
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { ActorSelect } from "@/components/people/actor-select";
 import { PeopleList } from "@/components/people/people-list";

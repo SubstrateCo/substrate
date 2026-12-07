@@ -1,4 +1,9 @@
 import type { AgentStatusView } from "@substrate/contracts/agent-work";
+import type { AgentView } from "@substrate/contracts/agent-work/presentation/agent-sections";
+import {
+  agentHeaderStatus,
+  type AgentHeaderStatus,
+} from "@substrate/contracts/agent-work/presentation/status";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import { agentDirectMessage } from "@substrate/contracts/messaging/conversations";
 
@@ -14,8 +19,6 @@ import { SegmentedControl } from "@/components/forms/segmented-control";
 import { PageHeader } from "@/components/layout/page-header";
 import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import type { AgentView } from "@/lib/agent-work/agent-sections";
-import { agentHeaderStatus, type AgentHeaderStatus } from "@/lib/agent-work/status";
 import { conversationTextLabel } from "@/lib/messaging/conversations";
 import { messageLink } from "@/lib/navigation/record-links";
 import { conversationsQueryOptions } from "@/queries/messaging/options";

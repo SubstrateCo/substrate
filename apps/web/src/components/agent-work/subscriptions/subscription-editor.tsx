@@ -1,5 +1,21 @@
 import { eventGroups, type EventGroup } from "@substrate/contracts/activity";
 import { subscriptionLimits } from "@substrate/contracts/agent-work";
+import {
+  hasEventChoice,
+  subscriptionDraftErrors,
+  type CreatedScope,
+  type SubscriptionDraft,
+  type SubscriptionDraftField,
+} from "@substrate/contracts/agent-work/presentation/subscriptions/draft";
+import {
+  eventGroupDescriptions,
+  eventGroupLabels,
+  subscribableContainerKinds,
+  subscribableContainerLabel,
+  subscriptionScopeOptions,
+  subscribableRecordKinds,
+  subscribableTypes,
+} from "@substrate/contracts/agent-work/presentation/subscriptions/subscriptions";
 import { recordTypes, type EntityType } from "@substrate/contracts/records";
 
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
@@ -23,39 +39,13 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
-import {
-  hasEventChoice,
-  subscriptionDraftErrors,
-  type CreatedScope,
-  type SubscriptionDraft,
-  type SubscriptionDraftField,
-} from "@/lib/agent-work/subscriptions/draft";
-import {
-  eventGroupLabels,
-  subscribableContainerKinds,
-  subscribableRecordKinds,
-  subscribableTypes,
-} from "@/lib/agent-work/subscriptions/subscriptions";
 
-const scopeOptions = [
-  { value: "record", label: "One record" },
-  { value: "container", label: "Everything in…" },
-  { value: "type", label: "Record types" },
-  { value: "conversation", label: "A conversation" },
-] as const satisfies readonly { value: CreatedScope; label: string }[];
-
-const eventDescriptions: Record<EventGroup, string> = {
-  lifecycle: "Records created, archived or restored.",
-  responsibility: "Changes to who is responsible.",
-  progress: "Work moves to a different status or stage.",
-  content: "Changes to record fields, such as dates or titles.",
-  related: "Records or discussions linked or unlinked.",
-  comments: "New messages in a record’s discussion.",
-};
-
-const containerLabel = new Intl.ListFormat("en-US", { type: "disjunction" }).format(
-  subscribableContainerKinds.map((kind) => recordTypes[kind].label),
-);
+const scopeOptions = subscriptionScopeOptions satisfies readonly {
+  value: CreatedScope;
+  label: string;
+}[];
+const eventDescriptions = eventGroupDescriptions;
+const containerLabel = subscribableContainerLabel;
 
 const toggle = <T,>(values: readonly T[], value: T, on: boolean) =>
   on ? [...values, value] : values.filter((item) => item !== value);

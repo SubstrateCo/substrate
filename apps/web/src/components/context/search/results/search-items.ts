@@ -1,101 +1,46 @@
-import { contextTargetTypes, type ContextSearchKind } from "@substrate/contracts/context/input";
+import {
+  personSearchMatches as sharedPersonSearchMatches,
+  searchResultItems as sharedSearchResultItems,
+  type PersonSearchItem,
+  type PersonSearchMatch as SharedPersonSearchMatch,
+  type SearchHit,
+} from "@substrate/contracts/context/search-items";
 import type { PickerAgent, PickerPerson } from "@substrate/contracts/people/picker";
 import type { EntityType } from "@substrate/contracts/records";
 
 import { actorIdentity, type ActorIdentity } from "@/lib/actors/identity";
 import { messageLink, recordLink, type RecordLink } from "@/lib/navigation/record-links";
 
-type SearchHit = {
-  id: string;
-  kind: ContextSearchKind;
-  conversationId?: string | null;
-  location?: string | null;
-};
-
-/** Links each search result to the page that opens it, and drops records whose app is off. */
+/** Links each search result to the web page that opens it, and drops records whose app is off. */
 export function searchResultItems<T extends SearchHit>(
   hits: T[],
   organizationId: string,
   apps: { entityEnabled: (type: EntityType) => boolean },
 ): (T & { link: RecordLink })[] {
-  return hits.flatMap((item) => {
-    const entityType = contextTargetTypes.find((type) => type === item.kind);
-    if (entityType) {
-      if (!apps.entityEnabled(entityType)) return [];
-      const link = recordLink(organizationId, {
-        entityType,
-        entityId: item.id,
-        location: item.location,
-      });
-      return [{ ...item, link }];
-    }
-    if (!item.conversationId) return [];
-    const link = messageLink(
-      organizationId,
-      item.conversationId,
-      item.kind === "message" ? item.id : undefined,
-    );
-    return [{ ...item, link }];
+  return sharedSearchResultItems(hits, apps, {
+    record: (target) => recordLink(organizationId, target),
+    message: (conversationId, messageId) => messageLink(organizationId, conversationId, messageId),
   });
 }
 
-type PersonSearchItem = {
-  id: string;
-  name: string;
-  actor: ActorIdentity;
-  /** The second line, such as the person's email or "Agent". */
-  detail?: string;
+export type PersonSearchMatch = SharedPersonSearchMatch & {
+  item: PersonSearchItem & { actor: ActorIdentity };
 };
 
-export const personSearchLimit = 5;
-
-export type PersonSearchMatch =
-  | { kind: "person"; person: PickerPerson; item: PersonSearchItem }
-  | { kind: "agent"; agent: PickerAgent; item: PersonSearchItem };
-
-/**
- * People and agents whose name starts a word in the query, or whose email contains it. Name matches
- * come first, so typing "sam" lists Sam before someone at sample.com.
- */
+/** The shared people and agent matches, with the identity their avatar shows. */
 export function personSearchMatches(
   query: string,
   people: readonly PickerPerson[],
   agents: readonly PickerAgent[],
 ): PersonSearchMatch[] {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return [];
-  const namesMatch = (name: string) =>
-    name
-      .toLowerCase()
-      .split(/\s+/)
-      .some((word) => word.startsWith(needle)) || name.toLowerCase().startsWith(needle);
-  const byName: PersonSearchMatch[] = [];
-  const byEmail: PersonSearchMatch[] = [];
-  for (const person of people) {
-    const match: PersonSearchMatch = {
-      kind: "person",
-      person,
-      item: {
-        id: `person-${person.id}`,
-        name: person.name,
-        actor: actorIdentity({ ...person, type: "human" }),
-        detail: person.email,
-      },
-    };
-    if (namesMatch(person.name)) byName.push(match);
-    else if (person.email.toLowerCase().includes(needle)) byEmail.push(match);
-  }
-  for (const agent of agents)
-    if (namesMatch(agent.name))
-      byName.push({
-        kind: "agent",
-        agent,
-        item: {
-          id: `agent-${agent.id}`,
-          name: agent.name,
-          actor: actorIdentity({ ...agent, type: "agent" }),
-          detail: "Agent",
-        },
-      });
-  return [...byName, ...byEmail].slice(0, personSearchLimit);
+  return sharedPersonSearchMatches(query, people, agents).map((match) => ({
+    ...match,
+    item: {
+      ...match.item,
+      actor:
+        match.kind === "agent"
+          ? actorIdentity({ ...match.agent, type: "agent" })
+          : actorIdentity({ ...match.person, type: "human" }),
+    },
+  }));
 }

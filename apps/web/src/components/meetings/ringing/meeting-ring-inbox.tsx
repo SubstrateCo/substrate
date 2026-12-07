@@ -1,13 +1,13 @@
 import type { DesktopMeetingAlertAPI } from "@substrate/contracts/desktop/meeting-alert-ipc";
 import type { MeetingRing } from "@substrate/contracts/meeting-rings";
 import { conversationName } from "@substrate/contracts/messaging/conversations";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useEffect, useSyncExternalStore } from "react";
 
 import { cancelMeetingRing, createMeetingRing, respondMeetingRing } from "@/api/meetings/rings";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { FloatingNotice } from "@/components/feedback/floating-notice";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
 import type { MeetingSoundController } from "@/components/meetings/sounds";

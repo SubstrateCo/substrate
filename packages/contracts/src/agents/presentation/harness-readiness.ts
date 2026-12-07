@@ -2,8 +2,7 @@ import type {
   HarnessInspection,
   HarnessKind,
   HarnessModelCatalog,
-} from "@substrate/contracts/harness-runtime";
-
+} from "../../harness-runtime/index";
 import { harnessOptions, harnessSetupState } from "./harness-meta";
 
 /** Whether an agent on this harness can run on this desktop, and if not, what blocks it. */

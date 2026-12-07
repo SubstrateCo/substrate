@@ -1,4 +1,5 @@
 import { atLeast } from "@substrate/contracts/access/levels";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 import { cellReferences } from "@substrate/contracts/tables/input";
 
 import { useQuery } from "@tanstack/react-query";
@@ -10,7 +11,6 @@ import type { TableDetail } from "./types";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { RecordDiscussion } from "@/components/context/discussions/record-discussion";
 import { WorkDiscussions } from "@/components/context/discussions/work-discussions";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { Property } from "@/components/layout/record-section";
 import { PageSheetHeader, PageSheetBody } from "@/components/layout/sheet/page-sheet";

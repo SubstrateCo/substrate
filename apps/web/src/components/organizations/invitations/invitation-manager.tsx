@@ -1,5 +1,14 @@
 import type { OrganizationRole } from "@substrate/contracts/auth/permissions";
 import { invitationFormSchema } from "@substrate/contracts/organizations/forms";
+import {
+  isInvitationExpired,
+  type InvitationListItem,
+} from "@substrate/contracts/organizations/invitations";
+import {
+  invitationRoles,
+  type organizationRoles,
+} from "@substrate/contracts/organizations/member-policy";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -15,7 +24,6 @@ import { invitationDetailColumns } from "./invitation-columns";
 import { InvitationDetails, InvitationSkeleton } from "./invitation-details";
 import { isInvitationEmailFailure } from "@/api/auth/error";
 import { getInvitationLink } from "@/api/organizations/requests";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { OptionSelect } from "@/components/forms/option-select";
@@ -24,22 +32,11 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Heading } from "@/components/ui/heading";
 import { Spinner } from "@/components/ui/spinner";
 import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
-import { isInvitationExpired } from "@/lib/organizations/invitations";
-import { invitationRoles, type organizationRoles } from "@/lib/organizations/member-policy";
 import { resourceState } from "@/lib/resource-state";
 import { useInvitationMutations } from "@/queries/organizations/invitations/mutations";
 import { invitationsQueryOptions } from "@/queries/organizations/invitations/options";
 import { MailX, Send } from "lucide-react";
 import { toast } from "sonner";
-
-type InvitationListItem = {
-  id: string;
-  email: string;
-  role: OrganizationRole;
-  status: string;
-  expired: boolean;
-  expiresAt: Date | string;
-};
 
 type InvitationRoleOption = (typeof organizationRoles)[number];
 

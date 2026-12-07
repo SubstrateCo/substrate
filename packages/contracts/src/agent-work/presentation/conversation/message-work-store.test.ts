@@ -1,27 +1,24 @@
-import type { AgentWorkRenderer } from "./agent-work-context";
-import { createAgentWorkStore, emptyMessageWork, type MessageWork } from "./agent-work-store";
+import {
+  createAgentWorkStore,
+  emptyMessageWork,
+  type MessageWork,
+  type MessageWorkSource,
+} from "./message-work-store";
 import { expect, test } from "bun:test";
 
 /** A renderer whose message work comes from a table; `status` lists the shown turn. */
 function renderer(work: Record<string, Partial<MessageWork>>, pending: string[] = []) {
   const view = (messageId: string): MessageWork => ({ ...emptyMessageWork, ...work[messageId] });
-  const next: AgentWorkRenderer = {
-    forMessages: () => next,
-    work: (message) => `work ${message.id}`,
-    status: (messageId) => `${view(messageId).status.length} turns`,
-    badge: () => null,
-    mood: (messageId) => view(messageId).mood,
-    pendingReply: (messageId) => pending.includes(messageId),
-    pendingKey: pending.join("\n"),
+  return {
     view,
-    notice: () => null,
-  };
-  return next;
+    pendingKey: pending.join("\n"),
+    status: (messageId: string) => `${view(messageId).status.length} turns`,
+  } satisfies MessageWorkSource & { status: (messageId: string) => string };
 }
 
 const messages = Array.from({ length: 100 }, (_, index) => `m${index}`);
 
-function subscribed(store: ReturnType<typeof createAgentWorkStore>) {
+function subscribed(store: ReturnType<typeof createAgentWorkStore<ReturnType<typeof renderer>>>) {
   const notified: string[] = [];
   for (const messageId of messages) {
     store.view(messageId);

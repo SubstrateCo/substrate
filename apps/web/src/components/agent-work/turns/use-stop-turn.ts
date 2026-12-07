@@ -1,7 +1,7 @@
 import type { AgentWorkTurnView } from "@substrate/contracts/agent-work";
 import { liveTurnStatuses } from "@substrate/contracts/agent-work";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { useStop } from "@/queries/agent-work/mutations";
 import { toast } from "sonner";
 

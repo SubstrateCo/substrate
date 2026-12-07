@@ -5,6 +5,7 @@ import {
   canRemoveMember,
   isOwner,
   ownerCandidates,
+  threadDestinations,
 } from "./permissions";
 import { expect, test } from "bun:test";
 
@@ -90,4 +91,19 @@ test("removing a person requires management and excludes the owner, the viewer, 
   expect(canRemoveMember(manager, "member", human)).toBe(false);
   expect(canRemoveMember(manager, "viewer", { ...human, userId: "owner" })).toBe(false);
   expect(canRemoveMember(manager, "viewer", { ...human, organizationId: "partner" })).toBe(false);
+});
+
+test("a thread moves only to another unshared channel the person can post in", () => {
+  const channel = { kind: "channel" as const, partner: false, canPost: true };
+  const destinations = threadDestinations(
+    [
+      { ...channel, id: "here" },
+      { ...channel, id: "other" },
+      { ...channel, id: "shared", partner: true },
+      { ...channel, id: "readonly", canPost: false },
+      { ...channel, id: "dm", kind: "dm" as const },
+    ],
+    "here",
+  );
+  expect(destinations.map((conversation) => conversation.id)).toEqual(["other"]);
 });

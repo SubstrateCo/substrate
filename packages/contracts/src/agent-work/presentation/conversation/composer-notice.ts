@@ -1,6 +1,5 @@
-import type { AgentStatusView, AgentWorkTurnView } from "@substrate/contracts/agent-work";
-import { liveTurnStatuses } from "@substrate/contracts/agent-work";
-
+import type { AgentStatusView, AgentWorkTurnView } from "../../index";
+import { liveTurnStatuses } from "../../index";
 import type { ConversationAgent } from "./conversation-agents";
 
 const noticeTurnStatuses = new Set([...liveTurnStatuses, "needs_attention"]);

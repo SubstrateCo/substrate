@@ -1,9 +1,10 @@
+import { formatDateOnly, parseDateOnly } from "@substrate/contracts/format/date";
+
 import { useState } from "react";
 
 import { fieldOperators } from "../filter-value";
 import type { DateFilterField, FilterClause } from "../types";
 import { Calendar } from "@/components/ui/calendar";
-import { formatDateOnly, parseDateOnly } from "@/lib/format/date";
 
 export function DateEditor({
   field,

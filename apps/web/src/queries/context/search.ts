@@ -1,3 +1,5 @@
+import { markJoined } from "@substrate/contracts/context/search-items";
+
 import { infiniteQueryOptions, queryOptions, useQueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
@@ -35,17 +37,7 @@ export function useJoinSearchConversation(input: Omit<SearchInput, "after" | "li
         onSuccess: () =>
           client.setQueryData(
             pages.queryKey,
-            (data) =>
-              data && {
-                ...data,
-                pages: data.pages.map((page) =>
-                  page.map((item) =>
-                    item.conversationId === conversationId && item.membership
-                      ? { ...item, membership: "joined" as const }
-                      : item,
-                  ),
-                ),
-              },
+            (data) => data && { ...data, pages: markJoined(data.pages, conversationId) },
           ),
       }),
   };

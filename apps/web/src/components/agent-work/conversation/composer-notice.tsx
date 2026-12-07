@@ -1,3 +1,8 @@
+import {
+  attentionAgent,
+  attentionEntries,
+} from "@substrate/contracts/agent-work/presentation/attention/inbox";
+import type { WorkMood, WorkTone } from "@substrate/contracts/agent-work/presentation/status";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 
 import { useQuery } from "@tanstack/react-query";
@@ -20,8 +25,6 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { attentionAgent, attentionEntries } from "@/lib/agent-work/attention/inbox";
-import type { WorkMood, WorkTone } from "@/lib/agent-work/status";
 import { agentLink, messageLink, type RecordLink } from "@/lib/navigation/record-links";
 import { useNeedsYouAgents } from "@/queries/agent-work/needs-you";
 import { agentStatusOptions, needsYouOptions } from "@/queries/agent-work/server";

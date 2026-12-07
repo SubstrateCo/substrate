@@ -1,4 +1,4 @@
-import { initials } from "./initials";
+import { initials } from "./initials.ts";
 import { expect, test } from "bun:test";
 
 test("initials use two words when present and fall back for one word or no name", () => {

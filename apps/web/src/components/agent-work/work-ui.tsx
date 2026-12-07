@@ -1,3 +1,4 @@
+import type { WorkStatus, WorkTone } from "@substrate/contracts/agent-work/presentation/status";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
@@ -9,7 +10,6 @@ import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Item, ItemContent } from "@/components/ui/item";
 import { actorIdentity } from "@/lib/actors/identity";
-import type { WorkStatus, WorkTone } from "@/lib/agent-work/status";
 import { cn } from "cn";
 import {
   Check,

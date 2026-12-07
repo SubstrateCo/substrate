@@ -6,6 +6,10 @@ import type {
   AgentTurnCommandResult,
   AgentWorkTurnView,
 } from "@substrate/contracts/agent-work";
+import type {
+  ItemCommand,
+  TurnCommand,
+} from "@substrate/contracts/agent-work/presentation/actions";
 import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 
 import { api } from "../client";
@@ -57,9 +61,6 @@ export const getTurn = ({
       { init: { signal } },
     ),
   );
-
-export type TurnCommand = "stop" | "retry" | "dismiss" | "start-fresh";
-export type ItemCommand = "send-now" | "resend" | "discard" | "cancel-wake";
 
 export const runTurnCommand = ({
   data: { turnId, command, organizationId },

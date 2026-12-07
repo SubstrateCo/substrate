@@ -1,3 +1,8 @@
+import {
+  attentionAgent,
+  type AttentionEntry,
+} from "@substrate/contracts/agent-work/presentation/attention/inbox";
+
 import { Link } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
@@ -27,7 +32,6 @@ import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { Pressable } from "@/components/ui/pressable";
-import { attentionAgent, type AttentionEntry } from "@/lib/agent-work/attention/inbox";
 import { agentLink, messageLink, recordLink } from "@/lib/navigation/record-links";
 import { cn } from "cn";
 import {

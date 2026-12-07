@@ -1,3 +1,5 @@
+import { isInvitationExpired } from "@substrate/contracts/organizations/invitations";
+
 import { useQuery } from "@tanstack/react-query";
 
 import { createContext, useContext } from "react";
@@ -12,7 +14,6 @@ import {
   InvitationSkeleton,
 } from "@/components/organizations/invitations/invitation-details";
 import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
-import { isInvitationExpired } from "@/lib/organizations/invitations";
 import { resourceState } from "@/lib/resource-state";
 import { userInvitationsQueryOptions } from "@/queries/organizations/invitations/options";
 import { Mail } from "lucide-react";

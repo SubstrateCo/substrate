@@ -1,11 +1,11 @@
 import { createOrganizationFormSchema } from "@substrate/contracts/organizations/forms";
+import { workspaceSlug } from "@substrate/contracts/organizations/workspace-slug";
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 
 import { useState } from "react";
 
 import { PendingButton } from "../../feedback/actions/pending-button";
-import { workspaceSlug } from "./workspace-slug";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { Button } from "@/components/ui/button";

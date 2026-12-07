@@ -1,4 +1,4 @@
-import { workspaceSlug } from "./workspace-slug";
+import { workspaceSlug } from "./workspace-slug.ts";
 import { expect, test } from "bun:test";
 
 test("suggested slugs satisfy the workspace slug pattern", () => {

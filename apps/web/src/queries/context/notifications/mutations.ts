@@ -1,4 +1,10 @@
 import {
+  unreadEvents,
+  unreadGroups,
+  type GroupRead,
+} from "@substrate/contracts/notifications/inbox-reads";
+
+import {
   mutationOptions,
   useMutation,
   useQueryClient,
@@ -12,10 +18,8 @@ import { queryKeys } from "../../keys";
 import { realtimeHealth } from "../../realtime/health";
 import { domainTargets, invalidateTargets } from "../../targets";
 import {
-  atOrBefore,
   markNotificationGroupsRead,
   notificationUnreadOptions,
-  type GroupRead,
   type NotificationEvent,
   type NotificationGroup,
 } from "./groups";
@@ -98,13 +102,7 @@ function markNotificationGroupUnread(
           ...feed,
           pages: feed.pages.map((page) => ({
             ...page,
-            items: page.items
-              .map((item) =>
-                item.groupKey === groupKey && atOrBefore(item.newestCursor, through)
-                  ? { ...item, unreadCount: item.count, readAt: null }
-                  : item,
-              )
-              .filter((item) => !readOnly || item.unreadCount === 0),
+            items: unreadGroups(page.items, { groupKey, through }, readOnly),
           })),
         },
     );
@@ -114,12 +112,7 @@ function markNotificationGroupUnread(
     (feed) =>
       feed && {
         ...feed,
-        pages: feed.pages.map((page) => ({
-          ...page,
-          items: page.items.map((item) =>
-            atOrBefore(item.eventCursor, through) ? { ...item, readAt: null } : item,
-          ),
-        })),
+        pages: feed.pages.map((page) => ({ ...page, items: unreadEvents(page.items, through) })),
       },
   );
   client.setQueryData(notificationUnreadOptions(organizationId).queryKey, { unread: true });

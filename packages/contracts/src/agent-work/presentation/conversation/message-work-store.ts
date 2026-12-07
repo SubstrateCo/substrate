@@ -1,5 +1,4 @@
-import type { AgentWorkRenderer } from "./agent-work-context";
-import type { WorkMood, WorkTone } from "@/lib/agent-work/status";
+import type { WorkMood, WorkTone } from "../status";
 
 /**
  * What a message's agent-work slots show. `status` and `work` list the values their output is
@@ -14,13 +13,20 @@ export type MessageWork = {
 
 export const emptyMessageWork: MessageWork = { mood: null, badge: null, status: [], work: [] };
 
+/** What the store needs from a renderer: each message's work, and the pending replies. */
+export type MessageWorkSource = {
+  view: (messageId: string) => MessageWork;
+  /** The messages with a pending agent reply, one ID per line, sorted. */
+  pendingKey: string;
+};
+
 /**
  * A message's work and the renderer that built it. While the work is equal the slot keeps the
  * older renderer, whose output for this message is the same.
  */
-export type MessageSlot = MessageWork & { renderer: AgentWorkRenderer | null };
+export type MessageSlot<R> = MessageWork & { renderer: R | null };
 
-export const emptyMessageSlot: MessageSlot = { ...emptyMessageWork, renderer: null };
+export const emptyMessageSlot: MessageSlot<never> = { ...emptyMessageWork, renderer: null };
 
 const sameList = (a: readonly unknown[], b: readonly unknown[]) =>
   a.length === b.length && a.every((value, index) => Object.is(value, b[index]));
@@ -31,19 +37,21 @@ const sameWork = (a: MessageWork, b: MessageWork) =>
   sameList(a.status, b.status) &&
   sameList(a.work, b.work);
 
-export type AgentWorkStore = ReturnType<typeof createAgentWorkStore>;
+export type AgentWorkStore<R extends MessageWorkSource> = ReturnType<
+  typeof createAgentWorkStore<R>
+>;
 
 /**
  * Holds the agent-work renderer and gives each message slot its own subscription. A new renderer,
  * after a new message or an agent status update, notifies only the messages whose work changed;
  * whole-renderer readers (the composer notice, the list's pending replies) hear every change.
  */
-export function createAgentWorkStore(initial: AgentWorkRenderer | null) {
+export function createAgentWorkStore<R extends MessageWorkSource>(initial: R | null) {
   let renderer = initial;
-  const views = new Map<string, MessageSlot>();
+  const views = new Map<string, MessageSlot<R>>();
   const listeners = new Map<string, Set<() => void>>();
   const everyone = new Set<() => void>();
-  const read = (messageId: string): MessageSlot =>
+  const read = (messageId: string): MessageSlot<R> =>
     renderer ? { ...renderer.view(messageId), renderer } : emptyMessageSlot;
   return {
     renderer: () => renderer,
@@ -76,7 +84,7 @@ export function createAgentWorkStore(initial: AgentWorkRenderer | null) {
         everyone.delete(listener);
       };
     },
-    set: (next: AgentWorkRenderer | null) => {
+    set: (next: R | null) => {
       if (next === renderer) return;
       renderer = next;
       const changed: (() => void)[] = [];

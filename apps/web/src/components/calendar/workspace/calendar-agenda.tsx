@@ -1,4 +1,5 @@
 import type { CalendarEventSummary } from "@substrate/contracts/calendar";
+import { formatDayLabel, formatShortDate, isSameDay } from "@substrate/contracts/format/date";
 
 import { Link, type LinkProps } from "@tanstack/react-router";
 
@@ -15,7 +16,6 @@ import {
   eventTitle,
   type AgendaDay,
 } from "@/lib/calendar/events/days";
-import { formatDayLabel, formatShortDate, isSameDay } from "@/lib/format/date";
 import { cn } from "cn";
 import { MapPin, Users, Video } from "lucide-react";
 

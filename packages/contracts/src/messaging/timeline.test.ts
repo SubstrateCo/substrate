@@ -1,26 +1,33 @@
-import type { Message } from "../../types";
-import { messageRows, timelineRows } from "./message-grouping";
+import {
+  listNames,
+  messageRows,
+  runTitle,
+  settledByNames,
+  timelineRows,
+  toggledRuns,
+  type TimelineMessage,
+} from "./timeline";
 import { expect, test } from "bun:test";
 
 const at = (day: number, hour: number, minute: number) =>
   new Date(2026, 10, day, hour, minute).toISOString();
 
-const message = (id: string, author: string, createdAt: string, extra: Partial<Message> = {}) =>
+const message = (
+  id: string,
+  author: string,
+  createdAt: string,
+  extra: Partial<TimelineMessage> = {},
+) =>
   ({
     id,
-    body: id,
     authorName: author,
     authorActorEntityId: author,
     authorType: "human",
-    authorExternal: false,
     createdAt,
-    threadId: null,
-    replyCount: 0,
-    reactions: [],
     ...extra,
-  }) satisfies Message;
+  }) satisfies TimelineMessage;
 
-const layout = (messages: Message[]) =>
+const layout = (messages: TimelineMessage[]) =>
   messageRows(messages).map(({ message, newDay, grouped }) => [message.id, newDay, grouped]);
 
 test("consecutive messages from one author within five minutes share a header", () => {
@@ -50,7 +57,7 @@ test("a new day starts a new group and gets a divider", () => {
 
 const deleted = { deletedAt: at(8, 12, 0) };
 
-const timeline = (messages: Message[], pinned?: (message: Message) => boolean) =>
+const timeline = (messages: TimelineMessage[], pinned?: (message: TimelineMessage) => boolean) =>
   timelineRows(messages, pinned).map((entry) =>
     entry.kind === "message"
       ? [entry.message.id, entry.grouped]
@@ -155,7 +162,7 @@ test("a new day starts a new run", () => {
 
 const settled = { settledAt: at(8, 12, 0) };
 
-const folds = (messages: Message[], open?: (message: Message) => boolean) =>
+const folds = (messages: TimelineMessage[], open?: (message: TimelineMessage) => boolean) =>
   timelineRows(messages, undefined, open && ((row) => !!row.settledAt && !open(row))).map((entry) =>
     entry.kind === "message"
       ? [entry.message.id, entry.grouped]
@@ -231,4 +238,30 @@ test("agent messages keep their header so each reply shows its work status", () 
     ["a", true, false],
     ["b", false, false],
   ]);
+});
+
+test("names list the first two people and count the rest", () => {
+  expect([
+    listNames(["Maya"]),
+    listNames(["Maya", "Sam"]),
+    listNames(["Maya", "Sam", "Ana", "Li"]),
+  ]).toEqual(["Maya", "Maya and Sam", "Maya, Sam, and 2 others"]);
+});
+
+test("a run names what it folds and who settled it, once each", () => {
+  const rows = [
+    { message: { settledByName: "Maya" } },
+    { message: { settledByName: "Maya" } },
+    { message: { settledByName: "Sam" } },
+  ];
+  expect(runTitle({ kind: "settled-run", rows })).toBe("3 settled threads");
+  expect(runTitle({ kind: "settled-run", rows: rows.slice(0, 1) })).toBe("1 settled thread");
+  expect(runTitle({ kind: "deleted-run", rows })).toBe("3 deleted messages");
+  expect(settledByNames(rows)).toBe("Maya and Sam");
+});
+
+test("opening and closing runs keeps the other runs as they were", () => {
+  const open = toggledRuns(new Set(["a"]), "b", true);
+  expect([...open].toSorted()).toEqual(["a", "b"]);
+  expect([...toggledRuns(open, "a", false)]).toEqual(["b"]);
 });

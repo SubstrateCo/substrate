@@ -1,7 +1,6 @@
-import { needsYouItems } from "@substrate/contracts/agent-work/needs-you";
-
-import { needsYouAgentsShown } from "./needs-you";
-import { request, status } from "@/lib/agent-work/test-support";
+import { needsYouItems } from "../../requests/needs-you";
+import { request, status } from "../test-support";
+import { needsYouAgentsShown } from "./needs-you-agents";
 import { expect, test } from "bun:test";
 
 const stopped = status({ userAgentId: "a1", state: "needs_you" });

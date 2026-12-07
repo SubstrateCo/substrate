@@ -48,7 +48,13 @@ const referenceTypes = z
   .min(1)
   .max(referenceableTypes.length)
   .refine(unique, "Use each record type once.");
-const currencies = new Set(Intl.supportedValuesOf("currency"));
+let currencies: Set<string> | undefined;
+/** Hermes has no `Intl.supportedValuesOf`; there the code's form is checked, and the server checks the rest. */
+function supportedCurrency(value: string) {
+  if (!("supportedValuesOf" in Intl)) return /^[A-Z]{3}$/.test(value);
+  currencies ??= new Set(Intl.supportedValuesOf("currency"));
+  return currencies.has(value);
+}
 export const columnDefinition = z.discriminatedUnion("type", [
   z.strictObject({ ...base, type: z.literal("text"), multiline: z.boolean().default(false) }),
   z
@@ -58,7 +64,7 @@ export const columnDefinition = z.discriminatedUnion("type", [
       format: z.enum(["number", "currency", "percent"]).default("number"),
       currency: z
         .string()
-        .refine((value) => currencies.has(value), "Choose a supported currency code.")
+        .refine(supportedCurrency, "Choose a supported currency code.")
         .optional(),
       decimals: z.number().int().min(0).max(10).default(2),
     })

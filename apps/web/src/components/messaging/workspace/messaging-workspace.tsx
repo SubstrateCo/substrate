@@ -1,6 +1,12 @@
 import type { StartableConversationKind } from "@substrate/contracts/messaging/input";
+import {
+  recentConversations,
+  shownInSidebar,
+  visitConversation,
+} from "@substrate/contracts/messaging/sidebar-rows";
 import type { PickerAgent, PickerPerson } from "@substrate/contracts/people/picker";
 import { recordTypes } from "@substrate/contracts/records";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -12,7 +18,6 @@ import { ConversationPane } from "../conversations/conversation-pane";
 import { ConversationSidebar } from "../conversations/sidebar/conversation-sidebar";
 import { focusConversationSidebar } from "../conversations/sidebar/conversation-sidebar-focus";
 import { useWorkspaceSearch } from "@/components/context/search/workspace-search-request";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
@@ -36,8 +41,6 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { lastViewed, preferences, usePreference } from "@/lib/device-preferences";
 import type { Conversation } from "@/lib/messaging/conversations";
-import { shownInSidebar } from "@/lib/messaging/hidden-conversations";
-import { recentConversations, visitConversation } from "@/lib/messaging/recent-conversations";
 import { messageLink, type MessageSource } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { connectionOptions } from "@/queries/connections/options";

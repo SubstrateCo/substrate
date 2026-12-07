@@ -1,3 +1,10 @@
+import {
+  formatDateOnly,
+  formatDayLabel,
+  formatWeekdayShort,
+  isSameDay,
+} from "@substrate/contracts/format/date";
+
 import { Link } from "@tanstack/react-router";
 
 import { useState } from "react";
@@ -16,7 +23,6 @@ import {
   eventTitle,
   groupEventsByDay,
 } from "@/lib/calendar/events/days";
-import { formatDateOnly, formatDayLabel, formatWeekdayShort, isSameDay } from "@/lib/format/date";
 import { cn } from "cn";
 
 export function CalendarMonth({

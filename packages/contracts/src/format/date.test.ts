@@ -8,7 +8,7 @@ import {
   formatTimeZone,
   formatZonedDateTime,
   parseDateOnly,
-} from "./date";
+} from "./date.ts";
 import { expect, test } from "bun:test";
 
 const now = new Date(2026, 10, 8, 12, 0).getTime();

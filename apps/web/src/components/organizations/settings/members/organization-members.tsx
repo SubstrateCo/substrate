@@ -1,4 +1,14 @@
 import type { OrganizationRole } from "@substrate/contracts/auth/permissions";
+import {
+  invitationRoles,
+  memberRows,
+  organizationRoles,
+  primaryRole,
+  roleCapabilities,
+  roleLabel,
+  type MemberRow,
+  type PendingMemberChange,
+} from "@substrate/contracts/organizations/member-policy";
 
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -16,13 +26,6 @@ import { AppTable, createAppColumnHelper } from "@/components/table";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  invitationRoles,
-  memberActions,
-  organizationRoles,
-  primaryRole,
-  roleLabel,
-} from "@/lib/organizations/member-policy";
 import { resourceState } from "@/lib/resource-state";
 import { sessionQueryOptions } from "@/queries/auth/session";
 import { useOrganizationMutations } from "@/queries/organizations/mutations";
@@ -33,30 +36,6 @@ import {
 import { UserMinus, UserPlus, Users } from "lucide-react";
 import { toast } from "sonner";
 
-type MemberRowData = {
-  id: string;
-  name: string;
-  email: string;
-  image?: string | null;
-  role: string;
-  joinedAt: Date | string;
-  self: boolean;
-  canChangeRole: boolean;
-  canRemove: boolean;
-};
-
-type PendingChange =
-  | { kind: "role"; member: MemberRowData; role: OrganizationRole }
-  | { kind: "remove"; member: MemberRowData };
-
-const roleOrder = { owner: 0, admin: 1, member: 2 } as const;
-
-const roleCapabilities: Record<OrganizationRole, string> = {
-  member: "work in the channels and projects they are added to.",
-  admin: "manage settings and resource cleanup, invite people, and remove members.",
-  owner: "manage invitations, roles, and other owners.",
-};
-
 export function OrganizationMembers({ organizationId }: { organizationId: string }) {
   const organization = useQuery(organizationQueryOptions(organizationId));
   const session = useQuery({ ...sessionQueryOptions(), staleTime: Infinity });
@@ -65,26 +44,8 @@ export function OrganizationMembers({ organizationId }: { organizationId: string
   const viewerUserId = session.data?.user.id ?? "";
   const viewerRole = viewer.data?.role ?? "member";
   const resource = resourceState(organization);
-  const members = resource.data?.members.map((member) => ({
-    id: member.id,
-    name: member.user.name,
-    email: member.user.email,
-    image: member.user.image,
-    role: member.role,
-    joinedAt: member.createdAt,
-    self: member.userId === viewerUserId,
-    ...memberActions({
-      viewerRole,
-      viewerUserId,
-      memberRole: member.role,
-      memberUserId: member.userId,
-    }),
-  }));
-  members?.sort(
-    (a, b) =>
-      roleOrder[primaryRole(a.role)] - roleOrder[primaryRole(b.role)] ||
-      a.name.localeCompare(b.name),
-  );
+  const members =
+    resource.data && memberRows(resource.data.members, { userId: viewerUserId, role: viewerRole });
   const changing = changeRole.isPending || removeMember.isPending;
   const onRetry = () => void organization.refetch();
   const list = useRef<HTMLDivElement>(null);
@@ -93,7 +54,7 @@ export function OrganizationMembers({ organizationId }: { organizationId: string
     open: confirm,
     close: closeConfirm,
     restoreFocus,
-  } = useStateDialog<PendingChange>(list);
+  } = useStateDialog<PendingMemberChange>(list);
   const blocked = resource.status === "unavailable";
   const close = () => {
     closeConfirm();
@@ -110,8 +71,8 @@ export function OrganizationMembers({ organizationId }: { organizationId: string
   );
   const rowActions = useMemo(
     () => ({
-      label: (member: MemberRowData) => `Actions for ${member.name}`,
-      render: (member: MemberRowData) =>
+      label: (member: MemberRow) => `Actions for ${member.name}`,
+      render: (member: MemberRow) =>
         member.canRemove && (
           <RowAction
             label={`Remove ${member.name}`}
@@ -253,7 +214,7 @@ function MemberChangeDialog({
   onChangeRole,
   onRemove,
 }: {
-  change: PendingChange;
+  change: PendingMemberChange;
   changing: boolean;
   changeError: Error | null;
   onClose: () => void;
@@ -296,9 +257,9 @@ function MemberRole({
   disabled,
   onRoleChange,
 }: {
-  member: MemberRowData;
+  member: MemberRow;
   disabled: boolean;
-  onRoleChange: (member: MemberRowData, role: OrganizationRole) => void;
+  onRoleChange: (member: MemberRow, role: OrganizationRole) => void;
 }) {
   const role = primaryRole(member.role);
   if (!member.canChangeRole)
@@ -321,14 +282,14 @@ function MemberRole({
   );
 }
 
-const column = createAppColumnHelper<MemberRowData>();
+const column = createAppColumnHelper<MemberRow>();
 
 function memberColumns({
   disabled,
   onRoleChange,
 }: {
   disabled: boolean;
-  onRoleChange: (member: MemberRowData, role: OrganizationRole) => void;
+  onRoleChange: (member: MemberRow, role: OrganizationRole) => void;
 }) {
   return column.columns([
     column.accessor("name", {

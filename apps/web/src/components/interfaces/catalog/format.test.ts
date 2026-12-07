@@ -1,5 +1,6 @@
+import { formatShortDate } from "@substrate/contracts/format/date";
+
 import { formatValue } from "./format";
-import { formatShortDate } from "@/lib/format/date";
 import { expect, test } from "bun:test";
 
 test("numbers follow their format, and values that do not fit the format show as text", () => {

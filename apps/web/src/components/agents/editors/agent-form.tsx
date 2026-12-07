@@ -1,5 +1,8 @@
 import type { AgentConfiguration, SaveAgentInput } from "@substrate/contracts/agents";
+import { agentFields } from "@substrate/contracts/agents/presentation/agent-fields";
+import { harnessLabel } from "@substrate/contracts/agents/presentation/harness-meta";
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 
@@ -10,7 +13,6 @@ import { ModelPicker } from "@/components/agents/model-picker/model-picker";
 import { HarnessSetup } from "@/components/agents/runtime/harness-setup";
 import { RuntimeChoice } from "@/components/agents/runtime/runtime-choice";
 import { useHarnessReadiness } from "@/components/agents/runtime/use-harness-readiness";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import { FormTextField } from "@/components/forms/form-text-field";
@@ -22,8 +24,6 @@ import {
 } from "@/components/layout/settings-section";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { agentFields } from "@/lib/agents/agent-fields";
-import { harnessLabel } from "@/lib/agents/harness/harness-meta";
 
 function definitionChanged(values: SaveAgentInput, saved: SaveAgentInput) {
   return (

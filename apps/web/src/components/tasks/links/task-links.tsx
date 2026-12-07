@@ -1,3 +1,4 @@
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 import { taskLinkFormSchema } from "@substrate/contracts/tasks/forms";
 import {
   taskLinkRelations,
@@ -12,7 +13,6 @@ import { useState } from "react";
 import { TaskBlockedCue } from "../list/task-list-item";
 import type { Task } from "../types";
 import { blockedTaskIds, taskRelations, type TaskRelation } from "./task-relations";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";

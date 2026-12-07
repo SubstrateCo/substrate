@@ -1,10 +1,13 @@
+import { harnessOptions } from "@substrate/contracts/agents/presentation/harness-meta";
+import {
+  harnessReadiness,
+  type HarnessReadiness,
+} from "@substrate/contracts/agents/presentation/harness-readiness";
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import { useQueries, useQuery } from "@tanstack/react-query";
 
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { harnessOptions } from "@/lib/agents/harness/harness-meta";
-import { harnessReadiness, type HarnessReadiness } from "@/lib/agents/harness/harness-readiness";
 import { harnessBridge } from "@/lib/desktop/bridges";
 import { harnessModelsQueryOptions } from "@/queries/agents/harness/models";
 import { harnessStatusQueryOptions } from "@/queries/agents/harness/status";

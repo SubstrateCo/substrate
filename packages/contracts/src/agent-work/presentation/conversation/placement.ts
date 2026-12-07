@@ -1,9 +1,4 @@
-import type {
-  AgentRequestView,
-  AgentWorkItemView,
-  AgentWorkTurnView,
-} from "@substrate/contracts/agent-work";
-
+import type { AgentRequestView, AgentWorkItemView, AgentWorkTurnView } from "../../index";
 import { waits } from "../status";
 
 const newest = <T extends { createdAt: string }>(values: readonly T[]) =>

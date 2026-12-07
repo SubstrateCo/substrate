@@ -29,17 +29,6 @@ const enabled = (...apps: AppId[]) => ({
     requiredAppsForEntityType(type).every((app) => apps.includes(app)),
 });
 
-test("results hide records whose app is off", () => {
-  const kinds = (...apps: AppId[]) =>
-    searchResultItems(hits, "team", enabled(...apps)).map((item) => item.id);
-  // Companies and contacts are core, so they stay with every app off.
-  expect(kinds()).toEqual(["acme", "maya", "reply"]);
-  expect(kinds("tasks")).toEqual(["task", "project", "acme", "maya", "reply"]);
-  expect(kinds("crm")).toEqual(["acme", "renewal", "maya", "reply"]);
-  expect(kinds("tables")).toEqual(["acme", "maya", "reply", "leads", "lead"]);
-  expect(kinds("calendar", "interfaces")).toEqual(["acme", "maya", "reply", "review", "board"]);
-});
-
 function destination(link: RecordLink) {
   // oxlint-disable-next-line deslop/no-runtime-typeof -- Resolve our router search reducer before asserting its actual destination.
   const search = typeof link.search === "function" ? link.search({}) : link.search;

@@ -1,3 +1,5 @@
+import type { WorkStatus } from "@substrate/contracts/agent-work/presentation/status";
+
 import { Link } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
@@ -15,7 +17,6 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Heading } from "@/components/ui/heading";
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
 import { Pressable } from "@/components/ui/pressable";
-import type { WorkStatus } from "@/lib/agent-work/status";
 import type { RecordLink } from "@/lib/navigation/record-links";
 import { listPhase } from "@/lib/resource-state";
 import { ArrowUpRight, ChevronRight, type LucideIcon } from "lucide-react";

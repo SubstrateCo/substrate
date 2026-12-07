@@ -1,5 +1,4 @@
-import { knownTimeZone, routineFields, routineLimits } from "@substrate/contracts/agent-work";
-
+import { knownTimeZone, routineFields, routineLimits } from "../../index";
 import { durationExpiration } from "./routine-ending";
 import { z } from "zod";
 

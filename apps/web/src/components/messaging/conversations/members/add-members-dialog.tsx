@@ -2,12 +2,12 @@ import { humanMembers } from "@substrate/contracts/messaging/conversations";
 import { addMembersFormSchema } from "@substrate/contracts/messaging/forms";
 import { canManageOwnAgents } from "@substrate/contracts/messaging/permissions";
 import type { PickedRecipient } from "@substrate/contracts/people/picker";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 
 import { useUnfinishedRecipient } from "./use-unfinished-recipient";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { PeoplePicker } from "@/components/people/people-picker";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";

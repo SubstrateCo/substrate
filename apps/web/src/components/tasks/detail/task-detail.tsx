@@ -1,4 +1,5 @@
 import { projectCapabilities } from "@substrate/contracts/access/capabilities";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 import { taskStatusLabels } from "@substrate/contracts/tasks";
 import { assignableActors } from "@substrate/contracts/tasks/project-access";
 
@@ -25,7 +26,6 @@ import {
 } from "@/api/files/attachments";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { RecordDiscussion } from "@/components/context/discussions/record-discussion";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";

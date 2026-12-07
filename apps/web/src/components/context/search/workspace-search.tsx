@@ -1,4 +1,5 @@
 import type { ContextSearchKind } from "@substrate/contracts/context/input";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
 import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -13,7 +14,6 @@ import {
 } from "./results/search-items";
 import { ChannelSearchResult, SearchResult, SearchResultLoading } from "./results/search-result";
 import { searchRowClass, SearchRowFrame } from "./results/search-row";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { useDirectMessageTargets } from "@/components/messaging/workspace/use-direct-message-targets";

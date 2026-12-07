@@ -1,4 +1,7 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
+import { harnessLabel } from "@substrate/contracts/agents/presentation/harness-meta";
+import { roleLabel } from "@substrate/contracts/organizations/member-policy";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -6,7 +9,6 @@ import { useNavigate } from "@tanstack/react-router";
 import { useContext, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 
 import { PersonCardContext, type PersonCardRenderer } from "./person-card-context";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { Tag } from "@/components/feedback/badges/tag";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
@@ -15,8 +17,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { actorIdentity, actorKindLabel, type ActorIdentity } from "@/lib/actors/identity";
-import { harnessLabel } from "@/lib/agents/harness/harness-meta";
-import { roleLabel } from "@/lib/organizations/member-policy";
 import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
 import { messagingProfileOptions } from "@/queries/messaging/profiles";
 import { Bot, LockKeyhole, MessageCircle } from "lucide-react";

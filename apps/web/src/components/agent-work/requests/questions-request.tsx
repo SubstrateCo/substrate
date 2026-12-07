@@ -1,4 +1,12 @@
 import type { AgentRequestPayload, AgentRequestResponse } from "@substrate/contracts/agent-work";
+import {
+  questionAnswer,
+  questionReady,
+  questionsResponse,
+  setQuestionCustom,
+  toggleQuestionOption,
+  type QuestionDraft,
+} from "@substrate/contracts/agent-work/presentation/requests/questions";
 
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 
@@ -10,14 +18,6 @@ import { Field, FieldContent, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import {
-  questionAnswer,
-  questionReady,
-  questionsResponse,
-  setQuestionCustom,
-  toggleQuestionOption,
-  type QuestionDraft,
-} from "@/lib/agent-work/requests/questions";
 
 type Questions = Extract<AgentRequestPayload, { type: "questions" }>;
 type Question = Questions["questions"][number];

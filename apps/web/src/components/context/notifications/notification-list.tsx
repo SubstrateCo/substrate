@@ -1,20 +1,22 @@
+import { attentionEntries } from "@substrate/contracts/agent-work/presentation/attention/inbox";
+import {
+  focusItemId,
+  notificationFilterInput,
+  showsNotification,
+  updateStatusOptions,
+  updateTypeOptions,
+} from "@substrate/contracts/notifications/inbox";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
+
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useState } from "react";
 
 import { AssignedWork } from "./inbox-assigned";
 import { FocusDetail, InboxFocus } from "./inbox-focus";
-import {
-  focusItemId,
-  notificationFilterInput,
-  notificationPresentation,
-  showsNotification,
-  type FocusItem,
-  type NotificationFilters,
-} from "./inbox-model";
+import { notificationPresentation, type FocusItem, type NotificationFilters } from "./inbox-model";
 import { InboxUpdates } from "./inbox-updates";
 import { WorkConsoleLayout } from "@/components/agent-work/app/needs-you/work-console-layout";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { SegmentedControl } from "@/components/forms/segmented-control";
@@ -24,7 +26,6 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useChangeClock } from "@/hooks/timing/use-change-clock";
-import { attentionEntries } from "@/lib/agent-work/attention/inbox";
 import { resourceState } from "@/lib/resource-state";
 import { useNeedsYouAgents } from "@/queries/agent-work/needs-you";
 import { agentStatusOptions, needsYouOptions } from "@/queries/agent-work/server";
@@ -46,21 +47,6 @@ import { CheckCheck, X } from "lucide-react";
 import { toast } from "sonner";
 
 const unreadFilters: NotificationFilters = { status: { operator: "is", values: ["unread"] } };
-
-const statuses = [
-  { value: "unread", label: "Unread" },
-  { value: "all", label: "All" },
-  { value: "read", label: "Read" },
-] as const;
-
-const types = [
-  { value: "all", label: "Everything" },
-  { value: "mention", label: "Mentions" },
-  { value: "reply", label: "Replies" },
-  { value: "assignment", label: "Assignments" },
-  { value: "update", label: "Record updates" },
-  { value: "message", label: "Messages" },
-] as const;
 
 type InboxSection = "focus" | "updates" | "assigned";
 
@@ -264,7 +250,7 @@ export function NotificationList({ onClose }: { onClose?: () => void }) {
                   <SegmentedControl
                     aria-label="Update status"
                     value={filters.status?.values[0] ?? "all"}
-                    options={statuses}
+                    options={updateStatusOptions}
                     onValueChange={(value) =>
                       onFilters({
                         ...filters,
@@ -277,7 +263,7 @@ export function NotificationList({ onClose }: { onClose?: () => void }) {
                     <SegmentedControl
                       aria-label="Update type"
                       value={filters.type?.values[0] ?? "all"}
-                      options={types}
+                      options={updateTypeOptions}
                       onValueChange={(value) =>
                         onFilters({
                           ...filters,

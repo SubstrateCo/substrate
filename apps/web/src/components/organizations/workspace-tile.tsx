@@ -1,8 +1,9 @@
+import { initials } from "@substrate/contracts/people/initials";
+
 import { emphasisVariants } from "@/components/layout/emphasis";
 import { Image } from "@/components/ui/image";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { initials } from "@/lib/people/initials";
 import { cn } from "cn";
 
 export function WorkspaceTile({

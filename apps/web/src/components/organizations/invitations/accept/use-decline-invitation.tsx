@@ -1,9 +1,9 @@
+import type { DeclineTarget } from "@substrate/contracts/organizations/invitations";
+
 import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useDeclineInvitation } from "@/queries/organizations/invitations/user-mutations";
-
-type DeclineTarget = { id: string; organizationName?: string };
 
 export function useDeclineInvitationConfirm({ onDeclined }: { onDeclined?: () => void } = {}) {
   const decline = useDeclineInvitation();

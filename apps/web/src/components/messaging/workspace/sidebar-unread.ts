@@ -1,11 +1,6 @@
-import type { Conversation } from "@/lib/messaging/conversations";
+import type { UnreadRow } from "@substrate/contracts/messaging/read-state";
 
-type UnreadRow = {
-  conversationId: string;
-  unreadCount: number;
-  mentionCount: number;
-  badgeCount: number;
-};
+import type { Conversation } from "@/lib/messaging/conversations";
 
 type Counted = Conversation & { unreadCount: number; mentionCount: number; badgeCount: number };
 

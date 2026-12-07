@@ -7,11 +7,11 @@ import {
   type InteractionTimeline,
 } from "@substrate/contracts/context/interactions";
 import type { CrmTimelineMode } from "@substrate/contracts/crm/input";
+import { formatDateOnly, parseDateOnly } from "@substrate/contracts/format/date";
 
 import { useNavigate, useSearch } from "@tanstack/react-router";
 
 import { withClause, type FilterValue } from "@/components/filters";
-import { formatDateOnly, parseDateOnly } from "@/lib/format/date";
 
 type FilterClause = NonNullable<FilterValue[string]>;
 

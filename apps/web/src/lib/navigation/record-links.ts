@@ -1,9 +1,11 @@
+import type {
+  AgentSettingsPage,
+  AgentView,
+} from "@substrate/contracts/agent-work/presentation/agent-sections";
 import type { ContextTargetType } from "@substrate/contracts/context/input";
 import type { CrmExport } from "@substrate/contracts/crm/export";
 
 import { linkOptions } from "@tanstack/react-router";
-
-import type { AgentSettingsPage, AgentView } from "@/lib/agent-work/agent-sections";
 
 export function workLink(organizationId: string, projectEntityId: string, taskEntityId?: string) {
   return linkOptions({

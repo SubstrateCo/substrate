@@ -1,5 +1,4 @@
-import { saveAgentInput } from "@substrate/contracts/agents";
-
+import { saveAgentInput } from "../index";
 import { z } from "zod";
 
 /** The agent's saved fields, with the name messages the forms show. */

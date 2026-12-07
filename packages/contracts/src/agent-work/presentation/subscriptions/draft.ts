@@ -1,11 +1,11 @@
-import { eventGroups, type EventGroup } from "@substrate/contracts/activity";
+import { eventGroups, type EventGroup } from "../../../activity/activity";
+import type { EntityType } from "../../../records/registry";
 import {
   subscriptionLimits,
   type OwnerCreateSubscriptionInput,
   type OwnerUpdateSubscriptionInput,
   type SubscriptionView,
-} from "@substrate/contracts/agent-work";
-import type { EntityType } from "@substrate/contracts/records";
+} from "../../index";
 
 export type CreatedScope = OwnerCreateSubscriptionInput["scope"];
 

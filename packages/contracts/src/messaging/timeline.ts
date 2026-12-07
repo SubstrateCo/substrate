@@ -1,23 +1,37 @@
-import type { MessageRow } from "@substrate/contracts/messaging/message-layout";
+import type { MessageRow } from "./message-layout";
 
-import type { Message } from "../../types";
-import { isSameDay, toDate } from "@/lib/format/date";
+/** What the timeline reads of a message to group and fold it. */
+export type TimelineMessage = {
+  id: string;
+  authorActorEntityId: string | null;
+  authorName: string;
+  authorType: "human" | "agent";
+  createdAt: string | Date;
+  deletedAt?: string | Date | null;
+  settledAt?: string | Date | null;
+};
 
 const groupWindow = 5 * 60_000;
 
-function sameAuthor(a: Message, b: Message) {
+const time = (value: string | Date) => new Date(value).getTime();
+
+/** Whether two times fall on the same day of the device's calendar. */
+function sameDay(a: string | Date, b: string | Date) {
+  return new Date(a).toDateString() === new Date(b).toDateString();
+}
+
+function sameAuthor(a: TimelineMessage, b: TimelineMessage) {
   if (a.authorActorEntityId || b.authorActorEntityId)
     return a.authorActorEntityId === b.authorActorEntityId;
   return a.authorName === b.authorName;
 }
 
-export function messageRows<T extends Message>(messages: T[]): MessageRow<T>[] {
+export function messageRows<T extends TimelineMessage>(messages: readonly T[]): MessageRow<T>[] {
   return messages.map((message, index) => {
     if (index === 0) return { message, newDay: true, grouped: false };
     const previous = messages[index - 1]!;
-    const newDay = !isSameDay(previous.createdAt, message.createdAt);
-    const gap =
-      (toDate(message.createdAt)?.getTime() ?? 0) - (toDate(previous.createdAt)?.getTime() ?? 0);
+    const newDay = !sameDay(previous.createdAt, message.createdAt);
+    const gap = time(message.createdAt) - time(previous.createdAt);
     const grouped =
       !newDay &&
       message.authorType !== "agent" &&
@@ -52,8 +66,8 @@ const minimumRun: Record<RunKind, number> = { "deleted-run": 2, "settled-run": 1
  * own row. A settled message folds alone, unless `settled` leaves it open. The two kinds never
  * share a run, and a new day starts a new run.
  */
-export function timelineRows<T extends Message>(
-  messages: T[],
+export function timelineRows<T extends TimelineMessage>(
+  messages: readonly T[],
   pinned: (message: T) => boolean = () => false,
   settled: (message: T) => boolean = (message) => !!message.settledAt,
 ): TimelineEntry<T>[] {
@@ -93,4 +107,36 @@ export function timelineRows<T extends Message>(
   }
   flush();
   return entries;
+}
+
+/** "Maya", "Maya and Sam", or "Maya, Sam, and 2 others". */
+export function listNames(names: readonly string[]) {
+  const [first, second, ...rest] = names;
+  if (!second) return first;
+  if (rest.length === 0) return `${first} and ${second}`;
+  return `${first}, ${second}, and ${rest.length} ${rest.length === 1 ? "other" : "others"}`;
+}
+
+/** A run's title: how many threads it settled, or how many messages it deleted. */
+export function runTitle(entry: { kind: "deleted-run" | "settled-run"; rows: readonly unknown[] }) {
+  const count = entry.rows.length;
+  if (entry.kind === "deleted-run") return `${count} deleted messages`;
+  return count === 1 ? "1 settled thread" : `${count} settled threads`;
+}
+
+/** Who settled the threads of a run, each named once. */
+export function settledByNames(rows: readonly { message: { settledByName?: string | null } }[]) {
+  return listNames([
+    ...new Set(
+      rows.flatMap(({ message }) => (message.settledByName ? [message.settledByName] : [])),
+    ),
+  ]);
+}
+
+/** The open runs after one opens or closes. */
+export function toggledRuns(openRuns: ReadonlySet<string>, id: string, open: boolean) {
+  const next = new Set(openRuns);
+  if (open) next.add(id);
+  else next.delete(id);
+  return next;
 }

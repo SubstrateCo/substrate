@@ -1,4 +1,5 @@
-import { actionErrorMessage } from "../action-error-message";
+import { actionErrorMessage } from "@substrate/contracts/results/action-message";
+
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { CircleAlert, CircleCheck } from "lucide-react";
 

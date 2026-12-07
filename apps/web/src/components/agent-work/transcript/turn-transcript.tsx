@@ -1,5 +1,18 @@
 import type { AgentRequestView, AgentWorkTurnView } from "@substrate/contracts/agent-work";
 import { liveTurnStatuses } from "@substrate/contracts/agent-work";
+import { outputLink } from "@substrate/contracts/agent-work/presentation/links";
+import { isOpenRequest } from "@substrate/contracts/agent-work/presentation/requests/requests";
+import {
+  sessionKindLabels,
+  turnLabel,
+  turnTone,
+} from "@substrate/contracts/agent-work/presentation/status";
+import {
+  transcriptBody,
+  transcriptEntries,
+  type TranscriptBodyState,
+} from "@substrate/contracts/agent-work/presentation/transcript/transcript";
+import { usageLabel } from "@substrate/contracts/agent-work/presentation/transcript/usage";
 
 import { useQuery } from "@tanstack/react-query";
 
@@ -25,15 +38,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
 import { useFocusWhenCovered } from "@/hooks/use-focus-when-covered";
-import { outputLink } from "@/lib/agent-work/links";
-import { isOpenRequest } from "@/lib/agent-work/requests/requests";
-import { sessionKindLabels, turnLabel, turnTone } from "@/lib/agent-work/status";
-import {
-  transcriptBody,
-  transcriptEntries,
-  type TranscriptBodyState,
-} from "@/lib/agent-work/transcript/transcript";
-import { usageLabel } from "@/lib/agent-work/transcript/usage";
+import { workLinks } from "@/lib/agent-work/work-links";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { messageLink } from "@/lib/navigation/record-links";
 import {
@@ -97,7 +102,11 @@ function transcriptDetails(
         kind="conversation"
         record={
           canOpenConversation(entry.conversationId)
-            ? { access: "visible", label: "The reply", link: outputLink(organizationId, entry) }
+            ? {
+                access: "visible",
+                label: "The reply",
+                link: outputLink(workLinks(organizationId), entry),
+              }
             : { access: "hidden" }
         }
       />,
@@ -329,7 +338,7 @@ function TurnTranscript({
               entries={transcriptEntries(events.data, live)}
               outputLink={({ output }) =>
                 output.kind !== "message" || canOpenConversation(output.conversationId)
-                  ? outputLink(organizationId, output)
+                  ? outputLink(workLinks(organizationId), output)
                   : undefined
               }
               renderRequest={(requestId) => {
