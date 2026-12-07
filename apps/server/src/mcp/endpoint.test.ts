@@ -18,6 +18,7 @@ const f = setupDatabase();
 
 function endpoint() {
   const published: Committed<unknown>[] = [];
+  const counts = { authentications: 0 };
   const service = createExternalMcpService({
     db: f.db,
     publish: async (committed) => {
@@ -28,7 +29,14 @@ function endpoint() {
     images: createSharpImageCodec(),
     apiURL: "https://api.example.test",
   });
-  return { app: new Hono().route("/mcp", createExternalMcpRoutes(service)), published };
+  const counted = {
+    ...service,
+    authenticate: (key: string) => {
+      counts.authentications++;
+      return service.authenticate(key);
+    },
+  };
+  return { app: new Hono().route("/mcp", createExternalMcpRoutes(counted)), published, counts };
 }
 
 async function connected() {
@@ -44,8 +52,14 @@ type App = ReturnType<typeof endpoint>["app"];
 /** JSON-RPC params or tool arguments. */
 type JsonFields = Record<string, JsonValue>;
 
-function post(app: App, headers: Record<string, string>, method: string, params: JsonFields = {}) {
-  return app.request("/mcp", {
+function post(
+  app: App,
+  headers: Record<string, string>,
+  method: string,
+  params: JsonFields = {},
+  path = "/mcp",
+) {
+  return app.request(path, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -62,8 +76,9 @@ async function rpc<T extends z.ZodType>(
   method: string,
   params: JsonFields,
   result: T,
+  path = "/mcp",
 ): Promise<z.output<T>> {
-  const response = await post(app, { Authorization: `Bearer ${key}` }, method, params);
+  const response = await post(app, { Authorization: `Bearer ${key}` }, method, params, path);
   expect(response.status).toBe(200);
   return result.parse(z.object({ result: z.unknown() }).parse(await response.json()).result);
 }
@@ -83,8 +98,19 @@ const toolList = z.object({
   ),
 });
 
-const callTool = (app: App, key: string, name: string, args: JsonFields = {}) =>
-  rpc(app, key, "tools/call", { name, arguments: args }, toolResult);
+const callTool = (app: App, key: string, name: string, args: JsonFields = {}, path = "/mcp") =>
+  rpc(app, key, "tools/call", { name, arguments: args }, toolResult, path);
+
+const initializeParams = {
+  protocolVersion: "2025-06-18",
+  capabilities: {},
+  clientInfo: { name: "test", version: "1" },
+};
+const initializeResult = z.object({
+  serverInfo: z.object({ name: z.string() }),
+  capabilities: z.record(z.string(), z.unknown()),
+  instructions: z.string(),
+});
 
 const errorText = (result: z.output<typeof toolResult>) => {
   expect(result.isError).toBe(true);
@@ -126,17 +152,7 @@ test("a browser request is refused, and only POST is served", async () => {
 
 test("initialize puts the key points first in the instructions", async () => {
   const { app, key } = await connected();
-  const result = await rpc(
-    app,
-    key,
-    "initialize",
-    { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } },
-    z.object({
-      serverInfo: z.object({ name: z.string() }),
-      capabilities: z.record(z.string(), z.unknown()),
-      instructions: z.string(),
-    }),
-  );
+  const result = await rpc(app, key, "initialize", initializeParams, initializeResult);
   expect(result.serverInfo.name).toBe("substrate");
   expect(result.capabilities).toEqual({ tools: {} });
   expect(result.instructions.slice(0, EXTERNAL_INSTRUCTIONS_HEAD_LIMIT)).toContain("get_overview");
@@ -265,4 +281,78 @@ test("turning the assistant off stops its key at once", async () => {
     enabled: false,
   });
   expect((await post(app, { Authorization: `Bearer ${key}` }, "tools/list")).status).toBe(401);
+});
+
+const ownPath = (assistantId: string) => `/mcp/a/${assistantId}`;
+
+/** Everything a caller sees of a response, to compare refusals. */
+async function seen(response: Response) {
+  return {
+    status: response.status,
+    body: await response.text(),
+    headers: Object.fromEntries(response.headers.entries()),
+  };
+}
+
+test("an assistant's own URL works with its key, and refuses every other credential alike", async () => {
+  const { app, key, assistant } = await connected();
+  const other = await externalAssistant(f, "alice", "Second");
+  const owner = createExternalAssistantRepository(f.db, "alice", f.orgA);
+  const otherKey = (await owner.issueKey(other.id)).key;
+  const path = ownPath(assistant.id);
+  expect((await rpc(app, key, "tools/list", {}, toolList, path)).tools.length).toBeGreaterThan(0);
+  const unknown = await seen(
+    await post(app, { Authorization: `Bearer sbx_${"A".repeat(43)}` }, "tools/list", {}, path),
+  );
+  expect(unknown.status).toBe(401);
+  expect(unknown.headers["www-authenticate"]).toBe("Bearer");
+  // A live key of another assistant learns no more than a key that never existed.
+  const foreign = await post(app, { Authorization: `Bearer ${otherKey}` }, "tools/list", {}, path);
+  expect(await seen(foreign)).toEqual(unknown);
+  expect(await seen(await post(app, {}, "tools/list", {}, path))).toEqual(unknown);
+  await owner.update({ id: assistant.id, enabled: false });
+  const off = await post(app, { Authorization: `Bearer ${key}` }, "tools/list", {}, path);
+  expect(await seen(off)).toEqual(unknown);
+  // The other assistant's key still works on its own URL.
+  expect(
+    (await rpc(app, otherKey, "tools/list", {}, toolList, ownPath(other.id))).tools.length,
+  ).toBeGreaterThan(0);
+});
+
+test("a path that cannot name an assistant is 404 before any key check", async () => {
+  const { app, key, counts } = await connected();
+  for (const id of ["not-a-uuid", "123", `${crypto.randomUUID()}x`]) {
+    const response = await post(
+      app,
+      { Authorization: `Bearer ${key}` },
+      "tools/list",
+      {},
+      `/mcp/a/${id}`,
+    );
+    expect(response.status).toBe(404);
+  }
+  expect(counts.authentications).toBe(0);
+  const get = await app.request(ownPath(crypto.randomUUID()));
+  expect(get.status).toBe(405);
+});
+
+test("the legacy /mcp path and the assistant's own URL answer the same", async () => {
+  const { app, key, assistant } = await connected();
+  const paths = ["/mcp", ownPath(assistant.id)];
+  const answers = [];
+  for (const path of paths)
+    answers.push({
+      initialize: await rpc(app, key, "initialize", initializeParams, initializeResult, path),
+      tools: await rpc(app, key, "tools/list", {}, toolList, path),
+      overview: (await callTool(app, key, "get_overview", {}, path)).structuredContent,
+    });
+  const [legacy, own] = answers;
+  expect(own!.initialize).toEqual(legacy!.initialize);
+  expect(own!.tools).toEqual(legacy!.tools);
+  const sameTime = { time: expect.any(Object) };
+  expect({ ...own!.overview, ...sameTime }).toEqual({ ...legacy!.overview, ...sameTime });
+  // Either way, the assistant learns its own URL, on the server's configured base URL.
+  expect(own!.overview).toMatchObject({
+    assistant: { mcpUrl: `https://api.example.test/mcp/a/${assistant.id}` },
+  });
 });

@@ -71,5 +71,10 @@ export type IssuedExternalKey = z.output<typeof issuedExternalKey>;
 
 export const externalAssistantCatalog = z.object({
   assistants: z.array(externalAssistantConfiguration),
+  /**
+   * The server's public base URL. An assistant's MCP URL is `externalMcpUrl(serverUrl, id)`. The
+   * app's own origin is not it: the desktop app and the dev server only proxy the app's API.
+   */
+  serverUrl: z.string(),
 });
 export type ExternalAssistantCatalog = z.output<typeof externalAssistantCatalog>;

@@ -16,15 +16,19 @@ import { serviceResult } from "../../shared/service-result";
 export function createExternalAssistantService({
   publish,
   assistants,
+  apiURL,
 }: {
   publish: CommittedPublisher;
   assistants: ExternalAssistantRepositories;
+  /** The server's public base URL, where each assistant's MCP URL starts. */
+  apiURL: string;
 }) {
   const own = (scope: WorkspaceScope) => assistants(scope.userId, scope.organizationId);
   return {
     list(this: void, scope: WorkspaceScope) {
       return serviceResult(async (): Promise<ExternalAssistantCatalog> => ({
         assistants: await own(scope).list(),
+        serverUrl: apiURL,
       }));
     },
     create(this: void, scope: WorkspaceScope, input: CreateExternalAssistantValues) {

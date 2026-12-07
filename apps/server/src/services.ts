@@ -112,6 +112,7 @@ export function createServices(deps: {
     externalAssistants: createExternalAssistantService({
       publish: deps.publish,
       assistants: externalAssistantRepositories(deps.db),
+      apiURL: deps.apiURL,
     }),
     agentWork: createAgentWorkService(deps),
     devices: createDeviceService(deps),

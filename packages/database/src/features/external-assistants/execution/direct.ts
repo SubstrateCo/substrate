@@ -1,5 +1,5 @@
 import type { AppId } from "@substrate/contracts/apps";
-import type { SignalUrlStatus } from "@substrate/contracts/external-assistants";
+import { externalMcpUrl, type SignalUrlStatus } from "@substrate/contracts/external-assistants";
 import {
   EXTERNAL_GUIDANCE_VERSION,
   externalSkill,
@@ -52,6 +52,8 @@ export async function overview(
   owner: { name: string },
   enabledApps: readonly AppId[],
   receiving: ReceivingTools | undefined,
+  /** The server's public base URL, never a request header. */
+  serverUrl: string,
 ): Promise<ExternalToolOutput<"get_overview">> {
   // The owner's human actor, the organization's name and the owner's time zone, in one read.
   const [row] = await db
@@ -78,6 +80,7 @@ export async function overview(
       name: assistant.name,
       provider: assistant.provider,
       actorId: assistant.actorEntityId,
+      mcpUrl: externalMcpUrl(serverUrl, assistant.assistantId),
     },
     owner: { actorId: row.ownerActorId, name: owner.name },
     organization: { id: assistant.organizationId, name: row.organizationName },

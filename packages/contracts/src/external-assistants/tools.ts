@@ -70,6 +70,9 @@ export const externalStaticTools = {
         name: z.string(),
         provider: z.enum(externalProviders),
         actorId: id.describe("Your actor. People see your messages under it."),
+        mcpUrl: z
+          .string()
+          .describe("The MCP server URL you are connected to. Tell your owner when they ask."),
       }),
       owner: z.object({ actorId: id, name: z.string() }),
       organization: z.object({ id: z.string(), name: z.string() }),

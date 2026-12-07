@@ -17,7 +17,14 @@ export async function callAs<T>(
   input: ExternalToolArguments,
 ) {
   // SAFETY: each caller names the tool whose output it reads.
-  return (await executeExternalTool(f.db, assistant.identity, { name, input })).result as T;
+  return (
+    await executeExternalTool(
+      f.db,
+      assistant.identity,
+      { name, input },
+      { serverUrl: "https://api.example.test" },
+    )
+  ).result as T;
 }
 
 /** Alice's assistant, her project with a task, and helpers to subscribe and read its items. */

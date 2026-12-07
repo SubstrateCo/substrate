@@ -26,7 +26,7 @@ function catalogWriter(client: QueryClient, userId: string, organizationId: stri
     patch: (change: Patch) =>
       client.setQueryData<ExternalAssistantCatalog>(
         queryKey,
-        (catalog) => catalog && { assistants: change(catalog.assistants) },
+        (catalog) => catalog && { ...catalog, assistants: change(catalog.assistants) },
       ),
     refresh: () => invalidateTargets(client, [{ queryKey, exact: true }]),
   };

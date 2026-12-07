@@ -9,13 +9,16 @@ import { toast } from "sonner";
 /** Copies the setup prompt. It carries no key. Renders nothing for a provider without one. */
 export function SetupPromptButton({
   provider,
+  mcpUrl,
   disabled = false,
 }: {
   provider: ExternalProvider;
+  /** The assistant's own MCP URL, which the prompt names. */
+  mcpUrl: string;
   disabled?: boolean;
 }) {
   const copy = useCopyText();
-  const prompt = setupPromptFor(provider, window.location.origin);
+  const prompt = setupPromptFor(provider, mcpUrl);
   if (!prompt) return null;
   return (
     <Button

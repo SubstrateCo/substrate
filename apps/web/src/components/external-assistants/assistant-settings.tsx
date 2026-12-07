@@ -76,6 +76,7 @@ export function AssistantSettingsLoading() {
  */
 export function AssistantSettings({
   assistant,
+  mcpUrl,
   enabled,
   details,
   avatar,
@@ -89,6 +90,8 @@ export function AssistantSettings({
   onResetDelete,
 }: {
   assistant: ExternalAssistantConfiguration;
+  /** The assistant's own MCP URL. */
+  mcpUrl: string;
   enabled: CardChange<boolean>;
   details: CardChange<UpdateExternalAssistantInput>;
   avatar: CardChange<AgentAvatarCode>;
@@ -142,7 +145,7 @@ export function AssistantSettings({
         />
       }
     >
-      <AssistantConnection assistant={assistant} enabled={enabled} onKey={onKey} />
+      <AssistantConnection assistant={assistant} mcpUrl={mcpUrl} enabled={enabled} onKey={onKey} />
       <SettingsSection title="Details">
         <AssistantDetailsForm
           key={assistant.id}

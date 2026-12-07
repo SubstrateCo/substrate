@@ -41,8 +41,11 @@ async function call<T = ExternalToolResult>(
 ) {
   const identity = "identity" in assistant ? assistant.identity : assistant;
   // SAFETY: each test names the tool whose output it reads.
-  return (await executeExternalTool(f.db, identity, { name, input }, { receiving })).result as T;
+  return (await executeExternalTool(f.db, identity, { name, input }, { serverUrl, receiving }))
+    .result as T;
 }
+
+const serverUrl = "https://api.example.test/";
 
 test("a server write runs as the assistant's actor with its owner's access, once per requestId", async () => {
   const assistant = await externalAssistant(f);
@@ -148,7 +151,14 @@ test("get_overview names the assistant, its owner, the workspace, apps, guidance
   const assistant = await externalAssistant(f);
   const overview = await call<ExternalToolOutput<"get_overview">>(assistant, "get_overview", {});
   expect(overview).toEqual({
-    assistant: { id: assistant.id, name: "Muse", provider: "muse", actorId: assistant.actorId },
+    assistant: {
+      id: assistant.id,
+      name: "Muse",
+      provider: "muse",
+      actorId: assistant.actorId,
+      // From the server's configured base URL, joined with one slash.
+      mcpUrl: `https://api.example.test/mcp/a/${assistant.id}`,
+    },
     owner: { actorId: f.alice, name: "Alice" },
     organization: { id: f.orgA, name: "A" },
     enabledApps: [...coreAppIds, "tasks", "crm"],

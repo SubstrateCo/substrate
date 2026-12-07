@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 
 import type { CardChange } from "./assistant-settings";
 import { ConnectionSteps } from "./connection-steps";
+import { ServerUrlReveal } from "./key-reveal";
 import { SetupPromptButton } from "./setup-prompt-button";
 import { WithReason } from "./with-reason";
 import { Tag } from "@/components/feedback/badges/tag";
@@ -35,11 +36,26 @@ function keyDescription({ keyPrefix, keyCreatedAt }: ExternalAssistantConfigurat
   return keyCreatedAt ? `${start} · created ${formatRelativeTime(keyCreatedAt)}` : start;
 }
 
+/** The assistant's own MCP URL, for its connector. */
+function ServerUrlRow({ mcpUrl }: { mcpUrl: string }) {
+  return (
+    <SettingsRow
+      label="Server URL"
+      description="Paste this URL into your assistant's connector."
+      control={null}
+    >
+      <ServerUrlReveal value={mcpUrl} />
+    </SettingsRow>
+  );
+}
+
 function SetupPromptRow({
   assistant,
+  mcpUrl,
   off,
 }: {
   assistant: ExternalAssistantConfiguration;
+  mcpUrl: string;
   off: boolean;
 }) {
   if (!hasSetupPrompt(assistant.provider))
@@ -56,7 +72,7 @@ function SetupPromptRow({
       description="Paste it into your assistant's chat. It has no key."
       control={
         <WithReason reason={off ? offReason : undefined}>
-          <SetupPromptButton provider={assistant.provider} disabled={off} />
+          <SetupPromptButton provider={assistant.provider} mcpUrl={mcpUrl} disabled={off} />
         </WithReason>
       }
     />
@@ -65,15 +81,18 @@ function SetupPromptRow({
 
 /**
  * How the assistant connects. The switch and the key always show. While setup is incomplete, the
- * setup prompt and the steps show what to do next; once every step is done, they fold behind one
- * quiet row.
+ * server URL, the setup prompt and the steps show what to do next; once every step is done, they
+ * fold behind one quiet row.
  */
 export function AssistantConnection({
   assistant,
+  mcpUrl,
   enabled,
   onKey,
 }: {
   assistant: ExternalAssistantConfiguration;
+  /** The assistant's own MCP URL. */
+  mcpUrl: string;
   enabled: CardChange<boolean>;
   /** Opens the key dialog from the launching button. */
   onKey: (launcher: HTMLElement) => void;
@@ -84,31 +103,31 @@ export function AssistantConnection({
   const off = !assistant.enabled;
   const steps = connectionSteps(assistant);
   const complete = steps.every((step) => step.done);
-  const rows = (
-    <>
-      <SettingsToggle
-        id={`${id}-enabled`}
-        label="On"
-        // The notice above says what off means, so the switch does not repeat it.
-        description={off ? undefined : "When off, the assistant cannot read or post here."}
-        checked={enabled.pending ? !assistant.enabled : assistant.enabled}
-        disabled={enabled.pending}
-        onCheckedChange={(next) => {
-          enabled.reset();
-          enabled.save(next);
-        }}
-      />
-      <SettingsRow
-        label="Key"
-        description={keyDescription(connection)}
-        control={
-          <Button type="button" variant="outline" onClick={(event) => onKey(event.currentTarget)}>
-            <KeyRound aria-hidden="true" />
-            {connection.keyPrefix ? "Replace key" : "Create key"}
-          </Button>
-        }
-      />
-    </>
+  const toggle = (
+    <SettingsToggle
+      id={`${id}-enabled`}
+      label="On"
+      // The notice above says what off means, so the switch does not repeat it.
+      description={off ? undefined : "When off, the assistant cannot read or post here."}
+      checked={enabled.pending ? !assistant.enabled : assistant.enabled}
+      disabled={enabled.pending}
+      onCheckedChange={(next) => {
+        enabled.reset();
+        enabled.save(next);
+      }}
+    />
+  );
+  const keyRow = (
+    <SettingsRow
+      label="Key"
+      description={keyDescription(connection)}
+      control={
+        <Button type="button" variant="outline" onClick={(event) => onKey(event.currentTarget)}>
+          <KeyRound aria-hidden="true" />
+          {connection.keyPrefix ? "Replace key" : "Create key"}
+        </Button>
+      }
+    />
   );
   const notice = off && (
     <InlineNotice icon={PowerOff}>This assistant is off. It cannot read or post here.</InlineNotice>
@@ -125,8 +144,10 @@ export function AssistantConnection({
         <SettingsCard>
           {notice}
           <SettingsRows>
-            {rows}
-            <SetupPromptRow assistant={assistant} off={off} />
+            {toggle}
+            <ServerUrlRow mcpUrl={mcpUrl} />
+            {keyRow}
+            <SetupPromptRow assistant={assistant} mcpUrl={mcpUrl} off={off} />
           </SettingsRows>
           {error}
         </SettingsCard>
@@ -141,7 +162,8 @@ export function AssistantConnection({
         <SettingsCard>
           {notice}
           <SettingsRows>
-            {rows}
+            {toggle}
+            {keyRow}
             <SettingsRow
               label="Setup"
               description={
@@ -167,7 +189,8 @@ export function AssistantConnection({
           <CollapsibleContent>
             <div className="grid min-w-0 gap-4">
               <SettingsRows>
-                <SetupPromptRow assistant={assistant} off={off} />
+                <ServerUrlRow mcpUrl={mcpUrl} />
+                <SetupPromptRow assistant={assistant} mcpUrl={mcpUrl} off={off} />
               </SettingsRows>
               <ConnectionSteps steps={steps} />
             </div>

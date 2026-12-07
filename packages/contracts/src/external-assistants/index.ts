@@ -9,6 +9,7 @@ export {
   type ExternalProvider,
   type WakeChannelKind,
 } from "./providers.ts";
+export { externalMcpPath, externalMcpUrl } from "./mcp-url.ts";
 export {
   inboxItem,
   inboxReasons,

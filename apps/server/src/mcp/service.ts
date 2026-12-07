@@ -60,6 +60,7 @@ export function createExternalMcpService({
           assistant,
           { name, input },
           {
+            serverUrl: apiURL,
             reader,
             validateInput: validateWorkspaceToolCall,
             receiving: externalReceivingTools(assistant, { signalBaseUrl: apiURL }),

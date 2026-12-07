@@ -46,6 +46,8 @@ const jsonObject = z.record(z.string(), z.json());
 export type ExternalToolResult = z.output<typeof jsonObject>;
 
 export interface ExternalToolOptions {
+  /** The server's public base URL, for the assistant's MCP URL in get_overview. */
+  serverUrl: string;
   /** Reads stored file content for the read tools. */
   reader?: FileContentReader;
   /** Signal URLs. Without it, the assistant polls get_inbox. */
@@ -97,7 +99,7 @@ export function executeExternalTool(
   db: DatabaseExecutor,
   assistant: ExternalAssistantIdentity,
   call: { name: string; input: ExternalToolArguments },
-  options: ExternalToolOptions = {},
+  options: ExternalToolOptions,
 ): Promise<Committed<ExternalToolResult>> {
   return commit(db, async (tx) => {
     const { userId, organizationId, actorEntityId } = assistant;
@@ -146,6 +148,7 @@ function directHandlers(run: ExternalRun, ctx: RepositoryContext): DirectHandler
         { name: run.agent.userName },
         await run.enabledApps(),
         receiving,
+        run.options.serverUrl,
       ),
     get_skill: async (input) => skill(input, await run.enabledApps()),
     configure_receiving: (input) =>

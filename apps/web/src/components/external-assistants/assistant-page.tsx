@@ -1,4 +1,7 @@
-import type { ExternalAssistantConfiguration } from "@substrate/contracts/external-assistants";
+import {
+  externalMcpUrl,
+  type ExternalAssistantConfiguration,
+} from "@substrate/contracts/external-assistants";
 
 import { useQuery } from "@tanstack/react-query";
 
@@ -56,8 +59,9 @@ export function AssistantPage({
   const direct = useDirectMessage(organizationId);
   const keying = useStateDialog<ExternalAssistantConfiguration>();
   const assistant = state.data?.assistants.find((item) => item.id === assistantId);
+  const serverUrl = state.data?.serverUrl;
 
-  if (!assistant) {
+  if (!assistant || serverUrl === undefined) {
     if (state.status === "loading") return <AssistantSettingsLoading />;
     if (state.status === "error" && state.error)
       return (
@@ -81,6 +85,7 @@ export function AssistantPage({
       <AssistantSettings
         key={id}
         assistant={assistant}
+        mcpUrl={externalMcpUrl(serverUrl, id)}
         enabled={cardChange(enabled, (value: boolean) => ({ id, enabled: value }))}
         details={cardChange(details, (input) => input)}
         avatar={cardChange(avatar, (value: string) => ({ id, avatar: value }))}

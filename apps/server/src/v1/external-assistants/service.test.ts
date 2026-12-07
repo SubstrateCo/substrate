@@ -8,6 +8,7 @@ import { createExternalAssistantService } from "./service";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
+const serverUrl = "https://api.example.test";
 
 function serviceFixture() {
   const published: string[] = [];
@@ -17,6 +18,7 @@ function serviceFixture() {
       return committed.result;
     },
     assistants: externalAssistantRepositories(f.db),
+    apiURL: serverUrl,
   });
   return { service, published };
 }
@@ -33,7 +35,7 @@ test("an owner creates, lists, updates, keys and deletes an assistant, and each 
   const alice = scopeOf("alice");
   const created = data(await service.create(alice, { provider: "muse", name: "Muse" }));
   expect(published).toContain("agents");
-  expect(data(await service.list(alice))).toEqual({ assistants: [created] });
+  expect(data(await service.list(alice))).toEqual({ assistants: [created], serverUrl });
 
   const updated = data(
     await service.update(alice, { id: created.id, label: "Work account", enabled: false }),
@@ -52,7 +54,7 @@ test("an owner creates, lists, updates, keys and deletes an assistant, and each 
   published.length = 0;
   expect(data(await service.remove(alice, created.id))).toBeNull();
   expect(published).toContain("agents");
-  expect(data(await service.list(alice))).toEqual({ assistants: [] });
+  expect(data(await service.list(alice))).toEqual({ assistants: [], serverUrl });
 });
 
 test("another member cannot change, key or delete an owner's assistant and learns nothing more than for a missing one", async () => {
@@ -67,7 +69,7 @@ test("another member cannot change, key or delete an owner's assistant and learn
   expect(await service.update(bob, { id: created.id, name: "Mine" })).toEqual(notFound);
   expect(await service.issueKey(bob, created.id)).toEqual(await service.issueKey(bob, missing));
   expect(await service.remove(bob, created.id)).toEqual(await service.remove(bob, missing));
-  expect(data(await service.list(bob))).toEqual({ assistants: [] });
+  expect(data(await service.list(bob))).toEqual({ assistants: [], serverUrl });
   expect(published).toEqual([]);
 
   const [kept] = data(await service.list(scopeOf("alice"))).assistants;

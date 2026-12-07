@@ -8,7 +8,8 @@ export type WakeChannelKind = (typeof wakeChannelKinds)[number];
 
 /**
  * join: key, the owner pastes an API key into the provider. passcode_invite and oauth_invite,
- * the provider joins through an invite. wake: the channels the provider can receive.
+ * the provider joins through an invite. wake: the channels the server can wake the provider
+ * through now. The app shows a receiving step for each; a provider with none polls get_inbox.
  */
 export const externalProviderInfo: Record<
   ExternalProvider,
@@ -19,8 +20,10 @@ export const externalProviderInfo: Record<
   }
 > = {
   muse: { label: "Muse", join: "key", wake: ["signal_url"] },
-  grok_bot: { label: "Grok Bot", join: "passcode_invite", wake: ["webhook"] },
-  openai_dots: { label: "OpenAI Dots", join: "oauth_invite", wake: ["mcp_event"] },
+  // Grok polls from a routine. Webhook delivery is planned.
+  grok_bot: { label: "Grok Bot", join: "key", wake: [] },
+  // MCP events are planned with the OAuth invite.
+  openai_dots: { label: "OpenAI Dots", join: "oauth_invite", wake: [] },
 };
 
 export const externalAssistantLimits = {

@@ -26,7 +26,7 @@ test("the account label follows the provider only when it is set", () => {
 test("only providers that join with a key can be added", () => {
   expect(externalProviderChoices.map(({ provider, available }) => [provider, available])).toEqual([
     ["muse", true],
-    ["grok_bot", false],
+    ["grok_bot", true],
     ["openai_dots", false],
   ]);
 });

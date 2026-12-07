@@ -1,5 +1,6 @@
 import {
   externalAssistantLimits,
+  externalMcpUrl,
   type ExternalAssistantConfiguration,
   type ExternalProvider,
 } from "@substrate/contracts/external-assistants";
@@ -8,7 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
-import { KeyReveal } from "../key-reveal";
+import { KeyReveal, ServerUrlReveal } from "../key-reveal";
 import { SetupPromptButton } from "../setup-prompt-button";
 import { ProviderChoice } from "./provider-choice";
 import { StepList } from "@/components/agents/create/step-list";
@@ -33,7 +34,10 @@ import { ArrowLeft, Check } from "lucide-react";
 const steps = [
   { label: "Assistant", description: "Choose the service your assistant runs on." },
   { label: "Details", description: "Name it so you can tell it apart from your other agents." },
-  { label: "Connect", description: "Give your assistant its key and the setup prompt." },
+  {
+    label: "Connect",
+    description: "Give your assistant its server URL, its key and the setup prompt.",
+  },
   {
     label: "Waiting",
     description: "Your assistant connects on its own. This updates when it does.",
@@ -101,6 +105,10 @@ export function useConnectAssistantFlow({
   const live =
     catalog.data?.assistants.find((assistant) => assistant.id === created?.id) ?? created;
   const connected = !!live?.connection.lastSeenAt;
+  // The server names its public URL: the app's own origin only proxies the API.
+  const serverUrl = catalog.data?.serverUrl;
+  const mcpUrl =
+    created && serverUrl !== undefined ? externalMcpUrl(serverUrl, created.id) : undefined;
   const pending = create.isPending || keyPending || direct.isPending;
 
   async function issue(assistant: ExternalAssistantConfiguration) {
@@ -212,6 +220,20 @@ export function useConnectAssistantFlow({
       {step === 2 && created && (
         <>
           {/* Laid out as the fields of the Details step: label, control, then help. */}
+          <Field aria-labelledby={`${formId}-url-label`}>
+            <FieldLabel asChild id={`${formId}-url-label`}>
+              <span>Server URL</span>
+            </FieldLabel>
+            {mcpUrl ? (
+              <ServerUrlReveal value={mcpUrl} />
+            ) : (
+              <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Spinner aria-hidden="true" />
+                Loading the server URL…
+              </p>
+            )}
+            <FieldDescription>Paste this URL into your assistant’s connector.</FieldDescription>
+          </Field>
           <Field aria-labelledby={`${formId}-key-label`}>
             <FieldLabel asChild id={`${formId}-key-label`}>
               <span>Key</span>
@@ -231,9 +253,7 @@ export function useConnectAssistantFlow({
             <FieldLabel asChild id={`${formId}-prompt-label`}>
               <span>Setup prompt</span>
             </FieldLabel>
-            <div>
-              <SetupPromptButton provider={created.provider} />
-            </div>
+            <div>{mcpUrl && <SetupPromptButton provider={created.provider} mcpUrl={mcpUrl} />}</div>
             <FieldDescription>
               Paste it into your assistant’s chat. Paste the key only into its connector form.
             </FieldDescription>
