@@ -121,7 +121,7 @@ const deniedTools: readonly ExternalSubstitution[] = [
     source: "substrate-records",
     find: "- A deletion always waits for your owner's approval. The call returns APPROVAL_PENDING, and the result arrives as a new item in a later turn. Do not retry it or work around it.\n- Sharing runs at once, but only in an interactive turn. Share and assign records only to people,",
     replace:
-      "- A deletion always waits for your owner's approval. The call returns status approval_pending, and the decision arrives as an approval_result inbox item. Do not retry it or work around it.\n- Ask your owner to share a record in Substrate. Assign records only to people,",
+      "- A deletion always waits for your owner's approval. Pass the inbox item you work on as itemId to execute, so your owner sees the request in its thread. The call returns status approval_pending, and the decision arrives as an approval_result inbox item. Do not retry it or work around it.\n- Ask your owner to share a record in Substrate. Assign records only to people,",
   },
   {
     source: "substrate-messaging",

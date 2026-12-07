@@ -131,8 +131,18 @@ function RequestResult({
   const { payload } = request;
   let title = hiddenRequestTitle;
   if (payload) title = payload.type === "proposal" ? payload.summary : payload.title;
+  // An assistant has no turn to show what it asked: its result names the assistant and question.
+  const assistant = "source" in request;
+  if (assistant && payload?.type === "questions" && payload.questions.length === 1)
+    title = payload.questions[0]!.question;
   return (
     <p className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+      {assistant && (
+        <>
+          <span className="shrink-0 font-medium text-foreground">{request.agent.name}</span>
+          <ProviderTag request={request} />
+        </>
+      )}
       <span className="min-w-0 truncate" title={title}>
         {title}
       </span>
@@ -298,7 +308,8 @@ export function RequestCard({
   // An assistant's request is decided on the assistants' routes.
   const source = "source" in request ? request.source : undefined;
   const deadline = requestDeadline(request);
-  const kindTag = <ProviderTag request={request} />;
+  // Inline in Needs you, the header names the assistant with its provider.
+  const kindTag = inline ? undefined : <ProviderTag request={request} />;
   const { payload } = request;
   const busy = !!pending;
   let body: ReactNode;

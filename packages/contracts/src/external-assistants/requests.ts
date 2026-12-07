@@ -1,5 +1,7 @@
 import type { ProposalAction, ProposalOutcome } from "../agent-work/requests/proposals.ts";
 import type { AgentRequestPayload, AgentRequestStatus } from "../agent-work/requests/requests.ts";
+import type { AgentAvatarCode } from "../agents/avatar.ts";
+import { executeInput } from "../harness-runtime/mcp/discovery.ts";
 import type { AgentRequestResponse } from "../harness-runtime/requests.ts";
 import type { ExternalProvider } from "./providers.ts";
 import { z } from "zod";
@@ -38,7 +40,20 @@ export const externalRequestLimits = {
 
 /** What a tool call that waits for the owner returns to an external assistant. */
 export const approvalPendingMessage =
-  "Your owner must approve this. The result arrives as an inbox item. Do not retry it or work around it.";
+  "Your owner must approve this. It shows in the thread of the item you named with itemId. Do not retry it or work around it: reply to the item that it waits for your owner's approval, and end the item. The result arrives as an approval_result inbox item.";
+
+/**
+ * The assistants' execute: the shared one, with the inbox item the call works on. A call that
+ * waits for the owner shows in that item's thread, as an agent's shows in its turn's place.
+ */
+export const externalExecuteInput = executeInput.extend({
+  itemId: z
+    .uuid()
+    .optional()
+    .describe(
+      "The inbox item you work on. Pass it with every write: a call that waits for your owner's approval shows in that item's thread.",
+    ),
+});
 
 const agentApprovalSentence =
   " The call returns APPROVAL_PENDING, and the result arrives in a later turn. Do not retry it.";
@@ -48,7 +63,7 @@ const agentApprovalSentence =
  * agents' sentence about turns is replaced by what an assistant gets back.
  */
 export function externalApprovalDescription(description: string) {
-  return `${description.replace(agentApprovalSentence, "")} It waits for your owner: the call returns status approval_pending, your owner approves or declines exactly this call in Substrate, and the result arrives as an inbox item. Do not retry it.`;
+  return `${description.replace(agentApprovalSentence, "")} It waits for your owner: pass the inbox item you work on as itemId to execute, so the request shows in that item's thread. The call returns status approval_pending, your owner approves or declines exactly this call in Substrate, and the result arrives as an inbox item. Do not retry it.`;
 }
 
 /**
@@ -80,7 +95,7 @@ interface ExternalRequestViewBase {
   source: "assistant";
   id: string;
   assistantId: string;
-  agent: { actorId: string; name: string; provider: ExternalProvider };
+  agent: { actorId: string; name: string; avatar: AgentAvatarCode; provider: ExternalProvider };
   kind: ExternalRequestKind;
   /** Always async: the assistant does not wait for the answer. */
   mode: "async";

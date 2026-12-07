@@ -131,8 +131,9 @@ export function requestPlacements(
   const cards = new Map<string, OwnerRequestView[]>();
   for (const request of requests) {
     const { place } = request;
-    // Closed requests leave no result here; the Agents app keeps their history.
-    if (!isOpenRequest(request)) continue;
+    // An agent's closed request leaves no result here: its turn shows what ran, and the Agents
+    // app keeps the history. An assistant has no turns, so its decided request stays as its result.
+    if (!isOpenRequest(request) && !("source" in request)) continue;
     if (place.access !== "visible" || place.conversationId !== conversationId) continue;
     // An assistant's request has no turn: it shows under the message that asked.
     const turnAnchor = "source" in request ? undefined : turnAnchors.get(request.turnId);

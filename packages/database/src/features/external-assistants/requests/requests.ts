@@ -18,6 +18,7 @@ import { inStates } from "../../agent-work/machine-sql";
 import { checkProposalAccess } from "../../agent-work/requests/proposals";
 import { proposalSummary } from "../../mcp/execution/proposals";
 import type { ExternalAssistantIdentity } from "../identity/repository";
+import { externalInboxItems } from "../inbox/inbox.schema";
 import { externalRequests } from "./requests.schema";
 import { and, count, eq, gt, sql } from "drizzle-orm";
 import type { z } from "zod";
@@ -46,8 +47,11 @@ export async function proposeExternalCall(
   identity: Required<SessionIdentity>,
   assistant: Assistant,
   action: { tool: ServerToolName; input: ProposalAction["input"] },
+  /** The inbox item the call works on: the request shows in its thread. */
+  itemId?: string,
 ) {
   const { db } = ctx;
+  const place = itemId ? await itemPlace(db, assistant, itemId) : {};
   const [held] = await db
     .select({ count: count() })
     .from(externalRequests)
@@ -75,11 +79,41 @@ export async function proposeExternalCall(
       proposedAction: action,
       actionHash: await proposalActionHash(action),
       targetBasis,
+      ...place,
       expiresAt: expiry(),
     })
     .returning({ id: externalRequests.id });
   hintOwner(db, assistant);
   return created!.id;
+}
+
+/**
+ * Where a request about an inbox item shows: under the message that caused the item, in its
+ * thread, as an agent's proposal shows in its turn's place. An item without a message (a
+ * record or subscription item) has no thread: the request shows only in Needs you. One read.
+ */
+async function itemPlace(db: DatabaseExecutor, assistant: Assistant, itemId: string) {
+  const [item] = await db
+    .select({ id: externalInboxItems.id, source: externalInboxItems.sourceRef })
+    .from(externalInboxItems)
+    .where(
+      and(
+        eq(externalInboxItems.id, itemId),
+        eq(externalInboxItems.assistantId, assistant.assistantId),
+      ),
+    );
+  if (!item)
+    throw new ValidationError(
+      `Item ${itemId} is not in your inbox. Pass the ID of the item you work on, from get_inbox.`,
+    );
+  const { messageId, conversationId, threadId } = item.source;
+  if (!messageId || !conversationId) return { sourceItemId: item.id };
+  return {
+    sourceItemId: item.id,
+    conversationId,
+    threadId: threadId ?? messageId,
+    anchorMessageId: messageId,
+  };
 }
 
 /**

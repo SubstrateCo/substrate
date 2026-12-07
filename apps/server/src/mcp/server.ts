@@ -3,13 +3,16 @@ import {
   toolCallPolicy,
   type ToolDefinition,
 } from "@substrate/contracts/agent-tools/tools";
-import { externalProviderInfo } from "@substrate/contracts/external-assistants";
+import {
+  externalExecuteInput,
+  externalProviderInfo,
+} from "@substrate/contracts/external-assistants";
 import {
   externalInstructions,
   externalServerInfo,
 } from "@substrate/contracts/external-assistants/guidance";
 import { externalToolsFor } from "@substrate/contracts/external-assistants/tools";
-import { DiscoveryError, executeInput } from "@substrate/contracts/harness-runtime/discovery";
+import { DiscoveryError } from "@substrate/contracts/harness-runtime/discovery";
 import type { ServiceErrorCode } from "@substrate/contracts/result";
 import { ValidationError } from "@substrate/database";
 import {
@@ -199,7 +202,7 @@ export async function handleMcpRequest(
           unavailable,
         );
       if (name === "execute") {
-        const operation = executeInput.parse(args);
+        const operation = externalExecuteInput.parse(args);
         prefix = "input";
         if (directNames.has(operation.name))
           throw new ValidationError(
@@ -207,7 +210,7 @@ export async function handleMcpRequest(
           );
         if (Object.hasOwn(discoveryTools, operation.name))
           throw new ValidationError(`execute runs operations. Call ${operation.name} directly.`);
-        return service.execute(assistant, operation.name, operation.input);
+        return service.execute(assistant, operation.name, operation.input, operation.itemId);
       }
       if (directNames.has(name)) return service.execute(assistant, name, args);
       throw new ValidationError(

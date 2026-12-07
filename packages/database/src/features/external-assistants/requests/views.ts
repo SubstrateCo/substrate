@@ -1,3 +1,4 @@
+import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import type { ExternalRequestView } from "@substrate/contracts/external-assistants";
 
 import { externalAssistants } from "../../../core/actors/external-assistants.schema";
@@ -39,6 +40,7 @@ export async function externalRequestViews(
       agent: {
         actorId: actors.entityId,
         name: externalAssistants.name,
+        avatar: sql<AgentAvatarCode>`${externalAssistants.avatarCode}`,
         provider: externalAssistants.provider,
       },
       conversationName: sql<

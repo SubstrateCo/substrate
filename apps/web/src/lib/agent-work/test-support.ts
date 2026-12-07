@@ -9,6 +9,7 @@ import {
   type AgentWorkTurnView,
   type SubscriptionView,
 } from "@substrate/contracts/agent-work";
+import type { ExternalVisibleRequestView } from "@substrate/contracts/external-assistants";
 
 export const conversationId = "conversation";
 
@@ -186,6 +187,62 @@ export function uncertainItem(
     source: "owner_message",
     place: { conversationId, threadId: null },
     createdAt: "2026-11-08T10:00:00Z",
+    ...fields,
+  };
+}
+
+/** Where an assistant's request shows: under its reply `reply`, in the thread of `root`. */
+export const assistantPlace = {
+  access: "visible",
+  conversationId,
+  threadId: "root",
+  conversationName: "Research Muse",
+  anchorMessageId: "reply",
+} as const satisfies ExternalVisibleRequestView["place"];
+
+/** An external assistant's question under its reply in the thread of `root`. */
+export function assistantRequest(
+  fields: Partial<ExternalVisibleRequestView> = {},
+): ExternalVisibleRequestView {
+  return {
+    source: "assistant",
+    id: "assistant-request",
+    assistantId: "assistant",
+    agent: {
+      actorId: "assistant-actor",
+      name: "Research Muse",
+      avatar: "100000",
+      provider: "muse",
+    },
+    kind: "question",
+    mode: "async",
+    status: "pending",
+    place: {
+      access: "visible",
+      conversationId,
+      threadId: "root",
+      conversationName: "Research Muse",
+      anchorMessageId: "reply",
+    },
+    payload: {
+      type: "questions",
+      title: "The agent has a question",
+      questions: [
+        {
+          id: "answer",
+          header: "",
+          question: "Archive the follow-ups too?",
+          options: [],
+          multiSelect: false,
+          allowCustom: true,
+        },
+      ],
+    },
+    response: null,
+    proposal: null,
+    createdAt: "2026-11-08T10:00:00Z",
+    resolvedAt: null,
+    expiresAt: "2026-11-15T10:00:00Z",
     ...fields,
   };
 }

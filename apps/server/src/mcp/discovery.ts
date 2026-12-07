@@ -1,4 +1,5 @@
 import type { ToolDefinition } from "@substrate/contracts/agent-tools/tools";
+import { externalExecuteInput } from "@substrate/contracts/external-assistants";
 import type { JsonObject } from "@substrate/contracts/harness-runtime";
 import {
   executeTool,
@@ -18,9 +19,9 @@ export const discoveryTools = {
   search: searchTool,
   execute: {
     ...executeTool,
-    // External assistants have no approvals, so the shared description's approval rule is left out.
+    input: externalExecuteInput,
     description:
-      "Run one operation by exact name and input object. Load its schema with search first. This is a typed call, not JavaScript. The operation's access and retry rules apply.",
+      "Run one operation by exact name and input object. Load its schema with search first. This is a typed call, not JavaScript. The operation's access, approval and retry rules apply. Pass itemId, the inbox item you work on: a call that waits for your owner's approval shows in that item's thread.",
     output: z.record(z.string(), z.json()),
   },
 } satisfies Record<string, ToolDefinition>;

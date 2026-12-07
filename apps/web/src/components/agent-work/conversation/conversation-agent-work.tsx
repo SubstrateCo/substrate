@@ -25,7 +25,11 @@ import {
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useVisibilityReport } from "@/hooks/use-visibility-report";
 import { attentionEntries } from "@/lib/agent-work/attention/inbox";
-import { attentionNoticeLabel, attentionNotices } from "@/lib/agent-work/attention/notices";
+import {
+  attentionNoticeLabel,
+  attentionNotices,
+  conversationAttention,
+} from "@/lib/agent-work/attention/notices";
 import { noticeLines, noticeThread } from "@/lib/agent-work/conversation/composer-notice";
 import { conversationAgents } from "@/lib/agent-work/conversation/conversation-agents";
 import {
@@ -258,20 +262,18 @@ export function ConversationAgentWork({
       attentionVisible: ReadonlySet<string>,
     ) => {
       const attention = attentionNotices(
-        attentionEntries(needsYou, needingAgents).filter((entry) => {
-          if (threadId === null) return true;
-          if (entry.kind !== "request" || entry.request.place.access !== "visible") return false;
-          return (
-            entry.request.place.conversationId === conversation.id &&
-            entry.request.place.threadId === threadId
-          );
-        }),
+        conversationAttention(
+          attentionEntries(needsYou, needingAgents),
+          { id: conversation.id, agentIds: new Set(agents.map((agent) => agent.agentId)) },
+          threadId,
+        ),
         attentionVisible,
       ).map(({ agent, entries }): ComposerNoticeLine => {
         return {
           key: agent.id,
           agentName: agent.name,
-          avatar: avatarOf(agent.id),
+          // An assistant's entry carries its own look; an agent's comes from the catalog.
+          avatar: ("avatar" in agent ? agent.avatar : undefined) ?? avatarOf(agent.id),
           tone: "attention",
           label: attentionNoticeLabel(entries),
           attentionIds: entries.map((entry) => entry.id),

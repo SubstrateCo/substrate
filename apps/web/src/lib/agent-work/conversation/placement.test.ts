@@ -1,4 +1,6 @@
 import {
+  assistantPlace,
+  assistantRequest,
   conversationId,
   hiddenRequest,
   item,
@@ -306,5 +308,35 @@ describe("request placement", () => {
       conversationId,
     );
     expect(cards.size).toBe(0);
+  });
+});
+
+describe("assistant request placement", () => {
+  test("an assistant's question shows under the reply that asked it, open or decided", () => {
+    const open = assistantRequest();
+    const answered = assistantRequest({
+      id: "answered",
+      status: "resolved",
+      place: { ...assistantPlace, anchorMessageId: "earlier" },
+    });
+    // An agent's decided request leaves the thread; its turn shows what ran.
+    const agentDecided = request({ id: "agent-decided", status: "resolved" });
+    expect(
+      ids(
+        requestPlacements(
+          [open, answered, agentDecided],
+          new Map<string, string>(),
+          conversationId,
+        ),
+      ),
+    ).toEqual({ reply: ["assistant-request"], earlier: ["answered"] });
+  });
+
+  test("an assistant's request of another conversation, or with no place, shows nowhere here", () => {
+    const elsewhere = assistantRequest({ place: { ...assistantPlace, conversationId: "other" } });
+    const unplaced = assistantRequest({ id: "unplaced", place: { access: "none" } });
+    expect(
+      ids(requestPlacements([elsewhere, unplaced], new Map<string, string>(), conversationId)),
+    ).toEqual({});
   });
 });

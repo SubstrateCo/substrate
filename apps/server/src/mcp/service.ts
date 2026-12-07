@@ -107,6 +107,8 @@ export function createExternalMcpService({
       assistant: ExternalAssistantIdentity,
       name: string,
       input: ExternalToolArguments,
+      /** The inbox item the call works on, from the assistants' execute. */
+      itemId?: string,
     ) {
       // Object storage I/O stays outside the call's transaction.
       const completed =
@@ -117,7 +119,7 @@ export function createExternalMcpService({
         await executeExternalTool(
           db,
           assistant,
-          { name, input },
+          { name, input, itemId },
           {
             serverUrl: apiURL,
             reader,

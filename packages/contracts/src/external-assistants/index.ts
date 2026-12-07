@@ -95,6 +95,7 @@ export {
   approvalPendingMessage,
   approvalPendingResult,
   externalApprovalDescription,
+  externalExecuteInput,
   externalRequestKinds,
   externalRequestLimits,
   externalRequestStatuses,

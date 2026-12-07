@@ -209,6 +209,11 @@ test("deletions are taught as waiting for the owner, and questions as reply with
   const teaching = (pattern: RegExp) =>
     texts.flatMap(([source, text]) => (pattern.test(text) ? [source] : []));
   expect(teaching(/approval_result inbox item/)).toEqual(["substrate-rules", "substrate-records"]);
+  // The request shows in the item's thread only when the call names the item.
+  expect(teaching(/itemId to execute|execute \{ name, input, itemId \}/)).toEqual([
+    "substrate-rules",
+    "substrate-records",
+  ]);
   expect(teaching(/`ask` on `reply`|reply with ask/)).toEqual([
     "substrate-rules",
     "substrate-messaging",

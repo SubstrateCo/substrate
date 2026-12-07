@@ -112,7 +112,8 @@ const unknownTool = (name: string) =>
 export function executeExternalTool(
   db: DatabaseExecutor,
   assistant: ExternalAssistantIdentity,
-  call: { name: string; input: ExternalToolArguments },
+  /** itemId: the inbox item the call works on, which anchors a call that waits for the owner. */
+  call: { name: string; input: ExternalToolArguments; itemId?: string },
   options: ExternalToolOptions,
 ): Promise<Committed<ExternalToolResult>> {
   return commit(db, async (tx) => {
@@ -145,7 +146,7 @@ export function executeExternalTool(
       return runDirectTool(run, call.name as ExternalToolName, call.input);
     if (Object.hasOwn(mcpTools, call.name))
       // SAFETY: checked against the registry's own keys.
-      return runServerTool(run, call.name as keyof typeof mcpTools, call.input);
+      return runServerTool(run, call.name as keyof typeof mcpTools, call.input, call.itemId);
     throw unknownTool(call.name);
   });
 }
@@ -218,6 +219,7 @@ async function runServerTool(
   run: ExternalRun,
   name: keyof typeof mcpTools,
   raw: ExternalToolArguments,
+  itemId: string | undefined,
 ) {
   const policy = toolCallPolicy(name, "external");
   if (policy === "deny") throw new ValidationError(deniedToolMessage(name));
@@ -232,7 +234,7 @@ async function runServerTool(
   // A follow-up task also needs the CRM app, also when a replay returns its stored result.
   if (tool === "create_task" && mcpTools.create_task.input.parse(input).sourceRecordId)
     await run.requireApps(["crm"]);
-  if (policy === "approval") return proposeCall(run, tool, input);
+  if (policy === "approval") return proposeCall(run, tool, input, itemId);
   return once(run, {
     operation: tool,
     requestId: requestIdOf(input),
@@ -279,6 +281,7 @@ async function proposeCall(
   run: ExternalRun,
   tool: ServerToolName,
   input: McpInput<ServerToolName>,
+  itemId: string | undefined,
 ) {
   const requestId = requestIdOf(input);
   const key: RequestKey | undefined = requestId
@@ -291,10 +294,13 @@ async function proposeCall(
     : undefined;
   const existing = key ? await claimToolCall(run.tx, key, input) : undefined;
   if (existing) return pendingResult(pendingReceipt.parse(existing.result).approvalPending);
-  const id = await proposeExternalCall(run.context, run.identity, run.assistant, {
-    tool,
-    input: proposalInput(input),
-  });
+  const id = await proposeExternalCall(
+    run.context,
+    run.identity,
+    run.assistant,
+    { tool, input: proposalInput(input) },
+    itemId,
+  );
   if (key) await saveRequestResult(run.tx, key, { approvalPending: id });
   return pendingResult(id);
 }

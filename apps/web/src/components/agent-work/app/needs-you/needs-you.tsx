@@ -17,20 +17,24 @@ import { OptionSelect } from "@/components/forms/option-select";
 import { PageHeader } from "@/components/layout/page-header";
 import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
 import { RecordSection } from "@/components/layout/record-section";
+import { ActorKindTag } from "@/components/people/actor-avatar";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { actorIdentity } from "@/lib/actors/identity";
 import {
   attentionAgent,
   attentionEntries,
   type AttentionEntry,
   type AttentionGroup,
 } from "@/lib/agent-work/attention/inbox";
-import { agentLink, messageLink } from "@/lib/navigation/record-links";
+import { proposalRecordIds } from "@/lib/agent-work/requests/proposal-target";
+import { agentLink, assistantLink, messageLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { useNeedsYouAgents } from "@/queries/agent-work/needs-you";
 import { agentStatusOptions, needsYouOptions } from "@/queries/agent-work/server";
+import { recordLabelsOptions } from "@/queries/context/links";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import {
@@ -74,6 +78,18 @@ export function NeedsYou({
     useQuery(agentStatusOptions(userId, organizationId, realtimeLive)),
   );
   const entries = attentionEntries(listed, needingAgents);
+  // A proposal's one named record, by title when the owner can open it, tells rows apart.
+  const targetOf = (entry: AttentionEntry) => {
+    const action = entry.kind === "request" ? entry.request.proposal?.action : undefined;
+    const ids = action ? proposalRecordIds(action) : [];
+    return ids.length === 1 ? ids[0] : undefined;
+  };
+  const labels = useQuery(
+    recordLabelsOptions(
+      organizationId,
+      entries.flatMap((entry) => targetOf(entry) ?? []),
+    ),
+  );
   const agents = [
     ...new Map(
       entries.map((entry) => {
@@ -87,12 +103,29 @@ export function NeedsYou({
     (entry) => filter === "all" || attentionAgent(entry).id === filter,
   );
   const selected = entries.find((entry) => entry.id === selectedId);
+  const subjectOf = (entry: AttentionEntry) => {
+    const id = targetOf(entry);
+    const title = id && labels.data?.find((label) => label.id === id)?.title;
+    return title ? `${entry.subject}: ${title}` : entry.subject;
+  };
+  /** An external assistant's request carries the assistant's look and provider. */
+  const assistantOf = (entry: AttentionEntry) =>
+    entry.kind === "request" && "source" in entry.request ? entry.request.agent : undefined;
+  const avatarOf = (entry: AttentionEntry, agentId: string) =>
+    assistantOf(entry)?.avatar ??
+    agentAvatars.find((candidate) => candidate.id === agentId)?.avatar ??
+    null;
   const source = (entry: AttentionEntry) => {
     if (entry.kind === "agent") return { label: "Open this agent’s work", link: undefined };
     if (entry.kind === "request") {
       const place = entry.request.place;
       if (place.access === "hidden") return { label: hiddenConversation, link: undefined };
-      if (place.access === "none") return { label: "Not from a message", link: undefined };
+      // An assistant's request without an item names no conversation; an agent's is a routine's.
+      if (place.access === "none")
+        return {
+          label: assistantOf(entry) ? "No conversation" : "Not from a message",
+          link: undefined,
+        };
       return {
         label: place.conversationName,
         link: messageLink(organizationId, place.conversationId, place.anchorMessageId ?? undefined),
@@ -121,18 +154,17 @@ export function NeedsYou({
   for (const entry of filtered) {
     const agent = attentionAgent(entry);
     const place = source(entry).label;
+    // An assistant's row names the assistant: its direct conversation has the assistant's name.
+    let context = place === agent.name ? "" : place;
+    if (assistantOf(entry))
+      context = place === agent.name ? agent.name : `${agent.name} · ${place}`;
     groups
       .find((group) => group.label === entry.group)!
       .rows.push({
         id: entry.id,
-        subject: entry.subject,
-        context: place === agent.name ? "" : place,
-        media: (
-          <AttentionAgentAvatar
-            avatar={agentAvatars.find((entry) => entry.id === agent.id)?.avatar ?? null}
-            name={agent.name}
-          />
-        ),
+        subject: subjectOf(entry),
+        context,
+        media: <AttentionAgentAvatar avatar={avatarOf(entry, agent.id)} name={agent.name} />,
         createdAt: entry.createdAt,
         selected: selected?.id === entry.id,
         status: { tone: "attention", label: statusLabels[entry.group] },
@@ -148,6 +180,7 @@ export function NeedsYou({
       turnId = selected.request.turnId;
     if (selected.kind === "turn") turnId = selected.turn.id;
     if (selected.kind === "item") turnId = selected.item.turnId ?? undefined;
+    const assistant = assistantOf(selected);
     detail = (
       <section
         key={selected.id}
@@ -160,26 +193,39 @@ export function NeedsYou({
             Back to inbox
           </Button>
           <Button asChild variant="ghost" size="sm">
-            <Link {...agentLink(organizationId, agent.id, { view: "work", turnId })}>
-              Open agent
-              <ArrowRight aria-hidden="true" />
-            </Link>
+            {assistant ? (
+              <Link {...assistantLink(organizationId, agent.id)}>
+                Open assistant
+                <ArrowRight aria-hidden="true" />
+              </Link>
+            ) : (
+              <Link {...agentLink(organizationId, agent.id, { view: "work", turnId })}>
+                Open agent
+                <ArrowRight aria-hidden="true" />
+              </Link>
+            )}
           </Button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-6">
           <div className="mx-auto grid w-full max-w-3xl content-start gap-6">
             <header className="grid gap-2">
               <Heading level={2} variant="record">
-                {selected.subject}
+                {subjectOf(selected)}
               </Heading>
               <div className="flex flex-wrap items-center gap-2">
                 <WorkStatusTag
                   status={{ tone: "attention", label: detailLabels[selected.group] }}
                 />
-                <AttentionAgentAvatar
-                  avatar={agentAvatars.find((entry) => entry.id === agent.id)?.avatar ?? null}
-                  name={agent.name}
-                />
+                <AttentionAgentAvatar avatar={avatarOf(selected, agent.id)} name={agent.name} />
+                {assistant && (
+                  <>
+                    <span className="text-xs font-medium">{assistant.name}</span>
+                    <ActorKindTag
+                      actor={actorIdentity({ type: "agent", ...assistant })}
+                      size="sm"
+                    />
+                  </>
+                )}
                 <span className="text-xs text-muted-foreground">
                   Waiting <Timestamp value={selected.createdAt} />
                 </span>
