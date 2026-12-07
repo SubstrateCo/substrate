@@ -11,6 +11,7 @@ import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import {
+  GroupTitle,
   SettingsCard,
   SettingsRow,
   SettingsRows,
@@ -23,7 +24,7 @@ import { useCopyText } from "@/hooks/use-copy-text";
 import { connectionCopy } from "@/lib/external-assistants/connection-copy";
 import { connectionSteps, setupComplete } from "@/lib/external-assistants/connection-steps";
 import { shownKeyStart } from "@/lib/external-assistants/key";
-import { appLabel, providerLabel } from "@/lib/external-assistants/providers";
+import { providerLabel } from "@/lib/external-assistants/providers";
 import { hasSetupPrompt } from "@/lib/external-assistants/setup-prompt";
 import { formatRelativeTime } from "@/lib/format/date";
 import { ChevronDown, ChevronRight, Copy, KeyRound, PowerOff } from "lucide-react";
@@ -31,11 +32,8 @@ import { toast } from "sonner";
 
 export const offReason = "Turn the assistant on to use this.";
 
-function keyDescription(
-  { keyPrefix, keyCreatedAt }: ExternalAssistantConfiguration["connection"],
-  app: string,
-) {
-  if (!keyPrefix) return connectionCopy.key.next(app);
+function keyDescription({ keyPrefix, keyCreatedAt }: ExternalAssistantConfiguration["connection"]) {
+  if (!keyPrefix) return connectionCopy.key.state;
   const start = shownKeyStart(keyPrefix);
   return keyCreatedAt ? `${start} · created ${formatRelativeTime(keyCreatedAt)}` : start;
 }
@@ -165,7 +163,7 @@ export function AssistantConnection({
     ) : (
       <SettingsRow
         label="Key"
-        description={keyDescription(connection, appLabel(assistant.provider))}
+        description={keyDescription(connection)}
         control={
           <Button type="button" variant="outline" onClick={(event) => onKey(event.currentTarget)}>
             <KeyRound aria-hidden="true" />
@@ -240,10 +238,16 @@ export function AssistantConnection({
           {detailsOpen && <ServerUrlRow mcpUrl={mcpUrl} />}
           {detailsOpen && setupPrompt}
         </SettingsRows>
+        {/* The steps are their own group, so they never read as part of the setup prompt row. */}
         {detailsOpen && (
-          <div id={detailsId} className="min-w-0">
+          <section
+            id={detailsId}
+            aria-labelledby={`${detailsId}-title`}
+            className="grid min-w-0 gap-3 border-t pt-4 sm:gap-4 sm:pt-5"
+          >
+            <GroupTitle id={`${detailsId}-title`} title="Setup steps" />
             <ConnectionSteps steps={steps} />
-          </div>
+          </section>
         )}
         {error}
       </SettingsCard>

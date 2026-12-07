@@ -22,6 +22,8 @@ import { SettingsContent } from "@/components/layout/settings-page";
 import { SettingsSection } from "@/components/layout/settings-section";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { Skeleton } from "@/components/ui/skeleton";
+import { connectionCopy } from "@/lib/external-assistants/connection-copy";
+import { appLabel } from "@/lib/external-assistants/providers";
 import { assistantActor, assistantSource } from "@/lib/external-assistants/status";
 import { MessageCircle } from "lucide-react";
 
@@ -181,7 +183,9 @@ export function AssistantSettings({
         actionLabel={`Delete ${assistant.name}`}
         description="This removes the assistant and its direct conversation. Its messages stay."
         confirmTitle={`Delete ${assistant.name}?`}
-        confirmDescription="This removes the assistant and its direct conversation. Its messages stay. Its key stops working at once. You can't undo this."
+        confirmDescription={`This removes the assistant and its direct conversation. Its messages stay. ${connectionCopy[
+          assistant.connection.kind
+        ].deleteConsequence(appLabel(assistant.provider))} You can't undo this.`}
         pending={removing}
         error={removeError}
         errorDescription="We couldn't delete this assistant. Try again."

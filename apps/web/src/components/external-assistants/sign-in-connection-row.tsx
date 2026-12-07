@@ -33,7 +33,7 @@ export function SignInConnectionRow({ assistant }: { assistant: ExternalAssistan
               Connected · since <Timestamp value={connectedAt} />
             </>
           ) : (
-            connectionCopy.oauth.next(app)
+            connectionCopy.oauth.state
           )
         }
         control={

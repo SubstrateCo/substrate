@@ -48,7 +48,7 @@ function facts(assistant: Assistant): Fact[] {
       happened: credentialDone,
       at: credentialDone ? credentialAt : null,
       done: copy.credential.done,
-      pending: copy.credential.pending(provider.app),
+      pending: copy.nextStep(provider.app),
       // The first step has nothing above it.
       before: copy.credential.done,
     },

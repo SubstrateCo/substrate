@@ -58,7 +58,7 @@ export type ConnectAssistantFlowParts = {
   body: ReactNode;
   /** Back to the previous step, or to the frame's own previous screen. */
   back: ReactNode;
-  /** Cancel before the assistant exists, then Finish later. */
+  /** Cancel before the assistant exists, then Finish later, then Done once it connected. */
   secondary: ReactNode;
   primary: ReactNode;
   /** While true, the frame must not close. */
@@ -323,7 +323,12 @@ export function useConnectAssistantFlow({
     description: finished ? "Your assistant is connected." : current.description,
     // Once the assistant connects during the last step, that step is done too.
     stepList: (
-      <StepList steps={steps.map((item) => item.label)} current={finished ? steps.length : step} />
+      <StepList
+        steps={steps.map((item, index) =>
+          finished && index === steps.length - 1 ? "Connected" : item.label,
+        )}
+        current={finished ? steps.length : step}
+      />
     ),
     body,
     back: showBack && (
@@ -345,7 +350,8 @@ export function useConnectAssistantFlow({
         disabled={pending}
         onClick={() => onDone(live ?? created)}
       >
-        Finish later
+        {/* Once connected there is nothing left to finish: the button only closes. */}
+        {connected ? "Done" : "Finish later"}
       </Button>
     ) : (
       <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>

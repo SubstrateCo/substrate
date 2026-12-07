@@ -1,13 +1,21 @@
 import type { ExternalJoinKind } from "@substrate/contracts/external-assistants";
 
-/** The words that depend on how an assistant connects. Every sentence is true for its kind. */
+/**
+ * The words that depend on how an assistant connects. Every sentence is true for its kind, and
+ * each is said in one place only: the credential row states the state, the current setup step
+ * says what to do next.
+ */
 type KindCopy = {
   /** The first setup step: the key the owner creates, or the sign-in the owner allows. */
-  credential: { title: string; done: string; pending: (app: string) => string };
-  /** The credential row before anything is set up: what the owner does next. */
-  next: (app: string) => string;
+  credential: { title: string; done: string };
+  /** The credential row before anything is set up. */
+  state: string;
+  /** The first setup step while it is the current one: what the owner does next. */
+  nextStep: (app: string) => string;
   /** Under the setup prompt row. */
   setupPrompt: string;
+  /** What deleting the assistant ends, in the delete confirmation. */
+  deleteConsequence: (app: string) => string;
 };
 
 export const connectionCopy: Record<ExternalJoinKind, KindCopy> = {
@@ -15,20 +23,21 @@ export const connectionCopy: Record<ExternalJoinKind, KindCopy> = {
     credential: {
       title: "Key created",
       done: "Paste it only into the assistant's connector form.",
-      pending: () => "Create a key, then paste it into the assistant's connector form.",
     },
-    next: () => "No key yet. Create one, then paste it into the assistant's connector form.",
+    state: "No key yet.",
+    nextStep: () => "Create a key, then paste it into the assistant's connector form.",
     setupPrompt: "Paste it into your assistant's chat. It has no key.",
+    deleteConsequence: () => "Its key stops working at once.",
   },
   oauth: {
     credential: {
       title: "Connection allowed",
       done: "You signed in and allowed this connection.",
-      pending: (app) =>
-        `In ${app}, add a connector with this URL, then sign in and allow the connection.`,
     },
-    next: (app) =>
-      `Not connected. In ${app}, add a connector with this URL, then sign in and allow the connection.`,
+    state: "Not connected.",
+    nextStep: (app) =>
+      `In ${app}, add a connector with this URL, then sign in and allow the connection.`,
     setupPrompt: "Paste it into its chat. It already has its sign-in.",
+    deleteConsequence: (app) => `${app} must connect again to use it.`,
   },
 };
