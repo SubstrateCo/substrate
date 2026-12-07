@@ -10,13 +10,13 @@ import { ProjectIcon } from "./projects/project-icon";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import { useWorkspaceApps } from "@/features/records/apps";
 import { recordQueries, useRecordScope, useTasksWrite } from "@/features/records/queries";
 import type { ProjectSummary } from "@/features/records/requests";
 import type { OnOpenRecord, WorkspaceScreenProps } from "@/features/records/types";
 import { ListToolbar, SearchBar } from "@/features/records/ui/layout";
 import { Chip, Row, Segments, SectionHeader } from "@/features/records/ui/rows";
 import { EmptyState, ErrorState, LoadingRows } from "@/features/records/ui/states";
+import { useWorkspaceApps } from "@/features/workspace/use-workspace-apps";
 import type { QueryScope } from "@/queries/keys";
 import { Archive, FolderKanban, Plus } from "lucide-react-native";
 

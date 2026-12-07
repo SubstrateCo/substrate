@@ -1,19 +1,21 @@
+import { listTiming, type ListExit } from "@substrate/contracts/motion";
+
 import { useLayoutEffect, useRef } from "react";
 
 import { easeOut, ghostOf, reducedMotion } from "./motion";
 
-const exits = {
-  fade: { keyframes: [{ opacity: 1 }, { opacity: 0 }], duration: 150 },
+const exits: Record<ListExit, { keyframes: Keyframe[]; duration: number }> = {
+  fade: { keyframes: [{ opacity: 1 }, { opacity: 0 }], duration: listTiming.exit.fade.durationMs },
   drop: {
     keyframes: [
       { opacity: 1, translate: "0 0" },
-      { opacity: 0, translate: "0 4px" },
+      { opacity: 0, translate: `0 ${listTiming.exit.drop.dropPx}px` },
     ],
-    duration: 200,
+    duration: listTiming.exit.drop.durationMs,
   },
 };
 
-const MOVE_MS = 200;
+const MOVE_MS = listTiming.moveMs;
 
 type Anchor = "top" | "bottom";
 type Place = { node: HTMLElement; top: number; bottom: number; left: number; width: number };
@@ -35,7 +37,7 @@ function measure(container: HTMLElement) {
   return places;
 }
 
-export function useListMotion<T extends HTMLElement>(anchor: Anchor, exit: keyof typeof exits) {
+export function useListMotion<T extends HTMLElement>(anchor: Anchor, exit: ListExit) {
   const container = useRef<T>(null);
   const last = useRef(new Map<string, Place>());
   useLayoutEffect(() => {

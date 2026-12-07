@@ -25,8 +25,8 @@ export function authDestination(value: string | undefined): string | undefined {
   if (!value || value.length > 1000) return undefined;
   if (value.includes("\\") || controlCharacters.test(value)) return undefined;
   if (value === "/organizations" || invitationPath.test(value)) return value;
-  if (value === "/" || value.startsWith("/?")) return workspaceContinuation(value);
-  return undefined;
+  if (!value.startsWith("/") || value.startsWith("//")) return undefined;
+  return workspaceContinuation(value);
 }
 
 export function authRouteFromUrl(value: string, trustedWebOrigin?: string): string | null {

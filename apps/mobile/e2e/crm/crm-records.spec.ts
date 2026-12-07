@@ -8,12 +8,7 @@ test("Expo web preview: company relationships, deal forms, and persisted deal ou
   workspace,
 }, info) => {
   await signIn(page, info, workspace);
-  await page.goto(
-    `/?${new URLSearchParams({
-      tab: "crm",
-      record: JSON.stringify({ kind: "company", id: workspace.companyId }),
-    })}`,
-  );
+  await page.goto(`/contacts/record/company/${workspace.companyId}`);
   await expect(page.getByTestId("company-detail")).toBeVisible();
   await captureScreenshot(page, info, "company-detail");
   await page.getByRole("button", { name: "Edit Company", exact: true }).click();
@@ -101,12 +96,7 @@ test("Expo web preview: affiliation edits, deal participants, and scoped interac
     displayName: "Casey · secondary deal contact",
   });
   await signIn(page, info, workspace);
-  await page.goto(
-    `/?${new URLSearchParams({
-      tab: "crm",
-      record: JSON.stringify({ kind: "company", id: workspace.companyId }),
-    })}`,
-  );
+  await page.goto(`/contacts/record/company/${workspace.companyId}`);
   const account = page.getByTestId("company-detail");
   await account.getByRole("button", { name: "Jordan Lee · test contact", exact: true }).click();
   await page.getByRole("button", { name: "Edit affiliation", exact: true }).click();
@@ -205,10 +195,7 @@ test("Expo web preview: contextual record links persist, navigate, and can be re
   workspace,
 }, info) => {
   await signIn(page, info, workspace);
-  const location = `/?${new URLSearchParams({
-    tab: "crm",
-    record: JSON.stringify({ kind: "company", id: workspace.companyId }),
-  })}`;
+  const location = `/contacts/record/company/${workspace.companyId}`;
   await page.goto(location);
   const account = page.getByTestId("company-detail");
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);

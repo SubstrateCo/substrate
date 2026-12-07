@@ -1,12 +1,12 @@
 import * as React from "react";
 import { Platform, View, StyleSheet, useWindowDimensions, type ViewProps } from "react-native";
 
+import { useOverlayMotion, useSurfaceMotion } from "@/components/motion/surface";
 import { buttonTextVariants, buttonVariants } from "@/components/ui/button";
 import { NativeOnlyAnimatedView } from "@/components/ui/native-only-animated-view";
 import { TextClassContext } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 import * as AlertDialogPrimitive from "@rn-primitives/alert-dialog";
-import { FadeIn, FadeOut, ReduceMotion } from "react-native-reanimated";
 import { FullWindowOverlay as RNFullWindowOverlay } from "react-native-screens";
 
 const AlertDialog = AlertDialogPrimitive.Root;
@@ -22,6 +22,8 @@ function AlertDialogOverlay({
 }: Omit<React.ComponentProps<typeof AlertDialogPrimitive.Overlay>, "asChild"> & {
   children?: React.ReactNode;
 }) {
+  const overlay = useOverlayMotion();
+  const surface = useSurfaceMotion("dialog");
   return (
     <FullWindowOverlay>
       <AlertDialogPrimitive.Overlay
@@ -36,11 +38,13 @@ function AlertDialogOverlay({
         asChild={Platform.OS !== "web"}
       >
         <NativeOnlyAnimatedView
-          entering={FadeIn.duration(200).delay(50).reduceMotion(ReduceMotion.System)}
-          exiting={FadeOut.duration(150).reduceMotion(ReduceMotion.System)}
+          entering={overlay.entering}
+          exiting={overlay.exiting}
           as="Pressable"
         >
-          <>{children}</>
+          <NativeOnlyAnimatedView entering={surface.entering} exiting={surface.exiting}>
+            <>{children}</>
+          </NativeOnlyAnimatedView>
         </NativeOnlyAnimatedView>
       </AlertDialogPrimitive.Overlay>
     </FullWindowOverlay>
@@ -63,7 +67,7 @@ function AlertDialogContent({
           className={cn(
             "bg-popover text-popover-foreground border-border z-50 flex w-full max-w-[calc(100%-2rem)] flex-col gap-4 rounded-lg border p-6 sm:max-w-lg",
             Platform.select({
-              web: "animate-in fade-in-0 zoom-in-95 duration-200",
+              web: "animate-in fade-in-0 zoom-in-[0.97] duration-200",
             }),
             className,
           )}

@@ -12,19 +12,23 @@ import { Text } from "@/components/ui/text";
 import { directPartner } from "@/features/messaging/conversations/conversation-rules";
 import { countLabel } from "@/features/messaging/format";
 import type { Conversation } from "@/features/messaging/types";
-import { Info } from "lucide-react-native";
+import { cn } from "@/lib/utils";
+import { ArrowLeft, Info } from "lucide-react-native";
 
 export function ConversationHeader({
   conversation,
   viewerId,
   onDetails,
   onOpenSubject,
+  onBack,
 }: {
   conversation: Conversation;
   viewerId: string;
   onDetails?: () => void;
   /** Opens the record a discussion belongs to. */
   onOpenSubject?: () => void;
+  /** Returns to the conversation list. */
+  onBack?: () => void;
 }) {
   const partner = directPartner(conversation, viewerId);
   const partners = conversation.organizations.filter((org) => !org.own).map((org) => org.name);
@@ -46,7 +50,7 @@ export function ConversationHeader({
   if (partner?.type === "agent")
     leading = <AgentFace name={partner.name} code={partner.avatar} size="sm" ambient="subtle" />;
   else if (partner) leading = <PersonAvatar name={partner.name} image={partner.image} size="sm" />;
-  return (
+  const header = (
     <Button
       variant="ghost"
       accessibilityRole={press ? "button" : "header"}
@@ -57,7 +61,10 @@ export function ConversationHeader({
       }
       disabled={!press}
       onPress={press}
-      className="min-h-12 flex-row items-center justify-start gap-3 rounded-none border-b border-border px-4 py-1 active:bg-accent"
+      className={cn(
+        "min-h-12 flex-row items-center justify-start gap-3 rounded-none py-1 active:bg-accent",
+        onBack ? "pl-1 pr-4" : "border-b border-border px-4",
+      )}
       testID="conversation-header"
     >
       {leading}
@@ -73,5 +80,14 @@ export function ConversationHeader({
       </View>
       {press && !subject ? <Icon as={Info} className="size-4 text-muted-foreground" /> : null}
     </Button>
+  );
+  if (!onBack) return header;
+  return (
+    <View className="flex-row items-center border-b border-border">
+      <Button variant="ghost" size="icon" onPress={onBack} accessibilityLabel="Back to chats">
+        <Icon as={ArrowLeft} className="size-5 text-foreground" />
+      </Button>
+      <View className="min-w-0 flex-1">{header}</View>
+    </View>
   );
 }

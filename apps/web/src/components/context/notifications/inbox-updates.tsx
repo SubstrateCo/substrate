@@ -1,3 +1,5 @@
+import { rowSwipeAxis, rowSwipeCommits, rowSwipeOffset } from "@substrate/contracts/motion";
+
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
@@ -338,17 +340,17 @@ function SwipeUpdate({
         if (!origin) return;
         const x = event.clientX - origin.x;
         const y = event.clientY - origin.y;
-        if (origin.horizontal === undefined && Math.max(Math.abs(x), Math.abs(y)) > 12) {
-          origin.horizontal = Math.abs(x) > Math.abs(y) * 1.5;
+        if (origin.horizontal === undefined) {
+          origin.horizontal = rowSwipeAxis(x, y);
           if (origin.horizontal) event.currentTarget.setPointerCapture(event.pointerId);
         }
-        if (origin.horizontal) setOffset(Math.max(-120, Math.min(120, x)));
+        if (origin.horizontal) setOffset(rowSwipeOffset(x));
       }}
       onPointerUp={(event) => {
         const origin = start.current;
         const delta = origin ? event.clientX - origin.x : 0;
         suppressClick.current = origin?.horizontal === true;
-        if (origin?.horizontal && Math.abs(delta) >= 80) onRead(delta > 0);
+        if (origin?.horizontal && rowSwipeCommits(delta)) onRead(delta > 0);
         start.current = null;
         setOffset(0);
       }}

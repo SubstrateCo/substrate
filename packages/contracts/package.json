@@ -30,6 +30,7 @@
     "./crm/export": "./src/crm/export.ts",
     "./realtime": "./src/realtime/index.ts",
     "./presence": "./src/presence/index.ts",
+    "./motion": "./src/motion/index.ts",
     "./harness-runtime": "./src/harness-runtime/index.ts",
     "./agent-tools": "./src/agent-tools/index.ts",
     "./agent-tools/mcp": "./src/agent-tools/mcp.ts",

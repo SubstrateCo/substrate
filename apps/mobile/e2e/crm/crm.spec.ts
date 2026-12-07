@@ -1,6 +1,6 @@
 import { captureScreenshot } from "../test-support/capture";
 import { test } from "../test-support/fixtures";
-import { signIn } from "../test-support/navigation";
+import { openApp, signIn } from "../test-support/navigation";
 import { expect } from "@playwright/test";
 
 test("Expo web preview: CRM lists, pipeline settings, and interaction details", async ({
@@ -8,7 +8,7 @@ test("Expo web preview: CRM lists, pipeline settings, and interaction details", 
   workspace,
 }, info) => {
   await signIn(page, info, workspace);
-  await page.getByTestId("nav-crm").click();
+  await openApp(page, "contacts");
   await expect(
     page.getByRole("button", { name: "Jordan Lee · test contact", exact: true }),
   ).toBeVisible();
@@ -34,6 +34,7 @@ test("Expo web preview: CRM lists, pipeline settings, and interaction details", 
   await expect(page.getByRole("heading", { name: "New company", exact: true })).toBeVisible();
   await captureScreenshot(page, info, "crm-new-company");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await openApp(page, "crm");
   await page.getByRole("tab", { name: "Deals", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Mobile design partnership · synthetic", exact: true }),
@@ -48,14 +49,14 @@ test("Expo web preview: CRM lists, pipeline settings, and interaction details", 
   await expect(page.getByRole("heading", { name: "Pipeline stages", exact: true })).toBeVisible();
   await captureScreenshot(page, info, "crm-pipeline-stages");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await page.getByRole("tab", { name: "Interactions", exact: true }).click();
+  await openApp(page, "interactions");
   const meeting = page.getByRole("button", {
     name: "Meeting: Discussed launch scope and the next design review.",
     exact: true,
   });
   await expect(meeting).toBeVisible();
   await captureScreenshot(page, info, "crm-interactions");
-  await page.getByTestId("crm-create").click();
+  await page.getByTestId("log-interaction").click();
   await expect(page.getByRole("heading", { name: "Log interaction", exact: true })).toBeVisible();
   await captureScreenshot(page, info, "crm-log-interaction");
   await page.getByRole("button", { name: /^Contact:/ }).click();

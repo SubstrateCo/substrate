@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
-import { MoreHorizontal, Pencil, Search, X } from "lucide-react-native";
+import { Ellipsis, Pencil, Search, X } from "lucide-react-native";
 import type { LucideIcon } from "lucide-react-native";
 
 export function SearchBar({
@@ -95,7 +95,7 @@ export function DetailHeader({
           onPress={() => setMenu(true)}
           accessibilityLabel={`More ${kind} actions`}
         >
-          <Icon as={MoreHorizontal} className="size-5 text-foreground" />
+          <Icon as={Ellipsis} className="size-5 text-foreground" />
         </Button>
       ) : null}
       {menu ? <ActionSheet title={title} actions={actions} onClose={() => setMenu(false)} /> : null}

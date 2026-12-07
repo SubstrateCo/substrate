@@ -5,11 +5,11 @@ import { DealDetailView } from "@/components/crm/deals/deal-detail";
 import { InteractionDetailView } from "@/components/interactions/interaction-detail";
 import { ProjectDetailView } from "@/components/tasks/projects/project-detail";
 import { TaskDetailView } from "@/components/tasks/task-detail";
-import type { RecordTarget } from "@/lib/navigation";
+import type { ScreenRecordTarget } from "@/lib/navigation";
 
 export type RecordDetailProps = {
   organizationId: string;
-  target: RecordTarget;
+  target: ScreenRecordTarget;
   onOpenRecord: OnOpenRecord;
   onClose: () => void;
   onOpenConversation?: (conversationId: string, messageId?: string) => void;

@@ -1,9 +1,10 @@
 import type { UseInfiniteQueryResult, InfiniteData } from "@tanstack/react-query";
 
 import type { ReactElement } from "react";
-import { ActivityIndicator, FlatList, RefreshControl, View } from "react-native";
+import { ActivityIndicator, RefreshControl, View } from "react-native";
 
 import { EmptyState, ErrorState, LoadingRows } from "./states";
+import { FlashList } from "@shopify/flash-list";
 import type { LucideIcon } from "lucide-react-native";
 
 export function PagedList<Page, Item>({
@@ -28,7 +29,7 @@ export function PagedList<Page, Item>({
     return <ErrorState error={query.error} noun={noun} onRetry={() => void query.refetch()} />;
   const data = items(query.data.pages);
   return (
-    <FlatList
+    <FlashList
       data={data}
       keyExtractor={keyOf}
       renderItem={({ item }) => renderItem(item)}

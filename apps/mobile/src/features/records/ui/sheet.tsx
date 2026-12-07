@@ -1,7 +1,7 @@
 import { permissionLevels, type PermissionLevel } from "@substrate/contracts/access/levels";
 
-import { useState, type ReactNode } from "react";
-import { FlatList, KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
+import { useRef, useState, type ReactNode } from "react";
+import { View } from "react-native";
 
 import { MutationError } from "./states";
 import {
@@ -13,23 +13,27 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  BottomSheet,
+  BottomSheetDescription,
+  BottomSheetFlatList,
+  BottomSheetHeader,
+  BottomSheetScrollView,
+  BottomSheetTitle,
+  type BottomSheetHandle,
+} from "@/components/ui/bottom-sheet";
+import { Button } from "@/components/ui/button";
+import { haptic } from "@/components/ui/haptics";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 import { Check, Search } from "lucide-react-native";
 
-const sheetContent = "max-h-[88%] w-full gap-0 p-0";
-
+/**
+ * A form in a bottom sheet. It fits its fields up to 88% of the screen and rises with the keyboard.
+ * While there are unsaved edits, dragging down is off and Cancel or a backdrop tap asks first.
+ */
 export function FormSheet({
   title,
   description,
@@ -40,6 +44,7 @@ export function FormSheet({
   error,
   onSave,
   onClose,
+  snapPoints,
   children,
 }: {
   title: string;
@@ -51,48 +56,51 @@ export function FormSheet({
   error?: unknown;
   onSave: () => void;
   onClose: () => void;
+  /** Fixed detents, such as `["88%"]` for a long form. By default the sheet fits the form. */
+  snapPoints?: (string | number)[];
   children: ReactNode;
 }) {
+  const sheet = useRef<BottomSheetHandle>(null);
   const [confirming, setConfirming] = useState(false);
   const close = () => {
     if (pending) return;
     if (dirty) setConfirming(true);
-    else onClose();
+    else sheet.current?.close();
   };
   return (
-    <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent className={sheetContent}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          className="shrink"
+    <BottomSheet
+      ref={sheet}
+      onClose={onClose}
+      dismissible={!dirty && !pending}
+      onDismissAttempt={close}
+      snapPoints={snapPoints}
+    >
+      <BottomSheetHeader className="border-b border-border">
+        <BottomSheetTitle>{title}</BottomSheetTitle>
+        {description ? <BottomSheetDescription>{description}</BottomSheetDescription> : null}
+      </BottomSheetHeader>
+      <BottomSheetScrollView
+        className="shrink"
+        contentContainerClassName="gap-4 p-5"
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+      >
+        <MutationError error={error} />
+        {children}
+      </BottomSheetScrollView>
+      <View className="flex-row justify-end gap-2 border-t border-border px-5 py-3">
+        <Button variant="outline" size="sm" onPress={close} disabled={pending}>
+          <Text>Cancel</Text>
+        </Button>
+        <Button
+          size="sm"
+          onPress={onSave}
+          disabled={pending || !canSave}
+          accessibilityLabel={saveLabel}
         >
-          <DialogHeader className="border-b border-border px-5 pb-3 pt-5 text-left">
-            <DialogTitle className="pr-8 text-base">{title}</DialogTitle>
-            {description ? <DialogDescription>{description}</DialogDescription> : null}
-          </DialogHeader>
-          <ScrollView
-            className="shrink"
-            contentContainerClassName="gap-4 p-5"
-            keyboardShouldPersistTaps="handled"
-          >
-            <MutationError error={error} />
-            {children}
-          </ScrollView>
-          <DialogFooter className="flex-row justify-end gap-2 border-t border-border px-5 py-3">
-            <Button variant="outline" size="sm" onPress={close} disabled={pending}>
-              <Text>Cancel</Text>
-            </Button>
-            <Button
-              size="sm"
-              onPress={onSave}
-              disabled={pending || !canSave}
-              accessibilityLabel={saveLabel}
-            >
-              <Text>{pending ? "Saving…" : saveLabel}</Text>
-            </Button>
-          </DialogFooter>
-        </KeyboardAvoidingView>
-      </DialogContent>
+          <Text>{pending ? "Saving." : saveLabel}</Text>
+        </Button>
+      </View>
       {confirming ? (
         <ConfirmSheet
           title="Discard changes?"
@@ -102,14 +110,18 @@ export function FormSheet({
           onCancel={() => setConfirming(false)}
           onConfirm={() => {
             setConfirming(false);
-            onClose();
+            sheet.current?.close();
           }}
         />
       ) : null}
-    </Dialog>
+    </BottomSheet>
   );
 }
 
+/**
+ * A confirmation. It stays a centered alert, as on the web (`ConfirmDialog`) and as iOS and
+ * Android confirm destructive actions. Confirming a destructive action plays a haptic.
+ */
 export function ConfirmSheet({
   title,
   description,
@@ -143,10 +155,13 @@ export function ConfirmSheet({
           </AlertDialogCancel>
           <Button
             variant={destructive ? "destructive" : "default"}
-            onPress={onConfirm}
+            onPress={() => {
+              if (destructive) haptic("destructive");
+              onConfirm();
+            }}
             disabled={pending}
           >
-            <Text>{pending ? "Working…" : confirmLabel}</Text>
+            <Text>{pending ? "Working." : confirmLabel}</Text>
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -162,6 +177,7 @@ export type SheetAction = {
   hint?: string;
 };
 
+/** A list of actions in a bottom sheet. The sheet slides away before the chosen action runs. */
 export function ActionSheet({
   title,
   actions,
@@ -171,39 +187,39 @@ export function ActionSheet({
   actions: SheetAction[];
   onClose: () => void;
 }) {
+  const sheet = useRef<BottomSheetHandle>(null);
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className={sheetContent}>
-        <DialogHeader className="px-5 pb-2 pt-5 text-left">
-          <DialogTitle className="pr-8 text-sm" numberOfLines={2}>
-            {title}
-          </DialogTitle>
-        </DialogHeader>
-        <View className="pb-2">
-          {actions.map((action) => (
-            <Button
-              key={action.label}
-              variant="ghost"
-              disabled={action.disabled}
-              onPress={() => {
-                onClose();
-                action.onPress();
-              }}
-              className="h-auto min-h-12 flex-col items-start justify-center gap-0 rounded-none border-t border-border px-5 py-2"
+    <BottomSheet ref={sheet} onClose={onClose}>
+      <BottomSheetHeader className="pb-2">
+        <BottomSheetTitle className="text-sm" numberOfLines={2}>
+          {title}
+        </BottomSheetTitle>
+      </BottomSheetHeader>
+      <BottomSheetScrollView className="shrink" contentContainerClassName="pb-2">
+        {actions.map((action) => (
+          <Button
+            key={action.label}
+            variant="ghost"
+            pressScale={false}
+            disabled={action.disabled}
+            onPress={() => {
+              haptic("selection");
+              sheet.current?.close(action.onPress);
+            }}
+            className="h-auto min-h-12 flex-col items-start justify-center gap-0 rounded-none border-t border-border px-5 py-2"
+          >
+            <Text
+              className={cn("text-[15px] font-normal", action.destructive && "text-destructive")}
             >
-              <Text
-                className={cn("text-[15px] font-normal", action.destructive && "text-destructive")}
-              >
-                {action.label}
-              </Text>
-              {action.hint ? (
-                <Text className="text-xs font-normal text-muted-foreground">{action.hint}</Text>
-              ) : null}
-            </Button>
-          ))}
-        </View>
-      </DialogContent>
-    </Dialog>
+              {action.label}
+            </Text>
+            {action.hint ? (
+              <Text className="text-xs font-normal text-muted-foreground">{action.hint}</Text>
+            ) : null}
+          </Button>
+        ))}
+      </BottomSheetScrollView>
+    </BottomSheet>
   );
 }
 
@@ -244,6 +260,10 @@ export function AccessLevelSheet({
 
 export type Choice<T extends string> = { value: T; label: string; description?: string };
 
+/**
+ * Picks one value from a list in a bottom sheet. Long or searchable lists open at 88% so the list
+ * does not resize while the person types.
+ */
 export function PickerSheet<T extends string>({
   title,
   choices,
@@ -267,6 +287,7 @@ export function PickerSheet<T extends string>({
   loading?: boolean;
   footer?: ReactNode;
 }) {
+  const sheet = useRef<BottomSheetHandle>(null);
   const [localSearch, setLocalSearch] = useState("");
   const query = search ?? localSearch;
   const filtered =
@@ -274,63 +295,64 @@ export function PickerSheet<T extends string>({
       ? choices
       : choices.filter((choice) => choice.label.toLowerCase().includes(query.toLowerCase()));
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className={sheetContent}>
-        <DialogHeader className="border-b border-border px-5 pb-3 pt-5 text-left">
-          <DialogTitle className="pr-8 text-base">{title}</DialogTitle>
-        </DialogHeader>
-        {searchable ? (
-          <View className="flex-row items-center gap-2 border-b border-border px-4 py-1.5">
-            <Icon as={Search} className="size-4 text-muted-foreground" />
-            <Input
-              value={query}
-              onChangeText={onSearch ?? setLocalSearch}
-              placeholder="Search"
-              autoCorrect={false}
-              autoCapitalize="none"
-              className="h-9 flex-1 border-0 bg-transparent px-0 shadow-none dark:bg-transparent"
-              accessibilityLabel={`Search ${title.toLowerCase()}`}
-            />
-          </View>
-        ) : null}
-        <FlatList
-          className="shrink"
-          data={filtered}
-          keyExtractor={(item) => item.value}
-          keyboardShouldPersistTaps="handled"
-          ListEmptyComponent={
-            <Text className="p-6 text-center text-sm text-muted-foreground">
-              {loading ? "Loading…" : "No matches"}
-            </Text>
-          }
-          renderItem={({ item }) => (
-            <Button
-              variant="ghost"
-              accessibilityLabel={item.label}
-              accessibilityHint={item.description}
-              accessibilityState={{ selected: item.value === value }}
-              onPress={() => {
-                onSelect(item.value);
-                onClose();
-              }}
-              className="h-auto min-h-12 justify-start gap-3 rounded-none border-b border-border px-5 py-2"
-            >
-              <View className="flex-1">
-                <Text className="text-[15px] font-normal" numberOfLines={1}>
-                  {item.label}
+    <BottomSheet ref={sheet} onClose={onClose} snapPoints={searchable ? ["88%"] : undefined}>
+      <BottomSheetHeader className="border-b border-border">
+        <BottomSheetTitle>{title}</BottomSheetTitle>
+      </BottomSheetHeader>
+      {searchable ? (
+        <View className="flex-row items-center gap-2 border-b border-border px-4 py-1.5">
+          <Icon as={Search} className="size-4 text-muted-foreground" />
+          <Input
+            value={query}
+            onChangeText={onSearch ?? setLocalSearch}
+            placeholder="Search"
+            autoCorrect={false}
+            autoCapitalize="none"
+            className="h-9 flex-1 border-0 bg-transparent px-0 shadow-none dark:bg-transparent"
+            accessibilityLabel={`Search ${title.toLowerCase()}`}
+          />
+        </View>
+      ) : null}
+      <BottomSheetFlatList
+        className={searchable ? "flex-1" : "shrink"}
+        data={filtered}
+        keyExtractor={(item: Choice<T>) => item.value}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        ListEmptyComponent={
+          <Text className="p-6 text-center text-sm text-muted-foreground">
+            {loading ? "Loading." : "No matches"}
+          </Text>
+        }
+        renderItem={({ item }: { item: Choice<T> }) => (
+          <Button
+            variant="ghost"
+            pressScale={false}
+            accessibilityLabel={item.label}
+            accessibilityHint={item.description}
+            accessibilityState={{ selected: item.value === value }}
+            onPress={() => {
+              haptic("selection");
+              onSelect(item.value);
+              sheet.current?.close();
+            }}
+            className="h-auto min-h-12 justify-start gap-3 rounded-none border-b border-border px-5 py-2"
+          >
+            <View className="flex-1">
+              <Text className="text-[15px] font-normal" numberOfLines={1}>
+                {item.label}
+              </Text>
+              {item.description ? (
+                <Text className="text-xs font-normal text-muted-foreground" numberOfLines={1}>
+                  {item.description}
                 </Text>
-                {item.description ? (
-                  <Text className="text-xs font-normal text-muted-foreground" numberOfLines={1}>
-                    {item.description}
-                  </Text>
-                ) : null}
-              </View>
-              {item.value === value ? <Icon as={Check} className="size-4 text-primary" /> : null}
-            </Button>
-          )}
-        />
-        {footer}
-      </DialogContent>
-    </Dialog>
+              ) : null}
+            </View>
+            {item.value === value ? <Icon as={Check} className="size-4 text-primary" /> : null}
+          </Button>
+        )}
+      />
+      {footer}
+    </BottomSheet>
   );
 }

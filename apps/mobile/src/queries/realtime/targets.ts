@@ -11,6 +11,7 @@ export type RealtimeChange = Extract<RealtimeEvent, { type: "change" }>;
 
 export interface RealtimeTarget {
   queryKey: QueryKey;
+  exact?: true;
   refetchType?: "none";
   predicate?: (query: Query) => boolean;
   history?: MessagingConversationTarget;
@@ -143,7 +144,82 @@ function contextTargets(scope: QueryScope, event: RealtimeChange): RealtimeTarge
   ];
 }
 
+/** Agent work views that a turn's own progress changes; Needs you is not one of them. */
+const turnViews = (query: Query) => !query.queryKey.includes("needs-you");
+
+function agentWorkTargets(
+  scope: QueryScope | undefined,
+  event: RealtimeChange,
+  agents: QueryKey,
+): RealtimeTarget[] {
+  // Agent work of another workspace changes only the account's attention.
+  if (!scope || (event.workOrganizationId && event.workOrganizationId !== scope.organizationId))
+    return [];
+  const work = queryKeys.agentWork(scope);
+  if (event.scope === "activity" || event.scope === "host")
+    return [{ queryKey: work, predicate: turnViews }];
+  // The agents list shows whether each agent's desktop is online.
+  return event.scope === "devices"
+    ? [{ queryKey: work }, { queryKey: agents }]
+    : [{ queryKey: work }];
+}
+
+const quietMessagingScopes = new Set([
+  "messages",
+  "read",
+  "reactions",
+  "members",
+  "settles",
+  "sidebar",
+  "agent-presence",
+  "removed",
+]);
+
+/**
+ * Whether a change can alter what needs the account, as the web's realtime policy decides it. A
+ * new message or a read changes attention only through the notifications hint that its write
+ * sends too; a turn's own progress never needs the owner.
+ */
+export function changesAttention(event: RealtimeChange): boolean {
+  if (event.scope === "activity") return false;
+  switch (event.domain) {
+    case "attention":
+    case "meetings":
+    case "presence-preferences":
+      return false;
+    case "agent-work":
+      return event.scope !== "host";
+    case "messaging":
+      return !quietMessagingScopes.has(event.scope ?? "");
+    case "records":
+      // A deal's owner, expected close and outcome decide whether it is overdue for its owner.
+      return event.entityType === "deal";
+    case "session":
+    case "profile":
+    case "agents":
+    case "notification-preferences":
+    case "organization":
+    case "access":
+    case "interfaces":
+    case "tasks":
+    case "context":
+    case "notifications":
+      return true;
+  }
+}
+
 export function realtimeTargets(
+  event: RealtimeChange,
+  userId: string,
+  organizationId: string | null,
+): RealtimeTarget[] {
+  const targets = domainTargets(event, userId, organizationId);
+  return changesAttention(event)
+    ? [...targets, { queryKey: queryKeys.attention(userId), exact: true }]
+    : targets;
+}
+
+function domainTargets(
   event: RealtimeChange,
   userId: string,
   organizationId: string | null,
@@ -152,15 +228,25 @@ export function realtimeTargets(
   const scope = organizationId ? { userId, organizationId } : undefined;
   switch (event.domain) {
     case "agents":
-    case "agent-work":
       return [{ queryKey: [...account, "agents"] }];
+    case "agent-work":
+      return agentWorkTargets(scope, event, [...account, "agents"]);
+    case "attention":
+      // This workspace's change moves its Focus list too; another workspace's, only the count.
+      return [
+        event.workOrganizationId === organizationId
+          ? { queryKey: queryKeys.attention(userId) }
+          : { queryKey: queryKeys.attention(userId), exact: true },
+      ];
+    case "notifications":
+      return scope ? [{ queryKey: queryKeys.notifications(scope) }] : [];
+    case "notification-preferences":
+      return [{ queryKey: queryKeys.notificationPreferences(userId) }];
     case "organization":
       return [
         { queryKey: [...account, "organizations"] },
         { queryKey: [...account, "user-invitations"] },
-        ...(scope
-          ? [{ queryKey: queryKeys.domain(scope, "apps") }, { queryKey: messagingKeys.apps(scope) }]
-          : []),
+        ...(scope ? [{ queryKey: queryKeys.apps(scope) }] : []),
       ];
     case "profile":
       return scope
@@ -177,14 +263,11 @@ export function realtimeTargets(
     case "records":
       // Mobile record views still use domain keys; reconcile safely until they share record keys.
       return scope ? [{ queryKey: queryKeys.workspace(scope) }] : [];
-    case "notifications":
-    case "notification-preferences":
     case "presence-preferences":
     case "session":
     case "access":
     case "interfaces":
     case "meetings":
-    case "attention":
       return [];
   }
 }

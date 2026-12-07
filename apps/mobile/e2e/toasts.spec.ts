@@ -19,7 +19,7 @@ test("Expo web preview: real Copy feedback stays centered and expands upward on 
   await context.grantPermissions(["clipboard-read", "clipboard-write"], {
     origin: new URL(page.url()).origin,
   });
-  await page.goto(`/?${new URLSearchParams({ conversationId: workspace.conversationId })}`);
+  await page.goto(`/messages/${workspace.conversationId}`);
   await expect(page.getByTestId(`message-${workspace.messageId}`)).toBeVisible();
 
   const messages = [{ id: workspace.messageId, body: sourceBody }];

@@ -14,8 +14,7 @@ import { InteractionsScreen } from "@/components/interactions/interactions-scree
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useOrganizationAdmin } from "@/features/organizations/use-organization-admin";
-import { useWorkspaceApps } from "@/features/records/apps";
-import { crmSection, type CrmSection } from "@/features/records/crm/navigation/crm-navigation";
+import type { CrmSection } from "@/features/records/crm/navigation/crm-navigation";
 import { crmToolbarActions } from "@/features/records/crm/navigation/crm-toolbar";
 import type { FilterField } from "@/features/records/filters";
 import {
@@ -37,6 +36,7 @@ import { ListToolbar, SearchBar, useDebounced } from "@/features/records/ui/layo
 import { PagedList } from "@/features/records/ui/record-list";
 import { Chip, Row, Segments } from "@/features/records/ui/rows";
 import { ErrorState, LoadingRows, Notice } from "@/features/records/ui/states";
+import { useWorkspaceApps } from "@/features/workspace/use-workspace-apps";
 import { firstParam } from "@/lib/navigation";
 import type { QueryScope } from "@/queries/keys";
 import { router, useLocalSearchParams } from "expo-router";
@@ -50,9 +50,31 @@ import {
   UserRound,
 } from "lucide-react-native";
 
-export type CrmScreenProps = WorkspaceScreenProps & {
-  crmEnabled?: boolean;
-};
+/** The web app this screen shows: Contacts lists people and companies; CRM lists deals. */
+export type CrmApp = "contacts" | "crm";
+export type CrmScreenProps = WorkspaceScreenProps & { app: CrmApp };
+
+const appSections = {
+  contacts: [
+    { value: "contacts", label: "People" },
+    { value: "companies", label: "Companies" },
+  ],
+  crm: [
+    { value: "deals", label: "Deals" },
+    { value: "pipeline", label: "Pipeline" },
+    { value: "reports", label: "Reports" },
+  ],
+} as const satisfies Record<CrmApp, readonly { value: CrmSection; label: string }[]>;
+
+/** The route's `section` names people as the web does. */
+const routeSections = { people: "contacts" } as const satisfies Record<string, CrmSection>;
+
+/** The route's `section` as this screen's section, or the app's first one. */
+function sectionFor(app: CrmApp, param: string | undefined): CrmSection {
+  const options = appSections[app];
+  const value = param === "people" ? routeSections.people : param;
+  return options.find((option) => option.value === value)?.value ?? options[0].value;
+}
 
 const byName =
   <T,>(name: (row: T) => string) =>
@@ -78,22 +100,25 @@ const createLabels: Record<CrmSection, string> = {
   reports: "New deal",
 };
 
-export function CrmScreen({ organizationId, onOpenRecord, crmEnabled }: CrmScreenProps) {
+export function CrmScreen({ organizationId, onOpenRecord, app }: CrmScreenProps) {
   const scope = useRecordScope(organizationId);
   const apps = useWorkspaceApps(scope);
   const admin = useOrganizationAdmin(organizationId);
-  const crm = crmEnabled ?? apps.enabled("crm");
-  const params = useLocalSearchParams<{ crmSection?: string }>();
-  const section = crmSection(firstParam(params.crmSection));
+  const crm = apps.enabled("crm");
+  const params = useLocalSearchParams<{ section?: string }>();
+  const section = sectionFor(app, firstParam(params.section));
   const [archived, setArchived] = useState(false);
   const [creating, setCreating] = useState(false);
   const [editingStages, setEditingStages] = useState(false);
-  const [settings, setSettings] = useState(false);
+  const [settings, setSettings] = useState(() => firstParam(params.section) === "settings");
   const [exporting, setExporting] = useState(false);
-  if (crmEnabled === undefined && apps.query.isPending)
-    return <LoadingRows label="Loading contacts" />;
+  if (apps.query.isPending) return <LoadingRows label="Loading contacts" />;
   const current: CrmSection = !crm && crmSections.has(section) ? "contacts" : section;
-  const actions = crmToolbarActions({ section: current, crm, admin: admin.allowed });
+  const actions = crmToolbarActions({
+    section: current,
+    crm: crm && app === "crm",
+    admin: admin.allowed,
+  });
   const archivable =
     (crm || current === "companies") &&
     current !== "pipeline" &&
@@ -101,7 +126,7 @@ export function CrmScreen({ organizationId, onOpenRecord, crmEnabled }: CrmScree
     current !== "reports";
   return (
     <View className="flex-1 bg-surface" testID="crm-screen">
-      <ListToolbar title={crm ? "CRM" : "People"}>
+      <ListToolbar title={app === "crm" ? "CRM" : "Contacts"}>
         {actions.export ? (
           <Button
             variant="ghost"
@@ -144,26 +169,15 @@ export function CrmScreen({ organizationId, onOpenRecord, crmEnabled }: CrmScree
         </Button>
       </ListToolbar>
       <Segments
-        label="CRM section"
+        label={app === "crm" ? "CRM section" : "Contacts section"}
         value={current}
         onChange={(next) => {
-          router.setParams({ crmSection: next });
+          router.setParams({ section: next === "contacts" ? "people" : next });
           setArchived(false);
         }}
-        options={[
-          { value: "contacts", label: "Contacts" },
-          { value: "companies", label: "Companies" },
-          ...(crm
-            ? ([
-                { value: "deals", label: "Deals" },
-                { value: "pipeline", label: "Pipeline" },
-                { value: "reports", label: "Reports" },
-              ] as const)
-            : []),
-          { value: "interactions", label: "Interactions" },
-        ]}
+        options={appSections[app]}
       />
-      {crmEnabled === undefined && apps.query.isError ? (
+      {apps.query.isError ? (
         <ErrorState
           compact
           error={apps.query.error}
@@ -201,7 +215,7 @@ export function CrmScreen({ organizationId, onOpenRecord, crmEnabled }: CrmScree
           onClose={() => setCreating(false)}
         />
       ) : null}
-      {settings && crm ? (
+      {settings && crm && app === "crm" ? (
         <CrmSettingsSheet
           scope={scope}
           canEdit={admin.allowed}

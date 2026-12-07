@@ -11,12 +11,7 @@ test("Expo web preview: CRM direct sharing and responsible-owner changes stay di
   // Companies are shared with every member, so only deals have direct access and an owner.
   for (const kind of ["deal"] as const) {
     const id = workspace.dealId;
-    await page.goto(
-      `/?${new URLSearchParams({
-        tab: "crm",
-        record: JSON.stringify({ kind, id }),
-      })}`,
-    );
+    await page.goto(`/crm/record/${kind}/${id}`);
     const detail = page.getByTestId(`${kind}-detail`);
     const owner = detail.getByRole("button", { name: `Owner: ${workspace.name}`, exact: true });
     await expect(owner).toBeVisible();

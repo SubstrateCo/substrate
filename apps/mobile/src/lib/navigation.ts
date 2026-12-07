@@ -1,56 +1,62 @@
 import type { ContextTargetType } from "@substrate/contracts/context/input";
 
-import { z } from "zod";
-
-/** The mobile screen that opens each record type, or null when mobile has no screen for it. */
-const recordScreens = {
+/** The mobile record screen that opens each record type, or the app that shows it. */
+const recordKinds = {
   task: "task",
   project: "project",
   contact: "contact",
   contact_interaction: "interaction",
   company: "company",
   deal: "deal",
-  table: null,
-  table_row: null,
-  calendar_event: null,
-  interface: null,
-  file: null,
-  file_folder: null,
-} as const satisfies Record<ContextTargetType, string | null>;
+  table: "table",
+  table_row: "table_row",
+  calendar_event: "calendar_event",
+  interface: "interface",
+  file: "file",
+  file_folder: "file_folder",
+} as const satisfies Record<ContextTargetType, string>;
 
-type RecordKind = NonNullable<(typeof recordScreens)[ContextTargetType]>;
-const recordKinds = Object.values(recordScreens).filter((kind) => kind !== null);
-
-const recordTarget = z.object({
-  kind: z.custom<RecordKind>((value) => recordKinds.some((kind) => kind === value)),
-  id: z.string().min(1),
-  projectId: z.string().optional(),
-});
-export type RecordTarget = z.infer<typeof recordTarget>;
+export const screenRecordKinds = [
+  "task",
+  "project",
+  "contact",
+  "company",
+  "deal",
+  "interaction",
+] as const;
+/** A record that mobile opens on its own pushed screen. */
+export type ScreenRecordKind = (typeof screenRecordKinds)[number];
+/** A record whose app opens it; the app reads its id from the route. */
+export type AppRecordKind = Exclude<(typeof recordKinds)[ContextTargetType], ScreenRecordKind>;
+export type RecordKind = ScreenRecordKind | AppRecordKind;
 
 /**
- * The mobile screen for a record, or null when mobile cannot open its type. `location` is a child
- * record's container, such as a task's project.
+ * A record to open. `projectId` is a task's project. `location` is the container of another child
+ * record, such as a table row's table.
  */
+export type RecordTarget =
+  | { kind: ScreenRecordKind; id: string; projectId?: string }
+  | { kind: AppRecordKind; id: string; location?: string };
+export type ScreenRecordTarget = Extract<RecordTarget, { kind: ScreenRecordKind }>;
+
+export function isScreenRecordKind(value: string | undefined): value is ScreenRecordKind {
+  return screenRecordKinds.some((kind) => kind === value);
+}
+
+export function isScreenRecord(target: RecordTarget): target is ScreenRecordTarget {
+  return isScreenRecordKind(target.kind);
+}
+
+/** The target that opens a record of any type. `location` is a child record's container. */
 export function recordTargetFor(
   entityType: ContextTargetType,
   entityId: string,
   location?: string | null,
-): RecordTarget | null {
-  const kind = recordScreens[entityType];
-  if (!kind) return null;
+): RecordTarget {
+  const kind = recordKinds[entityType];
   if (kind === "task" && location) return { kind, id: entityId, projectId: location };
-  return { kind, id: entityId };
-}
-
-export function parseRecordTarget(value: string | undefined): RecordTarget | undefined {
-  if (!value) return undefined;
-  try {
-    const result = recordTarget.safeParse(JSON.parse(value));
-    return result.success ? result.data : undefined;
-  } catch {
-    return undefined;
-  }
+  if (isScreenRecordKind(kind)) return { kind, id: entityId };
+  return location ? { kind, id: entityId, location } : { kind, id: entityId };
 }
 
 export function firstParam(value: string | string[] | undefined) {

@@ -10,7 +10,7 @@ test("Expo web preview: attach a synthetic file through the real message compose
   workspace,
 }, info) => {
   await signIn(page, info, workspace);
-  await page.goto(`/?${new URLSearchParams({ conversationId: workspace.conversationId })}`);
+  await page.goto(`/messages/${workspace.conversationId}`);
   await page.getByRole("button", { name: "Attach files", exact: true }).click();
   await expect(page.getByRole("button", { name: "Files", exact: true })).toBeVisible();
   await captureScreenshot(page, info, "message-attachment-picker-actions");

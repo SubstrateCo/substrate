@@ -141,6 +141,7 @@ test("messaging panes and a real dialog use the same web surface roles", async (
   workspace,
 }, info) => {
   await signIn(page, info, workspace);
+  await page.goto(`/messages/${workspace.conversationId}`);
   const scheme = info.project.use.colorScheme === "dark" ? "dark" : "light";
   for (const id of ["app-shell", "messaging-screen"]) {
     await expect(page.getByTestId(id)).toHaveCSS(
@@ -148,7 +149,7 @@ test("messaging panes and a real dialog use the same web surface roles", async (
       themes[scheme].surface.replace("rgba(", "rgb(").replace(", 1)", ")"),
     );
   }
-  await page.getByTestId("open-conversations").click();
+  await page.getByRole("button", { name: "Back to chats", exact: true }).click();
   await page.getByTestId("new-message").click();
   await expect(page.getByRole("dialog", { name: "New message", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "New channel", exact: true }).click();
@@ -177,20 +178,19 @@ test("project, task, CRM and interaction panes retain the web surface role and u
     .getByRole("button", { name: "Review the mobile launch checklist", exact: true })
     .click();
   await expect(page.getByTestId("task-detail")).toHaveCSS("background-color", surface);
-  for (const [kind, id] of [
-    ["company", workspace.companyId],
-    ["deal", workspace.dealId],
-    ["contact", workspace.contactId],
+  await page.goto("/contacts");
+  await expect(page.getByTestId("crm-screen")).toHaveCSS("background-color", surface);
+  for (const [path, kind] of [
+    [`/contacts/record/company/${workspace.companyId}`, "company"],
+    [`/crm/record/deal/${workspace.dealId}`, "deal"],
+    [`/contacts/record/contact/${workspace.contactId}`, "contact"],
   ]) {
-    await page.goto(
-      `/?${new URLSearchParams({ tab: "crm", record: JSON.stringify({ kind, id }) })}`,
-    );
-    await expect(page.getByTestId("crm-screen")).toHaveCSS("background-color", surface);
+    await page.goto(path);
     await expect(page.getByTestId(`${kind}-detail`)).toHaveCSS("background-color", surface);
   }
   await page.getByRole("button", { name: /Discussed launch scope and the next design/ }).click();
   await expect(page.getByTestId("interaction-detail")).toHaveCSS("background-color", surface);
-  await page.goto("/?tab=crm&crmSection=reports");
+  await page.goto("/crm?section=reports");
   const tabs = page.getByRole("tablist", { name: "CRM section", exact: true });
   await expect(tabs.getByRole("tab", { name: "Reports", exact: true })).toHaveAttribute(
     "aria-selected",

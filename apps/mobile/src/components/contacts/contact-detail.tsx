@@ -18,7 +18,6 @@ import { PublishInteractionSheet } from "@/components/interactions/publish-inter
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import { useWorkspaceApps } from "@/features/records/apps";
 import {
   recordQueries,
   useContactWrite,
@@ -37,6 +36,7 @@ import {
   Notice,
   SectionQuery,
 } from "@/features/records/ui/states";
+import { useWorkspaceApps } from "@/features/workspace/use-workspace-apps";
 import { Archive, Building2, UserRound } from "lucide-react-native";
 
 export function ContactDetailView({

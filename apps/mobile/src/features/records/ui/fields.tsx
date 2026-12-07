@@ -2,6 +2,7 @@ import { useId, useState, type ComponentProps } from "react";
 import { View } from "react-native";
 
 import { validDate } from "../format";
+import { DateField as PlatformDateField } from "./date-field";
 import { PickerSheet, type Choice } from "./sheet";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -70,31 +71,8 @@ export function TextField({
   );
 }
 
-export function DateField({
-  label,
-  value,
-  onChange,
-  description,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  description?: string;
-}) {
-  const invalid = value !== "" && !validDate(value);
-  return (
-    <TextField
-      label={label}
-      value={value}
-      onChange={onChange}
-      placeholder="YYYY-MM-DD"
-      keyboardType="numbers-and-punctuation"
-      autoCorrect={false}
-      maxLength={10}
-      description={description ?? "Leave empty for no date."}
-      error={invalid ? "Use a real date, like 2026-12-31." : null}
-    />
-  );
+export function DateField(props: ComponentProps<typeof PlatformDateField>) {
+  return <PlatformDateField {...props} />;
 }
 
 export const dateFieldValid = (value: string) => value === "" || validDate(value);

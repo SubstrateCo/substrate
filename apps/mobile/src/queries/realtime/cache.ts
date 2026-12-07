@@ -12,8 +12,8 @@ import {
 } from "@/features/messaging/queries/messages/new-messages";
 import type { MessagingConversationTarget } from "@/features/messaging/types";
 
-function targetFilter({ queryKey, predicate }: RealtimeTarget): QueryFilters {
-  return predicate ? { queryKey, predicate } : { queryKey };
+function targetFilter({ queryKey, predicate, exact }: RealtimeTarget): QueryFilters {
+  return { queryKey, ...(predicate && { predicate }), ...(exact && { exact }) };
 }
 
 export function createRealtimeCache({

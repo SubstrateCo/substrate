@@ -7,30 +7,42 @@ function webOrigin(value: string) {
   return url.origin;
 }
 
-export function recordURL(organizationId: string, record: RecordTarget, webURL?: string) {
-  const params = new URLSearchParams({ workspaceId: organizationId });
-  let path: string;
+/** The web page that opens a record, with the same fields the web app's own links use. */
+function recordPage(record: RecordTarget): [path: string, params: Record<string, string>] {
   switch (record.kind) {
     case "company":
-    case "deal":
-      path = "crm";
-      params.set("section", record.kind === "deal" ? "deals" : "companies");
-      params.set("recordId", record.id);
-      break;
+      return ["contacts", { section: "companies", recordId: record.id }];
     case "contact":
+      return ["contacts", { section: "people", recordId: record.id }];
+    case "deal":
+      return ["crm", { section: "deals", recordId: record.id }];
     case "interaction":
-      path = record.kind === "contact" ? "contacts" : "interactions";
-      params.set("recordId", record.id);
-      break;
+      return ["interactions", { recordId: record.id }];
     case "task":
+      return [
+        "tasks",
+        { taskId: record.id, ...(record.projectId && { projectId: record.projectId }) },
+      ];
     case "project":
-      path = "tasks";
-      if (record.kind === "task") {
-        params.set("taskId", record.id);
-        if (record.projectId) params.set("projectId", record.projectId);
-      } else params.set("projectId", record.id);
-      break;
+      return ["tasks", { projectId: record.id }];
+    case "table":
+      return ["tables", { tableId: record.id }];
+    case "table_row":
+      return ["tables", { rowId: record.id, ...(record.location && { tableId: record.location }) }];
+    case "calendar_event":
+      return ["calendar", { eventId: record.id }];
+    case "interface":
+      return ["interfaces", { interfaceId: record.id }];
+    case "file":
+      return ["files", { record: record.id }];
+    case "file_folder":
+      return ["files", { folderId: record.id }];
   }
+}
+
+export function recordURL(organizationId: string, record: RecordTarget, webURL?: string) {
+  const [path, fields] = recordPage(record);
+  const params = new URLSearchParams({ workspaceId: organizationId, ...fields });
   const base = webURL ? `${webOrigin(webURL)}/` : "substrate-mobile://";
   return `${base}${path}?${params}`;
 }

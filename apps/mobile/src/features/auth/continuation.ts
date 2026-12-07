@@ -1,34 +1,15 @@
-import { parseRecordTarget } from "@/lib/navigation";
+import { workspaceRoute } from "@/features/workspace/routes";
 
-const identifier = /^[a-zA-Z0-9_-]{1,200}$/;
-
+/**
+ * The workspace route to open after sign-in, or undefined. A route that names a record,
+ * conversation or other private place must name its workspace, so the gate can check access.
+ */
 export function workspaceContinuation(value: string): string | undefined {
-  try {
-    const url = new URL(value, "https://mobile.invalid");
-    if (url.origin !== "https://mobile.invalid" || url.pathname !== "/" || url.hash)
-      return undefined;
-    const params = new URLSearchParams();
-    for (const name of ["workspaceId", "conversationId", "messageId"]) {
-      const field = url.searchParams.get(name);
-      if (!field) continue;
-      if (!identifier.test(field)) return undefined;
-      params.set(name, field);
-    }
-    const tab = url.searchParams.get("tab");
-    if (tab) {
-      if (!["messages", "tasks", "crm"].includes(tab)) return undefined;
-      params.set("tab", tab);
-    }
-    const record = url.searchParams.get("record");
-    if (record) {
-      const target = parseRecordTarget(record);
-      if (!target) return undefined;
-      params.set("record", JSON.stringify(target));
-    }
-    const needsScope = ["conversationId", "messageId", "record"].some((name) => params.has(name));
-    if (needsScope && !params.has("workspaceId")) return undefined;
-    return params.size ? `/?${params}` : "/";
-  } catch {
-    return undefined;
-  }
+  const route = workspaceRoute(value);
+  if (!route) return undefined;
+  const url = new URL(route, "https://mobile.invalid");
+  if (/^\/(?:settings|accept-sharing)\//.test(url.pathname)) return route;
+  const names = [...url.searchParams.keys()].filter((name) => name !== "workspaceId");
+  const scoped = url.pathname.split("/").length > 2 || names.some((name) => name !== "section");
+  return scoped && !url.searchParams.has("workspaceId") ? undefined : route;
 }

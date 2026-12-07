@@ -9,7 +9,7 @@ test("Expo web preview: linked records, message actions, references, and a real 
   workspace,
 }, info) => {
   await signIn(page, info, workspace);
-  await page.goto(`/?${new URLSearchParams({ conversationId: workspace.conversationId })}`);
+  await page.goto(`/messages/${workspace.conversationId}`);
   const source = page.getByTestId(`message-${workspace.messageId}`);
   const original = "The mobile launch checklist is ready for review.";
   await expect(source.getByText(original, { exact: true })).toBeVisible();
@@ -131,7 +131,6 @@ test("Expo web preview: admins manage private conversation metadata without open
       body: privateBody,
     });
     await signIn(page, info, workspace);
-    await page.getByTestId("open-conversations").click();
     await page.getByRole("button", { name: "Manage conversations", exact: true }).click();
     await expect(
       page.getByRole("heading", { name: "Manage conversations", exact: true }),

@@ -1,6 +1,5 @@
 import { appEnabled, requiredAppsForEntityType, type AppId } from "@substrate/contracts/apps";
 import type { ContextSearchBatchKind } from "@substrate/contracts/context/input";
-import { readResult } from "@substrate/contracts/http-result";
 import {
   isReferenceEntityKind,
   referenceKinds,
@@ -16,7 +15,7 @@ import { useEffect, useState } from "react";
 import { searchContext, type SearchInput } from "../api/context";
 import { messagingKeys } from "../keys";
 import { useMessagingScope } from "../scope";
-import { api } from "@/api/client";
+import { workspaceAppsOptions } from "@/queries/workspace/options";
 
 const mixedLimit = 5;
 const debounceMs = 200;
@@ -32,18 +31,7 @@ function useDebounced<T>(value: T) {
 
 export function useMessagingApps(organizationId: string) {
   const scope = useMessagingScope(organizationId);
-  const apps = useQuery({
-    queryKey: messagingKeys.apps(scope),
-    queryFn: ({ signal }) =>
-      readResult(
-        api.organizations.apps.$get(
-          { query: { organizationId: scope.organizationId } },
-          { init: { signal } },
-        ),
-      ),
-    staleTime: 30_000,
-    retry: false,
-  });
+  const apps = useQuery(workspaceAppsOptions(scope));
   return {
     ready: apps.isSuccess,
     loading: apps.isPending,

@@ -13,7 +13,7 @@ test("Expo web preview: sent links remain clickable in conversations and threads
   workspace,
 }, info) => {
   await signIn(page, info, workspace);
-  await page.goto(`/?${new URLSearchParams({ conversationId: workspace.conversationId })}`);
+  await page.goto(`/messages/${workspace.conversationId}`);
   const shell = page.getByTestId("app-shell");
   await shell.getByRole("textbox").fill("Read https://example.com/guide and example.org/help.");
   await page.getByTestId("send-message").click();

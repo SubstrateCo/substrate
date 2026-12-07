@@ -8,12 +8,7 @@ test("Expo web preview: add and edit a real persisted synthetic contact address"
   workspace,
 }, info) => {
   await signIn(page, info, workspace);
-  await page.goto(
-    `/?${new URLSearchParams({
-      tab: "crm",
-      record: JSON.stringify({ kind: "contact", id: workspace.contactId }),
-    })}`,
-  );
+  await page.goto(`/contacts/record/contact/${workspace.contactId}`);
   await page.getByRole("button", { name: "Add contact detail", exact: true }).click();
   await page.getByRole("button", { name: "Address", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Add address", exact: true })).toBeVisible();

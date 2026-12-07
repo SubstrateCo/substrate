@@ -5,7 +5,7 @@ import { KeyboardAvoidingView, View } from "react-native";
 
 import { Composer } from "../composer/composer";
 import { MessageTimeline } from "../messages/message-timeline";
-import { keyboardBehavior, shellHeaderHeight } from "../shared/keyboard";
+import { keyboardBehavior } from "../shared/keyboard";
 import { ConversationDetailsSheet } from "./conversation-details-sheet";
 import { ConversationHeader } from "./conversation-header";
 import { ProfileSheet } from "./profile-sheet";
@@ -45,6 +45,8 @@ export type MessagingScreenProps = {
   onOpenProfile?: (target: MessagingProfileTarget) => void;
   onOpenConversations?: () => void;
   onOpenConversation?: (target: MessagingConversationTarget) => void;
+  /** Returns to the conversation list. */
+  onBack?: () => void;
 };
 
 export function MessagingScreen(props: MessagingScreenProps) {
@@ -113,6 +115,7 @@ function OpenConversation({
   onOpenProfile,
   onOpenConversation,
   onCreateFromMessage,
+  onBack,
 }: MessagingScreenProps & {
   conversation: NonNullable<ReturnType<typeof useConversation>["conversation"]>;
   viewerId: string;
@@ -148,11 +151,12 @@ function OpenConversation({
       className="flex-1 bg-surface"
       testID="messaging-screen"
       behavior={keyboardBehavior}
-      keyboardVerticalOffset={insets.top + shellHeaderHeight}
+      keyboardVerticalOffset={insets.top}
     >
       <ConversationHeader
         conversation={conversation}
         viewerId={viewerId}
+        onBack={onBack}
         onDetails={() => setDetails(true)}
         onOpenSubject={subjectTarget ? () => onOpenRecord(subjectTarget) : undefined}
       />

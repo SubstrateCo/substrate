@@ -49,8 +49,7 @@ export function RecordConnections({
   });
   const rows = query.data?.links?.items ?? [];
   const open = (row: LinkedRecord) => {
-    const target = recordTargetFor(row.entityType, row.entityId, row.location);
-    if (target) onOpenRecord(target);
+    onOpenRecord(recordTargetFor(row.entityType, row.entityId, row.location));
   };
   return (
     <View testID="record-connections">

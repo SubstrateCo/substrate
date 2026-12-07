@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { KeyboardAvoidingView, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
 
-import { keyboardBehavior } from "./keyboard";
+import { KeyboardAvoidingView, keyboardDismissProps } from "./keyboard";
 import { NavigationSurface } from "@/components/gestures/navigation-surface";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -24,7 +24,7 @@ export function PanelSheet({
   return (
     <NavigationSurface side="right" title={title} onClose={onClose}>
       {(close) => (
-        <KeyboardAvoidingView className="flex-1" behavior={keyboardBehavior}>
+        <KeyboardAvoidingView className="flex-1">
           <View className="h-12 flex-row items-center border-b border-border px-1">
             <Button variant="ghost" size="icon" onPress={() => close()} accessibilityLabel="Close">
               <Icon as={X} className="size-5 text-foreground" />
@@ -42,7 +42,7 @@ export function PanelSheet({
             <ScrollView
               className="flex-1"
               contentContainerClassName="gap-5 p-4 pb-10"
-              keyboardShouldPersistTaps="handled"
+              {...keyboardDismissProps}
             >
               {children}
             </ScrollView>

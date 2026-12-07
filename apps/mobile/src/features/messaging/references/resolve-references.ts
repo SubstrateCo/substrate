@@ -16,8 +16,8 @@ export type ResolvedReference = {
   destination?: ReferenceDestination;
 };
 
-export function linkedWorkTarget(link: LinkedWork): RecordTarget | undefined {
-  return recordTargetFor(link.entityType, link.entityId, link.location) ?? undefined;
+export function linkedWorkTarget(link: LinkedWork): RecordTarget {
+  return recordTargetFor(link.entityType, link.entityId, link.location);
 }
 
 export function resolveReferences(context: MessageContext | undefined) {
@@ -36,12 +36,11 @@ export function resolveReferences(context: MessageContext | undefined) {
     });
   }
   for (const link of context.links) {
-    const target = linkedWorkTarget(link);
     add({
       kind: link.entityType,
       id: link.entityId,
       label: link.title,
-      destination: target && { type: "record", target },
+      destination: { type: "record", target: linkedWorkTarget(link) },
     });
   }
   for (const person of context.people)

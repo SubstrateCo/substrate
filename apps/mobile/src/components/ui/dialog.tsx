@@ -9,12 +9,12 @@ import {
   type ViewProps,
 } from "react-native";
 
+import { useOverlayMotion, useSurfaceMotion } from "@/components/motion/surface";
 import { Icon } from "@/components/ui/icon";
 import { NativeOnlyAnimatedView } from "@/components/ui/native-only-animated-view";
 import { cn } from "@/lib/utils";
 import * as DialogPrimitive from "@rn-primitives/dialog";
 import { X } from "lucide-react-native";
-import { FadeIn, FadeOut, ReduceMotion } from "react-native-reanimated";
 import { FullWindowOverlay as RNFullWindowOverlay } from "react-native-screens";
 
 const Dialog = DialogPrimitive.Root;
@@ -32,6 +32,8 @@ function DialogOverlay({
   children?: React.ReactNode;
 }) {
   const { onOpenChange } = DialogPrimitive.useRootContext();
+  const overlay = useOverlayMotion();
+  const surface = useSurfaceMotion("dialog");
 
   function onOverlayPress(event: GestureResponderEvent) {
     onPress?.(event);
@@ -55,14 +57,11 @@ function DialogOverlay({
         asChild={Platform.OS !== "web"}
       >
         <NativeOnlyAnimatedView
-          entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)}
-          exiting={FadeOut.duration(150).reduceMotion(ReduceMotion.System)}
+          entering={overlay.entering}
+          exiting={overlay.exiting}
           as="Pressable"
         >
-          <NativeOnlyAnimatedView
-            entering={FadeIn.delay(50).reduceMotion(ReduceMotion.System)}
-            exiting={FadeOut.duration(150).reduceMotion(ReduceMotion.System)}
-          >
+          <NativeOnlyAnimatedView entering={surface.entering} exiting={surface.exiting}>
             <>{children}</>
           </NativeOnlyAnimatedView>
         </NativeOnlyAnimatedView>
@@ -88,7 +87,7 @@ function DialogContent({
           className={cn(
             "bg-popover text-popover-foreground border-border z-50 mx-auto flex w-full max-w-[calc(100%-2rem)] flex-col gap-4 rounded-lg border p-6 sm:max-w-lg",
             Platform.select({
-              web: "animate-in fade-in-0 zoom-in-95 duration-200",
+              web: "animate-in fade-in-0 zoom-in-[0.97] duration-200",
             }),
             className,
           )}

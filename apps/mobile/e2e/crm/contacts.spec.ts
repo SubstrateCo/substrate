@@ -8,12 +8,7 @@ test("Expo web preview: contact methods, affiliations, interactions, and linked 
   workspace,
 }, info) => {
   await signIn(page, info, workspace);
-  await page.goto(
-    `/?${new URLSearchParams({
-      tab: "crm",
-      record: JSON.stringify({ kind: "contact", id: workspace.contactId }),
-    })}`,
-  );
+  await page.goto(`/contacts/record/contact/${workspace.contactId}`);
   await expect(page.getByTestId("contact-detail")).toBeVisible();
   await captureScreenshot(page, info, "contact-detail");
   await page.getByRole("button", { name: "Edit Contact", exact: true }).click();

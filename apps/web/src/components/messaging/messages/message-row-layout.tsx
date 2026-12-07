@@ -1,3 +1,5 @@
+import { longPressContract, longPressMoved } from "@substrate/contracts/motion";
+
 import {
   useEffect,
   useRef,
@@ -70,11 +72,7 @@ export function MessageRowLayout({
   );
 }
 
-const holdMs = 450;
-const pressFeedbackMs = 120;
-const moveTolerancePx = 10;
-/** A press this soon after a scroll is the finger stopping a momentum scroll. */
-const scrollSettleMs = 150;
+const { holdMs, feedbackMs: pressFeedbackMs, scrollSettleMs } = longPressContract;
 const interactive = "button, a, input, textarea, [role=button], [contenteditable=true]";
 
 const startsOnControl = (target: EventTarget) =>
@@ -141,8 +139,8 @@ function useMessageLongPress(onLongPress: (() => void) | undefined) {
     },
     onPointerMove: (event: PointerEvent<HTMLElement>) => {
       if (!origin.current) return;
-      const moved = Math.hypot(event.clientX - origin.current.x, event.clientY - origin.current.y);
-      if (moved > moveTolerancePx) cancel();
+      if (longPressMoved(event.clientX - origin.current.x, event.clientY - origin.current.y))
+        cancel();
     },
     onPointerUp: cancel,
     onPointerCancel: cancel,

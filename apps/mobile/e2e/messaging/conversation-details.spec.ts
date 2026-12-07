@@ -8,7 +8,7 @@ test("Expo web preview: conversation profiles, members, sharing, and management 
   workspace,
 }, info) => {
   await signIn(page, info, workspace);
-  await page.goto(`/?${new URLSearchParams({ conversationId: workspace.conversationId })}`);
+  await page.goto(`/messages/${workspace.conversationId}`);
   await page.getByTestId("conversation-header").click();
   await expect(
     page.getByRole("heading", { name: workspace.conversationName, exact: true }),

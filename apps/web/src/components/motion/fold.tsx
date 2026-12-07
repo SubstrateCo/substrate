@@ -1,11 +1,10 @@
+import { foldTiming } from "@substrate/contracts/motion";
+
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { easeOut, ghostOf, reducedMotion } from "./motion";
 
-const HEIGHT_MS = 260;
-const OUT_MS = 140;
-const IN_MS = 200;
-const IN_DELAY_MS = 80;
+const { heightMs: HEIGHT_MS, outMs: OUT_MS, inMs: IN_MS, inDelayMs: IN_DELAY_MS } = foldTiming;
 
 type Shown = { state: string; content: Element | null; height: number };
 
@@ -32,7 +31,7 @@ function fold(wrapper: HTMLElement, old: Element, from: number, done: () => void
     animations.push(
       content.animate(
         [
-          { opacity: 0, translate: "0 -2px" },
+          { opacity: 0, translate: `0 -${foldTiming.inShiftPx}px` },
           { opacity: 1, translate: "0 0" },
         ],
         { duration: IN_MS, delay: IN_DELAY_MS, easing, fill: "backwards" },

@@ -20,9 +20,11 @@ export async function signIn(page: Page, info: TestInfo, workspace: ReviewWorksp
   }
   await expect(page.getByTestId("app-shell")).toBeVisible();
   const nextTheme = info.project.use.colorScheme === "dark" ? "Use light theme" : "Use dark theme";
+  await openApps(page);
   const toggle = page.getByTestId("theme-toggle");
   if ((await toggle.getAttribute("aria-label")) !== nextTheme) await toggle.click();
   await expect(toggle).toHaveAttribute("aria-label", nextTheme);
+  await closeApps(page);
   await expectThemeBackground(page, info.project.use.colorScheme === "dark" ? "dark" : "light");
 }
 
@@ -42,10 +44,43 @@ async function expectThemeBackground(page: Page, scheme: "light" | "dark") {
     .toBe(true);
 }
 
+/** Opens the Apps sheet from the tab bar: workspace switcher, theme, every app and Settings. */
+export async function openApps(page: Page) {
+  await page.getByTestId("nav-apps").click();
+  await expect(page.getByTestId("apps-sheet")).toBeVisible();
+}
+
+/** Closes the Apps sheet by tapping its backdrop above the sheet. */
+export async function closeApps(page: Page) {
+  await page.mouse.click(8, 8);
+  await expect(page.getByTestId("apps-sheet")).toBeHidden();
+}
+
+/** Opens the workspace picker through the Apps sheet's switcher row. */
+export async function openWorkspaceMenu(page: Page) {
+  await openApps(page);
+  await page.getByTestId("workspace-menu").click();
+}
+
+/** The active workspace's name, as the Apps sheet's switcher row names it. */
+export async function expectWorkspace(page: Page, name: string) {
+  await openApps(page);
+  await expect(page.getByTestId("workspace-menu")).toHaveAttribute(
+    "aria-label",
+    `Workspace: ${name}`,
+  );
+  await closeApps(page);
+}
+
+/** Opens an app from the Apps sheet, where the apps without a tab live. */
+export async function openApp(page: Page, id: string) {
+  await openApps(page);
+  await page.getByTestId(`apps-${id}`).click();
+}
+
+/** Returns from a record screen to the screen that pushed it. */
 export async function closePanel(page: Page) {
-  await page
-    .getByTestId("record-panel")
-    .getByRole("button", { name: /^Close / })
-    .click();
-  await expect(page.getByTestId("record-panel")).toHaveCount(0);
+  const screen = page.getByTestId("record-screen").last();
+  await screen.getByRole("button", { name: /^Close / }).click();
+  await expect(page.getByTestId("record-screen")).toHaveCount(0);
 }

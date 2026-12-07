@@ -4,7 +4,6 @@ import { InteractionActivity } from "./interaction-activity";
 import { InteractionDirectory } from "./interaction-directory";
 import { InteractionFeed } from "./interaction-feed";
 import { InteractionForm } from "./interaction-form";
-import { useWorkspaceApps } from "@/features/records/apps";
 import {
   interactionView,
   type InteractionView,
@@ -12,6 +11,7 @@ import {
 import { useCreateInteraction } from "@/features/records/queries";
 import type { OnOpenRecord } from "@/features/records/types";
 import { Segments } from "@/features/records/ui/rows";
+import { useWorkspaceApps } from "@/features/workspace/use-workspace-apps";
 import { firstParam } from "@/lib/navigation";
 import type { QueryScope } from "@/queries/keys";
 import { router, useLocalSearchParams } from "expo-router";
@@ -27,9 +27,9 @@ export function InteractionsScreen({
   logging: boolean;
   onLogClose: () => void;
 }) {
-  const params = useLocalSearchParams<{ interactionView?: string }>();
-  const view = interactionView(firstParam(params.interactionView));
-  const setView = (next: InteractionView) => router.setParams({ interactionView: next });
+  const params = useLocalSearchParams<{ section?: string }>();
+  const view = interactionView(firstParam(params.section));
+  const setView = (next: InteractionView) => router.setParams({ section: next });
   const apps = useWorkspaceApps(scope);
   const write = useCreateInteraction(scope);
   const current = view === "companies" && !apps.enabled("crm") ? "people" : view;

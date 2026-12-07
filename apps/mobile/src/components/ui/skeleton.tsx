@@ -1,12 +1,19 @@
 import { View } from "react-native";
 
+import { useReducedMotion } from "@/components/motion/reduced-motion";
 import { cn } from "@/lib/utils";
 
 function Skeleton({
   className,
   ...props
 }: React.ComponentProps<typeof View> & React.RefAttributes<View>) {
-  return <View className={cn("bg-accent animate-pulse rounded-md", className)} {...props} />;
+  const reduced = useReducedMotion();
+  return (
+    <View
+      className={cn("bg-accent rounded-md", !reduced && "animate-pulse", className)}
+      {...props}
+    />
+  );
 }
 
 export { Skeleton };

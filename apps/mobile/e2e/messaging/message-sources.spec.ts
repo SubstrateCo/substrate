@@ -9,7 +9,7 @@ test("Expo web preview: create a task from a message after project-audience cons
   workspace,
 }, info) => {
   await signIn(page, info, workspace);
-  await page.goto(`/?${new URLSearchParams({ conversationId: workspace.conversationId })}`);
+  await page.goto(`/messages/${workspace.conversationId}`);
   await openMessageActions(page, workspace.messageId);
   await page.getByRole("button", { name: "Create task", exact: true }).click();
   await expect(
@@ -68,7 +68,7 @@ test("Expo web preview: create source-aware contact, company, and deal with audi
   workspace,
 }, info) => {
   await signIn(page, info, workspace);
-  await page.goto(`/?${new URLSearchParams({ conversationId: workspace.conversationId })}`);
+  await page.goto(`/messages/${workspace.conversationId}`);
   for (const kind of ["contact", "company", "deal"] as const) {
     await openMessageActions(page, workspace.messageId);
     await page.getByRole("button", { name: "Create CRM record", exact: true }).click();
@@ -117,7 +117,6 @@ test("Expo web preview: create source-aware contact, company, and deal with audi
     const backlink = detail.getByRole("button", { name: sourceBody, exact: true });
     await expect(backlink).toBeVisible();
     await backlink.click();
-    await expect(page.getByTestId("record-panel")).toHaveCount(0);
     await expect(page.getByTestId(`message-${workspace.messageId}`)).toBeVisible();
   }
   await captureScreenshot(page, info, "message-created-crm-source-references");
@@ -128,7 +127,7 @@ test("Expo web preview: publish an approved interaction from a message with expl
   workspace,
 }, info) => {
   await signIn(page, info, workspace);
-  await page.goto(`/?${new URLSearchParams({ conversationId: workspace.conversationId })}`);
+  await page.goto(`/messages/${workspace.conversationId}`);
   await openMessageActions(page, workspace.messageId);
   await page.getByRole("button", { name: "Log as interaction", exact: true }).click();
   await expect(

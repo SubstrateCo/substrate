@@ -3,17 +3,14 @@ import { test } from "../test-support/fixtures";
 import { signIn } from "../test-support/navigation";
 import { expect } from "@playwright/test";
 
-test("Expo web preview: conversation drawer, creation forms, browsing, and invitations", async ({
+test("Expo web preview: conversation list, creation forms, browsing, and invitations", async ({
   page,
   workspace,
 }, info) => {
   await signIn(page, info, workspace);
-  await captureScreenshot(page, info, "messages-choose-conversation");
-  await captureMotion(page, info, "conversation-drawer-open", async () => {
-    await page.getByTestId("open-conversations").click();
-    await expect(page.getByTestId(`conversation-${workspace.conversationId}`)).toBeVisible();
-  });
-  await captureScreenshot(page, info, "messages-conversation-drawer");
+  // Chat opens on the conversation list, as the web phone layout opens on its sidebar.
+  await expect(page.getByTestId(`conversation-${workspace.conversationId}`)).toBeVisible();
+  await captureScreenshot(page, info, "messages-conversation-list");
   for (const title of ["New direct message", "New group message"]) {
     await page.getByTestId("new-message").click();
     await expect(page.getByRole("heading", { name: "New message", exact: true })).toBeVisible();
@@ -57,12 +54,11 @@ test("Expo web preview: conversation drawer, creation forms, browsing, and invit
   await expect(page.getByRole("button", { name: "Accept invitation", exact: true })).toBeVisible();
   await captureScreenshot(page, info, "messages-sharing-invitation-review");
   await page.getByRole("button", { name: "Close", exact: true }).click();
-  await captureMotion(page, info, "conversation-drawer-close", async () => {
+  await captureMotion(page, info, "conversation-push", async () => {
     await page.getByTestId(`conversation-${workspace.conversationId}`).click();
     await expect(
       page.getByText("The mobile launch checklist is ready for review.", { exact: true }),
     ).toBeVisible();
-    await expect(page.getByTestId("conversation-drawer")).toHaveCount(0);
   });
   await captureScreenshot(page, info, "messages-partner-channel");
 });

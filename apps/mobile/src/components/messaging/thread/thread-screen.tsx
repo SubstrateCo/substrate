@@ -23,7 +23,7 @@ import type {
 } from "@/features/messaging/types";
 import { ErrorState, LoadingRows, Notice } from "@/features/records/ui/states";
 import type { RecordTarget } from "@/lib/navigation";
-import { ChevronLeft } from "lucide-react-native";
+import { ArrowLeft } from "lucide-react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 export type ThreadScreenProps = {
@@ -73,7 +73,7 @@ export function ThreadScreen({
   };
   const canPost = conversation?.canPost ?? false;
   return (
-    <SafeAreaView className="flex-1 bg-surface" edges={["top", "bottom"]} testID="thread-screen">
+    <SafeAreaView className="flex-1 bg-surface" edges={["top"]} testID="thread-screen">
       <KeyboardAvoidingView
         className="flex-1"
         behavior={keyboardBehavior}
@@ -86,7 +86,7 @@ export function ThreadScreen({
             onPress={onBack}
             accessibilityLabel="Back to conversation"
           >
-            <Icon as={ChevronLeft} className="size-5 text-foreground" />
+            <Icon as={ArrowLeft} className="size-5 text-foreground" />
           </Button>
           <View className="min-w-0 flex-1">
             <Text className="text-[15px] font-semibold" accessibilityRole="header">

@@ -1,18 +1,18 @@
+import { surfaceTiming } from "@substrate/contracts/motion";
 import { metrics } from "@substrate/design-tokens";
 
-import { useEffect, useState } from "react";
-import {
-  AccessibilityInfo,
-  Animated,
-  Easing,
-  PanResponder,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { useEffect } from "react";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 
+import { settleCloses, settleDuration } from "./settle";
+import { easeDrawer, timing } from "@/components/motion/curves";
+import { useReduceMotion } from "@/components/motion/reduced-motion";
 import { useTheme } from "@/theme/provider";
 import * as DialogPrimitive from "@rn-primitives/dialog";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
 
 type NavigationSurfaceProps = {
   side: "left" | "right";
@@ -22,6 +22,19 @@ type NavigationSurfaceProps = {
   children: (close: (afterClose?: () => void) => void) => React.ReactNode;
 };
 
+/** A drag must cover this distance toward closed before the surface follows the finger. */
+const ACTIVATE_PX = 12;
+/** A right-hand panel listens for the closing drag only along its leading edge. */
+const EDGE_PX = 24;
+const { openMs, closeMs } = surfaceTiming.sheet;
+
+const panGesture = () => Gesture.Pan();
+
+/**
+ * A side drawer or panel. It slides in over 200ms on `ease-drawer`, follows the finger when dragged
+ * toward closed, and on release settles open or closed by distance and velocity. Closing takes
+ * 150ms, or less after a fast flick. Reduced motion makes every move instant.
+ */
 export function NavigationSurface({
   side,
   fullScreen = false,
@@ -32,57 +45,71 @@ export function NavigationSurface({
   const { width, height } = useWindowDimensions();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const [progress] = useState(() => new Animated.Value(0));
-  const [closing, setClosing] = useState(false);
+  const reduceMotion = useReduceMotion();
+  const progress = useSharedValue(0);
+  const closing = useSharedValue(false);
   let panelWidth = width;
   if (!fullScreen) panelWidth = side === "left" ? width * 0.83 : width - metrics.spacing.unit * 4;
   const direction = side === "left" ? -1 : 1;
 
   useEffect(() => {
-    let active = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((reduced) => {
-      if (!active) return;
-      Animated.timing(progress, {
-        toValue: 1,
-        duration: reduced ? 0 : 260,
-        easing: Easing.bezier(...metrics.motion.easing.drawer),
-        useNativeDriver: true,
-      }).start();
-    });
-    return () => {
-      active = false;
-      progress.stopAnimation();
-    };
-  }, [progress]);
+    if (closing.get()) return;
+    progress.set(withTiming(1, timing(openMs, reduceMotion, easeDrawer)));
+  }, [progress, closing, reduceMotion]);
 
-  function dismiss(afterClose?: () => void) {
-    if (closing) return;
-    setClosing(true);
-    void AccessibilityInfo.isReduceMotionEnabled().then((reduced) => {
-      Animated.timing(progress, {
-        toValue: 0,
-        duration: reduced ? 0 : 200,
-        easing: Easing.bezier(...metrics.motion.easing.drawer),
-        useNativeDriver: true,
-      }).start(({ finished }) => {
-        if (finished) {
-          onClose();
-          afterClose?.();
-        }
-      });
-    });
+  function finish(afterClose?: () => void) {
+    onClose();
+    afterClose?.();
   }
 
-  const dismissGesture = PanResponder.create({
-    onMoveShouldSetPanResponder: (_, gesture) => {
-      const horizontal = Math.abs(gesture.dx) > Math.abs(gesture.dy) * 2;
-      const edge = side === "left" || gesture.x0 <= width - panelWidth + 24;
-      return gesture.dx * direction > 12 && horizontal && edge;
-    },
-    onPanResponderRelease: (_, gesture) => {
-      if (gesture.dx * direction > 64) dismiss();
-    },
-  });
+  function dismiss(afterClose?: () => void) {
+    if (closing.get()) return;
+    closing.set(true);
+    progress.set(
+      withTiming(0, timing(closeMs, reduceMotion, easeDrawer), (finished) => {
+        "worklet";
+        if (finished) scheduleOnRN(finish, afterClose);
+      }),
+    );
+  }
+
+  const drag = panGesture()
+    .activeOffsetX(
+      direction > 0
+        ? [-Number.MAX_SAFE_INTEGER, ACTIVATE_PX]
+        : [-ACTIVATE_PX, Number.MAX_SAFE_INTEGER],
+    )
+    .failOffsetY([-ACTIVATE_PX, ACTIVATE_PX])
+    .hitSlop(side === "right" ? { left: 0, width: EDGE_PX } : undefined)
+    .onUpdate((event) => {
+      "worklet";
+      if (closing.get()) return;
+      const travel = Math.max(0, event.translationX * direction);
+      progress.set(1 - Math.min(1, travel / panelWidth));
+    })
+    .onEnd((event) => {
+      "worklet";
+      if (closing.get()) return;
+      const travel = Math.max(0, event.translationX * direction);
+      const velocity = event.velocityX * direction;
+      if (settleCloses(travel, panelWidth, velocity)) {
+        closing.set(true);
+        const duration = settleDuration(panelWidth - travel, velocity, closeMs);
+        progress.set(
+          withTiming(0, timing(duration, reduceMotion, easeDrawer), (finished) => {
+            "worklet";
+            if (finished) scheduleOnRN(finish);
+          }),
+        );
+      } else {
+        const duration = settleDuration(travel, -velocity, openMs);
+        progress.set(withTiming(1, timing(duration, reduceMotion, easeDrawer)));
+      }
+    });
+  const scrim = useAnimatedStyle(() => ({ opacity: progress.get() }));
+  const panel = useAnimatedStyle(() => ({
+    transform: [{ translateX: direction * panelWidth * (1 - progress.get()) }],
+  }));
 
   return (
     <DialogPrimitive.Root
@@ -94,16 +121,7 @@ export function NavigationSurface({
       <DialogPrimitive.Portal>
         <View className="absolute inset-0 z-50 web:fixed" accessibilityViewIsModal>
           <Animated.View
-            className="absolute inset-0 bg-overlay"
-            style={{
-              position: "absolute",
-              top: 0,
-              bottom: 0,
-              left: 0,
-              right: 0,
-              backgroundColor: colors.overlay,
-              opacity: progress,
-            }}
+            style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }, scrim]}
             pointerEvents="none"
           />
           <DialogPrimitive.Overlay
@@ -111,43 +129,40 @@ export function NavigationSurface({
             accessibilityLabel="Close panel"
             testID="panel-backdrop"
           />
-          <Animated.View
-            {...dismissGesture.panHandlers}
-            testID={side === "left" ? "conversation-drawer" : "record-panel"}
-            className="absolute bottom-0 top-0 overflow-hidden border-border bg-surface"
-            style={{
-              position: "absolute",
-              top: 0,
-              bottom: 0,
-              width: panelWidth,
-              [side]: 0,
-              backgroundColor: colors.surface,
-              transform: [
+          <GestureDetector gesture={drag}>
+            <Animated.View
+              testID={side === "left" ? "conversation-drawer" : "record-panel"}
+              onAccessibilityEscape={() => dismiss()}
+              style={[
                 {
-                  translateX: progress.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [direction * panelWidth, 0],
-                  }),
+                  position: "absolute",
+                  top: 0,
+                  bottom: 0,
+                  overflow: "hidden",
+                  width: panelWidth,
+                  [side]: 0,
+                  backgroundColor: colors.surface,
                 },
-              ],
-            }}
-          >
-            <DialogPrimitive.Content
-              aria-describedby={undefined}
-              style={{
-                width: panelWidth,
-                height,
-                paddingTop: insets.top,
-                paddingBottom: insets.bottom,
-                backgroundColor: colors.surface,
-              }}
+                panel,
+              ]}
             >
-              <DialogPrimitive.Title className="sr-only">
-                {title ?? (side === "left" ? "Channels and direct messages" : "Record details")}
-              </DialogPrimitive.Title>
-              <View className="flex-1">{children(dismiss)}</View>
-            </DialogPrimitive.Content>
-          </Animated.View>
+              <DialogPrimitive.Content
+                aria-describedby={undefined}
+                style={{
+                  width: panelWidth,
+                  height,
+                  paddingTop: insets.top,
+                  paddingBottom: insets.bottom,
+                  backgroundColor: colors.surface,
+                }}
+              >
+                <DialogPrimitive.Title className="sr-only">
+                  {title ?? (side === "left" ? "Channels and direct messages" : "Record details")}
+                </DialogPrimitive.Title>
+                <View className="flex-1">{children(dismiss)}</View>
+              </DialogPrimitive.Content>
+            </Animated.View>
+          </GestureDetector>
         </View>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>

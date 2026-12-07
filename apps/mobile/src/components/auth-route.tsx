@@ -27,14 +27,8 @@ export function AuthRoute() {
             params: { invitationId: destination.slice("/accept-invitation/".length) },
           });
         } else {
-          if (destination?.startsWith("/?")) {
-            router.replace({
-              pathname: "/",
-              params: Object.fromEntries(new URLSearchParams(destination.slice(2))),
-            });
-          } else {
-            router.replace(destination === "/organizations" ? "/organizations" : "/");
-          }
+          // `destination` passed `authDestination`: a known workspace route or `/organizations`.
+          router.replace(destination ?? "/");
         }
       }}
       onModeChange={(mode, email) => {

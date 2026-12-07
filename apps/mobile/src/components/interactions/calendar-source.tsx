@@ -3,12 +3,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Linking } from "react-native";
 
 import { Text } from "@/components/ui/text";
-import { useWorkspaceApps } from "@/features/records/apps";
 import { formatDateTime } from "@/features/records/format";
 import { calendarRecordURL } from "@/features/records/record-links/record-url";
 import { recordRequests } from "@/features/records/requests";
 import { DetailSection, Row } from "@/features/records/ui/rows";
 import { SectionQuery } from "@/features/records/ui/states";
+import { useWorkspaceApps } from "@/features/workspace/use-workspace-apps";
 import { captureToast } from "@/lib/toast";
 import { queryKeys, type QueryScope } from "@/queries/keys";
 

@@ -2,9 +2,9 @@ import type { ContextEntityType } from "@substrate/contracts/context/input";
 import { recordTypes } from "@substrate/contracts/records";
 
 import { useState } from "react";
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, ScrollView, View } from "react-native";
+import { ActivityIndicator, FlatList, ScrollView, View } from "react-native";
 
-import { keyboardBehavior } from "../../shared/keyboard";
+import { KeyboardAvoidingView } from "../../shared/keyboard";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -71,7 +71,7 @@ export function LinkRecordSheetView({
   return (
     <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
       <DialogContent className="h-[88%] w-full gap-0 p-0">
-        <KeyboardAvoidingView behavior={keyboardBehavior} className="flex-1">
+        <KeyboardAvoidingView className="flex-1">
           <DialogHeader className="border-b border-border px-5 pb-3 pt-5 text-left">
             <DialogTitle className="pr-8 text-base">Link existing records</DialogTitle>
             <DialogDescription>

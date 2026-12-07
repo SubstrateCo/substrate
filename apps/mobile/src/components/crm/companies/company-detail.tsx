@@ -15,7 +15,6 @@ import { AffiliationForm, type Affiliation } from "./affiliation-form";
 import { CompanyForm } from "./company-form";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import { useWorkspaceApps } from "@/features/records/apps";
 import { formatMoney, newRequestId, outcomeLabels, outcomeTones } from "@/features/records/format";
 import {
   recordQueries,
@@ -30,6 +29,7 @@ import { DetailHeader } from "@/features/records/ui/layout";
 import { Chip, DetailSection, Property, Row } from "@/features/records/ui/rows";
 import { ActionSheet, ConfirmSheet } from "@/features/records/ui/sheet";
 import { ErrorState, LoadingRows, MutationError, Notice } from "@/features/records/ui/states";
+import { useWorkspaceApps } from "@/features/workspace/use-workspace-apps";
 import { Archive, Building2, Handshake, UserRound } from "lucide-react-native";
 
 export function CompanyDetailView({

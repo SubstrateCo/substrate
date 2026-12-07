@@ -100,7 +100,7 @@ test("Expo web preview: projects, form discard, and persisted project creation",
     .getByLabel("Description", { exact: true })
     .fill("Created through the real mobile form.");
   await page.getByRole("button", { name: "Create", exact: true }).click();
-  await expect(page.getByTestId("record-panel").getByText(name, { exact: true })).toBeVisible();
+  await expect(page.getByTestId("record-screen").getByText(name, { exact: true })).toBeVisible();
   await closePanel(page);
   await page.reload();
   await expect(page.getByText(name, { exact: true })).toBeVisible();

@@ -5,7 +5,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { Text } from "@/components/ui/text";
-import { useWorkspaceApps } from "@/features/records/apps";
 import { formatDate, newRequestId } from "@/features/records/format";
 import { recordQueries, useCrmWrite } from "@/features/records/queries";
 import type { OnOpenRecord } from "@/features/records/types";
@@ -19,6 +18,7 @@ import {
 import { DetailSection, DueChip, Row, TaskStatusIcon } from "@/features/records/ui/rows";
 import { FormSheet } from "@/features/records/ui/sheet";
 import { SectionQuery } from "@/features/records/ui/states";
+import { useWorkspaceApps } from "@/features/workspace/use-workspace-apps";
 import type { QueryScope } from "@/queries/keys";
 
 export function FollowUps({
