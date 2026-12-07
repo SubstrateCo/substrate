@@ -79,14 +79,8 @@ export const runtimeLimits = {
     routeIdBytes: 16,
     routeTokenBytes: 32,
   },
+  // Tool search limits live with the shared search in @substrate/contracts/harness-runtime/discovery.
   discovery: {
-    queryMaxCharacters: 200,
-    nameMaxCharacters: 128,
-    previewLimit: 8,
-    defaultPreviewLimit: 5,
-    descriptionMaxCharacters: 240,
-    resultMaxBytes: 4_096,
-    nameMatchWeight: 4,
     discoveryTimeoutMs: 30_000,
     authMethodLimit: 20,
   },

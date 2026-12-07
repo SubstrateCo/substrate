@@ -5,6 +5,7 @@ import {
 } from "@substrate/contracts/agent-tools/tools";
 import { externalInstructions } from "@substrate/contracts/external-assistants/guidance";
 import { externalToolsFor } from "@substrate/contracts/external-assistants/tools";
+import { DiscoveryError, executeInput } from "@substrate/contracts/harness-runtime/discovery";
 import type { ServiceErrorCode } from "@substrate/contracts/result";
 import { ValidationError } from "@substrate/database";
 import {
@@ -15,13 +16,7 @@ import {
 } from "@substrate/database/external-assistants";
 
 import { createServiceResult, ServiceError } from "../shared/service-result";
-import {
-  discoveryTools,
-  executeInput,
-  searchInput,
-  searchOperations,
-  toolSchemas,
-} from "./discovery";
+import { discoveryTools, searchOperations, toolSchemas } from "./discovery";
 import type { ExternalMcpService } from "./service";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
@@ -181,7 +176,7 @@ export async function handleMcpRequest(
       if (name === "search")
         return searchOperations(
           externalToolCatalog((await readSetup()).enabledApps).server,
-          searchInput.parse(args),
+          args,
           unavailable,
         );
       if (name === "execute") {
@@ -210,6 +205,7 @@ export async function handleMcpRequest(
       } catch (error) {
         if (error instanceof ZodError)
           throw new ServiceError("INVALID_INPUT", `Invalid input. ${invalidFields(error, prefix)}`);
+        if (error instanceof DiscoveryError) throw new ServiceError("INVALID_INPUT", error.message);
         throw error;
       }
     });

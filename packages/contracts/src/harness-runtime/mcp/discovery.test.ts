@@ -1,0 +1,81 @@
+import {
+  discoveryLimits,
+  DiscoveryError,
+  searchOperations,
+  selectOperation,
+  type DiscoverableTool,
+} from "./discovery.ts";
+import { expect, test } from "bun:test";
+import { z } from "zod";
+
+const tool = (description: string): DiscoverableTool => ({
+  title: "Operation",
+  description,
+  input: z.strictObject({ limit: z.number().int().max(100).default(25) }),
+  output: z.object({ ok: z.boolean() }),
+});
+
+const operations = new Map([
+  ["list_projects", tool("List projects.")],
+  ["create_task", tool("Create a task in a project.")],
+  ["read_file", tool("Read a file.")],
+]);
+
+test("a term in an operation's name ranks it above a term in its description", () => {
+  expect(searchOperations(operations, { query: "project" })).toEqual({
+    items: [
+      { name: "list_projects", description: "List projects." },
+      { name: "create_task", description: "Create a task in a project." },
+    ],
+    total: 2,
+    truncated: false,
+  });
+  expect(searchOperations(operations, {}).items.map((item) => item.name)).toEqual([
+    "create_task",
+    "list_projects",
+    "read_file",
+  ]);
+});
+
+test("previews stay within the result size, and truncated says that more matched", () => {
+  const long = new Map(
+    Array.from({ length: 8 }, (_, index) => [`operation_${index}`, tool("é".repeat(1_000))]),
+  );
+  const result = searchOperations(long, { limit: 8 });
+  expect(new TextEncoder().encode(JSON.stringify(result)).length).toBeLessThanOrEqual(
+    discoveryLimits.resultMaxBytes,
+  );
+  expect(result.items.length).toBeLessThan(8);
+  expect(result).toMatchObject({ total: 8, truncated: true });
+  expect(result.items[0]!.description).toHaveLength(discoveryLimits.descriptionMaxCharacters);
+});
+
+test("name returns one operation's schemas, and an unknown name is refused in the caller's words", () => {
+  expect(searchOperations(operations, { name: "list_projects" })).toMatchObject({
+    items: [],
+    total: 1,
+    truncated: false,
+    tool: {
+      name: "list_projects",
+      inputSchema: { properties: { limit: { type: "integer" } } },
+      outputSchema: { type: "object" },
+    },
+  });
+  expect(() => searchOperations(operations, { name: "missing" })).toThrow(
+    new DiscoveryError("Operation unavailable on this session."),
+  );
+  expect(() => searchOperations(operations, { name: "missing" }, (name) => `No ${name}.`)).toThrow(
+    "No missing.",
+  );
+  expect(() => searchOperations(operations, { name: "read_file", query: "file" })).toThrow(
+    "Use name alone for exact schema lookup.",
+  );
+});
+
+test("execute selects an operation and parses its input with the operation's schema", () => {
+  expect(selectOperation(operations, { name: "list_projects", input: {} })).toEqual({
+    name: "list_projects",
+    input: { limit: 25 },
+  });
+  expect(() => selectOperation(operations, { name: "missing", input: {} })).toThrow(DiscoveryError);
+});
