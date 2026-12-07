@@ -9,10 +9,10 @@ Add an entry here in the same change as any new performance work.
 - **Measured benchmark:** five serial executions of each root script before and five after, on Windows x64, Intel i7-12700KF (20 logical processors), Bun 1.4.4, Node 22.21.1. A separate temporary workspace used the tracked source at `c22c41edece7ef00b8674a17dce7d64f604b796f`. The same source archive, including the original manifests, was extracted before every run; installed tool versions changed between phases. Fixes and formatting never changed the user's source.
 - Wall-clock seconds include process startup and the complete script (`lint` includes `tokens:check` and type-aware fixes). Dependency installation and source restoration are excluded. Scripts ran directly, without task-result caching; no separate warm-up or OS-cache flush was used. All 20 runs exited 0; design tokens matched, and format processed 3,661 files each run. This is a local timing sample, not an automated performance-budget test.
 
-| Root command | Before runs (seconds) | After runs (seconds) | Before mean | After mean | Runtime reduction |
-| --- | --- | --- | --- | --- | --- |
-| `bun run lint` | 14.515947, 14.035626, 14.120848, 14.430768, 14.329510 | 14.750546, 14.326208, 15.056051, 13.844979, 13.693506 | 14.286540 s | 14.334258 s | −0.3340% (slower) |
-| `bun run format` | 1.092230, 1.040325, 1.028534, 1.004696, 0.990516 | 1.135225, 0.917535, 0.984080, 1.077458, 1.128406 | 1.031260 s | 1.048541 s | −1.6757% (slower) |
+| Root command     | Before runs (seconds)                                 | After runs (seconds)                                  | Before mean | After mean  | Runtime reduction |
+| ---------------- | ----------------------------------------------------- | ----------------------------------------------------- | ----------- | ----------- | ----------------- |
+| `bun run lint`   | 14.515947, 14.035626, 14.120848, 14.430768, 14.329510 | 14.750546, 14.326208, 15.056051, 13.844979, 13.693506 | 14.286540 s | 14.334258 s | −0.3340% (slower) |
+| `bun run format` | 1.092230, 1.040325, 1.028534, 1.004696, 0.990516      | 1.135225, 0.917535, 0.984080, 1.077458, 1.128406      | 1.031260 s  | 1.048541 s  | −1.6757% (slower) |
 
 - Reduction is `100 × (before mean − after mean) / before mean`, calculated from unrounded times. Neither command showed an improvement. Both differences are smaller than the observed run-to-run spread; this sample does not establish a persistent slowdown.
 - Trade-off: retain the requested current stable releases and their fixes despite slightly higher sample means. Rejected changing flags, rules, or source to improve the numbers: that would change the workload. No build, evals, or unrelated dependency updates were run.
