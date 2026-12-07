@@ -36,6 +36,11 @@ async function started() {
   return { alice, bob, joined, a };
 }
 
+/** Only the server hears it: whether the person is in a call may have changed. */
+const presenceHint = (userId: string): RealtimeHint => ({
+  audience: ["user", userId],
+  domain: "presence-calls",
+});
 const conversationHint = (conversationId: string): RealtimeHint => ({
   audience: ["conversation", conversationId],
   domain: "meetings",
@@ -67,24 +72,25 @@ test("starting and ending a call hint the conversation; joining and leaving hint
   const inCall = [callHint(a.conversationId), messageHint];
   const expected = [conversationHint(a.conversationId), messageHint];
   // The start also rings Bob, which hints both actors.
-  expect(joined.hints).toHaveLength(4);
+  expect(joined.hints).toHaveLength(5);
   expect(joined.hints).toEqual(
     expect.arrayContaining([
       conversationHint(a.conversationId),
       { ...messageHint, scope: "messages" },
       { audience: ["actor", f.orgA, f.alice], domain: "meetings" },
       { audience: ["actor", f.orgA, f.bob], domain: "meetings" },
+      presenceHint("alice"),
     ]),
   );
   await durable(joined);
   const second = await bob.meetings.join(a.conversationId);
-  expect(second.hints).toEqual(inCall);
+  expect(second.hints).toEqual([presenceHint("bob"), ...inCall]);
   const left = await bob.meetings.leave({ ...a, participantId: second.result.participantId });
-  expect(left.hints).toEqual(inCall);
+  expect(left.hints).toEqual([...inCall, presenceHint("bob")]);
   await durable(left);
   const ended = await alice.meetings.end(a);
   expect(ended.result.call).toBeNull();
-  expect(ended.hints).toEqual(expected);
+  expect(ended.hints).toEqual([...expected, presenceHint("alice")]);
   await durable(ended);
 });
 
@@ -232,6 +238,7 @@ test("the sweep hints when an expired endpoint is retired", async () => {
       messageId: second.result.snapshot.call!.threadId,
       threadId: null,
     },
+    presenceHint("bob"),
   ]);
   await durable(swept[0]!);
   expect(

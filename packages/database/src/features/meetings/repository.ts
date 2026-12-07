@@ -19,6 +19,7 @@ import { messagingConversations, messagingMessages } from "../messaging/schema";
 import { messageChangeHints } from "../realtime/routing";
 import { liveCallId, meetingMembers, meetingSession, type MeetingMemberScope } from "./access";
 import { demanded, receives } from "./demand";
+import { hintCallPresence, hintEndpointPresence } from "./presence";
 import {
   hasAnyPendingMeetingRings,
   reconcileMeetingRings,
@@ -239,6 +240,8 @@ async function retireEndpoint(
     else await hintEndpoint(db, endpoint.id);
   }
   if (updated && call) hintCallMessage(db, call);
+  // Only the end of a live endpoint changes whether its person is in a call, not a later removal.
+  if (updated && !endpoint.endedAt) await hintEndpointPresence(db, endpoint);
   const tracks = await db
     .select()
     .from(meetingTracks)
@@ -727,6 +730,7 @@ export function createMeetingRepository(
           .returning();
         const state = await reconcileCall(tx, call, members);
         if (!endpoint) throw new ConflictError("The meeting changed. Try again.");
+        if (member.userId) hintCallPresence(tx, member.userId);
         const started = !call.messageId;
         if (started) {
           const [message] = await tx

@@ -29,6 +29,12 @@ export const queryKeys = {
     [...queryKeys.presence(organizationId), "preferences"] as const,
   presenceSnapshot: (organizationId: string) =>
     [...queryKeys.presence(organizationId), "snapshot"] as const,
+  /** The watched people who are in a call. The realtime presence subscription writes it. */
+  presenceCalls: (organizationId: string) =>
+    [...queryKeys.presence(organizationId), "calls"] as const,
+  /** Where one person's call is, as the viewer may see it. */
+  presenceCall: (organizationId: string, actorId: string) =>
+    [...queryKeys.presence(organizationId), "call", actorId] as const,
   connections: (organizationId: string) =>
     [...queryKeys.organization(organizationId), "connections"] as const,
   fileLibrary: (organizationId: string) =>

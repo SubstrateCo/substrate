@@ -12,7 +12,8 @@ import { MobileBackButton } from "@/components/layout/page-layout";
 import { PageSheet, PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
 import { PeopleFilter } from "@/components/people/people-list";
 import { PersonRow } from "@/components/people/person-row";
-import { useActorPresence } from "@/components/presence/use-presence";
+import { CallMark } from "@/components/presence/call-mark";
+import { useActorCalls, useActorPresence } from "@/components/presence/use-presence";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -117,16 +118,18 @@ function MemberList({
   const label = memberCountLabel(members.length);
   const [query, setQuery] = useState("");
   // Mounted only while the list is open, so presence is watched only then.
-  const presence = useActorPresence(
-    members.filter((member) => member.type === "human").map((member) => member.actorId),
-    "foreground",
-  );
+  const people = members
+    .filter((member) => member.type === "human")
+    .map((member) => member.actorId);
+  const presence = useActorPresence(people, "foreground");
+  const calls = useActorCalls(people);
   const long = members.length > peopleFilterThreshold;
   const row = (member: HeaderMember) => (
     <PersonRow
       key={member.actorId}
       actor={actorIdentity(member)}
       presence={member.type === "human" ? (presence[member.actorId] ?? "unknown") : undefined}
+      inCall={!!calls[member.actorId]}
       remove={memberRemoval?.(member)}
     />
   );
@@ -271,19 +274,25 @@ export function ConversationHeader({
   const dm = visibility?.kind === "dm" || visibility?.kind === "agent_dm";
   const actorId = conversationPresenceActor(visibility?.kind, members, viewerId);
   const presence = useActorPresence(actorId ? [actorId] : [], "foreground");
+  const calls = useActorCalls(actorId ? [actorId] : []);
+  let heading = title;
+  if (visibility?.kind === "agent_dm")
+    heading = (
+      <>
+        {title} <Tag>Agent DM</Tag>
+      </>
+    );
+  else if (actorId && calls[actorId])
+    heading = (
+      <>
+        {title} <CallMark />
+      </>
+    );
   return (
     <PageHeader
       variant="pane"
       leading={<MobileBackButton label="Back to conversations" />}
-      title={
-        visibility?.kind === "agent_dm" ? (
-          <>
-            {title} <Tag>Agent DM</Tag>
-          </>
-        ) : (
-          title
-        )
-      }
+      title={heading}
       icon={
         visibility && visibility.kind !== "channel" && members.length > 0 ? (
           <ConversationAvatar

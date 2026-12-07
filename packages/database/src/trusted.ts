@@ -51,6 +51,7 @@ export {
   meetingTurnCleanupWork,
   finishMeetingTurnCleanup,
 } from "./features/meetings/repository";
+export { liveMeetingOf, usersInCall } from "./features/meetings/presence";
 export {
   authorizedPresencePeople,
   readPresencePreferences,

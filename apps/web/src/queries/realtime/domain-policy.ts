@@ -129,6 +129,13 @@ const domainPolicy = {
           }
         : batched(),
   },
+  // Server only: presence events carry calls; a client never receives this hint.
+  "presence-calls": {
+    targets: () => [],
+    attention: quiet,
+    route: false,
+    lane: batched,
+  },
   "agent-work": {
     // Agent work of another workspace changes only the account-wide attention.
     targets: ({ organizationId, scope, workOrganizationId }, userId) => {

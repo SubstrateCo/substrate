@@ -18,6 +18,32 @@ Add an entry here in the same change as any new performance work.
 - Trade-off: retain the requested current stable releases and their fixes despite slightly higher sample means. Rejected changing flags, rules, or source to improve the numbers: that would change the workload. No build, evals, or unrelated dependency updates were run.
 - Raw per-run timings, exit codes, and stdout/stderr are local under `C:\Users\mahar\AppData\Local\Temp\opencode\oxc-20261207-1400`.
 
+## 2026-12-07: People show when they are in a call
+
+A person in a meeting shows a call mark beside their name, apart from their active or away state. Their card says where the call is when the viewer may join it. "In a call" means a live endpoint in a live call, read from Postgres. Presence never touches the meeting heartbeat and keeps no lease: every endpoint starts in `join` and ends in `retireEndpoint`, and both send a server-only `presence-calls` hint through the outbox in the same transaction. Tests: `packages/database/src/features/meetings/presence.test.ts`, `packages/database/src/features/meetings/realtime.test.ts`, `apps/server/src/v1/presence/realtime.test.ts`, `apps/server/src/v1/presence/service.test.ts`.
+
+| Decision                                                        | Why                                                                        | Conditions                                         | Metric                        | Before | After                        | Evidence              |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------- | -------------------------------------------------- | ----------------------------- | ------ | ---------------------------- | --------------------- |
+| Endpoint start and end hint presence; a heartbeat does not      | The heartbeat renews an endpoint; it does not change who is in a call      | join, heartbeat, leave, sweep of an expired client | `presence-calls` hints        | —      | 1, 0, 1, 1                   | measured              |
+| The watch read says who is in a call, in its one statement      | A watch already reads each watched person                                  | a watch of N people                                | statements                    | 2      | 2 (one `EXISTS` column more) | derived               |
+| A call change reads once, and only on a node with watchers      | Other nodes have nobody to tell                                            | a hint on a node with no watcher / with watchers   | SQL queries                   | —      | 0 / 1                        | 0 measured; 1 derived |
+| `calls` is sent only when someone in the event is in a call     | Most events name nobody in a call                                          | an event for people not in a call                  | event fields                  | 4      | 4                            | measured              |
+| Where the call is, only when a card of a person in a call opens | Few cards open, and most people are in no call                             | a card of a person in no call / in a call          | requests                      | —      | 0 / 1                        | derived               |
+| No presence leases, timers or store writes for calls            | The outbox delivers each hint; the meeting sweep already ends dead clients | a person in a call                                 | presence store writes; timers | —      | 0; 0                         | derived               |
+
+Rejected:
+
+- **A call lease in the presence store, renewed by each meeting heartbeat (the first version of this change):** a store write every 5 s per person in a call, and a sweep wake for its 20 s expiry.
+- **The client reports its call over the presence socket:** a desktop bridge for the meeting window, and a client could claim a call it is not in.
+- **A third value in each entry (`[actorId, state, inCall]`):** a longer payload for every entry, for the same incompatibility with installed clients.
+- **Moving meeting liveness onto the realtime socket:** the heartbeat also carries receive flags, demand and sending tracks, so it would stay; a separate change if wanted.
+
+Trade-offs accepted:
+
+- **A crashed client:** it shows in a call until the meeting sweep ends its endpoint: the 20 s heartbeat lifetime plus up to 5 s of sweep.
+- **Every node reads the hint:** each node with watchers of the person runs one small query per call start or end.
+- **Hidden people:** `offline` mode and the sharing settings hide the call as they hide the state.
+
 ## How to read the numbers
 
 - **measured**: a test or `EXPLAIN (ANALYZE)` counts it. The test is the regression check.
@@ -915,6 +941,7 @@ Second round. No compatibility code was added; deploy the server, desktop, web a
 - New optional detail fields: `conversationId`, the interface `entityId`, and the reaction `actorId` and `emoji`.
 - Resume: a `cursor` on `ready`, each change and each heartbeat; the client reconnects with `?resume=<cursor>`; `ready.resumed` with `replay`. The server ignores an unknown cursor and sends a full `ready`.
 - `presence.watch` takes a `refresh` flag. Without it the server sends only the states the client lacks.
+- A `presence` event carries `calls` when someone in it is in a call. An installed client rejects such an event; no compatibility code was added, by decision.
 - The relay between the workspace window and a meeting window has `subscribe` and `unsubscribe` messages.
 - The relay's answer to a fresh subscription carries a replay (`coveredMs`, changes with `ageMs`) and `sentAt`.
 - New client message `{ type: "viewing", views: [{ conversationId, threadId? }] }`, at most 4 views (D23). **Deploy the server before clients that send it:** an older server closes a socket that sends an unknown message. Older clients keep the HTTP renewals, which the server still accepts.

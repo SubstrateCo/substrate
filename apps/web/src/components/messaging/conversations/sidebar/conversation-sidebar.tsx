@@ -39,7 +39,8 @@ import {
 } from "@/components/layout/page-layout";
 import { rowTitleVariants } from "@/components/layout/row-state";
 import { ActorAvatar } from "@/components/people/actor-avatar";
-import { useActorPresence } from "@/components/presence/use-presence";
+import { CallMark } from "@/components/presence/call-mark";
+import { useActorCalls, useActorPresence } from "@/components/presence/use-presence";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -565,6 +566,7 @@ function ConversationItemContent({
       title={conversationName(conversation)}
       unread={!!conversation.unreadCount}
     >
+      <ConversationCallMark conversation={conversation} viewerId={viewerId} />
       {conversation.partner && (conversation.kind !== "channel" || filed) && (
         <ActionTooltip label="Includes people from another organization">
           <span
@@ -583,6 +585,19 @@ function ConversationItemContent({
       </span>
     </SidebarItemContent>
   );
+}
+
+/** A direct message shows when its other person is in a call. The icon watches their presence. */
+function ConversationCallMark({
+  conversation,
+  viewerId,
+}: {
+  conversation: Conversation;
+  viewerId: string;
+}) {
+  const actorId = conversationPresenceActor(conversation.kind, conversation.members, viewerId);
+  const calls = useActorCalls(actorId ? [actorId] : []);
+  return actorId && calls[actorId] ? <CallMark /> : null;
 }
 
 function ConversationSidebarIcon({
