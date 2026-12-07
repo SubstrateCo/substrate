@@ -22,7 +22,9 @@ type Repositories = Pick<
   ReturnType<typeof createRepositories>,
   "forSession" | "forVerifiedOwner" | "forOwnerDevices" | "forDeviceSession"
 >;
-export type ScopeEnv<S = WorkspaceScope> = Env & { Variables: { scope: S } };
+export type ScopeEnv<S = WorkspaceScope> = Env & {
+  Variables: { scope: S; session?: AuthSession };
+};
 
 export interface ScopeDependencies {
   api: AuthSessionAPI;
@@ -83,6 +85,15 @@ export function createScopes(deps: ScopeDependencies) {
     });
     return { ...scope, organizationId, repositories };
   }
+  function readSession(headers: Headers) {
+    return deps.api.getSession({
+      headers,
+      query: {
+        // Better Auth's own endpoint owns renewal and delivers the updated cookies.
+        disableRefresh: true,
+      },
+    });
+  }
   function middleware<S>(
     resolve: (headers: Headers, input: ScopeInput, session: AuthSession | null) => Promise<S>,
     target?: keyof ValidationTargets,
@@ -90,13 +101,7 @@ export function createScopes(deps: ScopeDependencies) {
     return createMiddleware<ScopeEnv<S>, string, ValidatedScopeInput>(async (c, next) => {
       const input = target ? c.req.valid(target) : {};
       const result = await serviceResult(async () => {
-        const session = await deps.api.getSession({
-          headers: c.req.raw.headers,
-          query: {
-            // Better Auth's own endpoint owns renewal and delivers the updated cookies.
-            disableRefresh: true,
-          },
-        });
+        const session = c.get("session") ?? (await readSession(c.req.raw.headers));
         if (input.expectedUserId && session && input.expectedUserId !== session.user.id)
           throw new ServiceError("FORBIDDEN", "The signed-in account changed.");
         return resolve(c.req.raw.headers, input, session);
@@ -107,6 +112,19 @@ export function createScopes(deps: ScopeDependencies) {
     });
   }
   return {
+    /**
+     * Rejects a request without a verified session from its headers alone, before a large body is
+     * parsed. A scope that needs body input runs after validation and reuses this session.
+     */
+    authenticated: () =>
+      createMiddleware<ScopeEnv<unknown>>(async (c, next) => {
+        const result = await serviceResult(async () =>
+          requireVerified(await readSession(c.req.raw.headers)),
+        );
+        if (!result.success) return respond(c, result);
+        c.set("session", result.data);
+        await next();
+      }),
     settings: () =>
       middleware(async (headers, _input, session): Promise<SettingsScope> => {
         const organizationId = session?.session.activeOrganizationId;
