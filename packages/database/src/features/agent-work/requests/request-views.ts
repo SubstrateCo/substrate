@@ -8,7 +8,7 @@ import { visibleConversations } from "../../messaging/access";
 import { conversationDisplayName } from "../../messaging/display-name";
 import { messagingConversations } from "../../messaging/schema";
 import { inStates } from "../machine-sql";
-import { toRequestView } from "../views";
+import { deletedTargets, toRequestView } from "../views";
 import { agentRequests } from "./requests.schema";
 import { and, desc, eq, gt, or, sql, type SQL } from "drizzle-orm";
 
@@ -55,6 +55,7 @@ export async function requestViews(
         string | null
       >`case when ${messagingConversations.id} is null then null else ${conversationDisplayName(db, identity)} end`,
       targetVisible: sql<boolean>`NOT EXISTS (SELECT 1 FROM ${targets} AS target(id) WHERE NOT target.id IN (SELECT ${visible.id}::text FROM ${visible}))`,
+      deletedRecordIds: deletedTargets(agentRequests.targetBasis, agentRequests.organizationId),
     })
     .from(agentRequests)
     .innerJoin(

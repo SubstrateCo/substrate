@@ -43,7 +43,7 @@ async function workingOnItem() {
       )
     ).result as ApprovalPendingResult;
   const deletion = { recordType: "task", recordIds: [task.entityId] };
-  return { assistant, dm, asked, item: item!, execute, deletion };
+  return { assistant, dm, asked, item: item!, execute, deletion, alice, project, task };
 }
 
 test("the owner's conversation work lists the assistant's question under its reply", async () => {
@@ -85,6 +85,23 @@ test("a call that names its item waits in that item's thread, under the owner's 
   // An item of another assistant anchors nothing.
   const other = await workingOnItem();
   expect(await rejection(x.execute(x.deletion, other.item.id))).toBeInstanceOf(ValidationError);
+});
+
+test("a proposal names the records deleted after it was proposed, and only those", async () => {
+  const x = await workingOnItem();
+  const kept = await x.alice.tasks.create({ projectEntityId: x.project.entityId, title: "Kept" });
+  const pending = await x.execute(
+    { recordType: "task", recordIds: [x.task.entityId, kept.entityId] },
+    x.item.id,
+  );
+  const proposal = async () =>
+    (await conversationWork(x.dm.id)).assistantRequests?.find(
+      (request) => request.id === pending.requestId,
+    )?.proposal;
+  expect(await proposal()).toMatchObject({ deletedRecordIds: [] });
+  await x.alice.tasks.delete(x.task.entityId, x.project.entityId);
+  // The owner could open the task when it was proposed: the card says it was deleted.
+  expect(await proposal()).toMatchObject({ deletedRecordIds: [x.task.entityId] });
 });
 
 test("the conversation work reads assistant requests in one statement, only for an owner with an assistant", async () => {

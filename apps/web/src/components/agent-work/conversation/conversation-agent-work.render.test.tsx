@@ -55,6 +55,13 @@ await mock.module("@/queries/agents/catalog", () => ({
   agentCatalogQueryOptions: () =>
     queryOptions({ queryKey: ["agents"], queryFn: async () => ({ agents: [] }) }),
 }));
+// No label comes back: the server leaves out a record that is deleted or that the owner cannot open.
+const links = { ...(await import("@/queries/context/links")) };
+await mock.module("@/queries/context/links", () => ({
+  ...links,
+  recordLabelsOptions: (_organizationId: string, ids: readonly string[]) =>
+    queryOptions({ queryKey: ["labels", ...ids], queryFn: async () => [] }),
+}));
 const health = { ...(await import("@/queries/realtime/health")) };
 await mock.module("@/queries/realtime/health", () => ({ ...health, useRealtimeLive: () => false }));
 
@@ -105,15 +112,17 @@ function Thread() {
   );
 }
 
+const taskId = "7d0c1a52-41f5-4c8e-9a51-6f2b3c4d5e6f";
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 10)));
 
 test("an assistant's question renders as a card under the reply that asked it", async () => {
   assistantRequests = [assistantRequest()];
   const view = render(<Thread />);
   await settle();
-  const card = view.getByRole("region", { name: "The agent has a question" });
+  // The card names its asker, as a proposal does, with the provider beside the name.
+  const card = view.getByRole("region", { name: "Research Muse has a question" });
   expect(card.textContent).toContain("Archive the follow-ups too?");
-  expect(card.textContent).toContain("Muse");
+  expect(card.querySelector("header")!.textContent).toContain("Muse");
   view.unmount();
 });
 
@@ -128,7 +137,8 @@ test("an answered question stays under its reply with the owner's answer", async
   const view = render(<Thread />);
   await settle();
   expect(view.getByText("Archive the follow-ups too?")).toBeTruthy();
-  expect(view.getByText(/Answered: Yes, archive them/)).toBeTruthy();
+  expect(view.getByText("Answered")).toBeTruthy();
+  expect(view.getByText("Your answer: Yes, archive them")).toBeTruthy();
   view.unmount();
 });
 
@@ -143,14 +153,54 @@ test("a failed approval shows its reason under the item's message", async () => 
         action: { tool: "delete_records", input: { recordType: "task", recordIds: [] } },
         actionHash: "hash",
         outcome: { status: "failed", error: "The record changed after it was proposed." },
+        deletedRecordIds: [],
       },
     }),
   ];
   const view = render(<Thread />);
   await settle();
   expect(view.getByText("Delete 1 task")).toBeTruthy();
+  // A short status in the error colour, and the reason on a line of its own.
+  expect(view.getByText("Failed").className).toContain("text-destructive");
   expect(
-    view.getByText(/Approved, but it failed: The record changed after it was proposed\./),
+    view.getByText("Approved, but it did not run. The record changed after it was proposed."),
   ).toBeTruthy();
+  view.unmount();
+});
+
+const blockedProposal = (deletedRecordIds: string[]) =>
+  assistantRequest({
+    kind: "proposal",
+    place: { ...assistantPlace, anchorMessageId: "root" },
+    payload: { type: "proposal", summary: "Delete 1 task" },
+    proposal: {
+      action: { tool: "delete_records", input: { recordType: "task", recordIds: [taskId] } },
+      actionHash: "hash",
+      outcome: null,
+      deletedRecordIds,
+    },
+  });
+
+test("a proposal whose record was deleted says so and offers only Dismiss", async () => {
+  assistantRequests = [blockedProposal([taskId])];
+  const view = render(<Thread />);
+  await settle();
+  const card = view.getByRole("region", { name: "Research Muse proposes" });
+  expect(card.textContent).toContain("The record was deleted. This request can no longer run.");
+  expect(card.textContent).toContain("A deleted record");
+  expect(card.textContent).not.toContain("can’t open");
+  expect(view.getByRole("button", { name: "Dismiss" })).toBeTruthy();
+  expect(view.queryByRole("button", { name: "Delete all" })).toBeNull();
+  view.unmount();
+});
+
+test("a proposal whose record the owner cannot open keeps the can’t-open wording", async () => {
+  assistantRequests = [blockedProposal([])];
+  const view = render(<Thread />);
+  await settle();
+  const card = view.getByRole("region", { name: "Research Muse proposes" });
+  expect(card.textContent).toContain("so you can’t approve it");
+  expect(card.textContent).not.toContain("was deleted");
+  expect(view.getByRole("button", { name: "Decline" })).toBeTruthy();
   view.unmount();
 });

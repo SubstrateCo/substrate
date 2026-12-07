@@ -10,18 +10,55 @@ import { attentionEntries } from "./inbox";
 import { attentionNoticeLabel, attentionNotices, conversationAttention } from "./notices";
 import { describe, expect, test } from "bun:test";
 
-test("visible requests do not create pills, even after their turn completes", () => {
+test("a request counts whether or not its card is on screen; recovery work leaves while in view", () => {
   const entries = attentionEntries(
     {
       requests: [request()],
+      turns: [attentionTurn()],
+      items: [],
+      refreshInMs: null,
+    },
+    [],
+  );
+  const ids = (visible: ReadonlySet<string>) =>
+    attentionNotices(entries, visible).flatMap((group) => group.entries.map((entry) => entry.id));
+  expect(ids(new Set())).toEqual(["request:request", "turn:turn"]);
+  expect(ids(new Set(["request:request", "turn:turn"]))).toEqual(["request:request"]);
+});
+
+test("a question in a thread and a proposal on screen that can only be dismissed are two decisions", () => {
+  const deletedTarget = assistantRequest({
+    id: "deleted-target",
+    kind: "proposal",
+    place: { ...assistantPlace, threadId: null, anchorMessageId: "banner" },
+    payload: { type: "proposal", summary: "Delete 1 task" },
+    proposal: {
+      action: { tool: "delete_records", input: { recordType: "task", recordIds: ["task"] } },
+      actionHash: "hash",
+      outcome: null,
+      deletedRecordIds: ["task"],
+    },
+  });
+  const entries = attentionEntries(
+    {
+      requests: [],
+      assistantRequests: [assistantRequest(), deletedTarget],
       turns: [],
       items: [],
       refreshInMs: null,
     },
     [],
   );
-  expect(attentionNotices(entries, new Set(["request:request"]))).toEqual([]);
-  expect(attentionNotices(entries, new Set())[0]?.entries[0]?.id).toBe("request:request");
+  const [line] = attentionNotices(entries, new Set(["request:deleted-target"]));
+  expect(line!.entries.map((entry) => entry.id).sort()).toEqual([
+    "request:assistant-request",
+    "request:deleted-target",
+  ]);
+  expect(attentionNoticeLabel(line!.entries)).toBe("2 decisions");
+  // Alone, the blocked proposal still needs the owner: it names what it waits for.
+  expect(attentionNoticeLabel(attentionNotices(entries.slice(1), new Set())[0]!.entries)).toBe(
+    "Needs your approval",
+  );
 });
 
 test("another decision by the same agent stays discoverable and agents are counted once", () => {
@@ -41,9 +78,7 @@ test("another decision by the same agent stays discoverable and agents are count
   const groups = attentionNotices(entries, new Set());
   expect(groups).toHaveLength(2);
   expect(attentionNoticeLabel(groups[0]!.entries)).toBe("2 decisions");
-  const filtered = attentionNotices(entries, new Set(["request:request"]));
-  expect(filtered[0]!.entries.map((entry) => entry.id)).toEqual(["request:second"]);
-  expect(attentionNoticeLabel(filtered[0]!.entries)).toBe("Needs your answer");
+  expect(attentionNoticeLabel(groups[1]!.entries)).toBe("Needs your answer");
 });
 
 describe("conversation attention", () => {

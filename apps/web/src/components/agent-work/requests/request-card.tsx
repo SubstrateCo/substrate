@@ -31,12 +31,18 @@ import {
   proposalDetailTask,
   proposalRecordIds,
   proposalTarget,
+  proposalTargetDeleted,
   proposalTargetHidden,
   proposalTargetLoading,
   type ProposalLookups,
   type ProposalTarget,
 } from "@/lib/agent-work/requests/proposal-target";
-import { isOpenRequest, requestDeadline, requestOutcome } from "@/lib/agent-work/requests/requests";
+import {
+  isOpenRequest,
+  requestDeadline,
+  requestOutcome,
+  type RequestOutcomeTone,
+} from "@/lib/agent-work/requests/requests";
 import { formatDuration } from "@/lib/agent-work/time";
 import type { RecordLink } from "@/lib/navigation/record-links";
 import { useRequestAction, type RequestAction } from "@/queries/agent-work/mutations";
@@ -46,8 +52,13 @@ import {
   ArrowUpRight,
   ChevronDown,
   CircleAlert,
+  CircleCheck,
+  CircleX,
+  Clock,
   Hand,
+  Hourglass,
   Lightbulb,
+  Reply,
   type LucideIcon,
 } from "lucide-react";
 
@@ -58,6 +69,8 @@ type RequestPending =
   | { kind: "option"; optionId: string };
 
 const hiddenRequestTitle = "A request you can’t open";
+/** A proposal whose record is gone can only be dismissed: the owner could open it, so say so. */
+export const proposalDeletedNotice = "The record was deleted. This request can no longer run.";
 
 const failures: Record<RequestAction["kind"], string> = {
   respond: "We couldn’t send your answer. Try again.",
@@ -94,6 +107,7 @@ function useProposalTarget(
 
   const lookups: ProposalLookups = {
     organizationId,
+    deletedIds: request.proposal?.deletedRecordIds,
     label: (id) => {
       const label = labels.get(id);
       if (label) return label;
@@ -131,34 +145,55 @@ function RequestResult({
   const { payload } = request;
   let title = hiddenRequestTitle;
   if (payload) title = payload.type === "proposal" ? payload.summary : payload.title;
-  // An assistant has no turn to show what it asked: its result names the assistant and question.
-  const assistant = "source" in request;
-  if (assistant && payload?.type === "questions" && payload.questions.length === 1)
+  // A single question names itself better than its card title.
+  if (payload?.type === "questions" && payload.questions.length === 1)
     title = payload.questions[0]!.question;
+  const outcome = requestOutcome(request);
+  const { icon: Icon, className } = outcomeLooks[outcome.tone];
   return (
-    <p className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-      {assistant && (
-        <>
-          <span className="shrink-0 font-medium text-foreground">{request.agent.name}</span>
+    <div className="mt-1 grid min-w-0 gap-0.5 text-xs">
+      <p className="flex min-w-0 items-center gap-x-1.5 text-muted-foreground">
+        <span className="max-w-1/2 shrink-0 truncate font-medium text-foreground">
+          {request.agent.name}
+        </span>
+        <span className="shrink-0 empty:hidden">
           <ProviderTag request={request} />
-        </>
+        </span>
+        <span className="min-w-0 truncate" title={title}>
+          {title}
+        </span>
+      </p>
+      <p className="flex min-w-0 flex-wrap items-center gap-x-1.5">
+        <span className={`inline-flex items-center gap-1 font-medium ${className}`}>
+          <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+          {outcome.status}
+        </span>
+        {link && (
+          <Link
+            {...link.link}
+            className="inline-flex items-center gap-0.5 font-medium text-primary hover:underline"
+          >
+            {link.label}
+            <ArrowUpRight aria-hidden="true" className="size-3" />
+          </Link>
+        )}
+      </p>
+      {outcome.detail && (
+        <p className="wrap-anywhere whitespace-pre-wrap text-muted-foreground">{outcome.detail}</p>
       )}
-      <span className="min-w-0 truncate" title={title}>
-        {title}
-      </span>
-      <span className="shrink-0">· {requestOutcome(request)}</span>
-      {link && (
-        <Link
-          {...link.link}
-          className="inline-flex items-center gap-0.5 font-medium text-primary hover:underline"
-        >
-          {link.label}
-          <ArrowUpRight aria-hidden="true" className="size-3" />
-        </Link>
-      )}
-    </p>
+    </div>
   );
 }
+
+/** Each outcome's icon and colour. Failed alone takes the error colour; its icon and word say it too. */
+const outcomeLooks: Record<RequestOutcomeTone, { icon: LucideIcon; className: string }> = {
+  done: { icon: CircleCheck, className: "text-foreground [&>svg]:text-success" },
+  failed: { icon: CircleAlert, className: "text-destructive" },
+  declined: { icon: CircleX, className: "text-foreground [&>svg]:text-muted-foreground" },
+  expired: { icon: Clock, className: "text-foreground [&>svg]:text-muted-foreground" },
+  answered: { icon: Reply, className: "text-foreground [&>svg]:text-muted-foreground" },
+  waiting: { icon: Hourglass, className: "text-foreground [&>svg]:text-muted-foreground" },
+};
 
 function Deadline({ deadline }: { deadline: number }) {
   const now = useNow(true);
@@ -180,6 +215,7 @@ function RequestFrame({
   inline,
   title,
   icon,
+  tag,
   meta,
   arriving,
   children,
@@ -187,6 +223,8 @@ function RequestFrame({
   inline: boolean;
   title: string;
   icon: LucideIcon;
+  /** Beside the title, such as an assistant's provider. Needs you names it in its header. */
+  tag?: ReactNode;
   meta?: ReactNode;
   arriving: boolean;
   children: ReactNode;
@@ -199,7 +237,14 @@ function RequestFrame({
       </section>
     );
   return (
-    <MessageCard icon={icon} tone="attention" title={title} meta={meta} arriving={arriving}>
+    <MessageCard
+      icon={icon}
+      tone="attention"
+      title={title}
+      tag={tag}
+      meta={meta}
+      arriving={arriving}
+    >
       <MessageCardBody>{children}</MessageCardBody>
     </MessageCard>
   );
@@ -293,6 +338,7 @@ export function RequestCard({
   const attempt = useRequestAction(userId, organizationId);
   const open = isOpenRequest(request);
   const target = useProposalTarget(organizationId, request, { enabled: open });
+  const deleted = !!target && proposalTargetDeleted(target);
   const arriving = useArrivedLive(request.createdAt);
   if (!open)
     return (
@@ -327,7 +373,7 @@ export function RequestCard({
         inline={inline}
         icon={Lightbulb}
         title={`${request.agent.name} proposes`}
-        meta={kindTag}
+        tag={kindTag}
         arriving={arriving}
       >
         {request.proposal && target ? (
@@ -335,35 +381,42 @@ export function RequestCard({
         ) : (
           <p className="text-xs text-muted-foreground">The proposed action is unavailable.</p>
         )}
-        {target && proposalTargetHidden(target) && (
-          <p className="text-xs text-muted-foreground">
-            You can’t open everything this changes, so you can’t approve it.
-          </p>
+        {deleted ? (
+          <p className="text-xs text-muted-foreground">{proposalDeletedNotice}</p>
+        ) : (
+          target &&
+          proposalTargetHidden(target) && (
+            <p className="text-xs text-muted-foreground">
+              You can’t open everything this changes, so you can’t approve it.
+            </p>
+          )
         )}
         <RequestError message={error} />
         <div className="flex flex-wrap gap-2">
-          <PendingButton
-            type="button"
-            size="sm"
-            disabled={
-              busy ||
-              !request.proposal ||
-              !target ||
-              proposalTargetLoading(target) ||
-              proposalTargetHidden(target)
-            }
-            pending={pending?.kind === "approve"}
-            onClick={() =>
-              attempt.mutate({
-                source,
-                kind: "approve",
-                requestId,
-                action: request.proposal?.action ?? null,
-              })
-            }
-          >
-            {target?.type === "delete_records" ? "Delete all" : "Approve"}
-          </PendingButton>
+          {!deleted && (
+            <PendingButton
+              type="button"
+              size="sm"
+              disabled={
+                busy ||
+                !request.proposal ||
+                !target ||
+                proposalTargetLoading(target) ||
+                proposalTargetHidden(target)
+              }
+              pending={pending?.kind === "approve"}
+              onClick={() =>
+                attempt.mutate({
+                  source,
+                  kind: "approve",
+                  requestId,
+                  action: request.proposal?.action ?? null,
+                })
+              }
+            >
+              {target?.type === "delete_records" ? "Delete all" : "Approve"}
+            </PendingButton>
+          )}
           <PendingButton
             type="button"
             size="sm"
@@ -372,7 +425,7 @@ export function RequestCard({
             pending={pending?.kind === "decline"}
             onClick={() => attempt.mutate({ source, kind: "decline", requestId })}
           >
-            Decline
+            {deleted ? "Dismiss" : "Decline"}
           </PendingButton>
         </div>
       </RequestFrame>
@@ -382,8 +435,11 @@ export function RequestCard({
       <RequestFrame
         inline={inline}
         icon={Hand}
-        title={payload.title}
-        meta={deadline ? <Deadline deadline={deadline} /> : kindTag}
+        title={
+          payload.type === "questions" ? `${request.agent.name} has a question` : payload.title
+        }
+        tag={kindTag}
+        meta={deadline && <Deadline deadline={deadline} />}
         arriving={arriving}
       >
         {payload.type === "approval" ? (

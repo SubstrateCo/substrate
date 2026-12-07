@@ -5,7 +5,7 @@ import { externalAssistants } from "../../../core/actors/external-assistants.sch
 import { actors } from "../../../core/actors/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
-import { requestDetails, requestHidden } from "../../agent-work/views";
+import { deletedTargets, requestDetails, requestHidden } from "../../agent-work/views";
 import { visibleConversations } from "../../messaging/access";
 import { conversationDisplayName } from "../../messaging/display-name";
 import { messagingConversations } from "../../messaging/schema";
@@ -57,6 +57,10 @@ export async function externalRequestViews(
               visibleConversations(db, viewer),
             ),
           )}))`,
+      deletedRecordIds: deletedTargets(
+        externalRequests.targetBasis,
+        externalRequests.organizationId,
+      ),
     })
     .from(externalRequests)
     .innerJoin(externalAssistants, eq(externalAssistants.id, externalRequests.assistantId))
@@ -75,7 +79,7 @@ export async function externalRequestViews(
     .orderBy(desc(externalRequests.createdAt), desc(externalRequests.id))
     .limit(100);
   const now = Date.now();
-  return rows.map(({ request, agent, conversationName: name, targetVisible }) => {
+  return rows.map(({ request, agent, conversationName: name, targetVisible, deletedRecordIds }) => {
     const common = {
       source: "assistant" as const,
       id: request.id,
@@ -93,7 +97,7 @@ export async function externalRequestViews(
       expiresAt: request.expiresAt.toISOString(),
     };
     if (requestHidden(request, name)) return { ...common, place: { access: "hidden" as const } };
-    return { ...common, ...requestDetails(request, name, targetVisible) };
+    return { ...common, ...requestDetails(request, name, targetVisible, deletedRecordIds) };
   });
 }
 

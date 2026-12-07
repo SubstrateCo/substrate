@@ -41,6 +41,18 @@ interface AgentRequestViewBase {
   expiresAt: string | null;
 }
 
+/**
+ * A proposal's action, as the owner sees it. deletedRecordIds: records the action names that were
+ * deleted after it was proposed. The proposal named only records its proposer could open, with
+ * its owner's access, so the owner learns only that a record they could open is gone.
+ */
+export interface RequestProposalView {
+  action: ProposalAction;
+  actionHash: string;
+  outcome: ProposalOutcome | null;
+  deletedRecordIds: string[];
+}
+
 /** A request in a conversation the owner can open, or in no conversation. */
 export interface AgentVisibleRequestView extends AgentRequestViewBase {
   place: Exclude<AgentRequestPlace, { access: "hidden" }>;
@@ -51,7 +63,7 @@ export interface AgentVisibleRequestView extends AgentRequestViewBase {
    * Proposals only. Approval executes exactly this action. Null when the action's target
    * conversation is hidden.
    */
-  proposal: { action: ProposalAction; actionHash: string; outcome: ProposalOutcome | null } | null;
+  proposal: RequestProposalView | null;
 }
 
 /**

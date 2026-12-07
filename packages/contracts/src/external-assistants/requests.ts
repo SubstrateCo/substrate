@@ -1,4 +1,4 @@
-import type { ProposalAction, ProposalOutcome } from "../agent-work/requests/proposals.ts";
+import type { RequestProposalView } from "../agent-work/requests/request-views.ts";
 import type { AgentRequestPayload, AgentRequestStatus } from "../agent-work/requests/requests.ts";
 import type { AgentAvatarCode } from "../agents/avatar.ts";
 import { executeInput } from "../harness-runtime/mcp/discovery.ts";
@@ -110,7 +110,7 @@ export interface ExternalVisibleRequestView extends ExternalRequestViewBase {
   payload: AgentRequestPayload;
   response: AgentRequestResponse | null;
   /** Proposals only. Null when a conversation the action names is hidden from the owner. */
-  proposal: { action: ProposalAction; actionHash: string; outcome: ProposalOutcome | null } | null;
+  proposal: RequestProposalView | null;
 }
 
 /** A request whose conversation the owner cannot open: no payload, response or proposal. */

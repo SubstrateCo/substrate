@@ -28,6 +28,17 @@ const hiddenText: Record<RecordKind, string> = {
   interaction: "An interaction you can't open",
 };
 
+const deletedText: Record<RecordKind, string> = {
+  conversation: "A deleted conversation",
+  thread: "A deleted thread",
+  project: "A deleted project",
+  task: "A deleted task",
+  message: "A deleted message",
+  person: "A removed person",
+  record: "A deleted record",
+  interaction: "A deleted interaction",
+};
+
 type TaskChanges = Partial<{
   title: string;
   description: string;
@@ -74,6 +85,8 @@ export function RecordName({ record, kind }: { record: ProposalRecord; kind: Rec
     );
   if (record.access === "hidden")
     return <span className="text-muted-foreground">{hiddenText[kind]}</span>;
+  if (record.access === "deleted")
+    return <span className="text-muted-foreground">{deletedText[kind]}</span>;
   return record.link ? (
     <Link {...record.link} className="font-medium text-primary hover:underline">
       {record.label}

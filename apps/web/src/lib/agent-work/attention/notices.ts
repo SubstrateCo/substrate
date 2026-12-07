@@ -1,9 +1,15 @@
 import type { AttentionEntry } from "./inbox";
 import { attentionAgent } from "./inbox";
 
+/**
+ * The composer's attention lines, one per agent or assistant. Every request that still needs the
+ * owner counts, on screen or not, including one whose only action left is Dismiss, so the count
+ * and the label always match the cards that wait. Recovery work leaves the line while its card is
+ * in view (`visible`).
+ */
 export function attentionNotices(entries: readonly AttentionEntry[], visible: ReadonlySet<string>) {
   const groups = Map.groupBy(
-    entries.filter((entry) => !visible.has(entry.id)),
+    entries.filter((entry) => entry.kind === "request" || !visible.has(entry.id)),
     (entry) => attentionAgent(entry).id,
   );
   return [...groups.values()].map((entries) => ({ agent: attentionAgent(entries[0]!), entries }));

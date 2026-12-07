@@ -1,48 +1,76 @@
 import type { AgentRequestView, OwnerRequestView } from "@substrate/contracts/agent-work";
 
-export function requestOutcome(request: OwnerRequestView) {
-  const outcome = request.proposal?.outcome;
-  if (outcome?.status === "declined") return "Declined";
-  if (outcome?.status === "failed") return `Approved, but it failed: ${outcome.error}`;
-  if (outcome?.status === "executed") return "Approved";
+/**
+ * How a request ended, for its result: a short status in one of a few tones, and the reason or
+ * the answer, which wraps on a line of its own. failed is the only error tone.
+ */
+export type RequestOutcomeTone =
+  | "done"
+  | "failed"
+  | "declined"
+  | "expired"
+  | "answered"
+  | "waiting";
+export interface RequestOutcome {
+  tone: RequestOutcomeTone;
+  status: string;
+  detail: string | null;
+}
+
+const outcome = (
+  tone: RequestOutcomeTone,
+  status: string,
+  detail: string | null = null,
+): RequestOutcome => ({ tone, status, detail });
+
+export function requestOutcome(request: OwnerRequestView): RequestOutcome {
+  const result = request.proposal?.outcome;
+  if (result?.status === "declined") return outcome("declined", "Declined");
+  if (result?.status === "failed")
+    return outcome("failed", "Failed", `Approved, but it did not run. ${result.error}`);
+  if (result?.status === "executed") return outcome("done", "Approved and done");
   switch (request.status) {
     case "pending":
-      return "Waiting for your answer";
+      return outcome("waiting", "Waiting for your answer");
     case "executing":
-      return "Approved · running";
+      return outcome("waiting", "Approved, running");
     case "expired":
-      return "Expired without an answer";
+      return outcome("expired", "Expired", "It ended without an answer.");
     case "cancelled":
-      return "Cancelled";
+      return outcome("declined", "Cancelled");
     case "orphaned":
-      return "No longer needed";
+      return outcome("expired", "No longer needed");
     case "undelivered":
-      return `Your answer arrived after the agent stopped waiting · ${requestAnswer(request)}`;
+      return outcome(
+        "expired",
+        "Answered too late",
+        `The agent stopped waiting. ${requestAnswer(request) ?? ""}`.trim(),
+      );
     case "failed":
-      return "Failed";
+      return outcome("failed", "Failed");
     case "executed":
-      return "Approved";
+      return outcome("done", "Approved and done");
     case "resolved":
     case "delivered":
       break;
   }
-  return requestAnswer(request);
+  return outcome("answered", "Answered", requestAnswer(request));
 }
 
+/** The owner's answer, as the result's second line. */
 function requestAnswer(request: OwnerRequestView) {
   const response = request.response;
   const payload = request.payload;
   if (payload?.type === "approval" && response?.type === "approval") {
     const option = payload.options.find((item) => item.id === response.optionId);
-    return `Answered: ${option?.label ?? response.optionId}`;
+    return `Your answer: ${option?.label ?? response.optionId}`;
   }
   if (response?.type === "questions") {
     const answers = Object.values(response.answers).flat();
-    return answers.length ? `Answered: ${answers.join(", ")}` : "Answered";
+    return answers.length ? `Your answer: ${answers.join(", ")}` : null;
   }
-  return "Answered";
+  return null;
 }
-
 export function requestDeadline(request: Pick<AgentRequestView, "mode" | "expiresAt">) {
   if (request.mode !== "blocking" || !request.expiresAt) return null;
   return Date.parse(request.expiresAt);

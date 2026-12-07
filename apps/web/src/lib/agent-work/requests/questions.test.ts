@@ -66,7 +66,11 @@ describe("request deadlines and outcomes", () => {
           response: { type: "approval", optionId: "allow" },
         }),
       ),
-    ).toBe("Your answer arrived after the agent stopped waiting · Answered: Allow once");
+    ).toEqual({
+      tone: "expired",
+      status: "Answered too late",
+      detail: "The agent stopped waiting. Your answer: Allow once",
+    });
   });
 
   test("undelivered questions keep all answers", () => {
@@ -78,7 +82,11 @@ describe("request deadlines and outcomes", () => {
           response: { type: "questions", answers: { first: ["Blue", "Green"], next: ["Other"] } },
         }),
       ),
-    ).toBe("Your answer arrived after the agent stopped waiting · Answered: Blue, Green, Other");
+    ).toEqual({
+      tone: "expired",
+      status: "Answered too late",
+      detail: "The agent stopped waiting. Your answer: Blue, Green, Other",
+    });
   });
 
   test("only blocking requests have a deadline; async questions wait for the owner", () => {
@@ -98,19 +106,33 @@ describe("request deadlines and outcomes", () => {
         request({
           kind: "proposal",
           status: "resolved",
-          proposal: { action, actionHash: "h", outcome: { status: "declined" } },
+          proposal: {
+            action,
+            actionHash: "h",
+            outcome: { status: "declined" },
+            deletedRecordIds: [],
+          },
         }),
       ),
-    ).toBe("Declined");
+    ).toEqual({ tone: "declined", status: "Declined", detail: null });
     expect(
       requestOutcome(
         request({
           kind: "proposal",
           status: "failed",
-          proposal: { action, actionHash: "h", outcome: { status: "failed", error: "No access" } },
+          proposal: {
+            action,
+            actionHash: "h",
+            outcome: { status: "failed", error: "No access" },
+            deletedRecordIds: [],
+          },
         }),
       ),
-    ).toBe("Approved, but it failed: No access");
+    ).toEqual({
+      tone: "failed",
+      status: "Failed",
+      detail: "Approved, but it did not run. No access",
+    });
   });
 
   test("an answered question shows the answer", () => {
@@ -135,6 +157,6 @@ describe("request deadlines and outcomes", () => {
           response: { type: "questions", answers: { answer: ["Blue"] } },
         }),
       ),
-    ).toBe("Answered: Blue");
+    ).toEqual({ tone: "answered", status: "Answered", detail: "Your answer: Blue" });
   });
 });

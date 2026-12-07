@@ -1,18 +1,31 @@
 import type { AgentRequestView, AgentVisibleRequestView } from "@substrate/contracts/agent-work";
 
+import { entities } from "../../core/entities/schema";
 import type { agentRequests } from "./requests/requests.schema";
+import { sql, type SQLWrapper } from "drizzle-orm";
 
 const iso = (value: Date | null) => value?.toISOString() ?? null;
 
 type Agent = { actorId: string; name: string };
+
+/**
+ * The records a proposal names that were deleted after it was proposed: those of its target basis
+ * without a live row. The basis holds only records the proposer could open, with its owner's
+ * access, so this names nothing the owner could never open. In the view statement.
+ */
+export const deletedTargets = (targetBasis: SQLWrapper, organizationId: SQLWrapper) =>
+  sql<
+    string[]
+  >`array(SELECT named.id FROM jsonb_object_keys(coalesce(${targetBasis}->'entities', '{}'::jsonb)) AS named(id) WHERE NOT EXISTS (SELECT 1 FROM ${entities} WHERE ${entities.organizationId} = ${organizationId} AND ${entities.entityId} = named.id::uuid AND ${entities.deletedAt} IS NULL))`;
 
 export function toRequestView(row: {
   request: typeof agentRequests.$inferSelect;
   agent: Agent;
   conversationName: string | null;
   targetVisible: boolean;
+  deletedRecordIds: string[];
 }): AgentRequestView {
-  const { request, agent, conversationName: name, targetVisible } = row;
+  const { request, agent, conversationName: name, targetVisible, deletedRecordIds } = row;
   const common = {
     id: request.id,
     userAgentId: request.userAgentId,
@@ -29,7 +42,7 @@ export function toRequestView(row: {
   return {
     ...common,
     sessionKey: request.sessionKey,
-    ...requestDetails(request, name, targetVisible),
+    ...requestDetails(request, name, targetVisible, deletedRecordIds),
   };
 }
 
@@ -42,7 +55,7 @@ export const requestHidden = (request: { conversationId: string | null }, name: 
 
 /**
  * What the owner sees of a request that is not hidden: its place, its payload and answer, and its
- * proposal while every conversation it names is visible (`targetVisible`).
+ * proposal while every conversation it names is visible (`targetVisible`), with the records it\n * names that were deleted since (`deletedTargets`).
  */
 export function requestDetails(
   request: Pick<
@@ -58,6 +71,7 @@ export function requestDetails(
   >,
   name: string | null,
   targetVisible: boolean,
+  deletedRecordIds: string[],
 ) {
   let place: AgentVisibleRequestView["place"] = { access: "none" };
   if (request.conversationId && name !== null)
@@ -78,6 +92,7 @@ export function requestDetails(
             action: request.proposedAction,
             actionHash: request.actionHash,
             outcome: request.outcome,
+            deletedRecordIds,
           }
         : null,
   };

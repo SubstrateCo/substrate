@@ -35,7 +35,13 @@ const request: typeof agentRequests.$inferSelect = {
 
 test("a request in a visible place shows its place, payload and proposal", () => {
   expect(
-    toRequestView({ request, agent, conversationName: "General", targetVisible: true }),
+    toRequestView({
+      request,
+      agent,
+      conversationName: "General",
+      targetVisible: true,
+      deletedRecordIds: [],
+    }),
   ).toMatchObject({
     sessionKey: sessionKeys.thread("root"),
     place: {
@@ -52,7 +58,13 @@ test("a request in a visible place shows its place, payload and proposal", () =>
 });
 
 test("a request in a hidden place is a placeholder without IDs, text or proposal", () => {
-  const view = toRequestView({ request, agent, conversationName: null, targetVisible: true });
+  const view = toRequestView({
+    request,
+    agent,
+    conversationName: null,
+    targetVisible: true,
+    deletedRecordIds: [],
+  });
   expect(view.place).toEqual({ access: "hidden" });
   for (const field of ["sessionKey", "payload", "response", "proposal"])
     expect(view).not.toHaveProperty(field);
@@ -66,6 +78,7 @@ test("a proposal whose target the owner cannot open is left out, and placeless r
     agent,
     conversationName: null,
     targetVisible: false,
+    deletedRecordIds: [],
   });
   expect(view.place).toEqual({ access: "none" });
   expect(view.proposal).toBeNull();
