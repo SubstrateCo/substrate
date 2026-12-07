@@ -53,6 +53,12 @@ export type AssistantSetup = {
   connected: boolean;
   /** Every line is done now. */
   complete: boolean;
+  /**
+   * One line for the folded Setup row: "Complete", or "Not finished · next: <first open line>".
+   * It names the next step, not a count: a line done before, below an open one, has happened but
+   * does not count yet, so a count would contradict that line.
+   */
+  summary: string;
   /** How the server wakes the assistant; null when it checks only on its own schedule. */
   wake: WakeChannelKind | null;
   /** Instant replies work, so a reply comes at once. Always false without a wake channel. */
@@ -229,10 +235,13 @@ export function assistantSetup(assistant: Assistant): AssistantSetup {
     },
   );
   const doneNow = (key: SetupLineKey) => lines.find((line) => line.key === key)?.state === "done";
+  // "before" follows an open line only, so an unfinished setup always has an open line.
+  const next = lines.find((line) => line.state === "pending" || line.state === "attention");
   return {
     lines,
     connected: doneNow("connected"),
-    complete: lines.every((line) => line.state === "done"),
+    complete: !next,
+    summary: next ? `Not finished · next: ${next.title}` : "Complete",
     wake,
     instant: !!wake && doneNow("instant"),
   };
@@ -248,7 +257,8 @@ export function openSetupSummary(
   testSent: boolean,
 ): string[] {
   return setup.lines.flatMap((line) => {
-    if (line.state === "done") return [];
+    // A line done before has happened; the open line above it is what is still open.
+    if (line.state === "done" || line.state === "before") return [];
     switch (line.key) {
       case "connected":
         return [connectionCopy[assistant.connection.kind].open];

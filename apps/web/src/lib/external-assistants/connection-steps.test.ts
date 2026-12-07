@@ -69,6 +69,7 @@ type Row = [
   fixture: Fixture,
   lines: [string, SetupLineState][],
   status: ExternalAssistantStatus,
+  summary: string,
 ];
 
 const rows: Row[] = [
@@ -82,6 +83,7 @@ const rows: Row[] = [
       ["test", "pending"],
     ],
     "waiting",
+    "Not finished · next: Connected",
   ],
   [
     "muse connected, instant replies not set up by the assistant",
@@ -92,6 +94,7 @@ const rows: Row[] = [
       ["test", "pending"],
     ],
     "setup-incomplete",
+    "Not finished · next: Instant replies",
   ],
   [
     "muse with instant replies, no reply yet",
@@ -102,6 +105,7 @@ const rows: Row[] = [
       ["test", "pending"],
     ],
     "setup-incomplete",
+    "Not finished · next: Test message",
   ],
   [
     "muse verified",
@@ -112,6 +116,7 @@ const rows: Row[] = [
       ["test", "done"],
     ],
     "connected",
+    "Complete",
   ],
   [
     "muse off",
@@ -126,6 +131,7 @@ const rows: Row[] = [
       ["test", "done"],
     ],
     "off",
+    "Complete",
   ],
   [
     "muse after a key replace",
@@ -140,6 +146,7 @@ const rows: Row[] = [
       ["test", "before"],
     ],
     "waiting",
+    "Not finished · next: Connected",
   ],
   // Grok Bot: key, then the owner's webhook.
   [
@@ -151,6 +158,7 @@ const rows: Row[] = [
       ["test", "pending"],
     ],
     "waiting",
+    "Not finished · next: Connected",
   ],
   [
     "grok connected without a webhook",
@@ -161,6 +169,7 @@ const rows: Row[] = [
       ["test", "pending"],
     ],
     "setup-incomplete",
+    "Not finished · next: Instant replies",
   ],
   [
     "grok with a refused webhook",
@@ -171,6 +180,7 @@ const rows: Row[] = [
       ["test", "pending"],
     ],
     "setup-incomplete",
+    "Not finished · next: Instant replies",
   ],
   [
     "grok verified",
@@ -185,6 +195,7 @@ const rows: Row[] = [
       ["test", "done"],
     ],
     "connected",
+    "Complete",
   ],
   [
     "grok off",
@@ -199,6 +210,18 @@ const rows: Row[] = [
       ["test", "done"],
     ],
     "off",
+    "Complete",
+  ],
+  [
+    "grok with a verified webhook before first contact",
+    assistant("grok_bot", { ...key, webhook: verifiedWebhook }),
+    [
+      ["connected", "pending"],
+      ["instant", "before"],
+      ["test", "pending"],
+    ],
+    "waiting",
+    "Not finished · next: Connected",
   ],
   [
     "grok after a key replace",
@@ -213,6 +236,7 @@ const rows: Row[] = [
       ["test", "before"],
     ],
     "waiting",
+    "Not finished · next: Connected",
   ],
   // OpenAI Dots: sign-in, then its own event subscription.
   [
@@ -224,6 +248,7 @@ const rows: Row[] = [
       ["test", "pending"],
     ],
     "not-connected",
+    "Not finished · next: Connected",
   ],
   [
     "dots allowed, before it called in",
@@ -234,6 +259,7 @@ const rows: Row[] = [
       ["test", "pending"],
     ],
     "setup-incomplete",
+    "Not finished · next: Instant replies",
   ],
   [
     "dots called in without subscribing",
@@ -244,6 +270,7 @@ const rows: Row[] = [
       ["test", "pending"],
     ],
     "setup-incomplete",
+    "Not finished · next: Instant replies",
   ],
   [
     "dots verified",
@@ -258,6 +285,7 @@ const rows: Row[] = [
       ["test", "done"],
     ],
     "connected",
+    "Complete",
   ],
   [
     "dots off",
@@ -272,6 +300,7 @@ const rows: Row[] = [
       ["test", "done"],
     ],
     "off",
+    "Complete",
   ],
   [
     "dots disconnected after a reply",
@@ -282,17 +311,20 @@ const rows: Row[] = [
       ["test", "before"],
     ],
     "not-connected",
+    "Not finished · next: Connected",
   ],
 ];
 
 describe("assistantSetup", () => {
-  test.each(rows)("%s", (_, fixture, lines, status) => {
+  test.each(rows)("%s", (_, fixture, lines, status, summary) => {
     const setup = assistantSetup(fixture);
     expect(setup.lines.map((line): [string, SetupLineState] => [line.key, line.state])).toEqual(
       lines,
     );
     expect(setup.complete).toBe(lines.every(([, state]) => state === "done"));
     expect(externalAssistantStatus(fixture)).toBe(status);
+    // The summary names the next open line, so a line done before never reads as not done.
+    expect(setup.summary).toBe(summary);
   });
 
   test("the Connected line says the one thing to do now, per kind", () => {
@@ -408,6 +440,24 @@ describe("openSetupSummary", () => {
       "Instant replies is not working. The assistant checks every few minutes.",
       "The assistant has not answered the test message yet.",
     ]);
+  });
+
+  test("leaves out a line done before: only the open line above it is still open", () => {
+    // The webhook was set up before the first contact.
+    expect(summary(assistant("grok_bot", { ...key, webhook: verifiedWebhook }))).toEqual([
+      "The assistant has not connected yet.",
+      "No test message was sent.",
+    ]);
+    // The first reply happened with the earlier key.
+    expect(
+      summary(
+        assistant(
+          "grok_bot",
+          { keyPrefix: "sbx_ijklmnop", keyCreatedAt: replaced, webhook: verifiedWebhook },
+          { verifiedAt: replied },
+        ),
+      ),
+    ).toEqual(["The assistant has not connected yet."]);
   });
 
   test("is empty once every line is done", () => {

@@ -140,18 +140,15 @@ function InstantRepliesState({
   }
 }
 
-/** "Complete · first reply 2m", or how many checklist lines are done. */
+/** "Complete · first reply 2m", or the next open line. */
 function SetupSummary({ setup, verifiedAt }: { setup: AssistantSetup; verifiedAt: string | null }) {
-  if (setup.complete)
-    return verifiedAt ? (
+  if (setup.complete && verifiedAt)
+    return (
       <>
         Complete · first reply <Timestamp value={verifiedAt} />
       </>
-    ) : (
-      "Complete"
     );
-  const done = setup.lines.filter((line) => line.state === "done").length;
-  return `Not finished · ${done} of ${setup.lines.length} done`;
+  return setup.summary;
 }
 
 /**
