@@ -134,6 +134,7 @@ test("no external text uses terms that exist only for internal agents", () => {
 });
 
 // External callers have their own reply, and search is the operation finder: both exist for them.
+// SAFETY: Object.keys reads the statically defined tool registry.
 const deniedTools = (Object.keys(mcpTools) as McpToolName[]).filter(
   (name) => toolCallPolicy(name, "external") === "deny" && name !== "reply" && name !== "search",
 );

@@ -39,7 +39,11 @@ test("the owner opens an agent DM with their assistant, and only the owner and t
   );
   const [listed] = await alice.listConversations();
   expect(listed!.members).toContainEqual(
-    expect.objectContaining({ actorId: assistant.actorId, agentId: assistant.id, ownerUserId: "alice" }),
+    expect.objectContaining({
+      actorId: assistant.actorId,
+      agentId: assistant.id,
+      ownerUserId: "alice",
+    }),
   );
   const request = await alice.sendMessage(dm.id, "Draft the notes");
   await assistant.chat.sendMessage(dm.id, "Drafted", request.id);
@@ -47,15 +51,14 @@ test("the owner opens an agent DM with their assistant, and only the owner and t
     "Draft the notes",
   ]);
   const sibling = await ownedAgent(f, "alice", "Sibling");
-  for (const reader of [
-    f.messaging("bob"),
-    f.messaging("alice", f.orgA, sibling.actorId),
-  ]) {
+  for (const reader of [f.messaging("bob"), f.messaging("alice", f.orgA, sibling.actorId)]) {
     expect((await reader.listConversations()).map(({ id }) => id)).not.toContain(dm.id);
     expect(await rejection(reader.listMessages(dm.id))).toBeInstanceOf(AccessDeniedError);
   }
   expect(
-    await rejection(f.messaging("bob").createConversation({ kind: "agent_dm", agentIds: [assistant.id] })),
+    await rejection(
+      f.messaging("bob").createConversation({ kind: "agent_dm", agentIds: [assistant.id] }),
+    ),
   ).toBeInstanceOf(AccessDeniedError);
 });
 
@@ -109,9 +112,9 @@ test("the assistant reads and posts where it was added, never beyond its owner's
   );
   await alice.leaveConversation(team.id);
   expect(await rejection(assistant.chat.listMessages(team.id))).toBeInstanceOf(AccessDeniedError);
-  expect(await rejection(assistant.chat.sendMessage(team.id, "Still here?", root.id))).toBeInstanceOf(
-    AccessDeniedError,
-  );
+  expect(
+    await rejection(assistant.chat.sendMessage(team.id, "Still here?", root.id)),
+  ).toBeInstanceOf(AccessDeniedError);
 });
 
 test("an assistant's message shows its name, avatar and owner, and only the owner edits it", async () => {

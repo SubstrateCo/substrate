@@ -18,7 +18,11 @@ export const wakeEvent = z.strictObject({
 export type WakeEvent = z.infer<typeof wakeEvent>;
 
 /** Why a signal URL answers 410 Gone. */
-export const signalEndedReasons = ["credential_replaced", "url_replaced", "assistant_removed"] as const;
+export const signalEndedReasons = [
+  "credential_replaced",
+  "url_replaced",
+  "assistant_removed",
+] as const;
 export type SignalEndedReason = (typeof signalEndedReasons)[number];
 
 /** What the assistant does after its signal URL ended, in plain words. */

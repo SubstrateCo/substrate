@@ -1,5 +1,5 @@
-import type { AppId } from "../../apps/index.ts";
 import { enabledStartupSkills } from "../../agent-tools/skills/registry.ts";
+import type { AppId } from "../../apps/index.ts";
 import { externalPolicy } from "./policy.ts";
 import { adaptForExternal } from "./substitutions.ts";
 

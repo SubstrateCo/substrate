@@ -121,7 +121,10 @@ test("issuing a key replaces the previous one and stores only its hash", async (
     new Set([hashExternalKey(first.key), hashExternalKey(second.key)]),
   );
   const [listed] = await owner.list();
-  expect(listed!.connection).toMatchObject({ keyPrefix: second.keyPrefix, lastSeenAt: expect.any(String) });
+  expect(listed!.connection).toMatchObject({
+    keyPrefix: second.keyPrefix,
+    lastSeenAt: expect.any(String),
+  });
 });
 
 test("authentication records a key's use at most once a minute", async () => {

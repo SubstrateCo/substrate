@@ -9,7 +9,9 @@ test("every tool input is one strict object with named fields", () => {
   const hidden = Object.entries(tools)
     .filter(([, tool]) => {
       const schema = z.toJSONSchema(tool.input, { io: "input" });
-      return schema.type !== "object" || !schema.properties || schema.additionalProperties !== false;
+      return (
+        schema.type !== "object" || !schema.properties || schema.additionalProperties !== false
+      );
     })
     .map(([name]) => name);
   expect(hidden).toEqual([]);

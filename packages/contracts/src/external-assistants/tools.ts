@@ -120,7 +120,9 @@ export const externalStaticTools = {
             .describe("A conversation you can open. Set this or recordId."),
           recordId: id
             .optional()
-            .describe("A record whose shared discussion gets the post. Set this or conversationId."),
+            .describe(
+              "A record whose shared discussion gets the post. Set this or conversationId.",
+            ),
           threadId: id.describe("The root message of the thread to reply under."),
         })
         .optional()
@@ -163,7 +165,9 @@ export const externalStaticTools = {
       signalUrl: z
         .string()
         .nullable()
-        .describe("The new URL, only when this call issued it. Save it now: it is not shown again."),
+        .describe(
+          "The new URL, only when this call issued it. Save it now: it is not shown again.",
+        ),
       signalUrlStatus,
       pollAfterSeconds: z
         .number()
@@ -192,7 +196,10 @@ const getSkillBase = {
 /** get_skill, with the names of the skills it serves in its description. */
 export function getSkillTool(names: readonly string[]): typeof getSkillBase {
   if (names.length === 0) return getSkillBase;
-  return { ...getSkillBase, description: `${getSkillBase.description} Skills: ${names.join(", ")}.` };
+  return {
+    ...getSkillBase,
+    description: `${getSkillBase.description} Skills: ${names.join(", ")}.`,
+  };
 }
 
 /** Every direct tool of an external assistant. */

@@ -13,7 +13,13 @@ const f = setupDatabase();
 async function connected(organizationId = f.orgA) {
   const [assistant] = await f.db
     .insert(externalAssistants)
-    .values({ userId: "alice", organizationId, provider: "muse", name: "Muse", avatarCode: "100000" })
+    .values({
+      userId: "alice",
+      organizationId,
+      provider: "muse",
+      name: "Muse",
+      avatarCode: "100000",
+    })
     .returning();
   const actor = await createActor(f.db, {
     organizationId,
@@ -60,7 +66,10 @@ test("disabling or removing the assistant, or the owner leaving, makes its actor
     [{ deletedAt: new Date() }, { deletedAt: null }],
   ] as const;
   for (const [change, undo] of changes) {
-    await f.db.update(externalAssistants).set(change).where(eq(externalAssistants.id, assistant.id));
+    await f.db
+      .update(externalAssistants)
+      .set(change)
+      .where(eq(externalAssistants.id, assistant.id));
     expect(await isActive(actor.entityId)).toBe(false);
     expect(await rejection(workspace(actor.entityId))).toBeInstanceOf(AccessDeniedError);
     await f.db.update(externalAssistants).set(undo).where(eq(externalAssistants.id, assistant.id));
@@ -94,7 +103,11 @@ test("the database keeps one actor per assistant and organization, of one agent 
   const { assistant, actor } = await connected();
   expect(
     await rejection(
-      createActor(f.db, { organizationId: f.orgA, type: "agent", externalAssistantId: assistant.id }),
+      createActor(f.db, {
+        organizationId: f.orgA,
+        type: "agent",
+        externalAssistantId: assistant.id,
+      }),
     ),
   ).toMatchObject({ cause: { code: "23505" } });
   const [agent] = await f.db

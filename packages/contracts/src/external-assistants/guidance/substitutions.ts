@@ -84,7 +84,7 @@ const localFiles: readonly ExternalSubstitution[] = [
   },
   {
     source: "substrate-messaging",
-    find: "- To send a file, use `attachments` on `reply` with its file locator. For a generated file, first call `upload_file` with `requestId`, the file's full `path` and `contentType`. Never send a local path as if your owner could open it. An attachment-only reply sets `body: \"\"`.\n- Sharing a readable attachment gives all destination readers access to its bytes. Share only the files and audience your owner requested. Uploads and attachment sharing require an interactive turn.\n",
+    find: '- To send a file, use `attachments` on `reply` with its file locator. For a generated file, first call `upload_file` with `requestId`, the file\'s full `path` and `contentType`. Never send a local path as if your owner could open it. An attachment-only reply sets `body: ""`.\n- Sharing a readable attachment gives all destination readers access to its bytes. Share only the files and audience your owner requested. Uploads and attachment sharing require an interactive turn.\n',
     replace:
       "- reply cannot send files. Name the file and say where it is, or ask your owner to attach it in Substrate.\n",
   },
@@ -114,7 +114,8 @@ const deniedTools: readonly ExternalSubstitution[] = [
   {
     source: "substrate-records",
     find: "- A deletion always waits for your owner's approval. The call returns APPROVAL_PENDING, and the result arrives as a new item in a later turn. Do not retry it or work around it.\n- Sharing runs at once, but only in an interactive turn. Share and assign records only to people,",
-    replace: "- Ask your owner to delete or share a record in Substrate. Assign records only to people,",
+    replace:
+      "- Ask your owner to delete or share a record in Substrate. Assign records only to people,",
   },
   {
     source: "substrate-messaging",
@@ -123,13 +124,13 @@ const deniedTools: readonly ExternalSubstitution[] = [
   },
   {
     source: "substrate-messaging",
-    find: "## New channels\n\n- When your owner asks for a new channel, call `create_channel` with `requestId` and `name`. Their request is the approval. First look for a channel with the same purpose: `search` with `match: \"name\"` and `type: \"conversation\"`.\n- Your owner becomes the channel's owner and first member. Put the people they name in `memberActorIds`, with actor IDs from `list_assignees`; only people of this workspace can join, never agents.\n- A channel is public unless you set `private: true`: everyone in the workspace can read a public one. Use private when your owner says so, or names a closed group for something confidential.\n- The new channel is empty and you post only in threads, so you cannot write its first message. Tell your owner the channel is ready and mention it as `@[channel:<conversationId>]`.\n- It runs at once, only in an interactive turn. You cannot add or remove members later, or delete a channel: your owner does that in Messages.\n",
+    find: '## New channels\n\n- When your owner asks for a new channel, call `create_channel` with `requestId` and `name`. Their request is the approval. First look for a channel with the same purpose: `search` with `match: "name"` and `type: "conversation"`.\n- Your owner becomes the channel\'s owner and first member. Put the people they name in `memberActorIds`, with actor IDs from `list_assignees`; only people of this workspace can join, never agents.\n- A channel is public unless you set `private: true`: everyone in the workspace can read a public one. Use private when your owner says so, or names a closed group for something confidential.\n- The new channel is empty and you post only in threads, so you cannot write its first message. Tell your owner the channel is ready and mention it as `@[channel:<conversationId>]`.\n- It runs at once, only in an interactive turn. You cannot add or remove members later, or delete a channel: your owner does that in Messages.\n',
     replace:
       "## New channels\n\nYou cannot create channels. Ask your owner to create one in Messages.\n",
   },
   {
     source: "substrate-messaging",
-    find: "## Settling threads\n\n- When your owner says a thread is done, resolved or handled, call `settle_thread` with `requestId` and any message ID in the thread. Set `settled: false` to reopen it.\n- A settled thread folds into one row for everyone. Later replies keep it settled. `read_conversation` and `read_thread` show `settled` with who settled it and when.\n- Settling posts nothing: report it in your reply. Settle only threads your owner points to.\n\n## Moving messages\n\n- To move a whole thread to another channel, call `move_messages` with `requestId`, the root message ID in `messageIds`, `to: \"channel\"` and the channel's `conversationId` from `list_conversations`. Its replies move with it. Do not repost the messages with `reply`: a move keeps authors, times, reactions and files.\n- To regroup messages inside one conversation, use `to` \"thread\", \"top_level\" or \"new_thread\" instead.\n- Agent replies must stay in threads. Do not move them to the top level or make them the root of a new thread.\n- Your owner approves each move before it runs. Tell your owner what you proposed in your reply.\n",
+    find: '## Settling threads\n\n- When your owner says a thread is done, resolved or handled, call `settle_thread` with `requestId` and any message ID in the thread. Set `settled: false` to reopen it.\n- A settled thread folds into one row for everyone. Later replies keep it settled. `read_conversation` and `read_thread` show `settled` with who settled it and when.\n- Settling posts nothing: report it in your reply. Settle only threads your owner points to.\n\n## Moving messages\n\n- To move a whole thread to another channel, call `move_messages` with `requestId`, the root message ID in `messageIds`, `to: "channel"` and the channel\'s `conversationId` from `list_conversations`. Its replies move with it. Do not repost the messages with `reply`: a move keeps authors, times, reactions and files.\n- To regroup messages inside one conversation, use `to` "thread", "top_level" or "new_thread" instead.\n- Agent replies must stay in threads. Do not move them to the top level or make them the root of a new thread.\n- Your owner approves each move before it runs. Tell your owner what you proposed in your reply.\n',
     replace:
       "## Settling and moving threads\n\nYou cannot settle threads or move messages. Ask your owner to do it in Messages. Do not repost messages with `reply` to move them.\n",
   },
@@ -141,7 +142,7 @@ const deniedTools: readonly ExternalSubstitution[] = [
   },
   {
     source: "substrate-contacts",
-    find: "- Use `delete_records` with `recordType: \"contact_interaction\"` only when your owner asks; it waits for your owner's approval.\n",
+    find: '- Use `delete_records` with `recordType: "contact_interaction"` only when your owner asks; it waits for your owner\'s approval.\n',
     replace: "- Ask your owner to delete an interaction in Substrate.\n",
   },
   {
@@ -161,12 +162,12 @@ const deniedTools: readonly ExternalSubstitution[] = [
   },
   {
     source: "substrate-tasks",
-    find: "- `delete_records` with `recordType: \"task\"` deletes the tasks in `recordIds` and all their subtasks.\n",
+    find: '- `delete_records` with `recordType: "task"` deletes the tasks in `recordIds` and all their subtasks.\n',
     replace: "",
   },
   {
     source: "substrate-tasks",
-    find: "- `delete_records` with `recordType: \"project\"` needs owner access and archived projects. Archive them first.\n- `share_record` with a project ID gives a person `view`, `comment`, `edit` or `owner` access; `level: null` removes it. Use actor IDs from `get_record` detail.members or `list_assignees`.\n",
+    find: '- `delete_records` with `recordType: "project"` needs owner access and archived projects. Archive them first.\n- `share_record` with a project ID gives a person `view`, `comment`, `edit` or `owner` access; `level: null` removes it. Use actor IDs from `get_record` detail.members or `list_assignees`.\n',
     replace: "- Ask your owner to delete tasks or projects, or to share a project, in Substrate.\n",
   },
   {

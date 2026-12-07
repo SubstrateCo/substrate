@@ -9,13 +9,15 @@ import { alias } from "drizzle-orm/pg-core";
 
 export function activeActorCondition(
   actor: {
-    [Key in
-      | "disabledAt"
-      | "type"
-      | "organizationId"
-      | "userId"
-      | "userAgentId"
-      | "externalAssistantId"]: SQLWrapper;
+    [
+      Key in
+        | "disabledAt"
+        | "type"
+        | "organizationId"
+        | "userId"
+        | "userAgentId"
+        | "externalAssistantId"
+    ]: SQLWrapper;
   } = actors,
 ) {
   /** The owner of the actor's enabled user agent or external assistant. An actor has one at most. */

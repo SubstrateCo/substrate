@@ -1,10 +1,10 @@
 import { messagingLimits } from "@substrate/contracts/messaging/input";
 
+import { externalAssistants } from "../../../core/actors/external-assistants.schema";
 import {
   ensureHumanActors,
   ownedAgentActors,
 } from "../../../core/actors/provisioning/provisioning";
-import { externalAssistants } from "../../../core/actors/external-assistants.schema";
 import { actors } from "../../../core/actors/schema";
 import { user } from "../../../core/authentication/schema";
 import { normalizeEmail } from "../../../core/contacts/email";

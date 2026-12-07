@@ -1,5 +1,5 @@
-import type { AppId } from "../../apps/index.ts";
 import { appSection } from "../../agent-tools/defaults.ts";
+import type { AppId } from "../../apps/index.ts";
 import { externalRulesSkillName, externalSkills } from "./skills.ts";
 import { adaptForExternal } from "./substitutions.ts";
 import { EXTERNAL_GUIDANCE_VERSION } from "./version.ts";

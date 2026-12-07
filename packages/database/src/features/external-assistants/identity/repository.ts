@@ -12,7 +12,6 @@ import {
 } from "@substrate/contracts/external-assistants";
 import { newId } from "@substrate/contracts/ids";
 import { realtimeKeys } from "@substrate/contracts/realtime";
-import { createHash } from "node:crypto";
 
 import { activeActorCondition } from "../../../core/actors/access";
 import { externalAssistants } from "../../../core/actors/external-assistants.schema";
@@ -26,6 +25,7 @@ import { AccessDeniedError, ValidationError, violatedConstraint } from "../../..
 import { deleteExternalAssistantDirectMessages } from "../../messaging/conversations/direct-messages/agent-dms";
 import { externalAssistantCredentials } from "./credentials.schema";
 import { and, count, eq, isNull, lt, or, sql } from "drizzle-orm";
+import { createHash } from "node:crypto";
 
 type AssistantRow = typeof externalAssistants.$inferSelect;
 type LiveCredential = { keyPrefix: string; createdAt: Date; lastUsedAt: Date | null } | null;
@@ -93,7 +93,10 @@ export function createExternalAssistantRepository(
   function changed(tx: DatabaseExecutor, shown: boolean) {
     effectsFor(tx).hint({ audience: realtimeKeys.user(userId), domain: "agents" });
     if (shown)
-      effectsFor(tx).hint({ audience: realtimeKeys.organization(organizationId), domain: "profile" });
+      effectsFor(tx).hint({
+        audience: realtimeKeys.organization(organizationId),
+        domain: "profile",
+      });
   }
   function select(tx: DatabaseExecutor, where: ReturnType<typeof own>) {
     return tx
