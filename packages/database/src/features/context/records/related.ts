@@ -199,10 +199,31 @@ async function messagePage(
   const extra = recordAdapter(type).messages;
   const before = cursorParts(cursor, messageCursor);
   const createdAt = sql`date_trunc('milliseconds', ${messagingMessages.createdAt})`;
-  const older = (purpose: SQL) =>
-    before
-      ? sql`(${createdAt}, ${messagingMessages.id}, ${purpose}) < (${instant(before[0]!)}, ${before[1]}::uuid, ${before[2]}::text)`
-      : undefined;
+  // Each message shows once, so time and message ID order the page. The cursor keeps its purpose.
+  const older = before
+    ? sql`(${createdAt}, ${messagingMessages.id}) < (${instant(before[0]!)}, ${before[1]}::uuid)`
+    : undefined;
+  const referencedIds = extra?.referencedIds?.(record);
+  const conversationIds = extra?.conversationIds?.(record);
+  const rank = (purpose: SQL) =>
+    sql`CASE ${purpose} WHEN 'source' THEN 3 WHEN 'association' THEN 2 ELSE 1 END`;
+  /**
+   * The message is a thread root of a discussion that the second query reads. Its reference and
+   * its message share their conversation, so the reader can see both rows or neither.
+   */
+  const inDiscussion = sql`coalesce((${messagingMessages.threadId} IS NULL
+    AND ${messagingMessages.deletedAt} IS NULL
+    AND (${messagingConversations.subjectEntityId} = ${entityId}
+      ${conversationIds ? sql`OR ${messagingConversations.id} IN (${conversationIds})` : sql``})), false)`;
+  /** Another reference of the message to the record ranks higher: source, association, mention. */
+  const outranked = sql`EXISTS (SELECT 1 FROM ${messageEntityReferences} preferred
+    WHERE preferred.organization_id = ${ctx.scope.organizationId}
+      AND preferred.message_id = ${messageEntityReferences.messageId}
+      AND (preferred.entity_id = ${entityId}
+        ${referencedIds ? sql`OR preferred.entity_id IN (${referencedIds})` : sql``})
+      AND (${rank(sql`preferred.purpose`)} > ${rank(sql`${messageEntityReferences.purpose}`)}
+        OR (${rank(sql`preferred.purpose`)} = ${rank(sql`${messageEntityReferences.purpose}`)}
+          AND preferred.entity_id < ${messageEntityReferences.entityId})))`;
   const message = {
     messageId: messagingMessages.id,
     conversationId: messagingConversations.id,
@@ -241,12 +262,14 @@ async function messagePage(
         eq(messageEntityReferences.organizationId, ctx.scope.organizationId),
         or(
           eq(messageEntityReferences.entityId, entityId),
-          extra?.referencedIds
-            ? sql`${messageEntityReferences.entityId} IN (${extra.referencedIds(record)})`
+          referencedIds
+            ? sql`${messageEntityReferences.entityId} IN (${referencedIds})`
             : undefined,
         ),
+        sql`NOT ${inDiscussion}`,
+        sql`NOT ${outranked}`,
         visibleConversations(db, identity),
-        older(purpose),
+        older,
       ),
     )
     .orderBy(desc(createdAt), desc(messagingMessages.id), desc(purpose))
@@ -270,29 +293,25 @@ async function messagePage(
         eq(messagingConversations.organizationId, ctx.scope.organizationId),
         or(
           eq(messagingConversations.subjectEntityId, entityId),
-          extra?.conversationIds
-            ? sql`${messagingConversations.id} IN (${extra.conversationIds(record)})`
-            : undefined,
+          conversationIds ? sql`${messagingConversations.id} IN (${conversationIds})` : undefined,
         ),
         isNull(messagingMessages.threadId),
         isNull(messagingMessages.deletedAt),
         visibleConversations(db, identity),
-        older(discussion),
+        older,
       ),
     )
     .orderBy(desc(createdAt), desc(messagingMessages.id))
     .limit(limit + 1);
+  // The two queries read different messages. Newest first by (time, message ID), the order of each
+  // query and of the cursor.
   const rows = (await Promise.all([referenced, discussions])).flat();
-  // Newest first by (time, message ID, purpose), the order of each query and of the cursor.
   const descending = (x: bigint | string, y: bigint | string) => {
     if (x === y) return 0;
     return x < y ? 1 : -1;
   };
   rows.sort(
-    (a, b) =>
-      descending(BigInt(a.at), BigInt(b.at)) ||
-      descending(a.messageId, b.messageId) ||
-      descending(a.purpose, b.purpose),
+    (a, b) => descending(BigInt(a.at), BigInt(b.at)) || descending(a.messageId, b.messageId),
   );
   const page = rows.slice(0, limit);
   const last = rows.length > limit ? page.at(-1) : undefined;
