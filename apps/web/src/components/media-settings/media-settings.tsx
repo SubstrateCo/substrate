@@ -8,6 +8,7 @@ import { SettingsPanel } from "@/components/layout/settings-page";
 import {
   SettingsCard,
   SettingsFooter,
+  SettingsNote,
   SettingsRow,
   SettingsSection,
   SettingsToggle,
@@ -163,12 +164,21 @@ function useMediaTest() {
   };
 }
 
+const noDevicesListed = "No devices listed. Connect a device and allow access with a test.";
+
+/** True when a row would only say that no devices of its kind are listed. */
+function lacksDevices(kind: MediaDeviceKind, savedId: string, devices: MediaDeviceInfo[]) {
+  if (savedId && !resolveMediaDeviceId(savedId, kind, devices)) return false;
+  return !devices.some((device) => device.kind === kind && device.deviceId);
+}
+
 function MediaDeviceSelect({
   label,
   kind,
   savedId,
   devices,
   disabled,
+  hideNoDevices,
   onChange,
   test,
   children,
@@ -178,6 +188,8 @@ function MediaDeviceSelect({
   savedId: string;
   devices: MediaDeviceInfo[];
   disabled?: boolean;
+  /** The card states once that no devices are listed. */
+  hideNoDevices?: boolean;
   onChange: (id: string) => void;
   test: ReactNode;
   children?: ReactNode;
@@ -190,8 +202,7 @@ function MediaDeviceSelect({
   else if (disabled) description = "Media devices are unavailable in this app environment.";
   else if (savedId && !resolved)
     description = "Saved device unavailable. Using System default until it reconnects.";
-  else if (available.length === 0)
-    description = "No devices listed. Connect a device and allow access with a test.";
+  else if (available.length === 0 && !hideNoDevices) description = noDevicesListed;
   return (
     <SettingsRow
       label={label}
@@ -247,6 +258,16 @@ export function MediaSettings({ userId }: { userId: string }) {
     typeof HTMLMediaElement !== "undefined" &&
     // oxlint-disable-next-line deslop/no-runtime-typeof -- Output routing is an optional browser capability.
     typeof HTMLMediaElement.prototype.setSinkId === "function";
+  const rows: { kind: MediaDeviceKind; savedId: string; disabled: boolean }[] = [
+    { kind: "audioinput", savedId: current.microphoneId, disabled: !supported },
+    { kind: "audiooutput", savedId: current.speakerId, disabled: !outputSupported },
+    { kind: "videoinput", savedId: current.cameraId, disabled: !supported },
+  ];
+  const enabledRows = rows.filter((row) => !row.disabled);
+  // One fact for the whole card: say it once instead of under each row.
+  const noDevicesInCard =
+    enabledRows.length > 1 &&
+    enabledRows.every((row) => lacksDevices(row.kind, row.savedId, devices));
 
   useEffect(() => mediaDevicePreference(userId).subscribe(stop), [userId, stop]);
   useEffect(() => {
@@ -335,6 +356,7 @@ export function MediaSettings({ userId }: { userId: string }) {
               savedId={current.microphoneId}
               devices={devices}
               disabled={!supported}
+              hideNoDevices={noDevicesInCard}
               onChange={(id) => change("microphoneId", id)}
               test={controls("microphone", "Test")}
             >
@@ -366,6 +388,7 @@ export function MediaSettings({ userId }: { userId: string }) {
               savedId={current.speakerId}
               devices={devices}
               disabled={!outputSupported}
+              hideNoDevices={noDevicesInCard}
               onChange={(id) => change("speakerId", id)}
               test={controls("speaker", "Test")}
             >
@@ -382,6 +405,7 @@ export function MediaSettings({ userId }: { userId: string }) {
               savedId={current.cameraId}
               devices={devices}
               disabled={!supported}
+              hideNoDevices={noDevicesInCard}
               onChange={(id) => change("cameraId", id)}
               test={controls("camera", "Preview")}
             >
@@ -397,6 +421,7 @@ export function MediaSettings({ userId }: { userId: string }) {
               )}
             </MediaDeviceSelect>
           </div>
+          {noDevicesInCard && <SettingsNote>{noDevicesListed}</SettingsNote>}
           {test.error && (
             <p role="alert" className="px-3 text-sm text-destructive">
               {test.error}

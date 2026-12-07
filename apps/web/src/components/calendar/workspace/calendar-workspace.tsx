@@ -319,6 +319,12 @@ function CalendarEvents({
   const titleDate = view === "week" ? days[3]! : anchor;
   const unit = view === "agenda" ? "two weeks" : view;
   const health = calendarHealth(settings.data, accessRequired);
+  // With no calendar there is nothing to page through or lay out. Unknown until settings load.
+  const noCalendars = !!settings.data && calendarGroups.length === 0;
+  let title = "Calendar";
+  if (!noCalendars)
+    title =
+      view !== "agenda" ? formatMonthYear(titleDate) : formatDateRange(days[0]!, days.at(-1)!, now);
   const grid = { days, events: visible, now, selectedEventId: eventId, eventLink };
   let body: ReactNode;
   // A failed settings refresh keeps the calendar; the query's refresh toast reports it.
@@ -398,57 +404,57 @@ function CalendarEvents({
     >
       <PageHeader
         variant="pane"
-        title={
-          <span className="my-2 block">
-            {view !== "agenda"
-              ? formatMonthYear(titleDate)
-              : formatDateRange(days[0]!, days.at(-1)!, now)}
-          </span>
-        }
+        title={<span className="my-2 block">{title}</span>}
         className="h-auto min-h-12 flex-wrap [&>div:last-child]:max-w-full [&>div:last-child]:shrink"
         actions={
-          <div className="my-2 flex max-w-full flex-wrap items-center gap-2">
-            {/* In the toolbar, not above the grid, so a late warning never pushes the calendar down. */}
-            {health && <CalendarHealthChip health={health} mobile={mobile} />}
-            {/* A phone shows Today only when it can move, so the range and its controls share a row. */}
-            {!(mobile && showsToday) && (
-              <Button
-                variant="outline"
-                size={mobile ? "selection" : "sm"}
-                disabled={showsToday}
-                onClick={() => search({ date: undefined })}
-              >
-                Today
-              </Button>
-            )}
-            <div role="group" aria-label="Change period" className="flex gap-0.5">
-              <StepButton
-                label={`Previous ${unit}`}
-                direction="previous"
-                mobile={mobile}
-                onClick={() => search({ date: shiftAnchor(view, anchor, -1) })}
-              />
-              <StepButton
-                label={`Next ${unit}`}
-                direction="next"
-                mobile={mobile}
-                onClick={() => search({ date: shiftAnchor(view, anchor, 1) })}
-              />
+          (health || !noCalendars) && (
+            <div className="my-2 flex max-w-full flex-wrap items-center gap-2">
+              {/* In the toolbar, not above the grid, so a late warning never pushes the calendar down. */}
+              {health && <CalendarHealthChip health={health} mobile={mobile} />}
+              {/* A phone shows Today only when it can move, so the range and its controls share a row. */}
+              {!noCalendars && !(mobile && showsToday) && (
+                <Button
+                  variant="outline"
+                  size={mobile ? "selection" : "sm"}
+                  disabled={showsToday}
+                  onClick={() => search({ date: undefined })}
+                >
+                  Today
+                </Button>
+              )}
+              {!noCalendars && (
+                <>
+                  <div role="group" aria-label="Change period" className="flex gap-0.5">
+                    <StepButton
+                      label={`Previous ${unit}`}
+                      direction="previous"
+                      mobile={mobile}
+                      onClick={() => search({ date: shiftAnchor(view, anchor, -1) })}
+                    />
+                    <StepButton
+                      label={`Next ${unit}`}
+                      direction="next"
+                      mobile={mobile}
+                      onClick={() => search({ date: shiftAnchor(view, anchor, 1) })}
+                    />
+                  </div>
+                  <OptionSelect
+                    value={view}
+                    options={viewOptions}
+                    onChange={(next) => {
+                      preferences.calendarView.write(next);
+                      search({ view: next, date: date ? formatDateOnly(anchor) : undefined });
+                    }}
+                    trigger={{
+                      size: "sm",
+                      className: "min-h-11 md:min-h-0",
+                      "aria-label": "Calendar view",
+                    }}
+                  />
+                </>
+              )}
             </div>
-            <OptionSelect
-              value={view}
-              options={viewOptions}
-              onChange={(next) => {
-                preferences.calendarView.write(next);
-                search({ view: next, date: date ? formatDateOnly(anchor) : undefined });
-              }}
-              trigger={{
-                size: "sm",
-                className: "min-h-11 md:min-h-0",
-                "aria-label": "Calendar view",
-              }}
-            />
-          </div>
+          )
         }
       />
       {calendarGroups.length > 0 && (
