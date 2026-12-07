@@ -1,18 +1,15 @@
 import { useNewAgentWizard } from "@/components/agents/create/new-agent-wizard";
 import { PageHeader } from "@/components/layout/page-header";
-import { Button } from "@/components/ui/button";
 import { Bot } from "lucide-react";
 
 /**
  * The page a new member sees in a workspace where they have no agent yet. It walks them through
- * their first agent, or lets them choose a ready-made blueprint from the marketplace.
+ * their first agent and has no way out: the workspace opens once the agent exists.
  */
 export function FirstAgentOnboarding({
   onCreated,
-  onBrowseMarketplace,
 }: {
   onCreated: (id: string) => void | Promise<void>;
-  onBrowseMarketplace: () => void;
 }) {
   const wizard = useNewAgentWizard(onCreated);
   return (
@@ -28,14 +25,6 @@ export function FirstAgentOnboarding({
             description="An agent works for you in Substrate. It answers your messages, helps in conversations you add it to, and runs routines on a schedule. Anything beyond a reply waits for your approval."
           />
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={wizard.pending}
-          onClick={onBrowseMarketplace}
-        >
-          Choose from marketplace
-        </Button>
         {wizard.stepList}
         <p className="text-sm text-muted-foreground">{wizard.description}</p>
         <div className="grid min-w-0 gap-4">{wizard.fields}</div>

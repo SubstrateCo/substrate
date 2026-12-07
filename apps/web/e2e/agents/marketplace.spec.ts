@@ -3,27 +3,20 @@ import { marketplaceTemplate } from "@substrate/contracts/agents/marketplace";
 import { isolateContext, test, visit } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
 
-test("first-agent onboarding does not trap a desktop user before or after adding a marketplace blueprint", async ({
+test("a marketplace deep link does not bypass the existing first-agent onboarding", async ({
   account,
   client,
 }) => {
-  test.setTimeout(30_000);
-  const installationId = crypto.randomUUID();
-  const headers = { "x-substrate-installation": installationId };
-  const registered = await account.request.post("/api/v1/agent-work/device/register", {
-    data: { installationId, name: "Marketplace regression desktop", platform: "darwin" },
-  });
-  expect(registered.ok(), await registered.text()).toBe(true);
   const list = async () => {
-    const response = await account.request.post("/api/v1/agents/list", { headers, data: {} });
+    const response = await account.request.post("/api/v1/agents/list", { data: {} });
     expect(response.ok(), await response.text()).toBe(true);
     return (await response.json()).data.agents;
   };
   expect(await list()).toHaveLength(0);
   const user = await client(account);
   isolateContext(user.page);
-  // Only native harness discovery is simulated. Catalog, authentication and installation use
-  // the real backend. Native file preparation is covered by the desktop controller tests.
+  // Only native harness discovery is simulated. Authentication and the empty agent catalog
+  // use the real backend. Marketplace is not an alternative first-agent onboarding flow.
   await user.page.addInitScript((organizationId) => {
     Object.defineProperty(window, "substrateHarness", {
       value: {
@@ -42,54 +35,21 @@ test("first-agent onboarding does not trap a desktop user before or after adding
       },
     });
   }, account.organizationId);
-  await user.page.route("**/api/v1/agents/marketplace/install", (route) =>
-    route.continue({ headers: { ...route.request().headers(), ...headers } }),
-  );
-  await visit(user, undefined, "/agents");
+  await visit(user, undefined, "/agents", { section: "marketplace" });
   const onboarding = user.page.getByRole("heading", {
     name: "Set up your first agent",
     exact: true,
   });
   await expect(onboarding).toBeVisible();
-  await user.page.getByRole("button", { name: "Choose from marketplace", exact: true }).click();
-  // A direct reload with zero agents must remain in the marketplace, not return to the gate.
-  await user.page.reload();
-  await user.page.getByRole("button", { name: "View Chief Bot", exact: true }).click();
-  await user.page.getByRole("button", { name: "Add agent", exact: true }).click();
-  await user.page.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }).click();
-  expect(await list()).toHaveLength(0);
-  await user.page.goBack();
-  await expect(onboarding).toBeVisible();
-  await user.page.getByRole("button", { name: "Choose from marketplace", exact: true }).click();
-  await user.page.getByRole("button", { name: "View Chief Bot", exact: true }).click();
-  await user.page.getByRole("button", { name: "Add agent", exact: true }).click();
-  const installed = user.page.waitForResponse(
-    (response) =>
-      response.url().endsWith("/api/v1/agents/marketplace/install") &&
-      response.request().method() === "POST",
+  await expect(
+    user.page.getByRole("button", { name: "Choose from marketplace", exact: true }),
+  ).toHaveCount(0);
+  await expect(user.page.getByRole("button", { name: "View Chief Bot", exact: true })).toHaveCount(
+    0,
   );
-  await user.page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Add agent", exact: true })
-    .click();
-  const result = await installed;
-  expect(result.ok(), await result.text()).toBe(true);
-  const agent = (await result.json()).data;
-  expect(agent.enabled).toBe(false);
-  expect(agent.marketplace.templateId).toBe("chief-bot");
-  await user.page.getByRole("button", { name: "Agent settings", exact: true }).click();
-  await expect(
-    user.page.getByRole("region", { name: "Agent settings", exact: true }),
-  ).toBeVisible();
-  await expect(onboarding).toHaveCount(0);
   await user.page.reload();
-  await expect(
-    user.page.getByRole("region", { name: "Agent settings", exact: true }),
-  ).toBeVisible();
-  await expect(onboarding).toHaveCount(0);
-  const agents = await list();
-  expect(agents).toHaveLength(1);
-  expect(agents[0].id).toBe(agent.id);
+  await expect(onboarding).toBeVisible();
+  expect(await list()).toHaveLength(0);
 });
 
 test("starting from a marketplace template never sends its prompt or overwrites an existing draft", async ({

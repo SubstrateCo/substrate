@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useLocation, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 
 import { useState, type ReactNode } from "react";
 
@@ -18,16 +18,12 @@ const starterMessage = "Hi! Tell me what you can do for me.";
 
 /**
  * Shows the first agent onboarding instead of the workspace while the member has no agent in it.
- * The marketplace remains reachable so a blueprint can be the member's first agent. Manual
- * setup stays open until its completion navigation, even when the catalog refreshes first.
+ * Once it shows, it stays until the new agent's page opens, so the refreshed catalog does not
+ * close it halfway through.
  */
 export function FirstAgentGate({ children }: { children: ReactNode }) {
   const { userId, organizationId } = useWorkspaceScope();
   const navigate = useNavigate();
-  const marketplace = useLocation({
-    select: (location) =>
-      location.pathname === "/agents" && location.search.section === "marketplace",
-  });
   const desktop = !!harnessBridge();
   // A meeting window shows only its meeting.
   const meetingWindow = useMeetingWindowRoute();
@@ -38,16 +34,11 @@ export function FirstAgentGate({ children }: { children: ReactNode }) {
   const directMessage = useDirectMessage(organizationId);
   const writeDraft = useWriteComposerDraft(organizationId);
   const [onboarding, setOnboarding] = useState(false);
-  const needed = !meetingWindow && !marketplace && needsFirstAgent(desktop, resourceState(catalog));
-  // Leaving manual setup for a blueprint must not reopen the wizard after that agent is added.
-  if (marketplace && onboarding) setOnboarding(false);
+  const needed = !meetingWindow && needsFirstAgent(desktop, resourceState(catalog));
   if (needed && !onboarding) setOnboarding(true);
-  if (marketplace || (!needed && !onboarding)) return children;
+  if (!needed && !onboarding) return children;
   return (
     <FirstAgentOnboarding
-      onBrowseMarketplace={() =>
-        void navigate(agentLink(organizationId, undefined, { section: "marketplace" }))
-      }
       onCreated={async (agentId) => {
         // The agent page offers to start the conversation again if this fails.
         const conversation = await directMessage
