@@ -273,6 +273,20 @@ describe("request placement", () => {
     expect(ids(cards)).toEqual({ reply: ["anchored"], ask: ["turn-placed"] });
   });
 
+  test("only open requests show here; closed ones leave no result in the conversation", () => {
+    const { cards } = requestPlacements(
+      [
+        request({ id: "open" }),
+        request({ id: "answered", status: "resolved" }),
+        request({ id: "late", status: "undelivered" }),
+        request({ id: "expired", status: "expired" }),
+      ],
+      new Map<string, string>(),
+      conversationId,
+    );
+    expect(ids(cards)).toEqual({ reply: ["open"] });
+  });
+
   test("hidden requests and requests of other conversations never show here", () => {
     const { cards } = requestPlacements(
       [

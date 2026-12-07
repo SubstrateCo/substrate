@@ -4,6 +4,7 @@ import type {
   AgentWorkTurnView,
 } from "@substrate/contracts/agent-work";
 
+import { isOpenRequest } from "../requests/requests";
 import { waits } from "../status";
 
 const newest = <T extends { createdAt: string }>(values: readonly T[]) =>
@@ -138,6 +139,8 @@ export function requestPlacements(
     )
       add(backlinks, receipt.receipt.id, request);
     const { place } = request;
+    // Closed requests leave no result here; the Agents app keeps their history.
+    if (!isOpenRequest(request)) continue;
     if (place.access !== "visible" || place.conversationId !== conversationId) continue;
     const anchor = place.anchorMessageId ?? turnAnchors.get(request.turnId);
     if (anchor) add(cards, anchor, request);
