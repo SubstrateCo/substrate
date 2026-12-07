@@ -65,12 +65,39 @@ export type LocalToolName = keyof typeof localTools;
 export type McpInput<K extends McpToolName> = z.output<(typeof mcpTools)[K]["input"]>;
 export type McpOutput<K extends McpToolName> = z.output<(typeof mcpTools)[K]["output"]>;
 
-/** One execution policy for both transports. Interfaces deny calls that agents must propose. */
+/**
+ * Server tools that an external assistant cannot call, although no flag rules them out. Most are
+ * flagged too; the set keeps them out if a flag changes.
+ */
+const externalDeniedTools: ReadonlySet<McpToolName> = new Set<McpToolName>([
+  // External assistants have their own reply, which answers inbox items.
+  "reply",
+  // Reads a file from the agent's local folder, and runs only in a live turn.
+  "upload_file",
+  // The host saves the bytes into the agent's working folder; a remote assistant has none.
+  "download_file",
+  // Runs only in a live turn.
+  "create_channel",
+]);
+
+/**
+ * One execution policy for every transport. Interfaces and external assistants deny calls that
+ * agents must propose: external assistants have no approval flow yet.
+ */
 export function toolCallPolicy(
   name: McpToolName,
-  caller: "agent" | "interface",
+  caller: "agent" | "interface" | "external",
 ): "allow" | "approval" | "deny" {
   const tool: ToolDefinition & { scope: ToolScope } = mcpTools[name];
+  if (caller === "external")
+    return tool.scope !== "server" ||
+      tool.agentOnly ||
+      tool.ownWork ||
+      tool.liveTurnOnly ||
+      tool.approval === "owner" ||
+      externalDeniedTools.has(name)
+      ? "deny"
+      : "allow";
   if (
     caller === "interface" &&
     (tool.scope !== "server" || tool.agentOnly || tool.ownWork || tool.liveTurnOnly)
@@ -109,6 +136,16 @@ export function leaseTools(
     if (!toolApps(name).every((app) => appEnabled(enabledApps, app))) return false;
     return name !== "update_memory";
   });
+}
+
+/** Server tools an external assistant may call through execute: allowed, with their apps on. */
+export function externalServerTools(enabledApps: readonly AppId[]): McpToolName[] {
+  // SAFETY: Object.keys reads the statically defined registry above.
+  return (Object.keys(mcpTools) as McpToolName[]).filter(
+    (name) =>
+      toolCallPolicy(name, "external") === "allow" &&
+      toolApps(name).every((app) => appEnabled(enabledApps, app)),
+  );
 }
 
 export function toolApps(name: McpToolName): readonly AppId[] {

@@ -1,4 +1,11 @@
-import { leaseTools, localToolCall, mcpCall, mcpTools } from "./registry.ts";
+import {
+  externalServerTools,
+  leaseTools,
+  localToolCall,
+  mcpCall,
+  mcpTools,
+  toolCallPolicy,
+} from "./registry.ts";
 import { retiredToolHint, retiredTools } from "./retired.ts";
 import type { ToolDefinition } from "./shared.ts";
 import { expect, test } from "bun:test";
@@ -78,6 +85,37 @@ test("only keeper sessions can update memory", () => {
   expect(main).toContain("forget");
   expect(main).not.toContain("update_memory");
   expect(leaseTools("keeper", ["tasks", "crm"])).toEqual(["update_memory"]);
+});
+
+test("external assistants cannot call device, own-work, approval or turn-bound tools", () => {
+  for (const tool of [
+    "save_handoff",
+    "remember",
+    "wake_me",
+    "subscribe",
+    "delete_records",
+    "move_messages",
+    "share_record",
+    "get_me",
+    "reply",
+    "upload_file",
+    "download_file",
+    "create_channel",
+  ] as const)
+    expect(toolCallPolicy(tool, "external")).toBe("deny");
+});
+
+test("external assistants call plain reads and writes at once", () => {
+  for (const tool of ["search", "read_thread", "create_task", "create_contact"] as const)
+    expect(toolCallPolicy(tool, "external")).toBe("allow");
+});
+
+test("external server tools follow the policy and leave out tools of disabled apps", () => {
+  const withTasks = externalServerTools(["tasks"]);
+  expect(withTasks).toContain("create_task");
+  expect(withTasks).toContain("search");
+  expect(withTasks.filter((name) => toolCallPolicy(name, "external") !== "allow")).toEqual([]);
+  expect(externalServerTools([])).not.toContain("create_task");
 });
 
 test("tools reject reversed windows and empty changes", () => {

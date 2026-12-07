@@ -1,4 +1,5 @@
 export {
+  externalServerTools,
   toolApps,
   toolCallPolicy,
   localToolCall,
