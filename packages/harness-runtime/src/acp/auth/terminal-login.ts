@@ -1,8 +1,9 @@
 import { HarnessError } from "../../errors.ts";
+import { runtimeLimits } from "../../limits.ts";
 import { launch, stopProcess, type NativeProcess } from "../../process/process.ts";
 import type { AcpAuthMethod, AcpLaunch } from "../api.ts";
 
-const loginTimeoutMs = 15 * 60_000;
+const { terminalTimeoutMs: loginTimeoutMs } = runtimeLimits.auth;
 
 const blockedEnvironment = [
   /^PATH$/,

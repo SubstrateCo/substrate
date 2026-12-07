@@ -5,6 +5,7 @@ import { startFakeAgent, type FakeAgent, type FakeAgentScript } from "../testing
 import { testServer, testToolProvider, type TestBinding } from "../testing/tool-provider.ts";
 import { createAcpAdapter } from "./adapter.ts";
 import type { AcpLaunch, AcpProtocolVersion } from "./api.ts";
+import type { AcpDiagnosticFields } from "./connection/diagnostics.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -58,11 +59,13 @@ function issue(): McpLease {
 
 async function open(script: FakeAgentScript, lease: McpLease) {
   let agent: FakeAgent | undefined;
+  const diagnostics: { event: string; fields: AcpDiagnosticFields }[] = [];
   const adapter = await createAcpAdapter(
     {
       launch,
       prefixChannel: "instructions",
       prefix: "",
+      log: (event, fields) => diagnostics.push({ event, fields }),
       context: {
         directory: folder,
         emit: (_body: HarnessEventBody) => {},
@@ -78,6 +81,7 @@ async function open(script: FakeAgentScript, lease: McpLease) {
   const fake = agent!;
   return {
     adapter,
+    diagnostics,
     record: fake.record,
     setup: () => fake.record.calls.find((call) => call.method === "session/new")?.params,
     run: () => adapter.turn({ inputIds: ["a"], text: "go" }, { mode: "interactive" }),
@@ -259,10 +263,11 @@ test("disconnect finishes while an MCP-over-ACP request is still in flight", asy
   void f.run();
   await workspaceCalled.promise;
   const outcome = await Promise.race([
-    f.adapter.disconnect().then(() => "disconnected"),
+    Promise.all([f.adapter.disconnect(), f.adapter.disconnect()]).then(() => "disconnected"),
     new Promise((resolve) => setTimeout(() => resolve("still waiting"), 8_000)),
   ]);
   expect(outcome).toBe("disconnected");
+  expect(f.diagnostics.filter((entry) => entry.event === "acp.connect.closed")).toHaveLength(1);
 }, 15_000);
 
 test("disconnect finishes while the agent holds an MCP subscription stream open", async () => {
@@ -297,6 +302,14 @@ test("disconnect finishes while the agent holds an MCP subscription stream open"
     new Promise((resolve) => setTimeout(() => resolve("still waiting"), 8_000)),
   ]);
   expect(outcome).toBe("disconnected");
+  expect(f.diagnostics).toContainEqual({
+    event: "acp.cleanup.completed",
+    fields: expect.objectContaining({ resource: "mcp-server" }),
+  });
+  expect(f.diagnostics).toContainEqual({
+    event: "acp.cleanup.completed",
+    fields: expect.objectContaining({ resource: "mcp-registration" }),
+  });
 }, 15_000);
 
 test("without MCP-over-ACP the lease is declared over HTTP with its bearer token", async () => {

@@ -1,23 +1,20 @@
 import type {
   AdapterCapabilities,
-  HarnessEventBody,
   TurnInput,
   TurnResult,
   Usage,
 } from "@substrate/contracts/harness-runtime";
 
 import { PendingRequests } from "../adapters/requests.ts";
-import { callsHostTool, toolCallLabel, toolInput, type ToolCall } from "../adapters/tool-label.ts";
 import type { AdapterContext, NativeAdapter, TurnOptions } from "../adapters/types.ts";
 import { HarnessError, unsupported } from "../errors.ts";
 import type { JsonValue } from "../json.ts";
-import type { AcpConfigOption, AcpConnectOptions, AcpPeerCapabilities } from "./api.ts";
+import { runtimeLimits } from "../limits.ts";
+import type { AcpConnectOptions, AcpPeerCapabilities } from "./api.ts";
 import { adapterCapabilities } from "./capabilities.ts";
-import {
-  connectAcp,
-  type AcpConnectDeps,
-  type AcpLiveConnection,
-} from "./connection/connection.ts";
+import { AcpClient } from "./client.ts";
+import type { AcpConnectDeps } from "./connection/connection.ts";
+import { diagnosticError } from "./connection/diagnostics.ts";
 import type {
   AcpClientRequest,
   AcpDriverConnection,
@@ -25,19 +22,18 @@ import type {
   AcpMcpRegistration,
   AcpMcpServer,
   AcpMcpServerAcp,
-  AcpSessionOpened,
   AcpSessionSetup,
-  AcpUpdate,
+  AcpOutput,
 } from "./driver.ts";
 import { acpToolServer, type AcpToolServer } from "./mcp-provider.ts";
+import { AcpTranscript } from "./transcript.ts";
 import { setTimeout } from "node:timers/promises";
 
 export interface AcpAdapterDeps extends AcpConnectDeps {
   commandsWaitMs?: number;
 }
 
-const setupTimeoutMs = 30_000;
-const closeTimeoutMs = 5_000;
+const { setupTimeoutMs, closeTimeoutMs } = runtimeLimits.acp;
 
 interface LiveTurn {
   mode: TurnOptions["mode"];
@@ -82,6 +78,17 @@ function acpMcpServers(
       headers: [{ name: "Authorization", value: `Bearer ${context.lease.token}` }],
     });
   for (const server of context.mcpServers ?? []) {
+    if (!capabilities[server.transport]) {
+      context.emit(
+        {
+          type: "error",
+          code: "mcp-unsupported",
+          message: `${server.name} was left out: this agent does not support ${server.transport.toUpperCase()} MCP servers.`,
+        },
+        "session",
+      );
+      continue;
+    }
     if (server.transport === "stdio") {
       servers.push({
         type: "stdio",
@@ -90,18 +97,6 @@ function acpMcpServers(
         args: server.args,
         env: pairs(server.environment),
       });
-      continue;
-    }
-    if (!capabilities[server.transport]) {
-      const transport = server.transport === "sse" ? "SSE" : "HTTP";
-      context.emit(
-        {
-          type: "error",
-          code: "mcp-unsupported",
-          message: `${server.name} was left out: this agent does not support ${transport} MCP servers.`,
-        },
-        "session",
-      );
       continue;
     }
     servers.push({
@@ -114,46 +109,27 @@ function acpMcpServers(
   return servers;
 }
 
-class AcpSession {
+class AcpAdapter {
   private readonly requests = new PendingRequests();
-  private readonly open = new Map<string, AcpClientRequest<unknown>>();
-  private readonly answers = new Map<string, unknown>();
-  private readonly commands = new Set<string>();
-  private readonly started = new Set<string>();
-  private readonly finished = new Set<string>();
-  /** shown: the last item update emitted for the call, so an unchanged one is not sent again. */
-  private readonly toolCalls = new Map<
-    string,
-    { call: ToolCall; target?: string | null; shown?: string }
-  >();
-  private early: { sessionId: string; update: AcpUpdate }[] | undefined = [];
-  private commandsSeen = Promise.withResolvers<void>();
-  private live: AcpLiveConnection | undefined;
-  private sessionId = "";
-  private configOptions: AcpConfigOption[] = [];
+  private readonly transcript: AcpTranscript;
+  readonly client = new AcpClient((update) => this.update(update));
   private turnState: LiveTurn | undefined;
   private compacting = false;
-  /** session/load replays history as updates; none of it is output of ours. */
-  private replaying = false;
   private closed = false;
-  private text = "";
-  private messageId: string | undefined;
   private tools: { server: AcpToolServer; registration: AcpMcpRegistration } | undefined;
+  private disconnecting: Promise<void> | undefined;
 
-  constructor(private readonly context: AdapterContext) {}
+  constructor(private readonly context: AdapterContext) {
+    this.transcript = new AcpTranscript(context, () => this.scope());
+  }
 
-  readonly handlers: AcpDriverHandlers = {
+  readonly handlers: Omit<AcpDriverHandlers, "update"> = {
     authStatus: () => this.context.authChanged?.(),
-    update: (sessionId, update) => {
-      if (this.early) this.early.push({ sessionId, update });
-      else if (sessionId === this.sessionId) this.update(update);
-    },
     request: (request, signal) => this.request(request, signal),
   };
 
   private get connection(): AcpDriverConnection {
-    if (!this.live) throw new HarnessError("not-connected", "The ACP session is not open.");
-    return this.live.connection;
+    return this.client.connection;
   }
 
   private scope() {
@@ -161,113 +137,23 @@ class AcpSession {
   }
 
   private flush() {
-    if (this.text.trim()) this.context.emit({ type: "text", text: this.text }, this.scope());
-    this.text = "";
+    this.transcript.flush();
   }
 
-  private update(update: AcpUpdate) {
-    if (update.type === "commands") {
-      this.commands.clear();
-      for (const name of update.names) this.commands.add(name);
-      this.commandsSeen.resolve();
-      return;
-    }
-    if (update.type === "config") {
-      this.configOptions = update.options;
-      return;
-    }
-    if (this.replaying) return;
-    switch (update.type) {
-      case "text":
-        if (update.messageId !== this.messageId) {
-          this.flush();
-          this.messageId = update.messageId;
-        }
-        this.text += update.text;
-        return;
-      case "tool": {
-        this.flush();
-        const state = this.toolCalls.get(update.toolCallId) ?? { call: { input: {} } };
-        const { call } = state;
-        if (update.rawInput !== undefined) call.input = toolInput.parse(update.rawInput);
-        if (update.target !== undefined) state.target = update.target;
-        if (update.name !== undefined) call.name = update.name ?? undefined;
-        if (update.title !== undefined) call.title = update.title ?? undefined;
-        if (update.kind !== undefined) call.kind = update.kind ?? undefined;
-        this.toolCalls.set(update.toolCallId, state);
-        const title = toolCallLabel(
-          { ...call, input: { ...call.input, path: call.input.path ?? state.target ?? undefined } },
-          (this.context.mcpServers ?? []).map((server) => server.name),
-          this.context.hostTools,
-        );
-        if (!this.started.has(update.toolCallId)) {
-          this.started.add(update.toolCallId);
-          const started: Extract<HarnessEventBody, { type: "item.started" }> = {
-            type: "item.started",
-            itemId: update.toolCallId,
-            itemType: call.kind ?? "tool",
-            title,
-          };
-          if (callsHostTool(call, this.context.hostTools)) started.hostTool = true;
-          this.context.emit(started, this.scope());
-        }
-        const progress: Extract<HarnessEventBody, { type: "item.updated" }> = {
-          type: "item.updated",
-          itemId: update.toolCallId,
-          itemType: call.kind ?? "tool",
-          title,
-        };
-        if (update.status) progress.status = update.status;
-        if (update.summary !== undefined) progress.summary = update.summary;
-        const shown = JSON.stringify(progress);
-        if (shown !== state.shown) {
-          state.shown = shown;
-          this.context.emit(progress, this.scope());
-        }
-        if (
-          (update.status === "completed" ||
-            update.status === "failed" ||
-            update.status === "cancelled") &&
-          !this.finished.has(update.toolCallId)
-        ) {
-          this.finished.add(update.toolCallId);
-          this.context.emit(
-            { type: "item.completed", itemId: update.toolCallId, status: update.status },
-            this.scope(),
-          );
-        }
-        return;
-      }
-      case "plan":
-        this.flush();
-        this.context.emit({ type: "plan.updated", plan: update.plan }, this.scope());
-        return;
-      case "usage": {
-        const usage: Usage = { contextUsed: update.used, contextWindow: update.size };
-        if (this.turnState) this.turnState.usage = { ...this.turnState.usage, ...usage };
-        this.context.emit({ type: "usage.updated", usage }, this.scope());
-        return;
-      }
-      case "compaction":
-        if (update.status === "completed") {
-          this.flush();
-          this.context.emit({ type: "compaction" }, this.scope());
-        }
-        return;
-      case "notice":
-        this.flush();
-        this.context.emit(
-          { type: "notice", severity: update.severity, message: update.message },
-          this.scope(),
-        );
-        return;
-    }
+  private update(update: AcpOutput) {
+    if (update.type === "usage" && this.turnState)
+      this.turnState.usage = {
+        ...this.turnState.usage,
+        contextUsed: update.used,
+        contextWindow: update.size,
+      };
+    this.transcript.update(update);
   }
 
   private async request<R>(request: AcpClientRequest<R>, signal: AbortSignal): Promise<R> {
     if (this.closed) return request.cancelled();
     if (
-      request.sessionId !== this.sessionId ||
+      !this.client.owns(request.sessionId) ||
       !this.turnState ||
       this.turnState.mode === "unattended"
     )
@@ -275,32 +161,27 @@ class AcpSession {
     this.flush();
     let requestId: string | undefined;
     try {
-      await this.requests.request((id) => {
-        requestId = id;
-        this.open.set(id, request);
-        this.context.emit(
-          { type: "request.opened", kind: request.kind, requestId: id, data: request.data },
-          "turn",
-        );
-      }, signal);
-      // SAFETY: respond stores only the result of this request's own parse.
-      return this.answers.get(requestId!) as R;
+      return await this.requests.request(
+        (id) => {
+          requestId = id;
+          this.context.emit(
+            { type: "request.opened", kind: request.kind, requestId: id, data: request.data },
+            "turn",
+          );
+        },
+        (response) => request.parse(response),
+        signal,
+      );
     } catch {
       // oxlint-disable-next-line typescript/no-unnecessary-condition -- disconnect() sets closed while the request waits; the narrowing from the early return is stale.
       if (requestId && !this.closed)
         this.context.emit({ type: "request.closed", requestId }, this.scope());
       return request.cancelled();
-    } finally {
-      if (requestId) {
-        this.open.delete(requestId);
-        this.answers.delete(requestId);
-      }
     }
   }
 
-  async setup(live: AcpLiveConnection, options: AcpConnectOptions, deps: AcpAdapterDeps) {
-    this.live = live;
-    const connection = live.connection;
+  async setup(options: AcpConnectOptions, deps: AcpAdapterDeps) {
+    const connection = this.connection;
     const capabilities = connection.capabilities;
     const { context } = options;
     const endpoint = context.lease?.endpoint;
@@ -329,67 +210,13 @@ class AcpSession {
         unsupported(`Installed ${options.launch.harness} does not accept an ACP system prompt.`);
       if (options.prefix) setup.systemPrompt = options.prefix;
     }
-    const signal = () => AbortSignal.timeout(setupTimeoutMs);
-    let opened: AcpSessionOpened;
-    if (options.resumeId) {
-      this.sessionId = options.resumeId;
-      this.early = undefined;
-      if (capabilities.resume)
-        opened = await connection.resumeSession(options.resumeId, setup, signal());
-      else if (capabilities.loadSession) {
-        this.replaying = true;
-        try {
-          opened = await connection.loadSession(options.resumeId, setup, signal());
-        } finally {
-          this.replaying = false;
-        }
-      } else unsupported(`Installed ${options.launch.harness} cannot resume ACP sessions.`);
-    } else {
-      if (context.model && capabilities.sessionOptions) {
-        const options = await connection.sessionOptions(context.directory, signal());
-        const option = this.modelOption(options, context.model);
-        setup.configOptions = [{ id: option.id, value: { type: "select", value: context.model } }];
-      }
-      opened = await connection.newSession(setup, signal());
-      this.sessionId = opened.sessionId;
-      const early = this.early ?? [];
-      this.early = undefined;
-      for (const entry of early) if (entry.sessionId === this.sessionId) this.update(entry.update);
-    }
-    if (!this.configOptions.length) this.configOptions = opened.configOptions;
-    if (context.model) {
-      if (setup.configOptions) this.confirmModel(context.model);
-      else await this.selectModel(context.model, signal());
-    }
-    const wait = deps.commandsWaitMs ?? 1_000;
-    if (wait > 0 && !this.commands.size)
-      await Promise.race([this.commandsSeen.promise, setTimeout(wait)]);
+    await this.client.openSession({
+      setup,
+      resumeId: options.resumeId,
+      model: context.model,
+      commandsWaitMs: deps.commandsWaitMs,
+    });
     void connection.closed.then(() => this.lost());
-  }
-
-  private modelOption(options: AcpConfigOption[], model: string) {
-    const option = options.find((entry) => entry.category === "model");
-    if (!option) unsupported("The agent offers no model option.");
-    if (option.type !== "select" || !option.values.some((value) => value.value === model))
-      throw new HarnessError("invalid-model", `The agent does not offer model ${model}.`);
-    return option;
-  }
-
-  private confirmModel(model: string) {
-    const option = this.configOptions.find((entry) => entry.category === "model");
-    if (option?.type !== "select" || option.currentValue !== model)
-      throw new HarnessError("invalid-model", `The agent did not confirm model ${model}.`);
-  }
-
-  private async selectModel(model: string, signal: AbortSignal) {
-    const option = this.modelOption(this.configOptions, model);
-    this.configOptions = await this.connection.setConfigOption(
-      this.sessionId,
-      option.id,
-      { type: "select", value: model },
-      signal,
-    );
-    this.confirmModel(model);
   }
 
   async releaseTools() {
@@ -399,10 +226,35 @@ class AcpSession {
     // dispose waits for active requests to settle, and an agent such as Claude Code holds a
     // subscriptions/listen stream open until the server closes. Close the server alongside it
     // so the stream ends, and bound both so teardown never blocks the session's close.
-    await Promise.race([
-      Promise.allSettled([tools.server.close(), tools.registration.dispose()]),
-      setTimeout(closeTimeoutMs),
-    ]);
+    const deadline = new AbortController();
+    const cleanup = Promise.allSettled([tools.server.close(), tools.registration.dispose()]).then(
+      (results) => {
+        for (const [index, result] of results.entries()) {
+          const fields = { resource: index === 0 ? "mcp-server" : "mcp-registration" };
+          if (result.status === "rejected")
+            this.client.log("acp.cleanup.failed", {
+              ...fields,
+              level: "warn",
+              ...diagnosticError(result.reason),
+            });
+          else this.client.log("acp.cleanup.completed", { ...fields, level: "info" });
+        }
+      },
+    );
+    try {
+      await Promise.race([
+        cleanup,
+        setTimeout(closeTimeoutMs, undefined, { signal: deadline.signal }).then(() =>
+          this.client.log("acp.cleanup.timeout", {
+            level: "warn",
+            resource: "mcp",
+            deadlineMs: closeTimeoutMs,
+          }),
+        ),
+      ]);
+    } finally {
+      deadline.abort();
+    }
   }
 
   private lost() {
@@ -427,7 +279,7 @@ class AcpSession {
     };
     this.turnState = turn;
     try {
-      const response = await this.connection.prompt(this.sessionId, input.text);
+      const response = await this.connection.prompt(this.client.sessionId, input.text);
       this.flush();
       const stopReason = response.stopReason;
       const result: TurnResult = isEarlyStop(stopReason)
@@ -460,7 +312,7 @@ class AcpSession {
   private async steer(input: { inputId: string; text: string }) {
     const turn = this.turnState;
     if (!turn) throw new HarnessError("turn-not-live", "No turn is running.");
-    const outcome = await this.connection.steer(this.sessionId, input.text);
+    const outcome = await this.connection.steer(this.client.sessionId, input.text);
     if (outcome === "promptRequired")
       throw new HarnessError("turn-not-live", "The turn ended before the input arrived.");
     if (outcome !== "injected")
@@ -470,13 +322,13 @@ class AcpSession {
   }
 
   private async compact() {
-    if (!this.commands.has("compact"))
+    if (!this.client.commands.has("compact"))
       throw new HarnessError("compact-unsupported", "This agent lists no compact command.");
     if (this.turnState || this.compacting)
       throw new HarnessError("turn-active", "Compact between turns.");
     this.compacting = true;
     try {
-      await this.connection.prompt(this.sessionId, "/compact");
+      await this.connection.prompt(this.client.sessionId, "/compact");
       this.flush();
     } finally {
       this.compacting = false;
@@ -488,39 +340,38 @@ class AcpSession {
     const turn = this.turnState;
     if (turn) {
       turn.interrupted = true;
-      await this.connection.cancel(this.sessionId);
+      await this.connection.cancel(this.client.sessionId);
     }
     return {};
   }
 
   private respond(requestId: string, response: JsonValue | undefined) {
-    const request = this.open.get(requestId);
-    if (request) this.answers.set(requestId, request.parse(response));
-    this.requests.respond(requestId, null);
+    this.requests.respond(requestId, response);
   }
 
-  private async disconnect() {
-    if (!this.live) return;
-    const live = this.live;
-    const wasClosed = this.closed;
+  private disconnect() {
+    this.disconnecting ??= this.close();
+    return this.disconnecting;
+  }
+
+  private async close() {
     this.closed = true;
     this.requests.cancel();
-    if (!wasClosed && live.connection.capabilities.close)
-      await live.connection
-        .closeSession(this.sessionId, AbortSignal.timeout(closeTimeoutMs))
-        .catch(() => {});
-    await this.releaseTools();
-    await live.close();
+    try {
+      await this.releaseTools();
+    } finally {
+      await this.client.close();
+    }
   }
 
   adapter(): NativeAdapter {
     const connection = this.connection;
-    const commands = this.commands;
+    const commands = this.client.commands;
     const adapter: NativeAdapter = {
       get capabilities(): AdapterCapabilities {
         return adapterCapabilities(connection.capabilities, commands);
       },
-      nativeSessionId: this.sessionId,
+      nativeSessionId: this.client.sessionId,
       turn: (input, options) => this.turn(input, options),
       compact: () => this.compact(),
       interrupt: () => this.interrupt(),
@@ -537,8 +388,8 @@ export async function createAcpAdapter(
   options: AcpConnectOptions,
   deps: AcpAdapterDeps = {},
 ): Promise<NativeAdapter> {
-  const session = new AcpSession(options.context);
-  const live = await connectAcp(
+  const session = new AcpAdapter(options.context);
+  await session.client.connect(
     options.launchEnvironment
       ? { ...options.launch, env: { ...options.launch.env, ...options.launchEnvironment } }
       : options.launch,
@@ -548,10 +399,10 @@ export async function createAcpAdapter(
     { log: options.log, model: options.context.model, ...deps },
   );
   try {
-    await session.setup(live, options, deps);
+    await session.setup(options, deps);
   } catch (error) {
     await session.releaseTools();
-    await live.close();
+    await session.client.close();
     throw error;
   }
   return session.adapter();

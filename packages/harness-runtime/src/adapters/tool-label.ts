@@ -1,6 +1,7 @@
+import { runtimeLimits } from "../limits.ts";
 import { z } from "zod";
 
-const maxLength = 120;
+const { labelMaxCharacters } = runtimeLimits.transcript;
 
 export interface HostTools {
   server: string;
@@ -198,7 +199,7 @@ function describe(
 }
 
 const short = (label: string) =>
-  label.length > maxLength ? `${label.slice(0, maxLength - 1)}…` : label;
+  label.length > labelMaxCharacters ? `${label.slice(0, labelMaxCharacters - 1)}…` : label;
 
 export function toolLabel(
   name: string,

@@ -4,15 +4,26 @@ import type {
   ToolProvider,
 } from "@substrate/contracts/harness-runtime";
 
+import { runtimeLimits } from "../limits.ts";
 import { z } from "zod";
 
+const {
+  queryMaxCharacters,
+  nameMaxCharacters,
+  previewLimit,
+  defaultPreviewLimit,
+  descriptionMaxCharacters,
+  resultMaxBytes,
+  nameMatchWeight,
+} = runtimeLimits.discovery;
+
 const searchInput = z.strictObject({
-  query: z.string().trim().max(200).optional(),
-  name: z.string().min(1).max(128).optional(),
-  limit: z.number().int().min(1).max(8).default(5),
+  query: z.string().trim().max(queryMaxCharacters).optional(),
+  name: z.string().min(1).max(nameMaxCharacters).optional(),
+  limit: z.number().int().min(1).max(previewLimit).default(defaultPreviewLimit),
 });
 const executeInput = z.strictObject({
-  name: z.string().min(1).max(128),
+  name: z.string().min(1).max(nameMaxCharacters),
   input: z.record(z.string(), z.json()),
 });
 const searchOutput = z.object({
@@ -93,7 +104,7 @@ export function discoverTools(operations: ReadonlyMap<string, ToolDescriptor>, i
     .flatMap(([name, tool]) => {
       const words = `${name} ${tool.title} ${tool.description}`.toLowerCase();
       const score = terms.reduce((sum, term) => {
-        if (name.toLowerCase().includes(term)) return sum + 4;
+        if (name.toLowerCase().includes(term)) return sum + nameMatchWeight;
         return sum + (words.includes(term) ? 1 : 0);
       }, 0);
       return !terms.length || score > 0 ? [{ name, tool, score }] : [];
@@ -105,8 +116,8 @@ export function discoverTools(operations: ReadonlyMap<string, ToolDescriptor>, i
     truncated: false,
   };
   for (const { name, tool } of ranked.slice(0, request.limit)) {
-    result.items.push({ name, description: tool.description.slice(0, 240) });
-    if (Buffer.byteLength(JSON.stringify(result), "utf8") > 4096) {
+    result.items.push({ name, description: tool.description.slice(0, descriptionMaxCharacters) });
+    if (Buffer.byteLength(JSON.stringify(result), "utf8") > resultMaxBytes) {
       result.items.pop();
       break;
     }

@@ -1,6 +1,9 @@
 import { HarnessError } from "../errors.ts";
 import type { JsonValue } from "../json.ts";
+import { runtimeLimits } from "../limits.ts";
 import { randomUUID } from "node:crypto";
+
+const { requestTimeoutMs } = runtimeLimits.requests;
 
 export class PendingRequests {
   private readonly requests = new Map<
@@ -12,7 +15,11 @@ export class PendingRequests {
     }
   >();
 
-  request(emit: (id: string) => void, signal?: AbortSignal): Promise<JsonValue | undefined> {
+  request<R>(
+    emit: (id: string) => void,
+    parse: (value: JsonValue | undefined) => R,
+    signal?: AbortSignal,
+  ): Promise<R> {
     const id = randomUUID();
     return new Promise((resolve, reject) => {
       const finish = () => {
@@ -24,11 +31,12 @@ export class PendingRequests {
         finish();
         reject(new HarnessError("request-cancelled", "Native request was cancelled."));
       };
-      const timer = setTimeout(abort, 10 * 60 * 1000);
+      const timer = setTimeout(abort, requestTimeoutMs);
       this.requests.set(id, {
         resolve: (value) => {
+          const parsed = parse(value);
           finish();
-          resolve(value);
+          resolve(parsed);
         },
         reject: (error) => {
           finish();

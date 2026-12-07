@@ -120,11 +120,15 @@ function setupV2(setup: AcpSessionSetup): NewSessionRequest {
 class Sessions {
   private readonly entries = new Map<string, { updates: SessionUpdatesV2; turns: SessionTurns }>();
 
+  constructor(private readonly handlers: AcpDriverHandlers) {}
+
   get(sessionId: string) {
     let entry = this.entries.get(sessionId);
     if (!entry) {
-      const updates = new SessionUpdatesV2();
-      entry = { updates, turns: new SessionTurns(() => updates.endTurn()) };
+      const diagnostic: NonNullable<AcpDriverHandlers["diagnostic"]> = (event, fields) =>
+        this.handlers.diagnostic?.(event, { ...fields, nativeSessionId: sessionId });
+      const updates = new SessionUpdatesV2(diagnostic);
+      entry = { updates, turns: new SessionTurns(() => updates.endTurn(), diagnostic) };
       this.entries.set(sessionId, entry);
     }
     return entry;
@@ -262,7 +266,7 @@ async function initialize(
   handlers: AcpDriverHandlers,
   signal: AbortSignal,
 ): Promise<AcpInitializeOutcome> {
-  const sessions = new Sessions();
+  const sessions = new Sessions(handlers);
   // Serves servers registered through provideMcpServer; unknown serverIds fail with -33001
   // (dist/mcp/core.d.ts McpBindingErrorCode.serverUnavailable).
   const mcp = new McpOverAcpProvider();

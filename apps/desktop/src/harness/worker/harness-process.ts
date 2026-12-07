@@ -15,7 +15,9 @@ import {
   type McpCredentialRequest,
   type McpCredentials,
 } from "@substrate/contracts/harness-runtime";
+import { diagnosticError, diagnosticLog } from "@substrate/harness-runtime";
 
+import type { DiagnosticLog } from "../../app/diagnostic-log.ts";
 import { createOpenSessions } from "./open-sessions.ts";
 import {
   HarnessWorkerError,
@@ -26,16 +28,29 @@ import {
 import type { ForkOptions, UtilityProcess } from "electron";
 import type { EventEmitter } from "node:events";
 
-const commandTimeoutMs: Record<HarnessCommand["type"], number> = {
-  open: 5 * 60_000,
-  turn: 60_000,
-  steer: 60_000,
-  interrupt: 60_000,
-  respond: 60_000,
-  compact: 30 * 60_000,
-  close: 60_000,
-};
 const requestTimeoutMs = 120_000;
+const shutdownTimeoutMs = 2_000;
+const proxyErrorMaxCharacters = 500;
+const sessionOpenTimeoutMs = 5 * 60_000;
+const sessionCommandTimeoutMs = 60_000;
+const compactionTimeoutMs = 30 * 60_000;
+
+const commandTimeoutMs: Record<HarnessCommand["type"], number> = {
+  open: sessionOpenTimeoutMs,
+  turn: sessionCommandTimeoutMs,
+  steer: sessionCommandTimeoutMs,
+  interrupt: sessionCommandTimeoutMs,
+  respond: sessionCommandTimeoutMs,
+  compact: compactionTimeoutMs,
+  close: sessionCommandTimeoutMs,
+};
+
+interface WorkerRequestFields {
+  workerRequestId: number;
+  method: HarnessWorkerCall["method"];
+  command?: HarnessCommand["type"];
+  sessionId?: string;
+}
 
 export function createHarnessProcess(
   processes: {
@@ -53,12 +68,14 @@ export function createHarnessProcess(
   onEvent: (event: HarnessEvent) => void,
   proxy: WorkspaceApiProxy,
   localTools: LocalToolProxy,
-  timeouts: { commandMs?: number; requestMs?: number } = {},
+  options: { commandMs?: number; requestMs?: number; log?: DiagnosticLog } = {},
   credentials: (request: McpCredentialRequest) => Promise<McpCredentials> = async () => ({
     status: "sign-in-required",
   }),
   onAuthChange?: (harness: HarnessKind) => void,
 ): HarnessWorker {
+  const workerId = crypto.randomUUID();
+  const log = diagnosticLog(options.log, { workerId });
   const env = Object.fromEntries(
     [
       "PATH",
@@ -91,6 +108,7 @@ export function createHarnessProcess(
   });
   let nextID = 0;
   let disposed = false;
+  let stoppedOnce = false;
   const open = createOpenSessions();
   const pending = new Map<
     number,
@@ -98,9 +116,13 @@ export function createHarnessProcess(
       resolve: (value: IpcValue) => void;
       reject: (reason: Error) => void;
       timer: ReturnType<typeof setTimeout>;
+      started: number;
+      fields: WorkerRequestFields;
     }
   >();
   function stopped() {
+    if (stoppedOnce) return;
+    stoppedOnce = true;
     disposed = true;
     for (const request of pending.values()) {
       clearTimeout(request.timer);
@@ -128,13 +150,28 @@ export function createHarnessProcess(
         if (!disposed) child.postMessage({ [key]: id, result });
       },
       (cause: unknown) => {
+        log("harness.worker.proxy-failed", {
+          level: "error",
+          requestId: id,
+          channel: key,
+          ...diagnosticError(cause),
+        });
         // The worker logs the cause; the agent is told only that the operation is unavailable.
         const error = (cause instanceof Error && cause.message) || "Request failed.";
-        if (!disposed) child.postMessage({ [key]: id, error: error.slice(0, 500) });
+        if (!disposed)
+          child.postMessage({ [key]: id, error: error.slice(0, proxyErrorMaxCharacters) });
       },
     );
   }
-  child.on("exit", stopped);
+  log("harness.worker.started", { level: "info" });
+  child.on("exit", (code: number) => {
+    log("harness.worker.exited", {
+      level: disposed ? "info" : "error",
+      exitCode: code,
+      expected: disposed,
+    });
+    stopped();
+  });
   child.on(
     "message",
     (message: {
@@ -169,6 +206,7 @@ export function createHarnessProcess(
         if (disposed) return;
         const event = harnessEventSchema.safeParse(message.event);
         if (!event.success) {
+          log("harness.worker.invalid-event", { level: "error" });
           child.kill();
           stopped();
           return;
@@ -178,9 +216,23 @@ export function createHarnessProcess(
         return;
       }
       const request = pending.get(message.id);
-      if (!request) return;
+      if (!request) {
+        log("harness.worker.unmatched-response", { level: "warn", requestId: message.id });
+        return;
+      }
       pending.delete(message.id);
       clearTimeout(request.timer);
+      const fields = {
+        ...request.fields,
+        ms: Date.now() - request.started,
+      };
+      if (message.error)
+        log("harness.worker.request-failed", {
+          ...fields,
+          level: "error",
+          code: isHarnessErrorCode(message.code) ? message.code : "harness-error",
+        });
+      else log("harness.worker.request-completed", { ...fields, level: "info" });
       if (message.error)
         request.reject(
           new HarnessWorkerError(isHarnessErrorCode(message.code) ? message.code : "harness-error"),
@@ -193,17 +245,38 @@ export function createHarnessProcess(
     const command = call.method === "execute" ? call.value : undefined;
     return new Promise((resolve, reject) => {
       const id = ++nextID;
+      const fields: WorkerRequestFields = {
+        workerRequestId: id,
+        method: call.method,
+      };
+      if (command) {
+        fields.command = command.type;
+        fields.sessionId = command.sessionId;
+      }
+      log("harness.worker.request-started", { ...fields, level: "info" });
       const timer = command
         ? setTimeout(() => {
+            log("harness.worker.request-timeout", {
+              ...fields,
+              level: "warn",
+              deadlineMs: options.commandMs ?? commandTimeoutMs[command.type],
+              workMayContinue: true,
+            });
             pending.delete(id);
             reject(new HarnessWorkerError("timeout"));
-          }, timeouts.commandMs ?? commandTimeoutMs[command.type])
+          }, options.commandMs ?? commandTimeoutMs[command.type])
         : setTimeout(() => {
+            log("harness.worker.request-timeout", {
+              ...fields,
+              level: "error",
+              deadlineMs: options.requestMs ?? requestTimeoutMs,
+              workMayContinue: false,
+            });
             child.kill();
             stopped();
-          }, timeouts.requestMs ?? requestTimeoutMs);
-      pending.set(id, { resolve, reject, timer });
-      child.postMessage({ id, ...call } satisfies HarnessWorkerRequest);
+          }, options.requestMs ?? requestTimeoutMs);
+      pending.set(id, { resolve, reject, timer, started: Date.now(), fields });
+      child.postMessage({ id, workerId, ...call } satisfies HarnessWorkerRequest);
     });
   }
   async function request(call: HarnessWorkerCall): Promise<IpcValue> {
@@ -233,7 +306,7 @@ export function createHarnessProcess(
       const shutdown = send({ method: "dispose" });
       disposed = true;
       closeOpenSessions();
-      const deadline = setTimeout(stop, 2000);
+      const deadline = setTimeout(stop, shutdownTimeoutMs);
       function stop() {
         clearTimeout(deadline);
         child.kill();

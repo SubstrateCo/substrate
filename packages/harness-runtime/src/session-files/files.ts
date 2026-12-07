@@ -6,10 +6,13 @@ import {
 } from "@substrate/contracts/harness-runtime";
 
 import { HarnessError } from "../errors.ts";
+import { runtimeLimits } from "../limits.ts";
 import { safeId, safePath } from "../paths.ts";
 import { constants } from "node:fs";
 import { open, realpath, writeFile } from "node:fs/promises";
 import { basename, isAbsolute, relative, resolve, sep } from "node:path";
+
+const { filenameMaxCharacters } = runtimeLimits.files;
 
 type Download = NonNullable<Extract<ToolCallResult, { success: true }>["download"]>;
 export type SavedDownload = JsonObject & { path: string };
@@ -89,7 +92,7 @@ function safeFilename(filename: string) {
   const name = filename
     .replace(/[^\w .()-]/g, "_")
     .replace(/^[ .]+|[ .]+$/g, "")
-    .slice(0, 120);
+    .slice(0, filenameMaxCharacters);
   return name || "file";
 }
 

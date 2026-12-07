@@ -1,4 +1,5 @@
 import { HarnessError } from "../../errors.ts";
+import { runtimeLimits } from "../../limits.ts";
 import { launch, stopProcess } from "../../process/process.ts";
 import type { AcpLaunch, AcpProtocolVersion } from "../api.ts";
 import type {
@@ -38,18 +39,28 @@ export interface AcpConnectDeps {
 
 export interface AcpLiveConnection {
   connection: AcpDriverConnection;
+  log: AcpDiagnosticLog;
   close(): Promise<void>;
 }
 
-const initializeTimeoutMs = 30_000;
+const { initializeTimeoutMs } = runtimeLimits.acp;
 const registeredDrivers = new Map<AcpProtocolVersion, ProtocolDriver>([
   [1, v1Driver],
   [2, v2Driver],
 ]);
 const negotiatedVersions = new Map<string, AcpProtocolVersion>();
 
-function spawnAcp(agent: AcpLaunch, cwd: string): AcpProcess {
+function spawnAcp(
+  agent: AcpLaunch,
+  cwd: string,
+  log: ReturnType<typeof diagnosticLog>,
+): AcpProcess {
   const child = launch(agent.command, agent.args, cwd, agent.env);
+  log("acp.process.started", { level: "info", pid: child.pid ?? null });
+  let stderrBytesSeen = 0;
+  child.stderr.on("data", (chunk: Buffer) => {
+    stderrBytesSeen += chunk.byteLength;
+  });
   child.stderr.resume();
   const exited = new Promise<Error>((resolve) => {
     child.once("error", (error) =>
@@ -57,9 +68,16 @@ function spawnAcp(agent: AcpLaunch, cwd: string): AcpProcess {
         new HarnessError("process-spawn", `Cannot start ${agent.harness} ACP.`, { cause: error }),
       ),
     );
-    child.once("exit", (code) =>
-      resolve(new HarnessError("process-exit", `${agent.harness} ACP exited with code ${code}.`)),
-    );
+    child.once("exit", (code, signal) => {
+      log("acp.process.exit", {
+        level: "info",
+        exitCode: code,
+        signal,
+        pid: child.pid ?? null,
+        stderrBytesSeen,
+      });
+      resolve(new HarnessError("process-exit", `${agent.harness} ACP exited with code ${code}.`));
+    });
   });
   return {
     // SAFETY: piped Node stdout emits Buffer (a Uint8Array); Node and DOM stream types differ only in ambient declarations here.
@@ -79,8 +97,7 @@ function enabledDrivers(deps: AcpConnectDeps) {
   return drivers;
 }
 
-const launchKey = (agent: AcpLaunch) =>
-  `launch:${[agent.command, ...agent.args].join(" ")}@${agent.version}`;
+const launchKey = (agent: AcpLaunch) => JSON.stringify([agent.command, agent.args, agent.version]);
 
 export async function connectAcp(
   agent: AcpLaunch,
@@ -97,6 +114,10 @@ export async function connectAcp(
   const log = diagnosticLog(deps.log, context);
   const observedHandlers: AcpDriverHandlers = {
     ...handlers,
+    diagnostic: (event, fields) => {
+      log(event, fields);
+      handlers.diagnostic?.(event, fields);
+    },
     update(sessionId, update) {
       if (update.type === "config") updateDiagnosticModel(context, update.options);
       handlers.update(sessionId, update);
@@ -104,16 +125,22 @@ export async function connectAcp(
   };
   const drivers = enabledDrivers(deps);
   const cache = deps.cache ?? negotiatedVersions;
-  const spawn = deps.spawn ?? spawnAcp;
+  const spawn = deps.spawn ?? ((agent, cwd) => spawnAcp(agent, cwd, log));
   const highest = Math.max(...drivers.keys());
   const cached = cache.get(launchKey(agent));
   let version: number = cached && drivers.has(cached) ? cached : highest;
   const tried = new Set<number>();
   const bounded = AbortSignal.any([signal, AbortSignal.timeout(initializeTimeoutMs)]);
   for (;;) {
+    bounded.throwIfAborted();
     tried.add(version);
     const driver = drivers.get(version)!;
-    log("acp.connect.started", { level: "info", protocolVersion: version });
+    log("acp.connect.started", {
+      level: "info",
+      protocolVersion: version,
+      cached: tried.size === 1 && cached === version,
+      attempt: tried.size,
+    });
     let child: AcpProcess;
     try {
       child = spawn(agent, cwd);
@@ -141,39 +168,66 @@ export async function connectAcp(
     if (outcome.type === "ready") {
       const connection = observeConnection(outcome.connection, log, context);
       let closing = false;
-      log("acp.connect.ready", { level: "info", protocolVersion: connection.protocolVersion });
+      let closed: Promise<void> | undefined;
+      log("acp.connect.ready", {
+        level: "info",
+        protocolVersion: connection.protocolVersion,
+        resume: connection.capabilities.resume,
+        replay: connection.capabilities.loadSession,
+        steering: connection.capabilities.steering,
+        mcpHttp: connection.capabilities.mcp.http,
+        mcpStdio: connection.capabilities.mcp.stdio,
+        mcpAcp: connection.capabilities.mcp.acp,
+        authStatus: connection.capabilities.authStatus,
+      });
       void child.exited.then((error) => {
         if (!closing) log("acp.process.exited", { level: "error", ...diagnosticError(error) });
         connection.close(error);
       });
       cache.set(launchKey(agent), connection.protocolVersion);
-      if (connection.agentInfo)
-        cache.set(
-          `agent:${connection.agentInfo.name}@${connection.agentInfo.version}`,
-          connection.protocolVersion,
-        );
       return {
         connection,
-        close: async () => {
+        log,
+        close: () => {
+          if (closed) return closed;
           closing = true;
           connection.close();
-          await child.stop();
-          log("acp.connect.closed", { level: "info" });
+          closed = (async () => {
+            try {
+              await child.stop();
+            } catch (error) {
+              log("acp.connect.close-failed", { level: "error", ...diagnosticError(error) });
+              throw error;
+            }
+            log("acp.connect.closed", { level: "info" });
+          })();
+          return closed;
         },
       };
     }
-    log("acp.protocol.retry", { level: "warn", protocolVersion: version });
     await child.stop();
     const common = outcome.versions.filter(
       (offered) => drivers.has(offered) && !tried.has(offered),
     );
     if (!common.length) {
-      log("acp.connect.failed", { level: "error", code: "unsupported-capability" });
+      log("acp.connect.failed", {
+        level: "error",
+        code: "unsupported-capability",
+        offeredVersions: outcome.versions.join(","),
+        supportedVersions: [...drivers.keys()].join(","),
+      });
       throw new HarnessError(
         "unsupported-capability",
         `${agent.harness} speaks ACP ${outcome.versions.join(", ") || "an unknown version"}; Substrate speaks ACP ${[...drivers.keys()].join(", ")}.`,
       );
     }
-    version = Math.max(...common);
+    const next = Math.max(...common);
+    log("acp.protocol.retry", {
+      level: "warn",
+      protocolVersion: version,
+      offeredVersions: outcome.versions.join(","),
+      nextVersion: next,
+    });
+    version = next;
   }
 }

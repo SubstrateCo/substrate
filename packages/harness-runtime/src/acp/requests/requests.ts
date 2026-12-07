@@ -5,7 +5,24 @@ import type {
   NativeRequestPayload,
 } from "@substrate/contracts/harness-runtime";
 
+import { runtimeLimits } from "../../limits.ts";
 import { z } from "zod";
+
+const {
+  titleMaxCharacters,
+  detailMaxCharacters,
+  approvalOptionIdMaxCharacters,
+  approvalOptionLabelMaxCharacters,
+  approvalOptionLimit,
+  choiceLabelMaxCharacters,
+  choiceDescriptionMaxCharacters,
+  choiceLimit,
+  questionKeyMaxCharacters,
+  questionLimit,
+  questionHeaderMaxCharacters,
+  questionMaxCharacters,
+} = runtimeLimits.requests;
+
 const lenientText = z.string().nullish().catch(undefined);
 const lenientTexts = z.array(z.string()).nullish().catch(undefined);
 const acpEnumOption = z
@@ -92,8 +109,8 @@ function approve(
 ): NativeRequestPayload {
   return {
     type: "approval",
-    title: clip(title, 300),
-    detail: detail && clip(detail, 8000),
+    title: clip(title, titleMaxCharacters),
+    detail: detail && clip(detail, detailMaxCharacters),
     options,
   };
 }
@@ -107,15 +124,21 @@ const acceptDecline = [
 function permissionOptions(data: AcpRequestData) {
   const options = (data.options ?? []).flatMap((option) => {
     const id = string(option.optionId);
-    if (!id || id.length > 100) return [];
-    return [{ id, label: clip(string(option.name) ?? id, 100), kind: string(option.kind) ?? "" }];
+    if (!id || id.length > approvalOptionIdMaxCharacters) return [];
+    return [
+      {
+        id,
+        label: clip(string(option.name) ?? id, approvalOptionLabelMaxCharacters),
+        kind: string(option.kind) ?? "",
+      },
+    ];
   });
   const pick = (once: string, prefix: string) =>
     options.find((option) => option.kind === once) ??
     options.find((option) => option.kind.startsWith(prefix));
   const allow = pick("allow_once", "allow_");
   const reject = pick("reject_once", "reject_");
-  return options.slice(0, 6).map(({ id, label }) => {
+  return options.slice(0, approvalOptionLimit).map(({ id, label }) => {
     let style: "approve" | "deny" | "neutral" = "neutral";
     if (id === allow?.id) style = "approve";
     else if (id === reject?.id) style = "deny";
@@ -182,17 +205,20 @@ function formChoices(
         return value
           ? [
               {
-                label: clip(string(option.title) ?? value, 500),
+                label: clip(string(option.title) ?? value, choiceLabelMaxCharacters),
                 value,
-                description: string(option.description)?.slice(0, 2000) ?? null,
+                description:
+                  string(option.description)?.slice(0, choiceDescriptionMaxCharacters) ?? null,
               },
             ]
           : [];
       })
     : (values ?? []).flatMap((value) =>
-        string(value) ? [{ label: clip(value, 500), value, description: null }] : [],
+        string(value)
+          ? [{ label: clip(value, choiceLabelMaxCharacters), value, description: null }]
+          : [],
       );
-  return choices.slice(0, 20);
+  return choices.slice(0, choiceLimit);
 }
 
 function formFields(data: AcpRequestData): FormField[] | null {
@@ -211,7 +237,7 @@ function formFields(data: AcpRequestData): FormField[] | null {
       companion: null,
     };
     const type = property.type;
-    if (key.length > 2000 || !key.trim()) {
+    if (key.length > questionKeyMaxCharacters || !key.trim()) {
       if (field.required) return null;
     } else if (type === "string") {
       const choices = formChoices(property.enum, property.oneOf);
@@ -228,7 +254,7 @@ function formFields(data: AcpRequestData): FormField[] | null {
       else if (field.required) return null;
     } else if (field.required) return null;
   }
-  return fields.length > 10 ? null : fields;
+  return fields.length > questionLimit ? null : fields;
 }
 
 const yesNo = [
@@ -259,12 +285,12 @@ export function normalizeAcpRequest(
   if (!fields.length) return approve(title ?? "The agent asks to continue", null, acceptDecline);
   return {
     type: "questions",
-    title: clip(title ?? "The agent has a question", 300),
+    title: clip(title ?? "The agent has a question", titleMaxCharacters),
     questions: fields.map((field) => {
       const question: AgentQuestion = {
         id: field.key,
-        header: clip(field.title ?? field.key, 200),
-        question: clip(field.description ?? field.title ?? field.key, 2000),
+        header: clip(field.title ?? field.key, questionHeaderMaxCharacters),
+        question: clip(field.description ?? field.title ?? field.key, questionMaxCharacters),
         options:
           field.type === "boolean"
             ? yesNo

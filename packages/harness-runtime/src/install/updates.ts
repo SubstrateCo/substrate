@@ -1,10 +1,9 @@
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
+import { runtimeLimits } from "../limits.ts";
 import { installCatalog, type HarnessInstallSpec } from "./catalog.ts";
 
-const freshMs = 6 * 60 * 60_000;
-const retryMs = 30 * 60_000;
-const timeoutMs = 5_000;
+const { freshMs, retryMs, timeoutMs, responseMaxCharacters } = runtimeLimits.install;
 
 interface Entry {
   checkedAt: number;
@@ -36,7 +35,7 @@ export function createUpdateChecks(
         redirect: "follow",
       });
       if (!response.ok) return undefined;
-      return spec.latest.parse((await response.text()).slice(0, 1024 * 1024));
+      return spec.latest.parse((await response.text()).slice(0, responseMaxCharacters));
     } catch {
       return undefined;
     }

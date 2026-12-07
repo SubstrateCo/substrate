@@ -8,6 +8,7 @@ import {
 } from "@substrate/contracts/harness-runtime";
 
 import { HarnessError } from "../errors.ts";
+import { runtimeLimits } from "../limits.ts";
 import { safePath } from "../paths.ts";
 import { harnessDefinitions } from "../registry.ts";
 import { skillUpdateDue } from "./skill-updates.ts";
@@ -18,6 +19,16 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { installSkills, listSkills, removeSkills, resolveSource } from "skills";
+
+const {
+  previewTimeoutMs,
+  installTimeoutMs,
+  gitProbeTimeoutMs,
+  updateTimeoutMs,
+  updateOutputMaxBytes,
+  skillMaxEntries,
+  skillMaxBytes,
+} = runtimeLimits.skills;
 
 const exec = promisify(execFile);
 const defaults: SkillPackages["updates"] = {
@@ -68,7 +79,7 @@ export async function previewSkillSource(directory: string, input: string) {
   const source = skillRepositorySchema.parse(input);
   const resolved = await resolveSource(`https://github.com/${source}`, {
     cwd: await packageRoot(directory),
-    signal: AbortSignal.timeout(60_000),
+    signal: AbortSignal.timeout(previewTimeoutMs),
   });
   try {
     return {
@@ -103,12 +114,12 @@ async function validateTree(root: string) {
       if (entry.isSymbolicLink() || invalid || reserved)
         throw new HarnessError("invalid-skill", "Skill contains an unsafe file.");
       const file = join(path, entry.name);
-      if (++count > 2000) throw new HarnessError("invalid-skill", "Skill has too many files.");
+      if (++count > skillMaxEntries)
+        throw new HarnessError("invalid-skill", "Skill has too many files.");
       if (entry.isDirectory()) await walk(file);
       else if (entry.isFile()) {
         bytes += (await lstat(file)).size;
-        if (bytes > 20 * 1024 * 1024)
-          throw new HarnessError("invalid-skill", "Skill is too large.");
+        if (bytes > skillMaxBytes) throw new HarnessError("invalid-skill", "Skill is too large.");
         digest
           .update(relative(root, file).replaceAll("\\", "/"))
           .update("\0")
@@ -171,7 +182,7 @@ export async function installSkillPackage(
     telemetry: false,
     duplicates: "error",
     symlinks: "reject",
-    signal: AbortSignal.timeout(120_000),
+    signal: AbortSignal.timeout(installTimeoutMs),
   });
   if (result.failed.length || result.installed.length !== 1)
     throw new HarnessError("invalid-skill", "Could not install this skill.");
@@ -203,7 +214,7 @@ export async function setSkillUpdateFrequency(directory: string, frequency: Skil
 
 async function runSkillsUpdate(root: string) {
   try {
-    await exec("git", ["--version"], { timeout: 10_000, windowsHide: true });
+    await exec("git", ["--version"], { timeout: gitProbeTimeoutMs, windowsHide: true });
   } catch {
     throw new HarnessError(
       "binary-not-found",
@@ -214,8 +225,8 @@ async function runSkillsUpdate(root: string) {
   const cli = fileURLToPath(import.meta.resolve("skills/bin/cli.mjs"));
   await exec(process.execPath, [cli, "update", "--project", "--yes"], {
     cwd: root,
-    timeout: 180_000,
-    maxBuffer: 1024 * 1024,
+    timeout: updateTimeoutMs,
+    maxBuffer: updateOutputMaxBytes,
     windowsHide: true,
     env: {
       ...process.env,

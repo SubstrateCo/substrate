@@ -16,6 +16,12 @@
  * quietGraceMs for that follow-up before it ends. Other background work does not hold the turn.
  */
 import { HarnessError } from "../../errors.ts";
+import { runtimeLimits } from "../../limits.ts";
+import {
+  diagnosticError,
+  diagnosticLog,
+  type AcpDiagnosticLog,
+} from "../connection/diagnostics.ts";
 import type { AcpPromptResult, AcpSteerOutcome } from "../driver.ts";
 import { stopResultV2 } from "./events.ts";
 import {
@@ -26,8 +32,7 @@ import {
 } from "@agentclientprotocol/sdk/experimental/v2/unstable";
 import { z } from "zod";
 
-const insertionGraceMs = 1_000;
-const quietGraceMs = 2_000;
+const { insertionGraceMs, quietGraceMs } = runtimeLimits.acp;
 const cancelledCode = -32800;
 const errorCode = z.object({ code: z.number() });
 
@@ -56,26 +61,48 @@ interface Turn {
 export type SendPrompt = (signal?: AbortSignal) => Promise<PromptResponse>;
 
 export class SessionTurns {
+  private readonly log;
   private state: "idle" | "active" | "unknown" = "idle";
   private turn: Turn | undefined;
   private readonly inserted = new Set<string>();
 
-  constructor(private readonly ended: () => void) {}
+  constructor(
+    private readonly ended: () => void,
+    log?: AcpDiagnosticLog,
+  ) {
+    this.log = diagnosticLog(log);
+  }
 
   onState(update: StateUpdate) {
     const turn = this.turn;
     if (StateUpdate.isRunning(update) || StateUpdate.isRequiresAction(update)) {
+      this.log("acp.turn.state", {
+        level: "info",
+        state: StateUpdate.isRunning(update) ? "running" : "requires-action",
+        owned: !!turn,
+      });
       this.state = "active";
       if (turn) {
         turn.active = true;
         turn.idle = undefined;
-        clearTimeout(turn.quiet);
+        if (turn.quiet) {
+          this.log("acp.turn.wait-cancelled", { level: "info", reason: "background-follow-up" });
+          clearTimeout(turn.quiet);
+          turn.quiet = undefined;
+        }
         // The follow-up started: its own idle ends the turn without another grace period.
         if (!turn.subagents) turn.heldForSubagents = false;
       }
       return;
     }
     if (StateUpdate.isIdle(update)) {
+      this.log("acp.turn.state", {
+        level: "info",
+        state: "idle",
+        owned: !!turn,
+        subagents: listsSubagent(update.background),
+        stopReason: update.stopReason ?? "unknown",
+      });
       this.state = "idle";
       if (!turn) return;
       turn.subagents = listsSubagent(update.background);
@@ -96,6 +123,7 @@ export class SessionTurns {
     }
     // unknown and future states are not idle (prompt-lifecycle "Session states").
     this.state = "unknown";
+    this.log("acp.turn.state", { level: "warn", state: "unknown", owned: !!turn });
   }
 
   onUserMessage(messageId: string) {
@@ -103,6 +131,7 @@ export class SessionTurns {
     if (!turn) return;
     this.inserted.add(messageId);
     const match = turn.submissions.find((entry) => entry.messageId === messageId);
+    this.log("acp.prompt.inserted", { level: "info", matchedSubmission: !!match });
     if (turn.idle && (match || turn.submissions.some((entry) => !entry.acked)))
       turn.idle = undefined;
     if (match) this.settle(turn, match);
@@ -120,6 +149,7 @@ export class SessionTurns {
       reject: done.reject,
     };
     this.turn = turn;
+    this.log("acp.turn.started", { level: "info" });
     const submission = this.submit(turn, false);
     send().then(
       (response) => this.ack(turn, submission, response),
@@ -162,11 +192,24 @@ export class SessionTurns {
     if (this.turn !== turn) return;
     submission.acked = true;
     submission.messageId = response.messageId;
+    this.log("acp.prompt.acknowledged", {
+      level: "info",
+      steer: submission.steer,
+      insertionObserved: this.inserted.has(response.messageId),
+    });
     if (!turn.idle || this.inserted.has(response.messageId)) {
       this.settle(turn, submission);
       return;
     }
-    submission.timer = setTimeout(() => this.settle(turn, submission), insertionGraceMs);
+    this.log("acp.turn.waiting", {
+      level: "info",
+      reason: "insertion",
+      deadlineMs: insertionGraceMs,
+    });
+    submission.timer = setTimeout(() => {
+      this.log("acp.turn.wait-expired", { level: "warn", reason: "insertion" });
+      this.settle(turn, submission);
+    }, insertionGraceMs);
   }
 
   private settle(turn: Turn, submission: Submission) {
@@ -178,14 +221,29 @@ export class SessionTurns {
 
   private finish(turn: Turn) {
     if (this.turn !== turn || !turn.idle) return;
-    if (!turn.submissions.every((entry) => entry.settled)) return;
+    const pending = turn.submissions.filter((entry) => !entry.settled).length;
+    if (pending) {
+      this.log("acp.turn.waiting", { level: "info", reason: "submissions", pending });
+      return;
+    }
     // A cancel does not stop listed background work (prompt-lifecycle "Cancellation"), so the
     // turn ends at the cancelled idle.
     if (turn.idle.stopReason !== "cancelled") {
-      if (turn.subagents) return;
+      if (turn.subagents) {
+        this.log("acp.turn.waiting", { level: "info", reason: "subagents" });
+        return;
+      }
       if (turn.heldForSubagents) {
         clearTimeout(turn.quiet);
-        turn.quiet = setTimeout(() => this.resolve(turn), quietGraceMs);
+        this.log("acp.turn.waiting", {
+          level: "info",
+          reason: "background-follow-up",
+          deadlineMs: quietGraceMs,
+        });
+        turn.quiet = setTimeout(() => {
+          this.log("acp.turn.wait-expired", { level: "info", reason: "background-follow-up" });
+          this.resolve(turn);
+        }, quietGraceMs);
         return;
       }
     }
@@ -200,12 +258,14 @@ export class SessionTurns {
       return;
     }
     this.clear(turn);
+    this.log("acp.turn.ended", { level: "info", stopReason: result.stopReason });
     turn.resolve(result);
   }
 
   private end(turn: Turn, error: Error) {
     if (this.turn !== turn) return;
     this.clear(turn);
+    this.log("acp.turn.failed", { level: "error", ...diagnosticError(error) });
     turn.reject(error);
   }
 

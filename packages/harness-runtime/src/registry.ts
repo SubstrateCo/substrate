@@ -82,7 +82,7 @@ export async function connectHarness(
   const launch = await requireAgent(harness);
   const definition: HarnessDefinition = harnessDefinitions[harness];
   return connectAcpAdapter({
-    log,
+    log: context.log ?? log,
     launch,
     prefixChannel: definition.prefixChannel,
     prefix,

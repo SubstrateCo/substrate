@@ -5,6 +5,7 @@ import { startFakeAgent, type FakeAgent, type FakeAgentScript } from "../../test
 import { createAcpAdapter } from "../adapter.ts";
 import { acpAuthRequired, type AcpLaunch, type AcpProtocolVersion } from "../api.ts";
 import { connectAcp, type AcpConnectDeps } from "../connection/connection.ts";
+import type { AcpDiagnosticFields } from "../connection/diagnostics.ts";
 import type { AcpDriverHandlers, AcpSteerOutcome, AcpUpdate } from "../driver.ts";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
@@ -24,6 +25,7 @@ function spawner(script: FakeAgentScript) {
 
 interface Driven {
   updates: AcpUpdate[];
+  diagnostics: { event: string; fields: AcpDiagnosticFields }[];
   seen(match: (update: AcpUpdate) => boolean): Promise<void>;
 }
 
@@ -31,14 +33,17 @@ function driven(
   answer: AcpDriverHandlers["request"] = async (request) => request.deny(),
 ): Driven & { handlers: AcpDriverHandlers } {
   const updates: AcpUpdate[] = [];
+  const diagnostics: Driven["diagnostics"] = [];
   const waiters: { match(update: AcpUpdate): boolean; resolve(): void }[] = [];
   return {
     updates,
+    diagnostics,
     seen: (match) =>
       updates.some(match)
         ? Promise.resolve()
         : new Promise((resolve) => waiters.push({ match, resolve })),
     handlers: {
+      diagnostic: (event, fields) => diagnostics.push({ event, fields }),
       update: (_sessionId, update) => {
         updates.push(update);
         for (const waiter of waiters.splice(0))
@@ -169,6 +174,18 @@ test("an idle that lists a running subagent keeps the turn open for the agent's 
   f.agent().release();
   expect(await done).toMatchObject({ stopReason: "end_turn" });
   expect(textOf(d.updates)).toBe("on it (subagent running) (subagent finished)done");
+  expect(d.diagnostics).toContainEqual({
+    event: "acp.turn.waiting",
+    fields: expect.objectContaining({ reason: "subagents", nativeSessionId: opened.sessionId }),
+  });
+  expect(d.diagnostics).toContainEqual({
+    event: "acp.turn.waiting",
+    fields: expect.objectContaining({ reason: "background-follow-up", deadlineMs: 2_000 }),
+  });
+  expect(d.diagnostics).toContainEqual({
+    event: "acp.turn.ended",
+    fields: expect.objectContaining({ stopReason: "end_turn", nativeSessionId: opened.sessionId }),
+  });
   await f.live.close();
 });
 
@@ -229,6 +246,13 @@ test("tool patches preserve clears and cancellation; text remains append-only", 
   );
   const opened = await f.connection.newSession(open, AbortSignal.timeout(5000));
   await f.connection.prompt(opened.sessionId, "go");
+  expect(d.diagnostics).toContainEqual({
+    event: "acp.message.rewrite-dropped",
+    fields: expect.objectContaining({ previousLength: 5, nextLength: 3 }),
+  });
+  const diagnosticText = JSON.stringify(d.diagnostics);
+  expect(diagnosticText).not.toContain("Hello");
+  expect(diagnosticText).not.toContain("Bye");
   expect(d.updates.filter((update) => update.type === "tool")).toEqual([
     {
       type: "tool",

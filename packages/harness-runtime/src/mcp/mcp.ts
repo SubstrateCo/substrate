@@ -7,6 +7,7 @@ import {
   type ToolServerIdentity,
 } from "@substrate/contracts/harness-runtime";
 
+import { runtimeLimits } from "../limits.ts";
 import { readSessionFile, saveDownload, type SavedDownload } from "../session-files/files.ts";
 import { offloadOutput } from "../session-files/offload.ts";
 import { closeServer, listenOnLoopback } from "./loopback.ts";
@@ -15,6 +16,15 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
+
+const {
+  leaseIdleTtlMs,
+  requestTimeoutMs,
+  headersTimeoutMs,
+  requestMaxBytes,
+  errorMaxCharacters,
+  leaseTokenBytes,
+} = runtimeLimits.mcp;
 
 export interface McpLeaseOptions {
   organizationId: string;
@@ -93,8 +103,6 @@ function mcpToolConfig(tool: ToolDescriptor) {
     },
   };
 }
-
-const leaseIdleTtlMs = 24 * 60 * 60 * 1000;
 
 interface LeaseState<Binding> {
   options: McpLeaseOptions;
@@ -232,7 +240,7 @@ async function callTool<Binding>(
   } catch (error) {
     // The agent sees only "unavailable"; the cause is kept here for the owner.
     failed("mcp.tool.failed", "error", {
-      error: (error instanceof Error ? error.message : String(error)).slice(0, 500),
+      error: (error instanceof Error ? error.message : String(error)).slice(0, errorMaxCharacters),
     });
     return unavailable;
   }
@@ -293,7 +301,7 @@ export async function createStartupMcp<Binding>(
       // here would drain Node's stream while mcp.connect() is awaited.
       for await (const chunk of request) {
         bytes += chunk.length;
-        if (bytes > 1024 * 1024) {
+        if (bytes > requestMaxBytes) {
           response.writeHead(413).end();
           return;
         }
@@ -330,13 +338,13 @@ export async function createStartupMcp<Binding>(
       await mcp.close();
     }
   });
-  server.requestTimeout = 30_000;
-  server.headersTimeout = 10_000;
+  server.requestTimeout = requestTimeoutMs;
+  server.headersTimeout = headersTimeoutMs;
   const port = await listenOnLoopback(server, 0, "MCP loopback listener failed");
   authority = `127.0.0.1:${port}`;
   return {
     issue(options: McpLeaseOptions): McpLease<Binding> {
-      const token = randomBytes(32).toString("hex");
+      const token = randomBytes(leaseTokenBytes).toString("hex");
       const discovery = toolDiscovery(provider, options.tools);
       const tools = [...discovery.operations.keys()];
       const live = () => leases.get(token) === state && valid(state);

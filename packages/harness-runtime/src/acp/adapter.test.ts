@@ -180,6 +180,47 @@ test("an agent that advertises SSE gets SSE connections", async () => {
   await f.adapter.disconnect();
 });
 
+test("v2 leaves out stdio MCP servers when the agent does not advertise stdio", async () => {
+  const f = await open(
+    { protocolVersions: [2], v2: { capabilities: { session: { mcp: { http: {} } } } } },
+    {},
+    {
+      mcpServers: [
+        { name: "files", transport: "stdio", command: "files", args: [], environment: {} },
+      ],
+    },
+  );
+  try {
+    expect(f.calls("session/new")).toEqual([{ cwd: "C:/agent", mcpServers: [] }]);
+    expect(f.events).toContainEqual({
+      body: expect.objectContaining({ type: "error", code: "mcp-unsupported" }),
+      scope: "session",
+    });
+  } finally {
+    await f.adapter.disconnect();
+  }
+});
+
+test("an empty v2 command list completes readiness without waiting for another update", async () => {
+  const entries: { event: string; fields: Record<string, string | number | boolean | null> }[] = [];
+  const f = await open(
+    { protocolVersions: [2] },
+    { log: (event, fields) => entries.push({ event, fields }) },
+    {},
+    5_000,
+  );
+  try {
+    expect(f.adapter.capabilities.compact).toBe(false);
+    expect(entries.some((entry) => entry.event === "acp.session.waiting")).toBe(false);
+    expect(entries).toContainEqual({
+      event: "acp.session.ready",
+      fields: expect.objectContaining({ commandsReceived: true, commandCount: 0 }),
+    });
+  } finally {
+    await f.adapter.disconnect();
+  }
+});
+
 test("the instructions channel sends no system prompt", async () => {
   const f = await open(
     { agentCapabilities: { sessionCapabilities: { systemPrompt: {} } } },

@@ -1,9 +1,12 @@
 import { HarnessError } from "../errors.ts";
+import { runtimeLimits } from "../limits.ts";
 import { spawn } from "node:child_process";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import { access, realpath } from "node:fs/promises";
 import { delimiter, extname, join } from "node:path";
+
+const { stopTimeoutMs, versionTimeoutMs, versionOutputMaxCharacters } = runtimeLimits.process;
 
 // Node 24 and Bun expose the same process events, but their ambient ChildProcess
 // declarations disagree when a consumer loads both sets of types.
@@ -108,7 +111,7 @@ export async function stopProcess(child: NativeProcess): Promise<void> {
       killer.kill();
       child.kill();
       resolve();
-    }, 5000);
+    }, stopTimeoutMs);
     killer.once("error", () => {
       clearTimeout(timer);
       child.kill();
@@ -128,9 +131,9 @@ export async function binaryVersion(executable: string): Promise<string> {
     const timer = setTimeout(() => {
       child.kill();
       reject(new HarnessError("process-timeout", "Version inspection timed out."));
-    }, 10_000);
+    }, versionTimeoutMs);
     child.stdout.on("data", (chunk: Buffer) => {
-      output = (output + chunk.toString()).slice(0, 4096);
+      output = (output + chunk.toString()).slice(0, versionOutputMaxCharacters);
     });
     child.stderr.resume();
     child.once("error", (error) => {

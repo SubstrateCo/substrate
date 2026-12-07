@@ -6,14 +6,16 @@ import {
   type TurnResult,
 } from "@substrate/contracts/harness-runtime";
 
+import type { AcpProtocolVersion } from "./acp/api.ts";
+import type { AcpDiagnosticFields } from "./acp/connection/diagnostics.ts";
+import { openAcpPeerWith } from "./acp/connection/peer.ts";
+import { v1Driver } from "./acp/v1/driver.ts";
 import type { AdapterContext, NativeAdapter } from "./adapters/types.ts";
 import { prefixFileMinAgeMs, prefixFilePath } from "./agent-folder/prefix-files.ts";
-import {
-  createHarnessHost,
-  type ConnectNative,
-  type HarnessHostOptions,
-  type HostClock,
-} from "./host.ts";
+import { HarnessError } from "./errors.ts";
+import { createHarnessHost } from "./host.ts";
+import type { ConnectNative, HarnessHostOptions, HostClock } from "./host/types.ts";
+import { startFakeAgent } from "./testing/fake-agent.ts";
 import { testToolProvider, type TestBinding } from "./testing/tool-provider.ts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -81,7 +83,10 @@ function fakeNative(steer = false) {
   const state: FakeNative = { resumes: [] };
   const connect: ConnectNative = async (_harness, adapterContext, prefix, resumeId) => {
     state.resumes.push(resumeId);
-    if (resumeId === "lost") throw new Error("missing native session");
+    if (resumeId === "lost")
+      throw new HarnessError("native-request", "missing native session", {
+        cause: { code: -32002, data: { sessionId: resumeId } },
+      });
     state.context = adapterContext;
     state.prefix = prefix;
     let finish: ((result: TurnResult) => void) | undefined;
@@ -111,6 +116,8 @@ async function host(
     connect?: ConnectNative;
     clock?: HostClock;
     credentials?: HarnessHostOptions["credentials"];
+    log?: HarnessHostOptions["log"];
+    signIn?: HarnessHostOptions["signIn"];
   } = {},
 ) {
   const native = fakeNative(options.steer);
@@ -124,6 +131,8 @@ async function host(
     clock: options.clock,
     tools: provider.provider,
     credentials: options.credentials,
+    log: options.log,
+    signIn: options.signIn,
   });
   created.subscribe((event) => events.push(event));
   await created.configure({ organizationId: "org-a", agents: [agent()] });
@@ -146,6 +155,51 @@ function nextEvent(
 function flushMicrotasks() {
   return new Promise<void>((resolve) => setImmediate(resolve));
 }
+
+test("host disposal waits for an active terminal sign-in to stop", async () => {
+  const stopping = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const done = Promise.withResolvers<boolean>();
+  let stopped = false;
+  const f = await host({
+    signIn: {
+      requireAgent: async () => ({ harness: "codex", command: "fake", args: [], version: "1" }),
+      openPeer: (launch, options) =>
+        openAcpPeerWith(launch, options, {
+          drivers: [v1Driver],
+          cache: new Map<string, AcpProtocolVersion>(),
+          spawn: () =>
+            startFakeAgent({ authMethods: [{ id: "login", name: "Log in", type: "terminal" }] }),
+        }),
+      startTerminal: () => ({
+        done: done.promise,
+        write: () => {},
+        cancel: async () => {
+          stopping.resolve();
+          await release.promise;
+          stopped = true;
+          done.resolve(false);
+        },
+      }),
+    },
+  });
+  try {
+    await f.host.signIn({ harness: "codex", methodId: "login" });
+    let disposed = false;
+    const disposal = f.host.dispose().then(() => {
+      disposed = true;
+    });
+    await stopping.promise;
+    await flushMicrotasks();
+    expect(disposed).toBe(false);
+    release.resolve();
+    await disposal;
+    expect(stopped).toBe(true);
+  } finally {
+    release.resolve();
+    await f.host.dispose();
+  }
+});
 
 const open = {
   type: "open" as const,
@@ -456,6 +510,66 @@ test("open keeps session prefixes out of shared instructions and reports failed 
       }),
       { code: "resume-failed" },
     );
+  } finally {
+    await f.host.dispose();
+  }
+});
+
+for (const code of ["native-auth-required", "process-exit", "invalid-protocol"] as const)
+  test(`a ${code} during resume never silently starts a fresh session`, async () => {
+    const attempts: (string | undefined)[] = [];
+    const f = await host({
+      connect: async (_harness, _context, _prefix, resumeId) => {
+        attempts.push(resumeId);
+        throw new HarnessError(code, "private error");
+      },
+    });
+    try {
+      await rejects(f.host.execute({ ...open, nativeSessionId: "native-1" }), { code });
+      expect(attempts).toEqual(["native-1"]);
+    } finally {
+      await f.host.dispose();
+    }
+  });
+
+test("runtime diagnostics correlate adapter work and preserve failures without content", async () => {
+  const entries: { event: string; fields: AcpDiagnosticFields }[] = [];
+  const native = fakeNative();
+  const f = await host({
+    log: (event, fields) => entries.push({ event, fields }),
+    connect: async (...args) => {
+      const adapter = await native.connect(...args);
+      return {
+        ...adapter,
+        turn: async () => {
+          args[1].log?.("test.adapter", {});
+          throw new HarnessError("native-request", "private prompt and credentials");
+        },
+      };
+    },
+  });
+  try {
+    await f.host.execute(open);
+    const completed = nextEvent(f, (event) => event.type === "turn.completed");
+    await f.host.execute(turn);
+    await completed;
+    expect(entries).toContainEqual({
+      event: "test.adapter",
+      fields: expect.objectContaining({
+        sessionId: open.sessionId,
+        turnId,
+        generation: turn.generation,
+      }),
+    });
+    expect(entries).toContainEqual({
+      event: "harness.turn.failed",
+      fields: expect.objectContaining({
+        sessionId: open.sessionId,
+        turnId,
+        code: "native-request",
+      }),
+    });
+    expect(JSON.stringify(entries)).not.toContain("private prompt and credentials");
   } finally {
     await f.host.dispose();
   }

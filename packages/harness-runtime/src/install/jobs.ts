@@ -8,13 +8,12 @@ import type {
 import { stripAnsi } from "../acp/auth/terminal-login.ts";
 import type { AgentDetection } from "../acp/detect/detect.ts";
 import { HarnessError } from "../errors.ts";
+import { runtimeLimits } from "../limits.ts";
 import { launch, stopProcess, type NativeProcess } from "../process/process.ts";
 import { resolveUpdate } from "./catalog.ts";
 import { randomUUID } from "node:crypto";
 
-const outputLimit = 64 * 1024;
-const readLimit = 32 * 1024;
-const jobTimeoutMs = 10 * 60_000;
+const { outputMaxCharacters, readMaxCharacters, jobTimeoutMs } = runtimeLimits.install;
 
 interface Job {
   id: string;
@@ -57,7 +56,7 @@ export function createInstalls(options: InstallOptions) {
   function state(job: Job, cursor = 0): HarnessInstallState {
     const end = job.dropped + job.output.length;
     const from = Math.min(Math.max(cursor, job.dropped), end);
-    const output = job.output.slice(from - job.dropped, from - job.dropped + readLimit);
+    const output = job.output.slice(from - job.dropped, from - job.dropped + readMaxCharacters);
     const result: HarnessInstallState = {
       jobId: job.id,
       harness: job.harness,
@@ -73,7 +72,7 @@ export function createInstalls(options: InstallOptions) {
 
   function append(job: Job, text: string) {
     job.output += text;
-    const excess = job.output.length - outputLimit;
+    const excess = job.output.length - outputMaxCharacters;
     if (excess > 0) {
       job.output = job.output.slice(excess);
       job.dropped += excess;
