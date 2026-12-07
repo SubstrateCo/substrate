@@ -1,17 +1,9 @@
-export type AuthMode = "login" | "verify" | "forgot" | "reset" | "invite";
+export type AuthMode = "login" | "signup" | "verify" | "forgot" | "reset";
 
-export interface AuthScreenProps {
-  mode?: AuthMode;
-  token?: string;
-  error?: string;
+/** What an auth screen keeps when it links to another: the email, and where to go after. */
+export type AuthContinuation = {
   email?: string;
-  invitationId?: string;
+  /** A workspace route or `/organizations`, checked by `authDestination`. */
   destination?: string;
-  onAuthenticated?: (destination?: string) => void;
-  onModeChange?: (mode: AuthMode, email: string) => void;
-}
-
-export interface WorkspacePickerProps {
-  onSelect: (id: string) => void;
   invitationId?: string;
-}
+};

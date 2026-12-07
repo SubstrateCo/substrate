@@ -1,11 +1,16 @@
+import { useQuery } from "@tanstack/react-query";
+
 import { useEffect, useRef, useState } from "react";
 import { Keyboard, Platform, View } from "react-native";
 
 import { appIcons } from "./app-icons";
 import { AppsSheet, type AppsSheetHandle } from "./apps-sheet";
+import { authClient } from "@/api/auth-client";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { useSignOut } from "@/features/auth/use-auth-mutations";
+import { useActivateWorkspace } from "@/features/organizations/use-workspace-selection";
 import {
   inboxApp,
   isWorkspaceRoute,
@@ -19,6 +24,7 @@ import { useWorkspace } from "@/features/workspace/context";
 import { useWorkspaceApps } from "@/features/workspace/use-workspace-apps";
 import { useWorkspaceBadges } from "@/features/workspace/use-workspace-badges";
 import { cn } from "@/lib/utils";
+import { attentionOptions } from "@/queries/workspace/options";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import type { BottomTabBarProps } from "expo-router/tabs";
@@ -64,7 +70,11 @@ function TabButton({
   return (
     <Button
       variant="ghost"
-      className="h-14 min-w-0 flex-1 flex-col gap-1 rounded-lg px-0"
+      pressScale={false}
+      className={cn(
+        "h-auto min-h-12 min-w-0 flex-1 flex-col gap-1 rounded-md border border-transparent px-0 py-2",
+        selected && "border-accent-foreground/15 bg-accent active:bg-accent",
+      )}
       onPress={onPress}
       accessibilityLabel={badgeLabel(label, badge)}
       role={selected === undefined ? "button" : "tab"}
@@ -74,7 +84,7 @@ function TabButton({
       <View>
         <Icon
           as={icon}
-          className={cn("size-5", selected ? "text-primary" : "text-rail-foreground")}
+          className={cn("size-5", selected ? "text-accent-foreground" : "text-rail-foreground/70")}
         />
         {badge?.unread ? (
           <View
@@ -86,7 +96,10 @@ function TabButton({
         ) : null}
       </View>
       <Text
-        className={cn("text-xs", selected ? "font-medium text-primary" : "text-rail-foreground")}
+        className={cn(
+          "text-xs font-medium",
+          selected ? "text-accent-foreground" : "text-rail-foreground/70",
+        )}
         numberOfLines={1}
       >
         {label}
@@ -104,6 +117,11 @@ export function WorkspaceTabBar({ state, navigation, insets }: BottomTabBarProps
   const workspace = useWorkspace();
   const apps = useWorkspaceApps(workspace);
   const badges = useWorkspaceBadges(workspace);
+  const attention = useQuery(attentionOptions(workspace));
+  const user = authClient.useSession().data?.user;
+  // The sheets render in a portal outside the auth provider, so their auth actions start here.
+  const switchWorkspace = useActivateWorkspace();
+  const signOut = useSignOut();
   const keyboardVisible = useKeyboardVisible();
   const sheet = useRef<AppsSheetHandle>(null);
   const focusedName = state.routes[state.index]?.name;
@@ -156,7 +174,10 @@ export function WorkspaceTabBar({ state, navigation, insets }: BottomTabBarProps
             icon={Search}
             onPress={() => {
               tapFeedback();
-              router.push("/search");
+              router.push({
+                pathname: "/search",
+                params: isWorkspaceRoute(focusedName) ? { from: focusedName } : {},
+              });
             }}
           />
           <TabButton
@@ -181,8 +202,14 @@ export function WorkspaceTabBar({ state, navigation, insets }: BottomTabBarProps
       )}
       <AppsSheet
         ref={sheet}
+        workspace={workspace}
+        user={{ name: user?.name ?? "", image: user?.image }}
         enabledApps={apps.enabledApps}
         badges={appBadges}
+        attention={attention.data?.organizations ?? []}
+        currentRoute={isWorkspaceRoute(focusedName) ? focusedName : undefined}
+        switchWorkspace={switchWorkspace}
+        signOut={signOut}
         onOpenApp={(route) => openTab(route)}
       />
     </>

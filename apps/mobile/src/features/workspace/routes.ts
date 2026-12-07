@@ -6,6 +6,7 @@ const identifierPattern = "[a-zA-Z0-9_-]{1,200}";
 const identifier = new RegExp(`^${identifierPattern}$`);
 
 export const userSettingsSections = [
+  "profile",
   "invitations",
   "media",
   "notifications",

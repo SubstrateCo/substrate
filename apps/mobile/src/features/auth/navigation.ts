@@ -9,6 +9,8 @@ export function authModeForPath(path: string): AuthMode | null {
   switch (path) {
     case "/login":
       return "login";
+    case "/signup":
+      return "signup";
     case "/verify-email":
       return "verify";
     case "/forgot-password":

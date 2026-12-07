@@ -68,9 +68,10 @@ describe("mobile auth links", () => {
     expect(authModeForPath("/unknown")).toBeNull();
   });
 
-  test("does not expose identity signup on mobile", () => {
-    expect(authModeForPath("/signup")).toBeNull();
-    expect(authRouteFromUrl("/signup")).toBeNull();
-    expect(authRouteFromUrl("substrate-mobile://signup")).toBeNull();
+  test("opens sign-up links with their continuation", () => {
+    expect(authModeForPath("/signup")).toBe("signup");
+    expect(
+      authRouteFromUrl("substrate-mobile://signup?destination=%2Faccept-invitation%2Finvite-1"),
+    ).toBe("/signup?destination=%2Faccept-invitation%2Finvite-1");
   });
 });

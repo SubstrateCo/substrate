@@ -1,5 +1,5 @@
 import { routeFromSegments } from "./apps";
-import { asHref, conversationHref, recordHref, threadHref } from "./routes";
+import { appHref, asHref, conversationHref, recordHref, threadHref } from "./routes";
 import type { MessagingConversationTarget } from "@/features/messaging/types";
 import type { RecordTarget } from "@/lib/navigation";
 import { router, useSegments } from "expo-router";
@@ -24,7 +24,7 @@ export function useWorkspaceNavigation() {
         asHref(threadId ? threadHref(conversationId, threadId) : conversationHref(conversationId)),
       ),
     /** Back within the tab, or to `fallback` when the screen opened from a link. */
-    back: (fallback = `/${route}`) => {
+    back: (fallback = appHref(route)) => {
       if (router.canGoBack()) router.back();
       else router.replace(asHref(fallback));
     },

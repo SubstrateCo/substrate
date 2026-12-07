@@ -1,17 +1,20 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 
 import type { ReactNode } from "react";
 import { View } from "react-native";
 
 import { authClient } from "@/api/auth-client";
 import { useAuth } from "@/auth/provider";
-import { AuthScreen, WorkspacePicker } from "@/components/auth";
+import { VerifyEmailScreen } from "@/components/auth";
 import { LoadingScreen } from "@/components/layout/loading-screen";
+import { WorkspaceSelection } from "@/components/organizations/workspace-selection";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { authDestination } from "@/features/auth/navigation";
+import { useOrganizations } from "@/features/organizations/use-workspace-selection";
 import { WorkspaceContext, type Workspace } from "@/features/workspace/context";
 import { useAccountTimeZone } from "@/features/workspace/use-account-time-zone";
+import { useAppDataReset } from "@/features/workspace/use-app-data-reset";
 import { firstParam } from "@/lib/navigation";
 import { Redirect, router, useGlobalSearchParams, usePathname, useSegments } from "expo-router";
 
@@ -31,6 +34,7 @@ function useContinuation() {
 
 function WorkspaceEffects({ workspace }: { workspace: Workspace }) {
   useAccountTimeZone(workspace);
+  useAppDataReset(workspace);
   return null;
 }
 
@@ -44,15 +48,7 @@ export function WorkspaceGate({ children }: { children: ReactNode }) {
   const linkedWorkspace = firstParam(useGlobalSearchParams<{ workspaceId?: string }>().workspaceId);
   const continuation = useContinuation();
   const organizationId = current.data?.session.activeOrganizationId;
-  const organizations = useQuery({
-    queryKey: ["account", current.data?.user.id, "organizations"],
-    enabled: !!current.data?.user.emailVerified,
-    queryFn: async () => {
-      const result = await authClient.organization.list();
-      if (result.error) throw new Error(result.error.message ?? "Couldn't load your workspaces.");
-      return result.data;
-    },
-  });
+  const organizations = useOrganizations();
   const switchWorkspace = useMutation({
     mutationFn: (id: string) => auth.setActiveOrganization(id),
   });
@@ -76,15 +72,9 @@ export function WorkspaceGate({ children }: { children: ReactNode }) {
   if (!current.data)
     return <Redirect href={{ pathname: "/login", params: { destination: continuation } }} />;
   if (!current.data.user.emailVerified) {
-    return (
-      <AuthScreen
-        mode="verify"
-        email={current.data.user.email}
-        onAuthenticated={() => router.replace("/messages")}
-      />
-    );
+    return <VerifyEmailScreen email={current.data.user.email} />;
   }
-  if (!organizationId) return <WorkspacePicker onSelect={() => router.replace("/messages")} />;
+  if (!organizationId) return <WorkspaceSelection onOpened={() => router.replace("/messages")} />;
   if (linkedWorkspace && linkedWorkspace !== organizationId) {
     return (
       <View className="flex-1 justify-center gap-4 bg-background px-6">

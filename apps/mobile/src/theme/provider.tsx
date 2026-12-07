@@ -1,10 +1,11 @@
 import "../../global.css";
 import { metrics } from "@substrate/design-tokens";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import geistWeights from "./geist-weights.json";
 import { NAV_THEME, THEME, type ColorScheme } from "./navigation";
+import { loadThemePreference, setThemePreference, type ThemePreference } from "./preference";
 import { useRootColorScheme } from "./use-root-color-scheme";
 import * as Geist from "@expo-google-fonts/geist";
 import type { FontSource } from "expo-font";
@@ -30,8 +31,9 @@ export function useTheme() {
     colorScheme: scheme,
     colors: THEME[scheme],
     metrics,
-    setColorScheme: (value: "light" | "dark" | "system") => theme.setColorScheme(value),
-    toggleColorScheme: () => theme.toggleColorScheme(),
+    /** Changes the theme and keeps the choice on this device. */
+    setColorScheme: (value: ThemePreference) => setThemePreference(value),
+    toggleColorScheme: () => setThemePreference(scheme === "dark" ? "light" : "dark"),
   };
 }
 
@@ -39,7 +41,11 @@ export function MobileThemeProvider({ children }: { children: ReactNode }) {
   const { colorScheme } = useTheme();
   useRootColorScheme(colorScheme);
   const [fontsLoaded, fontError] = Geist.useFonts(geistFonts);
-  const ready = fontsLoaded || fontError !== null;
+  const [themeLoaded, setThemeLoaded] = useState(false);
+  useEffect(() => {
+    void loadThemePreference().finally(() => setThemeLoaded(true));
+  }, []);
+  const ready = (fontsLoaded || fontError !== null) && themeLoaded;
 
   useEffect(() => {
     if (ready) void SplashScreen.hideAsync();

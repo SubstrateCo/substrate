@@ -3,6 +3,7 @@ import type { RealtimeEvent } from "@substrate/contracts/realtime";
 import type { Query, QueryKey } from "@tanstack/react-query";
 
 import { queryKeys, type QueryScope } from "../keys";
+import { agentWorkKeys } from "@/features/agent-work/keys";
 import type { SearchInput } from "@/features/messaging/api/context";
 import { messagingKeys } from "@/features/messaging/keys";
 import type { MessagingConversationTarget } from "@/features/messaging/types";
@@ -47,8 +48,11 @@ function messagingTargets(scope: QueryScope, event: RealtimeChange): RealtimeTar
   if (event.scope === "read") return [{ queryKey: messagingKeys.unread(scope) }];
   // Conversation members get their own hint; the workspace sees membership in its lists.
   if (event.scope === "members") return [{ queryKey: [...all, "conversations"] }];
-  // Mobile shows no agent work in conversations; no message, count or list changed.
-  if (event.scope === "agent-presence") return [];
+  // The person's own sections, and where their conversations sit, change only their list.
+  if (event.scope === "sidebar") return [{ queryKey: [...all, "conversations"] }];
+  // Only the conversation's agent-work read shows who works there; no message or list changed.
+  if (event.scope === "agent-presence")
+    return conversationId ? [{ queryKey: agentWorkKeys.conversation(scope, conversationId) }] : [];
   if (!conversationId)
     return [{ queryKey: all }, searchTarget(scope, { refetch: true }), relatedMessages(scope)];
   const histories = [...all, "messages", conversationId];
@@ -144,9 +148,6 @@ function contextTargets(scope: QueryScope, event: RealtimeChange): RealtimeTarge
   ];
 }
 
-/** Agent work views that a turn's own progress changes; Needs you is not one of them. */
-const turnViews = (query: Query) => !query.queryKey.includes("needs-you");
-
 function agentWorkTargets(
   scope: QueryScope | undefined,
   event: RealtimeChange,
@@ -156,8 +157,10 @@ function agentWorkTargets(
   if (!scope || (event.workOrganizationId && event.workOrganizationId !== scope.organizationId))
     return [];
   const work = queryKeys.agentWork(scope);
+  // A host's own change shows in turns and status, never in Needs you, routines or subscriptions;
+  // `host-attention` and unscoped changes refresh those too.
   if (event.scope === "activity" || event.scope === "host")
-    return [{ queryKey: work, predicate: turnViews }];
+    return agentWorkKeys.activityViews(scope).map((queryKey) => ({ queryKey }));
   // The agents list shows whether each agent's desktop is online.
   return event.scope === "devices"
     ? [{ queryKey: work }, { queryKey: agents }]
@@ -214,9 +217,14 @@ export function realtimeTargets(
   organizationId: string | null,
 ): RealtimeTarget[] {
   const targets = domainTargets(event, userId, organizationId);
-  return changesAttention(event)
-    ? [...targets, { queryKey: queryKeys.attention(userId), exact: true }]
-    : targets;
+  if (!changesAttention(event)) return targets;
+  // The Focus list reads the same sources as the count, such as unread mentions and routines.
+  const elsewhere = event.workOrganizationId && event.workOrganizationId !== organizationId;
+  const focus: RealtimeTarget[] =
+    organizationId && !elsewhere
+      ? [{ queryKey: queryKeys.attentionFocus({ userId, organizationId }) }]
+      : [];
+  return [...targets, { queryKey: queryKeys.attention(userId), exact: true }, ...focus];
 }
 
 function domainTargets(

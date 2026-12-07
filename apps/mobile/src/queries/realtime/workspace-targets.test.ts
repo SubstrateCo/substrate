@@ -60,16 +60,20 @@ test("an attention hint of another workspace refreshes only the account count", 
   expect(await receive({ domain: "attention", workOrganizationId: "org-2" })).toEqual([attention]);
 });
 
-test("a notification refreshes the notification lists and the Inbox count", async () => {
-  expect(await receive({ domain: "notifications" })).toEqual([attention, notifications]);
+test("a notification refreshes the notification lists, the Inbox count and its Focus list", async () => {
+  expect(await receive({ domain: "notifications" })).toEqual([attention, focus, notifications]);
 });
 
-test("a time zone or muting change refreshes the preferences and the Inbox count", async () => {
-  expect(await receive({ domain: "notification-preferences" })).toEqual([attention, preferences]);
+test("a time zone or muting change refreshes the preferences, the Inbox count and Focus", async () => {
+  expect(await receive({ domain: "notification-preferences" })).toEqual([
+    attention,
+    focus,
+    preferences,
+  ]);
 });
 
-test("agent work refreshes Needs you and the Inbox count; a turn's own progress refreshes neither", async () => {
-  expect(await receive({ domain: "agent-work" })).toEqual([attention, needsYou, turns]);
+test("agent work refreshes Needs you, the Inbox count and Focus; a turn's own progress refreshes neither", async () => {
+  expect(await receive({ domain: "agent-work" })).toEqual([attention, focus, needsYou, turns]);
   expect(await receive({ domain: "agent-work", scope: "activity" })).toEqual([turns]);
   expect(await receive({ domain: "agent-work", scope: "host" })).toEqual([turns]);
 });

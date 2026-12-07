@@ -1,13 +1,16 @@
 import { authClient } from "@/api/auth-client";
-import { AuthScreen, WorkspacePicker } from "@/components/auth";
+import { VerifyEmailScreen } from "@/components/auth";
 import { LoadingScreen } from "@/components/layout/loading-screen";
-import { router } from "expo-router";
+import { WorkspaceSelection } from "@/components/organizations/workspace-selection";
+import { Redirect, router } from "expo-router";
 
+/** Choose, create, or join a workspace. */
 export default function OrganizationsRoute() {
   const current = authClient.useSession();
-  if (current.isPending) return <LoadingScreen />;
-  if (!current.data) return <AuthScreen onAuthenticated={() => current.refetch()} />;
+  if (current.isPending) return <LoadingScreen label="Checking your session." />;
+  if (!current.data)
+    return <Redirect href={{ pathname: "/login", params: { destination: "/organizations" } }} />;
   if (!current.data.user.emailVerified)
-    return <AuthScreen mode="verify" email={current.data.user.email} />;
-  return <WorkspacePicker onSelect={() => router.replace("/")} />;
+    return <VerifyEmailScreen email={current.data.user.email} />;
+  return <WorkspaceSelection onOpened={() => router.replace("/messages")} />;
 }

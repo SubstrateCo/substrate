@@ -1,5 +1,9 @@
-import { AuthRoute } from "@/components/auth-route";
+import { GuestRoute, ForgotPasswordScreen } from "@/components/auth";
 
 export default function ForgotPasswordRoute() {
-  return <AuthRoute />;
+  return (
+    <GuestRoute>
+      <ForgotPasswordScreen />
+    </GuestRoute>
+  );
 }

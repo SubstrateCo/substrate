@@ -1,5 +1,9 @@
-import { AuthRoute } from "@/components/auth-route";
+import { GuestRoute, LoginScreen } from "@/components/auth";
 
 export default function LoginRoute() {
-  return <AuthRoute />;
+  return (
+    <GuestRoute>
+      <LoginScreen />
+    </GuestRoute>
+  );
 }

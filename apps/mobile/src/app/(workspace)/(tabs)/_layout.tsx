@@ -1,12 +1,36 @@
 import { View } from "react-native";
 
+import { ReconnectingNotice } from "@/components/presence/reconnecting-notice";
 import { WorkspaceTabBar } from "@/components/workspace/tab-bar";
+import { routeFromSegments } from "@/features/workspace/apps";
+import { useSegments } from "expo-router";
 import { Tabs, type BottomTabBarProps } from "expo-router/tabs";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export const unstable_settings = { initialRouteName: "messages" };
 
 function renderTabBar(props: BottomTabBarProps) {
   return <WorkspaceTabBar {...props} />;
+}
+
+/**
+ * The web workspace says when live updates drop, on every app. Chat shows the same notice in its
+ * own screens, so the shell shows it everywhere else and never twice.
+ */
+function ShellReconnectingNotice() {
+  const route = routeFromSegments(useSegments());
+  const insets = useSafeAreaInsets();
+  if (route === "messages") return null;
+  return (
+    <View
+      pointerEvents="none"
+      className="absolute inset-x-0 h-14"
+      // Above the tab bar, where the web shows it at the bottom of the app.
+      style={{ bottom: insets.bottom + 68 }}
+    >
+      <ReconnectingNotice />
+    </View>
+  );
 }
 
 /**
@@ -34,6 +58,7 @@ export default function TabsLayout() {
         <Tabs.Screen name="contacts" />
         <Tabs.Screen name="settings" />
       </Tabs>
+      <ShellReconnectingNotice />
     </View>
   );
 }
