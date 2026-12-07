@@ -1,4 +1,9 @@
-import { allowsMeetingWindow, bundledApplicationURL, navigationTarget } from "./navigation.ts";
+import {
+  allowsMeetingWindow,
+  bundledApplicationURL,
+  isMeetingWindowURL,
+  navigationTarget,
+} from "./navigation.ts";
 import { describe, expect, test } from "bun:test";
 
 describe("desktop navigation", () => {
@@ -18,6 +23,19 @@ describe("desktop navigation", () => {
       [meeting, "substrate-meeting", "about:blank"],
     ]) {
       expect(allowsMeetingWindow(url, name, opener, renderer)).toBe(false);
+    }
+  });
+  test("a meeting window may load the meeting route and nothing else", () => {
+    const meeting = `${bundledApplicationURL}/meeting?workspaceId=org&conversationId=channel`;
+    expect(isMeetingWindowURL(meeting, bundledApplicationURL)).toBe(true);
+    for (const url of [
+      `${bundledApplicationURL}/messages`,
+      `${bundledApplicationURL}/meeting/../messages`,
+      "https://example.com/meeting",
+      "about:blank",
+      "not a URL",
+    ]) {
+      expect(isMeetingWindowURL(url, bundledApplicationURL)).toBe(false);
     }
   });
   test("bundled navigation trusts only the bundled origin, including auth callbacks", () => {

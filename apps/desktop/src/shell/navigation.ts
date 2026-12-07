@@ -18,6 +18,13 @@ export function navigationTarget(value: string, appURL = applicationURL) {
   return url.origin === appURL ? "internal" : "external";
 }
 
+/** True for the meeting route of the renderer: the only page a meeting window may load. */
+export function isMeetingWindowURL(url: string, rendererURL: string) {
+  return (
+    navigationTarget(url, rendererURL) === "internal" && new URL(url).pathname === meetingWindowPath
+  );
+}
+
 export function allowsMeetingWindow(
   url: string,
   frameName: string,
@@ -27,7 +34,6 @@ export function allowsMeetingWindow(
   return (
     frameName === meetingWindowName &&
     navigationTarget(openerURL, rendererURL) === "internal" &&
-    navigationTarget(url, rendererURL) === "internal" &&
-    new URL(url).pathname === meetingWindowPath
+    isMeetingWindowURL(url, rendererURL)
   );
 }
