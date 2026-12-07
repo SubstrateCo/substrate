@@ -1,3 +1,4 @@
+import { externalAssistantRepositories } from "@substrate/database/external-assistants";
 import {
   createStorageRepository,
   projectIconAccess,
@@ -22,6 +23,7 @@ import { createContactInteractionsService } from "./v1/context/interactions-serv
 import { createContextService } from "./v1/context/service";
 import { createCrmFromMessageService } from "./v1/crm/from-message-service";
 import { createCrmService } from "./v1/crm/service";
+import { createExternalAssistantService } from "./v1/external-assistants/service";
 import { createAttachmentService } from "./v1/files/attachments";
 import type { ImageCodec } from "./v1/files/images/codec";
 import { createLibraryService } from "./v1/files/library-service";
@@ -105,6 +107,10 @@ export function createServices(deps: {
     context: createContextService(deps),
     agents: createAgentService(deps),
     skillCatalog: createSkillCatalogService({ origin: deps.skillCatalogURL }),
+    externalAssistants: createExternalAssistantService({
+      publish: deps.publish,
+      assistants: externalAssistantRepositories(deps.db),
+    }),
     agentWork: createAgentWorkService(deps),
     devices: createDeviceService(deps),
     host: createHostService(deps),
