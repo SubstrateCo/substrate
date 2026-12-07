@@ -330,7 +330,7 @@ function ConversationSection({
     <SectionDropZone id={`section:${group.key}`} target={group.target}>
       <Collapsible open={!collapsed} onOpenChange={(open) => setCollapsed(!open)} asChild>
         <section aria-label={label} className="group/section">
-          <div className="flex h-7 items-center justify-between gap-1 pr-1 pl-2">
+          <div className="flex h-7 items-center justify-between gap-1 pr-1 pl-2 max-md:pr-0">
             <Heading level={2} variant="inherit" className="min-w-0 flex-1">
               <CollapsibleTrigger asChild>
                 <Button type="button" variant="disclosure" size="xs" className="-ml-2 max-w-full">
