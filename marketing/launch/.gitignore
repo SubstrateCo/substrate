@@ -1,0 +1,13 @@
+/target
+out.mp4
+*.mp4
+!media/*.mp4
+frames/
+strip*.png
+onion.png
+w.png
+*.wav
+!media/**/*.wav
+test_render/
+# Wireframe exports: regenerate with the wf_* gallery binaries.
+wireframes/

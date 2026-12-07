@@ -47,6 +47,7 @@ import {
   interactionActivityOptions,
   interactionTimelineOptions,
 } from "@/queries/context/interactions";
+import { cn } from "cn";
 import { Activity, ChevronLeft, ChevronRight } from "lucide-react";
 
 type Cursor = Pick<InteractionTimeline, "beforeOccurredAt" | "beforeEntityId">;
@@ -104,7 +105,7 @@ export function InteractionDashboard({
   let empty = <ContentNotice title="No interactions in this period" icon={Activity} />;
   if (period.loggedBy === "me") empty = <OwnInteractionsNotice onShowEveryone={onShowEveryone} />;
   return (
-    <div className="flex flex-col gap-4 md:min-h-0 md:flex-1">
+    <div className="flex flex-1 flex-col gap-4 md:min-h-0">
       <dl
         aria-label="Interaction summary"
         className="grid shrink-0 grid-cols-2 gap-2 @3xl:grid-cols-4"
@@ -338,7 +339,12 @@ function InteractionDay({ period }: { period: InteractionPeriod }) {
   if (!query.data) return <LoadingState label="Loading this day’s interactions" />;
   const { items, nextCursor } = query.data;
   return (
-    <div className="overflow-y-auto md:min-h-0 md:flex-1">
+    <div
+      className={cn(
+        "overflow-y-auto md:min-h-0 md:flex-1",
+        !items.length && pages.pageIndex === 0 && "flex flex-col",
+      )}
+    >
       <AppTable
         name="Day’s interactions"
         columns={columns}

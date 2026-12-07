@@ -25,6 +25,7 @@ import { useOrganizationApps } from "@/components/workspace/apps/organization-ap
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { crmLink, recordLink, type RecordLink } from "@/lib/navigation/record-links";
 import { queryKeys } from "@/queries/keys";
+import { cn } from "cn";
 import { ArrowRight, CheckCheck } from "lucide-react";
 
 type AssignedTask = Awaited<ReturnType<typeof getAssignedTasks>>["items"][number];
@@ -82,7 +83,12 @@ export function AssignedWork({ today }: { today: string }) {
   const shown = filter === "all" ? sorted : sorted.filter((item) => item.kind === filter);
   const groups = dueGroups(shown, due, today);
   return (
-    <div className="grid w-full min-w-0 content-start gap-4">
+    <div
+      className={cn(
+        "w-full min-w-0 gap-4",
+        groups.length ? "grid content-start" : "flex flex-1 flex-col",
+      )}
+    >
       {error && <StaleNotice title="Some assigned work may be missing." onRetry={onRetry} />}
       {tasks && deals && work.length > 0 && (
         <SegmentedControl

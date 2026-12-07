@@ -6,7 +6,7 @@ export function SettingsContent({ children }: { children?: ReactNode }) {
   return (
     <div
       data-slot="settings-content"
-      className="@container/content w-full min-w-0 space-y-4 sm:space-y-6"
+      className="@container/content flex w-full min-w-0 flex-1 flex-col gap-4 sm:gap-6"
     >
       {children}
     </div>

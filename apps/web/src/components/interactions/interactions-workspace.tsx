@@ -133,7 +133,7 @@ export function InteractionsWorkspace({
   if (section === "dashboard") {
     const current = { days: activeDays, loggedBy, sourceCalendars };
     content = (
-      <div className="flex flex-col gap-4 md:min-h-0 md:flex-1">
+      <div className="flex flex-1 flex-col gap-4 md:min-h-0">
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <FilterBar
             aria-label="Dashboard filters"

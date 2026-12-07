@@ -104,7 +104,9 @@ export function ProjectSidebar({
         }
       />
       {phase.status === "error" ? null : (
-        <PageSidebarContent>
+        <PageSidebarContent
+          className={cn(phase.status === "empty" && !archivedProjects.length && "flex flex-col")}
+        >
           <ListBody
             phase={phase}
             loading={
@@ -120,7 +122,7 @@ export function ProjectSidebar({
             }
             error={null}
             empty={
-              <div className="px-2">
+              <div className="flex flex-1 items-center justify-center px-2">
                 <ContentNotice
                   variant="inline"
                   title={archivedProjects.length ? "No active projects" : "No projects yet"}

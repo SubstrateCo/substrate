@@ -65,7 +65,7 @@ export function InteractionDetail({
     return (
       <InteractionFrame>
         <PageSheetHeader title={title} />
-        <PageSheetBody>
+        <PageSheetBody className="flex flex-col">
           <ErrorState
             title="Couldn’t open this interaction"
             onRetry={state.status === "error" ? () => void query.refetch() : undefined}

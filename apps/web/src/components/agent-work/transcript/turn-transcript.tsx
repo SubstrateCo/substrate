@@ -127,7 +127,7 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
 
 function TranscriptContent({ details, children }: { details: ReactNode; children: ReactNode }) {
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       {details}
       {children}
     </div>
@@ -153,7 +153,7 @@ function TranscriptBody({
     case "elsewhere":
       return (
         <TranscriptContent details={details}>
-          <div className="px-5 py-4">
+          <div className="flex flex-1 items-center justify-center px-5 py-4">
             <ContentNotice
               variant="compact"
               icon={Laptop}
@@ -166,7 +166,7 @@ function TranscriptBody({
     case "removed":
       return (
         <TranscriptContent details={details}>
-          <div className="px-5 py-4">
+          <div className="flex flex-1 items-center justify-center px-5 py-4">
             <ContentNotice
               variant="compact"
               icon={History}

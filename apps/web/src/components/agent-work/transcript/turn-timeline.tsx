@@ -233,7 +233,7 @@ export function TurnTimeline({
 }) {
   if (!entries.length)
     return (
-      <div className="px-5 py-4">
+      <div className="flex flex-1 items-center justify-center px-5 py-4">
         <ContentNotice variant="inline" title="Nothing has happened yet" />
       </div>
     );

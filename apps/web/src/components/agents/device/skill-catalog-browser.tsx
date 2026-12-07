@@ -109,7 +109,7 @@ export function SkillCatalogBrowser({
                 );
               })}
             {!preview.skills.some((skill) => !selected.name || skill.name === selected.name) && (
-              <li className="px-3 py-4 text-sm text-muted-foreground">
+              <li className="px-3 py-4 text-center text-sm text-muted-foreground">
                 No matching skills in this repository.
               </li>
             )}

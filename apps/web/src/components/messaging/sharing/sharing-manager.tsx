@@ -250,7 +250,11 @@ function SharingDetailsView({
     details.connections.find((connection) => connection.organizationId === id)?.name;
   const organizations = details.connections.filter((connection) => !connection.disconnectedAt);
   if ([organizations, details.participants, details.events].every((rows) => rows.length === 0))
-    return <p className="text-sm text-muted-foreground">Not shared with any organization yet.</p>;
+    return (
+      <p className="text-center text-sm text-muted-foreground">
+        Not shared with any organization yet.
+      </p>
+    );
   return (
     <div className="grid gap-5">
       {organizations.length > 0 && (

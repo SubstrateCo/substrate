@@ -83,7 +83,12 @@ export function InboxUpdates({
     days.set(day, [...(days.get(day) ?? []), item]);
   }
   return (
-    <div className="grid w-full min-w-0 content-start gap-4">
+    <div
+      className={cn(
+        "w-full min-w-0 gap-4",
+        items.length ? "grid content-start" : "flex flex-1 flex-col",
+      )}
+    >
       {!items.length ? (
         <ContentNotice
           icon={Inbox}

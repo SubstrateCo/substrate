@@ -70,7 +70,7 @@ export function BoardColumn({
       >
         {children}
         {empty && (
-          <li>
+          <li className="flex flex-1 items-center justify-center">
             <ContentNotice variant="inline" title={empty} />
           </li>
         )}

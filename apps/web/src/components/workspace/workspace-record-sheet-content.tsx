@@ -61,7 +61,7 @@ export function RecordSheetContent({ record }: { record: SheetRecord }) {
   return (
     <>
       <PageSheetHeader title={recordTypes[record.kind].label} />
-      <PageSheetBody>
+      <PageSheetBody className="flex flex-col">
         <ContentNotice
           title="Open this record in its app"
           action={

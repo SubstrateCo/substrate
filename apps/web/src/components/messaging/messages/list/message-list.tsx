@@ -98,6 +98,9 @@ export function MessageList({
   const [unreadAbove, setUnreadAbove] = useState(false);
   const showedOlderPage = useRef(olderPage);
   const [openRuns, setOpenRuns] = useState<ReadonlySet<string>>(() => new Set());
+  // The list positions itself. The router restores and copies scroll offsets by element, so a
+  // key that no earlier list had keeps it from moving this one to another list's offset.
+  const [scrollRestorationId] = useState(() => `message-list-${crypto.randomUUID()}`);
   const linkedMessageId = useSearch({ strict: false, select: (search) => search.messageId });
   const measure = () => {
     const node = container.current;
@@ -276,6 +279,7 @@ export function MessageList({
         ref={container}
         role="log"
         aria-label="Messages"
+        data-scroll-restoration-id={scrollRestorationId}
         className="isolate min-h-0 flex-1 overflow-y-auto pt-4 pb-3"
         onScroll={onScroll}
       >

@@ -266,16 +266,18 @@ function ComposerAttentionPanel({
   let body: ReactNode;
   if (query.isError)
     body = (
-      <ContentNotice
-        variant="compact"
-        title="We couldn’t refresh your decisions"
-        description="Try again before responding."
-        action={
-          <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
-            Try again
-          </Button>
-        }
-      />
+      <div className="flex min-h-full items-center justify-center">
+        <ContentNotice
+          variant="compact"
+          title="We couldn’t refresh your decisions"
+          description="Try again before responding."
+          action={
+            <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
+              Try again
+            </Button>
+          }
+        />
+      </div>
     );
   else if (selected)
     body = (
@@ -316,17 +318,19 @@ function ComposerAttentionPanel({
     );
   else
     body = (
-      <ContentNotice
-        variant="compact"
-        icon={Check}
-        title="Nothing left to review"
-        description="These decisions have been resolved or are no longer available."
-        action={
-          <Button type="button" size="sm" onClick={onClose}>
-            Done
-          </Button>
-        }
-      />
+      <div className="flex min-h-full items-center justify-center">
+        <ContentNotice
+          variant="compact"
+          icon={Check}
+          title="Nothing left to review"
+          description="These decisions have been resolved or are no longer available."
+          action={
+            <Button type="button" size="sm" onClick={onClose}>
+              Done
+            </Button>
+          }
+        />
+      </div>
     );
   const content = (
     <>

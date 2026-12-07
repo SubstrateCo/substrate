@@ -186,7 +186,7 @@ export function DirectMessageCreateMenu({
                 );
               })}
               {!matches.length && !agentMatches.length && (
-                <p className="px-2 py-2 text-sm text-muted-foreground">{emptyText}</p>
+                <p className="px-2 py-2 text-center text-sm text-muted-foreground">{emptyText}</p>
               )}
             </CommandGroup>
             <div className="border-t">

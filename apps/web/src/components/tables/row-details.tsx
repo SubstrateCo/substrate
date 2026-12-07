@@ -46,7 +46,7 @@ export function RowDetailsContent({
       {!data && state.error && (
         <>
           <PageSheetHeader title={detail.table.name} />
-          <PageSheetBody>
+          <PageSheetBody className="flex flex-col">
             <ErrorState
               title="Could not open row"
               description={actionErrorMessage(state.error, "This row is unavailable.")}

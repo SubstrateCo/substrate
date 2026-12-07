@@ -142,7 +142,7 @@ export function OrganizationMembers({ organizationId }: { organizationId: string
             )
       }
     >
-      <div ref={list} tabIndex={-1} className="space-y-3">
+      <div ref={list} tabIndex={-1} className="flex flex-1 flex-col gap-3">
         <AppTable
           name="Members"
           columns={columns}

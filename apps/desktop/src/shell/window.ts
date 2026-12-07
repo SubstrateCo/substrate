@@ -1,5 +1,10 @@
 import { allowedMediaPermission } from "./media-policy.ts";
-import { allowsMeetingWindow, bundledApplicationURL, navigationTarget } from "./navigation.ts";
+import {
+  allowsMeetingWindow,
+  bundledApplicationURL,
+  isMeetingWindowURL,
+  navigationTarget,
+} from "./navigation.ts";
 import { attachTitleBar, titleBarOptions } from "./title-bar/title-bar.ts";
 import { BrowserWindow, shell, type Session, type WebContents } from "electron";
 
@@ -110,7 +115,10 @@ export function createShellWindow(options: {
   });
   window.webContents.on("did-create-window", (child) => {
     // The child shows only the meeting route. It never becomes another app or an auth context.
-    child.webContents.on("will-navigate", (event) => event.preventDefault());
+    // Electron reports the first load of the opened URL here too, so the meeting route must pass.
+    child.webContents.on("will-navigate", (event, url) => {
+      if (!isMeetingWindowURL(url, options.rendererURL)) event.preventDefault();
+    });
     child.webContents.on("will-redirect", (event) => event.preventDefault());
     child.webContents.on("will-attach-webview", (event) => event.preventDefault());
     child.webContents.setWindowOpenHandler(({ url }) => {

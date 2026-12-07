@@ -431,7 +431,7 @@ export function AgentConfiguration({
                         );
                       })
                     ) : (
-                      <li className="px-3 py-2.5 text-sm text-muted-foreground">
+                      <li className="px-3 py-2.5 text-center text-sm text-muted-foreground">
                         {query.trim() ? "No skills match." : "No custom skills yet."}
                       </li>
                     )}

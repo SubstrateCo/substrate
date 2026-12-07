@@ -19,13 +19,24 @@ export const mcpCatalogCategories = [
 export type McpCatalogCategory = (typeof mcpCatalogCategories)[number];
 
 /**
+ * none: the server has a free tier that needs no account, at lower limits.
  * oauth: the server supports dynamic client registration; signing in is one click.
  * oauth-client: the provider only accepts registered apps. The owner creates one and enters
  * its client ID (and secret, when the provider requires one).
  * token: the owner pastes an API key or personal access token.
  */
 export type McpCatalogAuth =
-  | { type: "oauth"; scopes?: string[] }
+  | {
+      type: "none";
+      /** What the free tier allows, and what needs a sign-in or key. */
+      limits: string;
+    }
+  | {
+      type: "oauth";
+      scopes?: string[];
+      /** The server URL that asks for a sign-in, when it differs from the entry's url. */
+      url?: string;
+    }
   | {
       type: "oauth-client";
       clientSecret: "required" | "optional";
@@ -87,6 +98,12 @@ export const mcpCatalog: readonly McpCatalogEntry[] = [
     url: "https://mcp.exa.ai/mcp",
     auth: [
       {
+        type: "none",
+        limits:
+          "Search and read pages for free, at a rate limit shared by everyone on this network. Exa Agent research needs a sign-in or an API key.",
+      },
+      { type: "oauth", url: "https://mcp.exa.ai/mcp?login" },
+      {
         type: "token",
         label: "API key",
         header: "x-api-key",
@@ -107,6 +124,12 @@ export const mcpCatalog: readonly McpCatalogEntry[] = [
     transport: "http",
     url: "https://mcp.parallel.ai/mcp",
     auth: [
+      {
+        type: "none",
+        limits:
+          "Search and read pages for free, at a lower rate limit shared by everyone on this network. Research with citations needs a sign-in or an API key.",
+      },
+      { type: "oauth", url: "https://mcp.parallel.ai/mcp?login" },
       {
         type: "token",
         label: "API key",
@@ -504,8 +527,10 @@ export function catalogConnection(
     url: entry.url,
   } as const;
   switch (auth.type) {
+    case "none":
+      return { ...base, auth: { type: "none" } };
     case "oauth":
-      return { ...base, auth: { type: "oauth", scopes: auth.scopes } };
+      return { ...base, url: auth.url ?? entry.url, auth: { type: "oauth", scopes: auth.scopes } };
     case "oauth-client":
       return {
         ...base,

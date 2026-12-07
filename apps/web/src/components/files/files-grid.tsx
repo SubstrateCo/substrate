@@ -74,7 +74,7 @@ export function FilesGrid({
       </ul>
     );
   return (
-    <div className="@container flex min-w-0 flex-col gap-3">
+    <div className="@container flex min-w-0 flex-1 flex-col gap-3">
       {loading && (
         <span role="status" className="sr-only">
           Loading

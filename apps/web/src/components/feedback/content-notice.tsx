@@ -29,6 +29,9 @@ export function ContentNotice({
 }) {
   const role = tone === "error" ? "alert" : "status";
   const media = tone === "error" ? "error" : "icon";
+  // Empty and unavailable states sit in the center of their area. Errors stay beside the
+  // content they belong to.
+  const centered = tone === "default";
   if (variant === "inline")
     return (
       <div
@@ -36,6 +39,7 @@ export function ContentNotice({
         className={cn(
           "flex flex-wrap items-center gap-x-2 text-sm",
           tone === "error" ? "text-destructive" : "text-muted-foreground",
+          centered && "w-full justify-center text-center",
         )}
       >
         <span>{title}</span>
@@ -44,11 +48,17 @@ export function ContentNotice({
     );
   if (variant === "compact")
     return (
-      <div role={role} className="flex items-start gap-3">
-        <EmptyMedia variant={media}>
+      <div
+        role={role}
+        className={cn(
+          "flex gap-3",
+          centered ? "w-full flex-col items-center text-center" : "items-start",
+        )}
+      >
+        <EmptyMedia variant={media} className={cn(centered && "mb-0")}>
           <Icon aria-hidden="true" />
         </EmptyMedia>
-        <div className="min-w-0 space-y-3">
+        <div className={cn("min-w-0 space-y-3", centered && "flex flex-col items-center")}>
           <div className="space-y-1">
             <EmptyTitle>
               <Heading level={2} variant="inherit">
@@ -59,7 +69,11 @@ export function ContentNotice({
               <EmptyDescription className="wrap-break-word">{description}</EmptyDescription>
             )}
           </div>
-          {action && <EmptyContent className="items-start">{action}</EmptyContent>}
+          {action && (
+            <EmptyContent className={centered ? "items-center" : "items-start"}>
+              {action}
+            </EmptyContent>
+          )}
         </div>
       </div>
     );
