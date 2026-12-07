@@ -7,7 +7,6 @@ import {
   joinedActorPicture,
 } from "../../../core/actors/joined-profile";
 import { actors } from "../../../core/actors/schema";
-import { userAgents } from "../../../core/actors/user-agents.schema";
 import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { member } from "../../../core/organizations/schema";
@@ -39,6 +38,7 @@ import {
   visibleConversations,
   visibleMessage,
 } from "../access";
+import { agentOwnerUserId } from "../agent-owner";
 import { writeMembers } from "../conversations/members";
 import { requireDiscussionPost, hintDiscussionChange } from "../discussions";
 import { validateBody, validateEmoji } from "../policy";
@@ -153,7 +153,7 @@ export function selectMessages(db: DatabaseExecutor, scope: SessionIdentity) {
           message: messagingMessages,
           ...messageAuthorColumns(),
           settledByName: settledByName(),
-          authorOwnerUserId: userAgents.userId,
+          authorOwnerUserId: agentOwnerUserId(),
         })
         .from(messagingMessages)
         .innerJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
@@ -530,7 +530,7 @@ export function messageOperations(
         message: messagingMessages,
         ...messageAuthorColumns(isNotNull(participants.actorEntityId)),
         settledByName: settledByName(),
-        authorOwnerUserId: userAgents.userId,
+        authorOwnerUserId: agentOwnerUserId(),
         attachments: sql<Awaited<ReturnType<typeof messageAttachmentMetadata>>>`coalesce((
             select json_agg(json_build_object(
               'id', ${messageAttachments.id}, 'messageId', ${messageAttachments.messageId},

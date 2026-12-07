@@ -2,6 +2,7 @@ import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import { managedPicture } from "@substrate/contracts/files/pictures";
 
 import { activeActorCondition } from "../../core/actors/access";
+import { externalAssistants } from "../../core/actors/external-assistants.schema";
 import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
@@ -11,6 +12,7 @@ import { member } from "../../core/organizations/schema";
 import type { SessionIdentity } from "../../core/session/identity";
 import { AccessDeniedError } from "../../errors";
 import { liveAgentMember, liveParticipants, visibleConversations } from "./access";
+import { agentOwnerUserId } from "./agent-owner";
 import { directConversationId } from "./conversations/direct-messages/direct-messages";
 import {
   messagingConversations,
@@ -49,17 +51,18 @@ async function profileActor(db: DatabaseExecutor, scope: SessionIdentity, actorE
     .select({
       actor: actors,
       name: sql<string>`case when ${actors.type} = 'agent'
-        then coalesce(${userAgents.name}, 'Agent') else ${personUser.name} end`,
+        then coalesce(${userAgents.name}, ${externalAssistants.name}, 'Agent')
+        else ${personUser.name} end`,
       membership: personMember.id,
       email: personUser.email,
       image: personUser.image,
       role: personMember.role,
+      ownerId: agentOwnerUserId(),
+      avatarCode: sql<AgentAvatarCode | null>`coalesce(${userAgents.avatarCode}, ${externalAssistants.avatarCode})`,
       definition: {
-        ownerId: userAgents.userId,
         harness: userAgents.harness,
         model: userAgents.model,
         memoryModel: userAgents.memoryModel,
-        avatarCode: userAgents.avatarCode,
       },
       ownerName: ownerUser.name,
     })
@@ -73,10 +76,11 @@ async function profileActor(db: DatabaseExecutor, scope: SessionIdentity, actorE
     )
     .leftJoin(personUser, eq(personUser.id, actors.userId))
     .leftJoin(userAgents, eq(userAgents.id, actors.userAgentId))
+    .leftJoin(externalAssistants, eq(externalAssistants.id, actors.externalAssistantId))
     .leftJoin(
       ownerMember,
       and(
-        eq(ownerMember.userId, userAgents.userId),
+        eq(ownerMember.userId, agentOwnerUserId()),
         eq(ownerMember.organizationId, scope.organizationId),
       ),
     )
@@ -105,9 +109,9 @@ async function requireProfileContext(
   db: DatabaseExecutor,
   scope: SessionIdentity,
   conversationId: string,
-  { actor, definition }: Awaited<ReturnType<typeof profileActor>>,
+  { actor, ownerId }: Awaited<ReturnType<typeof profileActor>>,
 ) {
-  const userId = actor.type === "agent" ? definition?.ownerId : actor.userId;
+  const userId = actor.type === "agent" ? ownerId : actor.userId;
   const presentAllowed =
     actor.organizationId === scope.organizationId &&
     !!userId &&
@@ -189,7 +193,7 @@ export async function messagingProfile(
 ): Promise<MessagingProfile> {
   const found = await profileActor(tx, scope, actorEntityId);
   await requireProfileContext(tx, scope, conversationId, found);
-  const { actor, name, person, definition, ownerName } = found;
+  const { actor, name, person, definition, ownerId, avatarCode, ownerName } = found;
   const base = { id: actor.entityId, type: actor.type, name };
   const self = actor.entityId === viewerActorEntityId;
   if (actor.type === "human") {
@@ -211,18 +215,18 @@ export async function messagingProfile(
       agent: null,
     };
   }
-  const owned = !!definition && definition.ownerId === scope.userId;
+  const owned = !!definition && ownerId === scope.userId;
   return {
     ...base,
     self,
     external: actor.organizationId !== scope.organizationId,
     email: null,
     image: null,
-    avatar: definition?.avatarCode ?? null,
+    avatar: avatarCode,
     role: null,
     directConversationId: null,
     agent: {
-      ownerName: definition ? ownerName : null,
+      ownerName: ownerId ? ownerName : null,
       harness: owned ? definition.harness : null,
       model: owned ? definition.model : null,
       memoryModel: owned ? definition.memoryModel : null,

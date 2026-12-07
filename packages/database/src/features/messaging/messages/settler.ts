@@ -1,4 +1,5 @@
 import { actorAuthorKind } from "../../../core/actors/display-name";
+import { externalAssistants } from "../../../core/actors/external-assistants.schema";
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import { user } from "../../../core/authentication/schema";
@@ -10,19 +11,21 @@ import { alias, type PgSelectQueryBuilder } from "drizzle-orm/pg-core";
 const settler = alias(actors, "settler");
 const settlerUser = alias(user, "settler_user");
 const settlerAgent = alias(userAgents, "settler_agent");
+const settlerAssistant = alias(externalAssistants, "settler_assistant");
 
 /** Joins the actor who settled each message. Open messages join nothing. */
 export function joinSettler<T extends PgSelectQueryBuilder>(query: T) {
   return query
     .leftJoin(settler, eq(settler.entityId, messagingMessages.settledByActorEntityId))
     .leftJoin(settlerUser, eq(settlerUser.id, settler.userId))
-    .leftJoin(settlerAgent, eq(settlerAgent.id, settler.userAgentId));
+    .leftJoin(settlerAgent, eq(settlerAgent.id, settler.userAgentId))
+    .leftJoin(settlerAssistant, eq(settlerAssistant.id, settler.externalAssistantId));
 }
 
 /** The settler's current name, or null while the message is open. Needs `joinSettler`. */
 export function settledByName() {
   return sql<string | null>`case when ${settler.entityId} is null then null
-    when ${settler.type} = 'agent' then coalesce(${settlerAgent.name}, 'Agent')
+    when ${settler.type} = 'agent' then coalesce(${settlerAgent.name}, ${settlerAssistant.name}, 'Agent')
     else ${settlerUser.name} end`;
 }
 

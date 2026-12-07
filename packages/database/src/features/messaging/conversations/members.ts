@@ -5,7 +5,6 @@ import {
   joinedActorPicture,
 } from "../../../core/actors/joined-profile";
 import { actors } from "../../../core/actors/schema";
-import { userAgents } from "../../../core/actors/user-agents.schema";
 import { user } from "../../../core/authentication/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { member } from "../../../core/organizations/schema";
@@ -13,6 +12,7 @@ import type { SessionIdentity } from "../../../core/session/identity";
 import { ValidationError } from "../../../errors";
 import { revokeMeetingParticipation } from "../../meetings/repository";
 import { approvedParticipant, denyDeletedConversation, type Conversation } from "../access";
+import { agentOwnerUserId, ownAgentId } from "../agent-owner";
 import { messagingConversations, messagingParticipants } from "../schema";
 import { and, asc, eq, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 
@@ -147,10 +147,8 @@ export async function activeMembers(
             actorId: actors.entityId,
             type: actors.type,
             userId: actors.userId,
-            agentId: sql<
-              string | null
-            >`case when ${userAgents.userId} = ${scope.userId} then ${userAgents.id} end`,
-            ownerUserId: sql<string | null>`${userAgents.userId}`,
+            agentId: ownAgentId(scope.userId),
+            ownerUserId: agentOwnerUserId(),
             name,
             image: joinedActorPicture(actors, visible ? sql`true` : undefined),
             avatar: joinedActorAvatar(),
