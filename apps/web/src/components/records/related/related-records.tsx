@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
-import { relationLabel } from "./relation-label";
+import { relationCaption } from "./relation-label";
 import type { getRelatedContext } from "@/api/context/links";
 import { entityKinds } from "@/components/context/entity-kinds";
 import { Tag } from "@/components/feedback/badges/tag";
@@ -33,11 +33,14 @@ export function RelatedRecords({
   renderDescription?: (record: RecordRelation) => ReactNode;
 }) {
   const { organizationId } = useWorkspaceScope();
+  const oneKind = records.every((record) => record.entityType === records[0]?.entityType);
   return (
     <ul className={recordRows}>
       {records.map((record) => {
-        const Icon = entityKinds[record.entityType].icon;
+        const kind = entityKinds[record.entityType];
+        const Icon = kind.icon;
         const tools = renderActions?.(record);
+        const caption = renderDescription?.(record) ?? relationCaption(record, kind.label, oneKind);
         return (
           <li key={`${record.entityType}:${record.entityId}:${record.relation}`}>
             <Item size="xs" className="group/row">
@@ -54,9 +57,7 @@ export function RelatedRecords({
                   </Link>
                   {record.archived && <Tag>Archived</Tag>}
                 </ItemTitle>
-                <ItemDescription>
-                  {renderDescription?.(record) ?? relationLabel(record.relation, record.direction)}
-                </ItemDescription>
+                {caption && <ItemDescription>{caption}</ItemDescription>}
               </ItemContent>
               {tools && (
                 <ItemActions>
