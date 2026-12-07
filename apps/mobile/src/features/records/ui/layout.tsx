@@ -3,12 +3,14 @@ import { View } from "react-native";
 
 import { ActionSheet, type SheetAction } from "./sheet";
 import { Button } from "@/components/ui/button";
+import { Heading } from "@/components/ui/heading";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
-import { Ellipsis, Pencil, Search, X } from "lucide-react-native";
+import { Ellipsis, Pencil, X } from "lucide-react-native";
 import type { LucideIcon } from "lucide-react-native";
 
+/** A list's search, as the web toolbar's `type="search"` `Input`, with a clear button inside it. */
 export function SearchBar({
   value,
   onChange,
@@ -19,8 +21,7 @@ export function SearchBar({
   placeholder: string;
 }) {
   return (
-    <View className="flex-row items-center gap-2 border-b border-border px-3 py-1.5">
-      <Icon as={Search} className="size-4 text-muted-foreground" />
+    <View className="border-b border-border px-4 py-2">
       <Input
         value={value}
         onChangeText={onChange}
@@ -29,23 +30,29 @@ export function SearchBar({
         autoCapitalize="none"
         returnKeyType="search"
         accessibilityLabel={placeholder}
-        className="h-9 flex-1 border-0 bg-transparent px-0 shadow-none dark:bg-transparent"
+        className={value ? "pr-8" : undefined}
       />
       {value ? (
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-8"
-          onPress={() => onChange("")}
-          accessibilityLabel="Clear search"
-        >
-          <Icon as={X} className="size-4 text-muted-foreground" />
-        </Button>
+        <View className="absolute bottom-2 right-4 top-2 justify-center pr-1">
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            onPress={() => onChange("")}
+            accessibilityLabel="Clear search"
+          >
+            <Icon as={X} className="text-muted-foreground" />
+          </Button>
+        </View>
       ) : null}
     </View>
   );
 }
 
+/**
+ * A record's header, as the web phone record sheet (`PageSheetHeader`): a 48dp bar with the
+ * record's kind or location, its tools and Close as 44dp ghost buttons, then the record's name as
+ * a `record` heading.
+ */
 export function DetailHeader({
   kind,
   title,
@@ -65,55 +72,67 @@ export function DetailHeader({
 }) {
   const [menu, setMenu] = useState(false);
   return (
-    <View className="flex-row items-center gap-1 border-b border-border px-1 py-1">
-      {onClose ? (
-        <Button variant="ghost" size="icon" onPress={onClose} accessibilityLabel={`Close ${kind}`}>
-          <Icon as={X} className="size-5 text-foreground" />
-        </Button>
-      ) : (
-        <View className="w-3" />
-      )}
-      <View className="min-w-0 flex-1 py-1">
-        <View className="flex-row items-center gap-1">
-          {icon ? <Icon as={icon} className="size-3 text-muted-foreground" /> : null}
-          <Text className="text-[11px] font-medium text-muted-foreground">{kind}</Text>
+    <View>
+      <View className="h-12 flex-row items-center gap-2 border-b border-border px-4">
+        <View className="min-w-0 flex-1 flex-row items-center gap-1.5">
+          {icon ? <Icon as={icon} className="size-4 text-muted-foreground" /> : null}
+          <Text className="shrink text-xs font-medium text-muted-foreground" numberOfLines={1}>
+            {kind}
+          </Text>
         </View>
-        <Text className="text-[17px] font-semibold" numberOfLines={2} accessibilityRole="header">
-          {title}
-        </Text>
+        <View className="flex-row items-center gap-0.5">
+          {trailing}
+          {onEdit ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-11"
+              onPress={onEdit}
+              accessibilityLabel={`Edit ${kind}`}
+            >
+              <Icon as={Pencil} />
+            </Button>
+          ) : null}
+          {actions.length ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-11"
+              onPress={() => setMenu(true)}
+              accessibilityLabel={`More ${kind} actions`}
+            >
+              <Icon as={Ellipsis} />
+            </Button>
+          ) : null}
+          {onClose ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-11"
+              onPress={onClose}
+              accessibilityLabel={`Close ${kind}`}
+            >
+              <Icon as={X} />
+            </Button>
+          ) : null}
+        </View>
       </View>
-      {trailing}
-      {onEdit ? (
-        <Button variant="ghost" size="icon" onPress={onEdit} accessibilityLabel={`Edit ${kind}`}>
-          <Icon as={Pencil} className="size-4 text-foreground" />
-        </Button>
-      ) : null}
-      {actions.length ? (
-        <Button
-          variant="ghost"
-          size="icon"
-          onPress={() => setMenu(true)}
-          accessibilityLabel={`More ${kind} actions`}
-        >
-          <Icon as={Ellipsis} className="size-5 text-foreground" />
-        </Button>
-      ) : null}
+      <Heading variant="record" numberOfLines={3} className="px-4 pb-1 pt-5">
+        {title}
+      </Heading>
       {menu ? <ActionSheet title={title} actions={actions} onClose={() => setMenu(false)} /> : null}
     </View>
   );
 }
 
+/** A list's header bar, as the web phone pane header: 48dp, a 14px medium title, its tools. */
 export function ListToolbar({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <View className="h-12 flex-row items-center gap-1 border-b border-border pl-4 pr-1">
-      <Text
-        className="flex-1 text-[17px] font-semibold"
-        numberOfLines={1}
-        accessibilityRole="header"
-      >
+    <View className="h-12 flex-row items-center gap-2 border-b border-border px-4">
+      <Heading variant="title" className="flex-1" numberOfLines={1}>
         {title}
-      </Text>
-      {children}
+      </Heading>
+      {children ? <View className="flex-row items-center gap-0.5">{children}</View> : null}
     </View>
   );
 }

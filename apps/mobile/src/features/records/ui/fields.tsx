@@ -28,12 +28,12 @@ function FieldFrame({
   children: React.ReactNode;
 }) {
   return (
-    <View className="gap-1.5">
+    <View className="gap-2">
       <Label nativeID={nativeID}>{label}</Label>
       {children}
-      {error ? <Text className="text-xs text-destructive">{error}</Text> : null}
+      {error ? <Text className="text-sm text-destructive">{error}</Text> : null}
       {description && !error ? (
-        <Text className="text-xs text-muted-foreground">{description}</Text>
+        <Text className="text-sm text-muted-foreground">{description}</Text>
       ) : null}
     </View>
   );
@@ -108,19 +108,15 @@ export function SelectField<T extends string>({
   return (
     <FieldFrame label={label} nativeID={id} description={description}>
       <Button
-        variant="outline"
+        variant="field"
         accessibilityLabel={`${label}: ${selected?.label ?? placeholder}`}
         disabled={disabled}
         onPress={() => setOpen(true)}
-        className="justify-start px-3"
       >
-        <Text
-          className={cn("flex-1 text-base font-normal", !selected && "text-muted-foreground")}
-          numberOfLines={1}
-        >
+        <Text className={cn("flex-1", !selected && "text-muted-foreground")} numberOfLines={1}>
           {selected?.label ?? placeholder}
         </Text>
-        <Icon as={ChevronsUpDown} className="size-4 text-muted-foreground" />
+        <Icon as={ChevronsUpDown} className="text-muted-foreground" />
       </Button>
       {open ? (
         <PickerSheet
@@ -152,12 +148,12 @@ export function SwitchField({
 }) {
   const id = useId();
   return (
-    <View className="flex-row items-start gap-3 rounded-md border border-border p-3">
-      <View className="flex-1 gap-1">
-        <Label nativeID={id} onPress={() => onChange(!checked)} className="font-normal">
+    <View className="flex-row items-start gap-2 rounded-lg border border-border p-2.5">
+      <View className="flex-1 gap-0.5">
+        <Label nativeID={id} onPress={() => onChange(!checked)}>
           {label}
         </Label>
-        {description ? <Text className="text-xs text-muted-foreground">{description}</Text> : null}
+        {description ? <Text className="text-sm text-muted-foreground">{description}</Text> : null}
       </View>
       <Switch
         checked={checked}

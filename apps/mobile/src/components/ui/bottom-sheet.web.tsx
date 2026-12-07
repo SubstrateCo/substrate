@@ -8,7 +8,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { cn } from "@/lib/utils";
 
 /** The web preview has no native sheet; it shows the same content in a centered dialog. */
 const BottomSheetScrollView = ScrollView;
@@ -48,18 +47,16 @@ function BottomSheet({
         else onDismissAttempt?.();
       }}
     >
-      <DialogContent className="max-h-[88%] w-full gap-0 p-0">{children}</DialogContent>
+      <DialogContent className="max-h-[88%]">{children}</DialogContent>
     </Dialog>
   );
 }
 
 function BottomSheetHeader({ className, ...props }: React.ComponentProps<typeof View>) {
-  return <DialogHeader className={cn("px-5 pb-3 pt-5 text-left", className)} {...props} />;
+  return <DialogHeader className={className} {...props} />;
 }
 
-function BottomSheetTitle({ className, ...props }: React.ComponentProps<typeof DialogTitle>) {
-  return <DialogTitle className={cn("pr-8 text-base", className)} {...props} />;
-}
+const BottomSheetTitle = DialogTitle;
 
 const BottomSheetDescription = DialogDescription;
 

@@ -6,6 +6,7 @@ import { View } from "react-native";
 import { MutationError } from "./states";
 import {
   AlertDialog,
+  AlertDialogBody,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -21,14 +22,15 @@ import {
   BottomSheetScrollView,
   BottomSheetTitle,
   type BottomSheetHandle,
+  useSheetBottomInset,
 } from "@/components/ui/bottom-sheet";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonFrameContext } from "@/components/ui/button";
 import { haptic } from "@/components/ui/haptics";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
-import { Check, Search } from "lucide-react-native";
+import { Check } from "lucide-react-native";
 
 /**
  * A form in a bottom sheet. It fits its fields up to 88% of the screen and rises with the keyboard.
@@ -75,32 +77,27 @@ export function FormSheet({
       onDismissAttempt={close}
       snapPoints={snapPoints}
     >
-      <BottomSheetHeader className="border-b border-border">
+      <BottomSheetHeader>
         <BottomSheetTitle>{title}</BottomSheetTitle>
         {description ? <BottomSheetDescription>{description}</BottomSheetDescription> : null}
       </BottomSheetHeader>
       <BottomSheetScrollView
         className="shrink"
-        contentContainerClassName="gap-4 p-5"
+        contentContainerClassName="gap-4 px-4 pb-4"
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
       >
         <MutationError error={error} />
         {children}
       </BottomSheetScrollView>
-      <View className="flex-row justify-end gap-2 border-t border-border px-5 py-3">
-        <Button variant="outline" size="sm" onPress={close} disabled={pending}>
+      <SheetFooter>
+        <Button variant="outline" onPress={close} disabled={pending}>
           <Text>Cancel</Text>
         </Button>
-        <Button
-          size="sm"
-          onPress={onSave}
-          disabled={pending || !canSave}
-          accessibilityLabel={saveLabel}
-        >
+        <Button onPress={onSave} disabled={pending || !canSave} accessibilityLabel={saveLabel}>
           <Text>{pending ? "Saving." : saveLabel}</Text>
         </Button>
-      </View>
+      </SheetFooter>
       {confirming ? (
         <ConfirmSheet
           title="Discard changes?"
@@ -144,12 +141,16 @@ export function ConfirmSheet({
   return (
     <AlertDialog open onOpenChange={(open) => !open && !pending && onCancel()}>
       <AlertDialogContent>
-        <AlertDialogHeader className="text-left">
+        <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           {description ? <AlertDialogDescription>{description}</AlertDialogDescription> : null}
         </AlertDialogHeader>
-        <MutationError error={error} />
-        <AlertDialogFooter className="flex-row justify-end">
+        {error ? (
+          <AlertDialogBody>
+            <MutationError error={error} />
+          </AlertDialogBody>
+        ) : null}
+        <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>
             <Text>Cancel</Text>
           </AlertDialogCancel>
@@ -190,12 +191,20 @@ export function ActionSheet({
   const sheet = useRef<BottomSheetHandle>(null);
   return (
     <BottomSheet ref={sheet} onClose={onClose}>
-      <BottomSheetHeader className="pb-2">
-        <BottomSheetTitle className="text-sm" numberOfLines={2}>
+      <BottomSheetHeader className="pb-1">
+        <Text
+          className="text-xs font-medium text-muted-foreground"
+          role="heading"
+          numberOfLines={2}
+        >
           {title}
-        </BottomSheetTitle>
+        </Text>
       </BottomSheetHeader>
-      <BottomSheetScrollView className="shrink" contentContainerClassName="pb-2">
+      <BottomSheetScrollView
+        className="shrink"
+        // The sheet already keeps clear of the gesture bar; this is the menu's own end padding.
+        contentContainerStyle={{ paddingBottom: 8, paddingHorizontal: 8 }}
+      >
         {actions.map((action) => (
           <Button
             key={action.label}
@@ -206,11 +215,9 @@ export function ActionSheet({
               haptic("selection");
               sheet.current?.close(action.onPress);
             }}
-            className="h-auto min-h-12 flex-col items-start justify-center gap-0 rounded-none border-t border-border px-5 py-2"
+            className="h-auto min-h-11 flex-col items-start justify-center gap-0 px-2 py-1"
           >
-            <Text
-              className={cn("text-[15px] font-normal", action.destructive && "text-destructive")}
-            >
+            <Text className={cn("font-normal", action.destructive && "text-destructive")}>
               {action.label}
             </Text>
             {action.hint ? (
@@ -258,7 +265,13 @@ export function AccessLevelSheet({
   );
 }
 
-export type Choice<T extends string> = { value: T; label: string; description?: string };
+export type Choice<T extends string> = {
+  value: T;
+  label: string;
+  description?: string;
+  /** A leading cue, such as a task status icon. */
+  icon?: ReactNode;
+};
 
 /**
  * Picks one value from a list in a bottom sheet. Long or searchable lists open at 88% so the list
@@ -296,19 +309,17 @@ export function PickerSheet<T extends string>({
       : choices.filter((choice) => choice.label.toLowerCase().includes(query.toLowerCase()));
   return (
     <BottomSheet ref={sheet} onClose={onClose} snapPoints={searchable ? ["88%"] : undefined}>
-      <BottomSheetHeader className="border-b border-border">
+      <BottomSheetHeader>
         <BottomSheetTitle>{title}</BottomSheetTitle>
       </BottomSheetHeader>
       {searchable ? (
-        <View className="flex-row items-center gap-2 border-b border-border px-4 py-1.5">
-          <Icon as={Search} className="size-4 text-muted-foreground" />
+        <View className="border-b border-border px-4 pb-2">
           <Input
             value={query}
             onChangeText={onSearch ?? setLocalSearch}
             placeholder="Search"
             autoCorrect={false}
             autoCapitalize="none"
-            className="h-9 flex-1 border-0 bg-transparent px-0 shadow-none dark:bg-transparent"
             accessibilityLabel={`Search ${title.toLowerCase()}`}
           />
         </View>
@@ -319,6 +330,7 @@ export function PickerSheet<T extends string>({
         keyExtractor={(item: Choice<T>) => item.value}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
+        contentContainerClassName="p-2"
         ListEmptyComponent={
           <Text className="p-6 text-center text-sm text-muted-foreground">
             {loading ? "Loading." : "No matches"}
@@ -336,10 +348,11 @@ export function PickerSheet<T extends string>({
               onSelect(item.value);
               sheet.current?.close();
             }}
-            className="h-auto min-h-12 justify-start gap-3 rounded-none border-b border-border px-5 py-2"
+            className="h-auto min-h-11 justify-start gap-1.5 px-2 py-1"
           >
+            {item.icon ? <View className="w-5 items-center">{item.icon}</View> : null}
             <View className="flex-1">
-              <Text className="text-[15px] font-normal" numberOfLines={1}>
+              <Text className="font-normal" numberOfLines={1}>
                 {item.label}
               </Text>
               {item.description ? (
@@ -348,11 +361,29 @@ export function PickerSheet<T extends string>({
                 </Text>
               ) : null}
             </View>
-            {item.value === value ? <Icon as={Check} className="size-4 text-primary" /> : null}
+            {item.value === value ? <Icon as={Check} className="text-foreground" /> : null}
           </Button>
         )}
       />
       {footer}
     </BottomSheet>
+  );
+}
+
+/**
+ * A sheet's actions, as the web phone dialog footer: stacked full width with the primary action on
+ * top, each at least 44dp high, on the inset ground under a border.
+ */
+export function SheetFooter({ children }: { children: ReactNode }) {
+  const inset = useSheetBottomInset();
+  return (
+    <ButtonFrameContext.Provider value="h-auto min-h-11">
+      <View
+        className="flex-col-reverse gap-2 border-t border-border bg-inset px-4 pt-3"
+        style={{ marginBottom: -inset, paddingBottom: inset + 12 }}
+      >
+        {children}
+      </View>
+    </ButtonFrameContext.Provider>
   );
 }

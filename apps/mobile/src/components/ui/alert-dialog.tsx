@@ -1,8 +1,18 @@
 import * as React from "react";
-import { Platform, View, StyleSheet, useWindowDimensions, type ViewProps } from "react-native";
+import { Platform, StyleSheet } from "react-native";
 
 import { useOverlayMotion, useSurfaceMotion } from "@/components/motion/surface";
-import { buttonTextVariants, buttonVariants } from "@/components/ui/button";
+import { buttonTextVariants, buttonVariants } from "@/components/ui/button-variants";
+import {
+  DialogBody,
+  DialogCloseButton,
+  DialogFooter,
+  DialogHeader,
+  dialogContentClass,
+  dialogDescriptionClass,
+  dialogTitleClass,
+  useDialogFrame,
+} from "@/components/ui/dialog";
 import { NativeOnlyAnimatedView } from "@/components/ui/native-only-animated-view";
 import { TextClassContext } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
@@ -18,9 +28,11 @@ const FullWindowOverlay = Platform.OS === "ios" ? RNFullWindowOverlay : React.Fr
 function AlertDialogOverlay({
   className,
   children,
+  top,
   ...props
 }: Omit<React.ComponentProps<typeof AlertDialogPrimitive.Overlay>, "asChild"> & {
   children?: React.ReactNode;
+  top: number;
 }) {
   const overlay = useOverlayMotion();
   const surface = useSurfaceMotion("dialog");
@@ -28,12 +40,13 @@ function AlertDialogOverlay({
     <FullWindowOverlay>
       <AlertDialogPrimitive.Overlay
         className={cn(
-          "absolute bottom-0 left-0 right-0 top-0 z-50 flex items-center justify-center bg-overlay p-2",
+          "absolute bottom-0 left-0 right-0 top-0 z-50 flex items-center justify-start bg-overlay",
           Platform.select({
             web: "animate-in fade-in-0 fixed",
           }),
           className,
         )}
+        style={{ paddingTop: top }}
         {...props}
         asChild={Platform.OS !== "web"}
       >
@@ -51,53 +64,46 @@ function AlertDialogOverlay({
   );
 }
 
+/** A confirmation, framed like the web `ConfirmDialog`, which is a `Dialog` with a close button. */
 function AlertDialogContent({
   className,
   portalHost,
   style,
+  children,
+  showCloseButton = true,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content> & {
   portalHost?: string;
+  showCloseButton?: boolean;
 }) {
-  const { width, height } = useWindowDimensions();
+  const frame = useDialogFrame();
+  const { onOpenChange } = AlertDialogPrimitive.useRootContext();
   return (
     <AlertDialogPortal hostName={portalHost}>
-      <AlertDialogOverlay>
+      <AlertDialogOverlay top={frame.top}>
         <AlertDialogPrimitive.Content
           className={cn(
-            "bg-popover text-popover-foreground border-border z-50 flex w-full max-w-[calc(100%-2rem)] flex-col gap-4 rounded-lg border p-6 sm:max-w-lg",
+            dialogContentClass,
             Platform.select({
               web: "animate-in fade-in-0 zoom-in-[0.97] duration-200",
             }),
             className,
           )}
-          style={StyleSheet.flatten([
-            { width: Math.min(width - 32, 512), maxWidth: width - 32, maxHeight: height * 0.9 },
-            style,
-          ])}
+          style={StyleSheet.flatten([frame.style, style])}
           {...props}
-        />
+        >
+          <>{children}</>
+          {showCloseButton ? <DialogCloseButton onPress={() => onOpenChange(false)} /> : null}
+        </AlertDialogPrimitive.Content>
       </AlertDialogOverlay>
     </AlertDialogPortal>
   );
 }
 
-function AlertDialogHeader({ className, ...props }: ViewProps) {
-  return (
-    <TextClassContext.Provider value="text-center sm:text-left">
-      <View className={cn("flex flex-col gap-2", className)} {...props} />
-    </TextClassContext.Provider>
-  );
-}
-
-function AlertDialogFooter({ className, ...props }: ViewProps) {
-  return (
-    <View
-      className={cn("flex flex-col-reverse gap-2 sm:flex-row sm:justify-end", className)}
-      {...props}
-    />
-  );
-}
+/** Header, body and footer are the dialog's own, as the web confirm is a `Dialog`. */
+const AlertDialogHeader = DialogHeader;
+const AlertDialogBody = DialogBody;
+const AlertDialogFooter = DialogFooter;
 
 function AlertDialogTitle({
   className,
@@ -107,7 +113,7 @@ function AlertDialogTitle({
     <AlertDialogPrimitive.Title
       role="heading"
       aria-level={2}
-      className={cn("text-foreground text-lg font-semibold", className)}
+      className={cn(dialogTitleClass, className)}
       {...props}
     />
   );
@@ -119,20 +125,21 @@ function AlertDialogDescription({
 }: React.ComponentProps<typeof AlertDialogPrimitive.Description>) {
   return (
     <AlertDialogPrimitive.Description
-      className={cn("text-muted-foreground font-normal text-sm", className)}
+      className={cn(dialogDescriptionClass, className)}
       {...props}
     />
   );
 }
 
+/** The web dialog's outline Cancel, 44dp high in the phone footer. */
 function AlertDialogCancel({
   className,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Cancel>) {
   return (
-    <TextClassContext.Provider value={buttonTextVariants({ className, variant: "outline" })}>
+    <TextClassContext.Provider value={buttonTextVariants({ variant: "outline" })}>
       <AlertDialogPrimitive.Cancel
-        className={cn(buttonVariants({ variant: "outline" }), className)}
+        className={cn(buttonVariants({ variant: "outline" }), "h-auto min-h-11", className)}
         {...props}
       />
     </TextClassContext.Provider>
@@ -141,6 +148,7 @@ function AlertDialogCancel({
 
 export {
   AlertDialog,
+  AlertDialogBody,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,

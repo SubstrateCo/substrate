@@ -2,7 +2,7 @@ import { mobileTheme, metrics } from "@substrate/design-tokens/mobile";
 
 import geistWeights from "./src/theme/geist-weights.json";
 import nativewind from "nativewind/preset";
-import { hairlineWidth } from "nativewind/theme";
+import { hairlineWidth, platformSelect } from "nativewind/theme";
 import type { Config } from "tailwindcss";
 import animate from "tailwindcss-animate";
 import defaultTheme from "tailwindcss/defaultTheme";
@@ -142,14 +142,19 @@ export default {
         ".dark:root": { ...cssVariables(themes.dark), ...fontVariables("dark") },
       });
       // Each loaded Geist file is its own family, so weight classes select the file instead of setting font-weight.
-      api.addUtilities(
-        Object.fromEntries(
+      api.addUtilities({
+        ...Object.fromEntries(
           Object.keys(metrics.fontWeight.light).map((weight) => [
             `.font-${weight}`,
             { fontFamily: `var(--font-family-${weight})` },
           ]),
         ),
-      );
+        // The web `font-mono` is the system monospace stack. It comes after the weights, which
+        // also set the family, so `font-mono` wins over the `font-normal` every `Text` carries.
+        ".font-mono": {
+          fontFamily: platformSelect({ ios: "Menlo", android: "monospace", default: "monospace" }),
+        },
+      });
     }),
   ],
 } satisfies Config;

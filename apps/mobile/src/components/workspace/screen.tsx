@@ -19,7 +19,11 @@ export function WorkspaceScreen({ children, testID }: { children: ReactNode; tes
   );
 }
 
-/** A route's header: Back when the stack can go back, the title, and trailing actions. */
+/**
+ * A route's header, as the web phone pane header (`PageHeader variant="pane"`): 48dp, 16dp sides,
+ * the `MobileBackButton` (a ghost `icon-sm`) when the stack can go back, the title as a 14px
+ * medium heading, and trailing actions 2dp apart.
+ */
 export function ScreenHeader({
   title,
   onBack,
@@ -32,22 +36,22 @@ export function ScreenHeader({
   children?: ReactNode;
 }) {
   return (
-    <View className="h-12 flex-row items-center gap-1 border-b border-border pr-1">
+    <View className="h-12 flex-row items-center gap-2 border-b border-border px-4">
       {onBack ? (
-        <Button variant="ghost" size="icon" onPress={onBack} accessibilityLabel={backLabel}>
-          <Icon as={ArrowLeft} className="size-5 text-foreground" />
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="-ml-2"
+          onPress={onBack}
+          accessibilityLabel={backLabel}
+        >
+          <Icon as={ArrowLeft} />
         </Button>
-      ) : (
-        <View className="w-3" />
-      )}
-      <Text
-        className="flex-1 text-[17px] font-semibold"
-        numberOfLines={1}
-        accessibilityRole="header"
-      >
+      ) : null}
+      <Text className="flex-1 text-sm font-medium" numberOfLines={1} accessibilityRole="header">
         {title}
       </Text>
-      {children}
+      {children ? <View className="flex-row items-center gap-0.5">{children}</View> : null}
     </View>
   );
 }

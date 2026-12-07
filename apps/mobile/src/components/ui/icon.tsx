@@ -9,6 +9,9 @@ type IconProps = LucideProps & {
   as: LucideIcon;
 } & React.RefAttributes<LucideIcon>;
 
+/** The default icon size class inside a control, such as `size-4` in a web-sized `Button`. */
+const IconClassContext = React.createContext<string | undefined>(undefined);
+
 function IconImpl({ as: IconComponent, ...props }: IconProps) {
   return <IconComponent {...props} />;
 }
@@ -25,14 +28,15 @@ cssInterop(IconImpl, {
 
 function Icon({ as: IconComponent, className, size = 14, ...props }: IconProps) {
   const textClass = React.useContext(TextClassContext);
+  const iconClass = React.useContext(IconClassContext);
   return (
     <IconImpl
       as={IconComponent}
-      className={cn("text-foreground", textClass, className)}
+      className={cn("text-foreground", textClass, iconClass, className)}
       size={size}
       {...props}
     />
   );
 }
 
-export { Icon };
+export { Icon, IconClassContext };

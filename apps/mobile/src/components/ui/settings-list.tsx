@@ -1,13 +1,14 @@
 import { Children, Fragment, type ReactNode } from "react";
 import { View } from "react-native";
 
+import { Heading } from "@/components/ui/heading";
 import { Icon } from "@/components/ui/icon";
 import { Pressable } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 import { ChevronRight, type LucideIcon } from "lucide-react-native";
 
-/** A titled group of settings rows in one bordered card, like the web `SettingsCard`. */
+/** A titled group of settings rows in one bordered card, like the web `SettingsList`. */
 export function SettingsSection({
   title,
   description,
@@ -24,26 +25,22 @@ export function SettingsSection({
 }) {
   const rows = Children.toArray(children);
   return (
-    <View className={cn("gap-2", className)}>
+    <View className={cn("gap-3", className)}>
       {title || actions ? (
-        <View className="min-h-8 flex-row items-end gap-2 px-1">
-          <View className="flex-1 gap-0.5">
-            {title ? (
-              <Text className="text-xs font-medium text-muted-foreground" role="heading">
-                {title}
-              </Text>
-            ) : null}
+        <View className="flex-row items-start gap-4">
+          <View className="flex-1 gap-1">
+            {title ? <Heading variant="title">{title}</Heading> : null}
             {description ? (
-              <Text className="text-xs text-muted-foreground">{description}</Text>
+              <Text className="text-sm text-muted-foreground">{description}</Text>
             ) : null}
           </View>
-          {actions}
+          {actions ? <View className="flex-row items-center gap-2">{actions}</View> : null}
         </View>
       ) : null}
       <View className="overflow-hidden rounded-xl border border-border bg-card">
         {rows.map((row, index) => (
           <Fragment key={index}>
-            {index ? <View className="ml-4 h-px bg-border" /> : null}
+            {index ? <View className="h-px bg-border" /> : null}
             {row}
           </Fragment>
         ))}
@@ -53,7 +50,8 @@ export function SettingsSection({
 }
 
 /**
- * One setting: a label with an optional icon, description, and value. With `onPress` the row is a
+ * One setting, as the web `SettingsRow` (an `Item`): a 14px medium label with an optional icon,
+ * description, and value. With `onPress` the row is a
  * button that leads somewhere (a chevron shows it); with `trailing` it holds its own control, such
  * as a `Switch`.
  */
@@ -81,15 +79,18 @@ export function SettingsRow({
       {icon ? (
         <Icon
           as={icon}
-          className={cn("size-5", destructive ? "text-destructive" : "text-muted-foreground")}
+          className={cn("size-4", destructive ? "text-destructive" : "text-muted-foreground")}
         />
       ) : null}
-      <View className="min-w-0 flex-1 gap-0.5">
-        <Text className={cn("text-[15px]", destructive && "text-destructive")} numberOfLines={1}>
+      <View className="min-w-0 flex-1 gap-1">
+        <Text
+          className={cn("text-sm font-medium", destructive && "text-destructive")}
+          numberOfLines={1}
+        >
           {label}
         </Text>
         {description ? (
-          <Text className="text-xs text-muted-foreground" numberOfLines={2}>
+          <Text className="text-sm text-muted-foreground" numberOfLines={2}>
             {description}
           </Text>
         ) : null}
@@ -105,7 +106,7 @@ export function SettingsRow({
       ) : null}
     </>
   );
-  const row = cn("min-h-12 flex-row items-center gap-3 px-4 py-2.5", disabled && "opacity-50");
+  const row = cn("min-h-11 flex-row items-center gap-2.5 px-3 py-2.5", disabled && "opacity-50");
   if (!onPress) return <View className={row}>{body}</View>;
   return (
     <Pressable

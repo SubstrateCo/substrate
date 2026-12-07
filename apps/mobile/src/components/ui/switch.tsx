@@ -11,8 +11,10 @@ import { cn } from "@/lib/utils";
 import * as SwitchPrimitives from "@rn-primitives/switch";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
-/** The thumb travels the track width (w-8) less its own size (size-4) and the 1px borders. */
-const THUMB_TRAVEL = metrics.spacing.unit * 3.5;
+/** The web thumb travel (`translate-x-4.5`): the track width (w-9) less the thumb (size-4) and the 1px borders. */
+const THUMB_TRAVEL = metrics.spacing.unit * 4.5;
+/** The web switch grows its hit area 12px sideways and 8px up and down (`after:-inset-x-3 -inset-y-2`). */
+const HIT_SLOP = { top: 8, bottom: 8, left: 12, right: 12 };
 
 function Switch({
   className,
@@ -33,7 +35,7 @@ function Switch({
   return (
     <SwitchPrimitives.Root
       className={cn(
-        "flex h-[1.15rem] w-8 shrink-0 flex-row items-center rounded-full border border-transparent",
+        "flex h-5 w-9 shrink-0 flex-row items-center rounded-full border border-transparent",
         Platform.select({
           web: "focus-visible:border-ring focus-visible:ring-ring/50 peer inline-flex outline-none transition-colors focus-visible:ring-[3px] disabled:cursor-not-allowed",
         }),
@@ -45,6 +47,7 @@ function Switch({
         haptic("selection");
         onCheckedChange(checked);
       }}
+      hitSlop={HIT_SLOP}
       {...props}
     >
       <Animated.View style={thumb}>

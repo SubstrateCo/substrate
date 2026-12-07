@@ -6,6 +6,7 @@ import { View, type LayoutRectangle } from "react-native";
 import { AnimatedView } from "@/components/motion/animated-view";
 import { timing } from "@/components/motion/curves";
 import { useReduceMotion } from "@/components/motion/reduced-motion";
+import { touchSlop } from "@/components/ui/button-variants";
 import { haptic } from "@/components/ui/haptics";
 import { Icon } from "@/components/ui/icon";
 import { Pressable } from "@/components/ui/pressable";
@@ -25,9 +26,10 @@ export type SegmentedOption<T extends string> = {
 };
 
 /**
- * One choice among a few views. `segmented` is the filled pill switcher of a toolbar;
- * `line` is the tab row under a header (Focus / Updates / Assigned, Messages / Work / Settings).
- * The selection indicator slides to the chosen option over 200ms.
+ * One choice among a few views. `segmented` is the web `SegmentedControl` (a `segmented` toggle
+ * group at `sm`: 28dp options in a muted track); `line` is the web `TabsList variant="line"`, the
+ * tab row under a header (Focus / Updates / Assigned, Messages / Work / Settings). The selection
+ * indicator slides to the chosen option over 200ms.
  */
 export function SegmentedControl<T extends string>({
   value,
@@ -35,6 +37,7 @@ export function SegmentedControl<T extends string>({
   onValueChange,
   accessibilityLabel,
   variant = "segmented",
+  iconOnly = false,
   className,
 }: {
   value: T;
@@ -42,6 +45,8 @@ export function SegmentedControl<T extends string>({
   onValueChange: (value: T) => void;
   accessibilityLabel: string;
   variant?: "segmented" | "line";
+  /** As the web `iconOnly`: options show their icon, and the label is only spoken. */
+  iconOnly?: boolean;
   className?: string;
 }) {
   const reduceMotion = useReduceMotion();
@@ -60,10 +65,10 @@ export function SegmentedControl<T extends string>({
 
   const line = variant === "line";
   // Android drops layout classes and extra styles on this animated view, so its whole frame is
-  // the animated style: a 2px line under the tab, or a pill inset 2px in the track.
+  // the animated style: a 2px line at the foot of the row, or a pill inset 2px in the track.
   const indicator = useAnimatedStyle(() => ({
     position: "absolute",
-    ...(line ? { bottom: 0, height: 2 } : { top: 2, bottom: 2 }),
+    ...(line ? { bottom: -1, height: 2 } : { top: 2, bottom: 2 }),
     left: left.get(),
     width: width.get(),
     opacity: width.get() ? 1 : 0,
@@ -74,7 +79,9 @@ export function SegmentedControl<T extends string>({
       accessibilityLabel={accessibilityLabel}
       className={cn(
         "flex-row",
-        line ? "gap-4 border-b border-border px-4" : "rounded-lg bg-muted p-0.5",
+        line
+          ? "h-8 items-center gap-1 border-b border-border px-4"
+          : "gap-0.5 rounded-lg bg-muted p-0.5",
         className,
       )}
     >
@@ -82,7 +89,7 @@ export function SegmentedControl<T extends string>({
         <View
           className={cn(
             "flex-1",
-            line ? "rounded-full bg-foreground" : "rounded-md bg-background shadow-sm",
+            line ? "bg-foreground" : "rounded-md bg-background shadow-sm dark:bg-foreground/[0.12]",
           )}
         />
       </AnimatedView>
@@ -93,6 +100,7 @@ export function SegmentedControl<T extends string>({
             key={option.value}
             role="tab"
             pressScale={false}
+            hitSlop={touchSlop(line ? "default" : "sm")}
             accessibilityState={{ selected: active }}
             accessibilityLabel={[option.label, option.count || undefined, option.dot]
               .filter(Boolean)
@@ -110,26 +118,40 @@ export function SegmentedControl<T extends string>({
               onValueChange(option.value);
             }}
             className={cn(
-              "min-h-11 flex-row items-center justify-center gap-1.5",
-              line ? "px-0.5" : "flex-1 rounded-md px-3",
+              "flex-row items-center justify-center gap-1.5",
+              line && "h-full px-1.5",
+              !line && "h-7 min-w-7 rounded-md",
+              !line && (iconOnly ? "px-1.5" : "flex-1 px-2.5"),
             )}
           >
             {option.icon ? (
               <Icon
                 as={option.icon}
-                className={cn("size-4", active ? "text-foreground" : "text-muted-foreground")}
+                className={cn(
+                  line ? "size-4" : "size-3.5",
+                  active ? "text-foreground" : inactiveText(line),
+                )}
               />
             ) : null}
-            <Text
-              className={cn(
-                "text-sm font-medium",
-                active ? "text-foreground" : "text-muted-foreground",
-              )}
-            >
-              {option.label}
-            </Text>
+            {iconOnly && option.icon ? null : (
+              <Text
+                className={cn(
+                  line ? "text-sm font-medium" : "text-xs font-medium",
+                  active ? "text-foreground" : inactiveText(line),
+                )}
+              >
+                {option.label}
+              </Text>
+            )}
             {option.count ? (
-              <Text className="text-xs text-muted-foreground">{option.count}</Text>
+              <Text
+                className={cn(
+                  line ? "text-sm font-medium" : "text-xs font-medium",
+                  active ? "text-foreground" : inactiveText(line),
+                )}
+              >
+                {option.count}
+              </Text>
             ) : null}
             {option.dot ? <View className="size-1.5 rounded-full bg-primary" /> : null}
           </Pressable>
@@ -137,4 +159,9 @@ export function SegmentedControl<T extends string>({
       })}
     </View>
   );
+}
+
+/** Web tab triggers rest at 60% foreground (muted in dark); segmented options rest muted. */
+function inactiveText(line: boolean) {
+  return line ? "text-foreground/60 dark:text-muted-foreground" : "text-muted-foreground";
 }

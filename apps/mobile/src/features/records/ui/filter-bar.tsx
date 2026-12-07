@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import { FlatList, Platform, ScrollView, View } from "react-native";
+import { FlatList, ScrollView, View } from "react-native";
 
 import {
   chooseOption,
@@ -48,37 +48,36 @@ import {
   X,
 } from "lucide-react-native";
 
-const compact = "h-8 min-h-8 rounded-md shadow-none";
-const hitSlop = 6;
-
 export function FilterBar<V extends FilterValues>({
   fields,
   value,
   onChange,
   label = "Filters",
+  leading,
   trailing,
 }: {
   fields: readonly FilterFieldOf<V>[];
   value: V;
   onChange: (value: V) => void;
   label?: string;
+  /** A tool before the filters, such as a search button. */
+  leading?: ReactNode;
   trailing?: ReactNode;
 }) {
   const [open, setOpen] = useState<{ fieldId: string | null } | null>(null);
   return (
     <View className="flex-row items-center border-b border-border bg-background">
+      {leading ? <View className="shrink-0 pl-1">{leading}</View> : null}
       <ScrollHintRow label={label}>
         {canAddFilter(fields, value) ? (
           <Button
             variant="outline"
             size="sm"
-            hitSlop={hitSlop}
             onPress={() => setOpen({ fieldId: null })}
             accessibilityLabel="Filter"
-            className={cn(compact, "gap-1.5 px-2.5")}
           >
-            <Icon as={ListFilter} className="size-4 text-muted-foreground" />
-            <Text className="text-[13px]">Filter</Text>
+            <Icon as={ListFilter} />
+            <Text>Filter</Text>
           </Button>
         ) : null}
         {fields.map((field) => {
@@ -95,13 +94,12 @@ export function FilterBar<V extends FilterValues>({
         })}
         {hasClearableFilters(fields, value) ? (
           <Button
-            variant="ghost"
+            variant="disclosure"
             size="sm"
-            hitSlop={hitSlop}
             onPress={() => onChange(clearFilters(fields, value))}
-            className={cn(compact, "px-2")}
           >
-            <Text className="text-[13px] text-muted-foreground">Clear filters</Text>
+            <Icon as={X} />
+            <Text>Clear filters</Text>
           </Button>
         ) : null}
         {/* An end inset, so the last item never sits flush against the edge. A spacer, because
@@ -197,35 +195,32 @@ function FilterPill({
 }) {
   const { field } = entry;
   return (
-    <View className="h-8 flex-row items-center overflow-hidden rounded-md border border-border bg-card">
+    <View className="h-7 flex-row items-stretch overflow-hidden rounded-md border border-control-border bg-card">
       <Button
         variant="ghost"
         size="sm"
-        hitSlop={hitSlop}
         onPress={onPress}
         accessibilityLabel={filterLabel(entry)}
-        className={cn(compact, "gap-1 rounded-none px-2")}
+        className="h-full gap-1 rounded-none border-0 px-2"
       >
-        {field.icon ? <Icon as={field.icon} className="size-3.5 text-muted-foreground" /> : null}
-        <Text className="text-[13px] font-normal text-muted-foreground">{field.label}</Text>
-        <Text className="text-[13px] font-normal text-muted-foreground">
-          {entryOperator(entry)}
-        </Text>
-        <Text className="text-[13px] font-medium text-foreground" numberOfLines={1}>
+        {field.icon ? <Icon as={field.icon} className="text-muted-foreground" /> : null}
+        <Text className="text-xs font-medium">{field.label}</Text>
+        <Text className="text-xs font-normal text-muted-foreground">{entryOperator(entry)}</Text>
+        <Text className="text-xs font-normal" numberOfLines={1}>
           {summarizeEntry(entry)}
         </Text>
       </Button>
       {field.required ? null : (
-        <Button
-          variant="ghost"
-          size="icon"
-          hitSlop={hitSlop}
-          onPress={onRemove}
-          accessibilityLabel={`Remove ${field.label} filter`}
-          className="size-8 rounded-none border-l border-border"
-        >
-          <Icon as={X} className="size-3.5 text-muted-foreground" />
-        </Button>
+        <View className="items-center justify-center border-l border-border px-0.5">
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            onPress={onRemove}
+            accessibilityLabel={`Remove ${field.label} filter`}
+          >
+            <Icon as={X} className="text-muted-foreground" />
+          </Button>
+        </View>
       )}
     </View>
   );
@@ -249,20 +244,20 @@ function FilterSheet<V extends FilterValues>({
   const fromList = initialFieldId === null;
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="max-h-[88%] w-full gap-0 p-0">
-        <DialogHeader className="flex-row items-center gap-1 border-b border-border px-5 pb-3 pt-5 text-left">
+      <DialogContent>
+        <DialogHeader className="flex-row items-center gap-1 border-b border-border">
           {field && fromList ? (
             <Button
               variant="ghost"
-              size="icon"
+              size="icon-sm"
               onPress={() => setFieldId(null)}
               accessibilityLabel="Back to filters"
-              className="-my-2 -ml-3 size-10"
+              className="-my-1 -ml-1.5"
             >
-              <Icon as={ChevronLeft} className="size-5 text-foreground" />
+              <Icon as={ChevronLeft} />
             </Button>
           ) : null}
-          <DialogTitle className="flex-1 pr-8 text-base">{field?.label ?? "Filter"}</DialogTitle>
+          <DialogTitle className="flex-1">{field?.label ?? "Filter"}</DialogTitle>
         </DialogHeader>
         {field ? (
           <FieldEditor
@@ -289,7 +284,7 @@ function FilterSheet<V extends FilterValues>({
                   {item.icon ? (
                     <Icon as={item.icon} className="size-4 text-muted-foreground" />
                   ) : null}
-                  <Text className="flex-1 text-[15px] font-normal" numberOfLines={1}>
+                  <Text className="flex-1 font-normal" numberOfLines={1}>
                     {item.label}
                   </Text>
                   {entry ? (
@@ -352,8 +347,8 @@ function FieldEditor({
         }}
       />
       {field.multiple ? (
-        <DialogFooter className="flex-row justify-end border-t border-border px-5 py-3">
-          <Button size="sm" onPress={onClose}>
+        <DialogFooter>
+          <Button onPress={onClose}>
             <Text>Done</Text>
           </Button>
         </DialogFooter>
@@ -397,7 +392,7 @@ function OptionValues({
                 className={cn("size-4", checked ? "text-primary" : "text-muted-foreground")}
               />
             ) : null}
-            <Text className="flex-1 text-[15px] font-normal" numberOfLines={1}>
+            <Text className="flex-1 font-normal" numberOfLines={1}>
               {item.label}
             </Text>
             {item.count !== undefined ? (
@@ -427,7 +422,7 @@ function DateRangeEditor({
   const shownError = validDate(draft.from) && validDate(draft.through) ? error : null;
   return (
     <>
-      <View className="gap-3 px-5 py-4">
+      <View className="gap-3 px-4 py-4">
         <DateField
           label="From"
           value={draft.from}
@@ -466,7 +461,7 @@ function NumberEditor({
   };
   return (
     <>
-      <View className="px-5 py-4">
+      <View className="px-4 py-4">
         <TextField
           label={`${field.label} (${field.unit.other})`}
           value={text}
@@ -484,8 +479,8 @@ function NumberEditor({
 
 function ApplyFooter({ disabled, onPress }: { disabled: boolean; onPress: () => void }) {
   return (
-    <DialogFooter className="flex-row justify-end border-t border-border px-5 py-3">
-      <Button size="sm" disabled={disabled} onPress={onPress}>
+    <DialogFooter>
+      <Button disabled={disabled} onPress={onPress}>
         <Text>Apply</Text>
       </Button>
     </DialogFooter>
@@ -514,11 +509,9 @@ function SheetRow({
       accessibilityState={checked === undefined ? { selected } : { checked }}
       aria-checked={checked}
       aria-selected={selected}
+      pressScale={false}
       onPress={onPress}
-      className={cn(
-        "h-auto min-h-12 justify-start gap-3 rounded-none border-b border-border px-5 py-2",
-        Platform.select({ web: "has-[>svg]:px-5" }),
-      )}
+      className="h-auto min-h-11 justify-start gap-2 rounded-none px-4 py-1"
     >
       {children}
     </Button>

@@ -86,7 +86,7 @@ function DateTimeField({
   return (
     <>
       <Button
-        variant="outline"
+        variant="field"
         disabled={disabled}
         accessibilityLabel={`${label}: ${value ? formatValue(mode, value) : placeholder}`}
         onPress={() => {
@@ -94,16 +94,10 @@ function DateTimeField({
           if (Platform.OS === "android") openAndroid();
           else setPicking(true);
         }}
-        className={cn("justify-start px-3", invalid && "border-destructive", className)}
+        className={cn("justify-start", invalid && "border-destructive", className)}
       >
-        <Icon
-          as={mode === "time" ? Clock : CalendarDays}
-          className="size-4 text-muted-foreground"
-        />
-        <Text
-          className={cn("flex-1 text-base font-normal", !value && "text-muted-foreground")}
-          numberOfLines={1}
-        >
+        <Icon as={mode === "time" ? Clock : CalendarDays} className="text-muted-foreground" />
+        <Text className={cn("flex-1", !value && "text-muted-foreground")} numberOfLines={1}>
           {value ? formatValue(mode, value) : placeholder}
         </Text>
       </Button>
@@ -166,7 +160,7 @@ function DateTimeSheet({
           onValueChange={(_event, picked) => setDraft(picked)}
         />
       </View>
-      <View className="flex-row justify-end gap-2 border-t border-border px-5 py-3">
+      <View className="flex-row justify-end gap-2 border-t border-border px-4 py-3">
         {clearable && value ? (
           <Button variant="ghost" size="sm" onPress={() => finish(null)}>
             <Text>Clear</Text>

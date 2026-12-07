@@ -10,7 +10,7 @@ function Skeleton({
   const reduced = useReducedMotion();
   return (
     <View
-      className={cn("bg-accent rounded-md", !reduced && "animate-pulse", className)}
+      className={cn("rounded-md bg-muted", !reduced && "animate-pulse", className)}
       {...props}
     />
   );
