@@ -7,10 +7,6 @@ import {
 } from "@substrate/contracts/agent-tools/mcp";
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 import type { AgentCatalog } from "@substrate/contracts/agents";
-import {
-  marketplaceTemplate,
-  marketplaceContentHash,
-} from "@substrate/contracts/agents/marketplace";
 import type { IpcValue } from "@substrate/contracts/desktop/ipc";
 import {
   harnessIdSchema,
@@ -189,78 +185,6 @@ export function createHarnessController(options: {
     auth: Authorization,
   ) {
     switch (method) {
-      case "prepareMarketplace": {
-        const { agentId } = rendererLocalSchemas.prepareMarketplace.parse(value);
-        const catalog = await authority.catalog();
-        const agent = requireHomedHere(catalog, agentId);
-        if (agent.organizationId !== auth.organizationId)
-          throw new HarnessAccessDenied("Open the agent's workspace to finish setup.");
-        const installed = agent.marketplace;
-        const content = installed && marketplaceTemplate(installed.templateId, installed.version);
-        if (!installed || !content)
-          throw new Error(
-            "This template version is not supported by this desktop. Update Substrate.",
-          );
-        const contentHash = await marketplaceContentHash(content);
-        if (installed.contentHash && installed.contentHash !== contentHash)
-          throw new Error(
-            "This desktop's package differs from the installed baseline. Update Substrate.",
-          );
-        const scope = { organizationId: agent.organizationId, agentId, harness: agent.harness };
-        if (!installed.prepared) {
-          if (agent.enabled) throw new Error("Pause this agent before finishing setup.");
-          const models = harnessModelCatalogSchema.parse(await target.request("listModels", scope));
-          if (models.status !== "ready" || !models.models.some((model) => model.id === agent.model))
-            throw new Error(
-              "The selected model is unavailable. Check its subscription in agent settings, then retry setup.",
-            );
-          // Reconfigure from authoritative settings. The renderer supplies no paths or content.
-          await target.request(
-            "configure",
-            harnessConfiguration({
-              organizationId: agent.organizationId,
-              agents: homedAgentsByOrganization(catalog).get(agent.organizationId) ?? [],
-              enabledApps: (await authority.appSettings(agent.organizationId)).enabledApps,
-            }),
-          );
-          await target.request("resetDefaults", scope);
-          const scanned = harnessNativeConfigurationSchema.parse(
-            await target.request("scanConfiguration", scope),
-          );
-          for (const skill of content.skills) {
-            // A retry must not replace a custom edit made after a partial install.
-            if (scanned.skills.some((entry) => entry.id === skill.id)) continue;
-            await target.request("saveSkill", { ...scope, skill });
-          }
-          const checked = harnessNativeConfigurationSchema.parse(
-            await target.request("scanConfiguration", scope),
-          );
-          if (
-            content.skills.some((skill) => !checked.skills.some((entry) => entry.id === skill.id))
-          )
-            throw new Error("Some included skills were not written. Retry setup.");
-          await authority.confirm(auth);
-          const receipt = await options.fetchAPI(
-            `${options.backend}/api/v1/agents/marketplace/prepare`,
-            {
-              method: "POST",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({ id: agentId, version: content.version, contentHash }),
-            },
-          );
-          if (!receipt.ok) throw new Error("Couldn’t confirm setup with the server. Retry setup.");
-          z.object({ success: z.literal(true) }).parse(await receipt.json());
-          authority.invalidateCatalog();
-          options.onSkillsChange?.({ organizationId: agent.organizationId, agentId });
-        }
-        // Optional research connectivity must never gate source-only chat.
-        if (content.exa) {
-          if (!options.mcpServers.installExa)
-            throw new Error("Exa setup is unavailable. Supplied-source analysis is ready.");
-          await options.mcpServers.installExa(agent.organizationId, agentId);
-        }
-        return;
-      }
       case "scanSkillPackages":
       case "previewSkillSource":
       case "installSkillPackage":

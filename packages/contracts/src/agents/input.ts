@@ -1,6 +1,5 @@
 import { harnessKinds } from "../harness-runtime/kinds.ts";
 import { agentAvatarCode } from "./avatar.ts";
-import { marketplaceInstallation } from "./marketplace.ts";
 import { agentTriggerKinds } from "./triggers.ts";
 import { z } from "zod";
 
@@ -59,7 +58,6 @@ const agentConfiguration = z.object({
   disabledApps: z.array(z.enum(agentOptionalAppIds)),
   substrateGuide: z.boolean(),
   avatar: agentAvatarCode,
-  marketplace: marketplaceInstallation.optional(),
 });
 export type AgentConfiguration = z.infer<typeof agentConfiguration>;
 const agentRunSettings = z.object({

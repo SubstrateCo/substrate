@@ -15,7 +15,6 @@ import type {
   WorkspaceApiResult,
 } from "@substrate/contracts/agent-tools/mcp";
 import type { AgentWorkChange } from "@substrate/contracts/agent-work/desktop";
-import { marketplaceExaUrl } from "@substrate/contracts/agents/marketplace";
 import type { IpcValue } from "@substrate/contracts/desktop/ipc";
 import type { HarnessEvent } from "@substrate/contracts/harness-runtime";
 import type { RealtimeUpdate } from "@substrate/contracts/realtime";
@@ -352,34 +351,6 @@ export function createAgentWorkService(options: {
   const mcpServers: LocalMcpServers = {
     forAgent: async (organizationId, agentId) =>
       (await organizationStore(organizationId)).mcpConnections.forAgent(organizationId, agentId),
-    async installExa(organizationId, agentId) {
-      const store = (await organizationStore(organizationId)).mcpConnections;
-      const id = `marketplace-exa-${agentId}`;
-      // Each instance owns its connection reference; never replace another connection or its secrets.
-      const existing = await store.get(organizationId, id);
-      if (
-        existing &&
-        (existing.connection.transport !== "http" ||
-          existing.connection.url !== marketplaceExaUrl ||
-          existing.connection.auth.type !== "none")
-      )
-        throw new Error(
-          "The bundled Exa connection was customized. Review it in MCP settings; it has not been replaced.",
-        );
-      if (!existing)
-        await store.save(
-          organizationId,
-          {
-            id,
-            name: "Exa",
-            transport: "http",
-            url: marketplaceExaUrl,
-            auth: { type: "none" },
-          },
-          Date.now(),
-        );
-      await store.setAgent(organizationId, agentId, id, true, Date.now());
-    },
   };
   /** The active organization's MCP connections. Fails for any other organization. */
   const mcpConnections = async (organizationId: string) =>

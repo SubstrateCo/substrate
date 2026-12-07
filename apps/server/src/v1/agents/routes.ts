@@ -5,10 +5,6 @@ import {
   listAgentsInput,
   setAgentAvatarInput,
 } from "@substrate/contracts/agents";
-import {
-  installMarketplaceAgentInput,
-  prepareMarketplaceAgentInput,
-} from "@substrate/contracts/agents/marketplace";
 import { searchSkillsInput } from "@substrate/contracts/agents/skill-catalog";
 
 import { respond, v } from "../../shared/http";
@@ -24,19 +20,6 @@ export function createAgentsRoutes(
   skills: SkillCatalogService,
 ) {
   return new Hono<ScopeEnv<UserScope>>()
-    .get("/marketplace", scopes.user(), async (c) => respond(c, await services.marketplace()))
-    .post(
-      "/marketplace/install",
-      v("json", installMarketplaceAgentInput),
-      scopes.user(),
-      async (c) => respond(c, await services.installMarketplace(c.var.scope, c.req.valid("json"))),
-    )
-    .post(
-      "/marketplace/prepare",
-      v("json", prepareMarketplaceAgentInput),
-      scopes.user(),
-      async (c) => respond(c, await services.prepareMarketplace(c.var.scope, c.req.valid("json"))),
-    )
     .post("/skills/search", v("json", searchSkillsInput), scopes.user(), async (c) => {
       const reply = await skills.search(c.var.scope.userId, c.req.valid("json").query);
       if (reply.retryAfterSeconds) {

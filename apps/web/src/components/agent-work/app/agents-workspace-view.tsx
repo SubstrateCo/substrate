@@ -67,6 +67,7 @@ type AgentsSearch = {
   messageId?: string;
   view?: AgentView;
   settings?: AgentSettingsPage;
+  routineDraft?: string;
 };
 
 const steps: { icon: LucideIcon; title: string; description: string }[] = [
@@ -126,6 +127,7 @@ export function AgentsWorkspace({
   agentId,
   routineId,
   routineRevision,
+  routineDraft,
   turnId,
   itemId,
   attentionId,
@@ -137,6 +139,7 @@ export function AgentsWorkspace({
   agentId?: string;
   routineId?: string;
   routineRevision?: number;
+  routineDraft?: string;
   turnId?: string;
   itemId?: string;
   attentionId?: string;
@@ -206,7 +209,10 @@ export function AgentsWorkspace({
       <AgentMarketplace
         key={organizationId}
         agents={catalogState.data?.agents ?? []}
-        onOpenAgent={(id, settings) => go({ agentId: id, settings })}
+        onOpenAgent={(id) => go({ agentId: id, settings: "skills" })}
+        onUseRoutineDraft={(id, draft) =>
+          go({ agentId: id, settings: "routines", routineDraft: draft })
+        }
       />
     );
   else if (routinesSelected)
@@ -288,6 +294,7 @@ export function AgentsWorkspace({
               }
               routineId={routineId}
               routineRevision={routineRevision}
+              routineDraft={routineDraft}
               onShowAllRoutines={() =>
                 void navigate({
                   to: "/agents",

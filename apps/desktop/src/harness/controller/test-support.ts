@@ -63,9 +63,6 @@ export function fixture(
     accountsDirectory?: string;
     pickedWorkspace?: string | null;
     skillPackages?: () => SkillPackages;
-    failMarketplaceSkill?: string;
-    failMarketplaceReceipt?: boolean;
-    failExa?: boolean;
   } = {},
 ) {
   let session = {
@@ -85,11 +82,6 @@ export function fixture(
   let authChanged: ((harness: HarnessKind) => void) | undefined;
   const authChanges: HarnessAuthChange[] = [];
   const skillsChanges: HarnessSkillsChange[] = [];
-  const marketplaceSkills = new Map<
-    string,
-    { id: string; name: string; description: string; content: string }
-  >();
-  const exaInstalls: string[] = [];
   const connection = {
     backend: "https://api.example.com",
     fetchAPI: async (url: string) => {
@@ -111,11 +103,6 @@ export function fixture(
             enabledApps: ["messages", "agents"],
           },
         });
-      if (new URL(url).pathname === "/api/v1/agents/marketplace/prepare") {
-        requests.push("prepare");
-        if (options.failMarketplaceReceipt) return new Response(null, { status: 503 });
-        return Response.json({ success: true, data: null });
-      }
       requests.push("catalog");
       catalogRequests++;
       if (catalogFails) return new Response("Bad gateway", { status: 502 });
@@ -160,10 +147,6 @@ export function fixture(
     mcpServers: {
       forAgent: async (organizationId, agentId) =>
         mcpServers.get(`${organizationId}/${agentId}`) ?? [],
-      installExa: async (organizationId, agentId) => {
-        exaInstalls.push(`${organizationId}/${agentId}`);
-        if (options.failExa) throw new Error("Exa is unavailable.");
-      },
     },
     createWorker: (directory, _proxy, local, onAuthChange) => {
       authChanged = onAuthChange;
@@ -213,21 +196,13 @@ export function fixture(
             };
           if (method === "scanSkillPackages" && options.skillPackages)
             return options.skillPackages();
-          if (method === "saveSkill") {
-            // SAFETY: the controller validates the renderer input or supplies a first-party manifest skill.
-            const { skill } = value as {
-              skill: { id: string; name: string; description: string; content: string };
-            };
-            if (skill.id === options.failMarketplaceSkill) throw new Error("Disk write failed.");
-            marketplaceSkills.set(skill.id, skill);
-          }
           if (method === "scanConfiguration") {
             await beforeScan?.();
             return {
               organizationId: "org-1",
               agentId: "agent-1",
               harness: "codex",
-              skills: [...marketplaceSkills.values()],
+              skills: [],
             };
           }
           return method === "inspect"
@@ -255,8 +230,6 @@ export function fixture(
     directories,
     authChanges,
     skillsChanges,
-    marketplaceSkills,
-    exaInstalls,
     authChanged: (harness: HarnessKind) => authChanged?.(harness),
     setSession: (value: typeof session) => {
       session = value;

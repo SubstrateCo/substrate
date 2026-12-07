@@ -4,9 +4,6 @@ import {
   type AgentLookChoices,
 } from "@substrate/agent-avatars/config";
 
-import { harnessKinds } from "../harness-runtime/kinds.ts";
-import { z } from "zod";
-
 export const marketplaceTemplateIds = [
   "chief-bot",
   "meeting-recap",
@@ -16,39 +13,6 @@ export const marketplaceTemplateIds = [
   "bug-collector",
 ] as const;
 export type MarketplaceTemplateId = (typeof marketplaceTemplateIds)[number];
-export const agentMarketplaceRequestOperations = ["agents.marketplace.install"] as const;
-
-export const marketplaceInstallation = z.object({
-  // A newer server's packages must not make this desktop's entire agent list unreadable.
-  templateId: z.string().min(1).max(80),
-  version: z.string().min(1).max(32),
-  contentHash: z
-    .string()
-    .regex(/^[a-f0-9]{64}$/)
-    .optional(),
-  prepared: z.boolean(),
-});
-export type MarketplaceInstallation = z.infer<typeof marketplaceInstallation>;
-
-export const installMarketplaceAgentInput = z.strictObject({
-  requestId: z.uuid(),
-  /** Expected scope; identity and membership still come from the authenticated session. */
-  organizationId: z.string().min(1).max(200),
-  templateId: z.enum(marketplaceTemplateIds),
-  version: z.literal("1.0.0"),
-  name: z.string().trim().min(1, "Enter an agent name.").max(80),
-  harness: z.enum(harnessKinds),
-  model: z.string().trim().min(1).max(500),
-  anotherCopy: z.boolean().default(false),
-});
-export type InstallMarketplaceAgentInput = z.input<typeof installMarketplaceAgentInput>;
-export type InstallMarketplaceAgentValues = z.output<typeof installMarketplaceAgentInput>;
-
-export const prepareMarketplaceAgentInput = z.strictObject({
-  id: z.uuid(),
-  version: z.literal("1.0.0"),
-  contentHash: z.string().regex(/^[a-f0-9]{64}$/),
-});
 
 export interface MarketplaceSkill {
   id: string;
@@ -76,17 +40,6 @@ export interface MarketplaceTemplate {
   skills: MarketplaceSkill[];
   routines: MarketplaceRoutineDraft[];
   exa: boolean;
-}
-
-/** Bind a home-desktop receipt to the exact bundled baseline, not just its version label.
- * User overrides are intentionally not part of this immutable package fingerprint.
- */
-export async function marketplaceContentHash(content: MarketplaceTemplate): Promise<string> {
-  const bytes = new TextEncoder().encode(
-    JSON.stringify({ content, connection: content.exa ? marketplaceExaUrl : null }),
-  );
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 export const marketplaceRoutineScope =
@@ -454,4 +407,10 @@ If the tasks app is unavailable or no project can be safely selected, draft the 
 
 export function marketplaceTemplate(id: string, version = "1.0.0") {
   return marketplaceTemplates.find((entry) => entry.id === id && entry.version === version);
+}
+
+/** A routine draft by its key, `<template ID>/<draft ID>`. */
+export function marketplaceRoutineDraft(key: string) {
+  const [templateId = "", draftId] = key.split("/");
+  return marketplaceTemplate(templateId)?.routines.find((entry) => entry.id === draftId);
 }

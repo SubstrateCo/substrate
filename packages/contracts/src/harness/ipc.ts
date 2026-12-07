@@ -63,7 +63,6 @@ export const rendererLocalSchemas = {
   saveSkill: harnessSkillSchema.extend({ harness, agentId: id, id: id.optional() }),
   deleteSkill: z.strictObject({ harness, agentId: id, id }),
   resetDefaults: z.strictObject({ harness, agentId: id }),
-  prepareMarketplace: z.strictObject({ agentId: id }),
   /** Main asks the owner for a folder in a native dialog. The renderer never sends a path. */
   chooseWorkspace: z.strictObject({ agentId: id }),
   clearWorkspace: z.strictObject({ agentId: id }),
@@ -160,7 +159,6 @@ export const methods = {
   saveSkill: { input: rendererLocalSchemas.saveSkill },
   deleteSkill: { input: rendererLocalSchemas.deleteSkill },
   resetDefaults: { input: rendererLocalSchemas.resetDefaults },
-  prepareMarketplace: { input: rendererLocalSchemas.prepareMarketplace },
   "mcp.list": { input: rendererMcpSchemas.list, output: z.array(mcpConnectionViewSchema) },
   "mcp.save": { input: rendererMcpSchemas.save, output: z.object({ id: connectionId }) },
   "mcp.delete": { input: rendererMcpSchemas.delete },

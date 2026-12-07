@@ -1,5 +1,4 @@
 import type { AgentOptionalAppId } from "@substrate/contracts/agents";
-import type { MarketplaceInstallation } from "@substrate/contracts/agents/marketplace";
 
 import { user } from "../authentication/schema";
 import { desktopDevices } from "../devices/schema";
@@ -16,7 +15,6 @@ import {
   text,
   timestamp,
   unique,
-  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -42,15 +40,10 @@ export const userAgents = pgTable(
     disabledApps: jsonb("disabled_apps").$type<AgentOptionalAppId[]>().notNull().default([]),
     substrateGuide: boolean("substrate_guide").notNull().default(true),
     homeDeviceId: uuid("home_device_id"),
-    marketplace: jsonb("marketplace").$type<MarketplaceInstallation>(),
-    marketplaceInstallKey: uuid("marketplace_install_key"),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (table) => [
     unique("user_agents_owner_id_unique").on(table.userId, table.id),
-    uniqueIndex("user_agents_marketplace_install_unique")
-      .on(table.organizationId, table.userId, table.marketplaceInstallKey)
-      .where(sql`${table.deletedAt} IS NULL`),
     foreignKey({
       name: "user_agent_home_device_owner_fk",
       columns: [table.userId, table.homeDeviceId],

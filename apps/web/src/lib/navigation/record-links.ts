@@ -87,6 +87,7 @@ export function agentLink(
     attentionId?: string;
     messageId?: string;
     section?: "routines" | "needs-you" | "marketplace";
+    routineDraft?: string;
   },
 ) {
   const { view, section, ...rest } = target ?? {};

@@ -4,7 +4,7 @@ import {
   type AgentConfiguration as AgentConfigurationView,
   type AgentOptionalAppId,
 } from "@substrate/contracts/agents";
-import { marketplaceTemplate } from "@substrate/contracts/agents/marketplace";
+import { marketplaceRoutineDraft } from "@substrate/contracts/agents/marketplace";
 
 import { useQuery } from "@tanstack/react-query";
 import type { LinkProps } from "@tanstack/react-router";
@@ -249,6 +249,7 @@ export function AgentSettings({
   onDeleted,
   routineId,
   routineRevision,
+  routineDraft,
   onShowAllRoutines,
 }: {
   agentId: string;
@@ -258,8 +259,11 @@ export function AgentSettings({
   onDeleted: () => void;
   routineId?: string;
   routineRevision?: number;
+  /** A marketplace routine draft to offer, as `<template ID>/<draft ID>`. */
+  routineDraft?: string;
   onShowAllRoutines: () => void;
 }) {
+  const draft = routineDraft ? marketplaceRoutineDraft(routineDraft) : undefined;
   const { userId } = useWorkspaceScope();
   const catalog = useQuery(agentCatalogQueryOptions(userId));
   const agent = catalog.data?.agents.find((item) => item.id === agentId);
@@ -308,12 +312,7 @@ export function AgentSettings({
           <Routines
             agentId={agent.id}
             name={agent.name}
-            templates={
-              agent.marketplace
-                ? marketplaceTemplate(agent.marketplace.templateId, agent.marketplace.version)
-                    ?.routines
-                : undefined
-            }
+            templates={draft && [draft]}
             selectedId={routineId}
             selectedRevision={routineRevision}
             onShowAllRoutines={onShowAllRoutines}

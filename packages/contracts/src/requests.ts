@@ -1,4 +1,3 @@
-import { agentMarketplaceRequestOperations } from "./agents/marketplace.ts";
 import { contactRequestOperations } from "./contacts/requests.ts";
 import { crmRequestOperations } from "./crm/requests.ts";
 import { interfaceRequestOperations } from "./interfaces/requests.ts";
@@ -21,6 +20,5 @@ export const requestOperations = [
   ...tableRequestOperations,
   ...interfaceRequestOperations,
   ...meetingRingRequestOperations,
-  ...agentMarketplaceRequestOperations,
 ] as const;
 export type RequestOperation = (typeof requestOperations)[number];
