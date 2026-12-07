@@ -14,8 +14,8 @@ import { MessagePressable } from "@/components/gestures/message-pressable";
 import { useArrivedLive, useEnterMotion } from "@/components/motion";
 import { Button } from "@/components/ui/button";
 import { CountBadge } from "@/components/ui/count-badge";
-import { Pressable } from "@/components/ui/pressable";
 import { Icon } from "@/components/ui/icon";
+import { Pressable } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
 import { countLabel, dayLabel, messageTime } from "@/features/messaging/format";
 import type { Message } from "@/features/messaging/types";
@@ -92,27 +92,22 @@ export function MessageRow({
   message,
   grouped,
   highlighted,
-  unreadReplies = 0,
   presence,
   children,
+  footer,
   onActions,
   onAuthor,
-  onThread,
-  onThreadPreload,
 }: {
   message: Message;
   grouped: boolean;
   highlighted: boolean;
-  /** New replies in this message's thread since the person last read it. */
-  unreadReplies?: number;
   /** The author's presence dot, beside their avatar. */
   presence?: ReactNode;
   children: ReactNode;
+  /** Shown under the body even when the message was deleted: its reactions and replies. */
+  footer?: ReactNode;
   onActions?: () => void;
   onAuthor?: () => void;
-  onThread?: () => void;
-  /** Starts reading the thread as the finger lands on its link. */
-  onThreadPreload?: () => void;
 }) {
   const deleted = !!message.deletedAt;
   // The web phone layout shows this button on every message, beside the long press.
@@ -121,7 +116,6 @@ export function MessageRow({
   const arrived = useArrivedLive(message.createdAt) && message.authorType === "agent";
   const entering = useEnterMotion("fade");
   const avatar = <AuthorAvatar message={message} presence={presence} />;
-  const replies = countLabel(message.replyCount, "reply", "replies");
   return (
     <Animated.View entering={arrived ? entering : undefined}>
       <MessagePressable
@@ -175,26 +169,7 @@ export function MessageRow({
           ) : (
             children
           )}
-          {onThread && message.replyCount > 0 ? (
-            <Button
-              variant="link"
-              size="xs"
-              className="mt-1 self-start"
-              accessibilityLabel={unreadReplies ? `${replies}, ${unreadReplies} new` : replies}
-              onPress={onThread}
-              onPressIn={onThreadPreload}
-            >
-              <Icon as={MessageSquare} />
-              <Text className="tabular-nums">{replies}</Text>
-              {unreadReplies > 0 ? (
-                <CountBadge
-                  label={`${unreadReplies > 99 ? "99+" : unreadReplies} new`}
-                  accessibilityElementsHidden
-                  importantForAccessibility="no-hide-descendants"
-                />
-              ) : null}
-            </Button>
-          ) : null}
+          {footer}
         </View>
         {showMore ? (
           <View className="absolute right-1 top-0">
@@ -211,5 +186,40 @@ export function MessageRow({
         ) : null}
       </MessagePressable>
     </Animated.View>
+  );
+}
+
+/** A thread's replies link, with how many arrived since the person last read it. */
+export function MessageReplies({
+  count,
+  unread = 0,
+  onPress,
+  onPressIn,
+}: {
+  count: number;
+  unread?: number;
+  onPress: () => void;
+  /** Starts reading the thread as the finger lands on the link. */
+  onPressIn?: () => void;
+}) {
+  const replies = countLabel(count, "reply", "replies");
+  return (
+    <Button
+      variant="link"
+      size="xs"
+      accessibilityLabel={unread ? `${replies}, ${unread} new` : replies}
+      onPress={onPress}
+      onPressIn={onPressIn}
+    >
+      <Icon as={MessageSquare} />
+      <Text className="tabular-nums">{replies}</Text>
+      {unread > 0 ? (
+        <CountBadge
+          label={`${unread > 99 ? "99+" : unread} new`}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        />
+      ) : null}
+    </Button>
   );
 }

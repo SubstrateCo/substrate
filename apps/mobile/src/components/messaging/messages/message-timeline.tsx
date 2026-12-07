@@ -234,11 +234,12 @@ export function MessageTimeline({
     aroundMessageId ??
     (openingPosition === "unread" && firstUnreadMessageId ? firstUnreadMessageId : undefined);
   const targetIndex = target ? items.findIndex((item) => idsOf(item.entry).includes(target)) : -1;
+  // Linked work loads after the first placement and makes rows taller, which pushes the target
+  // up in the inverted list; it is placed once more then, unless the person has scrolled.
+  const replaced = useRef(false);
+  const dragged = useRef(false);
   useEffect(() => {
-    if (placed.current || !positionReady || !query.data) return;
-    placed.current = true;
-    // The unread divider sits above its message, so the divider opens at the top of the screen.
-    if (targetIndex > 0)
+    const place = () =>
       requestAnimationFrame(() =>
         list.current?.scrollToIndex({
           index: targetIndex,
@@ -246,7 +247,18 @@ export function MessageTimeline({
           animated: false,
         }),
       );
-  }, [positionReady, query.data, targetIndex, target, aroundMessageId]);
+    if (!placed.current) {
+      if (!positionReady || !query.data) return;
+      placed.current = true;
+      replaced.current = !contexts.loading;
+      // The unread divider sits above its message, so the divider opens at the top of the screen.
+      if (targetIndex > 0) place();
+      return;
+    }
+    if (replaced.current || contexts.loading) return;
+    replaced.current = true;
+    if (targetIndex > 0 && !dragged.current) place();
+  }, [positionReady, query.data, targetIndex, target, aroundMessageId, contexts.loading]);
 
   const skeleton = useDelayed(query.isPending, skeletonDelayMs);
   if (query.isPending)
@@ -321,6 +333,9 @@ export function MessageTimeline({
               if (next) setAwayFrom(latestId);
             }}
             scrollEventThrottle={64}
+            onScrollBeginDrag={() => {
+              dragged.current = true;
+            }}
             onEndReached={() =>
               query.hasNextPage && !query.isFetchingNextPage && void query.fetchNextPage()
             }

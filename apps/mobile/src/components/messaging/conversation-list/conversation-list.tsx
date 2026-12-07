@@ -195,7 +195,6 @@ export function ConversationList({
         }}
         loading={conversations.isPending}
         error={conversations.error}
-        browsableCount={browsable.length}
         invitationCount={inbox.data?.length ?? 0}
         refreshControl={refresh}
         onToggle={(key, folded) => {
@@ -208,6 +207,10 @@ export function ConversationList({
         onNew={() => {
           create.reset();
           setPanel({ kind: "new" });
+        }}
+        onNewChannel={() => {
+          create.reset();
+          setPanel({ kind: "create", conversation: "channel" });
         }}
         onBrowse={() => setPanel({ kind: "browse" })}
         onManage={admin.allowed ? () => setPanel({ kind: "manage" }) : undefined}

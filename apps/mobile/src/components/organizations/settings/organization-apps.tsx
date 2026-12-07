@@ -9,6 +9,7 @@ import { actionErrorMessage } from "@substrate/contracts/results/action-message"
 import { useState } from "react";
 import { View } from "react-native";
 
+import { Tag } from "@/components/agent-work/work-ui";
 import { ConfirmDialog } from "@/components/settings/confirm-dialog";
 import { SettingsPage } from "@/components/settings/settings-page";
 import { Icon } from "@/components/ui/icon";
@@ -28,16 +29,6 @@ import { Blocks, Sparkles } from "lucide-react-native";
 function routeFor(app: AppId) {
   if (app === contactsApp.id) return contactsApp.route;
   return workspaceApps.find((item) => item.id === app)?.route ?? "messages";
-}
-
-function Tag({ label }: { label: string }) {
-  return (
-    <View className="rounded-md border border-border px-1.5 py-0.5">
-      <Text className="text-xs font-medium text-muted-foreground" numberOfLines={1}>
-        {label}
-      </Text>
-    </View>
-  );
 }
 
 /** Which agent tools come with an app: MCP tools and a skill, named for screen readers. */

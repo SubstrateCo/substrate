@@ -60,7 +60,11 @@ export function WorkspaceSelection({ onOpened }: { onOpened: () => void }) {
     <AuthFrame title="Choose a workspace" actions={<SignOutButton />}>
       <Collapsible open={showCreate} onOpenChange={setCreating}>
         {showCreate ? null : (
-          <Button variant="disclosure" className="-ml-2 self-start" onPress={() => setCreating(true)}>
+          <Button
+            variant="disclosure"
+            className="-ml-2 self-start"
+            onPress={() => setCreating(true)}
+          >
             <Icon as={Plus} />
             <Text>Create a workspace</Text>
           </Button>

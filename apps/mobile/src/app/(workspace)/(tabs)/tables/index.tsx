@@ -1,6 +1,5 @@
-import { AppPlaceholder } from "@/components/workspace/app-placeholder";
-import { Table2 } from "lucide-react-native";
+import { TablesHomeRoute } from "@/components/tables/tables-routes";
 
 export default function TablesRoute() {
-  return <AppPlaceholder title="Tables" icon={Table2} />;
+  return <TablesHomeRoute />;
 }

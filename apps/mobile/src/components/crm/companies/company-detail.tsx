@@ -122,9 +122,7 @@ export function CompanyDetailView({
         <Notice>You can view this company but not change it.</Notice>
       ) : null}
       <ScrollView
-        refreshControl={
-          <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />
-        }
+        refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
       >
         {mutationError && !editing && !archiving && !creatingDeal ? (
           <View className="px-4 pt-2">

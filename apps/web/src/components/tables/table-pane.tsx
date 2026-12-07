@@ -1,10 +1,15 @@
 import { permissionVerbs } from "@substrate/contracts/access/levels";
 import { actionErrorMessage } from "@substrate/contracts/results/action-message";
+import {
+  sameViewQuery,
+  toTableFilters,
+  viewQuery,
+  type ViewQuery,
+} from "@substrate/contracts/tables/filters";
 import { viewFormSchema } from "@substrate/contracts/tables/forms";
 import {
   canTitleRows,
   type TableColumn,
-  type TableFilter,
   type TablesWrite,
   type TableView,
 } from "@substrate/contracts/tables/input";
@@ -14,7 +19,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useRef, useState } from "react";
 
 import { ColumnForm } from "./column-form";
-import { fromTableFilters, tableFilterFields, toTableFilters } from "./filters";
+import { tableFilterFields } from "./filters";
 import { TableGrid, type SaveCell } from "./grid/table-grid";
 import { NameDialog } from "./name-dialog";
 import type { DataRow, TableDetail } from "./types";
@@ -22,7 +27,7 @@ import { mutateTables } from "@/api/tables/requests";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
-import { FilterBar, type FilterValue } from "@/components/filters";
+import { FilterBar } from "@/components/filters";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageToolbar } from "@/components/layout/page-layout";
 import { ShareAccessSheet } from "@/components/records/management/share-access-sheet";
@@ -39,35 +44,6 @@ import { Columns3, Plus, Trash2, UserPlus, Users } from "lucide-react";
 
 /** The server returns at most 100 rows per page. */
 const maxPageSize = 100;
-
-type ViewQuery = {
-  filters: FilterValue;
-  /** Saved filters the filter bar cannot show. */
-  additional: TableFilter[];
-  sort: TableView["sort"];
-  visible: string[];
-};
-
-/** The rows a saved view shows, or every row and column without one. */
-function viewQuery(columns: TableColumn[], view: TableView | undefined): ViewQuery {
-  const parsed = fromTableFilters(columns, view?.filters ?? []);
-  return {
-    filters: parsed.value,
-    additional: parsed.additional,
-    sort: view?.sort ?? null,
-    visible: view?.visibleColumnIds ?? columns.map((column) => column.id),
-  };
-}
-
-function sameQuery(columns: TableColumn[], left: ViewQuery, right: ViewQuery) {
-  const key = (query: ViewQuery) =>
-    JSON.stringify([
-      [...toTableFilters(columns, query.filters), ...query.additional],
-      query.sort,
-      query.visible,
-    ]);
-  return key(left) === key(right);
-}
 
 type PaneDialog =
   | { kind: "column"; column?: TableColumn; baseVersion: number }
@@ -103,7 +79,7 @@ export function TablePane({
   const view = table.views.find((view) => view.id === selectedViewId);
   const [query, setQuery] = useState(() => viewQuery(table.columns, view));
   const { filters, additional, sort, visible } = query;
-  const dirty = !sameQuery(table.columns, query, viewQuery(table.columns, view));
+  const dirty = !sameViewQuery(table.columns, query, viewQuery(table.columns, view));
   /** The schema version the selected view was read at; saving the view expects it. */
   const viewBaseVersion = useRef(table.schemaVersion);
   const dialog = useStateDialog<PaneDialog>();

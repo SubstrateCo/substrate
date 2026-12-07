@@ -8,7 +8,7 @@ import { MessageActionsSheet, type MessageAction } from "./message-actions-sheet
 import { MessageAttachments } from "./message-attachments";
 import { MessageBody } from "./message-body";
 import { MessagePanel, type Panel } from "./message-panels";
-import { MessageRow } from "./message-row";
+import { MessageReplies, MessageRow } from "./message-row";
 import { MessageReactions } from "./reactions/message-reactions";
 import { LinkedWorkList } from "./record-links/linked-work-list";
 import { Button } from "@/components/ui/button";
@@ -243,7 +243,6 @@ export function MessageItem({
         message={message}
         grouped={grouped}
         highlighted={highlighted}
-        unreadReplies={unreadReplies}
         presence={presence}
         onActions={() => setPanel({ kind: "actions" })}
         onAuthor={
@@ -251,14 +250,32 @@ export function MessageItem({
             ? () => navigation.onOpenProfile(message.authorActorEntityId!)
             : undefined
         }
-        onThread={onThread}
-        onThreadPreload={
-          onThread && navigation.onPreloadThread
-            ? () => navigation.onPreloadThread?.(message.id)
-            : undefined
+        footer={
+          <MessageReactions
+            reactions={message.reactions}
+            disabled={!canReact || react.isPending}
+            onToggle={(emoji) => react.mutate(emoji)}
+            onShowPeople={(emoji) => setPanel({ kind: "reactions", emoji })}
+            replies={
+              onThread && message.replyCount > 0 ? (
+                <MessageReplies
+                  count={message.replyCount}
+                  unread={unreadReplies}
+                  onPress={onThread}
+                  onPressIn={
+                    navigation.onPreloadThread
+                      ? () => navigation.onPreloadThread?.(message.id)
+                      : undefined
+                  }
+                />
+              ) : undefined
+            }
+          />
         }
       >
-        {message.meeting ? <CallMessage meeting={message.meeting} /> : null}
+        {message.meeting ? (
+          <CallMessage meeting={message.meeting} conversationId={message.conversationId} />
+        ) : null}
         {!message.meeting && message.body ? (
           <MessageBody
             body={message.body}
@@ -291,12 +308,6 @@ export function MessageItem({
             onReopen={canPost && settle ? () => settle.toggle(message) : undefined}
           />
         ) : null}
-        <MessageReactions
-          reactions={message.reactions}
-          disabled={!canReact || react.isPending}
-          onToggle={(emoji) => react.mutate(emoji)}
-          onShowPeople={(emoji) => setPanel({ kind: "reactions", emoji })}
-        />
         {react.error ? <ErrorState compact error={react.error} noun="the reaction" /> : null}
         {unlink.error ? <ErrorState compact error={unlink.error} noun="the record link" /> : null}
       </MessageRow>

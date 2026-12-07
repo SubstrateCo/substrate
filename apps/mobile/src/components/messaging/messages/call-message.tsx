@@ -1,27 +1,32 @@
 import { formatDuration } from "@substrate/contracts/agent-work/presentation/time";
+import { sameMeetingScope } from "@substrate/contracts/meetings/scope";
 
-import { useRef, useState } from "react";
 import { View } from "react-native";
 
-import {
-  BottomSheet,
-  BottomSheetDescription,
-  BottomSheetHeader,
-  BottomSheetTitle,
-  type BottomSheetHandle,
-} from "@/components/ui/bottom-sheet";
+import { useActiveCall, useMeetingCalls } from "@/components/meetings/call-context";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import type { Message } from "@/features/messaging/types";
+import { useWorkspace } from "@/features/workspace/context";
 import { Video } from "lucide-react-native";
 
 /**
- * A call's message: whether it runs or ended, and who took part. Calls open only on the desktop
- * and web apps for now, so Join call explains that instead of joining.
+ * A call's message: whether it runs or ended, and who took part. A running call can be joined
+ * from here unless this call already runs on this phone, or another call does.
  */
-export function CallMessage({ meeting }: { meeting: NonNullable<Message["meeting"]> }) {
-  const [explaining, setExplaining] = useState(false);
+export function CallMessage({
+  meeting,
+  conversationId,
+}: {
+  meeting: NonNullable<Message["meeting"]>;
+  conversationId: string;
+}) {
+  const { organizationId } = useWorkspace();
+  const calls = useMeetingCalls();
+  const active = useActiveCall();
+  const scope = { organizationId, conversationId, threadId: meeting.scopeThreadId };
+  const selected = !!active && sameMeetingScope(active.scope, scope);
   const participants = `${meeting.participantCount} ${meeting.participantCount === 1 ? "participant" : "participants"}`;
   const duration = meeting.endedAt
     ? ` · ${formatDuration(Date.parse(meeting.endedAt) - Date.parse(meeting.startedAt))}`
@@ -40,33 +45,16 @@ export function CallMessage({ meeting }: { meeting: NonNullable<Message["meeting
           <Text className="text-xs text-muted-foreground">{`${participants}${duration}`}</Text>
         </View>
       </View>
-      {meeting.endedAt ? null : (
-        <Button size="sm" variant="outline" onPress={() => setExplaining(true)}>
+      {meeting.endedAt || selected ? null : (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={!!active}
+          onPress={() => calls.openMeeting(scope, meeting.id)}
+        >
           <Text>Join call</Text>
         </Button>
       )}
-      {explaining ? <CallsUnavailable onClose={() => setExplaining(false)} /> : null}
     </View>
-  );
-}
-
-const unavailableTitle = "Calls are not available in the mobile app yet";
-const unavailableDescription =
-  "Join this call from Substrate on your computer or in a web browser.";
-
-function CallsUnavailable({ onClose }: { onClose: () => void }) {
-  const sheet = useRef<BottomSheetHandle>(null);
-  return (
-    <BottomSheet ref={sheet} onClose={onClose}>
-      <BottomSheetHeader>
-        <BottomSheetTitle>{unavailableTitle}</BottomSheetTitle>
-        <BottomSheetDescription>{unavailableDescription}</BottomSheetDescription>
-      </BottomSheetHeader>
-      <View className="px-5 pb-3">
-        <Button variant="outline" onPress={() => sheet.current?.close()}>
-          <Text>OK</Text>
-        </Button>
-      </View>
-    </BottomSheet>
   );
 }

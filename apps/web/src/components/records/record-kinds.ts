@@ -1,6 +1,5 @@
 import type { CrmExport } from "@substrate/contracts/crm/export";
 import type { DealOutcome } from "@substrate/contracts/crm/input";
-
 import { numberFormat } from "@substrate/contracts/format/number";
 
 export type CrmSection = "deals" | "settings";

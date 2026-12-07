@@ -1,7 +1,7 @@
+import { cellText } from "@substrate/contracts/tables/cells";
 import type { TableColumn } from "@substrate/contracts/tables/input";
 
 import { dealAmount } from "@/components/records/record-kinds";
-import { cellText } from "@/components/tables/grid/cell-value";
 import { afterEach, expect, spyOn, test } from "bun:test";
 
 const constructions = spyOn(Intl, "NumberFormat");

@@ -1,11 +1,11 @@
 import { atLeast } from "@substrate/contracts/access/levels";
 import { actionErrorMessage } from "@substrate/contracts/results/action-message";
+import { cellText } from "@substrate/contracts/tables/cells";
 import { cellReferences } from "@substrate/contracts/tables/input";
 
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { cellText } from "./grid/cell-value";
 import { RecordTags } from "./grid/record-cell";
 import type { TableDetail } from "./types";
 import { RecordAttachments } from "@/components/attachments/record-attachments";

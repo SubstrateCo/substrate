@@ -57,10 +57,11 @@ export function ConversationRow({
   if (mentionCount)
     count = `${mentionCount} ${mentionCount === 1 ? "mention" : "mentions"}, ${unreadLabel(conversation.unreadCount)}`;
   else if (badgeCount) count = unreadLabel(badgeCount);
+  // The web sidebar's `ConversationAvatar`: 20dp.
   let leading = <ConversationKindIcon conversation={conversation} />;
   if (partner?.type === "agent")
-    leading = <AgentFace name={partner.name} code={partner.avatar} size="sm" />;
-  else if (partner) leading = <PersonAvatar name={partner.name} image={partner.image} size="sm" />;
+    leading = <AgentFace name={partner.name} code={partner.avatar} size="xs" />;
+  else if (partner) leading = <PersonAvatar name={partner.name} image={partner.image} size="xs" />;
   return (
     <Button
       variant="sidebar"
@@ -81,16 +82,13 @@ export function ConversationRow({
       }
       delayLongPress={450}
       testID={`conversation-${conversation.id}`}
-      className="my-0.5 w-full justify-start"
+      className="w-full justify-start"
     >
       <View className="w-5 items-center">
         {leading}
         {presence ? <PresenceDot state={presence} compact /> : null}
       </View>
-      <Text
-        numberOfLines={1}
-        className={cn("shrink", unread && "font-semibold text-foreground")}
-      >
+      <Text numberOfLines={1} className={cn("shrink", unread && "font-semibold")}>
         {name}
       </Text>
       {conversation.partner && (conversation.kind !== "channel" || filed) ? (

@@ -1,55 +1,53 @@
+import type { ReactNode } from "react";
 import { View } from "react-native";
 
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import type { MessageReaction } from "@/features/messaging/types";
-import { cn } from "@/lib/utils";
 
+/**
+ * The web message's reaction row: `reaction` chips at `xs`, with the thread's replies link at the
+ * end of the same wrapping row. A long press on a chip shows who reacted, as the web hover card.
+ */
 export function MessageReactions({
   reactions,
   disabled,
   onToggle,
   onShowPeople,
+  replies,
 }: {
   reactions: MessageReaction[];
   disabled: boolean;
   onToggle: (emoji: string) => void;
   onShowPeople: (emoji: string) => void;
+  /** The thread's replies link, which follows the reactions. */
+  replies?: ReactNode;
 }) {
-  if (!reactions.length) return null;
+  if (!reactions.length && !replies) return null;
   return (
-    <View className="flex-row flex-wrap gap-1.5 pt-1">
-      {reactions.map((reaction) => (
-        <Button
-          variant="ghost"
-          key={reaction.emoji}
-          accessibilityRole="button"
-          accessibilityLabel={`${reaction.emoji} ${reaction.count}${reaction.reacted ? ", you reacted" : ""}`}
-          accessibilityHint={
-            disabled
-              ? "Double tap to see who reacted."
-              : "Double tap to toggle. Long press to see who reacted."
-          }
-          accessibilityState={{ selected: reaction.reacted }}
-          onPress={() => (disabled ? onShowPeople(reaction.emoji) : onToggle(reaction.emoji))}
-          onLongPress={() => onShowPeople(reaction.emoji)}
-          hitSlop={6}
-          className={cn(
-            "min-h-8 flex-row items-center gap-1 rounded-full border px-2.5",
-            reaction.reacted ? "border-primary bg-primary/10" : "border-border bg-muted/40",
-          )}
-        >
-          <Text className="text-sm">{reaction.emoji}</Text>
-          <Text
-            className={cn(
-              "text-xs tabular-nums",
-              reaction.reacted ? "text-primary" : "text-muted-foreground",
-            )}
+    <View className="mt-1 flex-row flex-wrap items-center gap-1">
+      {reactions.map((reaction) => {
+        const label = `${reaction.emoji}, ${reaction.count} ${reaction.count === 1 ? "reaction" : "reactions"}`;
+        return (
+          <Button
+            key={reaction.emoji}
+            variant="reaction"
+            size="xs"
+            accessibilityLabel={label}
+            accessibilityHint={
+              disabled
+                ? "Double tap to see who reacted."
+                : "Double tap to toggle. Long press to see who reacted."
+            }
+            accessibilityState={{ selected: reaction.reacted }}
+            onPress={() => (disabled ? onShowPeople(reaction.emoji) : onToggle(reaction.emoji))}
+            onLongPress={() => onShowPeople(reaction.emoji)}
           >
-            {reaction.count}
-          </Text>
-        </Button>
-      ))}
+            <Text className="tabular-nums">{`${reaction.emoji} ${reaction.count}`}</Text>
+          </Button>
+        );
+      })}
+      {replies}
     </View>
   );
 }

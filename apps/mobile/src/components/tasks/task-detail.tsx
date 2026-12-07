@@ -233,9 +233,7 @@ function TaskInProject({
       ) : null}
       {!archived && !editable ? <Notice>You can view this task but not change it.</Notice> : null}
       <ScrollView
-        refreshControl={
-          <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />
-        }
+        refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
       >
         {write.error && !editing && !addingSubtask && !deleting ? (
           <View className="px-4 pt-2">

@@ -29,7 +29,6 @@ import { cssInterop, remapProps } from "nativewind";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useKeyboardState } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
 import { FullWindowOverlay as RNFullWindowOverlay } from "react-native-screens";
 
 cssInterop(GorhomScrollView, {
@@ -267,7 +266,9 @@ function BottomSheet({
                 }}
               >
                 <SheetViewHeight.Provider value={viewHeight}>
-                  <SheetBottomInset.Provider value={bottomInset}>{children}</SheetBottomInset.Provider>
+                  <SheetBottomInset.Provider value={bottomInset}>
+                    {children}
+                  </SheetBottomInset.Provider>
                 </SheetViewHeight.Provider>
               </BottomSheetView>
             </GorhomBottomSheet>

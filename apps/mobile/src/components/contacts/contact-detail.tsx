@@ -151,9 +151,7 @@ export function ContactDetailView({
         <Notice icon={Archive}>This contact is archived. Restore it to make changes.</Notice>
       ) : null}
       <ScrollView
-        refreshControl={
-          <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />
-        }
+        refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
       >
         {write.error && !editing && !archiving && !affiliating ? (
           <View className="px-4 pt-2">

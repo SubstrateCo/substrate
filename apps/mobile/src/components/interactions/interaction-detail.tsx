@@ -93,9 +93,7 @@ export function InteractionDetailView({
         ]}
       />
       <ScrollView
-        refreshControl={
-          <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />
-        }
+        refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
       >
         {write.error && !editing && !deleting ? (
           <View className="px-4 pt-2">

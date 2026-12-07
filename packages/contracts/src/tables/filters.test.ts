@@ -1,6 +1,5 @@
-import { columnDefinition } from "@substrate/contracts/tables/input";
-
-import { fromTableFilters, toTableFilters } from "./filters";
+import { fromTableFilters, toTableFilters } from "./filters.ts";
+import { columnDefinition } from "./input.ts";
 import { expect, test } from "bun:test";
 
 test("table filters preserve decimal fractions and boolean false", () => {

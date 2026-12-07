@@ -6,7 +6,9 @@ import { View } from "react-native";
 import { AgentFace } from "../shared/agent-face";
 import { ConversationKindIcon } from "../shared/conversation-icon";
 import { PersonAvatar } from "../shared/person-avatar";
+import { canCall, MeetingAction } from "@/components/meetings/conversation/meeting-action";
 import { Button } from "@/components/ui/button";
+import { Heading } from "@/components/ui/heading";
 import { Icon } from "@/components/ui/icon";
 import { PresenceDot } from "@/components/ui/presence-dot";
 import { Text } from "@/components/ui/text";
@@ -14,6 +16,7 @@ import { directPartner } from "@/features/messaging/conversations/conversation-r
 import { countLabel } from "@/features/messaging/format";
 import type { Conversation } from "@/features/messaging/types";
 import { usePresence } from "@/features/presence/use-presence";
+import { useWorkspace } from "@/features/workspace/context";
 import { cn } from "@/lib/utils";
 import { ArrowLeft, Bot, Info, Link2 } from "lucide-react-native";
 
@@ -38,6 +41,7 @@ export function ConversationHeader({
   /** Returns to the conversation list. */
   onBack?: () => void;
 }) {
+  const { organizationId } = useWorkspace();
   const partner = directPartner(conversation, viewerId);
   // A direct message shows whether the other person is around, as the web header does.
   const presence = usePresence(
@@ -89,9 +93,9 @@ export function ConversationHeader({
     >
       {leading}
       <View className="min-w-0 flex-1">
-        <Text className="text-sm font-semibold" numberOfLines={1}>
+        <Heading variant="title" numberOfLines={1}>
           {name}
-        </Text>
+        </Heading>
         {subtitle ? (
           <Text className="text-xs text-muted-foreground" numberOfLines={1}>
             {subtitle}
@@ -118,6 +122,9 @@ export function ConversationHeader({
         <Icon as={ArrowLeft} className="size-5 text-foreground" />
       </Button>
       <View className="min-w-0 flex-1">{header}</View>
+      {canCall(conversation) ? (
+        <MeetingAction organizationId={organizationId} conversation={conversation} />
+      ) : null}
       {agents}
       {links}
     </View>

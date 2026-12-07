@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 
+import { MeetingCallProvider } from "@/components/meetings/call-provider";
 import { WorkspaceGate } from "@/components/workspace/workspace-gate";
 import { useWorkspace } from "@/features/workspace/context";
 import { drillInAnimation } from "@/features/workspace/motion";
@@ -32,7 +33,9 @@ function WorkspaceStack() {
 export default function WorkspaceLayout() {
   return (
     <WorkspaceGate>
-      <WorkspaceStack />
+      <MeetingCallProvider>
+        <WorkspaceStack />
+      </MeetingCallProvider>
     </WorkspaceGate>
   );
 }

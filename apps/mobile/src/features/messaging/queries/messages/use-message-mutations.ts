@@ -12,9 +12,9 @@ import {
   toggleReaction,
 } from "../../api/messages";
 import { messagingKeys } from "../../keys";
+import { refreshWorkLinks } from "../../references/work-links";
 import { useMessagingScope } from "../../scope";
 import { useRefreshMessaging } from "../use-refresh-messaging";
-import { refreshWorkLinks } from "../../references/work-links";
 import { appendNewMessages, latestHistoryKey } from "./new-messages";
 
 export function useSendMessage(organizationId: string, conversationId: string, threadId?: string) {

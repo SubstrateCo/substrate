@@ -1,3 +1,4 @@
+import { conversationName } from "@substrate/contracts/messaging/conversations";
 import type { SidebarSection } from "@substrate/contracts/messaging/sidebar";
 import type { SidebarGroup } from "@substrate/contracts/messaging/sidebar-rows";
 import type { PresenceState } from "@substrate/contracts/presence";
@@ -21,9 +22,10 @@ import {
   Ellipsis,
   FolderPlus,
   Inbox,
-  MessageSquarePlus,
+  Plus,
   Settings,
   X,
+  type LucideIcon,
 } from "lucide-react-native";
 import Animated from "react-native-reanimated";
 
@@ -52,18 +54,82 @@ function Row({
   filed?: boolean;
   handlers: RowHandlers;
 }) {
+  const menu = () => handlers.onMenu(conversation, filed);
+  // As the web phone row: the menu button stays beside the row, and a long press opens it too.
   return (
-    <ConversationRow
-      conversation={conversation}
-      viewerId={handlers.viewerId}
-      selected={conversation.id === handlers.selectedId}
-      filed={filed}
-      presence={handlers.presenceFor?.(conversation)}
-      onPress={() => handlers.onSelect(conversation.id)}
-      onPressIn={handlers.onPreload ? () => handlers.onPreload!(conversation.id) : undefined}
-      onMenu={() => handlers.onMenu(conversation, filed)}
-    />
+    <View className="flex-row items-center gap-1">
+      <View className="min-w-0 flex-1">
+        <ConversationRow
+          conversation={conversation}
+          viewerId={handlers.viewerId}
+          selected={conversation.id === handlers.selectedId}
+          filed={filed}
+          presence={handlers.presenceFor?.(conversation)}
+          onPress={() => handlers.onSelect(conversation.id)}
+          onPressIn={handlers.onPreload ? () => handlers.onPreload!(conversation.id) : undefined}
+          onMenu={menu}
+        />
+      </View>
+      <SectionAction
+        label={`More options for ${conversationName(conversation)}`}
+        icon={Ellipsis}
+        onPress={menu}
+      />
+    </View>
   );
+}
+
+/**
+ * A small tool beside a section label or row: the web `icon-xs` button that a finger gets at 36dp
+ * (`pointer-coarse:size-9`), with its 14px icon.
+ */
+function SectionAction({
+  label,
+  icon,
+  onPress,
+  testID,
+}: {
+  label: string;
+  icon: LucideIcon;
+  onPress: () => void;
+  testID?: string;
+}) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      className="size-9"
+      accessibilityLabel={label}
+      onPress={onPress}
+      testID={testID}
+    >
+      <Icon as={icon} className="size-3.5" />
+    </Button>
+  );
+}
+
+/** The web section tools: Channels browse and create; Direct messages start a message. */
+function BuiltInActions({
+  kind,
+  onNew,
+  onNewChannel,
+  onBrowse,
+}: {
+  kind: SidebarGroup<SidebarConversation>["builtIn"];
+  onNew: () => void;
+  onNewChannel: () => void;
+  onBrowse: () => void;
+}) {
+  if (kind === "channel")
+    return (
+      <View className="flex-row items-center gap-0.5">
+        <SectionAction label="Browse channels" icon={Compass} onPress={onBrowse} />
+        <SectionAction label="New channel" icon={Plus} onPress={onNewChannel} />
+      </View>
+    );
+  if (kind === "dm")
+    return <SectionAction label="New message" icon={Plus} onPress={onNew} testID="new-message" />;
+  return null;
 }
 
 /** A section's title: it folds the section, and shows how many it hides while folded. */
@@ -93,9 +159,7 @@ function SectionTitle({
         <Text className="shrink" accessibilityRole="header" numberOfLines={1}>
           {label}
         </Text>
-        {collapsed && count > 0 ? (
-          <Text className="font-normal tabular-nums">{count}</Text>
-        ) : null}
+        {collapsed && count > 0 ? <Text className="font-normal tabular-nums">{count}</Text> : null}
         <Icon as={ChevronRight} className={cn(!collapsed && "rotate-90")} />
       </Button>
       {actions}
@@ -152,7 +216,6 @@ export function ConversationListView({
   handlers,
   loading,
   error,
-  browsableCount,
   invitationCount,
   refreshControl,
   onToggle,
@@ -160,6 +223,7 @@ export function ConversationListView({
   onNewSection,
   onRetry,
   onNew,
+  onNewChannel,
   onBrowse,
   onManage,
   onInvitations,
@@ -172,7 +236,6 @@ export function ConversationListView({
   handlers: RowHandlers;
   loading: boolean;
   error: unknown;
-  browsableCount: number;
   invitationCount: number;
   refreshControl?: ReactElement<RefreshControlProps>;
   onToggle: (key: string, collapsed: boolean) => void;
@@ -180,6 +243,7 @@ export function ConversationListView({
   onNewSection: () => void;
   onRetry: () => void;
   onNew: () => void;
+  onNewChannel: () => void;
   onBrowse: () => void;
   onManage?: () => void;
   onInvitations: () => void;
@@ -187,8 +251,8 @@ export function ConversationListView({
 }) {
   const empty = groups?.every((group) => !group.items.length);
   return (
-    <View className="flex-1 bg-surface" testID="conversation-list">
-      <View className="h-12 flex-row items-center gap-2 border-b border-border px-4">
+    <View className="flex-1 bg-sidebar" testID="conversation-list">
+      <View className="h-12 flex-row items-center gap-2 px-4">
         <Text className="flex-1 text-sm font-medium" accessibilityRole="header">
           Messages
         </Text>
@@ -203,15 +267,6 @@ export function ConversationListView({
               <Icon as={FolderPlus} />
             </Button>
           ) : null}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onPress={onNew}
-            accessibilityLabel="New message"
-            testID="new-message"
-          >
-            <Icon as={MessageSquarePlus} />
-          </Button>
           {onClose ? (
             <Button
               variant="ghost"
@@ -284,16 +339,19 @@ export function ConversationListView({
                     onToggle={() => onToggle(group.key, !folded)}
                     actions={
                       section ? (
-                        <Button
-                          variant="ghost"
-                          size="icon-xs"
-                          className="size-9"
-                          accessibilityLabel={`Options for ${section.name}`}
+                        <SectionAction
+                          label={`Options for ${section.name}`}
+                          icon={Ellipsis}
                           onPress={() => onSectionMenu(section, index)}
-                        >
-                          <Icon as={Ellipsis} className="size-3.5 text-muted-foreground" />
-                        </Button>
-                      ) : undefined
+                        />
+                      ) : (
+                        <BuiltInActions
+                          kind={group.builtIn}
+                          onNew={onNew}
+                          onNewChannel={onNewChannel}
+                          onBrowse={onBrowse}
+                        />
+                      )
                     }
                   />
                   {pinned ? (
@@ -313,13 +371,6 @@ export function ConversationListView({
                     ) : null}
                   </SectionBody>
                 </View>
-                {group.builtIn === "channel" && browsableCount > 0 ? (
-                  <ShortcutRow
-                    icon={Compass}
-                    label={`Browse ${countLabel(browsableCount, "channel", "channels")}`}
-                    onPress={onBrowse}
-                  />
-                ) : null}
                 {group.builtIn === "partner" && onManage ? (
                   <ShortcutRow icon={Settings} label="Manage conversations" onPress={onManage} />
                 ) : null}

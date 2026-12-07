@@ -85,7 +85,9 @@ function EnabledTasks({ organizationId, onOpenRecord }: WorkspaceScreenProps) {
           data={projects.data}
           keyExtractor={(item) => item.entityId}
           contentContainerClassName="py-2"
-          refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
+          refreshControl={
+            <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />
+          }
           ListEmptyComponent={
             <EmptyState
               icon={FolderKanban}

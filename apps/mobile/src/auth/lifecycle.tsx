@@ -60,7 +60,8 @@ export function MobileLifecycle({
       const response = await authClient.getSession({ query: { disableCookieCache: true } });
       if (!isCurrent(current)) return false;
       const sameAccount = response.data?.user.emailVerified && response.data.user.id === userId;
-      const sameWorkspace = (response.data?.session.activeOrganizationId ?? null) === organizationId;
+      const sameWorkspace =
+        (response.data?.session.activeOrganizationId ?? null) === organizationId;
       if (response.error || !sameAccount || !sameWorkspace) {
         clear();
         await revalidate();

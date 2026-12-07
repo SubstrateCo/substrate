@@ -53,11 +53,13 @@ export function columnFormValues(column: TableColumn | undefined, id: string): C
 
 /**
  * Maps the column form to a column definition. Option lines keep the ID of the saved option at
- * the same position, so renaming a line in place keeps its cells.
+ * the same position, so renaming a line in place keeps its cells. New lines take `newOptionId`;
+ * Hermes may run without Web Crypto, so the phone passes its own.
  */
 export function toColumnInput(
   values: ColumnFormValues,
   savedOptions: readonly { id: string }[] = [],
+  newOptionId: (index: number) => string = () => crypto.randomUUID(),
 ): z.input<typeof columnDefinition> {
   const base = { id: values.id, name: values.name };
   switch (values.type) {
@@ -84,7 +86,7 @@ export function toColumnInput(
           .split("\n")
           .map((name) => name.trim())
           .filter(Boolean)
-          .map((name, index) => ({ id: savedOptions[index]?.id ?? crypto.randomUUID(), name })),
+          .map((name, index) => ({ id: savedOptions[index]?.id ?? newOptionId(index), name })),
       };
     case "checkbox":
     case "date":
@@ -98,7 +100,14 @@ const formFields = new Set(["name", "currency", "decimals", "types", "multiple",
 
 /** Validates the form with the column contract and places each issue on the field that shows it. */
 export const columnFormSchema = columnFormFields.superRefine((values, context) => {
-  const parsed = columnDefinition.safeParse(toColumnInput(values));
+  // Validation needs distinct option IDs, not random ones.
+  const parsed = columnDefinition.safeParse(
+    toColumnInput(
+      values,
+      [],
+      (index) => `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+    ),
+  );
   if (parsed.success) return;
   for (const issue of parsed.error.issues) {
     const field = String(issue.path[0] ?? "");

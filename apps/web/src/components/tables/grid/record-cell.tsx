@@ -1,5 +1,6 @@
 import { contextSearchKinds } from "@substrate/contracts/context/input";
 import { recordTypes } from "@substrate/contracts/records";
+import { referenceLabel } from "@substrate/contracts/tables/cells";
 import type {
   RecordReference,
   ReferenceableType,
@@ -11,7 +12,6 @@ import { Link } from "@tanstack/react-router";
 
 import { useState } from "react";
 
-import { referenceLabel } from "./cell-value";
 import { entityKinds } from "@/components/context/entity-kinds";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ErrorState } from "@/components/feedback/states/error-state";

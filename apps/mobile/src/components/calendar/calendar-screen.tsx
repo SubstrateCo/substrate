@@ -184,11 +184,7 @@ export function CalendarScreen({
   return (
     <View className="flex-1" testID="calendar-screen">
       <View className="h-12 flex-row items-center gap-1 border-b border-border pl-4 pr-1">
-        <Text
-          className="flex-1 text-sm font-medium"
-          numberOfLines={1}
-          accessibilityRole="header"
-        >
+        <Text className="flex-1 text-sm font-medium" numberOfLines={1} accessibilityRole="header">
           Calendar
         </Text>
         {groups.length > 0 ? (

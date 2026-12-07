@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { useRealtimeLive } from "@/features/presence/use-presence";
 import { AgentsScreen } from "@/components/agent-work/app/agents-screen";
 import {
   TranscriptStatus,
@@ -9,6 +8,7 @@ import {
 } from "@/components/agent-work/transcript/turn-transcript";
 import { agentStatusOptions, turnOptions } from "@/features/agent-work/queries";
 import { useAgentCatalog } from "@/features/agents/queries";
+import { useRealtimeLive } from "@/features/presence/use-presence";
 import { useWorkspace } from "@/features/workspace/context";
 import { firstParam } from "@/lib/navigation";
 import { useLocalSearchParams } from "expo-router";

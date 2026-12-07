@@ -11,6 +11,7 @@ import { ProfileSheet } from "../conversation/profile-sheet";
 import { MessageItem, type MessageNavigation } from "../messages/message-item";
 import { MessageTimeline } from "../messages/message-timeline";
 import { KeyboardAvoidingView } from "../shared/keyboard";
+import { canCall, MeetingAction } from "@/components/meetings/conversation/meeting-action";
 import { ReconnectingNotice } from "@/components/presence/reconnecting-notice";
 import { Button } from "@/components/ui/button";
 import { haptic } from "@/components/ui/haptics";
@@ -121,6 +122,13 @@ export function ThreadScreen({
             </Text>
           ) : null}
         </View>
+        {root.data && conversation && canCall(conversation) ? (
+          <MeetingAction
+            organizationId={organizationId}
+            conversation={conversation}
+            threadRoot={root.data}
+          />
+        ) : null}
         {canFollow ? (
           <FollowThread
             organizationId={organizationId}

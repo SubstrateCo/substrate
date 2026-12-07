@@ -114,9 +114,7 @@ export function DealDetailView({
         <Notice>{`${permissionLabels[detail.level]}. You can't change this deal.`}</Notice>
       ) : null}
       <ScrollView
-        refreshControl={
-          <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />
-        }
+        refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
       >
         {write.error && !editing && !moving && !archiving ? (
           <View className="px-4 pt-2">
