@@ -1,9 +1,11 @@
 import { useImperativeHandle, useLayoutEffect, type Ref } from "react";
 
+import { codeFenceInput } from "./code-fence-input";
 import {
   referenceDocument,
   referenceDraftText,
   referenceEditorPosition,
+  referenceSlice,
 } from "./reference-editor-document";
 import { pastedFiles } from "@/components/attachments/pasted-files";
 import type { WorkspaceReference } from "@/components/messaging/references/entity-reference";
@@ -11,7 +13,6 @@ import { ReferencesContext } from "@/components/messaging/references/references-
 import { WorkspaceReferenceNode } from "@/components/messaging/references/workspace-reference-node";
 import { referenceKey } from "@/lib/messaging/reference-token";
 import { closeHistory } from "@tiptap/pm/history";
-import { Fragment, Slice } from "@tiptap/pm/model";
 import { Selection, TextSelection } from "@tiptap/pm/state";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -26,7 +27,13 @@ const extensions = [
     link: false,
     heading: false,
     blockquote: false,
-    codeBlock: false,
+    codeBlock: {
+      HTMLAttributes: {
+        // A ProseMirror node cannot render the CodeBlock primitive; these classes match it.
+        class:
+          "my-1 rounded-lg bg-inset px-2.5 py-2 font-mono text-xs leading-relaxed whitespace-pre-wrap",
+      },
+    },
     bulletList: false,
     orderedList: false,
     listItem: false,
@@ -89,7 +96,21 @@ export function ReferenceEditor({
         class:
           "min-h-8 max-h-[25dvh] overflow-y-auto px-3 py-1 text-base whitespace-pre-wrap wrap-anywhere outline-none md:text-sm [&_p]:m-0",
       },
+      handleTextInput: (view, from, to, text) => {
+        const tr = codeFenceInput(view.state, from, to, text);
+        if (tr) view.dispatch(tr.scrollIntoView());
+        return !!tr;
+      },
       handleKeyDown: (view, event) => {
+        const inCode = view.state.selection.$from.parent.type.spec.code;
+        const modified = event.ctrlKey || event.metaKey || event.altKey;
+        if (inCode && event.key === "Enter" && !modified) {
+          // Enter adds a line inside code. Three Enters or Arrow Down leave the block,
+          // and Ctrl+Enter sends.
+          if (!event.shiftKey || event.isComposing) return false;
+          view.dispatch(view.state.tr.insertText("\n").scrollIntoView());
+          return true;
+        }
         onKeyDown(event);
         const ctrlOnly = event.ctrlKey && !event.altKey && !event.isComposing;
         const boundaryKey = event.key === "Home" || event.key === "End";
@@ -120,11 +141,14 @@ export function ReferenceEditor({
         }
         if (!text) return false;
         event.preventDefault();
+        const { schema, selection, tr } = view.state;
+        // Inside code, pasted lines stay in the block as plain text.
+        if (selection.$from.sameParent(selection.$to) && selection.$from.parent.type.spec.code)
+          tr.insertText(text.replace(/\r\n?/g, "\n"));
         // An open slice joins the first and last pasted lines to the text around the caret.
         // Closed paragraphs would split the current line where the caret is.
-        const { schema, tr } = view.state;
-        const lines = Fragment.fromJSON(schema, referenceDocument(text).content);
-        view.dispatch(tr.replaceSelection(new Slice(lines, 1, 1)).scrollIntoView());
+        else tr.replaceSelection(referenceSlice(schema, text));
+        view.dispatch(tr.scrollIntoView());
         return true;
       },
     },
@@ -175,10 +199,9 @@ export function ReferenceEditor({
           return false;
         const from = referenceEditorPosition(editor.state.doc, selection.start);
         const to = referenceEditorPosition(editor.state.doc, selection.end);
-        const lines = Fragment.fromJSON(editor.state.schema, referenceDocument(text).content);
         editor.view.dispatch(
           closeHistory(editor.state.tr)
-            .replaceRange(from, to, new Slice(lines, 1, 1))
+            .replaceRange(from, to, referenceSlice(editor.state.schema, text))
             .scrollIntoView(),
         );
         editor.view.dispatch(closeHistory(editor.state.tr));
