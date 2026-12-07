@@ -7,6 +7,7 @@ import {
   type McpToolName,
 } from "../../agent-tools/tools/registry.ts";
 import { optionalAppIds } from "../../apps/index.ts";
+import { externalToolsFor } from "../tools.ts";
 import {
   EXTERNAL_INSTRUCTIONS_HEAD_LIMIT,
   externalInstructions,
@@ -133,10 +134,15 @@ test("no external text uses terms that exist only for internal agents", () => {
   expect(found).toEqual([]);
 });
 
-// External callers have their own reply, and search is the operation finder: both exist for them.
+// A direct tool of external callers, such as reply or subscribe, replaces the server tool of its
+// name, and search is the operation finder: they exist for external callers.
+const directTools = externalToolsFor([]);
 // SAFETY: Object.keys reads the statically defined tool registry.
 const deniedTools = (Object.keys(mcpTools) as McpToolName[]).filter(
-  (name) => toolCallPolicy(name, "external") === "deny" && name !== "reply" && name !== "search",
+  (name) =>
+    toolCallPolicy(name, "external") === "deny" &&
+    !Object.hasOwn(directTools, name) &&
+    name !== "search",
 );
 
 /**
@@ -152,6 +158,9 @@ function namesTool(text: string, name: string) {
 
 test("no external text teaches a tool that external callers cannot call", () => {
   expect(deniedTools).toContain("share_record");
+  // The agents' own-work tools without a direct tool of their name stay denied.
+  expect(deniedTools).toContain("create_routine");
+  expect(deniedTools).not.toContain("subscribe");
   const texts = {
     policy: externalPolicy,
     instructions: externalInstructions({ ...input, enabledApps: allApps }),

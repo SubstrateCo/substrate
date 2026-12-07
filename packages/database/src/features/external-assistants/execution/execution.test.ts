@@ -94,7 +94,7 @@ test("tools the external policy denies are refused before they write", async () 
   });
   const denied = {
     delete_records: { requestId: crypto.randomUUID(), recordType: "task", recordIds: [task.id] },
-    subscribe: {},
+    create_routine: {},
     upload_file: {},
   };
   for (const [name, input] of Object.entries(denied)) {

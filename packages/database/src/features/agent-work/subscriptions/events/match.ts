@@ -12,6 +12,7 @@ import { actors } from "../../../../core/actors/schema";
 import { entities } from "../../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { entityActivity } from "../../../activity/schema";
+import { externalConversationSubscribed } from "../../../external-assistants/subscriptions/probes";
 import { messagingConversations } from "../../../messaging/schema";
 import { admit, type SubscriptionTrigger } from "../../admission/admission";
 import { ownerDirectMessage } from "../../admission/facts";
@@ -20,7 +21,7 @@ import { agentWorkItems } from "../../queue/work-items.schema";
 import { conversationPairKey, pairKey, readablePairs, visibleConversationPairs } from "../access";
 import { ensureResponsibleSubscription, type SubscriptionRow } from "../subscriptions";
 import { agentSubscriptions } from "../subscriptions.schema";
-import { and, eq, getTableName, inArray, or, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, getTableName, inArray, or, sql } from "drizzle-orm";
 
 /** The record an event is about, with what decides which subscriptions cover it. */
 export type EventTarget = {
@@ -119,16 +120,24 @@ export function groupMatches(
 export function conversationSubscribed() {
   // Drizzle leaves column references unqualified in a one-table select; see subscriptionColumns.
   const id = sql.raw(`"${getTableName(messagingConversations)}"."id"`);
-  return sql<boolean>`EXISTS (
+  // An external assistant's subscription also needs the message routed.
+  return sql<boolean>`(EXISTS (
     SELECT 1 FROM ${agentSubscriptions} sub
     WHERE sub.scope_conversation_id = ${id} AND sub.status = 'active'
-  )`;
+  ) OR ${externalConversationSubscribed(id)})`;
 }
 
-/** Active subscriptions to the conversation. One indexed query, run only when one exists. */
+/**
+ * Active subscriptions to the conversation. One indexed query, run only when one exists. Each row
+ * also says whether an external assistant subscribes, so that the agents' read decides whether
+ * the external one runs.
+ */
 export function conversationCandidates(db: DatabaseExecutor, conversationId: string) {
   return db
-    .select()
+    .select({
+      ...getTableColumns(agentSubscriptions),
+      externalSubscribed: externalConversationSubscribed(conversationId),
+    })
     .from(agentSubscriptions)
     .where(
       and(

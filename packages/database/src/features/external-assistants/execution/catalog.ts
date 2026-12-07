@@ -8,7 +8,10 @@ import { externalSkillNames } from "@substrate/contracts/external-assistants/gui
 import { externalToolsFor } from "@substrate/contracts/external-assistants/tools";
 
 export interface ExternalToolCatalog {
-  /** The tools an assistant calls by name: get_overview, the inbox tools, get_skill. */
+  /**
+   * The tools an assistant calls by name: get_overview, the inbox and subscription tools,
+   * get_skill. A direct tool shadows the server tool of the same name, which `server` never holds.
+   */
   direct: ReadonlyMap<string, ToolDefinition>;
   /** The server tools an assistant reaches through search and execute. */
   server: ReadonlyMap<string, ToolDefinition>;

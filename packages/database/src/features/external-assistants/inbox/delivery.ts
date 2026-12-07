@@ -112,7 +112,7 @@ export function decideExternalDelivery(input: ExternalDeliveryInput): ExternalDe
   };
 }
 
-type Delivery = Extract<ExternalDeliveryDecision, { type: "deliver" }> & {
+export type Delivery = Extract<ExternalDeliveryDecision, { type: "deliver" }> & {
   organizationId: string;
   assistantId: string;
 };
@@ -144,6 +144,7 @@ async function insertItems(db: DatabaseExecutor, deliveries: Delivery[]) {
  * Statements: 0 for an agent's message, for a message with no agent mention outside an
  * `agent_dm`, and for a direct message that an internal agent took (`agentAddressed`). Otherwise
  * 1 to read the candidate assistants, and 1 more to insert their items when any receives one.
+ * Returns the assistants the message addressed, which its subscriptions then skip.
  */
 export async function deliverMessageToExternal(
   db: DatabaseExecutor,
@@ -151,16 +152,16 @@ export async function deliverMessageToExternal(
   message: typeof messagingMessages.$inferSelect,
   conversationKind: ConversationKind,
   agentAddressed = false,
-) {
+): Promise<Set<string>> {
   // routeMessage's rule: a scope with an actor is an agent's.
-  if (scope.actorEntityId) return;
+  if (scope.actorEntityId) return new Set();
   const direct = conversationKind === "agent_dm";
   const mentioned = new Set(
     messageReferences(message.body)
       .filter((reference) => reference.kind === "agent")
       .map((reference) => reference.id),
   );
-  if (!mentioned.size && (!direct || agentAddressed)) return;
+  if (!mentioned.size && (!direct || agentAddressed)) return new Set();
   // The assistants that may hear the message, under the rules messageInputs uses for agents: a
   // live, active agent member, of the author, and for a discussion one its owner can read.
   const candidates = await db
@@ -205,28 +206,27 @@ export async function deliverMessageToExternal(
     message,
     conversationKind,
   };
-  await insertItems(
-    db,
-    candidates.flatMap((assistant) => {
-      const decision = decideExternalDelivery({
-        type: "message",
-        trigger,
-        facts: { assistant, mentioned: mentioned.has(assistant.actorId) },
-      });
-      return decision.type === "deliver"
-        ? [
-            {
-              ...decision,
-              organizationId: scope.organizationId,
-              assistantId: assistant.assistantId,
-            },
-          ]
-        : [];
-    }),
-  );
+  const deliveries = candidates.flatMap((assistant) => {
+    const decision = decideExternalDelivery({
+      type: "message",
+      trigger,
+      facts: { assistant, mentioned: mentioned.has(assistant.actorId) },
+    });
+    return decision.type === "deliver"
+      ? [
+          {
+            ...decision,
+            organizationId: scope.organizationId,
+            assistantId: assistant.assistantId,
+          },
+        ]
+      : [];
+  });
+  await insertItems(db, deliveries);
+  return new Set(deliveries.map((delivery) => delivery.assistantId));
 }
 
-type RecordedEvent = {
+export type RecordedEvent = {
   id: string;
   entityId: string;
   entityType: EntityType;
@@ -236,37 +236,43 @@ type RecordedEvent = {
 };
 
 /**
- * Creates a `record_responsible` item for each recorded event that made an assistant responsible
- * for a record: its creation, or its type's responsible change. The activity writer read the
+ * The `record_responsible` items that recorded events create: one for each event that made an
+ * assistant responsible for a record, its creation or its type's responsible change. Pure.
+ */
+export function responsibleDeliveries(
+  organizationId: string,
+  events: readonly RecordedEvent[],
+): Delivery[] {
+  return events.flatMap((event) => {
+    const record: RecordType = recordTypes[event.entityType];
+    const changed = record.responsible?.changed;
+    if (changed === undefined || (event.action !== "created" && event.action !== changed))
+      return [];
+    const assistant = responsibleAssistant.safeParse(event.responsibleAssistant);
+    if (!assistant.success) return [];
+    const decision = decideExternalDelivery({
+      type: "record",
+      trigger: {
+        organizationId,
+        entityId: event.entityId,
+        activityId: event.id,
+        changedByUserId: event.changedByUserId,
+      },
+      facts: { assistant: assistant.data },
+    });
+    return decision.type === "deliver"
+      ? [{ ...decision, organizationId, assistantId: assistant.data.assistantId }]
+      : [];
+  });
+}
+
+/**
+ * Creates the `record_responsible` items of `responsibleDeliveries`. The activity writer read the
  * assistant in its insert, so this costs no statement unless an item is created: then 1 insert.
  */
 export async function deliverResponsibleToExternal(
   ctx: RepositoryContext,
   events: readonly RecordedEvent[],
 ) {
-  const { organizationId } = ctx.scope;
-  await insertItems(
-    ctx.db,
-    events.flatMap((event) => {
-      const record: RecordType = recordTypes[event.entityType];
-      const changed = record.responsible?.changed;
-      if (changed === undefined || (event.action !== "created" && event.action !== changed))
-        return [];
-      const assistant = responsibleAssistant.safeParse(event.responsibleAssistant);
-      if (!assistant.success) return [];
-      const decision = decideExternalDelivery({
-        type: "record",
-        trigger: {
-          organizationId,
-          entityId: event.entityId,
-          activityId: event.id,
-          changedByUserId: event.changedByUserId,
-        },
-        facts: { assistant: assistant.data },
-      });
-      return decision.type === "deliver"
-        ? [{ ...decision, organizationId, assistantId: assistant.data.assistantId }]
-        : [];
-    }),
-  );
+  await insertItems(ctx.db, responsibleDeliveries(ctx.scope.organizationId, events));
 }

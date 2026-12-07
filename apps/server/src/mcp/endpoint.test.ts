@@ -155,8 +155,12 @@ test("tools/list offers the direct tools, search and execute, each with a flat o
       "get_item_context",
       "get_overview",
       "get_skill",
+      "list_subscriptions",
       "reply",
       "search",
+      "subscribe",
+      "unsubscribe",
+      "update_subscription",
     ].sort(),
   );
   for (const tool of tools) {

@@ -546,6 +546,31 @@ Rejected:
 - **An in-memory cache of the value:** wrong across server instances without an invalidation channel.
 - **Long-polling:** holds one connection per assistant, open all the time.
 
+### External assistant subscriptions
+
+An external assistant subscribes with the agent rules (`external_subscriptions`); a match becomes a `subscription` inbox item. Workflows: one activity write by a person (`recordActivities`), and one message sent by a person to a channel or a record's discussion (`sendMessage`). Tests: `packages/database/src/features/external-assistants/subscriptions/work.test.ts` and `match.test.ts`.
+
+| Decision                                                                                                                                                                                                | Why                                                                                                      | Conditions                                                                 | Metric           | Before                | After                                                                           | Evidence                  | Commit      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ---------------- | --------------------- | ------------------------------------------------------------------------------- | ------------------------- | ----------- |
+| The activity insert's RETURNING gets an `externalSubscribed` column beside the agents' `subscribed`                                                                                                     | A write that no external subscription covers must not read anything                                      | activity write, no external subscription on the record                     | statements       | n                     | n                                                                               | measured (`work.test.ts`) | this change |
+| The same write with a covering subscription reads the candidates once, with each assistant's readable targets (`entityReaders` of the owner's person) and the writer's type as columns, and writes once | Agents need one read per agent for readability and one for the writer; folding them keeps a match at two | activity write, one matching subscription; first event and an appended one | statements       | —                     | n + 2 (n + 3 for an agent writer in a turn: the hop read)                       | measured (`work.test.ts`) | this change |
+| One statement writes all matches: append to the subscription's open item (guarded update, revision + 1), else insert the next item ON CONFLICT DO NOTHING, and count the events                         | No lock; the dedupe key `subscription:<id>:<itemSequence>` arbitrates; a lost race runs once more        | any match                                                                  | write statements | —                     | 1 (2 after a lost race)                                                         | derived from code         | this change |
+| The conversation read's `subscribed` also asks `external_subscriptions`; the agents' candidate read carries the same probe as a column                                                                  | Keeps an agent-only conversation at its old statement count                                              | message to a channel or group                                              | statements       | n; agents only: n + 1 | n; agents only: n + 1; external: n + 3 (empty agent read, external read, write) | measured (`work.test.ts`) | this change |
+| A discussion message's record read carries `externalSubscribed`                                                                                                                                         | The record read always runs for a discussion                                                             | discussion message, no external subscription                               | statements       | n                     | n                                                                               | derived from code         | this change |
+
+Trade-offs accepted:
+
+- **External-only conversations (owner decision):** the probe is one boolean, so a conversation with only external subscriptions also runs the agents' candidate read, which finds none. Splitting it needs a second column in the messaging conversation read.
+- **No debounce or rate limit for items (owner decision):** events join the subscription's open item until the assistant takes it, because an inbox item has no start time to delay and the agents' burst and refill exist to delay turns, which assistants do not have.
+- **Replies guard the revision:** `reply` and `acknowledge_item` on a subscription item compare `expectedRevision` in the handled update, and an append bumps the revision in its own statement, so a reply never marks unread events handled; the cost is one more read only when that update changes no row.
+- **SQL text:** the activity insert grows by one `EXISTS` subquery per returned row.
+
+Rejected:
+
+- **A UNION ALL of agent and external candidates:** the row shapes differ, and the agent read would lose its column mapping.
+- **Finding the open item by `source_ref ->> 'subscriptionId'`:** no index serves it; the stored sequence finds it by the unique dedupe key.
+- **One readability read per assistant (`readablePairs`):** one more statement per matched assistant.
+
 ## 6. Messaging
 
 | Decision                                                    | Why                                                                        | Conditions                                             | Metric                             | Before                       | After                                | Evidence                            | Commit                 |

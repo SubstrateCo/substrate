@@ -22,6 +22,7 @@ import { afterEntityCursor } from "../../mcp/pagination";
 import { requireMessage } from "../../messaging/access";
 import { sendMessageAs } from "../../messaging/messages/messages";
 import type { ExternalAssistantIdentity } from "../identity/repository";
+import { subscriptionItemContext } from "../subscriptions/context";
 import { externalInboxItems } from "./inbox.schema";
 import { and, asc, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 
@@ -31,6 +32,20 @@ type Row = typeof externalInboxItems.$inferSelect;
 const threadCap = mcpTools.read_thread.input.shape.limit.unwrap().unwrap().maxValue ?? 100;
 
 const openStates: InboxState[] = ["unhandled", "in_progress"];
+
+const oneTarget =
+  "Set itemId to answer an inbox item, or to to post in another thread: one of them, not both. Only an item without a thread of its own, such as a subscription item, takes both: to says where to post.";
+
+const revisionNeeded =
+  "This item collects events. Pass expectedRevision from get_item_context, so that you do not miss an event.";
+
+function revisionConflict(row: Row) {
+  return new ConflictError(
+    row.reason === "subscription"
+      ? `New events joined this item (revision ${row.revision}). Read it again with get_item_context, then reply.`
+      : `Item ${row.id} is at revision ${row.revision} with state ${row.state}. Read it again with get_item_context, then reply.`,
+  );
+}
 
 const unavailable =
   "The source of this item is no longer available to you. Mark the item handled with acknowledge_item.";
@@ -136,20 +151,37 @@ export function externalInboxTools(ctx: RepositoryContext, assistant: ExternalAs
     };
   }
 
-  /** The thread a reply posts in: the item's place, or the `to` thread. */
-  async function replyTarget(input: ExternalToolInput<"reply">) {
-    if (input.to)
+  /**
+   * The thread a reply posts in: the `to` thread, or the item's own. `to` with an item is for an
+   * item without a thread of its own, such as a subscription item.
+   */
+  async function replyTarget(input: ExternalToolInput<"reply">, row: Row | null) {
+    if (input.to) {
+      if (row?.sourceRef.messageId) throw new ValidationError(oneTarget);
       return {
         conversationId: await replyConversation(ctx, input.to),
         threadId: input.to.threadId,
       };
-    const row = await loadItem(input.itemId!);
-    const place = row.sourceRef.messageId ? await messagePlace(row.sourceRef.messageId) : null;
+    }
+    const place = row?.sourceRef.messageId ? await messagePlace(row.sourceRef.messageId) : null;
     if (!place)
       throw new ValidationError(
-        `Item ${row.id} has no thread you can answer in. Post with to instead, then mark the item handled with acknowledge_item.`,
+        `Item ${row?.id} has no thread you can answer in. Post with to instead, with itemId and expectedRevision to mark the item handled.`,
       );
     return place;
+  }
+
+  /**
+   * The item still has the revision the assistant read. A subscription item must name it: events
+   * join an open item and bump its revision in the same statement, so a reply to an older
+   * revision would mark events handled that the assistant never read.
+   */
+  function checkRevision(row: Row, expected: number | undefined) {
+    if (expected === undefined) {
+      if (row.reason === "subscription") throw new ValidationError(revisionNeeded);
+      return;
+    }
+    if (row.revision !== expected) throw revisionConflict(row);
   }
 
   return {
@@ -180,6 +212,11 @@ export function externalInboxTools(ctx: RepositoryContext, assistant: ExternalAs
       input: ExternalToolInput<"get_item_context">,
     ): Promise<ExternalToolOutput<"get_item_context">> {
       const row = await loadItem(input.itemId);
+      if (row.reason === "subscription")
+        return {
+          item: view(row),
+          ...(await subscriptionItemContext(ctx, assistant, row.sourceRef)),
+        };
       const { messageId, entityId } = row.sourceRef;
       const context = messageId
         ? await messageContext(messageId)
@@ -192,11 +229,11 @@ export function externalInboxTools(ctx: RepositoryContext, assistant: ExternalAs
     },
 
     async reply(input: ExternalToolInput<"reply">): Promise<ExternalToolOutput<"reply">> {
-      if (!input.itemId === !input.to)
-        throw new ValidationError(
-          "Set itemId to answer an inbox item, or to to post in another thread: one of them, not both.",
-        );
-      const target = await replyTarget(input);
+      if (!input.itemId && !input.to) throw new ValidationError(oneTarget);
+      const row = input.itemId ? await loadItem(input.itemId) : null;
+      // Before anything is posted.
+      if (row) checkRevision(row, input.expectedRevision);
+      const target = await replyTarget(input, row);
       const message = await sendMessageAs(
         ctx,
         identity,
@@ -210,7 +247,11 @@ export function externalInboxTools(ctx: RepositoryContext, assistant: ExternalAs
         },
       );
       let handledItemId: string | null = null;
-      if (input.itemId) {
+      if (row) {
+        const expected = input.expectedRevision;
+        // Guarded by the revision the check saw: an event that joined the item since then bumped
+        // it in its own appending statement, so this changes no row. The error then rolls back
+        // the posted message with the rest of the call.
         const [marked] = await db
           .update(externalInboxItems)
           .set({
@@ -218,8 +259,19 @@ export function externalInboxTools(ctx: RepositoryContext, assistant: ExternalAs
             revision: sql`${externalInboxItems.revision} + 1`,
             handledAt: sql`now()`,
           })
-          .where(and(own(input.itemId), ne(externalInboxItems.state, "handled")))
+          .where(
+            and(
+              own(row.id),
+              ne(externalInboxItems.state, "handled"),
+              expected === undefined ? undefined : eq(externalInboxItems.revision, expected),
+            ),
+          )
           .returning({ id: externalInboxItems.id });
+        if (!marked && expected !== undefined) {
+          const current = await loadItem(row.id);
+          // Handled before, at this revision: nothing joined it.
+          if (current.revision !== expected) throw revisionConflict(current);
+        }
         handledItemId = marked?.id ?? null;
         // The first answered item proves the round trip.
         await db
@@ -245,6 +297,8 @@ export function externalInboxTools(ctx: RepositoryContext, assistant: ExternalAs
       input: ExternalToolInput<"acknowledge_item">,
     ): Promise<ExternalToolOutput<"acknowledge_item">> {
       const handled = input.state === "handled";
+      // Compared in the update itself. An event that joins a subscription item bumps its revision
+      // in the appending statement, so a stale revision changes no row and no event is lost.
       const [changed] = await db
         .update(externalInboxItems)
         .set({

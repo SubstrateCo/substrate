@@ -1,3 +1,5 @@
+import { activityFields } from "../activity/activity.ts";
+import { agentWorkTools } from "../agent-tools/tools/agent-work.ts";
 import { fileRefsOmittedByOlderServers } from "../agent-tools/tools/files.ts";
 import { messagingTools } from "../agent-tools/tools/messaging.ts";
 import {
@@ -26,6 +28,33 @@ const message = z.object({
   createdAt: timestamp,
   attachments: fileRefsOmittedByOlderServers,
 });
+
+/** A record event of a subscription item, as get_item_context lists it. */
+const subscriptionEvent = z.object({
+  activityId: id,
+  recordId: id,
+  recordType: z.enum(entityTypes),
+  change: z.string().describe("What changed, in words."),
+  changedFields: z.array(z.enum(activityFields)),
+  by: author,
+  at: timestamp,
+});
+
+const agentSubscription = agentWorkTools.update_subscription.output;
+
+/** A subscription as the agent tools show it, without the figures and fields of agent turns. */
+const subscription = agentSubscription
+  .omit({ figures: true, lastFiredAt: true, createdBy: true })
+  .extend({
+    pauseReason: agentSubscription.shape.pauseReason.describe(
+      "agent: you paused it. owner: only your owner can resume it.",
+    ),
+    eventsMatched: z
+      .number()
+      .int()
+      .nonnegative()
+      .describe("Events that reached your inbox since you subscribed."),
+  });
 
 /** The direct tools of an external assistant, without get_skill, whose text needs skill names. */
 export const externalStaticTools = {
@@ -73,7 +102,7 @@ export const externalStaticTools = {
   get_item_context: {
     title: "Get item context",
     description:
-      "Read what an inbox item is about: the message that caused it with its thread, oldest first, the record it concerns, and instructions from the server for it. Call it before you answer an item. truncated true means a long thread was cut; open the rest with read_thread through execute.",
+      "Read what an inbox item is about: the message that caused it with its thread, oldest first, the record it concerns, and instructions from the server for it. For a subscription item: the subscription's instructions, the messages it matched in messages, and the record changes it matched in events. Call it before you answer an item. truncated true means a long thread was cut; open the rest with read_thread through execute.",
     readOnly: true,
     input: z.strictObject({ itemId: id.describe("An item ID from get_inbox.") }),
     output: z.object({
@@ -89,6 +118,12 @@ export const externalStaticTools = {
         .nullable()
         .describe("What the server asks you to do for this item, such as a setup check."),
       truncated: z.boolean(),
+      events: z
+        .array(subscriptionEvent)
+        .optional()
+        .describe(
+          "The record changes of a subscription item that you can still open, oldest first. Read the records with tools before you act.",
+        ),
     }),
   },
   reply: {
@@ -107,12 +142,21 @@ export const externalStaticTools = {
     ],
     title: "Reply",
     description:
-      "Post your answer. Replies always go in a thread, never at the top level. Give itemId to answer an inbox item: the reply goes in that item's thread, and the item becomes handled. Or give to, with a conversation you can open or a record with a discussion, and the root message of a thread in it, to post elsewhere. Give one of them, not both. A retry with the same requestId returns the same message and posts nothing new.",
+      "Post your answer. Replies always go in a thread, never at the top level. Give itemId to answer an inbox item: the reply goes in that item's thread, and the item becomes handled. Or give to, with a conversation you can open or a record with a discussion, and the root message of a thread in it, to post elsewhere. Give one of them, not both, except for an item without a thread of its own, such as a subscription item: give itemId and to, and the reply goes to to. For a subscription item, also pass expectedRevision: a reply fails, and posts nothing, when new events joined the item since you read it. A retry with the same requestId returns the same message and posts nothing new.",
     readOnly: false,
     idempotent: true,
     input: z.strictObject({
       requestId,
-      itemId: id.optional().describe("The inbox item you answer. Leave to out."),
+      itemId: id
+        .optional()
+        .describe("The inbox item you answer. Leave to out, unless the item has no thread."),
+      expectedRevision: z
+        .number()
+        .int()
+        .optional()
+        .describe(
+          "The item's revision as you last read it. Required when itemId names a subscription item.",
+        ),
       to: z
         .strictObject({
           conversationId: id
@@ -126,7 +170,9 @@ export const externalStaticTools = {
           threadId: id.describe("The root message of the thread to reply under."),
         })
         .optional()
-        .describe("Another thread to post in. Leave itemId out."),
+        .describe(
+          "Another thread to post in. Leave itemId out, unless the item has no thread of its own.",
+        ),
       body: messagingTools.reply.input.shape.body,
     }),
     output: z.object({
@@ -174,6 +220,46 @@ export const externalStaticTools = {
         .describe("Without a working signal URL, call get_inbox again after this many seconds."),
       nextStep: z.string().nullable().describe("What to do next, when something needs you."),
     }),
+  },
+  subscribe: {
+    title: "Subscribe",
+    description:
+      "Hear about changes to records, or new messages in a channel or group: matching events reach you later as inbox items with reason subscription, which carry your instructions. Use it when your owner asks you to keep an eye on, watch or follow something. scope record: one record. container: the record and every record inside it. type: every record of recordTypes that your owner can open. conversation: every new message in the channel or group conversationId, top level and thread replies. Changes you make yourself never reach you, and changes by other agents only when your owner includes them. A message that already reaches you as your owner's mention or direct message does not come again. Events that arrive while the subscription's newest item is still unhandled join that item. It is active at once. Subscribing again to the same target returns the existing subscription unchanged; change it with update_subscription.",
+    readOnly: false,
+    idempotent: true,
+    input: agentWorkTools.subscribe.input,
+    output: subscription.extend({
+      created: z
+        .boolean()
+        .describe("false: you already had this subscription. It is returned unchanged."),
+    }),
+  },
+  update_subscription: {
+    title: "Update subscription",
+    description:
+      "Change one of your subscriptions. Only the fields you supply change, at once. When your owner says which updates they do not want, leave those kinds out of events, or limit changedFields, and put the rule in instructions. A conversation subscription has no events or changedFields: put what to skip in instructions. paused true stops its events; false resumes it, unless your owner paused it.",
+    readOnly: false,
+    idempotent: true,
+    input: agentWorkTools.update_subscription.input,
+    output: subscription,
+  },
+  unsubscribe: {
+    title: "Unsubscribe",
+    description:
+      "Delete one of your subscriptions when your owner no longer wants its updates, or when what it watches is finished or archived. Items it already created stay in your inbox.",
+    readOnly: false,
+    destructive: true,
+    idempotent: true,
+    input: agentWorkTools.unsubscribe.input,
+    output: agentWorkTools.unsubscribe.output,
+  },
+  list_subscriptions: {
+    title: "List subscriptions",
+    description:
+      "List your subscriptions, newest first. Check it before you subscribe, and when your owner asks what you watch.",
+    readOnly: true,
+    input: agentWorkTools.list_subscriptions.input,
+    output: page(subscription),
   },
 } as const satisfies Record<string, ToolDefinition>;
 

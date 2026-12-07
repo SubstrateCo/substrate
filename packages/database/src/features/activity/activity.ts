@@ -21,6 +21,8 @@ import { AccessDeniedError, ValidationError } from "../../errors";
 import { admitResponsibleChanges, responsibleColumns } from "../agent-work/admission/record-events";
 import { matchActivities, subscriptionColumns } from "../agent-work/subscriptions/events/match";
 import { crmActorView, joinCrmActorPerson } from "../crm/activity/actor-views";
+import { deliverActivitiesToSubscriptions } from "../external-assistants/subscriptions/match";
+import { externalSubscriptionColumns } from "../external-assistants/subscriptions/probes";
 import { visibleConversations } from "../messaging/access";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
 import { workChangeHints, workHint } from "../realtime/routing";
@@ -158,6 +160,7 @@ export async function recordActivities(
       )`,
       ...responsibleColumns(entityActivity),
       ...subscriptionColumns(entityActivity),
+      ...externalSubscriptionColumns(entityActivity),
     });
   // A change that makes an agent responsible for a record can wake that agent.
   const woken = await admitResponsibleChanges(ctx, written);
@@ -178,6 +181,14 @@ export async function recordActivities(
     ctx.scope.turnId,
   );
   for (const hint of subscribed) ctx.effects.hint(hint);
+  // External assistants subscribed to these records get the change in their inbox.
+  await deliverActivitiesToSubscriptions(
+    ctx.db,
+    ctx.scope.organizationId,
+    ctx.scope.actorEntityId,
+    written,
+    ctx.scope.turnId,
+  );
   for (const row of rows) {
     const named = aspects(row.entityId) ?? ["detail", "activity"];
     // No aspects: the caller hints this record itself.

@@ -6,6 +6,11 @@ import { entities } from "../../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { SessionIdentity } from "../../../../core/session/identity";
 import { deliverMessageToExternal } from "../../../external-assistants/inbox/delivery";
+import {
+  deliverCommentToSubscriptions,
+  deliverConversationMessageToSubscriptions,
+} from "../../../external-assistants/subscriptions/match";
+import { externalRecordSubscribed } from "../../../external-assistants/subscriptions/probes";
 import { messagingConversations, type messagingMessages } from "../../../messaging/schema";
 import {
   admitSubscriptionMatches,
@@ -33,13 +38,15 @@ async function admitComment(
   message: Message,
   writer: EventWriter,
   addressedAgents: ReadonlySet<string>,
+  addressedAssistants: ReadonlySet<string>,
 ) {
-  const [record] = await db
+  const [found] = await db
     .select({
       entityId: entities.entityId,
       entityType: sql<EntityType>`${entities.entityType}`,
       accessEntityId: entities.accessEntityId,
       responsibleActorEntityId: entities.responsibleActorEntityId,
+      externalSubscribed: externalRecordSubscribed(entities),
     })
     .from(messagingConversations)
     .innerJoin(
@@ -55,7 +62,17 @@ async function admitComment(
         eq(messagingConversations.organizationId, organizationId),
       ),
     );
-  if (!record) return [];
+  if (!found) return [];
+  const { externalSubscribed, ...record } = found;
+  if (externalSubscribed)
+    await deliverCommentToSubscriptions(
+      db,
+      organizationId,
+      message,
+      record,
+      writer,
+      addressedAssistants,
+    );
   const matches = (await candidates(db, organizationId, [record]))
     .filter(
       (subscription) =>
@@ -83,8 +100,17 @@ async function admitConversationMessage(
   message: Message,
   writer: EventWriter,
   addressedAgents: ReadonlySet<string>,
+  addressedAssistants: ReadonlySet<string>,
 ) {
-  const matches = (await conversationCandidates(db, message.conversationId))
+  const found = await conversationCandidates(db, message.conversationId);
+  // The conversation's probe found a subscription: with no agent's, it is an assistant's.
+  if (!found.length || found[0]!.externalSubscribed)
+    await deliverConversationMessageToSubscriptions(db, message, writer, addressedAssistants);
+  const matches = found
+    .map((row) => {
+      const { externalSubscribed: _, ...subscription } = row;
+      return subscription;
+    })
     .filter(
       (subscription) =>
         writerHeard(subscription, writer) && !addressedAgents.has(subscription.userAgentId),
@@ -124,12 +150,20 @@ export async function routeMessage(
     },
   ]);
   // An agent DM has one agent. When it took the message, no assistant is in the conversation.
-  await deliverMessageToExternal(db, scope, message, conversationKind, items.length > 0);
+  const assistants = await deliverMessageToExternal(
+    db,
+    scope,
+    message,
+    conversationKind,
+    items.length > 0,
+  );
   const writer: EventWriter = { actorEntityId: message.authorActorEntityId, kind: author.kind };
   const addressed = new Set(items.map((item) => item.userAgentId));
   if (conversationKind === "discussion")
-    hints.push(...(await admitComment(db, scope.organizationId, message, writer, addressed)));
+    hints.push(
+      ...(await admitComment(db, scope.organizationId, message, writer, addressed, assistants)),
+    );
   if (subscribed && (conversationKind === "channel" || conversationKind === "group"))
-    hints.push(...(await admitConversationMessage(db, message, writer, addressed)));
+    hints.push(...(await admitConversationMessage(db, message, writer, addressed, assistants)));
   return hints;
 }

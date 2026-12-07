@@ -34,6 +34,7 @@ import { requireMessage } from "../../messaging/access";
 import { messageChangeHints } from "../../realtime/routing";
 import type { ExternalAssistantIdentity } from "../identity/repository";
 import { externalInboxTools } from "../inbox/tools";
+import { externalSubscriptionTools, requireSubscribeReplay } from "../subscriptions/tools";
 import { overview, pollingOnly, skill, type ReceivingTools } from "./direct";
 import { z } from "zod";
 
@@ -137,6 +138,7 @@ function directHandlers(run: ExternalRun, ctx: RepositoryContext): DirectHandler
   const { receiving } = run.options;
   return {
     ...externalInboxTools(ctx, run.assistant),
+    ...externalSubscriptionTools(ctx, run.assistant),
     get_overview: async () =>
       overview(
         run.tx,
@@ -165,7 +167,13 @@ async function runDirectTool(run: ExternalRun, name: ExternalToolName, raw: Exte
       const handler = directHandlers(run, ctx)[name] as (value: typeof input) => Promise<object>;
       return handler(input);
     },
-    replay: async (result) => {
+    replay: async (result, _stored, ctx) => {
+      if (name === "subscribe")
+        return requireSubscribeReplay(
+          ctx,
+          run.assistant,
+          externalStaticTools.subscribe.input.parse(input),
+        );
       if (name !== "reply") return;
       // The assistant must still be able to open the message it posted.
       const reply = externalStaticTools.reply.output.parse(result);
