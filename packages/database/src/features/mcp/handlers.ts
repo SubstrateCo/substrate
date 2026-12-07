@@ -37,11 +37,15 @@ export type ToolHandlers = {
   [K in ServerToolName]: (input: McpInput<K>) => Promise<ToolPayload>;
 };
 
-/** Who runs the tool: an agent's live turn, an approved proposal, or a person's interface. */
+/**
+ * Who runs the tool: an agent's live turn, an approved proposal, a person's interface, or an
+ * external assistant, which has no turn.
+ */
 export type ToolRun =
   | { kind: "turn"; turn: ServerTurn }
   | { kind: "proposal"; id: string; turnId: string }
-  | { kind: "interface" };
+  | { kind: "interface" }
+  | { kind: "external" };
 
 export const needsLiveTurn = "This tool needs a live turn. It cannot run in a background turn.";
 
@@ -79,8 +83,7 @@ export function serverToolHandlers(
         run.turn,
       ).reply(input);
     }
-    if (run.kind === "interface" || !input.to || input.ask)
-      throw new ValidationError(needsLiveTurn);
+    if (run.kind !== "proposal" || !input.to || input.ask) throw new ValidationError(needsLiveTurn);
     const message = await writes.postMessage({
       conversationId: await replyConversation(ctx, input.to),
       threadId: input.to.threadId,
