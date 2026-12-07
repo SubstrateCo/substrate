@@ -337,6 +337,13 @@
       "when": 1796663914054,
       "tag": "0047_typical_morlocks",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1796664624408,
+      "tag": "0048_real_green_goblin",
+      "breakpoints": true
     }
   ]
 }

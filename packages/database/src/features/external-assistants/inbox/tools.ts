@@ -1,0 +1,263 @@
+import { mcpTools } from "@substrate/contracts/agent-tools/tools";
+import type { InboxItem, InboxState } from "@substrate/contracts/external-assistants";
+import type {
+  ExternalToolInput,
+  ExternalToolOutput,
+} from "@substrate/contracts/external-assistants/tools";
+import { recordTypes, type RecordType } from "@substrate/contracts/records";
+
+import { externalAssistants } from "../../../core/actors/external-assistants.schema";
+import type { DatabaseExecutor } from "../../../core/executor";
+import type { RepositoryContext } from "../../../core/repository-context";
+import type { SessionIdentity } from "../../../core/session/identity";
+import { AccessDeniedError, AppDisabledError, ConflictError, ValidationError } from "../../../errors";
+import { mcpMessagingQueries } from "../../mcp/messaging/messaging";
+import { replyConversation } from "../../mcp/messaging/publishing";
+import { afterEntityCursor } from "../../mcp/pagination";
+import { requireMessage } from "../../messaging/access";
+import { sendMessageAs } from "../../messaging/messages/messages";
+import type { ExternalAssistantIdentity } from "../identity/repository";
+import { externalInboxItems } from "./inbox.schema";
+import { and, asc, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
+
+type Row = typeof externalInboxItems.$inferSelect;
+
+/** The most messages of a thread get_item_context returns: the largest page of read_thread. */
+const threadCap = mcpTools.read_thread.input.shape.limit.unwrap().unwrap().maxValue ?? 100;
+
+const openStates: InboxState[] = ["unhandled", "in_progress"];
+
+const unavailable =
+  "The source of this item is no longer available to you. Mark the item handled with acknowledge_item.";
+
+function view(row: Row): InboxItem {
+  return {
+    id: row.id,
+    reason: row.reason,
+    state: row.state,
+    revision: row.revision,
+    source: row.sourceRef,
+    createdAt: row.createdAt.toISOString(),
+    handledAt: row.handledAt?.toISOString() ?? null,
+  };
+}
+
+function denied(error: unknown) {
+  return error instanceof AccessDeniedError || error instanceof AppDisabledError;
+}
+
+/** The newest item of an assistant, for its signal. One read of the assistant index. */
+export async function newestInboxItemId(db: DatabaseExecutor, assistantId: string) {
+  const [row] = await db
+    .select({ id: externalInboxItems.id })
+    .from(externalInboxItems)
+    .where(eq(externalInboxItems.assistantId, assistantId))
+    .orderBy(desc(externalInboxItems.id))
+    .limit(1);
+  return row?.id ?? null;
+}
+
+/**
+ * The inbox tools of an external assistant. `ctx` is the assistant actor's context in the
+ * caller's transaction; the caller parses input and output and keeps the request ledger.
+ */
+export function externalInboxTools(ctx: RepositoryContext, assistant: ExternalAssistantIdentity) {
+  const { db } = ctx;
+  const identity: SessionIdentity = {
+    userId: assistant.userId,
+    organizationId: assistant.organizationId,
+    actorEntityId: assistant.actorEntityId,
+  };
+  const own = (itemId: string) =>
+    and(
+      eq(externalInboxItems.id, itemId),
+      eq(externalInboxItems.assistantId, assistant.assistantId),
+    );
+
+  async function loadItem(itemId: string) {
+    const [row] = await db.select().from(externalInboxItems).where(own(itemId));
+    if (!row)
+      throw new ValidationError(
+        `Item ${itemId} is not in your inbox. Call get_inbox for the IDs of your items.`,
+      );
+    return row;
+  }
+
+  /** Where a reply to a message item goes, when the assistant can still open the message. */
+  async function messagePlace(messageId: string) {
+    try {
+      const { message } = await requireMessage(db, identity, messageId);
+      return { conversationId: message.conversationId, threadId: message.threadId ?? message.id };
+    } catch (error) {
+      if (denied(error)) return null;
+      throw error;
+    }
+  }
+
+  async function messageContext(messageId: string) {
+    let thread;
+    try {
+      thread = await mcpMessagingQueries(ctx, identity).readThread({
+        messageId,
+        limit: threadCap,
+      });
+    } catch (error) {
+      if (!denied(error)) throw error;
+      return { place: null, messages: [], instructions: unavailable, truncated: false };
+    }
+    const messages = [thread.root, ...thread.replies.items].map(
+      ({ id, author, body, createdAt, attachments }) => ({ id, author, body, createdAt, attachments }),
+    );
+    return {
+      place: { conversationId: thread.conversationId, threadId: thread.root.id },
+      messages,
+      instructions: null,
+      truncated: thread.replies.nextCursor !== null,
+    };
+  }
+
+  async function recordContext(entityId: string) {
+    let access;
+    try {
+      access = await ctx.requireAccess(entityId, "view");
+    } catch (error) {
+      if (!denied(error)) throw error;
+      return { record: null, instructions: unavailable };
+    }
+    const { entity } = access;
+    const type: RecordType = recordTypes[entity.entityType];
+    const role = type.responsible?.label.toLowerCase() ?? "responsible actor";
+    return {
+      record: { entityId, type: entity.entityType, title: entity.title },
+      instructions: `Your owner made you the ${role} of ${type.label.toLowerCase()} ${entityId}. Read the record, its parent and its linked messages, then carry out the work and keep other people's edits. Report the result or a blocking question with reply, with to.recordId set to this record and to.threadId set to a thread in its discussion. Then mark this item handled with acknowledge_item.`,
+    };
+  }
+
+  return {
+    async get_inbox(input: ExternalToolInput<"get_inbox">): Promise<ExternalToolOutput<"get_inbox">> {
+      const cursor = afterEntityCursor(ctx, "get_inbox", input);
+      const rows = await db
+        .select()
+        .from(externalInboxItems)
+        .where(
+          and(
+            eq(externalInboxItems.assistantId, assistant.assistantId),
+            input.state === "all" ? undefined : inArray(externalInboxItems.state, openStates),
+            cursor.value ? gt(externalInboxItems.id, cursor.value) : undefined,
+          ),
+        )
+        .orderBy(asc(externalInboxItems.id))
+        .limit(input.limit + 1);
+      const items = rows.slice(0, input.limit);
+      return {
+        items: items.map(view),
+        nextCursor: rows.length > input.limit ? cursor.next(items.at(-1)?.id) : null,
+      };
+    },
+
+    async get_item_context(
+      input: ExternalToolInput<"get_item_context">,
+    ): Promise<ExternalToolOutput<"get_item_context">> {
+      const row = await loadItem(input.itemId);
+      const { messageId, entityId } = row.sourceRef;
+      const context = messageId
+        ? await messageContext(messageId)
+        : { place: null, messages: [], instructions: null, truncated: false };
+      const record =
+        !messageId && entityId
+          ? await recordContext(entityId)
+          : { record: null, instructions: context.instructions };
+      return { item: view(row), ...context, ...record };
+    },
+
+    async reply(input: ExternalToolInput<"reply">): Promise<ExternalToolOutput<"reply">> {
+      if (!input.itemId === !input.to)
+        throw new ValidationError(
+          "Set itemId to answer an inbox item, or to to post in another thread: one of them, not both.",
+        );
+      let target: { conversationId: string; threadId: string };
+      if (input.itemId) {
+        const row = await loadItem(input.itemId);
+        const place = row.sourceRef.messageId ? await messagePlace(row.sourceRef.messageId) : null;
+        if (!place)
+          throw new ValidationError(
+            `Item ${row.id} has no thread you can answer in. Post with to instead, then mark the item handled with acknowledge_item.`,
+          );
+        target = place;
+      } else {
+        const to = input.to!;
+        target = { conversationId: await replyConversation(ctx, to), threadId: to.threadId };
+      }
+      const message = await sendMessageAs(
+        ctx,
+        identity,
+        { actor: { entityId: assistant.actorEntityId, type: "agent" }, authorName: assistant.name },
+        { ...target, body: input.body, requestId: input.requestId },
+      );
+      let handledItemId: string | null = null;
+      if (input.itemId) {
+        const [marked] = await db
+          .update(externalInboxItems)
+          .set({
+            state: "handled",
+            revision: sql`${externalInboxItems.revision} + 1`,
+            handledAt: sql`now()`,
+          })
+          .where(and(own(input.itemId), ne(externalInboxItems.state, "handled")))
+          .returning({ id: externalInboxItems.id });
+        handledItemId = marked?.id ?? null;
+        // The first answered item proves the round trip.
+        await db
+          .update(externalAssistants)
+          .set({ verifiedAt: sql`now()` })
+          .where(
+            and(
+              eq(externalAssistants.id, assistant.assistantId),
+              isNull(externalAssistants.verifiedAt),
+            ),
+          );
+      }
+      return {
+        messageId: message.id,
+        conversationId: message.conversationId,
+        threadId: target.threadId,
+        createdAt: message.createdAt.toISOString(),
+        handledItemId,
+      };
+    },
+
+    async acknowledge_item(
+      input: ExternalToolInput<"acknowledge_item">,
+    ): Promise<ExternalToolOutput<"acknowledge_item">> {
+      const handled = input.state === "handled";
+      const [changed] = await db
+        .update(externalInboxItems)
+        .set({
+          state: input.state,
+          revision: sql`${externalInboxItems.revision} + 1`,
+          handledAt: handled ? sql`now()` : null,
+        })
+        .where(
+          and(
+            own(input.itemId),
+            eq(externalInboxItems.revision, input.expectedRevision),
+            handled
+              ? ne(externalInboxItems.state, "handled")
+              : eq(externalInboxItems.state, "unhandled"),
+          ),
+        )
+        .returning();
+      if (changed) return { item: view(changed) };
+      const current = await loadItem(input.itemId);
+      if (current.revision !== input.expectedRevision)
+        throw new ConflictError(
+          `Item ${current.id} is at revision ${current.revision} with state ${current.state}. Read it again with get_inbox, then retry with expectedRevision ${current.revision} if the change still applies.`,
+        );
+      // A repeated call finds the state it asked for.
+      if (current.state === input.state) return { item: view(current) };
+      throw new ConflictError(
+        `Item ${current.id} is already handled (revision ${current.revision}). A handled item cannot move back to in_progress.`,
+      );
+    },
+  };
+}

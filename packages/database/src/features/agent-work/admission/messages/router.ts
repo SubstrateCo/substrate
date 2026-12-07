@@ -5,6 +5,7 @@ import type { EntityType } from "@substrate/contracts/records";
 import { entities } from "../../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { SessionIdentity } from "../../../../core/session/identity";
+import { deliverMessageToExternal } from "../../../external-assistants/inbox/delivery";
 import { messagingConversations, type messagingMessages } from "../../../messaging/schema";
 import {
   admitSubscriptionMatches,
@@ -122,6 +123,8 @@ export async function routeMessage(
       conversationKind,
     },
   ]);
+  // An agent DM has one agent. When it took the message, no assistant is in the conversation.
+  await deliverMessageToExternal(db, scope, message, conversationKind, items.length > 0);
   const writer: EventWriter = { actorEntityId: message.authorActorEntityId, kind: author.kind };
   const addressed = new Set(items.map((item) => item.userAgentId));
   if (conversationKind === "discussion")
