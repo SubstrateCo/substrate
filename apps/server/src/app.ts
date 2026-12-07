@@ -3,6 +3,7 @@ import { measureDatabaseWork } from "@substrate/database/trusted";
 
 import type { Auth } from "./auth/server";
 import { createDesktopRoutes } from "./desktop/routes";
+import { createExternalMcpRoutes } from "./mcp/endpoint";
 import { createProductRoutes } from "./product-routes";
 import type { Services } from "./services";
 import { respond } from "./shared/http";
@@ -57,6 +58,10 @@ export function createApp({
     c.header("Cache-Control", "no-store");
     return c.json({ status: "ok" });
   });
+  // External assistants authenticate with an API key, never a cookie, so their MCP endpoint is
+  // outside /api and its CORS, cookie and trusted-origin middleware. The renderer never calls it,
+  // so it stays out of AppType.
+  app.route("/mcp", createExternalMcpRoutes(services.externalMcp));
   return wired
     .use(
       "/api/*",

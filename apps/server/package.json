@@ -21,6 +21,7 @@
     "@better-auth/expo": "catalog:auth",
     "@hono/bun": "^1.0.1",
     "@hono/zod-validator": "^0.7.6",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@substrate/contracts": "workspace:*",
     "@substrate/database": "workspace:*",
     "better-auth": "catalog:auth",

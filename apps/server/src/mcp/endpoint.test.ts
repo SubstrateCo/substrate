@@ -1,0 +1,242 @@
+import { EXTERNAL_INSTRUCTIONS_HEAD_LIMIT } from "@substrate/contracts/external-assistants/guidance";
+import type { JsonValue } from "@substrate/contracts/json";
+import type { Committed } from "@substrate/database";
+
+import { createExternalAssistantRepository } from "../../../../packages/database/src/features/external-assistants/identity/repository";
+import { externalAssistant } from "../../../../packages/database/src/features/external-assistants/inbox/test-support";
+import { setupDatabase } from "../../../../packages/database/src/testing/database/database";
+import { createSharpImageCodec } from "../v1/files/images/image";
+import { memoryStorage } from "../v1/mcp/test-support";
+import { createExternalMcpRoutes } from "./endpoint";
+import { createExternalMcpService } from "./service";
+import { expect, test } from "bun:test";
+import { Hono } from "hono";
+import { z } from "zod";
+
+const f = setupDatabase();
+
+function endpoint() {
+  const published: Committed<unknown>[] = [];
+  const service = createExternalMcpService({
+    db: f.db,
+    publish: async (committed) => {
+      published.push(committed);
+      return committed.result;
+    },
+    storage: memoryStorage(),
+    images: createSharpImageCodec(),
+  });
+  return { app: new Hono().route("/mcp", createExternalMcpRoutes(service)), published };
+}
+
+async function connected() {
+  const assistant = await externalAssistant(f);
+  const { key } = await createExternalAssistantRepository(f.db, "alice", f.orgA).issueKey(
+    assistant.id,
+  );
+  return { assistant, key, ...endpoint() };
+}
+
+type App = ReturnType<typeof endpoint>["app"];
+
+/** JSON-RPC params or tool arguments. */
+type JsonFields = Record<string, JsonValue>;
+
+function post(app: App, headers: Record<string, string>, method: string, params: JsonFields = {}) {
+  return app.request("/mcp", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+      ...headers,
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+  });
+}
+
+async function rpc<T extends z.ZodType>(
+  app: App,
+  key: string,
+  method: string,
+  params: JsonFields,
+  result: T,
+): Promise<z.output<T>> {
+  const response = await post(app, { Authorization: `Bearer ${key}` }, method, params);
+  expect(response.status).toBe(200);
+  return result.parse(z.object({ result: z.unknown() }).parse(await response.json()).result);
+}
+
+const toolResult = z.object({
+  isError: z.boolean().optional(),
+  content: z.array(z.object({ type: z.string(), text: z.string() })),
+  structuredContent: z.record(z.string(), z.unknown()).optional(),
+});
+const toolList = z.object({
+  tools: z.array(
+    z.object({
+      name: z.string(),
+      description: z.string(),
+      inputSchema: z.record(z.string(), z.unknown()),
+    }),
+  ),
+});
+
+const callTool = (app: App, key: string, name: string, args: JsonFields = {}) =>
+  rpc(app, key, "tools/call", { name, arguments: args }, toolResult);
+
+const errorText = (result: z.output<typeof toolResult>) => {
+  expect(result.isError).toBe(true);
+  return result.content[0]!.text;
+};
+
+test("requests without a live key are refused with 401", async () => {
+  const { app, assistant, key } = await connected();
+  const owner = createExternalAssistantRepository(f.db, "alice", f.orgA);
+  const replacement = await owner.issueKey(assistant.id);
+  const attempts: Record<string, string>[] = [
+    {},
+    { Authorization: `Bearer sbx_${"A".repeat(43)}` },
+    // Replaced by the second key.
+    { Authorization: `Bearer ${key}` },
+  ];
+  for (const headers of attempts) {
+    const response = await post(app, headers, "tools/list");
+    expect(response.status).toBe(401);
+    expect(response.headers.get("WWW-Authenticate")).toBe("Bearer");
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+  }
+  expect(
+    (await rpc(app, replacement.key, "tools/list", {}, toolList)).tools.length,
+  ).toBeGreaterThan(0);
+});
+
+test("a browser request is refused, and only POST is served", async () => {
+  const { app, key } = await connected();
+  const browser = await post(
+    app,
+    { Authorization: `Bearer ${key}`, Origin: "https://evil.example" },
+    "tools/list",
+  );
+  expect(browser.status).toBe(403);
+  const get = await app.request("/mcp", { headers: { Authorization: `Bearer ${key}` } });
+  expect(get.status).toBe(405);
+});
+
+test("initialize puts the key points first in the instructions", async () => {
+  const { app, key } = await connected();
+  const result = await rpc(
+    app,
+    key,
+    "initialize",
+    { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } },
+    z.object({
+      serverInfo: z.object({ name: z.string() }),
+      capabilities: z.record(z.string(), z.unknown()),
+      instructions: z.string(),
+    }),
+  );
+  expect(result.serverInfo.name).toBe("substrate");
+  expect(result.capabilities).toEqual({ tools: {} });
+  expect(result.instructions.slice(0, EXTERNAL_INSTRUCTIONS_HEAD_LIMIT)).toContain("get_overview");
+  expect(result.instructions).toContain("Alice");
+});
+
+test("tools/list offers the direct tools, search and execute, each with a flat object input", async () => {
+  const { app, key } = await connected();
+  const { tools } = await rpc(app, key, "tools/list", {}, toolList);
+  expect(tools.map((tool) => tool.name).sort()).toEqual(
+    [
+      "acknowledge_item",
+      "configure_receiving",
+      "execute",
+      "get_inbox",
+      "get_item_context",
+      "get_overview",
+      "get_skill",
+      "reply",
+      "search",
+    ].sort(),
+  );
+  for (const tool of tools) {
+    expect(tool.description.length).toBeGreaterThan(0);
+    expect(tool.inputSchema.type).toBe("object");
+    expect(tool.inputSchema).not.toHaveProperty("anyOf");
+    expect(tool.inputSchema).not.toHaveProperty("oneOf");
+  }
+});
+
+test("get_overview shows the assistant and its owner", async () => {
+  const { app, key, assistant } = await connected();
+  const result = await callTool(app, key, "get_overview");
+  expect(result.isError).toBeUndefined();
+  expect(result.structuredContent).toMatchObject({
+    assistant: { id: assistant.id, actorId: assistant.actorId },
+    owner: { actorId: f.alice, name: "Alice" },
+  });
+});
+
+test("execute runs an allowed write, publishes its hints, and refuses a denied tool", async () => {
+  const { app, key, published } = await connected();
+  const project = await f.forActor(f.alice).projects.create({ name: "Work" });
+  const created = await callTool(app, key, "execute", {
+    name: "create_task",
+    input: { requestId: crypto.randomUUID(), projectId: project.entityId, title: "Draft notes" },
+  });
+  expect(created.structuredContent).toMatchObject({ title: "Draft notes" });
+  expect(published.map((committed) => committed.result)).toEqual([created.structuredContent]);
+  const invalid = await callTool(app, key, "execute", {
+    name: "create_task",
+    input: { requestId: crypto.randomUUID(), projectId: project.entityId },
+  });
+  expect(errorText(invalid)).toContain("input.title");
+  const denied = await callTool(app, key, "execute", {
+    name: "delete_records",
+    input: { requestId: crypto.randomUUID(), recordType: "task", recordIds: [crypto.randomUUID()] },
+  });
+  expect(errorText(denied)).toContain(
+    "delete_records is not available to external assistants. Ask your owner to do this step in Substrate.",
+  );
+  const direct = await callTool(app, key, "execute", { name: "get_overview", input: {} });
+  expect(errorText(direct)).toContain("Call it directly");
+});
+
+test("a tool of a disabled app reports the app before any input check", async () => {
+  const { app, key } = await connected();
+  // The fixture workspace has the interfaces app off; this input would also fail validation.
+  const result = await callTool(app, key, "execute", {
+    name: "create_interface",
+    input: { definition: "not an interface" },
+  });
+  expect(JSON.parse(errorText(result))).toMatchObject({ code: "APP_DISABLED" });
+});
+
+test("search returns an operation's schema by name and never offers a denied tool", async () => {
+  const { app, key } = await connected();
+  const exact = await callTool(app, key, "search", { name: "create_task" });
+  expect(exact.structuredContent).toMatchObject({
+    tool: {
+      name: "create_task",
+      inputSchema: { type: "object", properties: { title: expect.any(Object) } },
+      outputSchema: { type: "object" },
+    },
+  });
+  expect(errorText(await callTool(app, key, "search", { name: "delete_records" }))).toContain(
+    "not available to external assistants",
+  );
+  const found = await callTool(app, key, "search", { query: "delete records", limit: 8 });
+  const { items } = z
+    .object({ items: z.array(z.object({ name: z.string() })) })
+    .parse(found.structuredContent);
+  expect(items.length).toBeGreaterThan(0);
+  expect(items.map((item) => item.name)).not.toContain("delete_records");
+});
+
+test("turning the assistant off stops its key at once", async () => {
+  const { app, key, assistant } = await connected();
+  expect((await rpc(app, key, "tools/list", {}, toolList)).tools.length).toBeGreaterThan(0);
+  await createExternalAssistantRepository(f.db, "alice", f.orgA).update({
+    id: assistant.id,
+    enabled: false,
+  });
+  expect((await post(app, { Authorization: `Bearer ${key}` }, "tools/list")).status).toBe(401);
+});
