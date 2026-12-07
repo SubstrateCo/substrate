@@ -20,6 +20,8 @@ export type SegmentedOption<T extends string> = {
   icon?: LucideIcon;
   /** A count shown after the label, such as unread items. */
   count?: number;
+  /** A small primary dot after the label, such as "something unread"; `dot` names it. */
+  dot?: string;
 };
 
 /**
@@ -56,13 +58,16 @@ export function SegmentedControl<T extends string>({
     width.set(withTiming(layout.width, config));
   }, [selected, reduceMotion, left, width]);
 
+  const line = variant === "line";
+  // Android drops layout classes and extra styles on this animated view, so its whole frame is
+  // the animated style: a 2px line under the tab, or a pill inset 2px in the track.
   const indicator = useAnimatedStyle(() => ({
+    position: "absolute",
+    ...(line ? { bottom: 0, height: 2 } : { top: 2, bottom: 2 }),
     left: left.get(),
     width: width.get(),
     opacity: width.get() ? 1 : 0,
   }));
-
-  const line = variant === "line";
   return (
     <View
       role="tablist"
@@ -73,16 +78,14 @@ export function SegmentedControl<T extends string>({
         className,
       )}
     >
-      <AnimatedView
-        pointerEvents="none"
-        className={cn(
-          "absolute",
-          line
-            ? "bottom-0 h-0.5 rounded-full bg-foreground"
-            : "bottom-0.5 top-0.5 rounded-md bg-background shadow-sm",
-        )}
-        style={indicator}
-      />
+      <AnimatedView pointerEvents="none" style={indicator}>
+        <View
+          className={cn(
+            "flex-1",
+            line ? "rounded-full bg-foreground" : "rounded-md bg-background shadow-sm",
+          )}
+        />
+      </AnimatedView>
       {options.map((option, index) => {
         const active = index === selected;
         return (
@@ -91,7 +94,9 @@ export function SegmentedControl<T extends string>({
             role="tab"
             pressScale={false}
             accessibilityState={{ selected: active }}
-            accessibilityLabel={option.count ? `${option.label}, ${option.count}` : option.label}
+            accessibilityLabel={[option.label, option.count || undefined, option.dot]
+              .filter(Boolean)
+              .join(", ")}
             onLayout={(event) => {
               const layout = event.nativeEvent.layout;
               layouts.current[index] = layout;
@@ -126,6 +131,7 @@ export function SegmentedControl<T extends string>({
             {option.count ? (
               <Text className="text-xs text-muted-foreground">{option.count}</Text>
             ) : null}
+            {option.dot ? <View className="size-1.5 rounded-full bg-primary" /> : null}
           </Pressable>
         );
       })}
