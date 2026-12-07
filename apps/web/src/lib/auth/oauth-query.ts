@@ -28,13 +28,33 @@ export type ConnectionRequest = {
  */
 export function connectionSignIn(connection: ConnectionRequest | undefined) {
   const valid = connection?.status === "valid";
-  const refused = connection?.status === "expired" || connection?.status === "invalid";
+  const refused = !!connection && connection.status !== "valid" && connection.status !== "checking";
   return {
     line: valid ? connectingLine : undefined,
     notice: refused ? invalidRequestNotice : undefined,
     send: valid ? connection.request : undefined,
     checking: connection?.status === "checking",
   };
+}
+
+/** A request that an Allow or Cancel already decided: Back after Allow, or a second tab. */
+export const usedRequestNotice =
+  "This connection request was already used or has expired. Go back to the assistant and connect again.";
+
+/**
+ * What the consent page shows, in this order: the request's own check comes first, signed in or
+ * not, so a dead link never asks anyone to sign in. Only a valid request leads to sign-in, and
+ * only a signed-in user to the consent context, which needs the session on the server too.
+ */
+export function consentPageStep(input: {
+  status: "checking" | SignedRequestStatus;
+  session: "pending" | "signed-out" | "signed-in";
+}): "loading" | "dead" | "used" | "sign-in" | "consent" {
+  if (input.status === "checking") return "loading";
+  if (input.status === "used") return "used";
+  if (input.status !== "valid") return "dead";
+  if (input.session === "pending") return "loading";
+  return input.session === "signed-in" ? "consent" : "sign-in";
 }
 
 /** Why a sign-in for an assistant's app does not go on to consent, in words for the owner. */

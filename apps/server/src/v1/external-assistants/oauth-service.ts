@@ -28,6 +28,12 @@ const expired = () =>
     "This sign-in link is not valid or has expired. Start again from your assistant.",
   );
 
+const used = () =>
+  new ServiceError(
+    "CONFLICT",
+    "This connection request was already used. Go back to the assistant and connect again.",
+  );
+
 const refusals: Record<ExternalConsentRefusal, () => ServiceError> = {
   unavailable: () =>
     new ServiceError(
@@ -57,11 +63,15 @@ export function createExternalAssistantOAuthService({
   publish: CommittedPublisher;
   /** The server's public base URL, where each assistant's MCP URL starts. */
   apiURL: string;
-  gateway: Pick<ExternalOAuthGateway, "verifySignedQuery" | "consent">;
+  gateway: Pick<
+    ExternalOAuthGateway,
+    "verifySignedQuery" | "usedSignedQuery" | "claimSignedQuery" | "consent"
+  >;
 }) {
   /** The assistant a verified request asks for, if the signed-in user may allow it. */
   async function consentTarget(scope: IdentityScope, oauthQuery: string) {
     if (!(await gateway.verifySignedQuery(oauthQuery))) throw expired();
+    if (await gateway.usedSignedQuery(oauthQuery)) throw used();
     const request = new URLSearchParams(oauthQuery);
     const clientId = request.get("client_id");
     const resources = request.getAll("resource");
@@ -77,12 +87,14 @@ export function createExternalAssistantOAuthService({
     /**
      * For the sign-in page, before it asks for credentials: whether this exact string is a
      * request the provider accepts now. Only the provider's own signature and expiry check runs:
-     * no session, no database, nothing about the client, resource or assistant. A request that
-     * fails with a past `exp` is `expired`, any other failure `invalid`; both need a new request.
+     * no session, nothing about the client, resource or assistant; only whether this exact
+     * request was already decided. A request that fails with a past `exp` is `expired`, any
+     * other failure `invalid`; all but `valid` need a new request.
      */
     requestStatus(this: void, oauthQuery: string) {
       return serviceResult(async (): Promise<ExternalAssistantRequestStatus> => {
-        if (await gateway.verifySignedQuery(oauthQuery)) return { status: "valid" };
+        if (await gateway.verifySignedQuery(oauthQuery))
+          return { status: (await gateway.usedSignedQuery(oauthQuery)) ? "used" : "valid" };
         const expiry = Number(new URLSearchParams(oauthQuery).get("exp"));
         const past = Number.isFinite(expiry) && expiry > 0 && expiry * 1000 < Date.now();
         return { status: past ? "expired" : "invalid" };
@@ -115,6 +127,8 @@ export function createExternalAssistantOAuthService({
       return serviceResult(async (): Promise<ExternalAssistantConsentResult> => {
         const target = input.accept ? await consentTarget(scope, input.oauthQuery) : undefined;
         if (!target && !(await gateway.verifySignedQuery(input.oauthQuery))) throw expired();
+        // One decision per request: Back after Allow, or a second tab, must not get another code.
+        if (!(await gateway.claimSignedQuery(input.oauthQuery))) throw used();
         let redirectUrl: string;
         try {
           redirectUrl = await gateway.consent({ headers, ...input });

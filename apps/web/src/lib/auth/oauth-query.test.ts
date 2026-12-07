@@ -6,6 +6,7 @@ import { authSearch } from "./navigation";
 import {
   connectingLine,
   connectionSignIn,
+  consentPageStep,
   invalidRequestNotice,
   oauthSignInStep,
   signedRequest,
@@ -156,4 +157,25 @@ test("after a sign-in with a request: consent, email verification, or the app", 
   // An ordinary sign-in keeps its own path, including the verify-email page.
   expect(oauthSignInStep({ verificationRequired: true }, undefined)).toBeUndefined();
   expect(oauthSignInStep({ verificationRequired: false }, undefined)).toBeUndefined();
+});
+
+test("the consent page checks the request before the session, and asks to sign in only for a valid one", () => {
+  // Dead or used links say so at once, signed in or not, without a sign-in prompt.
+  for (const session of ["pending", "signed-out", "signed-in"] as const) {
+    expect(consentPageStep({ status: "invalid", session })).toBe("dead");
+    expect(consentPageStep({ status: "expired", session })).toBe("dead");
+    expect(consentPageStep({ status: "used", session })).toBe("used");
+    expect(consentPageStep({ status: "checking", session })).toBe("loading");
+  }
+  // A valid request: sign in when signed out, the consent context when signed in.
+  expect(consentPageStep({ status: "valid", session: "signed-out" })).toBe("sign-in");
+  expect(consentPageStep({ status: "valid", session: "signed-in" })).toBe("consent");
+  expect(consentPageStep({ status: "valid", session: "pending" })).toBe("loading");
+});
+
+test("a used request on the sign-in page is refused like an expired one", () => {
+  expect(connectionSignIn({ request: signedQuery, status: "used" })).toMatchObject({
+    notice: invalidRequestNotice,
+    send: undefined,
+  });
 });

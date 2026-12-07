@@ -10,6 +10,7 @@ import {
   oauthConsent,
   oauthResource,
   session,
+  verification,
 } from "@substrate/database/schema";
 import { ensureHumanActor, measureDatabaseWork } from "@substrate/database/trusted";
 
@@ -756,7 +757,7 @@ test("the sign-in hand-off keeps the signed request intact at every hop and cont
   ).toMatchObject({ success: false, error: { code: "NOT_FOUND" } });
 });
 
-const requestStatus = z.object({ status: z.enum(["valid", "expired", "invalid"]) });
+const requestStatus = z.object({ status: z.enum(["valid", "expired", "used", "invalid"]) });
 /** Past the provider's 10-minute lifetime of a signed request. */
 const afterExpiry = () => setSystemTime(new Date(Date.now() + 11 * 60_000));
 afterEach(() => setSystemTime());
@@ -858,4 +859,39 @@ test("an expired request on Allow is refused before anything is stored", async (
     .from(externalAssistants)
     .where(eq(externalAssistants.id, dotsId));
   expect(row!.connectedAt).toBeNull();
+});
+
+test("a request is decided once: a replay after Allow or Cancel is refused as used", async () => {
+  await f.verifyEmails();
+  const fx = fixture();
+  const owner = await signIn(fx, "alice", "alice@example.com");
+  const dotsId = await createAssistant(fx, owner, "openai_dots", "Dots");
+  const mcpUrl = externalMcpUrl(api, dotsId);
+  const status = (oauthQuery: string) =>
+    call(fx, "", "/oauth/request-status", { oauthQuery }, requestStatus);
+  const decide = (oauthQuery: string, accept: boolean) =>
+    call(fx, owner, "/oauth/consent", { oauthQuery, accept }, z.unknown());
+  const used = { success: false, error: { code: "CONFLICT" } };
+
+  // Cancel, then Allow on the same request: refused, so no consent comes from a cancelled request.
+  // This runs first: once a consent is stored, the provider skips the consent page altogether.
+  const cancelled = (await providerPage(fx, await authorize(fx, owner, mcpUrl, pkce().challenge)))
+    .oauthQuery;
+  expect(await decide(cancelled, false)).toMatchObject({ success: true });
+  expect(await decide(cancelled, true)).toMatchObject(used);
+  expect(await f.db.select().from(oauthConsent)).toEqual([]);
+
+  // Allow, then the browser's Back: the page and every decision read the request as used, and
+  // the provider issues no second code for it.
+  const allowed = (await providerPage(fx, await authorize(fx, owner, mcpUrl, pkce().challenge)))
+    .oauthQuery;
+  expect(await decide(allowed, true)).toMatchObject({ success: true });
+  const codes = await f.db.select().from(verification);
+  expect(await status(allowed)).toEqual({ success: true, data: { status: "used" } });
+  expect(
+    await call(fx, owner, "/oauth/consent-context", { oauthQuery: allowed }, z.unknown()),
+  ).toMatchObject(used);
+  expect(await decide(allowed, true)).toMatchObject(used);
+  expect(await decide(allowed, false)).toMatchObject(used);
+  expect(await f.db.select().from(verification)).toEqual(codes);
 });
