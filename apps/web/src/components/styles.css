@@ -289,6 +289,8 @@
   }
   html {
     @apply font-sans;
+    /* A double tap must not zoom the app on phones. Pinch zoom and scrolling stay. */
+    touch-action: manipulation;
     font-optical-sizing: auto;
     color-scheme: light;
   }
