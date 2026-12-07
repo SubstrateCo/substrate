@@ -6,9 +6,9 @@ import { cn } from "@/lib/utils";
 /** An unread or mention count. Matches the web `CountBadge`: one primary pill for every count. */
 function CountBadge({
   className,
-  children,
+  label,
   ...props
-}: Omit<React.ComponentProps<typeof View>, "children"> & { children: string }) {
+}: Omit<React.ComponentProps<typeof View>, "children"> & { label: string }) {
   return (
     <View
       className={cn(
@@ -17,7 +17,7 @@ function CountBadge({
       )}
       {...props}
     >
-      <Text className="text-xs font-semibold leading-none text-primary-foreground">{children}</Text>
+      <Text className="text-xs font-semibold leading-none text-primary-foreground">{label}</Text>
     </View>
   );
 }

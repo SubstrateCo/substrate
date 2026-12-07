@@ -1,5 +1,6 @@
 import { AuthScreen } from "@/components/auth";
 import { authModeForPath } from "@/features/auth/navigation";
+import { asHref } from "@/features/workspace/routes";
 import { firstParam } from "@/lib/navigation";
 import { router, useLocalSearchParams, usePathname } from "expo-router";
 
@@ -28,7 +29,7 @@ export function AuthRoute() {
           });
         } else {
           // `destination` passed `authDestination`: a known workspace route or `/organizations`.
-          router.replace(destination ?? "/");
+          router.replace(asHref(destination ?? "/"));
         }
       }}
       onModeChange={(mode, email) => {

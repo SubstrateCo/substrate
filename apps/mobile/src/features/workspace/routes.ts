@@ -1,5 +1,6 @@
 import { contactsApp, inboxApp, settingsApp, workspaceApps, type WorkspaceRoute } from "./apps";
 import { isScreenRecord, screenRecordKinds, type RecordTarget } from "@/lib/navigation";
+import type { Href } from "expo-router";
 
 const identifierPattern = "[a-zA-Z0-9_-]{1,200}";
 const identifier = new RegExp(`^${identifierPattern}$`);
@@ -22,6 +23,15 @@ export const crmSections = ["deals", "pipeline", "reports", "settings"] as const
 export const interactionsSections = ["timeline", "activity", "people", "companies"] as const;
 
 /** Appends the defined parameters. Callers pass identifiers or known values only. */
+/**
+ * The route to hand to the router. A path built here is a real route, but typed routes cannot
+ * express a path assembled at runtime.
+ */
+export function asHref(path: string): Href {
+  // SAFETY: callers pass a path from the builders or validator in this file, which are real routes.
+  return path as Href;
+}
+
 function withQuery(path: string, params: Record<string, string | undefined> = {}) {
   const query = new URLSearchParams();
   for (const [name, value] of Object.entries(params)) if (value) query.set(name, value);

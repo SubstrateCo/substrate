@@ -64,14 +64,18 @@ export function ConversationRow({
         {name}
       </Text>
       {conversation.mentionCount > 0 ? (
-        <CountBadge accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {`@${conversation.mentionCount > 99 ? "99+" : conversation.mentionCount}`}
-        </CountBadge>
+        <CountBadge
+          label={`@${conversation.mentionCount > 99 ? "99+" : conversation.mentionCount}`}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        />
       ) : null}
       {conversation.mentionCount === 0 && unread ? (
-        <CountBadge accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {conversation.unreadCount > 99 ? "99+" : String(conversation.unreadCount)}
-        </CountBadge>
+        <CountBadge
+          label={conversation.unreadCount > 99 ? "99+" : String(conversation.unreadCount)}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        />
       ) : null}
     </Button>
   );

@@ -8,7 +8,7 @@ import { ScreenHeader, WorkspaceScreen } from "./screen";
 import { RecordDetail } from "@/features/records";
 import { EmptyState, ErrorState, LoadingRows } from "@/features/records/ui/states";
 import { useWorkspace } from "@/features/workspace/context";
-import { recordHref } from "@/features/workspace/routes";
+import { asHref, recordHref } from "@/features/workspace/routes";
 import { useWorkspaceNavigation } from "@/features/workspace/use-workspace-navigation";
 import {
   firstParam,
@@ -68,7 +68,7 @@ function UnresolvedRecord({ id }: { id: string }) {
   const target = type ? recordTargetFor(type, id, label?.location) : undefined;
   const elsewhere = target && !isScreenRecord(target) ? recordHref(navigation.route, target) : null;
   useEffect(() => {
-    if (elsewhere) router.replace(elsewhere);
+    if (elsewhere) router.replace(asHref(elsewhere));
   }, [elsewhere]);
   if (labels.isPending || elsewhere) return <LoadingRows label="Opening record" />;
   if (target && isScreenRecord(target)) return <RecordScreen target={target} />;
