@@ -1,6 +1,11 @@
 import { appSection } from "../../agent-tools/defaults.ts";
 import { appGuides, startupSkills } from "../../agent-tools/skills/registry.ts";
-import { mcpTools, toolApps, type McpToolName } from "../../agent-tools/tools/registry.ts";
+import {
+  mcpTools,
+  toolApps,
+  toolCallPolicy,
+  type McpToolName,
+} from "../../agent-tools/tools/registry.ts";
 import { optionalAppIds } from "../../apps/index.ts";
 import {
   EXTERNAL_INSTRUCTIONS_HEAD_LIMIT,
@@ -126,6 +131,47 @@ test("no external text uses terms that exist only for internal agents", () => {
     );
   });
   expect(found).toEqual([]);
+});
+
+// External callers have their own reply, and search is the operation finder: both exist for them.
+const deniedTools = (Object.keys(mcpTools) as McpToolName[]).filter(
+  (name) => toolCallPolicy(name, "external") === "deny" && name !== "reply" && name !== "search",
+);
+
+/**
+ * How text names a denied tool. A name with an underscore is no English word, so any mention
+ * counts. A one-word name, such as remember or subscribe, counts only in backticks or as a call,
+ * so that the owner phrases in app purposes do not trip it.
+ */
+function namesTool(text: string, name: string) {
+  return name.includes("_")
+    ? new RegExp(`\\b${name}\\b`).test(text)
+    : new RegExp(`\`${name}\\b|\\b${name}\\s*[({]`).test(text);
+}
+
+test("no external text teaches a tool that external callers cannot call", () => {
+  expect(deniedTools).toContain("share_record");
+  const texts = {
+    policy: externalPolicy,
+    instructions: externalInstructions({ ...input, enabledApps: allApps }),
+    ...Object.fromEntries(
+      externalSkills(allApps).map((skill) => [skill.name, skill.description + skill.content]),
+    ),
+  };
+  const found = Object.entries(texts).flatMap(([source, text]) =>
+    deniedTools.filter((name) => namesTool(text, name)).map((name) => `${source} names ${name}`),
+  );
+  expect(found).toEqual([]);
+});
+
+test("no external text describes attachments or questions on reply, which it does not take", () => {
+  const texts = [
+    externalPolicy,
+    externalInstructions({ ...input, enabledApps: allApps }),
+    ...externalSkills(allApps).map((skill) => skill.description + skill.content),
+  ];
+  const onReply = /reply\.(attachments|ask)\b|`(attachments|ask)` on `reply`/;
+  expect(texts.filter((text) => onReply.test(text))).toEqual([]);
 });
 
 test("every substitution still finds its text in the source", () => {
