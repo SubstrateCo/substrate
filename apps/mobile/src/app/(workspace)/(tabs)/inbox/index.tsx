@@ -1,6 +1,5 @@
-import { AppPlaceholder } from "@/components/workspace/app-placeholder";
-import { Inbox } from "lucide-react-native";
+import { InboxScreen } from "@/components/inbox/inbox-screen";
 
 export default function InboxRoute() {
-  return <AppPlaceholder title="Inbox" icon={Inbox} />;
+  return <InboxScreen />;
 }

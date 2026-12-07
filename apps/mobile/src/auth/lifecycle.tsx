@@ -12,6 +12,8 @@ import { clearPrivateQueries, watchAccessFailures } from "../queries/privacy";
 import { createRealtimeCache } from "../queries/realtime/cache";
 import { resetPrivateState } from "./private-state";
 import { changeRevalidatesSession } from "./session-events";
+import { NotificationEffects } from "@/features/notifications/effects";
+import { presenceHub } from "@/features/presence/presence-hub";
 import { addNetworkStateListener } from "expo-network";
 
 export function MobileLifecycle({
@@ -25,6 +27,8 @@ export function MobileLifecycle({
 }) {
   const queryClient = useQueryClient();
   const [realtime] = useState(createMobileRealtime);
+  // Presence rides on this workspace's connection: who the screens show, and what is open.
+  useEffect(() => presenceHub.attach(realtime, organizationId), [realtime, organizationId]);
 
   useLayoutEffect(() => {
     clearPrivateQueries(queryClient);
@@ -130,5 +134,5 @@ export function MobileLifecycle({
       void realtime.disconnect();
     };
   }, [userId, organizationId, queryClient, realtime, revalidate]);
-  return null;
+  return <NotificationEffects userId={userId} organizationId={organizationId} />;
 }

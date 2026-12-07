@@ -17,6 +17,7 @@ import { MobileLifecycle } from "./lifecycle";
 import { resetPrivateState } from "./private-state";
 import { createSessionRevalidator, readUncachedSession } from "./revalidation";
 import { Toaster } from "@/components/ui/sonner";
+import { unregisterPush } from "@/lib/notifications/push";
 import { resetToasts } from "@/lib/toast";
 import { PortalHost } from "@rn-primitives/portal";
 import { LayoutAnimationConfig } from "react-native-reanimated";
@@ -80,6 +81,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setChanging(true);
       clear();
       try {
+        // The session ends with sign-out, so its push token goes first, while it can still ask.
+        await unregisterPush().catch(() => {});
         const response = await authClient.signOut();
         if (response.error) throw new Error(response.error.message ?? "Could not sign out.");
         await refresh();

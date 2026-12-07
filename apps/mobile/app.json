@@ -46,10 +46,7 @@
         }
       ],
       "expo-image",
-      [
-        "expo-notifications",
-        { "icon": "./assets/notification-icon.png", "color": "#195daa" }
-      ],
+      ["expo-notifications", { "icon": "./assets/notification-icon.png", "color": "#195daa" }],
       "@react-native-community/datetimepicker"
     ],
     "experiments": {
