@@ -1,4 +1,5 @@
 import { BODIES, WORLDS } from "../config/presets.ts";
+import { CHARACTERS } from "./characters/registry.ts";
 import { AvatarController, type ControllerInput } from "./controller.ts";
 import type { Frame } from "./frame/frame.ts";
 import { MOOD_TARGETS } from "./moods.ts";
@@ -191,8 +192,9 @@ for (const body of BODIES)
                 const styles = rendered.render(frame, run.styles);
                 const at = `${world}/${ambient}/${mood}/${named}${run.label} at ${now}ms`;
                 const still = new AvatarController(3, input, 0).still(now, ENV).body;
+                // A body with its own outline moves it with its clock and its flex.
                 violations.check(
-                  frame.body === still,
+                  CHARACTERS[body].outline !== undefined || frame.body === still,
                   () => `${at}: body ${frame.body} != ${still}`,
                 );
                 violations.check(frame.matrix.every(Number.isFinite), () => `${at}: matrix`);

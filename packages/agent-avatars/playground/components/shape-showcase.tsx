@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { encodeAvatarCode, readableEyeColors } from "../../src/config/code.ts";
 import {
   AgentAvatar,
+  AMBIENT_LEVELS,
   AVAILABLE_BODIES,
   BODY_COLOR_NAMES,
   DEFAULT_CONFIG,
@@ -10,6 +11,7 @@ import {
   MOODS,
   WORLDS,
   type AgentAvatarHandle,
+  type AmbientLevel,
   type AvatarBody,
   type BodyColorName,
   type Gesture,
@@ -79,6 +81,7 @@ export function AvatarShowcase() {
   const [running, setRunning] = useState(true);
   const [all, setAll] = useState(true);
   const [world, setWorld] = useState<World>("floor");
+  const [ambient, setAmbient] = useState<AmbientLevel>("lively");
   const bodies = all ? AVAILABLE_BODIES : FEATURED;
   return (
     <div className={`shape-showcase page${dark ? " dark" : ""}`}>
@@ -104,7 +107,7 @@ export function AvatarShowcase() {
               <AgentAvatar
                 {...look(body, color)}
                 size={160}
-                ambient="off"
+                ambient={ambient}
                 animated={running}
                 seed={body}
                 sleepAfter={0}
@@ -144,6 +147,20 @@ export function AvatarShowcase() {
             <option value="space">Floating</option>
           </select>
         </label>
+        <label>
+          Unprompted actions
+          <select
+            value={ambient}
+            onChange={(event) => {
+              const selected = AMBIENT_LEVELS.find((name) => name === event.target.value);
+              if (selected) setAmbient(selected);
+            }}
+          >
+            {AMBIENT_LEVELS.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+        </label>
         <button aria-pressed={dark} onClick={() => setDark(!dark)}>
           {dark ? "Light background" : "Dark background"}
         </button>
@@ -179,7 +196,7 @@ export function AvatarShowcase() {
                     mood={mood}
                     size={100}
                     world={world}
-                    ambient="off"
+                    ambient={ambient}
                     animated={running}
                     sleepAfter={0}
                     seed={`${body}-${mood}`}
@@ -195,7 +212,7 @@ export function AvatarShowcase() {
                   mood="listening"
                   size={100}
                   world={world}
-                  ambient="off"
+                  ambient={ambient}
                   animated={running}
                   sleepAfter={0}
                   seed={`${body}-speaking`}
@@ -220,7 +237,7 @@ export function AvatarShowcase() {
                   <AgentAvatar
                     {...look(body, color)}
                     size={size}
-                    ambient="off"
+                    ambient={ambient}
                     animated={running}
                     sleepAfter={0}
                     seed={body}

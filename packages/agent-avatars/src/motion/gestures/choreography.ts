@@ -32,9 +32,9 @@ export interface Kick {
   velocity: number;
 }
 
-type AmbientPick = { motion: Motion } | { kick: Kick };
+export type AmbientPick = { motion: Motion } | { kick: Kick };
 
-interface Ambient {
+export interface Ambient {
   every: readonly [number, number];
   picks: readonly AmbientPick[];
   space?: readonly AmbientPick[];
@@ -63,8 +63,13 @@ const AMBIENT: Partial<Record<Mood, Ambient>> = {
   },
 };
 
-export function ambientDelay(mood: Mood, random: () => number): number {
-  const ambient = AMBIENT[mood];
+/** `own` is a body's own ambient set. It replaces the shared set for the moods it names. */
+export function ambientDelay(
+  mood: Mood,
+  random: () => number,
+  own?: Partial<Record<Mood, Ambient>>,
+): number {
+  const ambient = own?.[mood] ?? AMBIENT[mood];
   if (!ambient) return 8;
   const [min, max] = ambient.every;
   return min + random() * (max - min);
@@ -81,8 +86,9 @@ export function pickAmbient(
   world: World,
   level: AmbientLevel,
   random: () => number,
+  own?: Partial<Record<Mood, Ambient>>,
 ): AmbientPick | null {
-  const ambient = AMBIENT[mood];
+  const ambient = own?.[mood] ?? AMBIENT[mood];
   if (!ambient || level === "off") return null;
   const all = world === "space" ? [...ambient.picks, ...(ambient.space ?? [])] : ambient.picks;
   const picks = level === "subtle" ? all.filter(isSubtle) : all;

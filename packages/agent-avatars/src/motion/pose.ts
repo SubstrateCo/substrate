@@ -20,6 +20,8 @@ export interface Pose {
   lidInner: number;
   lidOuter: number;
   blush: number;
+  /** How far the outline leaves its rest shape. 0 at rest; each body's character reads it. */
+  flex: number;
 }
 
 export const POSE_KEYS = [
@@ -41,6 +43,7 @@ export const POSE_KEYS = [
   "lidInner",
   "lidOuter",
   "blush",
+  "flex",
 ] as const satisfies readonly (keyof Pose)[];
 
 export function poseRecord<T>(value: (key: keyof Pose) => T): Record<keyof Pose, T> {
@@ -63,6 +66,7 @@ export function poseRecord<T>(value: (key: keyof Pose) => T): Record<keyof Pose,
     lidInner: value("lidInner"),
     lidOuter: value("lidOuter"),
     blush: value("blush"),
+    flex: value("flex"),
   };
 }
 
@@ -93,6 +97,7 @@ export const NEUTRAL_POSE: MoodPose = {
   lidInner: 0,
   lidOuter: 0,
   blush: 0,
+  flex: 0,
   eyeKind: "open",
   eyeSpin: 0,
   blinks: true,

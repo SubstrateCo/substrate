@@ -6,6 +6,8 @@ import { radialPath } from "../geometry/path.ts";
 import { Attention } from "./behaviors/attention.ts";
 import { Blinking } from "./behaviors/blinking.ts";
 import { Breathing } from "./behaviors/breathing.ts";
+import type { BodyCharacter } from "./characters/character.ts";
+import { CHARACTERS } from "./characters/registry.ts";
 import { BODY_RADIUS, buildFrame, type Frame } from "./frame/frame.ts";
 import {
   ambientDelay,
@@ -14,7 +16,7 @@ import {
   transitionMotion,
   type Kick,
 } from "./gestures/choreography.ts";
-import { MOTIONS, type Motion, type MotionParams } from "./gestures/gestures.ts";
+import { MOTIONS, type Motion, type MotionParams, type MotionSpec } from "./gestures/gestures.ts";
 import { LumenMotion } from "./lumen/lumen.ts";
 import { MOOD_TARGETS } from "./moods.ts";
 import { createNoise, type Noise } from "./noise.ts";
@@ -68,6 +70,7 @@ const SPRINGS: Record<keyof Pose, SpringConfig> = {
   lidInner: { stiffness: 220, damping: 28 },
   lidOuter: { stiffness: 220, damping: 28 },
   blush: { stiffness: 40, damping: 12 },
+  flex: { stiffness: 200, damping: 20 },
 };
 
 const POKES_FOR_DIZZY = 4;
@@ -100,6 +103,7 @@ const turnsAway = (name: Motion) =>
 
 interface ActiveMotion {
   name: Motion;
+  spec: MotionSpec;
   start: number;
   params: MotionParams;
   requested: boolean;
@@ -158,6 +162,10 @@ export class AvatarController {
   private rendered: Frame | null = null;
   private semanticDirty = false;
   private readonly lumen: LumenMotion;
+  private character: BodyCharacter;
+  private bodyClock = 0;
+  private readonly tempo: Spring;
+  private drawnOutline = { clock: Number.NaN, flex: Number.NaN };
 
   constructor(
     seed: number,
@@ -174,8 +182,12 @@ export class AvatarController {
     this.random = seededRandom(seed);
     this.attention = new Attention(seededRandom(hashSeed(`${seed}:attention`)));
     this.breathing = new Breathing(seededRandom(hashSeed(`${seed}:breathing`)), now);
-    this.springs = poseRecord((key) => new Spring(NEUTRAL_POSE[key], SPRINGS[key]));
+    this.character = CHARACTERS[input.body];
+    this.springs = poseRecord(
+      (key) => new Spring(NEUTRAL_POSE[key], this.character.springs?.[key] ?? SPRINGS[key]),
+    );
     this.mood = input.mood;
+    this.tempo = new Spring(this.clockSpeed(), { stiffness: 20, damping: 9 });
     this.moodStart = now;
     this.blinking = new Blinking(
       seededRandom(hashSeed(`${seed}:blinking`)),
@@ -189,7 +201,7 @@ export class AvatarController {
       this.random() * Math.PI * 2,
       input.ambient,
     );
-    this.nextAmbient = now + ambientDelay(input.mood, this.random) * 1000;
+    this.nextAmbient = now + ambientDelay(input.mood, this.random, this.character.ambient) * 1000;
     this.eyeSwap = { current: "open", next: null, start: now, duration: 110, from: 1, value: 1 };
     const progress = new Spring(1, { stiffness: 300, damping: 35 });
     this.morph = { from: bodyRadii(input.body, 0), to: input.body, progress, startAt: now };
@@ -197,6 +209,19 @@ export class AvatarController {
 
   get currentMood(): Mood {
     return this.mood;
+  }
+
+  /**
+   * How fast the body's own clock runs. It stays stopped for a body without a tempo, for an
+   * avatar that does nothing unprompted, and for a quiet avatar that only waits: most avatars
+   * on a page are those, and a stopped clock keeps the drawn outline.
+   */
+  private clockSpeed(): number {
+    const { ambient } = this.input;
+    const tempo = this.character.tempo;
+    const quietWait = ambient === "subtle" && this.mood === "waiting";
+    if (!tempo || ambient === "off" || quietWait) return 0;
+    return tempo[this.mood] ?? 1;
   }
 
   private animationTime(wallNow: number): number {
@@ -218,6 +243,9 @@ export class AvatarController {
       this.morph.to = input.body;
       this.morph.progress.settle(0);
       this.morph.startAt = now + MORPH_DELAY_MS;
+      this.character = CHARACTERS[input.body];
+      for (const key of POSE_KEYS)
+        this.springs[key].configure(this.character.springs?.[key] ?? SPRINGS[key]);
       if (this.pausedAt === null) this.playAuto("turnAround", now);
     }
     if (input.mood !== this.input.mood && this.pausedAt === null) {
@@ -249,9 +277,9 @@ export class AvatarController {
   }
 
   private startMotion(name: Motion, now: number, params: MotionParams, requested: boolean): void {
-    const spec = MOTIONS[name];
-    const incoming = this.motionDelta(name, 0, params, requested);
-    const next = this.motionDelta(name, 0.001 / spec.duration, params, requested);
+    const spec = this.character.motions?.[name] ?? MOTIONS[name];
+    const incoming = this.motionDelta(name, spec, 0, params, requested);
+    const next = this.motionDelta(name, spec, 0.001 / spec.duration, params, requested);
     const age = this.displayedAt === null ? Infinity : Math.max(0, now - this.displayedAt);
     const fresh = MOTION_KEYS.every(
       (key) =>
@@ -278,6 +306,7 @@ export class AvatarController {
     }
     this.motion = {
       name,
+      spec,
       start: now,
       params,
       requested,
@@ -289,11 +318,12 @@ export class AvatarController {
 
   private motionDelta(
     name: Motion,
+    spec: MotionSpec,
     p: number,
     params: MotionParams,
     requested: boolean,
   ): PoseDelta {
-    const delta = MOTIONS[name].delta(p, params);
+    const delta = spec.delta(p, params);
     if (!requested && name === "nod") {
       // Ambient acknowledgements stay small; requested nods keep their authored range.
       delta.pitch = (delta.pitch ?? 0) * 0.75;
@@ -365,8 +395,9 @@ export class AvatarController {
     this.reaction = { mood: petted ? "love" : "happy", start: now, until: now + 2400 };
   }
 
-  private currentRadii(t: number): number[] {
-    const to = bodyRadii(this.morph.to, t + this.blobOffset);
+  private currentRadii(t: number, flex = 0): number[] {
+    const rest = bodyRadii(this.morph.to, t + this.blobOffset);
+    const to = CHARACTERS[this.morph.to].outline?.(rest, { clock: this.bodyClock, flex }) ?? rest;
     const p = this.morph.progress.value;
     const out = Array.from<number>({ length: PROFILE_SAMPLES });
     for (let i = 0; i < PROFILE_SAMPLES; i++) {
@@ -376,7 +407,7 @@ export class AvatarController {
     return out;
   }
 
-  private bodyPath(t: number): string {
+  private bodyPath(t: number, flex: number): string {
     const progress = this.morph.progress;
     const close = Math.abs(progress.value - 1) < 2e-3 && Math.abs(progress.velocity) < 2e-2;
     if (progress.value !== 1 && close) {
@@ -384,8 +415,16 @@ export class AvatarController {
       this.cachedBody = null;
     }
     const settled = progress.value === 1 && progress.velocity === 0;
-    if (this.cachedBody === null || !settled || this.morph.to === "blob") {
-      this.cachedBody = radialPath(this.currentRadii(t), BODY_RADIUS);
+    // A moving outline is drawn again only when its clock or its flex moved.
+    const drawn = this.drawnOutline;
+    const outlineFlex = Math.round(flex * 500) / 500;
+    const moved =
+      CHARACTERS[this.morph.to].outline !== undefined &&
+      (drawn.clock !== this.bodyClock || drawn.flex !== outlineFlex);
+    const changing = !settled || this.morph.to === "blob" || moved;
+    if (this.cachedBody === null || changing) {
+      this.cachedBody = radialPath(this.currentRadii(t, outlineFlex), BODY_RADIUS);
+      this.drawnOutline = { clock: this.bodyClock, flex: outlineFlex };
     }
     return this.cachedBody;
   }
@@ -409,14 +448,17 @@ export class AvatarController {
     if (next !== this.mood) {
       this.mood = next;
       this.moodStart = now;
-      this.nextAmbient = now + ambientDelay(next, this.random) * 1000;
+      this.nextAmbient = now + ambientDelay(next, this.random, this.character.ambient) * 1000;
     }
   }
 
   private targetPose(now: number, env: Environment, still = false, dt = 0): MoodPose {
+    const moodTime = (now - this.moodStart) / 1000;
+    const shared = MOOD_TARGETS[this.mood](moodTime, this.noise, this.input.ambient);
+    const own = this.character.moods?.[this.mood];
     const target: MoodPose = {
       ...NEUTRAL_POSE,
-      ...MOOD_TARGETS[this.mood]((now - this.moodStart) / 1000, this.noise, this.input.ambient),
+      ...(own ? own(shared, moodTime, this.noise, this.input.ambient) : shared),
     };
     const look = this.hover ?? (target.attentive ? env.look : null);
     const attention = this.attention.update({
@@ -515,6 +557,7 @@ export class AvatarController {
       breathStrength = 1.5;
     }
     this.breathStrength.step(breathStrength, dt);
+    this.bodyClock += this.tempo.step(this.clockSpeed(), dt) * dt;
     const target = this.targetPose(now, env, false, dt);
     const pose = poseRecord((key) => this.springs[key].step(target[key], dt));
     if (now >= this.morph.startAt) this.morph.progress.step(1, dt);
@@ -527,9 +570,10 @@ export class AvatarController {
 
   private runAmbient(now: number): void {
     if (now < this.nextAmbient) return;
-    this.nextAmbient = now + ambientDelay(this.mood, this.random) * 1000;
+    const own = this.character.ambient;
+    this.nextAmbient = now + ambientDelay(this.mood, this.random, own) * 1000;
     if (this.motion || this.sleep !== "awake") return;
-    const pick = pickAmbient(this.mood, this.input.world, this.input.ambient, this.random);
+    const pick = pickAmbient(this.mood, this.input.world, this.input.ambient, this.random, own);
     if (!pick) return;
     if (
       (this.attention.active || this.input.world === "space") &&
@@ -554,6 +598,7 @@ export class AvatarController {
     this.moodStart = now - 600;
     const target = this.targetPose(now, env, true);
     for (const key of POSE_KEYS) this.springs[key].settle(target[key]);
+    this.tempo.settle(this.clockSpeed());
     this.morph.progress.settle(1);
     this.cachedBody = null;
     this.motion = null;
@@ -572,7 +617,7 @@ export class AvatarController {
     const pose = poseRecord((key) => target[key]);
     this.particleKey = target.particles && `${this.mood}:${target.particles}`;
     this.particleStart = now - 1000;
-    this.nextAmbient = now + ambientDelay(this.mood, this.random) * 1000;
+    this.nextAmbient = now + ambientDelay(this.mood, this.random, this.character.ambient) * 1000;
     this.lastFrame = now;
     this.rendered = this.compose(now, pose, target, false);
     this.semanticDirty = false;
@@ -586,13 +631,14 @@ export class AvatarController {
     let kind = target.eyeKind;
     let displayed: PoseDelta = {};
     if (this.motion) {
-      const spec = MOTIONS[this.motion.name];
+      const spec = this.motion.spec;
       const p = (now - this.motion.start) / 1000 / spec.duration;
       if (p >= 1) {
         this.motion = null;
       } else {
         const delta = this.motionDelta(
           this.motion.name,
+          spec,
           Math.max(0, p),
           this.motion.params,
           this.motion.requested,
@@ -634,7 +680,7 @@ export class AvatarController {
 
     const geometry = bodyGeometry(this.morph.to);
     return buildFrame({
-      body: this.bodyPath(t),
+      body: this.bodyPath(t, pose.flex),
       fragments:
         this.morph.to === "lumen"
           ? this.lumen.sample(now, this.input.ambient, live, this.morph.progress.value === 1)
