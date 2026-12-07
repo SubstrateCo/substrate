@@ -23,6 +23,7 @@ import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { member } from "../../../core/organizations/schema";
 import { AccessDeniedError, ValidationError, violatedConstraint } from "../../../errors";
+import { deleteExternalAssistantDirectMessages } from "../../messaging/conversations/direct-messages/agent-dms";
 import { externalAssistantCredentials } from "./credentials.schema";
 import { and, count, eq, isNull, lt, or, sql } from "drizzle-orm";
 
@@ -204,6 +205,7 @@ export function createExternalAssistantRepository(
               isNull(externalAssistantCredentials.revokedAt),
             ),
           );
+        await deleteExternalAssistantDirectMessages(tx, userId, row.id);
         changed(tx, true);
         return null;
       });
