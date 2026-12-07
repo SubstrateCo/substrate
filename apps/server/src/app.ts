@@ -2,6 +2,7 @@ import { failure, publicFailure } from "@substrate/contracts/result";
 import { signalPath } from "@substrate/database/external-assistants";
 import { measureDatabaseWork } from "@substrate/database/trusted";
 
+import { authBasePath, createDiscoveryRoutes, createIssuerDiscoveryRoutes } from "./auth/discovery";
 import type { Auth } from "./auth/server";
 import { createDesktopRoutes } from "./desktop/routes";
 import { createExternalMcpRoutes } from "./mcp/endpoint";
@@ -64,6 +65,10 @@ export function createApp({
   // outside /api and its CORS, cookie and trusted-origin middleware. The renderer never calls it,
   // so it stays out of AppType.
   app.route("/mcp", createExternalMcpRoutes(services.externalMcp));
+  // OAuth discovery is public: registered before the /api middleware, so it gets `*` CORS without
+  // credentials and keeps its own short cache lifetime.
+  app.route("/.well-known", createDiscoveryRoutes(auth));
+  app.route(`${authBasePath}/.well-known`, createIssuerDiscoveryRoutes(auth));
   // Signal URLs carry no credential and are checked by hooks, not browsers: also outside /api.
   app.route(signalPath, createSignalRoutes(services.signals));
   return wired

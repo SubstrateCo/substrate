@@ -1,3 +1,4 @@
+import { deleteExpiredOAuthTokens } from "./core/authentication/oauth-retention";
 import { deleteExpiredSessions } from "./core/authentication/session-retention";
 import type { DatabaseExecutor } from "./core/executor";
 import { pruneOutbox } from "./core/outbox/outbox";
@@ -49,5 +50,7 @@ export async function pruneRecords(
       sessionBatchSize,
       sessionMaxBatches,
     ),
+    // A day past expiry, like sessions: a refresh at the expiry edge still finds its row.
+    expiredOAuthTokens: await drain((limit) => deleteExpiredOAuthTokens(db, ago(1), limit)),
   };
 }

@@ -1,4 +1,6 @@
 export * from "../core/authentication/schema";
+export * from "../core/authentication/api-keys.schema";
+export * from "../core/authentication/oauth.schema";
 export * from "../core/organizations/schema";
 export * from "../core/connections/schema";
 export * from "../core/apps/schema";

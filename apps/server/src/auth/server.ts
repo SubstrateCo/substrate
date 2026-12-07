@@ -1,5 +1,6 @@
 import { ac, roles } from "@substrate/contracts/auth/permissions";
 import { calendarProviders } from "@substrate/contracts/calendar";
+import { externalKeyPrefix } from "@substrate/contracts/external-assistants";
 import { managedPicture } from "@substrate/contracts/files/pictures";
 import {
   getRememberedOrganization,
@@ -17,12 +18,19 @@ import type { MailService } from "../mail/service";
 import type { CommittedPublisher } from "../shared/committed";
 import { isTrustedOrigin } from "../shared/origin/check";
 import {
+  apiKeyRateLimit,
+  disabledAuthPaths,
+  oauthScopes,
+  requireOAuthResource,
+} from "./external-access";
+import {
   calendarSocialProviders,
   checkGoogleGrantForStorage,
   googleRedirectLink,
   isCalendarProviderSignIn,
   requestedProvider,
 } from "./google/calendar-accounts";
+import { createMetadataFetch } from "./metadata-fetch";
 import { createOrganizationLifecycle } from "./organizations/lifecycle";
 import {
   organizationBody,
@@ -37,12 +45,15 @@ import {
 } from "./picture-policy";
 import type { createAuthPublisher } from "./realtime/publisher";
 import { normalizeUserName } from "./user-name";
+import { apiKey } from "@better-auth/api-key";
+import { cimd } from "@better-auth/cimd";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { electron } from "@better-auth/electron";
 import { expo } from "@better-auth/expo";
+import { oauthProvider } from "@better-auth/oauth-provider";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
-import { organization } from "better-auth/plugins";
+import { jwt, organization } from "better-auth/plugins";
 import { z } from "zod";
 
 const accountOwner = z.object({ userId: z.string() });
@@ -89,6 +100,7 @@ export function createAuth(deps: {
     baseURL: environment.apiURL,
     trustedOrigins: environment.trustedOrigins,
     secret: environment.authSecret,
+    disabledPaths: disabledAuthPaths,
     database: drizzleAdapter(db, { provider: "pg", schema }),
     session: { cookieCache: { enabled: true, maxAge: 60 } },
     socialProviders: calendarSocialProviders(environment.calendarProviders),
@@ -184,6 +196,7 @@ export function createAuth(deps: {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        requireOAuthResource(ctx);
         const { provider } = requestedProvider.parse(ctx.body);
         if (isCalendarProviderSignIn(ctx.path, provider))
           throw new APIError("FORBIDDEN", {
@@ -286,6 +299,27 @@ export function createAuth(deps: {
           }
         },
       }),
+      // Signs OAuth access and ID tokens and publishes their keys at /jwks. Sessions get no JWT.
+      jwt({ disableSettingJwtHeader: true }),
+      // External assistant keys. A key never stands in for a session.
+      apiKey({
+        defaultPrefix: externalKeyPrefix,
+        enableMetadata: true,
+        enableSessionForAPIKeys: false,
+        rateLimit: apiKeyRateLimit,
+      }),
+      // Each assistant's MCP URL is a resource; a client may request only resources linked to it.
+      oauthProvider({
+        scopes: oauthScopes,
+        loginPage: `${environment.webURL}/login`,
+        consentPage: `${environment.webURL}/oauth/consent`,
+        grantTypes: ["authorization_code", "refresh_token"],
+        accessTokenExpiresIn: 15 * 60,
+        refreshTokenReuseInterval: 30,
+        allowDynamicClientRegistration: false,
+        enforcePerClientResources: true,
+      }),
+      cimd({ fetchClientMetadataResource: createMetadataFetch() }),
     ],
   });
 }

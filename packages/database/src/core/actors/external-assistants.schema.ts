@@ -30,6 +30,8 @@ export const externalAssistants = pgTable(
     enabled: boolean("enabled").notNull().default(true),
     disabledApps: jsonb("disabled_apps").$type<AgentOptionalAppId[]>().notNull().default([]),
     verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    /** OAuth tokens issued before this instant are refused; null when no OAuth connection exists. */
+    oauthConnectedAt: timestamp("oauth_connected_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
