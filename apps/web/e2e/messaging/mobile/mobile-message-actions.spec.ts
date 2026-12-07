@@ -165,8 +165,9 @@ test("in a long chat, a hold opens the actions and one tap on Delete asks to con
     await page.getByRole("button", { name: "Cancel", exact: true }).tap();
 
     const edited = page.getByRole("article").filter({ hasText: "This message will be edited." });
-    await edited.getByRole("button", { name: "Open message actions", exact: true }).tap();
+    const releaseEdited = await hold(page, edited);
     await expect(sheet).toBeVisible();
+    await releaseEdited();
     await sheet.getByRole("button", { name: "Edit message", exact: true }).tap();
     await expect(sheet).toBeHidden();
     await expect(edited.getByRole("textbox")).toBeFocused();

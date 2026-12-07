@@ -1,5 +1,3 @@
-import type { PresenceState } from "@substrate/contracts/presence";
-
 import { useSearch } from "@tanstack/react-router";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -71,7 +69,6 @@ type MessageDialog =
 
 export function MessageItem({
   message,
-  authorPresence,
   grouped = false,
   threadRoot = false,
   onThread,
@@ -81,7 +78,6 @@ export function MessageItem({
   canMoveThread = false,
 }: {
   message: Message;
-  authorPresence?: PresenceState | "unknown";
   grouped?: boolean;
   threadRoot?: boolean;
   onThread?: (id: string) => void;
@@ -232,12 +228,7 @@ export function MessageItem({
                     <span className="relative mt-0.5 h-fit shrink-0">
                       <AgentWorkMood messageId={message.id}>
                         {(mood) => (
-                          <ActorAvatar
-                            actor={author}
-                            size="lg"
-                            mood={mood ?? undefined}
-                            presence={authorPresence}
-                          />
+                          <ActorAvatar actor={author} size="lg" mood={mood ?? undefined} />
                         )}
                       </AgentWorkMood>
                       <AgentWorkBadge messageId={message.id} />
@@ -267,7 +258,9 @@ export function MessageItem({
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="size-11"
+                // A hold opens the actions, so the button shows only for keyboard focus. Screen
+                // readers still reach it: the toolbar is hidden on touch.
+                className="size-11 not-focus-visible:sr-only"
                 aria-label="Open message actions"
                 aria-haspopup="dialog"
                 onClick={onOpenActions}

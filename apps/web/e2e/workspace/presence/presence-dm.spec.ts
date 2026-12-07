@@ -146,7 +146,11 @@ test("DM avatars show live presence in the sidebar and header on desktop and mob
             }
           }
         }
-        await expect(messages.getByRole("img", { name: "Active", exact: true })).toBeVisible();
+        // Presence is the person's state now, so their past messages do not carry it.
+        await expect(
+          messages.getByText("A direct message with live author presence."),
+        ).toBeVisible();
+        await expect(messages.getByRole("img", { name: "Active", exact: true })).toHaveCount(0);
         await captureScreenshot(page, `presence-dm-${viewport.name}`);
         if (viewport.name === "mobile-web")
           await page.getByRole("button", { name: "Back to conversations", exact: true }).click();
@@ -192,34 +196,31 @@ test("DM avatars show live presence in the sidebar and header on desktop and mob
     );
 
     await setMode("away");
-    await eachViewer(
-      "the participant shows as away",
-      async ({ viewport, page, header, messages, row }) => {
-        await expect(header.getByRole("img", { name: "Away", exact: true })).toBeVisible();
-        if (viewport.name === "mobile-web") {
-          await expectUnclippedPresence(header.getByRole("img", { name: "Away", exact: true }));
-          if (capturingScreenshots) {
-            for (const theme of ["light", "dark"] as const) {
-              await page.emulateMedia({ colorScheme: theme });
-              await captureScreenshot(page, `mobile-presence-header-away-${theme}`, {
-                fullPage: false,
-              });
-            }
+    await eachViewer("the participant shows as away", async ({ viewport, page, header, row }) => {
+      await expect(header.getByRole("img", { name: "Away", exact: true })).toBeVisible();
+      if (viewport.name === "mobile-web") {
+        await expectUnclippedPresence(header.getByRole("img", { name: "Away", exact: true }));
+        if (capturingScreenshots) {
+          for (const theme of ["light", "dark"] as const) {
+            await page.emulateMedia({ colorScheme: theme });
+            await captureScreenshot(page, `mobile-presence-header-away-${theme}`, {
+              fullPage: false,
+            });
           }
         }
-        await expect(
-          header.getByRole("img", { name: "Away", exact: true }).locator("svg"),
-        ).toHaveCSS("width", viewport.name === "mobile-web" ? "6px" : "8px");
-        await expect(messages.getByRole("img", { name: "Away", exact: true })).toBeVisible();
-        if (viewport.name === "desktop")
-          await expect(row.getByRole("img", { name: "Away", exact: true })).toBeVisible();
-      },
-    );
+      }
+      await expect(header.getByRole("img", { name: "Away", exact: true }).locator("svg")).toHaveCSS(
+        "width",
+        viewport.name === "mobile-web" ? "6px" : "8px",
+      );
+      if (viewport.name === "desktop")
+        await expect(row.getByRole("img", { name: "Away", exact: true })).toBeVisible();
+    });
 
     await setMode("offline");
     await eachViewer(
       "the participant shows as offline",
-      async ({ viewport, page, header, messages, row }) => {
+      async ({ viewport, page, header, row }) => {
         await expect(header.getByRole("img", { name: "Offline", exact: true })).toBeVisible();
         if (viewport.name === "mobile-web") {
           await expectUnclippedPresence(header.getByRole("img", { name: "Offline", exact: true }));
@@ -232,7 +233,6 @@ test("DM avatars show live presence in the sidebar and header on desktop and mob
             }
           }
         }
-        await expect(messages.getByRole("img", { name: "Offline", exact: true })).toBeVisible();
         if (viewport.name === "desktop")
           await expect(row.getByRole("img", { name: "Offline", exact: true })).toBeVisible();
       },
@@ -244,7 +244,7 @@ test("DM avatars show live presence in the sidebar and header on desktop and mob
       body: "A thread reply with the same live presence.",
     });
     await eachViewer(
-      "a thread reply shows the same live presence without a new watch",
+      "a thread shows no author presence and starts no new watch",
       async ({ page, messages, watches }) => {
         const watchesBeforeThread = watches.length;
         await messages
@@ -254,7 +254,7 @@ test("DM avatars show live presence in the sidebar and header on desktop and mob
           .click();
         const thread = page.getByRole("complementary", { name: "Thread", exact: true });
         await expect(thread.getByText("A thread reply with the same live presence.")).toBeVisible();
-        await expect(thread.getByRole("img", { name: "Offline", exact: true })).toHaveCount(2);
+        await expect(thread.getByRole("img", { name: "Offline", exact: true })).toHaveCount(0);
         expect(watches).toHaveLength(watchesBeforeThread);
       },
     );

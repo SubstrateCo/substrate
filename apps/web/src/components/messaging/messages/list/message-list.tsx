@@ -15,7 +15,6 @@ import {
   HistoryEdgeContent,
   type HistoryEdge,
 } from "@/components/messaging/messages/message-history";
-import { useActorPresence } from "@/components/presence/use-presence";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { formatDayLabel, isSameDay } from "@/lib/format/date";
@@ -80,11 +79,6 @@ export function MessageList({
     select: samePage,
   });
   const contextById = new Map(context.data?.map((row) => [row.messageId, row]));
-  const presence = useActorPresence(
-    messages
-      .filter((message) => message.authorType === "human")
-      .map((message) => message.authorActorEntityId),
-  );
   const pendingAgentReply = usePendingAgentReply();
   const lastId = messages.at(-1)?.id;
   const container = useRef<HTMLDivElement>(null);
@@ -255,11 +249,6 @@ export function MessageList({
   const item = ({ message, grouped }: { message: Message; grouped: boolean }) => (
     <MessageListRow
       message={message}
-      authorPresence={
-        message.authorType === "human"
-          ? (presence[message.authorActorEntityId] ?? "unknown")
-          : undefined
-      }
       grouped={grouped && !pendingAgentReply(previousIds.get(message.id) ?? "")}
       onThread={onThread}
       unreadReplies={unreadReplies?.get(message.id)}

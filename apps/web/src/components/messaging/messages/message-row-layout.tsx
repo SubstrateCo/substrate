@@ -27,7 +27,7 @@ export function MessageRowLayout({
   author: MessageRowAuthor;
   children: ReactNode;
   toolbar?: ReactNode;
-  /** The touch-only button that opens the actions sheet. */
+  /** The touch-only button that opens the actions sheet, for keyboards and screen readers. */
   touchActions?: ReactNode;
   onLongPress?: () => void;
   actionsOpen?: boolean;
@@ -46,7 +46,6 @@ export function MessageRowLayout({
         // A hold opens the actions sheet, so the browser's own text selection and callout
         // must not start. Copy text in the sheet replaces selection.
         "data-actions-open:bg-row-selected data-pressing:bg-row-hover pointer-coarse:select-none pointer-coarse:touch-callout-none",
-        touchActions && "pointer-coarse:pr-12",
         continued ? "py-0.5" : "pt-2 pb-0.5",
         highlighted &&
           "bg-row-selected before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-primary hover:bg-row-selected",
