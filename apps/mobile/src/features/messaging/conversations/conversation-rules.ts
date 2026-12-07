@@ -1,5 +1,7 @@
 import { conversationName } from "@substrate/contracts/messaging/conversations";
 import { isDirectConversation } from "@substrate/contracts/messaging/input";
+import type { UnreadRow } from "@substrate/contracts/messaging/read-state";
+import { shownInSidebar } from "@substrate/contracts/messaging/sidebar-rows";
 
 import type { Conversation, ConversationMember } from "../types";
 
@@ -10,31 +12,34 @@ export function conversationLabel(conversation: Named & { private: boolean }): s
   return conversation.kind === "channel" && !conversation.private ? `#${name}` : name;
 }
 
-export type UnreadRow = { conversationId: string; unreadCount: number; mentionCount: number };
-export type SidebarConversation = Conversation & { unreadCount: number; mentionCount: number };
+export type SidebarConversation = Conversation & {
+  unreadCount: number;
+  mentionCount: number;
+  badgeCount: number;
+};
 
-export function sidebarSections(
+/**
+ * The conversations the Messages list shows, with their unread counts: joined, not a record's
+ * discussion, and not hidden by the person unless it has unread messages or is open.
+ */
+export function sidebarConversations(
   conversations: readonly Conversation[],
   unread: readonly UnreadRow[] = [],
-) {
-  const rows: SidebarConversation[] = conversations.flatMap((conversation) => {
+  selectedId?: string,
+): SidebarConversation[] {
+  const counts = new Map(unread.map((row) => [row.conversationId, row]));
+  return conversations.flatMap((conversation) => {
     if (!conversation.joined || conversation.kind === "discussion") return [];
-    const counts = unread.find((row) => row.conversationId === conversation.id);
-    return [
-      {
-        ...conversation,
-        unreadCount: counts?.unreadCount ?? 0,
-        mentionCount: counts?.mentionCount ?? 0,
-      },
-    ];
+    const row = counts.get(conversation.id);
+    const counted = {
+      ...conversation,
+      unreadCount: row?.unreadCount ?? 0,
+      mentionCount: row?.mentionCount ?? 0,
+      badgeCount: row?.badgeCount ?? 0,
+    };
+    return shownInSidebar(counted, selectedId) ? [counted] : [];
   });
-  return {
-    channels: rows.filter((row) => row.kind === "channel" && !row.partner),
-    partner: rows.filter((row) => row.kind === "channel" && row.partner),
-    direct: rows.filter((row) => row.kind !== "channel"),
-  };
 }
-
 export function browsableChannels(conversations: readonly Conversation[]) {
   return conversations.filter(
     (conversation) => conversation.kind === "channel" && !conversation.joined,

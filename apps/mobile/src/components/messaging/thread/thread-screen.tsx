@@ -1,12 +1,18 @@
 import { useState } from "react";
-import { KeyboardAvoidingView, View } from "react-native";
+import { View } from "react-native";
 
 import { Composer } from "../composer/composer";
+import {
+  AgentWork,
+  useVisibleMessages,
+  type AgentWorkMount,
+} from "../conversation/agent-work-mount";
 import { ProfileSheet } from "../conversation/profile-sheet";
 import { MessageItem, type MessageNavigation } from "../messages/message-item";
 import { MessageTimeline } from "../messages/message-timeline";
-import { keyboardBehavior } from "../shared/keyboard";
+import { KeyboardAvoidingView } from "../shared/keyboard";
 import { Button } from "@/components/ui/button";
+import { haptic } from "@/components/ui/haptics";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { conversationLabel } from "@/features/messaging/conversations/conversation-rules";
@@ -16,15 +22,22 @@ import {
   useMessageContexts,
   useThreadRoot,
 } from "@/features/messaging/queries/messages/use-messages";
+import {
+  useOpeningUnread,
+  useThreadFollowing,
+} from "@/features/messaging/queries/read/use-read-state";
 import type {
   MessageSource,
   MessagingConversationTarget,
   MessagingProfileTarget,
 } from "@/features/messaging/types";
-import { ErrorState, LoadingRows, Notice } from "@/features/records/ui/states";
+import { useViewing } from "@/features/presence/use-presence";
+import { errorText } from "@/features/records/format";
+import { ErrorState, LoadingRows } from "@/features/records/ui/states";
 import type { RecordTarget } from "@/lib/navigation";
-import { ArrowLeft } from "lucide-react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { captureToast } from "@/lib/toast";
+import { ArrowLeft, Bell, BellOff } from "lucide-react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 export type ThreadScreenProps = {
   organizationId: string;
@@ -34,7 +47,10 @@ export type ThreadScreenProps = {
   onOpenRecord: (target: RecordTarget) => void;
   onOpenProfile?: (target: MessagingProfileTarget) => void;
   onOpenConversation?: (target: MessagingConversationTarget) => void;
+  onOpenMessage?: (conversationId: string, messageId: string) => void;
   onCreateFromMessage?: (source: MessageSource) => void;
+  /** The agent-work feature's component, which fills the screen's agent work slots. */
+  agentWork?: AgentWorkMount;
 };
 
 export function ThreadScreen({
@@ -45,7 +61,9 @@ export function ThreadScreen({
   onOpenRecord,
   onOpenProfile,
   onOpenConversation,
+  onOpenMessage,
   onCreateFromMessage,
+  agentWork,
 }: ThreadScreenProps) {
   const { conversation } = useConversation(organizationId, conversationId);
   const root = useThreadRoot(organizationId, conversationId, threadId);
@@ -54,8 +72,11 @@ export function ThreadScreen({
     conversationId,
     root.data ? [[root.data]] : [],
   );
+  // Opening the thread clears its own reply badge in the conversation behind it.
+  useOpeningUnread(organizationId, conversationId, threadId);
+  const visible = useVisibleMessages();
+  useViewing(conversationId, threadId);
   const [profile, setProfile] = useState<string>();
-  const insets = useSafeAreaInsets();
   const openProfile = (actorId: string) => {
     if (onOpenProfile) onOpenProfile({ organizationId, conversationId, actorId });
     else setProfile(actorId);
@@ -63,6 +84,7 @@ export function ThreadScreen({
   const navigation: MessageNavigation = {
     onOpenRecord,
     onOpenConversation,
+    onOpenMessage,
     onOpenProfile: openProfile,
     onCreateFromMessage,
     onOpenThread: onOpenConversation
@@ -72,77 +94,112 @@ export function ThreadScreen({
       : undefined,
   };
   const canPost = conversation?.canPost ?? false;
+  const canFollow = !!conversation && conversation.joined && conversation.kind !== "discussion";
   return (
     <SafeAreaView className="flex-1 bg-surface" edges={["top"]} testID="thread-screen">
-      <KeyboardAvoidingView
-        className="flex-1"
-        behavior={keyboardBehavior}
-        keyboardVerticalOffset={insets.top}
-      >
-        <View className="h-12 flex-row items-center border-b border-border pr-4">
-          <Button
-            variant="ghost"
-            size="icon"
-            onPress={onBack}
-            accessibilityLabel="Back to conversation"
-          >
-            <Icon as={ArrowLeft} className="size-5 text-foreground" />
-          </Button>
-          <View className="min-w-0 flex-1">
-            <Text className="text-[15px] font-semibold" accessibilityRole="header">
-              Thread
+      <View className="h-12 flex-row items-center border-b border-border pr-1">
+        <Button
+          variant="ghost"
+          size="icon"
+          onPress={onBack}
+          accessibilityLabel="Back to conversation"
+        >
+          <Icon as={ArrowLeft} className="size-5 text-foreground" />
+        </Button>
+        <View className="min-w-0 flex-1">
+          <Text className="text-[15px] font-semibold" accessibilityRole="header">
+            Thread
+          </Text>
+          {conversation ? (
+            <Text className="text-xs text-muted-foreground" numberOfLines={1}>
+              {conversationLabel(conversation)}
             </Text>
-            {conversation ? (
-              <Text className="text-xs text-muted-foreground" numberOfLines={1}>
-                {conversationLabel(conversation)}
-              </Text>
-            ) : null}
-          </View>
+          ) : null}
         </View>
+        {canFollow ? (
+          <FollowThread
+            organizationId={organizationId}
+            conversationId={conversationId}
+            threadId={threadId}
+          />
+        ) : null}
+      </View>
+      <KeyboardAvoidingView className="flex-1">
         {root.isPending ? <LoadingRows rows={3} label="Loading thread" /> : null}
-        {root.error ? (
+        {root.error && !root.data ? (
           <ErrorState error={root.error} noun="this thread" onRetry={() => void root.refetch()} />
         ) : null}
-        {root.data ? (
-          <MessageTimeline
+        {root.data && conversation ? (
+          <AgentWork
+            mount={agentWork}
             organizationId={organizationId}
-            conversationId={conversationId}
+            conversation={conversation}
             threadId={threadId}
-            canPost={canPost}
-            navigation={navigation}
-            emptyTitle="No replies yet"
-            header={
-              <View className="border-b border-border pb-2">
-                <MessageItem
+            visibleMessages={visible}
+          >
+            {(slots) => (
+              <>
+                <MessageTimeline
                   organizationId={organizationId}
                   conversationId={conversationId}
-                  message={root.data}
-                  context={rootContext.byMessage.get(root.data.id)}
-                  contextLoading={rootContext.loading}
-                  contextError={rootContext.error}
-                  grouped={false}
+                  threadId={threadId}
                   canPost={canPost}
-                  navigation={{ ...navigation, onOpenThread: undefined }}
+                  navigation={navigation}
+                  emptyTitle="No replies yet"
+                  below={
+                    slots.below
+                      ? (message) =>
+                          slots.below!({
+                            id: message.id,
+                            fromAgent: message.authorType === "agent",
+                          })
+                      : undefined
+                  }
+                  onVisibleMessages={agentWork ? (ids) => visible.set(ids) : undefined}
+                  header={
+                    <View>
+                      <View className="border-b border-border pb-2">
+                        <MessageItem
+                          organizationId={organizationId}
+                          conversationId={conversationId}
+                          message={root.data}
+                          context={rootContext.byMessage.get(root.data.id)}
+                          contextLoading={rootContext.loading}
+                          contextError={rootContext.error}
+                          grouped={false}
+                          canPost={canPost}
+                          navigation={{ ...navigation, onOpenThread: undefined }}
+                        />
+                        <Text className="px-4 pt-2 text-xs font-medium text-muted-foreground">
+                          {root.data.replyCount
+                            ? countLabel(root.data.replyCount, "reply", "replies")
+                            : "No replies yet"}
+                        </Text>
+                      </View>
+                      {/* Agents reply in the thread, so their work waits where the reply will appear. */}
+                      {slots.below?.({
+                        id: root.data.id,
+                        fromAgent: root.data.authorType === "agent",
+                      })}
+                    </View>
+                  }
                 />
-                <Text className="px-4 pt-2 text-xs font-medium text-muted-foreground">
-                  {root.data.replyCount
-                    ? countLabel(root.data.replyCount, "reply", "replies")
-                    : "No replies yet"}
-                </Text>
-              </View>
-            }
-          />
-        ) : null}
-        {root.data && conversation && canPost ? (
-          <Composer
-            organizationId={organizationId}
-            conversationId={conversationId}
-            threadId={threadId}
-            label="Reply in thread"
-          />
-        ) : null}
-        {root.data && conversation && !canPost ? (
-          <Notice>Comment access is required to reply.</Notice>
+                {slots.aboveComposer}
+                {canPost ? (
+                  <Composer
+                    organizationId={organizationId}
+                    conversationId={conversationId}
+                    threadId={threadId}
+                    label="Reply in thread"
+                  />
+                ) : (
+                  <Text className="border-t border-border px-4 py-3 text-sm text-muted-foreground">
+                    Comment access is required to reply.
+                  </Text>
+                )}
+              </>
+            )}
+          </AgentWork>
         ) : null}
       </KeyboardAvoidingView>
       {profile ? (
@@ -157,5 +214,39 @@ export function ThreadScreen({
         />
       ) : null}
     </SafeAreaView>
+  );
+}
+
+/** Follows or unfollows a thread: its replies count as unread and notify only while followed. */
+function FollowThread({
+  organizationId,
+  conversationId,
+  threadId,
+}: {
+  organizationId: string;
+  conversationId: string;
+  threadId: string;
+}) {
+  const { state, follow } = useThreadFollowing(organizationId, conversationId, threadId);
+  if (!state.data) return null;
+  const following = state.data.following;
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      accessibilityLabel={following ? "Unfollow thread" : "Follow thread"}
+      accessibilityState={{ selected: following, disabled: follow.isPending }}
+      disabled={follow.isPending}
+      onPress={() => {
+        haptic("selection");
+        const feedback = captureToast();
+        follow.mutate(!following, {
+          onError: (error) =>
+            feedback.error(errorText(error, "Couldn't change following. Try again.")),
+        });
+      }}
+    >
+      <Icon as={following ? BellOff : Bell} className="size-5 text-foreground" />
+    </Button>
   );
 }

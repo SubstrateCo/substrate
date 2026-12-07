@@ -28,6 +28,28 @@ export const editMessage = (json: { organizationId: string; messageId: string; b
   readResult(messaging.messages.edit.$post({ json }));
 export const deleteMessage = (json: { organizationId: string; messageId: string }) =>
   readResult(messaging.messages.delete.$post({ json }));
+/** Settles an open thread, or reopens a settled one. */
+export const settleMessage = (json: {
+  organizationId: string;
+  messageId: string;
+  settled: boolean;
+}) => readResult(messaging.messages.settle.$post({ json }));
+/** Moves a top-level message and all its replies to another channel. */
+export const moveThread = (json: {
+  organizationId: string;
+  messageId: string;
+  conversationId: string;
+}) => readResult(messaging.messages.move.$post({ json }));
+/** Where a message is now, after its thread moved to another channel. */
+export const getMessageLocation = (
+  query: { organizationId: string; messageId: string },
+  signal?: AbortSignal,
+) => readResult(api.context["message-location"].$get({ query }, init(signal)));
+/** The links shared in a conversation. */
+export const listConversationLinks = (
+  query: { organizationId: string; conversationId: string },
+  signal?: AbortSignal,
+) => readResult(messaging.links.$get({ query }, init(signal)));
 export const toggleReaction = (json: {
   organizationId: string;
   messageId: string;

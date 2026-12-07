@@ -6,8 +6,10 @@ import { AgentFace } from "../shared/agent-face";
 import { PanelSheet } from "../shared/panel-sheet";
 import { PersonAvatar } from "../shared/person-avatar";
 import { Button } from "@/components/ui/button";
+import { PresenceDot } from "@/components/ui/presence-dot";
 import { Text } from "@/components/ui/text";
 import { useMessagingProfile } from "@/features/messaging/queries/conversations/use-conversations";
+import { usePresence } from "@/features/presence/use-presence";
 import { ErrorState, LoadingRows } from "@/features/records/ui/states";
 
 export function ProfileSheet({
@@ -25,6 +27,7 @@ export function ProfileSheet({
 }) {
   const profile = useMessagingProfile(organizationId, conversationId, actorId);
   const data = profile.data;
+  const presence = usePresence(data?.type === "human" ? [actorId] : []);
   return (
     <PanelSheet title={data?.name ?? "Profile"} onClose={onClose}>
       {profile.isPending ? <LoadingRows rows={2} label="Loading profile" /> : null}
@@ -41,7 +44,10 @@ export function ProfileSheet({
             {data.type === "agent" ? (
               <AgentFace name={data.name} code={data.avatar} size="lg" />
             ) : (
-              <PersonAvatar name={data.name} image={data.image} size="lg" />
+              <View>
+                <PersonAvatar name={data.name} image={data.image} size="lg" />
+                <PresenceDot state={presence[actorId] ?? "unknown"} />
+              </View>
             )}
             <View className="flex-1">
               <Text className="text-base font-semibold">

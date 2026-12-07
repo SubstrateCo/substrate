@@ -9,43 +9,34 @@ import { useState } from "react";
 import { View } from "react-native";
 
 import { PanelSheet, SheetSection } from "../shared/panel-sheet";
-import { SharingSheet } from "../sharing/sharing-sheet";
 import { AddMembersForm } from "./add-members-form";
 import { AgentAppearanceSheet } from "./agent-appearance-sheet";
 import { AgentsSection } from "./agents-section";
+import {
+  ConversationManagementPanel,
+  leavePanel,
+  type ManagementPanel,
+} from "./conversation-management-panels";
 import { MembersSection } from "./members-section";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
-import {
-  leaveOwnerCandidates,
-  ownerCandidates,
-} from "@/features/messaging/conversations/conversation-access";
-import {
-  conversationLabel,
-  leaveConsequence,
-} from "@/features/messaging/conversations/conversation-rules";
+import { ownerCandidates } from "@/features/messaging/conversations/conversation-access";
+import { conversationLabel } from "@/features/messaging/conversations/conversation-rules";
 import { recipientEmails } from "@/features/messaging/conversations/recipients";
-import {
-  useConversationManagement,
-  useDeleteImpact,
-} from "@/features/messaging/queries/conversations/use-conversation-management";
+import { useConversationManagement } from "@/features/messaging/queries/conversations/use-conversation-management";
 import {
   useOwnAgents,
   useConversationMembers,
   useWorkspacePeople,
 } from "@/features/messaging/queries/conversations/use-conversations";
 import type { Conversation, ConversationMember } from "@/features/messaging/types";
-import { ConfirmSheet, PickerSheet } from "@/features/records/ui/sheet";
+import { ConfirmSheet } from "@/features/records/ui/sheet";
 import { MutationError } from "@/features/records/ui/states";
 
 type Panel =
+  | ManagementPanel
   | { kind: "add" }
-  | { kind: "sharing" }
   | { kind: "remove"; member: ConversationMember }
-  | { kind: "leave"; newOwnerUserId?: string }
-  | { kind: "pick-owner"; purpose: "leave" | "transfer" }
-  | { kind: "transfer"; userId: string; name: string }
-  | { kind: "delete" }
   | { kind: "appearance"; agentId: string };
 
 export function ConversationDetailsSheet({
@@ -65,13 +56,11 @@ export function ConversationDetailsSheet({
   const manage = useConversationManagement(organizationId, conversation.id);
   const people = useWorkspacePeople(organizationId);
   const agents = useOwnAgents(organizationId);
-  const impact = useDeleteImpact(organizationId, conversation.id, panel?.kind === "delete");
   const name = conversationLabel(conversation);
   const leaving = canLeave(conversation);
   // A channel's people load with the sheet; the list carries only its agents.
   const members = useConversationMembers(organizationId, conversation) ?? conversation.members;
   const withMembers = { ...conversation, members };
-  const leaveCandidates = leaveOwnerCandidates(withMembers, viewerId);
   const transferCandidates = ownerCandidates(withMembers);
   const memberIds = new Set(humanMembers(members).map((person) => person.userId));
   const kindNoun = conversation.kind === "channel" ? "channel" : "group";
@@ -130,13 +119,7 @@ export function ConversationDetailsSheet({
             {leaving ? (
               <Button
                 variant="outline"
-                onPress={() =>
-                  setPanel(
-                    leaveCandidates.length
-                      ? { kind: "pick-owner", purpose: "leave" }
-                      : { kind: "leave" },
-                  )
-                }
+                onPress={() => setPanel(leavePanel(conversation, members, viewerId))}
               >
                 <Text className="text-destructive">{`Leave ${kindNoun}`}</Text>
               </Button>
@@ -173,14 +156,6 @@ export function ConversationDetailsSheet({
           onClose={() => setPanel(undefined)}
         />
       ) : null}
-      {panel?.kind === "sharing" ? (
-        <SharingSheet
-          organizationId={organizationId}
-          conversationId={conversation.id}
-          name={name}
-          onClose={() => setPanel(undefined)}
-        />
-      ) : null}
       {panel?.kind === "remove" ? (
         <ConfirmSheet
           title={`Remove ${panel.member.name}?`}
@@ -201,64 +176,20 @@ export function ConversationDetailsSheet({
           }
         />
       ) : null}
-      {panel?.kind === "pick-owner" ? (
-        <PickerSheet
-          title={panel.purpose === "leave" ? "Choose a new owner" : "Change owner"}
-          choices={(panel.purpose === "leave" ? leaveCandidates : transferCandidates).map(
-            (person) => ({
-              value: person.userId,
-              label: person.name,
-            }),
-          )}
-          value={undefined}
-          onSelect={(userId) => {
-            const person = members.find((member) => member.userId === userId);
-            setPanel(
-              panel.purpose === "leave"
-                ? { kind: "leave", newOwnerUserId: userId }
-                : { kind: "transfer", userId, name: person?.name ?? "this person" },
-            );
-          }}
-          onClose={() =>
-            setPanel((current) => (current?.kind === "pick-owner" ? undefined : current))
-          }
-        />
-      ) : null}
-      {panel?.kind === "transfer" ? (
-        <ConfirmSheet
-          title={`Make ${panel.name} the owner?`}
-          description="The new owner manages members and settings. You stay a member."
-          confirmLabel="Change owner"
-          pending={manage.transfer.isPending}
-          error={manage.transfer.error}
-          onCancel={() => setPanel(undefined)}
-          onConfirm={() =>
-            manage.transfer.mutate(panel.userId, { onSuccess: () => setPanel(undefined) })
-          }
-        />
-      ) : null}
-      {panel?.kind === "leave" ? (
-        <ConfirmSheet
-          title={`Leave ${name}?`}
-          description={`${leaveConsequence(conversation)}${panel.newOwnerUserId ? " Ownership moves to the person you chose." : ""}`}
-          confirmLabel={`Leave ${kindNoun}`}
-          destructive
-          pending={manage.leave.isPending}
-          error={manage.leave.error}
-          onCancel={() => setPanel(undefined)}
-          onConfirm={() => manage.leave.mutate(panel.newOwnerUserId, { onSuccess: onClose })}
-        />
-      ) : null}
-      {panel?.kind === "delete" ? (
-        <ConfirmSheet
-          title={`Delete ${name}?`}
-          description={`Its messages are deleted for everyone.${impact.data?.linkedWork ? ` ${impact.data.linkedWork} linked records stay, without this conversation.` : ""}`}
-          confirmLabel={`Delete ${kindNoun}`}
-          destructive
-          pending={manage.remove.isPending || impact.isPending}
-          error={manage.remove.error ?? impact.error}
-          onCancel={() => setPanel(undefined)}
-          onConfirm={() => manage.remove.mutate(undefined, { onSuccess: onClose })}
+      {panel &&
+      (panel.kind === "sharing" ||
+        panel.kind === "pick-owner" ||
+        panel.kind === "transfer" ||
+        panel.kind === "leave" ||
+        panel.kind === "delete") ? (
+        <ConversationManagementPanel
+          organizationId={organizationId}
+          conversation={conversation}
+          viewerId={viewerId}
+          panel={panel}
+          onPanel={setPanel}
+          onClose={() => setPanel(undefined)}
+          onRemoved={onClose}
         />
       ) : null}
     </PanelSheet>

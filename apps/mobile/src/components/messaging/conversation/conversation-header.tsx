@@ -8,18 +8,22 @@ import { ConversationKindIcon } from "../shared/conversation-icon";
 import { PersonAvatar } from "../shared/person-avatar";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { PresenceDot } from "@/components/ui/presence-dot";
 import { Text } from "@/components/ui/text";
 import { directPartner } from "@/features/messaging/conversations/conversation-rules";
 import { countLabel } from "@/features/messaging/format";
 import type { Conversation } from "@/features/messaging/types";
+import { usePresence } from "@/features/presence/use-presence";
 import { cn } from "@/lib/utils";
-import { ArrowLeft, Info } from "lucide-react-native";
+import { ArrowLeft, Bot, Info, Link2 } from "lucide-react-native";
 
 export function ConversationHeader({
   conversation,
   viewerId,
   onDetails,
   onOpenSubject,
+  onLinks,
+  onAgents,
   onBack,
 }: {
   conversation: Conversation;
@@ -27,10 +31,18 @@ export function ConversationHeader({
   onDetails?: () => void;
   /** Opens the record a discussion belongs to. */
   onOpenSubject?: () => void;
+  /** Opens the links shared in the conversation. */
+  onLinks?: () => void;
+  /** In a record's discussion: its agents, and adding the person's own. */
+  onAgents?: () => void;
   /** Returns to the conversation list. */
   onBack?: () => void;
 }) {
   const partner = directPartner(conversation, viewerId);
+  // A direct message shows whether the other person is around, as the web header does.
+  const presence = usePresence(
+    conversation.kind === "dm" && partner?.type === "human" ? [partner.actorId] : [],
+  );
   const partners = conversation.organizations.filter((org) => !org.own).map((org) => org.name);
   const subject = conversation.subject;
   let subtitle = subject
@@ -49,7 +61,15 @@ export function ConversationHeader({
   let leading = <ConversationKindIcon conversation={conversation} />;
   if (partner?.type === "agent")
     leading = <AgentFace name={partner.name} code={partner.avatar} size="sm" ambient="subtle" />;
-  else if (partner) leading = <PersonAvatar name={partner.name} image={partner.image} size="sm" />;
+  else if (partner)
+    leading = (
+      <View>
+        <PersonAvatar name={partner.name} image={partner.image} size="sm" />
+        {conversation.kind === "dm" ? (
+          <PresenceDot state={presence[partner.actorId] ?? "unknown"} compact />
+        ) : null}
+      </View>
+    );
   const header = (
     <Button
       variant="ghost"
@@ -81,6 +101,16 @@ export function ConversationHeader({
       {press && !subject ? <Icon as={Info} className="size-4 text-muted-foreground" /> : null}
     </Button>
   );
+  const agents = onAgents ? (
+    <Button variant="ghost" size="icon" onPress={onAgents} accessibilityLabel="Agents">
+      <Icon as={Bot} className="size-5 text-foreground" />
+    </Button>
+  ) : null;
+  const links = onLinks ? (
+    <Button variant="ghost" size="icon" onPress={onLinks} accessibilityLabel="Shared links">
+      <Icon as={Link2} className="size-5 text-foreground" />
+    </Button>
+  ) : null;
   if (!onBack) return header;
   return (
     <View className="flex-row items-center border-b border-border">
@@ -88,6 +118,8 @@ export function ConversationHeader({
         <Icon as={ArrowLeft} className="size-5 text-foreground" />
       </Button>
       <View className="min-w-0 flex-1">{header}</View>
+      {agents}
+      {links}
     </View>
   );
 }

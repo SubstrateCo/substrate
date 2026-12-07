@@ -6,7 +6,9 @@ import {
   editMessage,
   listMessages,
   listReactions,
+  moveThread,
   sendMessage,
+  settleMessage,
   toggleReaction,
 } from "../../api/messages";
 import { messagingKeys } from "../../keys";
@@ -48,19 +50,12 @@ export function useSendMessage(organizationId: string, conversationId: string, t
   });
 }
 
-export function useMessageMutations(organizationId: string, messageId: string) {
+/** What every row of a timeline needs: its reactions and the records linked to it. */
+export function useMessageRowMutations(organizationId: string, messageId: string) {
   const invalidate = useRefreshMessaging(organizationId);
   const scope = useMessagingScope(organizationId);
   const client = useQueryClient();
   return {
-    edit: useMutation({
-      mutationFn: (body: string) => editMessage({ organizationId, messageId, body }),
-      onSuccess: invalidate,
-    }),
-    remove: useMutation({
-      mutationFn: () => deleteMessage({ organizationId, messageId }),
-      onSuccess: invalidate,
-    }),
     react: useMutation({
       mutationFn: (emoji: string) => toggleReaction({ organizationId, messageId, emoji }),
       onSuccess: invalidate,
@@ -70,6 +65,43 @@ export function useMessageMutations(organizationId: string, messageId: string) {
       onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.workspace(scope) }),
     }),
   };
+}
+
+/** Edits and deletes one message. Its sheets mount it only while they are open. */
+export function useMessageChanges(organizationId: string, messageId: string) {
+  const invalidate = useRefreshMessaging(organizationId);
+  return {
+    edit: useMutation({
+      mutationFn: (body: string) => editMessage({ organizationId, messageId, body }),
+      onSuccess: invalidate,
+    }),
+    remove: useMutation({
+      mutationFn: () => deleteMessage({ organizationId, messageId }),
+      onSuccess: invalidate,
+    }),
+  };
+}
+
+/**
+ * Settles or reopens threads. One mutation serves a whole timeline, so rows do not each hold one;
+ * the realtime `settles` hint refreshes what shows the message.
+ */
+export function useSettleThread(organizationId: string) {
+  const invalidate = useRefreshMessaging(organizationId);
+  return useMutation({
+    mutationFn: ({ messageId, settled }: { messageId: string; settled: boolean }) =>
+      settleMessage({ organizationId, messageId, settled }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useMoveThread(organizationId: string, messageId: string) {
+  const invalidate = useRefreshMessaging(organizationId);
+  return useMutation({
+    mutationFn: (conversationId: string) =>
+      moveThread({ organizationId, messageId, conversationId }),
+    onSuccess: invalidate,
+  });
 }
 
 export function useReactionPeople(organizationId: string, messageId: string, emoji: string) {
@@ -83,7 +115,8 @@ export function useReactionPeople(organizationId: string, messageId: string, emo
         {
           organizationId: scope.organizationId,
           messageId,
-          emoji,
+          // "" lists every reaction, with each person's emoji.
+          emoji: emoji || undefined,
           afterActorId: pageParam,
           limit: 25,
         },

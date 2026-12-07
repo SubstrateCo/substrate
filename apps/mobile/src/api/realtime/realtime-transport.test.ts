@@ -20,7 +20,7 @@ test("native realtime waits for the secure cookie and uses only the mobile API w
   await realtime.connect({ organizationId: "team" });
   expect(opened).toEqual([
     {
-      url: "wss://api.example.com/api/mobile/realtime?organizationId=team",
+      url: "wss://api.example.com/api/mobile/realtime?organizationId=team&presence=1",
       headers: { Cookie: "session=secret", Origin: "substrate-mobile://" },
     },
   ]);

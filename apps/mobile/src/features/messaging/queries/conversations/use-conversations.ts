@@ -27,12 +27,30 @@ export function useConversations(organizationId: string, selectedId?: string) {
   return useQuery(conversationsOptions(useMessagingScope(organizationId), selectedId));
 }
 
+/**
+ * One conversation. A conversation in the loaded Messages list shows at once, from that list, as
+ * on web; one outside it, such as a channel the person left or a record discussion, reads the
+ * list with that conversation selected.
+ */
 export function useConversation(organizationId: string, conversationId: string | undefined) {
-  const list = useConversations(organizationId, conversationId);
+  const scope = useMessagingScope(organizationId);
+  const base = useQuery(conversationsOptions(scope));
+  const listed = conversationId
+    ? base.data?.find((conversation) => conversation.id === conversationId)
+    : undefined;
+  const selected = useQuery({
+    ...conversationsOptions(scope, conversationId),
+    enabled: !!conversationId && !listed && !base.isPending,
+  });
+  const list = listed || !conversationId ? base : selected;
+  const pending = base.isPending || (!listed && !!conversationId && selected.isPending);
   return {
-    ...list,
+    data: list.data,
+    error: list.error,
+    isPending: pending,
+    refetch: list.refetch,
     conversation: conversationId
-      ? list.data?.find((conversation) => conversation.id === conversationId)
+      ? (listed ?? selected.data?.find((conversation) => conversation.id === conversationId))
       : undefined,
   };
 }

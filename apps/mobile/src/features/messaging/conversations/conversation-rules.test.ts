@@ -1,5 +1,5 @@
 import type { Conversation } from "../types";
-import { sidebarSections } from "./conversation-rules";
+import { sidebarConversations } from "./conversation-rules";
 import { describe, expect, test } from "bun:test";
 
 function conversation(overrides: Partial<Conversation>): Conversation {
@@ -21,11 +21,10 @@ function conversation(overrides: Partial<Conversation>): Conversation {
 }
 
 describe("conversation rules", () => {
-  test("the sidebar lists joined conversations by section and skips record discussions", () => {
-    const sections = sidebarSections(
+  test("the list shows joined conversations with their counts and skips record discussions", () => {
+    const rows = sidebarConversations(
       [
         conversation({ id: "a" }),
-        conversation({ id: "b", partner: true }),
         conversation({ id: "c", kind: "dm" }),
         conversation({ id: "d", joined: false }),
         conversation({
@@ -34,10 +33,19 @@ describe("conversation rules", () => {
           subject: { entityType: "task", entityId: "t", location: "p", title: "Task" },
         }),
       ],
-      [{ conversationId: "c", unreadCount: 2, mentionCount: 1 }],
+      [{ conversationId: "c", unreadCount: 2, mentionCount: 1, badgeCount: 1 }],
     );
-    expect(sections.channels.map((row) => row.id)).toEqual(["a"]);
-    expect(sections.partner.map((row) => row.id)).toEqual(["b"]);
-    expect(sections.direct.map((row) => [row.id, row.unreadCount])).toEqual([["c", 2]]);
+    expect(rows.map((row) => [row.id, row.unreadCount, row.badgeCount])).toEqual([
+      ["a", 0, 0],
+      ["c", 2, 1],
+    ]);
+  });
+
+  test("a hidden conversation returns with unread messages, or while it is open", () => {
+    const hidden = conversation({ id: "h", kind: "dm", sidebarHidden: true });
+    expect(sidebarConversations([hidden])).toEqual([]);
+    expect(sidebarConversations([hidden], [], "h").map((row) => row.id)).toEqual(["h"]);
+    const unread = [{ conversationId: "h", unreadCount: 1, mentionCount: 0, badgeCount: 1 }];
+    expect(sidebarConversations([hidden], unread).map((row) => row.id)).toEqual(["h"]);
   });
 });

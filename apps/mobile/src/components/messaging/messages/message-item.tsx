@@ -1,19 +1,22 @@
 import { attachedWork } from "@substrate/contracts/messaging/references";
 
-import { useState } from "react";
-import { Platform, Share } from "react-native";
+import { useState, type ReactNode } from "react";
+import { View } from "react-native";
 
+import { CallMessage } from "./call-message";
 import { MessageActionsSheet, type MessageAction } from "./message-actions-sheet";
 import { MessageAttachments } from "./message-attachments";
 import { MessageBody } from "./message-body";
-import { MessageEditSheet } from "./message-edit-sheet";
+import { MessagePanel, type Panel } from "./message-panels";
 import { MessageRow } from "./message-row";
 import { MessageReactions } from "./reactions/message-reactions";
-import { ReactionPeopleSheet } from "./reactions/reaction-people-sheet";
-import { ReactionPicker } from "./reactions/reaction-picker";
-import { LinkRecordSheet } from "./record-links/link-record-sheet";
 import { LinkedWorkList } from "./record-links/linked-work-list";
-import { useMessageMutations } from "@/features/messaging/queries/messages/use-message-mutations";
+import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
+import { Text } from "@/components/ui/text";
+import { messageTime } from "@/features/messaging/format";
+import { messageURL } from "@/features/messaging/links";
+import { useMessageRowMutations } from "@/features/messaging/queries/messages/use-message-mutations";
 import { useMessagingApps } from "@/features/messaging/queries/use-reference-search";
 import {
   linkedWorkTarget,
@@ -21,27 +24,28 @@ import {
   resolveReferences,
   type ResolvedReference,
 } from "@/features/messaging/references/resolve-references";
-import { displayText, partsFromBody } from "@/features/messaging/references/token-draft";
 import type {
   Message,
   MessageContext,
   MessageSource,
   MessagingConversationTarget,
 } from "@/features/messaging/types";
-import { ConfirmSheet } from "@/features/records/ui/sheet";
 import { ErrorState } from "@/features/records/ui/states";
 import type { RecordTarget } from "@/lib/navigation";
 import { captureToast } from "@/lib/toast";
 import * as Clipboard from "expo-clipboard";
 import {
+  ArrowRightLeft,
   Building2,
+  CircleCheck,
   Copy,
   Link2,
   ListTodo,
-  MessageSquareReply,
+  MessageSquare,
   MessagesSquare,
   Pencil,
-  Share as ShareIcon,
+  RotateCcw,
+  Smile,
   Trash2,
 } from "lucide-react-native";
 
@@ -51,11 +55,25 @@ export type MessageNavigation = {
   onOpenConversation?: (target: MessagingConversationTarget) => void;
   onOpenProfile: (actorId: string) => void;
   onCreateFromMessage?: (source: MessageSource) => void;
+  /** Opens a message in another conversation, as after its thread moved there. */
+  onOpenMessage?: (conversationId: string, messageId: string) => void;
+  /** Starts reading a thread as the finger lands on its link. */
+  onPreloadThread?: (threadId: string) => void;
 };
 
-type Panel =
-  | { kind: "actions" | "edit" | "delete" | "link" | "reaction-picker" }
-  | { kind: "reactions"; emoji: string };
+/** Settles an open thread or reopens a settled one. One mutation serves the whole timeline. */
+export type SettleThread = {
+  pending: boolean;
+  toggle: (message: Pick<Message, "id" | "settledAt">) => void;
+};
+
+function copy(text: string, copied: string, failed: string) {
+  const feedback = captureToast();
+  void Clipboard.setStringAsync(text).then(
+    () => feedback.success(copied),
+    () => feedback.error(failed),
+  );
+}
 
 export function MessageItem({
   organizationId,
@@ -67,7 +85,12 @@ export function MessageItem({
   grouped,
   highlighted = false,
   canPost,
+  canMoveThread = false,
+  unreadReplies,
+  presence,
+  settle,
   navigation,
+  below,
 }: {
   organizationId: string;
   conversationId: string;
@@ -78,17 +101,22 @@ export function MessageItem({
   grouped: boolean;
   highlighted?: boolean;
   canPost: boolean;
+  /** Top-level messages can move, with their replies, to another channel. */
+  canMoveThread?: boolean;
+  unreadReplies?: number;
+  presence?: ReactNode;
+  settle?: SettleThread;
   navigation: MessageNavigation;
+  /** Shown under the message, such as the agent work placed there. */
+  below?: ReactNode;
 }) {
   const [panel, setPanel] = useState<Panel>();
-  const { edit, remove, react, unlink } = useMessageMutations(organizationId, message.id);
+  const { react, unlink } = useMessageRowMutations(organizationId, message.id);
   const references = resolveReferences(context);
   const deleted = !!message.deletedAt;
+  const live = !deleted;
   const isRoot = !message.threadId;
   const apps = useMessagingApps(organizationId);
-  const readable = deleted
-    ? ""
-    : displayText(partsFromBody(message.body, referenceLabels(references))).trim();
 
   const canOpen = (reference: ResolvedReference) => {
     const destination = reference.destination;
@@ -109,77 +137,105 @@ export function MessageItem({
     } else navigation.onOpenConversation?.(destination.target);
   };
 
-  const actions: MessageAction[] = [];
-  if (isRoot && navigation.onOpenThread && !deleted)
-    actions.push({
-      label: "Reply in thread",
-      icon: MessageSquareReply,
-      onPress: () => navigation.onOpenThread?.(message.id),
-    });
+  const modifiable = canPost && message.canModify;
   const create = navigation.onCreateFromMessage;
-  if (create && !deleted) {
-    const source = { organizationId, conversationId, messageId: message.id };
-    if (apps.enabled("tasks"))
-      actions.push({
-        label: "Create task",
-        icon: ListTodo,
-        onPress: () => create({ ...source, kind: "task" }),
-      });
-    if (apps.enabled("crm")) {
-      actions.push({
-        label: "Create CRM record",
-        icon: Building2,
-        onPress: () => create({ ...source, kind: "crm" }),
-      });
-      actions.push({
-        label: "Log as interaction",
-        icon: MessagesSquare,
-        onPress: () => create({ ...source, kind: "interaction" }),
-      });
-    }
-  }
-  if (canPost && !deleted)
-    actions.push({
-      label: "Link existing record",
-      icon: Link2,
-      onPress: () => setPanel({ kind: "link" }),
-    });
-  if (readable)
-    actions.push({
-      label: "Copy text",
-      icon: Copy,
-      onPress: () => {
-        const feedback = captureToast();
-        void Clipboard.setStringAsync(readable).then(
-          () => feedback.success("Copied"),
-          () => feedback.error("Couldn't copy text"),
-        );
+  const source = { organizationId, conversationId, messageId: message.id };
+  const main: (MessageAction | false | undefined)[] = [
+    isRoot &&
+      live &&
+      !!navigation.onOpenThread && {
+        label: "Reply in thread",
+        icon: MessageSquare,
+        onPress: () => navigation.onOpenThread?.(message.id),
       },
-    });
-  if (Platform.OS !== "web" && readable)
-    actions.push({
-      label: "Share text",
-      icon: ShareIcon,
-      onPress: () => void Share.share({ message: readable }).catch(() => undefined),
-    });
-  if (message.canModify) {
-    actions.push({
+    live && {
+      label: "Copy message",
+      icon: Copy,
+      onPress: () => copy(message.body, "Message copied", "Couldn't copy message"),
+    },
+    message.reactions.length > 0 && {
+      label: "View reactions",
+      icon: Smile,
+      onPress: () => setPanel({ kind: "reactions", emoji: "" }),
+    },
+    canPost &&
+      live && { label: "Link records", icon: Link2, onPress: () => setPanel({ kind: "link" }) },
+    canPost &&
+      live &&
+      isRoot &&
+      !!settle &&
+      (message.settledAt
+        ? { label: "Reopen thread", icon: RotateCcw, onPress: () => settle.toggle(message) }
+        : { label: "Settle thread", icon: CircleCheck, onPress: () => settle.toggle(message) }),
+    canPost &&
+      live &&
+      isRoot &&
+      canMoveThread && {
+        label: "Move to channel.",
+        icon: ArrowRightLeft,
+        onPress: () => setPanel({ kind: "move" }),
+      },
+    {
+      label: "Copy message link",
+      icon: Copy,
+      onPress: () =>
+        copy(
+          messageURL(organizationId, conversationId, message.id),
+          "Link copied",
+          "Couldn't copy link",
+        ),
+    },
+    modifiable && {
       label: "Edit message",
       icon: Pencil,
       onPress: () => setPanel({ kind: "edit" }),
-    });
-    actions.push({
-      label: "Delete message",
-      icon: Trash2,
-      destructive: true,
-      onPress: () => setPanel({ kind: "delete" }),
-    });
-  }
-  const canReact = !deleted && canPost;
-  const hasActions = canReact || actions.length > 0;
+    },
+  ];
+  // Creating work from a message is a mobile shortcut to the Tasks and CRM forms that web opens
+  // from its own record links.
+  const work: (MessageAction | false)[] = [
+    !!create &&
+      live &&
+      apps.enabled("tasks") && {
+        label: "Create task",
+        icon: ListTodo,
+        onPress: () => create({ ...source, kind: "task" }),
+      },
+    !!create &&
+      live &&
+      apps.enabled("crm") && {
+        label: "Create CRM record",
+        icon: Building2,
+        onPress: () => create({ ...source, kind: "crm" }),
+      },
+    !!create &&
+      live &&
+      apps.enabled("crm") && {
+        label: "Log as interaction",
+        icon: MessagesSquare,
+        onPress: () => create({ ...source, kind: "interaction" }),
+      },
+  ];
+  const actions: MessageAction[][] = [
+    main.filter((action) => !!action),
+    work.filter((action) => !!action),
+    modifiable
+      ? [
+          {
+            label: "Delete message",
+            icon: Trash2,
+            destructive: true,
+            onPress: () => setPanel({ kind: "delete" }),
+          },
+        ]
+      : [],
+  ];
+  const canReact = live && canPost;
   const reacted = new Set(
     message.reactions.filter((reaction) => reaction.reacted).map((reaction) => reaction.emoji),
   );
+  const onThread =
+    isRoot && navigation.onOpenThread ? () => navigation.onOpenThread?.(message.id) : undefined;
 
   return (
     <>
@@ -187,19 +243,23 @@ export function MessageItem({
         message={message}
         grouped={grouped}
         highlighted={highlighted}
-        onActions={hasActions ? () => setPanel({ kind: "actions" }) : undefined}
+        unreadReplies={unreadReplies}
+        presence={presence}
+        onActions={() => setPanel({ kind: "actions" })}
         onAuthor={
           message.authorActorEntityId
             ? () => navigation.onOpenProfile(message.authorActorEntityId!)
             : undefined
         }
-        onThread={
-          isRoot && navigation.onOpenThread
-            ? () => navigation.onOpenThread?.(message.id)
+        onThread={onThread}
+        onThreadPreload={
+          onThread && navigation.onPreloadThread
+            ? () => navigation.onPreloadThread?.(message.id)
             : undefined
         }
       >
-        {message.body ? (
+        {message.meeting ? <CallMessage meeting={message.meeting} /> : null}
+        {!message.meeting && message.body ? (
           <MessageBody
             body={message.body}
             references={references}
@@ -222,77 +282,82 @@ export function MessageItem({
         {contextError && message.body.includes("@[") ? (
           <ErrorState compact error={contextError} noun="references" />
         ) : null}
+        {message.editedAt ? <Text className="text-xs text-muted-foreground">Edited</Text> : null}
+        {message.settledAt ? (
+          <SettledNotice
+            settledAt={message.settledAt}
+            settledByName={message.settledByName ?? null}
+            pending={settle?.pending ?? false}
+            onReopen={canPost && settle ? () => settle.toggle(message) : undefined}
+          />
+        ) : null}
         <MessageReactions
           reactions={message.reactions}
           disabled={!canReact || react.isPending}
           onToggle={(emoji) => react.mutate(emoji)}
           onShowPeople={(emoji) => setPanel({ kind: "reactions", emoji })}
         />
+        {react.error ? <ErrorState compact error={react.error} noun="the reaction" /> : null}
+        {unlink.error ? <ErrorState compact error={unlink.error} noun="the record link" /> : null}
       </MessageRow>
+      {below}
       {panel?.kind === "actions" ? (
         <MessageActionsSheet
-          preview={`${message.authorName}: ${readable || "Attachment"}`}
           canReact={canReact}
           reacted={reacted}
           actions={actions}
           onReact={(emoji) => react.mutate(emoji)}
           onMoreReactions={() => setPanel({ kind: "reaction-picker" })}
-          onClose={() => setPanel(undefined)}
+          onClose={() => setPanel((current) => (current?.kind === "actions" ? undefined : current))}
         />
       ) : null}
-      {panel?.kind === "reaction-picker" && canReact ? (
-        <ReactionPicker
-          reacted={reacted}
-          onClose={() => setPanel(undefined)}
-          onPick={(emoji) => {
-            setPanel(undefined);
-            react.mutate(emoji);
-          }}
-        />
-      ) : null}
-      {panel?.kind === "edit" ? (
-        <MessageEditSheet
+      {panel && panel.kind !== "actions" ? (
+        <MessagePanel
+          panel={panel}
           organizationId={organizationId}
           conversationId={conversationId}
-          body={message.body}
+          message={message}
           labels={referenceLabels(references)}
-          hasAttachments={message.attachments.length > 0}
-          pending={edit.isPending}
-          error={edit.error}
-          onSave={(body) => edit.mutate(body, { onSuccess: () => setPanel(undefined) })}
-          onClose={() => setPanel(undefined)}
-        />
-      ) : null}
-      {panel?.kind === "delete" ? (
-        <ConfirmSheet
-          title="Delete this message?"
-          description="Everyone here sees that a message was deleted. Its text, files and links are removed."
-          confirmLabel="Delete"
-          destructive
-          pending={remove.isPending}
-          error={remove.error}
-          onCancel={() => setPanel(undefined)}
-          onConfirm={() => remove.mutate(undefined, { onSuccess: () => setPanel(undefined) })}
-        />
-      ) : null}
-      {panel?.kind === "link" ? (
-        <LinkRecordSheet
-          organizationId={organizationId}
-          messageId={message.id}
           linkedIds={(context?.links ?? []).map((link) => link.entityId)}
+          reacted={reacted}
+          onReact={(emoji) => react.mutate(emoji)}
+          onOpenMessage={navigation.onOpenMessage}
           onClose={() => setPanel(undefined)}
         />
       ) : null}
-      {panel?.kind === "reactions" ? (
-        <ReactionPeopleSheet
-          organizationId={organizationId}
-          messageId={message.id}
-          emoji={panel.emoji}
-          onClose={() => setPanel(undefined)}
-        />
-      ) : null}
-      {react.error ? <ErrorState compact error={react.error} noun="the reaction" /> : null}
-      {unlink.error ? <ErrorState compact error={unlink.error} noun="the record link" /> : null}
     </>
+  );
+}
+
+function SettledNotice({
+  settledAt,
+  settledByName,
+  pending,
+  onReopen,
+}: {
+  settledAt: string | Date;
+  settledByName: string | null;
+  pending: boolean;
+  onReopen?: () => void;
+}) {
+  return (
+    <View className="flex-row flex-wrap items-center gap-x-2">
+      <Icon as={CircleCheck} className="size-3.5 text-muted-foreground" />
+      <Text className="text-xs text-muted-foreground">
+        {settledByName ? `Settled by ${settledByName}` : "Settled"}
+      </Text>
+      <Text className="text-xs text-muted-foreground">{messageTime(settledAt)}</Text>
+      {onReopen ? (
+        <Button
+          variant="link"
+          className="min-h-8 px-0"
+          disabled={pending}
+          onPress={onReopen}
+          hitSlop={8}
+        >
+          <Text className="text-xs">Reopen</Text>
+        </Button>
+      ) : null}
+    </View>
   );
 }

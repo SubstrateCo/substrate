@@ -7,6 +7,26 @@ export const messagingKeys = {
     [...messagingKeys.all(scope), "conversations", selectedId ?? null] as const,
   members: (scope: QueryScope, conversationId: string) =>
     [...messagingKeys.all(scope), "members", conversationId] as const,
+  /** Under the conversations, so every list refresh also refreshes the person's sections. */
+  sidebarSections: (scope: QueryScope) =>
+    [...messagingKeys.all(scope), "conversations", "sidebar-sections"] as const,
+  threadFollowing: (scope: QueryScope, conversationId: string, threadId: string) =>
+    [...messagingKeys.all(scope), "thread-following", conversationId, threadId] as const,
+  links: (scope: QueryScope, conversationId: string) =>
+    [...messagingKeys.all(scope), "links", conversationId] as const,
+  discussionAgents: (scope: QueryScope, containerEntityId: string) =>
+    [...messagingKeys.all(scope), "discussion-agents", containerEntityId] as const,
+  messageLocation: (scope: QueryScope, messageId: string) =>
+    [...messagingKeys.all(scope), "message-location", messageId] as const,
+  /** Under the account's notification settings, so their realtime hint refreshes these too. */
+  workspaceNotifications: (scope: QueryScope) =>
+    [
+      ...queryKeys.notificationPreferences(scope.userId),
+      "workspace",
+      scope.organizationId,
+    ] as const,
+  conversationNotifications: (scope: QueryScope, conversationId: string) =>
+    [...messagingKeys.workspaceNotifications(scope), "conversation", conversationId] as const,
   unread: (scope: QueryScope) => [...messagingKeys.all(scope), "unread"] as const,
   messages: (scope: QueryScope, conversationId: string, threadId?: string) =>
     [...messagingKeys.all(scope), "messages", conversationId, threadId ?? null] as const,

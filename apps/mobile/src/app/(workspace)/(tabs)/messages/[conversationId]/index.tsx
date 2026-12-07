@@ -1,4 +1,4 @@
-import { ConversationRoute } from "@/components/workspace/chat-routes";
+import { ConversationRoute } from "@/components/messaging/routes/conversation-routes";
 
 export default function ConversationRouteScreen() {
   return <ConversationRoute />;

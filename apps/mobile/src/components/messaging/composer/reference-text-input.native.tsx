@@ -83,7 +83,12 @@ export function ReferenceTextInput({
         pasteMode="plainText"
         heightBehavior="autoGrow"
         style={{ minHeight: 44, maxHeight: 160 }}
-        theme={{ text: { color: colors.foreground, fontSize: 15 } }}
+        theme={{
+          // The web composer's input insets its text 12pt from the sides and centres one line.
+          content: { paddingHorizontal: 12, paddingVertical: 11 },
+          text: { color: colors.foreground, fontSize: 15 },
+          placeholder: { color: colors["muted-foreground"] },
+        }}
         addons={[
           createMentionsAddon({
             theme: {

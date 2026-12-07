@@ -32,6 +32,8 @@ export function createAuthenticatedRealtime({
   const connection = createRealtimeConnection({
     origin: baseURL,
     handshakeTimeout: 10_000,
+    // Presence: the person's activity, and the people their screens show.
+    presence: true,
     emit(event) {
       for (const listener of listeners) listener(event);
     },
@@ -71,6 +73,15 @@ export function createAuthenticatedRealtime({
       generation++;
       cookie = "";
       connection.disconnect();
+    },
+    async setPresenceActivity(value) {
+      connection.setPresenceActivity(value);
+    },
+    async watchPresence(value) {
+      connection.watchPresence(value);
+    },
+    async setViewing(value) {
+      connection.setViewing(value);
     },
   };
 }
