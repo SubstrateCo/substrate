@@ -8,6 +8,7 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/agents")
   component: AgentsRoute,
   validateSearch: z.object({
     agentId: z.uuid().optional(),
+    assistantId: z.uuid().optional(),
     routineId: z.string().optional(),
     routineRevision: z.number().int().positive().optional(),
     routineDraft: z.string().optional(),
@@ -20,7 +21,7 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/agents")
     messageId: z.uuid().optional(),
     view: z.enum(agentViews).optional(),
     settings: z.enum(agentSettingsPages).optional(),
-    section: z.enum(["routines", "needs-you", "marketplace", "assistants"]).optional(),
+    section: z.enum(["routines", "needs-you", "marketplace"]).optional(),
     agentFilter: z.uuid().optional(),
     query: z.string().optional(),
     dateRange: z.enum(["today", "7d", "30d"]).optional(),
@@ -31,6 +32,7 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/agents")
 function AgentsRoute() {
   const {
     agentId,
+    assistantId,
     routineId,
     routineRevision,
     routineDraft,
@@ -45,6 +47,7 @@ function AgentsRoute() {
   return (
     <AgentsWorkspace
       agentId={agentId}
+      assistantId={assistantId}
       routineId={routineId}
       routineRevision={routineRevision}
       routineDraft={routineDraft}

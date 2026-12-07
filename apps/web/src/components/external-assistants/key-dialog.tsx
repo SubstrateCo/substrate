@@ -2,9 +2,8 @@ import type { IssuedExternalKey } from "@substrate/contracts/external-assistants
 
 import { useState } from "react";
 
-import { CopyButton } from "@/components/feedback/actions/copy-button";
+import { KeyReveal } from "./key-reveal";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
-import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 
 /**
  * Issues a key and shows it once. The key lives only in this dialog's state, so it is gone when
@@ -51,21 +50,7 @@ export function ExternalKeyDialog({
         onClose={close}
         onRestoreFocus={onRestoreFocus}
       >
-        <div className="flex min-w-0 items-center gap-2">
-          <CodeBlock size="sm" className="flex-1">
-            <CodeBlockContent aria-label="Key" wrap>
-              {key}
-            </CodeBlockContent>
-          </CodeBlock>
-          <CopyButton
-            size="icon"
-            grouped
-            label="Copy key"
-            successMessage="Key copied"
-            errorMessage="Couldn’t copy the key"
-            onCopy={() => navigator.clipboard.writeText(key)}
-          />
-        </div>
+        <KeyReveal value={key} />
       </ConfirmDialog>
     );
   return (

@@ -1,7 +1,7 @@
 import { needsYouCount } from "@substrate/contracts/agent-work";
 
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 
 import { useRef, useState, type ReactNode } from "react";
 
@@ -16,7 +16,8 @@ import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { AgentMarketplace } from "@/components/agents/marketplace/marketplace";
 import { NewAgentDialog } from "@/components/agents/new-agent-dialog";
 import { AgentSettings } from "@/components/agents/settings/agent-settings";
-import { ExternalAssistants } from "@/components/external-assistants/external-assistants";
+import { AssistantPage } from "@/components/external-assistants/assistant-page";
+import { AssistantSidebarGroup } from "@/components/external-assistants/assistant-sidebar-group";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { toneFill } from "@/components/feedback/badges/tag-styles";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -41,11 +42,12 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { useMediaQuery } from "@/hooks/use-media-query";
 import type { AgentSettingsPage, AgentView } from "@/lib/agent-work/agent-sections";
 import { agentStatus } from "@/lib/agent-work/status";
-import { agentLink } from "@/lib/navigation/record-links";
+import { agentLink, assistantLink, messageLink } from "@/lib/navigation/record-links";
 import { listPhase, resourceState } from "@/lib/resource-state";
 import { useNeedsYouAgents } from "@/queries/agent-work/needs-you";
 import { agentStatusOptions, needsYouOptions } from "@/queries/agent-work/server";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
+import { externalAssistantsQueryOptions } from "@/queries/external-assistants/catalog";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
 import {
@@ -53,7 +55,6 @@ import {
   Hand,
   Laptop,
   MessageCircle,
-  Plug,
   Plus,
   Repeat,
   Store,
@@ -127,6 +128,7 @@ function FirstAgent({ onCreate }: { onCreate: () => void }) {
 
 export function AgentsWorkspace({
   agentId,
+  assistantId,
   routineId,
   routineRevision,
   routineDraft,
@@ -139,6 +141,8 @@ export function AgentsWorkspace({
   section,
 }: {
   agentId?: string;
+  /** An external assistant's settings. */
+  assistantId?: string;
   routineId?: string;
   routineRevision?: number;
   routineDraft?: string;
@@ -148,7 +152,7 @@ export function AgentsWorkspace({
   messageId?: string;
   view: AgentView;
   settings?: AgentSettingsPage;
-  section?: "routines" | "needs-you" | "marketplace" | "assistants";
+  section?: "routines" | "needs-you" | "marketplace";
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const navigate = useNavigate({ from: "/agents" });
@@ -174,6 +178,14 @@ export function AgentsWorkspace({
   });
   const retryCatalog = () => void catalog.refetch();
   const selected = agents.find((agent) => agent.id === agentId);
+  const assistantCatalog = useQuery(externalAssistantsQueryOptions(userId, organizationId));
+  const assistantState = resourceState(assistantCatalog);
+  // A link to an assistant as an agent, such as from a message author, opens its settings.
+  const assistantAsAgent =
+    !!agentId &&
+    !selected &&
+    assistantState.data?.assistants.some((assistant) => assistant.id === agentId);
+  const assistantPending = !!agentId && !selected && assistantState.status === "loading";
   const needsYou = useQuery(needsYouOptions(userId, organizationId));
   const needingAgents = useNeedsYouAgents(needsYou.data, statuses);
   const desktop = useMediaQuery("(min-width: 768px)");
@@ -201,13 +213,24 @@ export function AgentsWorkspace({
     go({});
     focusAfterRender(() => newAgentButton.current);
   };
-  const routinesSelected = section === "routines" && !agentId;
-  const marketplaceSelected = section === "marketplace" && !agentId;
-  const assistantsSelected = section === "assistants" && !agentId;
+  const assistantSelected = !!assistantId && !agentId;
+  const routinesSelected = section === "routines" && !agentId && !assistantSelected;
+  const marketplaceSelected = section === "marketplace" && !agentId && !assistantSelected;
   const needsYouSelected = section === "needs-you" || !!attentionId;
   const pendingCount = needsYouCount(needsYou.data, needingAgents);
   let content: ReactNode;
-  if (assistantsSelected) content = <ExternalAssistants key={organizationId} />;
+  if (assistantAsAgent) content = <Navigate {...assistantLink(organizationId, agentId)} replace />;
+  else if (assistantSelected)
+    content = (
+      <AssistantPage
+        key={assistantId}
+        assistantId={assistantId}
+        onDeleted={onDeleted}
+        onOpenConversation={(conversationId) =>
+          void navigate(messageLink(organizationId, conversationId))
+        }
+      />
+    );
   else if (marketplaceSelected)
     content = (
       <AgentMarketplace
@@ -231,7 +254,9 @@ export function AgentsWorkspace({
     );
   else if (!agentId)
     content =
-      catalogState.status === "ready" && !agents.length ? (
+      catalogState.status === "ready" &&
+      !agents.length &&
+      !assistantState.data?.assistants.length ? (
         <FirstAgent onCreate={() => setCreating(true)} />
       ) : (
         <NeedsYou
@@ -315,7 +340,8 @@ export function AgentsWorkspace({
         }
       />
     );
-  else if (catalogState.status === "loading") content = <PaneState label="Loading agent" />;
+  else if (catalogState.status === "loading" || assistantPending)
+    content = <PaneState label="Loading agent" />;
   else if (catalogState.status === "unavailable" || catalogState.status === "ready")
     content = (
       <ContentNotice
@@ -355,7 +381,7 @@ export function AgentsWorkspace({
           routinesSelected ||
           needsYouSelected ||
           marketplaceSelected ||
-          assistantsSelected
+          assistantSelected
             ? "content"
             : "sidebar"
         }
@@ -380,7 +406,7 @@ export function AgentsWorkspace({
                   !agentId &&
                   !routinesSelected &&
                   !marketplaceSelected &&
-                  !assistantsSelected &&
+                  !assistantSelected &&
                   (desktop || needsYouSelected)
                     ? "page"
                     : undefined
@@ -417,18 +443,6 @@ export function AgentsWorkspace({
                 <Link {...agentLink(organizationId, undefined, { section: "marketplace" })}>
                   <Store aria-hidden="true" />
                   <span className="min-w-0 flex-1 truncate text-left">Marketplace</span>
-                </Link>
-              </Button>
-              <Button
-                asChild
-                variant="sidebar"
-                size={desktop ? "default" : "selection"}
-                aria-current={assistantsSelected ? "page" : undefined}
-                className="w-full justify-start"
-              >
-                <Link {...agentLink(organizationId, undefined, { section: "assistants" })}>
-                  <Plug aria-hidden="true" />
-                  <span className="min-w-0 flex-1 truncate text-left">External assistants</span>
                 </Link>
               </Button>
             </nav>
@@ -492,6 +506,13 @@ export function AgentsWorkspace({
                 }
               </ListBody>
             </section>
+            <AssistantSidebarGroup
+              organizationId={organizationId}
+              catalog={assistantState}
+              selectedId={assistantSelected ? assistantId : undefined}
+              desktop={desktop}
+              onRetry={() => void assistantCatalog.refetch()}
+            />
             {!desktop && routines}
           </PageSidebarContent>
         </PageSidebar>
@@ -513,6 +534,11 @@ export function AgentsWorkspace({
           onCreated={(id) => {
             setCreating(false);
             go({ agentId: id });
+          }}
+          onAssistantDone={(assistant, conversationId) => {
+            setCreating(false);
+            if (conversationId) void navigate(messageLink(organizationId, conversationId));
+            else void navigate(assistantLink(organizationId, assistant.id));
           }}
         />
       )}

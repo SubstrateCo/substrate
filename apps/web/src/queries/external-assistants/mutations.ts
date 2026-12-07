@@ -37,6 +37,16 @@ const replaced =
   (assistants) =>
     assistants.map((assistant) => (assistant.id === saved.id ? saved : assistant));
 
+/** One change to an assistant. Each settings card uses its own, so errors stay with their card. */
+export function useUpdateExternalAssistant(userId: string, organizationId: string) {
+  const writer = catalogWriter(useQueryClient(), userId, organizationId);
+  return useMutation({
+    mutationFn: updateExternalAssistant,
+    onSuccess: (saved) => writer.patch(replaced(saved)),
+    onError: () => void writer.refresh(),
+  });
+}
+
 export function useExternalAssistantMutations(userId: string, organizationId: string) {
   const writer = catalogWriter(useQueryClient(), userId, organizationId);
   const onError = () => void writer.refresh();
@@ -49,18 +59,13 @@ export function useExternalAssistantMutations(userId: string, organizationId: st
       ]),
     onError,
   });
-  const update = useMutation({
-    mutationFn: updateExternalAssistant,
-    onSuccess: (saved) => writer.patch(replaced(saved)),
-    onError,
-  });
   const remove = useMutation({
     mutationFn: deleteExternalAssistant,
     onSuccess: (_, id) =>
       writer.patch((assistants) => assistants.filter((assistant) => assistant.id !== id)),
     onError,
   });
-  return { create, update, remove };
+  return { create, remove };
 }
 
 /**

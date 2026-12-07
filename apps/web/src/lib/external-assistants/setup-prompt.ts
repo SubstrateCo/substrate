@@ -1,3 +1,11 @@
+import type { ExternalProvider } from "@substrate/contracts/external-assistants";
+
+/** The prompt the owner pastes into the assistant's chat, for providers that have one. */
+export function setupPromptFor(provider: ExternalProvider, origin: string): string | undefined {
+  if (provider !== "muse") return undefined;
+  return museSetupPrompt({ mcpUrl: externalMcpUrl(origin) });
+}
+
 /** The remote MCP endpoint, on the same server the app calls. */
 export function externalMcpUrl(origin: string) {
   return new URL("/mcp", origin).href;
