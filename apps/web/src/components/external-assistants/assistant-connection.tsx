@@ -96,12 +96,7 @@ function SetupPromptRow({
       description={connectionCopy[assistant.connection.kind].setupPrompt}
       control={
         <WithReason reason={off ? offReason : undefined}>
-          <SetupPromptButton
-            provider={assistant.provider}
-            mcpUrl={mcpUrl}
-            assistantName={assistant.name}
-            disabled={off}
-          />
+          <SetupPromptButton provider={assistant.provider} mcpUrl={mcpUrl} disabled={off} />
         </WithReason>
       }
     />

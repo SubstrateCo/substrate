@@ -1,7 +1,7 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 
 import { useContext, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
@@ -26,7 +26,7 @@ import {
 import { formatDateTime, formatRelativeTime } from "@/lib/format/date";
 import { assistantLink } from "@/lib/navigation/record-links";
 import { roleLabel } from "@/lib/organizations/member-policy";
-import { externalAssistantsQueryOptions } from "@/queries/external-assistants/catalog";
+import { ownAssistantStatusQueryOptions } from "@/queries/external-assistants/catalog";
 import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
 import { messagingProfileOptions } from "@/queries/messaging/profiles";
 import { Bot, LockKeyhole, MessageCircle, Settings } from "lucide-react";
@@ -259,16 +259,25 @@ function assistantLine(accountLabel: string | null | undefined) {
   );
 }
 
-/** The owner's view of their assistant's connection, from the assistants list if it is cached. */
+/**
+ * The owner's view of their assistant's connection. Only the owner's card renders it, so the
+ * assistants list loads at most once, for the owner, when the Agents area has not cached it.
+ */
 function AssistantStatusLine({ assistantId }: { assistantId: string }) {
   const { userId, organizationId } = useWorkspaceScope();
-  // Not enabled: the card makes no request of its own and shows the line only from the cache.
-  const cached = useQuery({
-    ...externalAssistantsQueryOptions(userId, organizationId),
-    enabled: false,
-    select: (catalog) => catalog.assistants.find(({ id }) => id === assistantId),
+  const queryClient = useQueryClient();
+  const catalog = useQuery({
+    ...ownAssistantStatusQueryOptions(queryClient, { userId, organizationId, isOwner: true }),
+    select: (list) => list.assistants.find(({ id }) => id === assistantId),
   });
-  const assistant = cached.data;
+  // The skeleton holds the line's place, so the card does not jump when the list arrives.
+  if (catalog.isLoading)
+    return (
+      <p aria-hidden="true" className="text-xs">
+        <SkeletonText width="10rem" />
+      </p>
+    );
+  const assistant = catalog.data;
   if (!assistant) return null;
   const status = externalAssistantStatus(assistant);
   const lastSeenAt = assistant.connection.lastSeenAt;

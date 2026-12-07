@@ -139,7 +139,8 @@ function instantFact(
     title: "Instant replies",
     done: copy.done(app),
     pending: copy.pending(app),
-    before: "It was set up before.",
+    // A channel is a present state, not a past event: it is set up now and waits for the line above.
+    before: "It is set up. It starts to work when the assistant connects.",
   };
   switch (wake) {
     case "signal_url": {

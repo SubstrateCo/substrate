@@ -109,12 +109,7 @@ function LineAction({
     case "copy_prompt":
       return (
         <div>
-          <SetupPromptButton
-            provider={assistant.provider}
-            mcpUrl={mcpUrl}
-            assistantName={assistant.name}
-            disabled={off}
-          />
+          <SetupPromptButton provider={assistant.provider} mcpUrl={mcpUrl} disabled={off} />
         </div>
       );
     case "copy_url":

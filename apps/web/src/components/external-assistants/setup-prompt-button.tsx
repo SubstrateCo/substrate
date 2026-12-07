@@ -14,21 +14,18 @@ import { toast } from "sonner";
 export function SetupPromptButton({
   provider,
   mcpUrl,
-  assistantName,
   disabled = false,
 }: {
   provider: ExternalProvider;
   /** The assistant's own MCP URL, which the prompt names. */
   mcpUrl: string;
-  /** Where the owner finds the assistant's settings, for prompts that send the owner there. */
-  assistantName?: string;
   disabled?: boolean;
 }) {
   const copy = useCopyText();
   const { organizationId } = useWorkspaceScope();
   // The connector is named after the workspace; until its name loads, the prompt says to ask.
   const workspace = useQuery(currentOrganizationQueryOptions(organizationId));
-  const prompt = setupPromptFor(provider, mcpUrl, workspace.data?.name, assistantName);
+  const prompt = setupPromptFor(provider, mcpUrl, workspace.data?.name);
   if (!prompt) return null;
   return (
     <Button
