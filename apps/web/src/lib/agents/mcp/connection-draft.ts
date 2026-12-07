@@ -4,6 +4,7 @@ import {
   looksSecret,
   mcpConnectionSchema,
   mcpOAuthCallbackPort,
+  mcpSecretScope,
   oauthClientSecretKey,
   type McpConnection,
   type McpConnectionAuth,
@@ -41,6 +42,8 @@ export type McpConnectionDraft = {
   clientSecretSaved: boolean;
   scopes: string;
   callbackPort: string;
+  /** Where the stored secrets may go. They apply only while the draft stays in this scope. */
+  savedScope?: string;
 };
 
 export type McpConnectionDraftErrors = {
@@ -77,9 +80,17 @@ export const withRowKey = (row: McpValueRow, key: string): McpValueRow => ({
   secret: row.secret || looksSecret(key),
 });
 
+/** Stored secrets never follow a connection to another origin. */
+const inSavedScope = (draft: McpConnectionDraft) =>
+  draft.savedScope !== undefined && mcpSecretScope(draft) === draft.savedScope;
+
 /** True when the row shows a stored secret that a blank value keeps. */
-export const keepsSavedSecret = (row: McpValueRow) =>
-  row.secret && !!row.savedKey && row.savedKey === row.key.trim();
+export const keepsSavedSecret = (draft: McpConnectionDraft, row: McpValueRow) =>
+  inSavedScope(draft) && row.secret && !!row.savedKey && row.savedKey === row.key.trim();
+
+/** True when a blank client secret keeps the stored one. */
+export const keepsSavedClientSecret = (draft: McpConnectionDraft) =>
+  inSavedScope(draft) && draft.clientSecretSaved;
 
 export function draftFromConnection(
   view?: Pick<McpConnectionView, "connection" | "storedSecrets">,
@@ -110,6 +121,7 @@ export function draftFromConnection(
     clientSecretSaved: stored.has(oauthClientSecretKey),
     scopes: oauth?.scopes?.join(" ") ?? "",
     callbackPort: oauth?.callbackPort ? String(oauth.callbackPort) : "",
+    savedScope: connection && mcpSecretScope(connection),
   };
 }
 
@@ -259,7 +271,7 @@ function valueRows(draft: McpConnectionDraft, errors: Record<number, string>) {
     if (multiline.test(row.value)) errors[index] = "Use a value on one line.";
     else if (row.value.length > 20000) errors[index] = "Use 20,000 characters or fewer.";
     else if (row.value) secrets[key] = row.value;
-    else if (!keepsSavedSecret(row)) errors[index] = "Enter a value.";
+    else if (!keepsSavedSecret(draft, row)) errors[index] = "Enter a value.";
   });
   return { plain, plainRows, secretNames, secretRows, secrets };
 }

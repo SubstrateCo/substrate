@@ -21,6 +21,7 @@ import { Label } from "@/components/ui/label";
 import {
   connectionFromDraft,
   draftFromConnection,
+  keepsSavedClientSecret,
   keepsSavedSecret,
   newArgRow,
   newValueRow,
@@ -43,8 +44,8 @@ const authOptions = [
 const replaceAt = <T,>(items: readonly T[], index: number, value: T) =>
   items.map((item, at) => (at === index ? value : item));
 
-function valuePlaceholder(row: McpValueRow, plain: string) {
-  if (keepsSavedSecret(row)) return "Saved. Leave blank to keep.";
+function valuePlaceholder(row: McpValueRow, keepsSaved: boolean, plain: string) {
+  if (keepsSaved) return "Saved. Leave blank to keep.";
   return row.secret ? "Secret value" : plain;
 }
 
@@ -58,6 +59,7 @@ function ValueRows({
   namePlaceholder,
   valuePlaceholder: plainPlaceholder,
   rows,
+  keepsSaved,
   errors,
   onChange,
 }: {
@@ -69,6 +71,8 @@ function ValueRows({
   namePlaceholder: string;
   valuePlaceholder: string;
   rows: McpValueRow[];
+  /** True when a blank value keeps the row's stored secret. */
+  keepsSaved: (row: McpValueRow) => boolean;
   errors?: Record<number, string>;
   onChange: (rows: McpValueRow[]) => void;
 }) {
@@ -108,7 +112,7 @@ function ValueRows({
                 type={row.secret ? "password" : "text"}
                 autoComplete={row.secret ? "new-password" : "off"}
                 spellCheck={false}
-                placeholder={valuePlaceholder(row, plainPlaceholder)}
+                placeholder={valuePlaceholder(row, keepsSaved(row), plainPlaceholder)}
                 maxLength={row.secret ? 20000 : 10000}
                 className="min-w-0 flex-2 basis-40"
                 value={row.value}
@@ -180,7 +184,7 @@ export function McpConnectionEditor({
   const portValid = Number.isInteger(port) && port >= 1024 && port <= 65535;
   const hasClient = !!draft.clientId.trim();
   let secretPlaceholder = "Optional";
-  if (draft.clientSecretSaved) secretPlaceholder = "Saved. Leave blank to keep.";
+  if (keepsSavedClientSecret(draft)) secretPlaceholder = "Saved. Leave blank to keep.";
   return (
     <FormDialog
       title={name ? `Edit ${name}` : "Add a custom server"}
@@ -280,6 +284,7 @@ export function McpConnectionEditor({
             namePlaceholder="NAME"
             valuePlaceholder="value"
             rows={draft.environment}
+            keepsSaved={(row) => keepsSavedSecret(draft, row)}
             errors={errors?.environment}
             onChange={(environment) => update({ environment })}
           />
@@ -306,6 +311,7 @@ export function McpConnectionEditor({
             namePlaceholder="Authorization"
             valuePlaceholder="value"
             rows={draft.headers}
+            keepsSaved={(row) => keepsSavedSecret(draft, row)}
             errors={errors?.headers}
             onChange={(headers) => update({ headers })}
           />

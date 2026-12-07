@@ -7,6 +7,7 @@ import {
   mcpCatalogEntry,
   mcpConnectionSchema,
   mcpCredentialRequestSchema,
+  mcpSecretScope,
   oauthClientSecretKey,
   type McpConnection,
   type McpConnectionTest,
@@ -264,7 +265,9 @@ export function createMcpConnectionService(options: {
       };
     if (result.test.status === "connected") {
       const icon = pickIcon(result.icons);
-      const uri = icon && (await iconDataUri(icon, options.fetchIcon));
+      // A local command can reach any host itself; a remote server names icons on its own origin.
+      const origin = connection.transport === "stdio" ? undefined : new URL(connection.url).origin;
+      const uri = icon && (await iconDataUri(icon, options.fetchIcon, origin));
       await store.setIcon(organizationId, connection.id, uri ?? null);
     }
     return result;
@@ -328,7 +331,9 @@ export function createMcpConnectionService(options: {
         (oauth.url !== previous.url || oauth.auth.clientId !== previous.auth.clientId)
       )
         changes[oauthStateKey] = null;
-      await store.save(organizationId, connection, now(), changes);
+      // A secret never follows a connection to another origin: the owner enters it again.
+      const moved = !!before && mcpSecretScope(before) !== mcpSecretScope(connection);
+      await store.save(organizationId, connection, now(), changes, moved);
       if (input.agentId) await store.setAgent(organizationId, input.agentId, id, true, now());
       // A remote server can be asked for its icon at once. A local command runs only when the
       // owner tests it or a session starts it.

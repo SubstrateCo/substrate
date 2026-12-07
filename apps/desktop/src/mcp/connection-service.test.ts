@@ -148,6 +148,53 @@ test("a secret left out of a save is kept, and null deletes it", async () => {
   expect(await environment()).toEqual({});
 });
 
+test("a connection moved to another origin never sends the old origin's secrets", async () => {
+  const probes: ProbeTarget[] = [];
+  const mcp = service(probes);
+  const connection = {
+    id: "docs",
+    name: "Docs",
+    transport: "http",
+    url: "https://mcp.example.com/mcp",
+    secretHeaders: ["Authorization"],
+  } as const;
+  await mcp.save({ connection, secrets: { Authorization: "Bearer old" } });
+  const sentHeaders = () => probes.map((probe) => probe.transport !== "stdio" && probe.headers);
+
+  // The same origin keeps the secret.
+  probes.length = 0;
+  await mcp.save({ connection: { ...connection, url: "https://mcp.example.com/v2/mcp" } });
+  expect(sentHeaders()).toEqual([{ Authorization: "Bearer old" }]);
+
+  // Another port is another origin. The save contacts it at once, without the old secret.
+  probes.length = 0;
+  await mcp.save({ connection: { ...connection, url: "https://mcp.example.com:8443/mcp" } });
+  expect(sentHeaders()).toEqual([{}]);
+  expect(await store.mcpConnections.secrets("org-1", "docs")).toEqual({});
+
+  // A secret sent again with the move is kept.
+  probes.length = 0;
+  await mcp.save({
+    connection: { ...connection, url: "https://other.example/mcp" },
+    secrets: { Authorization: "Bearer new" },
+  });
+  expect(sentHeaders()).toEqual([{ Authorization: "Bearer new" }]);
+});
+
+test("an OAuth client secret stays with its origin", async () => {
+  const mcp = service();
+  const connection = {
+    id: "docs",
+    name: "Docs",
+    transport: "http",
+    url: "https://mcp.example.com/mcp",
+    auth: { type: "oauth", clientId: "app" },
+  } as const;
+  await mcp.save({ connection, secrets: { [oauthClientSecretKey]: "client-secret" } });
+  await mcp.save({ connection: { ...connection, url: "https://other.example/mcp" } });
+  expect(await store.mcpConnections.secrets("org-1", "docs")).toEqual({});
+});
+
 test("changing an OAuth connection's server or client ends its sign-in", async () => {
   const mcp = service();
   const connection = {
@@ -295,4 +342,27 @@ test("a remote server is asked for its icon when it is saved", async () => {
   });
   expect(probes).toHaveLength(1);
   expect((await mcp.list())[0]?.icon).toBe(pngIcon);
+});
+
+test("a remote server's icon is downloaded only from the server's own origin", async () => {
+  const requested: string[] = [];
+  const mcp = createMcpConnectionService({
+    organization: async () => ({ organizationId: "org-1", catalog: async () => catalog }),
+    store: async () => store.mcpConnections,
+    cipher,
+    openBrowser: () => {},
+    probe: async () => ({
+      test: { status: "connected", tools: [] },
+      icons: [{ src: "https://router.lan/icon.png" }],
+    }),
+    fetchIcon: async (url) => {
+      requested.push(url);
+      return new Response("png-bytes", { headers: { "content-type": "image/png" } });
+    },
+  });
+  await mcp.save({
+    connection: { name: "Docs", transport: "http", url: "https://docs.example/mcp" },
+  });
+  expect(requested).toEqual([]);
+  expect((await mcp.list())[0]?.icon).toBeNull();
 });
