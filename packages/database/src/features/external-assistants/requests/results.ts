@@ -1,3 +1,4 @@
+import { targetDeletedInstruction } from "@substrate/contracts/agent-work";
 import type { InboxSourceRef } from "@substrate/contracts/external-assistants";
 import type { ExternalToolOutput } from "@substrate/contracts/external-assistants/tools";
 
@@ -42,7 +43,9 @@ export async function decidedRequestContext(
   if (row.kind === "proposal") {
     const outcome = row.outcome;
     decision = outcome?.status === "declined" ? "declined" : "approved";
-    if (outcome?.status === "declined")
+    if (outcome?.status === "declined" && outcome.reason === "target_deleted")
+      instructions = `Your owner could not approve "${summary}": ${targetDeletedInstruction} It did not run; reply only if your owner needs to know.`;
+    else if (outcome?.status === "declined")
       instructions = `Your owner declined "${summary}". It did not run. Do not run it again or work around it; reply only if your owner needs to know.`;
     else if (outcome?.status === "failed")
       instructions = `Your owner approved "${summary}", but it failed: ${outcome.error} Read the records again before you decide what to do, and tell your owner.`;

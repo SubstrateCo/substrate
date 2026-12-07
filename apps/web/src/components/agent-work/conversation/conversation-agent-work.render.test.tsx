@@ -188,6 +188,8 @@ test("a proposal whose record was deleted says so and offers only Dismiss", asyn
   const card = view.getByRole("region", { name: "Research Muse proposes" });
   expect(card.textContent).toContain("The record was deleted. This request can no longer run.");
   expect(card.textContent).toContain("A deleted record");
+  // The effect cannot happen, so the card does not describe it.
+  expect(card.textContent).not.toContain("Effect");
   expect(card.textContent).not.toContain("can’t open");
   expect(view.getByRole("button", { name: "Dismiss" })).toBeTruthy();
   expect(view.queryByRole("button", { name: "Delete all" })).toBeNull();
@@ -201,6 +203,7 @@ test("a proposal whose record the owner cannot open keeps the can’t-open wordi
   const card = view.getByRole("region", { name: "Research Muse proposes" });
   expect(card.textContent).toContain("so you can’t approve it");
   expect(card.textContent).not.toContain("was deleted");
+  expect(card.textContent).toContain("Effect");
   expect(view.getByRole("button", { name: "Decline" })).toBeTruthy();
   view.unmount();
 });

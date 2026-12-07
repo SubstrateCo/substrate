@@ -55,9 +55,9 @@ test("a question in a thread and a proposal on screen that can only be dismissed
     "request:deleted-target",
   ]);
   expect(attentionNoticeLabel(line!.entries)).toBe("2 decisions");
-  // Alone, the blocked proposal still needs the owner: it names what it waits for.
+  // Alone, the blocked proposal still counts, but it asks for no approval: only a look.
   expect(attentionNoticeLabel(attentionNotices(entries.slice(1), new Set())[0]!.entries)).toBe(
-    "Needs your approval",
+    "Needs you",
   );
 });
 

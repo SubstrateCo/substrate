@@ -30,6 +30,7 @@ import {
   type AttentionGroup,
 } from "@/lib/agent-work/attention/inbox";
 import { proposalRecordIds } from "@/lib/agent-work/requests/proposal-target";
+import { requestCannotRun } from "@/lib/agent-work/requests/requests";
 import { agentLink, assistantLink, messageLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { useNeedsYouAgents } from "@/queries/agent-work/needs-you";
@@ -151,23 +152,30 @@ export function NeedsYou({
     Approvals: "Approval needed",
     Recovery: "Decision needed",
   };
+  /** "Agent" for an agent, the provider for an assistant. */
+  const kindTagOf = (entry: AttentionEntry, name: string) => (
+    <ActorKindTag
+      actor={actorIdentity({ type: "agent", name, provider: assistantOf(entry)?.provider })}
+      size="sm"
+    />
+  );
+  /** A proposal that can no longer run asks the owner to look, as recovery work does. */
+  const labelGroup = (entry: AttentionEntry): AttentionGroup =>
+    entry.kind === "request" && requestCannotRun(entry.request) ? "Recovery" : entry.group;
   for (const entry of filtered) {
     const agent = attentionAgent(entry);
-    const place = source(entry).label;
-    // An assistant's row names the assistant: its direct conversation has the assistant's name.
-    let context = place === agent.name ? "" : place;
-    if (assistantOf(entry))
-      context = place === agent.name ? agent.name : `${agent.name} · ${place}`;
+    // Every row names who it is from, of either kind, then where: the conversation or none.
     groups
       .find((group) => group.label === entry.group)!
       .rows.push({
         id: entry.id,
         subject: subjectOf(entry),
-        context,
+        byline: { name: agent.name, tag: kindTagOf(entry, agent.name) },
+        context: source(entry).label,
         media: <AttentionAgentAvatar avatar={avatarOf(entry, agent.id)} name={agent.name} />,
         createdAt: entry.createdAt,
         selected: selected?.id === entry.id,
-        status: { tone: "attention", label: statusLabels[entry.group] },
+        status: { tone: "attention", label: statusLabels[labelGroup(entry)] },
       });
   }
   let detail: ReactNode;
@@ -214,18 +222,11 @@ export function NeedsYou({
               </Heading>
               <div className="flex flex-wrap items-center gap-2">
                 <WorkStatusTag
-                  status={{ tone: "attention", label: detailLabels[selected.group] }}
+                  status={{ tone: "attention", label: detailLabels[labelGroup(selected)] }}
                 />
                 <AttentionAgentAvatar avatar={avatarOf(selected, agent.id)} name={agent.name} />
-                {assistant && (
-                  <>
-                    <span className="text-xs font-medium">{assistant.name}</span>
-                    <ActorKindTag
-                      actor={actorIdentity({ type: "agent", ...assistant })}
-                      size="sm"
-                    />
-                  </>
-                )}
+                <span className="text-xs font-medium">{agent.name}</span>
+                {kindTagOf(selected, agent.name)}
                 <span className="text-xs text-muted-foreground">
                   Waiting <Timestamp value={selected.createdAt} />
                 </span>

@@ -1,4 +1,4 @@
-import { staleProposalError } from "@substrate/contracts/agent-work";
+import { staleProposalError, targetDeletedInstruction } from "@substrate/contracts/agent-work";
 import { coreAppIds } from "@substrate/contracts/apps";
 import type { ApprovalPendingResult } from "@substrate/contracts/external-assistants";
 import type { ExternalToolOutput } from "@substrate/contracts/external-assistants/tools";
@@ -53,7 +53,7 @@ async function deletion() {
           eq(externalInboxItems.reason, "approval_result"),
         ),
       );
-  return { assistant, alice, task, input, propose, taskExists, results };
+  return { assistant, alice, project, task, input, propose, taskExists, results };
 }
 
 test("a call that needs approval is stored with its hash and basis, and a retry returns the same pending result", async () => {
@@ -183,6 +183,23 @@ test("declining runs nothing and tells the assistant", async () => {
   expect(context.instructions).toContain("Do not run it again");
 });
 
+test("dismissing a proposal whose record was deleted tells the assistant why", async () => {
+  const x = await deletion();
+  const { requestId } = await x.propose();
+  await x.alice.tasks.delete(x.task.entityId, x.project.entityId);
+  const work = await ownerAgentWork(f.db, owner());
+  expect((await work.declineAssistantProposal(requestId)).result.outcome).toEqual({
+    status: "declined",
+    reason: "target_deleted",
+  });
+  const [item] = await x.results();
+  const context = await asAssistant(f, x.assistant).getItemContext(item!.id);
+  expect(context.request).toMatchObject({
+    decision: "declined",
+    outcome: { status: "declined", reason: "target_deleted" },
+  });
+  expect(context.instructions).toContain(targetDeletedInstruction);
+});
 test("only the owner decides", async () => {
   const x = await deletion();
   const { requestId } = await x.propose();

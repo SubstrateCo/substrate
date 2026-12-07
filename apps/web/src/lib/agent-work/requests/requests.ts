@@ -23,9 +23,20 @@ const outcome = (
   detail: string | null = null,
 ): RequestOutcome => ({ tone, status, detail });
 
+/**
+ * A proposal that can no longer run: a record it names was deleted, so the owner can only dismiss
+ * it. It still needs the owner, under the wording of work to look at rather than to approve.
+ */
+export function requestCannotRun(request: OwnerRequestView) {
+  return isOpenRequest(request) && !!request.proposal?.deletedRecordIds.length;
+}
+
 export function requestOutcome(request: OwnerRequestView): RequestOutcome {
   const result = request.proposal?.outcome;
-  if (result?.status === "declined") return outcome("declined", "Declined");
+  if (result?.status === "declined")
+    return result.reason === "target_deleted"
+      ? outcome("declined", "Dismissed · the record was deleted")
+      : outcome("declined", "Declined");
   if (result?.status === "failed")
     return outcome("failed", "Failed", `Approved, but it did not run. ${result.error}`);
   if (result?.status === "executed") return outcome("done", "Approved and done");

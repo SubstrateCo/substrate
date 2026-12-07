@@ -1,4 +1,8 @@
-import type { AgentRequestView, AgentVisibleRequestView } from "@substrate/contracts/agent-work";
+import type {
+  AgentRequestView,
+  AgentVisibleRequestView,
+  ProposalOutcome,
+} from "@substrate/contracts/agent-work";
 
 import { entities } from "../../core/entities/schema";
 import type { agentRequests } from "./requests/requests.schema";
@@ -17,6 +21,16 @@ export const deletedTargets = (targetBasis: SQLWrapper, organizationId: SQLWrapp
   sql<
     string[]
   >`array(SELECT named.id FROM jsonb_object_keys(coalesce(${targetBasis}->'entities', '{}'::jsonb)) AS named(id) WHERE NOT EXISTS (SELECT 1 FROM ${entities} WHERE ${entities.organizationId} = ${organizationId} AND ${entities.entityId} = named.id::uuid AND ${entities.deletedAt} IS NULL))`;
+
+const declined: ProposalOutcome = { status: "declined" };
+const dismissed: ProposalOutcome = { status: "declined", reason: "target_deleted" };
+
+/**
+ * The outcome of a declined proposal, in the decision's own update: with reason target_deleted
+ * when a record it named was deleted before the owner decided, as the card showed them.
+ */
+export const declinedOutcome = (targetBasis: SQLWrapper, organizationId: SQLWrapper) =>
+  sql<ProposalOutcome>`CASE WHEN cardinality(${deletedTargets(targetBasis, organizationId)}) > 0 THEN ${JSON.stringify(dismissed)}::jsonb ELSE ${JSON.stringify(declined)}::jsonb END`;
 
 export function toRequestView(row: {
   request: typeof agentRequests.$inferSelect;

@@ -9,12 +9,13 @@ import type { ReactNode } from "react";
 
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { MessageMarkdown } from "@/components/messaging/markdown/message-markdown";
-import type {
-  ProposalField,
-  ProposalRecord,
-  ProposalTarget,
-  RecordKind,
-  RecordVerbKind,
+import {
+  proposalTargetDeleted,
+  type ProposalField,
+  type ProposalRecord,
+  type ProposalTarget,
+  type RecordKind,
+  type RecordVerbKind,
 } from "@/lib/agent-work/requests/proposal-target";
 
 const hiddenText: Record<RecordKind, string> = {
@@ -215,7 +216,10 @@ export function ProposalPreview({ target }: { target: ProposalTarget }) {
               ))}
             </div>
           </Field>
-          <Field label="Effect">{deleteEffects[target.input.recordType]}</Field>
+          {/* A deletion that can no longer run has no effect to describe. */}
+          {!proposalTargetDeleted(target) && (
+            <Field label="Effect">{deleteEffects[target.input.recordType]}</Field>
+          )}
         </PreviewFields>
       );
     case "archive_record":

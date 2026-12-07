@@ -17,10 +17,12 @@ import { AccessDeniedError, ConflictError, ValidationError } from "../../../erro
 import { inStates } from "../../agent-work/machine-sql";
 import { proposalFailure } from "../../agent-work/requests/decisions";
 import { runProposalAction } from "../../agent-work/requests/proposals";
+import { declinedOutcome } from "../../agent-work/views";
 import { insertItems } from "../inbox/delivery";
 import { hintOwner } from "./requests";
 import { externalRequests } from "./requests.schema";
 import { and, eq, gt, sql } from "drizzle-orm";
+import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 
 type Row = typeof externalRequests.$inferSelect;
 
@@ -54,7 +56,7 @@ async function decide(
   requestId: string,
   kind: Row["kind"],
   event: "approve" | "decline" | "answer",
-  values: Partial<typeof externalRequests.$inferInsert>,
+  values: PgUpdateSetSource<typeof externalRequests>,
 ) {
   const [decided] = await tx
     .update(externalRequests)
@@ -134,8 +136,10 @@ export async function declineExternalProposal(
   identity: SessionIdentity,
   requestId: string,
 ) {
-  const outcome: ProposalOutcome = { status: "declined" };
-  const resolved = await decide(tx, identity, requestId, "proposal", "decline", { outcome });
+  const resolved = await decide(tx, identity, requestId, "proposal", "decline", {
+    outcome: declinedOutcome(externalRequests.targetBasis, externalRequests.organizationId),
+  });
+  const outcome = resolved.outcome!;
   await deliverDecision(tx, resolved);
   hintOwner(tx, identity);
   return { status: resolved.status, outcome };

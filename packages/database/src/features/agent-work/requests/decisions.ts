@@ -21,10 +21,12 @@ import {
 } from "../../../errors";
 import { admit } from "../admission/admission";
 import { inStates } from "../machine-sql";
+import { declinedOutcome } from "../views";
 import { runProposalAction } from "./proposals";
 import { answerableBy, ownedRequests } from "./request-views";
 import { agentRequests } from "./requests.schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
+import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 
 const closed = "This request was already answered or has closed.";
 
@@ -57,7 +59,7 @@ async function decideOwnedProposal(
   identity: SessionIdentity,
   requestId: string,
   event: "approve" | "decline",
-  values: Partial<typeof agentRequests.$inferInsert>,
+  values: PgUpdateSetSource<typeof agentRequests>,
 ) {
   const [decided] = await tx
     .update(agentRequests)
@@ -111,11 +113,11 @@ export async function declineProposalInTransaction(
   requestId: string,
   now = new Date(),
 ) {
-  const outcome: ProposalOutcome = { status: "declined" };
   const resolved = await decideOwnedProposal(tx, identity, requestId, "decline", {
-    outcome,
+    outcome: declinedOutcome(agentRequests.targetBasis, agentRequests.organizationId),
     resolvedAt: now,
   });
+  const outcome = resolved.outcome!;
   await admit(tx, [{ type: "request", source: "approval_result", request: resolved }]);
   effectsFor(tx).hint({
     audience: realtimeKeys.user(identity.userId),

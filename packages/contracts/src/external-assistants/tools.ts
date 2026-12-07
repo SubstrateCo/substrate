@@ -54,7 +54,7 @@ const decidedRequest = z.object({
   outcome: proposalOutcome
     .nullable()
     .describe(
-      "What the approved call did: executed with its result, or failed with the reason. Null for a question.",
+      "What the approved call did: executed with its result, or failed with the reason. Declined has reason target_deleted when a record it named was deleted before your owner decided. Null for a question.",
     ),
   answer: z.string().nullable().describe("Your owner's answer to your question."),
 });

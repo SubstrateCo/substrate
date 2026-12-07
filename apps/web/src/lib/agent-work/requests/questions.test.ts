@@ -119,6 +119,20 @@ describe("request deadlines and outcomes", () => {
       requestOutcome(
         request({
           kind: "proposal",
+          status: "resolved",
+          proposal: {
+            action,
+            actionHash: "h",
+            outcome: { status: "declined", reason: "target_deleted" },
+            deletedRecordIds: [],
+          },
+        }),
+      ).status,
+    ).toBe("Dismissed · the record was deleted");
+    expect(
+      requestOutcome(
+        request({
+          kind: "proposal",
           status: "failed",
           proposal: {
             action,
