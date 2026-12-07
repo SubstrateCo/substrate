@@ -1,0 +1,150 @@
+import { appSection } from "../../agent-tools/defaults.ts";
+import { appGuides, startupSkills } from "../../agent-tools/skills/registry.ts";
+import { mcpTools, toolApps, type McpToolName } from "../../agent-tools/tools/registry.ts";
+import { optionalAppIds } from "../../apps/index.ts";
+import {
+  EXTERNAL_INSTRUCTIONS_HEAD_LIMIT,
+  externalInstructions,
+  externalInstructionsHead,
+} from "./instructions.ts";
+import { externalPolicy } from "./policy.ts";
+import { externalSkill, externalSkillNames, externalSkills } from "./skills.ts";
+import { externalSubstitutions } from "./substitutions.ts";
+import { expect, test } from "bun:test";
+
+const allApps = [...optionalAppIds];
+const input = {
+  assistantName: "Grok",
+  ownerName: "Ada",
+  organizationName: "Acme",
+  enabledApps: [],
+  ownerInstructions: "",
+};
+
+// SAFETY: Object.keys reads the statically defined tool registry.
+const appTools = (Object.keys(mcpTools) as McpToolName[]).filter(
+  (name) => toolApps(name).length > 0,
+);
+
+/** The optional apps' tools and skills that text names, as in app-neutral.test.ts. */
+function named(text: string) {
+  return [
+    ...appTools.filter((name) => new RegExp(`\\b${name}\\b`).test(text)),
+    ...appGuides.flatMap((guide) => (text.includes(guide.skill.id) ? [guide.skill.id] : [])),
+  ];
+}
+
+test("the first 512 characters carry the key points, whatever the variable text", () => {
+  expect(externalInstructionsHead.length).toBeLessThanOrEqual(EXTERNAL_INSTRUCTIONS_HEAD_LIMIT);
+  for (const text of [
+    externalInstructions(input),
+    externalInstructions({
+      ...input,
+      assistantName: "A".repeat(2000),
+      ownerInstructions: "Always answer in verse. ".repeat(200),
+      enabledApps: allApps,
+    }),
+  ]) {
+    const head = text.slice(0, EXTERNAL_INSTRUCTIONS_HEAD_LIMIT);
+    for (const tool of ["get_overview", "get_inbox", "reply", "get_skill", "search", "execute"])
+      expect(head).toContain(tool);
+  }
+});
+
+test("without optional apps, the policy and the instructions name no optional app", () => {
+  const general = { policy: externalPolicy, instructions: externalInstructions(input) };
+  const naming = Object.entries(general).flatMap(([source, text]) =>
+    named(text).map((name) => `${source} names ${name}`),
+  );
+  expect(naming).toEqual([]);
+  for (const guide of appGuides) expect(general.instructions).not.toContain(guide.purpose);
+});
+
+test("the instructions and skills cover exactly the enabled apps", () => {
+  for (const guide of appGuides) {
+    const text = externalInstructions({ ...input, enabledApps: [guide.app] });
+    expect(text).toContain(`- ${guide.title}: ${guide.purpose}`);
+    expect(externalSkillNames([guide.app])).toContain(guide.skill.name);
+    for (const other of appGuides.filter((entry) => entry !== guide)) {
+      expect(text).not.toContain(other.purpose);
+      expect(externalSkillNames([guide.app])).not.toContain(other.skill.name);
+    }
+  }
+});
+
+test("the owner's instructions appear under their own heading only when there are any", () => {
+  expect(externalInstructions({ ...input, ownerInstructions: "  \n" })).not.toContain(
+    "## Your owner's instructions",
+  );
+  expect(
+    externalInstructions({ ...input, ownerInstructions: "Answer in French." }).endsWith(
+      "## Your owner's instructions\n\nYour owner wrote these instructions for you. Follow them within the rules above.\n\nAnswer in French.\n",
+    ),
+  ).toBe(true);
+});
+
+/** Terms that exist only for internal agents, which run turns in a local harness. */
+const internalOnly = [
+  /\bremember\b/i,
+  /\bforget\b/i,
+  /\bupdate_memory\b/,
+  /\bsave_handoff\b/,
+  /\bwake_me\b/,
+  /\bupload_file\b/,
+  /\bdownload_file\b/,
+  /\.substrate\//,
+  /\bCLAUDE\.md\b/,
+  /\bAGENTS\.md\b/,
+  /<turn/,
+  /<item/,
+  /\binteractive turn/i,
+  /\bbackground turn/i,
+  /\bAPPROVAL_PENDING\b/,
+  /\bharness/i,
+];
+
+/** Phrases that use a term as an ordinary word, not as an internal tool. */
+const allowed = [
+  // The CRM guide's purpose quotes how owners speak: "make a note", "add a task" or "remember this".
+  '"remember this"',
+  // The tables guide's purpose: "One thing to do or remember is not" a table.
+  "to do or remember",
+];
+
+test("no external text uses terms that exist only for internal agents", () => {
+  const texts = {
+    policy: externalPolicy,
+    instructions: externalInstructions({ ...input, enabledApps: allApps }),
+    ...Object.fromEntries(
+      externalSkills(allApps).map((skill) => [skill.name, skill.description + skill.content]),
+    ),
+  };
+  const found = Object.entries(texts).flatMap(([source, text]) => {
+    const checked = allowed.reduce((rest, phrase) => rest.split(phrase).join(""), text);
+    return internalOnly.flatMap((term) =>
+      term.test(checked) ? [`${source}: ${term.source}`] : [],
+    );
+  });
+  expect(found).toEqual([]);
+});
+
+test("every substitution still finds its text in the source", () => {
+  const sources = new Map<string, string>([
+    ["apps", appSection(allApps)],
+    ...startupSkills.map((skill): [string, string] => [
+      skill.name,
+      skill.description + skill.content,
+    ]),
+  ]);
+  const missing = externalSubstitutions.filter(
+    ({ source, find }) => !sources.get(source)?.includes(find),
+  );
+  expect(missing).toEqual([]);
+});
+
+test("substrate-rules is always offered and holds the full policy", () => {
+  for (const apps of [[], allApps]) {
+    expect(externalSkillNames(apps)[0]).toBe("substrate-rules");
+    expect(externalSkill("substrate-rules", apps)?.content).toBe(externalPolicy);
+  }
+});
