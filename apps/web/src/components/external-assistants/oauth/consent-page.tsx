@@ -6,9 +6,13 @@ import { useRouter } from "@tanstack/react-router";
 import { ConsentProblem, ConsentScreen } from "./consent-screen";
 import { decideConsent, readConsentContext } from "@/api/external-assistants/oauth-requests";
 import { Spinner } from "@/components/ui/spinner";
-import { signedRequest, verifyThenConnect } from "@/lib/auth/oauth-query";
+import { invalidRequestNotice, signedRequest, verifyThenConnect } from "@/lib/auth/oauth-query";
 import { sessionQueryOptions } from "@/queries/auth/session";
 import { queryKeys } from "@/queries/keys";
+
+/** The consent routes answer an invalid or expired signed request with `INVALID_INPUT`. */
+const refusedRequest = (error: Error | null) =>
+  error instanceof ApiError && error.code === "INVALID_INPUT";
 
 /**
  * The consent step of an external assistant's sign-in, in a plain browser tab that the
@@ -62,6 +66,10 @@ export function ConsentPage({ oauth }: { oauth: string | undefined }) {
     (context.error instanceof ApiError && context.error.reason === "EMAIL_NOT_VERIFIED");
   if (unverified)
     return <ConsentProblem title="Verify your email" description={verifyThenConnect} />;
+  // The server refuses an invalid or expired request before it reads or stores anything, at
+  // load or on Allow and Cancel alike; either way the app must ask again.
+  if (refusedRequest(context.error) || refusedRequest(decide.error))
+    return <ConsentProblem title="This link has expired" description={invalidRequestNotice} />;
   if (context.isError)
     return (
       <ConsentProblem

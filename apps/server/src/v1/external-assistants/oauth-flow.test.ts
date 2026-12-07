@@ -29,7 +29,7 @@ import { memoryStorage } from "../mcp/test-support";
 import { createExternalKeyIssuer } from "./keys";
 import { createExternalAssistantOAuthService } from "./oauth-service";
 import { createExternalAssistantService } from "./service";
-import { expect, test } from "bun:test";
+import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -754,4 +754,108 @@ test("the sign-in hand-off keeps the signed request intact at every hop and cont
       z.unknown(),
     ),
   ).toMatchObject({ success: false, error: { code: "NOT_FOUND" } });
+});
+
+const requestStatus = z.object({ status: z.enum(["valid", "expired", "invalid"]) });
+/** Past the provider's 10-minute lifetime of a signed request. */
+const afterExpiry = () => setSystemTime(new Date(Date.now() + 11 * 60_000));
+afterEach(() => setSystemTime());
+
+test("the sign-in page learns whether a request is valid, expired or invalid, and nothing else", async () => {
+  await f.verifyEmails();
+  const fx = fixture();
+  const owner = await signIn(fx, "alice", "alice@example.com");
+  const dotsId = await createAssistant(fx, owner, "openai_dots", "Dots");
+  const { oauthQuery } = await providerPage(
+    fx,
+    await authorize(fx, undefined, externalMcpUrl(api, dotsId), pkce().challenge),
+  );
+  // Public: no session is sent.
+  const status = (query: string) =>
+    call(fx, "", "/oauth/request-status", { oauthQuery: query }, requestStatus);
+  expect(await status(oauthQuery)).toEqual({ success: true, data: { status: "valid" } });
+  const tampered = oauthQuery.replace("state=state-1", "state=state-2");
+  expect(tampered).not.toBe(oauthQuery);
+  expect(await status(tampered)).toEqual({ success: true, data: { status: "invalid" } });
+  expect(await status("sig=abc&ba_param=sig")).toEqual({
+    success: true,
+    data: { status: "invalid" },
+  });
+  afterExpiry();
+  expect(await status(oauthQuery)).toEqual({ success: true, data: { status: "expired" } });
+  setSystemTime();
+  // Size limits: the schema refuses a long request, the route a large body.
+  expect(await status("a".repeat(8193))).toMatchObject({
+    success: false,
+    error: { code: "INVALID_INPUT" },
+  });
+  const large = await fx.app.request("/api/v1/external-assistants/oauth/request-status", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: environment.webURL },
+    body: JSON.stringify({ oauthQuery: "a".repeat(20_000) }),
+  });
+  expect(large.status).toBe(413);
+});
+
+test("a refused request fails only the request: the same credentials sign in without it", async () => {
+  await f.verifyEmails();
+  const fx = fixture();
+  const owner = await signIn(fx, "alice", "alice@example.com");
+  const dotsId = await createAssistant(fx, owner, "openai_dots", "Dots");
+  const { oauthQuery } = await providerPage(
+    fx,
+    await authorize(fx, undefined, externalMcpUrl(api, dotsId), pkce().challenge),
+  );
+  const attempt = (oauth_query: string | undefined) =>
+    fx.app.request("/api/auth/sign-in/email", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: environment.webURL,
+        "Sec-Fetch-Mode": "cors",
+      },
+      body: JSON.stringify({
+        email: "alice@example.com",
+        password: "correct horse battery",
+        oauth_query,
+      }),
+    });
+  const sessionCookie = (response: Response) =>
+    response.headers.getSetCookie().some((value) => value.includes("session_token"));
+  // Documented behaviour of the provider: an invalid or expired request fails the whole call
+  // with 400 invalid_signature, before the credentials are checked, and no session is made.
+  afterExpiry();
+  const refused = await attempt(oauthQuery);
+  expect(refused.status).toBe(400);
+  expect(await refused.json()).toMatchObject({ error: "invalid_signature" });
+  expect(sessionCookie(refused)).toBe(false);
+  // What the sign-in page does next: once more without the request, which signs in.
+  const retried = await attempt(undefined);
+  expect(retried.status).toBe(200);
+  expect(sessionCookie(retried)).toBe(true);
+});
+
+test("an expired request on Allow is refused before anything is stored", async () => {
+  await f.verifyEmails();
+  const fx = fixture();
+  const owner = await signIn(fx, "alice", "alice@example.com");
+  const dotsId = await createAssistant(fx, owner, "openai_dots", "Dots");
+  const { oauthQuery } = await providerPage(
+    fx,
+    await authorize(fx, owner, externalMcpUrl(api, dotsId), pkce().challenge),
+  );
+  afterExpiry();
+  for (const accept of [true, false])
+    expect(
+      await call(fx, owner, "/oauth/consent", { oauthQuery, accept }, z.unknown()),
+    ).toMatchObject({
+      success: false,
+      error: { code: "INVALID_INPUT" },
+    });
+  expect(await f.db.select().from(oauthConsent)).toEqual([]);
+  const [row] = await f.db
+    .select({ connectedAt: externalAssistants.oauthConnectedAt })
+    .from(externalAssistants)
+    .where(eq(externalAssistants.id, dotsId));
+  expect(row!.connectedAt).toBeNull();
 });

@@ -67,6 +67,14 @@ export const externalAssistantConsentContext = z.object({
 });
 export type ExternalAssistantConsentContext = z.output<typeof externalAssistantConsentContext>;
 
+/**
+ * Whether this exact string is a signed request the provider accepts now: `expired` when its
+ * signature would hold but its time is up, `invalid` for anything else. Nothing more is told.
+ */
+export const signedRequestStatuses = ["valid", "expired", "invalid"] as const;
+export const externalAssistantRequestStatus = z.object({ status: z.enum(signedRequestStatuses) });
+export type ExternalAssistantRequestStatus = z.output<typeof externalAssistantRequestStatus>;
+
 /** Where the browser goes next: back to the client, with a code or a denial. */
 export const externalAssistantConsentResult = z.object({ redirectUrl: z.url() });
 export type ExternalAssistantConsentResult = z.output<typeof externalAssistantConsentResult>;

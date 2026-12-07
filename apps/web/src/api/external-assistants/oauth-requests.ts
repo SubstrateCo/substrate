@@ -5,6 +5,9 @@ import { api } from "../client";
 
 const routes = api["external-assistants"].oauth;
 
+/** Whether a signed request is one the provider accepts now. Public: no session needed. */
+export const readRequestStatus = (oauthQuery: string, signal?: AbortSignal) =>
+  readResult(routes["request-status"].$post({ json: { oauthQuery } }, { init: { signal } }));
 /** What the consent page shows for the signed request in its own query string. */
 export const readConsentContext = (oauthQuery: string, signal?: AbortSignal) =>
   readResult(routes["consent-context"].$post({ json: { oauthQuery } }, { init: { signal } }));

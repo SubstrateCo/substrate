@@ -13,35 +13,36 @@ import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { Button } from "@/components/ui/button";
 import { useAuthHref, useAuthLink, useElectronAuthorization } from "@/hooks/use-auth-href";
 import { safeRedirect } from "@/lib/auth/navigation";
-import { oauthNotices, oauthSignInStep } from "@/lib/auth/oauth-query";
+import {
+  connectionSignIn,
+  oauthNotices,
+  oauthSignInStep,
+  type ConnectionRequest,
+} from "@/lib/auth/oauth-query";
 import { ensureElectronRedirect, useElectronTransfer } from "@/queries/auth/desktop-mutations";
 import { useEmailLogin } from "@/queries/auth/mutations";
 import { sessionQueryOptions } from "@/queries/auth/session";
+import { toast } from "sonner";
 
 /** One short line above the form: an invitation, or an assistant's connection that continues. */
-function signInDescription({
-  invitation,
-  connecting,
-}: {
-  invitation: boolean;
-  connecting: boolean;
-}) {
+function signInDescription({ invitation, line }: { invitation: boolean; line?: string }) {
   if (invitation)
     return "New to Substrate? Create an account first, then verify your email to accept your invitation.";
   // The app's name is not verified before sign-in, so the line does not name it.
-  return connecting ? "Sign in to continue connecting an assistant." : undefined;
+  return line;
 }
 
 export function BrowserLoginForm({
   redirect,
   email,
-  oauthQuery,
+  connection,
 }: {
   redirect: string;
   email: string;
-  /** The provider's signed request, when an assistant's app sent the browser here. */
-  oauthQuery?: string;
+  /** The provider's signed request and its check, when an assistant's app sent the browser here. */
+  connection?: ConnectionRequest;
 }) {
+  const connecting = connectionSignIn(connection);
   const query = useElectronAuthorization();
   const authHref = useAuthHref();
   const authLink = useAuthLink();
@@ -56,13 +57,15 @@ export function BrowserLoginForm({
       />
     );
   const oauthStep = login.data && oauthSignInStep(login.data, login.variables.oauthQuery);
-  const oauthNotice = oauthStep?.next === "stop" ? oauthNotices[oauthStep.notice] : null;
+  // A refused request says so before anyone signs in; a stop after sign-in says why.
+  const oauthNotice =
+    oauthStep?.next === "stop" ? oauthNotices[oauthStep.notice] : (connecting.notice ?? null);
   const invitation = safeRedirect(redirect).startsWith("/accept-invitation/");
   const signupLink = authLink("/signup", redirect);
   return (
     <AuthFrame
       title={invitation ? "Accept your invitation" : "Sign in"}
-      description={signInDescription({ invitation, connecting: !!oauthQuery })}
+      description={signInDescription({ invitation, line: connecting.line })}
       footer={
         invitation ? undefined : (
           <>
@@ -80,7 +83,7 @@ export function BrowserLoginForm({
         </div>
       )}
       <NativeForm
-        pending={login.isPending}
+        pending={login.isPending || connecting.checking}
         onSubmit={(form) =>
           login.mutate(
             {
@@ -88,15 +91,17 @@ export function BrowserLoginForm({
               password: formText(form, "password"),
               callbackURL: query ? authHref("/login", redirect) : safeRedirect(redirect),
               query,
-              oauthQuery,
+              oauthQuery: connecting.send,
             },
             {
               onSuccess: (result, input) => {
                 // An assistant's app sent the browser here: its authorization goes on to consent,
-                // or the form says what to do (`oauthNotice`). Never the workspace or onboarding.
+                // or the form says what to do (`oauthNotice`). A request refused after sign-in
+                // leaves the owner signed in, in the app, told to connect again.
                 const step = oauthSignInStep(result, input.oauthQuery);
                 if (step?.next === "stop") return;
-                if (step) return window.location.assign(step.url);
+                if (step?.next === "continue") return window.location.assign(step.url);
+                if (step?.next === "app") toast.warning(oauthNotices[step.notice]);
                 if (result.verificationRequired) {
                   return router.navigate(authLink("/verify-email", redirect, input.email));
                 }
@@ -133,7 +138,7 @@ export function BrowserLoginForm({
           className="w-full"
           size="lg"
           variant={invitation ? "outline" : "default"}
-          pending={login.isPending}
+          pending={login.isPending || connecting.checking}
         >
           Sign in
         </PendingButton>

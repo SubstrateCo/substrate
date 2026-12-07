@@ -4,6 +4,7 @@ import { authActionOptions } from "./action-options";
 import { signOutAndClear } from "./sign-out";
 import { authClient } from "@/api/auth/client";
 import { authError } from "@/api/auth/error";
+import { signInWithRequest } from "@/lib/auth/oauth-query";
 import { isDesktop } from "@/lib/desktop/auth";
 import type { ElectronAuthorization } from "@/lib/desktop/authorization-query";
 import { disablePush } from "@/lib/push/browser";
@@ -22,19 +23,28 @@ export function useEmailLogin() {
       query: ElectronAuthorization | undefined;
       /** The provider's signed request, when it sent the browser here to sign in. */
       oauthQuery?: string;
-    }): Promise<{ verificationRequired: boolean; continueTo?: string }> => {
+    }): Promise<{
+      verificationRequired: boolean;
+      continueTo?: string;
+      requestRefused?: boolean;
+    }> => {
       const { query, oauthQuery, ...credentials } = input;
-      // With the signed request, the provider continues the authorization after sign-in.
-      const body = { ...credentials, oauth_query: oauthQuery };
-      const result = await authClient.signIn.email({ ...body, fetchOptions: { query } });
+      // With the signed request, the provider continues the authorization after sign-in. If it
+      // refuses only the request, the sign-in runs again without it (`signInWithRequest`).
+      const { result, requestRefused } = await signInWithRequest((signed) => {
+        const body = { ...credentials, oauth_query: signed };
+        return authClient.signIn.email({ ...body, fetchOptions: { query } });
+      }, oauthQuery);
       if (result.error) {
-        if (result.error.code === "EMAIL_NOT_VERIFIED") return { verificationRequired: true };
+        if (result.error.code === "EMAIL_NOT_VERIFIED")
+          return { verificationRequired: true, requestRefused };
         throw authError(result.error);
       }
       client.clear();
       return {
         verificationRequired: false,
         continueTo: oauthContinuation.safeParse(result.data).data?.url,
+        requestRefused,
       };
     },
   });

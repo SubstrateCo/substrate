@@ -3,7 +3,15 @@ import { encodeSignedRequest } from "@substrate/contracts/external-assistants";
 import { defaultParseSearch, defaultStringifySearch } from "@tanstack/react-router";
 
 import { authSearch } from "./navigation";
-import { oauthSignInStep, signedRequest } from "./oauth-query";
+import {
+  connectingLine,
+  connectionSignIn,
+  invalidRequestNotice,
+  oauthSignInStep,
+  signedRequest,
+  signInWithRequest,
+  type SignInFailure,
+} from "./oauth-query";
 import { expect, test } from "bun:test";
 
 /**
@@ -68,7 +76,69 @@ test("only a signed request decodes; anything else is no request", () => {
   expect(signedRequest(encodeSignedRequest("redirect=%2Fmessages"))).toBeUndefined();
 });
 
-test("a sign-in from an assistant's app goes on to the app, or stops with what to do", () => {
+test("the sign-in page sends a valid request, and signs in normally with a refused one", () => {
+  // Valid at load: the connection line, and the request goes with the sign-in.
+  expect(connectionSignIn({ request: signedQuery, status: "valid" })).toEqual({
+    line: connectingLine,
+    notice: undefined,
+    send: signedQuery,
+    checking: false,
+  });
+  // Invalid or expired at load: the notice, and a normal sign-in without the request.
+  for (const status of ["invalid", "expired"] as const)
+    expect(connectionSignIn({ request: signedQuery, status })).toEqual({
+      line: undefined,
+      notice: invalidRequestNotice,
+      send: undefined,
+      checking: false,
+    });
+  // While the check runs, the form waits and sends nothing unchecked.
+  expect(connectionSignIn({ request: signedQuery, status: "checking" })).toMatchObject({
+    send: undefined,
+    checking: true,
+  });
+  expect(connectionSignIn(undefined)).toMatchObject({ line: undefined, notice: undefined });
+});
+
+/** A sign-in endpoint that answers each call in turn and records what it was sent. */
+function signInEndpoint(...answers: { error: SignInFailure }[]) {
+  const sent: (string | undefined)[] = [];
+  return {
+    sent,
+    signIn: async (oauthQuery: string | undefined) => {
+      sent.push(oauthQuery);
+      return answers[sent.length - 1]!;
+    },
+  };
+}
+
+test("a request that expires before submit is dropped and the same credentials sign in", async () => {
+  const endpoint = signInEndpoint(
+    { error: { status: 400, error: "invalid_signature" } },
+    { error: null },
+  );
+  const { result, requestRefused } = await signInWithRequest(endpoint.signIn, signedQuery);
+  expect(endpoint.sent).toEqual([signedQuery, undefined]);
+  expect(result.error).toBeNull();
+  expect(requestRefused).toBe(true);
+  // Signed in, so the page goes into the app and says to connect again.
+  expect(oauthSignInStep({ verificationRequired: false, requestRefused }, signedQuery)).toEqual({
+    next: "app",
+    notice: "invalid",
+  });
+});
+
+test("wrong credentials and an accepted request are not retried", async () => {
+  const wrong = signInEndpoint({ error: { status: 401, code: "INVALID_EMAIL_OR_PASSWORD" } });
+  expect((await signInWithRequest(wrong.signIn, signedQuery)).requestRefused).toBe(false);
+  expect(wrong.sent).toEqual([signedQuery]);
+  const ordinary = signInEndpoint({ error: { status: 400, error: "invalid_signature" } });
+  // Without a request there is nothing to drop.
+  expect((await signInWithRequest(ordinary.signIn, undefined)).requestRefused).toBe(false);
+  expect(ordinary.sent).toEqual([undefined]);
+});
+
+test("after a sign-in with a request: consent, email verification, or the app", () => {
   const url = "https://api.example.com/oauth/consent?sig=abc";
   expect(oauthSignInStep({ verificationRequired: false, continueTo: url }, signedQuery)).toEqual({
     next: "continue",
@@ -78,10 +148,10 @@ test("a sign-in from an assistant's app goes on to the app, or stops with what t
     next: "stop",
     notice: "verify",
   });
-  // Signed in but the provider did not continue: never fall through to onboarding.
+  // Signed in but the provider did not continue: into the app with the notice, never stuck.
   expect(oauthSignInStep({ verificationRequired: false }, signedQuery)).toEqual({
-    next: "stop",
-    notice: "expired",
+    next: "app",
+    notice: "invalid",
   });
   // An ordinary sign-in keeps its own path, including the verify-email page.
   expect(oauthSignInStep({ verificationRequired: true }, undefined)).toBeUndefined();

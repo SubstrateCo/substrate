@@ -5,6 +5,7 @@ import {
   type ExternalAssistantConfiguration,
   type ExternalAssistantConsentContext,
   type ExternalAssistantConsentResult,
+  type ExternalAssistantRequestStatus,
 } from "@substrate/contracts/external-assistants";
 import {
   disconnectExternalOAuth,
@@ -73,6 +74,20 @@ export function createExternalAssistantOAuthService({
     return { ...target, clientId, identifier: resources[0]! };
   }
   return {
+    /**
+     * For the sign-in page, before it asks for credentials: whether this exact string is a
+     * request the provider accepts now. Only the provider's own signature and expiry check runs:
+     * no session, no database, nothing about the client, resource or assistant. A request that
+     * fails with a past `exp` is `expired`, any other failure `invalid`; both need a new request.
+     */
+    requestStatus(this: void, oauthQuery: string) {
+      return serviceResult(async (): Promise<ExternalAssistantRequestStatus> => {
+        if (await gateway.verifySignedQuery(oauthQuery)) return { status: "valid" };
+        const expiry = Number(new URLSearchParams(oauthQuery).get("exp"));
+        const past = Number.isFinite(expiry) && expiry > 0 && expiry * 1000 < Date.now();
+        return { status: past ? "expired" : "invalid" };
+      });
+    },
     context(this: void, scope: IdentityScope, oauthQuery: string) {
       return serviceResult(async (): Promise<ExternalAssistantConsentContext> => {
         const target = await consentTarget(scope, oauthQuery);
