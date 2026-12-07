@@ -64,6 +64,7 @@ F audio render Intro -o intro.wav  # the mix of one scene, if the user wants to 
 ```
 
 Targets for the report:
+
 - Integrated loudness: about -14 LUFS for web/social (-16 for podcasts, -23 for broadcast).
   More than 2 LU off: adjust gains (all tracks) or `audio_mix.master_gain_db`.
 - True peak at or below -1 dBTP; `clipped_samples` 0.

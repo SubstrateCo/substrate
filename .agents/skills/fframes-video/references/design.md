@@ -85,6 +85,7 @@ const SPRING_BOUNCY: Easing = Easing::Spring { mass: 1.0, stiffness: 220.0, damp
 ```
 
 Not set in stone rules, but a good start for a dynamic animation:
+
 - Enter with ease-out or a spring from a short distance (40-120 px) plus opacity 0 -> 1.
   Exit with ease-in, faster, to a shorter distance or just opacity.
 - Stagger related items by 60-120 ms (lists, words, letters by 20-40 ms).

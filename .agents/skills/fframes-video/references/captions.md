@@ -14,16 +14,21 @@ per-word settings:
 {
   "cues": [
     {
-      "start": 0, "end": 2,
+      "start": 0,
+      "end": 2,
       "words": [
-        {"text": "Choose", "start": 0, "end": 0.7},
-        {"text": "the", "start": 0.7, "end": 0.9},
-        {"text": "Moon", "start": 0.9, "end": 1.5,
-         "metadata": {"effect": "underline", "color": "#ffd166"}},
-        {"text": ".", "start": 1.5, "end": 1.6, "space_before": false}
+        { "text": "Choose", "start": 0, "end": 0.7 },
+        { "text": "the", "start": 0.7, "end": 0.9 },
+        {
+          "text": "Moon",
+          "start": 0.9,
+          "end": 1.5,
+          "metadata": { "effect": "underline", "color": "#ffd166" }
+        },
+        { "text": ".", "start": 1.5, "end": 1.6, "space_before": false }
       ]
     },
-    {"start": 2.4, "end": 4, "text": "A phrase without word timing.", "speaker": "B"}
+    { "start": 2.4, "end": 4, "text": "A phrase without word timing.", "speaker": "B" }
   ]
 }
 ```

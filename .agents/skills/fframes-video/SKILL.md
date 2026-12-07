@@ -130,6 +130,7 @@ Options: `--template single-scene|multi-scene`, `--format landscape|portrait|squ
 matches the installed `cargo-fframes`; `--git` uses the repository's `main` branch instead. Always pass `--yes` so nothing waits for input.
 
 Templates:
+
 - `single-scene` (default): one scene. It adapts to every format; start here for single-shot
   clips, title cards and portrait video.
 - `multi-scene`: two scenes. Start here for anything with several scenes; it only accepts
@@ -235,6 +236,7 @@ warning gives the `frame ... --crop ...` command to look at it; repeats of the s
 (counters, blinking lights) are grouped into one warning.
 
 Rules:
+
 - Look at the PNGs before saying anything looks good.
 - Prefer `strip` to many `frame` calls. The size of its cells is `--width` (480 px by
   default; `--scale` does not change a strip). Add `--scale 0.5` to `frame` when composition
@@ -252,19 +254,19 @@ times with commas.
 
 ### All commands
 
-| command | use it to |
-| --- | --- |
-| `timeline` | see scenes, durations, audio tracks and their mix settings |
+| command                                                                       | use it to                                                                               |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `timeline`                                                                    | see scenes, durations, audio tracks and their mix settings                              |
 | `inspect [RANGE] [--every 0.1s \| --all-frames] [--fail-on warning] [--pops]` | find problems without rendering pixels; `--pops` also finds elements that pop in or out |
-| `strip [RANGE \| TIMES] -n N [--columns 4] [--width 480] [--crop x,y,w,h]` | review flow and motion in one image |
-| `frame TIMES [-o dir] [--svg] [--crop x,y,w,h] [--zoom N] [--ids]` | full-size PNGs (and the laid-out SVG) of chosen frames, sharp crops, labelled elements |
-| `onion RANGE -n N` | see a movement's trajectory and easing |
-| `svg TIME` | read a frame's final SVG as text (positions, text, colors) |
-| `preview [TIME] [--paused] [--mute]` | real-time window with sound, for the user |
-| `render [RANGE] [-o out.mp4] [--draft]` | encode the video or a part of it (audio cut to match) |
-| `audio analyze [RANGE] [--waveform w.png]` | loudness (LUFS), true peak, clipping, silence, per scene |
-| `audio at TIMES` | which sounds play at a moment, where in their file and how loud |
-| `audio render [RANGE] -o a.wav` | the mix as a WAV file |
+| `strip [RANGE \| TIMES] -n N [--columns 4] [--width 480] [--crop x,y,w,h]`    | review flow and motion in one image                                                     |
+| `frame TIMES [-o dir] [--svg] [--crop x,y,w,h] [--zoom N] [--ids]`            | full-size PNGs (and the laid-out SVG) of chosen frames, sharp crops, labelled elements  |
+| `onion RANGE -n N`                                                            | see a movement's trajectory and easing                                                  |
+| `svg TIME`                                                                    | read a frame's final SVG as text (positions, text, colors)                              |
+| `preview [TIME] [--paused] [--mute]`                                          | real-time window with sound, for the user                                               |
+| `render [RANGE] [-o out.mp4] [--draft]`                                       | encode the video or a part of it (audio cut to match)                                   |
+| `audio analyze [RANGE] [--waveform w.png]`                                    | loudness (LUFS), true peak, clipping, silence, per scene                                |
+| `audio at TIMES`                                                              | which sounds play at a moment, where in their file and how loud                         |
+| `audio render [RANGE] -o a.wav`                                               | the mix as a WAV file                                                                   |
 
 ### Browser editor
 

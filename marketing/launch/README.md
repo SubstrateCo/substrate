@@ -3,12 +3,12 @@
 A 1920x1080 @ 30 fps video made with [fframes](https://github.com/dmtrKovalenko/fframes),
 rendered with the Skia (Vulkan) backend.
 
-| file | what |
-| --- | --- |
-| `src/lib.rs` | the video: scenes, animation, audio map |
-| `src/main.rs` | the command line (`fframes::cli`) |
-| `build.rs` | lets the executable find the shared engine and Rust runtime |
-| `media/` | fonts, images and audio embedded into the binary |
+| file          | what                                                        |
+| ------------- | ----------------------------------------------------------- |
+| `src/lib.rs`  | the video: scenes, animation, audio map                     |
+| `src/main.rs` | the command line (`fframes::cli`)                           |
+| `build.rs`    | lets the executable find the shared engine and Rust runtime |
+| `media/`      | fonts, images and audio embedded into the binary            |
 
 ## Work on it
 

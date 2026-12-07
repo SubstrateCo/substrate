@@ -271,6 +271,7 @@ half4 main(float2 coord) {
     return half4(c.rgb * a, a);                                 // premultiplied
 }
 ```
+
 - SkSL follows GLSL ES 2: constant loop bounds, no `while`, no dynamic array indexing, no
   preprocessor. `Shader::shadertoy` expands simple `#define`s; rewrite macros with arguments
   and `texture()` calls.

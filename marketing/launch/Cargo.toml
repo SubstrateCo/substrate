@@ -8,7 +8,10 @@ default-run = "launch"
 [dependencies]
 fframes = { version = "=1.4.2", features = ["compile-time-svgtree", "cli"] }
 fframes_skia_renderer = { version = "=1.4.2", features = ["vulkan"] }
-fframes_native_player = { version = "=1.4.2", default-features = false, features = ["vulkan", "audio"] }
+fframes_native_player = { version = "=1.4.2", default-features = false, features = [
+  "vulkan",
+  "audio",
+] }
 
 [target.'cfg(not(windows))'.dependencies]
 fframes = { version = "=1.4.2", features = ["h264", "libav-agree-gpl"] }
@@ -41,4 +44,3 @@ opt-level = 3
 [profile.release]
 incremental = true
 codegen-units = 16
-
