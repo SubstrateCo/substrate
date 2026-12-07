@@ -223,7 +223,7 @@ export async function createHarnessHost<Binding = unknown>(
   const graceMs = options.interruptGraceMs ?? interruptGraceMs;
   const clock = options.clock ?? systemClock;
   const provider = options.tools;
-  const mcp = provider ? await createStartupMcp(provider) : undefined;
+  const mcp = provider ? await createStartupMcp(provider, { log: options.log }) : undefined;
   const credentials = options.credentials;
   let proxy: Promise<McpProxy> | undefined;
   const hostTools: HostTools | undefined = provider && {
@@ -510,6 +510,7 @@ export async function createHarnessHost<Binding = unknown>(
             sessionId: command.sessionId,
             tools,
             folder,
+            workingFolder: workspace,
           })
         : undefined;
     lifecycle.lease = lease;

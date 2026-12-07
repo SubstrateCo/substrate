@@ -123,7 +123,11 @@ export function createMcpApiProxy(options: {
       body: JSON.stringify(request),
     };
     const response = await options.fetchAPI(url.href, init);
-    const result = workspaceApiResult.parse(await response.json());
+    const parsed = workspaceApiResult.safeParse(await response.json().catch(() => undefined));
+    // A gateway or proxy answered in place of the server: name the status for the diagnostic log.
+    if (!parsed.success)
+      throw new Error(`Workspace API answered HTTP ${response.status} without a result.`);
+    const result = parsed.data;
     if (!result.success && result.error.code === "WORKSPACE_CHANGED")
       return {
         success: false,

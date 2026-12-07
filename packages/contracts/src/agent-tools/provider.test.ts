@@ -1,3 +1,4 @@
+import { FileReadError, type FileReadFailure } from "../harness-runtime/mcp/tools.ts";
 import type { LocalToolRequest, WorkspaceApiRequest, WorkspaceApiResult } from "./mcp.ts";
 import { agentToolProvider } from "./provider.ts";
 import { expect, test } from "bun:test";
@@ -189,6 +190,64 @@ test("upload_file reads a local path without exposing bytes in the model schema"
     filename: "report.txt",
     contentType: "text/plain",
     data: Buffer.from("report").toString("base64"),
+  });
+});
+
+test("a refused upload names the cause, the path and the folders to upload from", async () => {
+  const { tools, workspace } = provider();
+  const folders = ["C:/work/project", "C:/substrate/agent"];
+  const upload = async (reason: FileReadFailure) =>
+    tools.call({
+      ...scope,
+      tool: "upload_file",
+      input: { requestId: crypto.randomUUID(), path: "out/clip.mp4", contentType: "video/mp4" },
+      readFile: async () => {
+        throw new FileReadError(reason, folders);
+      },
+    });
+  expect(await upload("not-found")).toEqual({
+    success: false,
+    error: {
+      code: "FILE_NOT_FOUND",
+      message:
+        'No file at "out/clip.mp4". Give the full path of an existing file inside one of these folders: C:/work/project; C:/substrate/agent.',
+    },
+  });
+  expect(await upload("outside-folders")).toEqual({
+    success: false,
+    error: {
+      code: "FILE_OUTSIDE_FOLDERS",
+      message:
+        '"out/clip.mp4" is outside the folders you can upload from: C:/work/project; C:/substrate/agent. Copy the file into one of them, then upload the copy by its full path.',
+    },
+  });
+  expect(await upload("too-large")).toMatchObject({
+    error: { code: "FILE_TOO_LARGE", message: expect.stringContaining("5 MiB") },
+  });
+  expect(await upload("empty")).toMatchObject({ error: { code: "FILE_EMPTY" } });
+  expect(await upload("not-a-file")).toMatchObject({ error: { code: "FILE_NOT_REGULAR" } });
+  expect(await upload("symlink")).toMatchObject({ error: { code: "FILE_NOT_REGULAR" } });
+  expect(await upload("changed")).toMatchObject({ error: { code: "FILE_CHANGED" } });
+  expect(workspace).toEqual([]);
+  expect(tools.errorHint("FILE_NOT_FOUND")).toContain("call upload_file again");
+});
+
+test("an upload that fails for another reason is not reported as bad input", async () => {
+  const { tools } = provider();
+  const input = { requestId: crypto.randomUUID(), path: "report.txt", contentType: "text/plain" };
+  await rejects(
+    tools.call({
+      ...scope,
+      tool: "upload_file",
+      input,
+      readFile: async () => {
+        throw new Error("The file read belongs to an inactive turn.");
+      },
+    }),
+    { message: "The file read belongs to an inactive turn." },
+  );
+  await rejects(tools.call({ ...scope, tool: "upload_file", input }), {
+    message: "Local file reading is unavailable.",
   });
 });
 

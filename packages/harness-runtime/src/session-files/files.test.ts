@@ -1,7 +1,7 @@
 import { readSessionFile } from "./files.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -19,14 +19,23 @@ test("uploads read exact bytes and reject empty, oversized and outside files", a
   await writeFile(join(folder, "report.txt"), "report");
   await writeFile(join(folder, "empty.txt"), "");
   await writeFile(join(directory, "secret.txt"), "secret");
-  expect(await readSessionFile(folder, "report.txt", 6)).toEqual({
+  expect(await readSessionFile([folder], "report.txt", 6)).toEqual({
     filename: "report.txt",
     bytes: Buffer.from("report"),
   });
-  await rejects(readSessionFile(folder, "report.txt", 5));
-  await rejects(readSessionFile(folder, "empty.txt", 6));
-  await rejects(readSessionFile(folder, "../secret.txt", 6));
-  await rejects(readSessionFile(folder, folder, 6));
+  const folders = [await realpath(folder)];
+  await rejects(readSessionFile([folder], "report.txt", 5), { reason: "too-large", folders });
+  await rejects(readSessionFile([folder], "empty.txt", 6), { reason: "empty", folders });
+  await rejects(readSessionFile([folder], "../secret.txt", 6), {
+    reason: "outside-folders",
+    folders,
+  });
+  await rejects(readSessionFile([folder], join(directory, "secret.txt"), 6), {
+    reason: "outside-folders",
+    folders,
+  });
+  await rejects(readSessionFile([folder], folder, 6), { reason: "not-a-file", folders });
+  await rejects(readSessionFile([folder], "missing.txt", 6), { reason: "not-found", folders });
 });
 
 test("an upload cannot traverse a junction into another folder", async () => {
@@ -36,5 +45,30 @@ test("an upload cannot traverse a junction into another folder", async () => {
     join(folder, "linked"),
     process.platform === "win32" ? "junction" : "dir",
   );
-  await rejects(readSessionFile(folder, "linked/secret.txt", 6));
+  await rejects(readSessionFile([folder], "linked/secret.txt", 6), { reason: "symlink" });
+});
+
+test("a session with a working folder uploads from it and from its own folder", async () => {
+  const project = join(directory, "project");
+  await mkdir(join(project, "out"), { recursive: true });
+  await writeFile(join(project, "out", "clip.mp4"), "video");
+  await writeFile(join(folder, "saved.txt"), "saved");
+  await writeFile(join(directory, "secret.txt"), "secret");
+  const folders = [project, folder];
+  // A relative path starts at the working folder, where the agent's commands run.
+  expect(await readSessionFile(folders, "out/clip.mp4", 5)).toEqual({
+    filename: "clip.mp4",
+    bytes: Buffer.from("video"),
+  });
+  expect((await readSessionFile(folders, join(project, "out", "clip.mp4"), 5)).filename).toBe(
+    "clip.mp4",
+  );
+  // Results the runtime saved in the agent's own folder stay readable by their relative path.
+  expect((await readSessionFile(folders, "saved.txt", 5)).filename).toBe("saved.txt");
+  expect((await readSessionFile(folders, join(folder, "saved.txt"), 5)).filename).toBe("saved.txt");
+  const canonical = [await realpath(project), await realpath(folder)];
+  await rejects(readSessionFile(folders, join(directory, "secret.txt"), 6), {
+    reason: "outside-folders",
+    folders: canonical,
+  });
 });

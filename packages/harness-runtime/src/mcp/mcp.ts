@@ -22,7 +22,14 @@ export interface McpLeaseOptions {
   sessionId: string;
   tools: readonly string[];
   folder: string;
+  /**
+   * Where the session works when that is not `folder`. Tools may read files from both; the
+   * runtime writes only into `folder`.
+   */
+  workingFolder?: string;
 }
+
+type McpLog = (event: string, fields: Record<string, string | number | boolean | null>) => void;
 
 /** A tools/call result. Both MCP SDK generations accept this shape. */
 export type McpToolResult = {
@@ -145,12 +152,26 @@ async function callTool<Binding>(
   live: () => boolean,
   name: string,
   input: JsonObject,
+  log: McpLog,
 ): Promise<McpToolResult> {
+  const started = Date.now();
+  const { organizationId, agentId, sessionId, folder, workingFolder } = lease.options;
+  // Failures only: the owner's device keeps no record of calls that worked.
+  const failed = (event: string, level: string, cause: { error: string } | { code: string }) =>
+    log(event, {
+      level,
+      tool: name,
+      turnId: lease.context?.turnId ?? null,
+      ms: Date.now() - started,
+      ...cause,
+      organizationId,
+      agentId,
+      sessionId,
+    });
   try {
     if (!live()) throw new Error("Credential revoked or expired");
     if (!lease.options.tools.includes(name)) throw new Error("Tool not offered on this lease");
     const turn = lease.context;
-    const { organizationId, agentId, sessionId, folder } = lease.options;
     if (!turn)
       return {
         isError: true,
@@ -175,11 +196,13 @@ async function callTool<Binding>(
       readFile: (path, maxBytes) => {
         if (!live() || lease.context !== turn)
           throw new Error("The file read belongs to an inactive turn.");
-        return readSessionFile(folder, path, maxBytes);
+        return readSessionFile(workingFolder ? [workingFolder, folder] : [folder], path, maxBytes);
       },
     });
     if (!live()) throw new Error("Credential revoked or expired");
-    if (!result.success)
+    if (!result.success) {
+      // The code only: a message can carry workspace content.
+      failed("mcp.tool.rejected", "warn", { code: result.error.code });
       return {
         isError: true,
         content: [
@@ -189,6 +212,7 @@ async function callTool<Binding>(
           },
         ],
       };
+    }
     const file = await fileResult(result, folder, turn.turnId);
     if (file) return file;
     const { data } = result;
@@ -205,16 +229,27 @@ async function callTool<Binding>(
       structuredContent: data,
       content: [{ type: "text", text: JSON.stringify(offloaded) }],
     };
-  } catch {
+  } catch (error) {
+    // The agent sees only "unavailable"; the cause is kept here for the owner.
+    failed("mcp.tool.failed", "error", {
+      error: (error instanceof Error ? error.message : String(error)).slice(0, 500),
+    });
     return unavailable;
   }
 }
 
 export async function createStartupMcp<Binding>(
   provider: ToolProvider<Binding>,
-  options: { leaseTtlMs?: number } = {},
+  options: { leaseTtlMs?: number; log?: McpLog } = {},
 ) {
   const ttl = options.leaseTtlMs ?? leaseIdleTtlMs;
+  const log: McpLog = (event, fields) => {
+    try {
+      options.log?.(event, fields);
+    } catch {
+      // Diagnostics must never change a tool call's outcome.
+    }
+  };
   const leases = new Map<string, LeaseState<Binding>>();
   const valid = (lease: LeaseState<Binding>) =>
     lease.context !== undefined || lease.expires > Date.now();
@@ -335,9 +370,9 @@ export async function createStartupMcp<Binding>(
                 return jsonResult(discoverTools(discovery.operations, input));
               if (name === discovery.execute) {
                 const selected = selectedOperation(discovery.operations, input);
-                return callTool(state, provider, live, selected.name, selected.input);
+                return callTool(state, provider, live, selected.name, selected.input, log);
               }
-              return callTool(state, provider, live, name, input);
+              return callTool(state, provider, live, name, input, log);
             } catch (error) {
               return toolError(
                 "INVALID_INPUT",

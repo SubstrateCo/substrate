@@ -114,6 +114,17 @@ test("a disconnected worker generation cannot call the server", async () => {
   expect(f.requests).toEqual([]);
 });
 
+test("an answer that is not a server result names its HTTP status", async () => {
+  const proxy = createMcpApiProxy({
+    backend: "https://api.example.com",
+    isActive: () => true,
+    fetchAPI: async () => new Response("<html>Bad gateway</html>", { status: 502 }),
+  });
+  await rejects(proxy(projects), {
+    message: "Workspace API answered HTTP 502 without a result.",
+  });
+});
+
 test("a completed write stays after a workspace switch", async () => {
   const f = fixture();
   f.afterRequest(f.switchWorkspace);

@@ -100,6 +100,28 @@ function closed(events: HarnessEvent[]) {
   );
 }
 
+test("a failed workspace call gives the worker its cause for the diagnostic log", async () => {
+  const child = new FakeChild();
+  createHarnessProcess(
+    { fork: () => child },
+    "entry",
+    "account",
+    () => {},
+    async () => {
+      throw new Error("Workspace API answered HTTP 502 without a result.");
+    },
+    async () => ({ success: true, data: {} }),
+  );
+  child.answer("initialize");
+  child.emit("message", { id: 7, api: { tool: "upload_file" } });
+  // The answer is posted after the proxy's rejection settles.
+  await new Promise((resolve) => setImmediate(resolve));
+  expect<unknown>(child.sent.at(-1)).toEqual({
+    apiResponse: 7,
+    error: "Workspace API answered HTTP 502 without a result.",
+  });
+});
+
 test("worker keeps OS login identity and proxy without inheriting provider credentials", () => {
   const keys = ["USER", "LOGNAME", "HTTPS_PROXY", "ANTHROPIC_API_KEY"] as const;
   const previous = keys.map((key) => [key, process.env[key]] as const);

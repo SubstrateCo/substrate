@@ -1,7 +1,11 @@
 import { approvalPendingCode } from "../agent-work/requests/proposals.ts";
 import { MAX_FILE_BYTES } from "../files/input.ts";
 import { substrateMcpServerId } from "../harness-runtime/mcp/connections.ts";
-import type { ToolCallResult, ToolProvider } from "../harness-runtime/mcp/tools.ts";
+import {
+  FileReadError,
+  type ToolCallResult,
+  type ToolProvider,
+} from "../harness-runtime/mcp/tools.ts";
 import type { LocalToolProxy, WorkspaceApiProxy, WorkspaceApiResult } from "./mcp.ts";
 import { uploadFilePathInput } from "./tools/files.ts";
 import { mcpTools, type LocalToolName, type McpToolName } from "./tools/registry.ts";
@@ -27,6 +31,14 @@ function errorHint(code: string) {
       return "The record does not exist or you cannot access it. Find IDs with search or a list tool; do not guess IDs.";
     case "INVALID_INPUT":
       return "Correct the input as the message says, then retry.";
+    case "FILE_NOT_FOUND":
+    case "FILE_OUTSIDE_FOLDERS":
+    case "FILE_TOO_LARGE":
+    case "FILE_EMPTY":
+    case "FILE_NOT_REGULAR":
+    case "FILE_CHANGED":
+    case "FILE_NAME_REJECTED":
+      return "Nothing was uploaded. Correct the file or its path as the message says, then call upload_file again.";
     case "CONFLICT":
       return "This requestId was already used with different input. Use a new requestId for a new action.";
     case "UNAUTHENTICATED":
@@ -46,6 +58,48 @@ function errorHint(code: string) {
       return "Do not retry or work around it. Your owner approves or declines this exact call; the result arrives as a new item in a later turn. Continue with other work or end your turn.";
     default:
       return "Retry once. If it fails again, stop and report the error to your owner.";
+  }
+}
+
+/** A refused upload as the agent reads it: the cause, the path it gave, and where files may be. */
+function uploadRefusal(path: string, { reason, folders }: FileReadError) {
+  const allowed = folders.join("; ");
+  switch (reason) {
+    case "not-found":
+      return {
+        code: "FILE_NOT_FOUND",
+        message: `No file at "${path}". Give the full path of an existing file inside one of these folders: ${allowed}.`,
+      };
+    case "outside-folders":
+      return {
+        code: "FILE_OUTSIDE_FOLDERS",
+        message: `"${path}" is outside the folders you can upload from: ${allowed}. Copy the file into one of them, then upload the copy by its full path.`,
+      };
+    case "too-large":
+      return {
+        code: "FILE_TOO_LARGE",
+        message: `"${path}" is larger than 5 MiB. Upload a smaller file: compress it, shorten it or split it.`,
+      };
+    case "empty":
+      return {
+        code: "FILE_EMPTY",
+        message: `"${path}" has no content. Write the file first, then upload it.`,
+      };
+    case "not-a-file":
+      return {
+        code: "FILE_NOT_REGULAR",
+        message: `"${path}" is a folder or a special file. Upload one regular file by its full path.`,
+      };
+    case "symlink":
+      return {
+        code: "FILE_NOT_REGULAR",
+        message: `"${path}" is a symlink or passes through one. Upload the real file by its own full path inside one of these folders: ${allowed}.`,
+      };
+    case "changed":
+      return {
+        code: "FILE_CHANGED",
+        message: `"${path}" changed while it was read. Wait until it is completely written, then upload it again.`,
+      };
   }
 }
 
@@ -152,26 +206,31 @@ export function agentToolProvider(handlers: AgentToolHandlers = {}): ToolProvide
       if (!isToolName(tool)) throw new Error("Unknown tool");
       let result: WorkspaceApiResult;
       if (tool === "upload_file") {
+        const upload = uploadFilePathInput.parse(input);
+        if (!readFile) throw new Error("Local file reading is unavailable.");
+        let file: Awaited<ReturnType<typeof readFile>>;
         try {
-          const upload = uploadFilePathInput.parse(input);
-          if (!readFile) throw new Error("Local file reading is unavailable.");
-          const file = await readFile(upload.path, MAX_FILE_BYTES);
-          input = mcpTools.upload_file.input.parse({
-            requestId: upload.requestId,
-            filename: file.filename,
-            contentType: upload.contentType,
-            data: Buffer.from(file.bytes).toString("base64"),
-          });
-        } catch {
+          file = await readFile(upload.path, MAX_FILE_BYTES);
+        } catch (error) {
+          // Any other failure is not the agent's to correct: it becomes an unavailable operation.
+          if (!(error instanceof FileReadError)) throw error;
+          return { success: false, error: uploadRefusal(upload.path, error) };
+        }
+        const bytes = mcpTools.upload_file.input.safeParse({
+          requestId: upload.requestId,
+          filename: file.filename,
+          contentType: upload.contentType,
+          data: Buffer.from(file.bytes).toString("base64"),
+        });
+        if (!bytes.success)
           return {
             success: false,
             error: {
-              code: "INVALID_INPUT",
-              message:
-                "Upload a nonempty regular file of at most 5 MiB inside your working folder. Symlinks and outside paths are not allowed.",
+              code: "FILE_NAME_REJECTED",
+              message: `The file name "${file.filename}" cannot be stored. Use a name of at most 255 characters without control characters, then upload it again.`,
             },
           };
-        }
+        input = bytes.data;
       }
       if (isLocalTool(tool)) {
         if (!handlers.local) throw new Error("Local tools unavailable");

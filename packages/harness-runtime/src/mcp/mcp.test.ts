@@ -388,6 +388,77 @@ test("the provider can read files only from the active lease folder", async () =
   }
 });
 
+test("the provider reads files from the session's working folder too", async () => {
+  const project = await mkdtemp(join(tmpdir(), "opencode", "mcp-project-"));
+  await writeFile(join(project, "clip.mp4"), "video");
+  const mcp = await connected(
+    async (call) => {
+      const file = await call.readFile!(join(project, "clip.mp4"), 5);
+      return { success: true, data: { filename: file.filename } };
+    },
+    leaseOptions({ workingFolder: project }),
+  );
+  try {
+    mcp.lease.bind(turn);
+    const result = await mcp.client.callTool({ name: "read_file", arguments: { file: "clip" } });
+    expect(result.structuredContent).toEqual({ filename: "clip.mp4" });
+  } finally {
+    await mcp.close();
+    await rm(project, { recursive: true, force: true });
+  }
+});
+
+test("failed calls are logged with the tool, the cause and the session", async () => {
+  const entries: { event: string; fields: Record<string, string | number | boolean | null> }[] = [];
+  const tools = testToolProvider(async (call) => {
+    if (call.tool === "list_projects") throw new Error("Workspace API answered HTTP 502.");
+    return { success: false, error: { code: "NOT_FOUND", message: "Private record title." } };
+  });
+  const host = await createStartupMcp(tools.provider, {
+    log: (event, fields) => entries.push({ event, fields }),
+  });
+  const lease = host.issue(leaseOptions());
+  const client = new Client({ name: "mcp-test", version: "1" });
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(lease.url), {
+      requestInit: { headers: { Authorization: `Bearer ${lease.token}` } },
+    }),
+  );
+  try {
+    lease.bind(turn);
+    await client.callTool({ name: "list_projects", arguments: {} });
+    await client.callTool({ name: "delete_record", arguments: { recordId: "p" } });
+    const session = { organizationId: "org-a", agentId, sessionId: "session-a" };
+    expect(entries).toEqual([
+      {
+        event: "mcp.tool.failed",
+        fields: {
+          level: "error",
+          tool: "list_projects",
+          turnId: binding.turnId,
+          ms: expect.any(Number),
+          error: "Workspace API answered HTTP 502.",
+          ...session,
+        },
+      },
+      {
+        event: "mcp.tool.rejected",
+        fields: {
+          level: "warn",
+          tool: "delete_record",
+          turnId: binding.turnId,
+          ms: expect.any(Number),
+          code: "NOT_FOUND",
+          ...session,
+        },
+      },
+    ]);
+  } finally {
+    await client.close();
+    await host.close();
+  }
+});
+
 test("provider errors reach the agent with their fields and the provider's hint", async () => {
   const requestId = "5f0c3a2e-7b1d-4e6f-9a8b-0c1d2e3f4a5b";
   const mcp = await connected(

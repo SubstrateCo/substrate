@@ -127,8 +127,10 @@ export function createHarnessProcess(
       (result) => {
         if (!disposed) child.postMessage({ [key]: id, result });
       },
-      () => {
-        if (!disposed) child.postMessage({ [key]: id, error: "Request failed." });
+      (cause: unknown) => {
+        // The worker logs the cause; the agent is told only that the operation is unavailable.
+        const error = (cause instanceof Error && cause.message) || "Request failed.";
+        if (!disposed) child.postMessage({ [key]: id, error: error.slice(0, 500) });
       },
     );
   }
