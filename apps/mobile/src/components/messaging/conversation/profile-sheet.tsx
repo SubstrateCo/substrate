@@ -1,4 +1,5 @@
 import { roleLabel } from "@substrate/contracts/auth/roles";
+import { externalProviderInfo } from "@substrate/contracts/external-assistants";
 
 import { View } from "react-native";
 
@@ -25,6 +26,9 @@ export function ProfileSheet({
 }) {
   const profile = useMessagingProfile(organizationId, conversationId, actorId);
   const data = profile.data;
+  const provider = data?.agent?.provider;
+  // An external assistant is named by its provider: "Muse assistant".
+  const agentKind = provider ? `${externalProviderInfo[provider].label} assistant` : "Agent";
   return (
     <PanelSheet title={data?.name ?? "Profile"} onClose={onClose}>
       {profile.isPending ? <LoadingRows rows={2} label="Loading profile" /> : null}
@@ -49,7 +53,7 @@ export function ProfileSheet({
               </Text>
               <Text className="text-sm text-muted-foreground">
                 {[
-                  data.type === "agent" ? "Agent" : data.role && roleLabel(data.role),
+                  data.type === "agent" ? agentKind : data.role && roleLabel(data.role),
                   data.external ? "Outside this workspace" : undefined,
                 ]
                   .filter(Boolean)

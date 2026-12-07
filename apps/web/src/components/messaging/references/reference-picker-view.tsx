@@ -1,4 +1,5 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
+import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 import {
   isReferenceEntityKind,
   referenceToken,
@@ -24,7 +25,7 @@ import { ReferencePickerLink } from "./reference-picker-context";
 import { entityKinds } from "@/components/context/entity-kinds";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
-import { ActorAvatar } from "@/components/people/actor-avatar";
+import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
@@ -118,6 +119,7 @@ export function ReferencePickerView({
     title: string;
     image?: string | null;
     avatar?: AgentAvatarCode | null;
+    provider?: ExternalProvider | null;
     conversationName?: string;
     locationTitle?: string;
     status?: TaskStatus;
@@ -199,6 +201,7 @@ export function ReferencePickerView({
       title={item.title}
       image={item.image}
       avatar={item.avatar}
+      provider={item.provider}
       status={item.status}
       description={optionDescription(item)}
       selected={item === selected}
@@ -357,6 +360,7 @@ function ReferencePickerOption({
   title,
   image,
   avatar,
+  provider,
   description,
   status,
   selected,
@@ -368,6 +372,7 @@ function ReferencePickerOption({
   title: string;
   image?: string | null;
   avatar?: AgentAvatarCode | null;
+  provider?: ExternalProvider | null;
   description?: string;
   status?: TaskStatus;
   selected: boolean;
@@ -377,18 +382,26 @@ function ReferencePickerOption({
   const Icon = entityKinds[kind].icon;
   let icon = <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />;
   if (status) icon = <TaskStatusIcon status={status} />;
-  if (kind === "person" || kind === "agent")
-    icon = (
-      <ActorAvatar
-        actor={actorIdentity({
+  const actor =
+    kind === "person" || kind === "agent"
+      ? actorIdentity({
           type: kind === "agent" ? "agent" : "human",
           name: title,
           image,
           avatar,
-        })}
-        size="xs"
-      />
-    );
+          provider,
+        })
+      : undefined;
+  if (actor) icon = <ActorAvatar actor={actor} size="xs" />;
+  // The group heading already says "Agents", so only an external assistant gets a tag: its provider.
+  const label = provider ? (
+    <span className="flex flex-wrap items-center gap-x-1.5">
+      {plainReferenceText(title)}
+      <ActorKindTag actor={actor} size="sm" />
+    </span>
+  ) : (
+    plainReferenceText(title)
+  );
   return (
     <Button
       id={id}
@@ -402,7 +415,7 @@ function ReferencePickerOption({
       onFocus={onFocus}
       onClick={onSelect}
     >
-      <OptionContent icon={icon} title={plainReferenceText(title)} description={description} />
+      <OptionContent icon={icon} title={label} description={description} />
     </Button>
   );
 }

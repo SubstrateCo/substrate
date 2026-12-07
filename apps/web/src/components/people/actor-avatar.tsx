@@ -2,9 +2,11 @@ import type { Mood } from "@substrate/agent-avatars/config";
 import type { PresenceState } from "@substrate/contracts/presence";
 
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
+import { ProviderMark } from "@/components/agents/provider-mark/provider-mark";
 import { Tag } from "@/components/feedback/badges/tag";
 import { PersonAvatar, type PersonAvatarSize } from "@/components/people/person-avatar";
-import type { ActorIdentity } from "@/lib/actors/identity";
+import { actorKindLabel, type ActorIdentity } from "@/lib/actors/identity";
+import { providerLabel } from "@/lib/external-assistants/providers";
 
 export function ActorAvatar({
   actor,
@@ -45,6 +47,17 @@ export function ActorKindTag({
   className?: string;
 }) {
   if (actor?.kind !== "agent") return null;
+  if (actor.provider)
+    return (
+      <Tag
+        size={size}
+        className={className}
+        icon={<ProviderMark provider={actor.provider} size="xs" />}
+      >
+        {providerLabel(actor.provider)}
+        <span className="sr-only"> assistant</span>
+      </Tag>
+    );
   return (
     <Tag size={size} className={className}>
       Agent
@@ -54,5 +67,5 @@ export function ActorKindTag({
 
 export function ActorKindSuffix({ actor }: { actor: ActorIdentity | null | undefined }) {
   if (actor?.kind !== "agent") return null;
-  return <span className="sr-only">, Agent</span>;
+  return <span className="sr-only">, {actorKindLabel(actor)}</span>;
 }

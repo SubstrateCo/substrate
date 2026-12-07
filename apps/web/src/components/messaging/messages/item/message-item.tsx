@@ -27,6 +27,7 @@ import {
   AgentWorkSlot,
   AgentWorkStatus,
 } from "@/components/agent-work/conversation/agent-work-slot";
+import { ProviderMark } from "@/components/agents/provider-mark/provider-mark";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -374,6 +375,12 @@ function MessageByline({
           {name}
         </span>
       </PersonCardTarget>
+      {author.kind === "agent" && author.provider && (
+        // A box without text sits on the baseline; centre it so the line keeps its height.
+        <span className="flex self-center">
+          <ProviderMark provider={author.provider} size="xs" label />
+        </span>
+      )}
       <Timestamp
         value={message.createdAt}
         format="time"

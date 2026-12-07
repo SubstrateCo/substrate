@@ -24,12 +24,22 @@ export function externalAssistantStatus(
   return assistant.connection.lastSeenAt ? "connected" : "waiting";
 }
 
+/** Where the assistant comes from: "Muse · Work account", or "Muse" without a label. */
+export function assistantSource({
+  provider,
+  label,
+}: Pick<ExternalAssistantConfiguration, "provider" | "label">) {
+  const name = externalProviderInfo[provider].label;
+  return label ? `${name} · ${label}` : name;
+}
+
 /** An external assistant acts as an agent actor in the workspace. */
 export function assistantActor({
   name,
   avatar,
-}: Pick<ExternalAssistantConfiguration, "name" | "avatar">) {
-  return actorIdentity({ type: "agent", name, avatar });
+  provider,
+}: Pick<ExternalAssistantConfiguration, "name" | "avatar" | "provider">) {
+  return actorIdentity({ type: "agent", name, avatar, provider });
 }
 
 /** Providers in contract order. Only providers that join with a key can be added now. */

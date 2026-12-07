@@ -86,7 +86,7 @@ export function agentLink(
     itemId?: string;
     attentionId?: string;
     messageId?: string;
-    section?: "routines" | "needs-you" | "marketplace" | "assistants";
+    section?: "routines" | "needs-you" | "marketplace";
     routineDraft?: string;
   },
 ) {
@@ -100,6 +100,14 @@ export function agentLink(
       section,
       ...rest,
     },
+  });
+}
+
+/** An external assistant's settings in the Agents app. */
+export function assistantLink(organizationId: string, assistantId: string) {
+  return linkOptions({
+    to: "/agents",
+    search: { workspaceId: organizationId, assistantId },
   });
 }
 
@@ -130,6 +138,7 @@ export type RecordLink =
   | ReturnType<typeof workLink>
   | ReturnType<typeof messageLink>
   | ReturnType<typeof agentLink>
+  | ReturnType<typeof assistantLink>
   | ReturnType<typeof interactionLink>;
 
 export function interactionLink(organizationId: string, recordId: string) {

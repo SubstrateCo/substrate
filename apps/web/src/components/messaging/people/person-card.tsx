@@ -1,25 +1,37 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
+import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 
 import { useContext, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 
 import { PersonCardContext, type PersonCardRenderer } from "./person-card-context";
+import { HarnessIcon } from "@/components/agents/model-picker/harness-icon";
+import { ProviderMark } from "@/components/agents/provider-mark/provider-mark";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { Tag } from "@/components/feedback/badges/tag";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
-import { ActorAvatar } from "@/components/people/actor-avatar";
+import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
+import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { actorIdentity, actorKindLabel, type ActorIdentity } from "@/lib/actors/identity";
-import { harnessLabel } from "@/lib/agents/harness/harness-meta";
+import { harnessLabel, harnessOptions } from "@/lib/agents/harness/harness-meta";
+import { providerKindLabel } from "@/lib/external-assistants/providers";
+import {
+  externalAssistantStatus,
+  externalAssistantStatusLabels,
+} from "@/lib/external-assistants/status";
+import { formatDateTime, formatRelativeTime } from "@/lib/format/date";
+import { assistantLink } from "@/lib/navigation/record-links";
 import { roleLabel } from "@/lib/organizations/member-policy";
+import { externalAssistantsQueryOptions } from "@/queries/external-assistants/catalog";
 import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
 import { messagingProfileOptions } from "@/queries/messaging/profiles";
-import { Bot, LockKeyhole, MessageCircle } from "lucide-react";
+import { Bot, LockKeyhole, MessageCircle, Settings } from "lucide-react";
 import { toast } from "sonner";
 
 export function PersonCardProvider({
@@ -162,27 +174,45 @@ function PersonHoverCardBody({
   };
   const data = profile.data;
   const canMessage = data?.type === "human" && !data.self && !data.external && !!data.email;
+  const assistant = data?.agent?.assistant;
+  const openAssistantMessage = (assistantId: string) =>
+    directMessage.mutate(
+      { agentIds: [assistantId] },
+      {
+        onSuccess: ({ id }) => {
+          onClose();
+          void navigate({
+            to: "/messages",
+            search: { workspaceId: organizationId, conversationId: id },
+          });
+        },
+        onError: (error) =>
+          toast.error(actionErrorMessage(error, "We couldn’t open this conversation. Try again.")),
+      },
+    );
   const state = cardStates[profile.status];
+  const messageButton = (onClick: () => void) => (
+    <PendingButton size="sm" variant="outline" pending={directMessage.isPending} onClick={onClick}>
+      <MessageCircle aria-hidden="true" />
+      Message
+    </PendingButton>
+  );
+  let action: ReactNode = canMessage && messageButton(openDirectMessage);
+  if (assistant)
+    action = (
+      <div className="flex flex-wrap gap-2">
+        {messageButton(() => openAssistantMessage(assistant.id))}
+        <Button asChild size="sm" variant="outline">
+          <Link {...assistantLink(organizationId, assistant.id)} onClick={onClose}>
+            <Settings aria-hidden="true" />
+            Settings
+          </Link>
+        </Button>
+      </div>
+    );
   return (
     <div className="p-0.5">
-      <PersonCard
-        state={state}
-        name={name}
-        profile={data}
-        action={
-          canMessage && (
-            <PendingButton
-              size="sm"
-              variant="outline"
-              pending={directMessage.isPending}
-              onClick={openDirectMessage}
-            >
-              <MessageCircle aria-hidden="true" />
-              Message
-            </PendingButton>
-          )
-        }
-      />
+      <PersonCard state={state} name={name} profile={data} action={action} />
     </div>
   );
 }
@@ -196,12 +226,66 @@ type PersonCardProfile = {
   image: string | null;
   avatar: AgentAvatarCode | null;
   role: string | null;
-  agent: { ownerName: string | null; harness: string | null; model: string | null } | null;
+  agent: {
+    ownerName: string | null;
+    harness: string | null;
+    model: string | null;
+    provider?: ExternalProvider | null;
+    /** The viewer's own external assistant; null for everyone else. */
+    assistant?: { id: string; label: string | null } | null;
+  } | null;
 };
 
 function agentLine(agent: NonNullable<PersonCardProfile["agent"]>) {
   if (!agent.harness) return null;
-  return ["Agent", harnessLabel(agent.harness), agent.model].filter(Boolean).join(" · ");
+  const harness = harnessOptions.find((option) => option.value === agent.harness)?.value;
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      {harness && <HarnessIcon harness={harness} compact />}
+      <span className="min-w-0 wrap-anywhere">
+        {["Agent", harnessLabel(agent.harness), agent.model].filter(Boolean).join(" · ")}
+      </span>
+    </span>
+  );
+}
+
+function providerLine(provider: ExternalProvider, accountLabel: string | null | undefined) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <ProviderMark provider={provider} size="sm" />
+      <span className="min-w-0 wrap-anywhere">
+        {[providerKindLabel(provider), accountLabel].filter(Boolean).join(" · ")}
+      </span>
+    </span>
+  );
+}
+
+/** The owner's view of their assistant's connection, from the assistants list if it is cached. */
+function AssistantStatusLine({ assistantId }: { assistantId: string }) {
+  const { userId, organizationId } = useWorkspaceScope();
+  // Not enabled: the card makes no request of its own and shows the line only from the cache.
+  const cached = useQuery({
+    ...externalAssistantsQueryOptions(userId, organizationId),
+    enabled: false,
+    select: (catalog) => catalog.assistants.find(({ id }) => id === assistantId),
+  });
+  const assistant = cached.data;
+  if (!assistant) return null;
+  const status = externalAssistantStatus(assistant);
+  const lastSeenAt = assistant.connection.lastSeenAt;
+  return (
+    <p className="text-xs text-muted-foreground">
+      {externalAssistantStatusLabels[status]}
+      {status === "connected" && lastSeenAt && (
+        <>
+          {" · last contact "}
+          <time dateTime={lastSeenAt} title={formatDateTime(lastSeenAt)}>
+            {formatRelativeTime(lastSeenAt)}
+          </time>
+        </>
+      )}
+    </p>
+  );
 }
 
 function Header({
@@ -276,32 +360,51 @@ function PersonCard({
         }
       />
     );
-  const actor = actorIdentity(profile);
-  const secondary = profile.agent ? agentLine(profile.agent) : profile.email;
+  const provider = profile.agent?.provider;
+  const assistant = profile.agent?.assistant;
+  const actor = actorIdentity({
+    type: profile.type,
+    name: profile.name,
+    image: profile.image,
+    avatar: profile.avatar,
+    provider,
+  });
+  let secondary: ReactNode = profile.email;
+  if (profile.agent)
+    secondary = provider ? providerLine(provider, assistant?.label) : agentLine(profile.agent);
   const tags = [
     profile.role && <Tag key="role">{roleLabel(profile.role)}</Tag>,
     profile.external && <Tag key="external">External</Tag>,
     profile.self && <Tag key="self">You</Tag>,
   ].filter(Boolean);
+  let badge: ReactNode = null;
+  if (actor.kind === "agent")
+    badge = provider ? (
+      <ActorKindTag actor={actor} />
+    ) : (
+      <Tag icon={<Bot aria-hidden="true" className="size-3" />}>Agent</Tag>
+    );
   return (
     <div className="space-y-3">
       <Header
         actor={actor}
         action={action}
         tags={tags.length ? tags : undefined}
-        badge={
-          actor.kind === "agent" && (
-            <Tag icon={<Bot aria-hidden="true" className="size-3" />}>Agent</Tag>
-          )
-        }
+        badge={badge}
         secondary={
           secondary && <p className="text-xs wrap-anywhere text-muted-foreground">{secondary}</p>
         }
       />
-      {profile.agent?.ownerName && (
-        <p className="text-xs wrap-anywhere text-muted-foreground">
-          Owned by <span className="font-medium text-foreground">{profile.agent.ownerName}</span>
-        </p>
+      {(profile.agent?.ownerName || assistant) && (
+        <div className="space-y-1">
+          {profile.agent?.ownerName && (
+            <p className="text-xs wrap-anywhere text-muted-foreground">
+              Owned by{" "}
+              <span className="font-medium text-foreground">{profile.agent.ownerName}</span>
+            </p>
+          )}
+          {assistant && <AssistantStatusLine assistantId={assistant.id} />}
+        </div>
       )}
     </div>
   );

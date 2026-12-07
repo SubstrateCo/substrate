@@ -50,14 +50,16 @@ export function AgentsSection({
           <Text className="flex-1 text-[15px]" numberOfLines={1}>
             {option.name}
           </Text>
-          <Button
-            variant="ghost"
-            size="icon"
-            accessibilityLabel={`Change how ${option.name} looks`}
-            onPress={() => onAppearance(option.agentId)}
-          >
-            <Icon as={Palette} className="size-5 text-muted-foreground" />
-          </Button>
+          {option.provider ? null : (
+            <Button
+              variant="ghost"
+              size="icon"
+              accessibilityLabel={`Change how ${option.name} looks`}
+              onPress={() => onAppearance(option.agentId)}
+            >
+              <Icon as={Palette} className="size-5 text-muted-foreground" />
+            </Button>
+          )}
           {option.actorId ? (
             <Button
               variant="outline"
