@@ -204,7 +204,7 @@ export function NeedsYou({
     );
   } else if (selectedId && entries.length && !needsYou.error) {
     detail = (
-      <div className="grid content-start gap-4 p-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 p-4">
         <Button type="button" variant="ghost" size="sm" className="w-fit" onClick={onBack}>
           Back to inbox
         </Button>

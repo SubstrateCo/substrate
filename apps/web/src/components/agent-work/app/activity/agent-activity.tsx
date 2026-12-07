@@ -257,7 +257,7 @@ export function AgentActivity({
     detail = (
       <>
         <PageSheetHeader title="Work details" />
-        <PageSheetBody>{body}</PageSheetBody>
+        <PageSheetBody className="flex flex-col">{body}</PageSheetBody>
       </>
     );
   }

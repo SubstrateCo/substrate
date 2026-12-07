@@ -118,7 +118,12 @@ export function InboxFocus({
   const empty = !decisions && !messages.length && !work.length && !invitations.length;
   if (empty && error) return <ErrorState title="Couldn't load your focus" onRetry={onRetry} />;
   return (
-    <div className="mx-auto grid w-full max-w-3xl content-start gap-6">
+    <div
+      className={cn(
+        "mx-auto w-full max-w-3xl gap-6",
+        empty ? "flex flex-1 flex-col" : "grid content-start",
+      )}
+    >
       {error && (
         <StaleNotice title="Some actions may be missing or out of date." onRetry={onRetry} />
       )}

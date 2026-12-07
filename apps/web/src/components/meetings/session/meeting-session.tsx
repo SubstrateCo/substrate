@@ -496,7 +496,9 @@ export function MeetingSession({
               threadId={call.threadId}
             />
           ) : (
-            <ContentNotice variant="compact" title="Call thread unavailable" />
+            <div className="flex flex-1 items-center justify-center p-6">
+              <ContentNotice variant="compact" title="Call thread unavailable" />
+            </div>
           )
         }
         people={

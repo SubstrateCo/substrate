@@ -317,7 +317,7 @@ export function McpConnections({
               {used.length ? (
                 used.map((view) => row(view, true))
               ) : (
-                <li className="px-3 py-2.5 text-sm text-muted-foreground">
+                <li className="px-3 py-2.5 text-center text-sm text-muted-foreground">
                   {query.trim() ? "No connections match." : "This agent uses no connections yet."}
                 </li>
               )}
@@ -332,7 +332,9 @@ export function McpConnections({
             {others.length ? (
               others.map((view) => row(view, false))
             ) : (
-              <li className="px-3 py-2.5 text-sm text-muted-foreground">No connections match.</li>
+              <li className="px-3 py-2.5 text-center text-sm text-muted-foreground">
+                No connections match.
+              </li>
             )}
           </ConfigurationList>
         )}

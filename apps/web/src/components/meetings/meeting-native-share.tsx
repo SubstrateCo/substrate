@@ -121,7 +121,9 @@ function MeetingSharePicker({
                           ))}
                         </div>
                       ) : (
-                        <ContentNotice variant="compact" icon={MonitorUp} title={empty} />
+                        <div className="flex h-full items-center justify-center">
+                          <ContentNotice variant="compact" icon={MonitorUp} title={empty} />
+                        </div>
                       )}
                     </div>
                   </TabsContent>

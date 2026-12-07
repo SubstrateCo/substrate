@@ -236,7 +236,12 @@ export function FilesWorkspace({
           }}
         />
         <FormMessage error={uploads.error} />
-        <FileDropZone label="Files" disabled={!canEdit || uploading} onFiles={upload}>
+        <FileDropZone
+          label="Files"
+          disabled={!canEdit || uploading}
+          onFiles={upload}
+          className="flex min-h-0 flex-1 flex-col"
+        >
           <PageSection>
             <PageToolbar>
               <Input

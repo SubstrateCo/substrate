@@ -344,7 +344,7 @@ export function AddConnectionDialog({
                   />
                 ))}
                 {shown.length === 0 && (
-                  <li className="text-sm text-muted-foreground sm:col-span-2">
+                  <li className="text-center text-sm text-muted-foreground sm:col-span-2">
                     No servers match. Add it as a custom server.
                   </li>
                 )}

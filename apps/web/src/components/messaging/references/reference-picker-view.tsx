@@ -90,7 +90,9 @@ function ReferenceSearchNotice({
     return <StaleNotice title="Couldn’t search references" onRetry={onRetry} />;
   if (phase.status === "empty")
     return (
-      <p className="px-2 py-1.5 text-sm text-muted-foreground">No accessible references found.</p>
+      <p className="px-2 py-1.5 text-center text-sm text-muted-foreground">
+        No accessible references found.
+      </p>
     );
   return null;
 }

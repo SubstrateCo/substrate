@@ -108,7 +108,10 @@ export function RelationshipMap(props: {
         ref={frame}
         role="region"
         aria-label="Relationship map"
-        className="relative min-h-96 flex-1 overflow-hidden rounded-xl border bg-inset"
+        className={cn(
+          "relative min-h-96 flex-1 overflow-hidden rounded-xl border bg-inset",
+          !props.connections.length && "flex flex-col",
+        )}
       >
         {props.connections.length ? (
           wide !== undefined && (
