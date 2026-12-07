@@ -19,6 +19,7 @@ import {
   deleteSection,
   hideConversation,
   listSections,
+  orderConversation,
   orderSections,
   placeConversation,
   renameSection,
@@ -170,6 +171,24 @@ export function sidebarOperations(
         await placeConversation(tx, person, conversationId, sectionId);
         sidebarChanged(tx, person.organizationId, person.actorEntityId);
         return { conversationId, sectionId };
+      });
+    },
+
+    /**
+     * Places a conversation in one of the person's sections, or in the built-in ones, right after
+     * another conversation there, or first.
+     */
+    async placeInSidebar(
+      conversationId: string,
+      sectionId: string | null,
+      afterConversationId: string | null,
+    ) {
+      return write(async (tx) => {
+        const person = await owner(tx);
+        if (sectionId) await requireSection(tx, person, sectionId);
+        await orderConversation(tx, person, conversationId, sectionId, afterConversationId);
+        sidebarChanged(tx, person.organizationId, person.actorEntityId);
+        return { conversationId, sectionId, afterConversationId };
       });
     },
   };

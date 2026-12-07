@@ -47,6 +47,7 @@ const conversations = Array.from({ length: 40 }, (_, index): Conversation => ({
   memberCount: 2,
   joined: true,
   sidebarSectionId: null,
+  sidebarSortKey: null,
   sidebarHidden: false,
   canShare: true,
   canManage: false,
@@ -55,6 +56,7 @@ const conversations = Array.from({ length: 40 }, (_, index): Conversation => ({
 const organizer: SidebarOrganizer = {
   sections: [],
   onMove: () => {},
+  onPlace: () => {},
   onCreate: () => {},
   onRename: () => {},
   onDelete: () => {},

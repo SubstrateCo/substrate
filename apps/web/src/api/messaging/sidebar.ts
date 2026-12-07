@@ -4,6 +4,7 @@ import type {
   deleteSidebarSectionInput,
   hideConversationInput,
   moveToSidebarSectionInput,
+  placeInSidebarInput,
   renameSidebarSectionInput,
   reorderSidebarSectionsInput,
 } from "@substrate/contracts/messaging/sidebar";
@@ -35,5 +36,7 @@ export const moveToSidebarSection = ({
   data,
 }: ApiInput<z.input<typeof moveToSidebarSectionInput>>) =>
   readResult(sidebar.move.$post({ json: data }));
+export const placeInSidebar = ({ data }: ApiInput<z.input<typeof placeInSidebarInput>>) =>
+  readResult(sidebar.place.$post({ json: data }));
 export const hideConversation = ({ data }: ApiInput<z.input<typeof hideConversationInput>>) =>
   readResult(sidebar.hide.$post({ json: data }));

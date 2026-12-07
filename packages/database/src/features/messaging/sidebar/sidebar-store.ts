@@ -1,5 +1,7 @@
 import {
+  compareSidebarOrder,
   hideableKinds,
+  placeInSidebarOrder,
   sidebarSectionLimits,
   type SidebarSection,
 } from "@substrate/contracts/messaging/sidebar";
@@ -119,7 +121,7 @@ export async function deleteSection(tx: DatabaseExecutor, person: SidebarOwner, 
   await requireSection(tx, person, id);
   await tx
     .update(messagingParticipants)
-    .set({ sidebarSectionId: null })
+    .set({ sidebarSectionId: null, sidebarSortKey: null })
     .where(
       and(
         eq(messagingParticipants.sidebarSectionId, id),
@@ -149,7 +151,8 @@ export async function orderSections(tx: DatabaseExecutor, person: SidebarOwner, 
 
 /**
  * Files a conversation the person has joined. Record discussions are not in the sidebar. The
- * caller checks that a section belongs to the person; the foreign key also enforces it.
+ * caller checks that a section belongs to the person; the foreign key also enforces it. A
+ * conversation that changes section goes to the end of its new one.
  */
 export async function placeConversation(
   tx: DatabaseExecutor,
@@ -159,12 +162,70 @@ export async function placeConversation(
 ) {
   const moved = await tx
     .update(messagingParticipants)
-    .set({ sidebarSectionId: sectionId })
+    .set({
+      sidebarSectionId: sectionId,
+      sidebarSortKey: sql`CASE WHEN ${messagingParticipants.sidebarSectionId} IS NOT DISTINCT FROM ${sectionId}::uuid
+        THEN ${messagingParticipants.sidebarSortKey} END`,
+    })
     .where(
       joinedParticipant(tx, person, conversationId, isNull(messagingConversations.subjectEntityId)),
     )
     .returning({ conversationId: messagingParticipants.conversationId });
   if (!moved.length) throw new AccessDeniedError();
+}
+
+/**
+ * Places a conversation the person has joined right after another in a section, or first when
+ * `afterId` is null. A move writes one row; see `placeInSidebarOrder` for the rare exceptions.
+ * The caller checks that a section belongs to the person.
+ */
+export async function orderConversation(
+  tx: DatabaseExecutor,
+  person: SidebarOwner,
+  conversationId: string,
+  sectionId: string | null,
+  afterId: string | null,
+) {
+  const inSection = and(
+    eq(messagingParticipants.actorEntityId, person.actorEntityId),
+    sectionId
+      ? eq(messagingParticipants.sidebarSectionId, sectionId)
+      : isNull(messagingParticipants.sidebarSectionId),
+  );
+  const rows = await tx
+    .select({
+      id: messagingParticipants.conversationId,
+      sidebarSortKey: messagingParticipants.sidebarSortKey,
+    })
+    .from(messagingParticipants)
+    .innerJoin(
+      messagingConversations,
+      eq(messagingConversations.id, messagingParticipants.conversationId),
+    )
+    .where(
+      and(
+        inSection,
+        isNull(messagingParticipants.leftAt),
+        isNull(messagingConversations.subjectEntityId),
+      ),
+    )
+    .orderBy(asc(messagingConversations.createdAt), asc(messagingConversations.id));
+  const keys = placeInSidebarOrder(rows.sort(compareSidebarOrder), conversationId, afterId);
+  if (!keys) throw new ValidationError("The sidebar changed. Try again.");
+  const moved = await tx
+    .update(messagingParticipants)
+    .set({ sidebarSectionId: sectionId, sidebarSortKey: keys.get(conversationId) })
+    .where(
+      joinedParticipant(tx, person, conversationId, isNull(messagingConversations.subjectEntityId)),
+    )
+    .returning({ conversationId: messagingParticipants.conversationId });
+  if (!moved.length) throw new AccessDeniedError();
+  for (const [id, key] of keys)
+    if (id !== conversationId)
+      await tx
+        .update(messagingParticipants)
+        .set({ sidebarSortKey: key })
+        .where(and(inSection, eq(messagingParticipants.conversationId, id)));
 }
 
 /**

@@ -40,4 +40,24 @@ describe("conversation rules", () => {
     expect(sections.partner.map((row) => row.id)).toEqual(["b"]);
     expect(sections.direct.map((row) => [row.id, row.unreadCount])).toEqual([["c", 2]]);
   });
+
+  test("the sidebar keeps the person's built-in order and ignores keys from custom sections", () => {
+    const row = (
+      id: string,
+      sidebarSortKey: string | null,
+      sidebarSectionId: string | null = null,
+    ) => conversation({ id, sidebarSortKey, sidebarSectionId });
+    const { channels } = sidebarSections([
+      row("unordered", null),
+      row("second", "a1"),
+      row("filed", "a0", "custom-section"),
+      row("first", "a0"),
+    ]);
+    expect(channels.map((channel) => channel.id)).toEqual([
+      "first",
+      "second",
+      "unordered",
+      "filed",
+    ]);
+  });
 });

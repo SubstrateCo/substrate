@@ -49,3 +49,13 @@ export const moveToSidebarSectionInput = workspaceInput.extend({
   conversationId: z.uuid(),
   sectionId: z.uuid().nullable(),
 });
+
+/**
+ * Places a conversation in a section, or in the built-in sections with `null`, right after
+ * another conversation there, or first with `afterConversationId: null`.
+ */
+export const placeInSidebarInput = moveToSidebarSectionInput.extend({
+  afterConversationId: z.uuid().nullable(),
+});
+
+export { compareSidebarOrder, placeInSidebarOrder, type SidebarOrdered } from "./order.ts";

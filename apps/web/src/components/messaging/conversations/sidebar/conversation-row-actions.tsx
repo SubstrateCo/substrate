@@ -27,6 +27,8 @@ import { useRecordUrl } from "@/hooks/use-record-url";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { messageLink } from "@/lib/navigation/record-links";
 import {
+  ArrowDown,
+  ArrowUp,
   Ellipsis,
   EyeOff,
   Folder,
@@ -48,6 +50,10 @@ type RowMenu = {
   /** The person's section that holds the row, or null in a built-in section. */
   sectionId: string | null;
   onMove: (sectionId: string | null) => void;
+  /** Set when the row can move one place up in its section. */
+  onMoveUp?: () => void;
+  /** Set when the row can move one place down in its section. */
+  onMoveDown?: () => void;
   onCreate: () => void;
   /** Set when the person can hide this conversation from their sidebar. */
   onHide?: () => void;
@@ -121,6 +127,8 @@ function RowMenuItems({
   sections,
   sectionId,
   onMove,
+  onMoveUp,
+  onMoveDown,
   onCreate,
   onHide,
   children,
@@ -188,6 +196,19 @@ function RowMenuItems({
           <FolderMinus aria-hidden="true" />
           <span className="truncate">Remove from {current.name}</span>
         </Item>
+      )}
+      {(onMoveUp || onMoveDown) && (
+        <>
+          <Separator />
+          <Item disabled={!onMoveUp} onSelect={onMoveUp}>
+            <ArrowUp aria-hidden="true" />
+            Move up
+          </Item>
+          <Item disabled={!onMoveDown} onSelect={onMoveDown}>
+            <ArrowDown aria-hidden="true" />
+            Move down
+          </Item>
+        </>
       )}
       <Separator />
       <Item onSelect={() => void copyLink()}>

@@ -23,6 +23,7 @@ const channel: Conversation = {
   memberCount: 2,
   joined: true,
   sidebarSectionId: null,
+  sidebarSortKey: null,
   sidebarHidden: false,
   canShare: true,
   canManage: false,

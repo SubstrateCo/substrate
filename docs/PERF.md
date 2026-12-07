@@ -583,6 +583,30 @@ Trade-offs accepted:
 - **Thread follow:** a first explicit choice that matches the implicit state is still written, because it then stands against later implicit changes.
 - **Viewing lease (D23):** the lease is per person. A pane closing on device B ends the lease that device A holds on another instance; A then reads once, when its unread row shows it (as before). A tick that runs late or fails lets a lease lapse; the next message then alerts once and the pane reads again. After a crash, sleep or network drop, watched messages can be marked read for up to about 45 s after the last pong (25 s window + 20 s lease); after a server instance crash, up to about 20 s; a clean socket close ends the lease at once. A drop shorter than 5 s sends no renewal. The 30 s HTTP renewal stays as the fallback while realtime is not live; the pane's 30 s interval does nothing while live. Mobile never held a lease and is unchanged.
 
+### Sidebar order
+
+A person orders the conversations in each sidebar section, custom or built-in, by drag or by Move up and Move down. Each of their `messaging_participants` rows holds a fractional sort key (`sidebar_sort_key`). Keys come from `placeInSidebarOrder` in `packages/contracts/src/messaging/sidebar/order.ts`, which the server and the web optimistic update share. Tests: `packages/database/src/features/messaging/sidebar/sidebar.test.ts`, `packages/contracts/src/messaging/sidebar/order.test.ts`.
+
+| Decision                                                                              | Why                                                                        | Conditions                                     | Metric                   | Before                   | After     | Evidence                       | Commit      |
+| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------- | ------------------------ | ------------------------ | --------- | ------------------------------ | ----------- |
+| A move between two ordered conversations writes only the moved row                    | Integer positions, as in `orderSections`, rewrite every row of the section | section of N conversations                     | participant rows written | N with integer positions | 1         | measured after; derived before | this change |
+| Unordered conversations get keys only when a move lands below them                    | No backfill migration; new conversations go to the end without a write     | k unordered conversations above the drop place | participant rows written | —                        | k + 1     | measured (k = 1); derived      | this change |
+| Equal keys, from two moves at the same time, give the section new keys                | Writes use no locks; a tie must still resolve                              | a later move between the two equal keys        | participant rows written | —                        | N, once   | derived                        | this change |
+| A move reads the person's rows in that one section                                    | The new key needs the neighbours' keys                                     | section of N conversations                     | statements / rows read   | —                        | 1 / N     | derived                        | this change |
+| The list carries the key on the placement read that already runs                      | The client sorts each section itself                                       | one conversation list                          | statements               | unchanged                | unchanged | derived                        | this change |
+| The web reorders at once with the same key code and settles like other sidebar writes | No extra request for the new order                                         | one move with realtime live                    | extra requests           | —                        | 0         | derived                        | this change |
+
+Rejected:
+
+- **Integer positions per conversation:** N row writes per move (derived).
+- **An ordered ID array per section:** the built-in sections have no row to hold it, a leave or delete must clean it, and two devices overwrite the whole list.
+- **The `fractional-indexing` package:** contracts may import no third-party package (architecture rule C1); the midpoint code is about 40 lines.
+
+Trade-offs accepted:
+
+- **Key length:** a key grows by about one character for every six drops at the very end of a section, and by one for each repeated drop between the same two rows. Keys stay short for sidebar-sized lists.
+- **Concurrent moves:** two moves to the same place at the same time can give two rows the same key. They then show in creation order until a move between them gives the section new keys.
+
 ### Second round: meetings
 
 | Decision                                                                      | Why                                                                                                                           | Conditions                                                                   | Metric                               | Before           | After                                  | Evidence                       | Commit     |
