@@ -165,7 +165,7 @@ function MemberSummary({
 }) {
   const [open, setOpen] = useState(false);
   const members = useQuery({ ...managedMembersOptions(organizationId, row.id), enabled: open });
-  const label = ` ${row.memberCount === 1 ? "member" : "members"}`;
+  const label = `${row.memberCount} ${row.memberCount === 1 ? "member" : "members"}`;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
