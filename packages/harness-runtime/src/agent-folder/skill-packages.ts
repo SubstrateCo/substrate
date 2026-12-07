@@ -13,7 +13,7 @@ import { safePath } from "../paths.ts";
 import { harnessDefinitions } from "../registry.ts";
 import { skillUpdateDue } from "./skill-updates.ts";
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { cp, lstat, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -52,10 +52,45 @@ async function readState(root: string) {
 }
 
 async function writeState(root: string, state: SkillPackages["updates"]) {
-  const temporary = await safePath(root, "updates.tmp.json");
+  // Unique per write: a frequency change can overlap an update's state writes.
+  const temporary = await safePath(root, `updates.${randomUUID()}.tmp.json`);
   const target = await safePath(root, "updates.json");
-  await writeFile(temporary, JSON.stringify(state), { mode: 0o600 });
-  await rename(temporary, target);
+  try {
+    await writeFile(temporary, JSON.stringify(state), { mode: 0o600 });
+    await rename(temporary, target);
+  } finally {
+    await rm(temporary, { force: true });
+  }
+}
+
+/**
+ * Reads and writes of updates.json, one at a time per package root. Windows fails a rename
+ * onto a file that another rename or an open is using. Only this process uses the file.
+ */
+const stateQueues = new Map<string, Promise<void>>();
+
+function queued<T>(root: string, task: () => Promise<T>): Promise<T> {
+  const next = (stateQueues.get(root) ?? Promise.resolve()).then(task);
+  const tail = next.then(
+    () => {},
+    () => {},
+  );
+  stateQueues.set(root, tail);
+  void tail.then(() => {
+    if (stateQueues.get(root) === tail) stateQueues.delete(root);
+  });
+  return next;
+}
+
+function changeState(
+  root: string,
+  change: (state: SkillPackages["updates"]) => SkillPackages["updates"],
+  fallback?: SkillPackages["updates"],
+) {
+  return queued(root, async () => {
+    const current = fallback ? await readState(root).catch(() => fallback) : await readState(root);
+    await writeState(root, change(current));
+  });
 }
 
 async function tracked(root: string) {
@@ -71,7 +106,7 @@ export async function scanSkillPackages(directory: string): Promise<SkillPackage
       description: skill.description,
       source: skill.source!,
     })),
-    updates: await readState(root),
+    updates: await queued(root, () => readState(root)),
   };
 }
 
@@ -209,7 +244,7 @@ export async function removeSkillPackage(directory: string, harness: HarnessKind
 
 export async function setSkillUpdateFrequency(directory: string, frequency: SkillUpdateFrequency) {
   const root = await packageRoot(directory);
-  await writeState(root, { ...(await readState(root)), frequency });
+  await changeState(root, (state) => ({ ...state, frequency }));
 }
 
 async function runSkillsUpdate(root: string) {
@@ -248,11 +283,11 @@ export async function updateSkillPackages(
   runUpdate = runSkillsUpdate,
 ) {
   const root = await packageRoot(directory);
-  const state = await readState(root);
+  const state = await queued(root, () => readState(root));
   if (scheduled && !skillUpdateDue(state, now)) return;
   const skills = await tracked(root);
   if (!skills.length) return;
-  await writeState(root, { ...state, lastAttemptAt: now, error: null });
+  await changeState(root, (current) => ({ ...current, lastAttemptAt: now, error: null }));
   try {
     for (const skill of skills) {
       const name = packageSkillNameSchema.parse(skill.name);
@@ -273,21 +308,26 @@ export async function updateSkillPackages(
     }
     await runUpdate(root);
     for (const skill of await tracked(root)) await activate(directory, harness, root, skill.name);
-    await writeState(root, {
-      ...state,
+    // Re-read: the owner may change the frequency while the update runs.
+    await changeState(root, (current) => ({
+      ...current,
       lastAttemptAt: now,
       lastSuccessAt: now,
       error: null,
-    });
+    }));
   } catch (error) {
-    await writeState(root, {
-      ...state,
-      lastAttemptAt: now,
-      error:
-        error instanceof HarnessError
-          ? error.message
-          : "Could not update skills. Check your connection and try again.",
-    });
+    await changeState(
+      root,
+      (current) => ({
+        ...current,
+        lastAttemptAt: now,
+        error:
+          error instanceof HarnessError
+            ? error.message
+            : "Could not update skills. Check your connection and try again.",
+      }),
+      state,
+    );
     throw new HarnessError("process-exit", "Could not update catalog skills.");
   }
 }

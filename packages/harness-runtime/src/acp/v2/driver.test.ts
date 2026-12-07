@@ -206,6 +206,34 @@ test("a cancel ends the turn at its idle even while a subagent is listed", async
   await f.live.close();
 });
 
+test("a cancel after the foreground idle ends a turn held for a subagent", async () => {
+  const f = await connect(
+    {
+      protocolVersions: dual,
+      defaultTurn: [
+        { text: "on it" },
+        {
+          state: {
+            state: "idle",
+            stopReason: "end_turn",
+            background: [{ type: "subagent", sessionId: "child-1" }],
+          },
+        },
+        { waitForRelease: true },
+      ],
+    },
+    driven().handlers,
+  );
+  const opened = await f.connection.newSession(open, AbortSignal.timeout(5000));
+  const done = f.connection.prompt(opened.sessionId, "go");
+  await f.agent().until((record) => record.waits.includes("waitForRelease"));
+  // The agent has no foreground work to cancel, so it sends no cancelled idle. The subagent is
+  // never released: the turn ends only because of the cancel, with the reported stop reason.
+  await f.connection.cancel(opened.sessionId);
+  expect(await done).toEqual({ stopReason: "end_turn" });
+  await f.live.close();
+});
+
 test("background work other than a subagent does not hold the turn", async () => {
   const f = await connect(
     {

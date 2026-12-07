@@ -31,6 +31,7 @@ import { setTimeout } from "node:timers/promises";
 
 export interface AcpAdapterDeps extends AcpConnectDeps {
   commandsWaitMs?: number;
+  setupTimeoutMs?: number;
 }
 
 const { setupTimeoutMs, closeTimeoutMs } = runtimeLimits.acp;
@@ -317,6 +318,13 @@ class AcpAdapter {
       throw new HarnessError("turn-not-live", "The turn ended before the input arrived.");
     if (outcome !== "injected")
       throw new HarnessError("native-request", `Steering returned ${outcome}.`);
+    // The agent took the input but answered after the turn ended, so the model may not have
+    // seen it. Report it as uncertain: neither consumed by that turn nor undelivered.
+    if (this.turnState !== turn)
+      throw new HarnessError(
+        "native-request",
+        "The turn ended before the agent confirmed the input.",
+      );
     turn.consumed.push(input.inputId);
     this.context.emit({ type: "input.consumed", inputId: input.inputId }, "turn");
   }
@@ -389,15 +397,23 @@ export async function createAcpAdapter(
   deps: AcpAdapterDeps = {},
 ): Promise<NativeAdapter> {
   const session = new AcpAdapter(options.context);
-  await session.client.connect(
-    options.launchEnvironment
-      ? { ...options.launch, env: { ...options.launch.env, ...options.launchEnvironment } }
-      : options.launch,
-    options.context.directory,
-    session.handlers,
-    AbortSignal.timeout(setupTimeoutMs),
-    { log: options.log, model: options.context.model, ...deps },
-  );
+  const setupSignal = AbortSignal.timeout(deps.setupTimeoutMs ?? setupTimeoutMs);
+  try {
+    await session.client.connect(
+      options.launchEnvironment
+        ? { ...options.launch, env: { ...options.launch.env, ...options.launchEnvironment } }
+        : options.launch,
+      options.context.directory,
+      session.handlers,
+      setupSignal,
+      { log: options.log, model: options.context.model, ...deps },
+    );
+  } catch (error) {
+    // This deadline is the only signal here; when it ends the connect, it is a timeout.
+    if (setupSignal.aborted)
+      throw new HarnessError("process-timeout", "ACP initialize timed out.", { cause: error });
+    throw error;
+  }
   try {
     await session.setup(options, deps);
   } catch (error) {

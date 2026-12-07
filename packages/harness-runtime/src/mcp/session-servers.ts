@@ -10,7 +10,10 @@ import {
 } from "./mcp-proxy.ts";
 
 /** Native agents get local environments or proxy tokens, never remote server credentials. */
-export function createSessionServers(credentials?: McpCredentialSource) {
+export function createSessionServers(
+  credentials?: McpCredentialSource,
+  startProxy: (credentials: McpCredentialSource) => Promise<McpProxy> = createMcpProxy,
+) {
   let proxy: Promise<McpProxy> | undefined;
   let closed = false;
   let closing: Promise<void> | undefined;
@@ -65,7 +68,14 @@ export function createSessionServers(credentials?: McpCredentialSource) {
             headers: server.headers ?? {},
           });
         } else {
-          proxy ??= createMcpProxy(credentials!);
+          if (!proxy) {
+            const starting = startProxy(credentials!);
+            proxy = starting;
+            // A failed start is not kept: the next session tries again.
+            void starting.catch(() => {
+              if (proxy === starting) proxy = undefined;
+            });
+          }
           const current = await proxy;
           assertOpen();
           const route = current.issue({

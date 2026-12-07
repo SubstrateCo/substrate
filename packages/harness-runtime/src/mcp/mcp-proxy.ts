@@ -6,6 +6,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { Readable, Transform } from "node:stream";
 import type { ReadableStream } from "node:stream/web";
+import { StringDecoder } from "node:string_decoder";
 import { z } from "zod";
 
 const {
@@ -59,6 +60,8 @@ interface RouteState extends McpProxyRoute {
   id: string;
   token: string;
   cached?: Extract<McpCredentials, { status: "ready" }>;
+  /** The refresh in flight. Requests that the server rejects together share it. */
+  refreshing?: Promise<McpCredentials>;
 }
 
 /**
@@ -77,15 +80,25 @@ export async function createMcpProxy(
 
   async function credentialsFor(route: RouteState, refresh: boolean) {
     if (!refresh && route.cached) return route.cached;
+    if (refresh && route.refreshing) return route.refreshing;
     route.cached = undefined;
     const request: McpCredentialRequest = {
       organizationId: route.organizationId,
       connectionId: route.connectionId,
     };
     if (refresh) request.refresh = true;
-    const result = await credentials(request);
-    if (result.status === "ready" && routes.get(route.id) === route) route.cached = result;
-    return result;
+    const pending = credentials(request).then((result) => {
+      if (result.status === "ready" && routes.get(route.id) === route) route.cached = result;
+      return result;
+    });
+    if (refresh) {
+      route.refreshing = pending;
+      const settled = () => {
+        if (route.refreshing === pending) route.refreshing = undefined;
+      };
+      pending.then(settled, settled);
+    }
+    return pending;
   }
 
   function signInRequired(response: ServerResponse, route: RouteState, body: Buffer | undefined) {
@@ -261,6 +274,8 @@ function jsonRpcRequestId(body: Buffer) {
 
 /** Rewrites the data of `endpoint` events in a server-sent event stream. */
 function endpointRewriter(rewrite: (data: string) => string) {
+  // Keeps a UTF-8 character that is split between chunks whole.
+  const decoder = new StringDecoder("utf8");
   let buffered = "";
   let event = "";
   const line = (text: string) => {
@@ -272,12 +287,13 @@ function endpointRewriter(rewrite: (data: string) => string) {
   };
   return new Transform({
     transform(chunk: Buffer, _encoding, done) {
-      buffered += chunk.toString("utf8");
+      buffered += decoder.write(chunk);
       const lines = buffered.split(/\r?\n/);
       buffered = lines.pop() ?? "";
       done(null, lines.map((text) => `${line(text)}\n`).join(""));
     },
     flush(done) {
+      buffered += decoder.end();
       done(null, buffered ? line(buffered) : "");
     },
   });

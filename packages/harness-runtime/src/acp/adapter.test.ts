@@ -591,6 +591,51 @@ test("steering joins the live turn through the extension and marks the input con
   await f.adapter.disconnect();
 });
 
+test("a steer the agent confirms after its turn ended is uncertain, not consumed", async () => {
+  const f = await open({
+    meta: { steering: { supported: true } },
+    steerReplyAfterTurn: true,
+    defaultTurn: [{ waitForSteer: true }, { text: "steered" }],
+  });
+  try {
+    const done = f.adapter.turn({ inputIds: ["a"], text: "go" }, { mode: "interactive" });
+    await f.agent.until((record) => record.waits.includes("waitForSteer"));
+    const steered = f.adapter.steer!({ inputId: "b", text: "also this" }).then(
+      () => undefined,
+      (error: Error) => error,
+    );
+    expect(await done).toMatchObject({ status: "completed", consumedInputIds: ["a"] });
+    // native-request is neither consumed nor undelivered: the owner's input is uncertain.
+    expect(await steered).toMatchObject({ code: "native-request" });
+    expect(f.events.some((event) => event.body.type === "input.consumed")).toBe(false);
+  } finally {
+    await f.adapter.disconnect();
+  }
+});
+
+test("an agent that never finishes initialize fails setup as a process timeout", async () => {
+  const silent = {
+    transport: {
+      output: new WritableStream<Uint8Array>(),
+      input: new ReadableStream<Uint8Array>(),
+    },
+    exited: new Promise<Error>(() => {}),
+    stop: async () => {},
+  };
+  await rejects(
+    createAcpAdapter(
+      {
+        launch,
+        prefixChannel: "instructions",
+        prefix: "",
+        context: { directory: "C:/agent", emit: () => {} },
+      },
+      { spawn: () => silent, cache: new Map<string, AcpProtocolVersion>(), setupTimeoutMs: 20 },
+    ),
+    { code: "process-timeout" },
+  );
+});
+
 test("without the steering extension the adapter cannot steer", async () => {
   const f = await open({});
   expect(f.adapter.capabilities.steer).toBe(false);

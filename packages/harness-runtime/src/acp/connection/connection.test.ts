@@ -5,7 +5,7 @@ import { v1Driver } from "../v1/driver.ts";
 import { v2Driver } from "../v2/driver.ts";
 import { connectAcp, type AcpConnectDeps } from "./connection.ts";
 import type { AcpDiagnosticFields } from "./diagnostics.ts";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import { join } from "node:path";
 
@@ -193,6 +193,39 @@ test("cancellation during negotiation prevents the next process start", async ()
   );
   expect(agents.spawned).toHaveLength(1);
   expect(agents.stopped).toEqual(agents.spawned);
+});
+
+test("an initialize deadline that passes while a rejected version stops fails as a timeout", async () => {
+  const deadline = new AbortController();
+  const timeout = spyOn(AbortSignal, "timeout").mockReturnValue(deadline.signal);
+  const spawned: FakeAgent[] = [];
+  const probe: ProtocolDriver = {
+    version: 2,
+    initialize: async () => ({ type: "retry", versions: [1] }),
+  };
+  try {
+    await rejects(
+      connectAcp(launch, "C:/agent", handlers, new AbortController().signal, {
+        spawn: () => {
+          const agent = startFakeAgent({});
+          spawned.push(agent);
+          return {
+            ...agent,
+            stop: async () => {
+              await agent.stop();
+              deadline.abort(new DOMException("The operation timed out.", "TimeoutError"));
+            },
+          };
+        },
+        drivers: [probe, v1Driver],
+        cache: new Map<string, AcpProtocolVersion>(),
+      }),
+      { code: "process-timeout" },
+    );
+  } finally {
+    timeout.mockRestore();
+  }
+  expect(spawned).toHaveLength(1);
 });
 
 test("concurrent connection closes stop the process once", async () => {

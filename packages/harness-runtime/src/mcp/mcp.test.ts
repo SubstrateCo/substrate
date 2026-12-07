@@ -14,6 +14,7 @@ import { rejects } from "node:assert/strict";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 
 const agentId = "ad4f709e-b80e-40f5-80ee-588e1db066e5";
 const binding: TestBinding = { turnId: "0d6f4c3e-8b4f-4c39-9d7e-3f1c2a5b6e71", attempt: 1 };
@@ -270,6 +271,7 @@ const items = Array.from({ length: 200 }, (_, index) => ({
   id: crypto.randomUUID(),
   name: `Project ${index} ${"x".repeat(40)}`,
 }));
+const listInput = z.object({ limit: z.number() });
 
 test("tools publish an output schema only when the provider describes their output", async () => {
   const mcp = await connected();
@@ -303,6 +305,69 @@ test("results above the offload limit are written inside the folder and the text
     expect(await readdir(join(folder, ".substrate", "outputs", binding.turnId))).toEqual([
       "list_projects-1.json",
     ]);
+  } finally {
+    await mcp.close();
+  }
+});
+
+test("concurrent offloaded calls of one tool write separate files", async () => {
+  const both = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let arrived = 0;
+  const mcp = await connected(async (call) => {
+    if (++arrived === 2) both.resolve();
+    await release.promise;
+    const { limit } = listInput.parse(call.input);
+    return { success: true, data: { items, nextCursor: `${limit}` } };
+  });
+  try {
+    mcp.lease.bind(turn);
+    const first = mcp.client.callTool({ name: "list_projects", arguments: { limit: 1 } });
+    const second = mcp.client.callTool({ name: "list_projects", arguments: { limit: 2 } });
+    await both.promise;
+    release.resolve();
+    const results = await Promise.all([first, second]);
+    const paths = results.map((result) => String(JSON.parse(text(result)).path));
+    expect(new Set(paths).size).toBe(2);
+    for (const [index, path] of paths.entries())
+      expect(JSON.parse(await readFile(join(folder, path), "utf8"))).toEqual({
+        items,
+        nextCursor: String(index + 1),
+      });
+  } finally {
+    await mcp.close();
+  }
+});
+
+test("a call that ends after the next turn binds keeps its own turn's earlier files", async () => {
+  const next: TestBinding = { turnId: "6a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d", attempt: 1 };
+  const second = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const mcp = await connected(async (call) => {
+    const { limit } = listInput.parse(call.input);
+    if (limit === 2) {
+      second.resolve();
+      await release.promise;
+    }
+    return { success: true, data: { items, nextCursor: `${limit}` } };
+  });
+  try {
+    mcp.lease.bind(turn);
+    await mcp.client.callTool({ name: "list_projects", arguments: { limit: 1 } });
+    const late = mcp.client.callTool({ name: "list_projects", arguments: { limit: 2 } });
+    await second.promise;
+    mcp.lease.unbind();
+    mcp.lease.bind({ turnId: next.turnId, binding: next });
+    release.resolve();
+    const result = await late;
+    const outputs = join(folder, ".substrate", "outputs", binding.turnId);
+    expect(JSON.parse(await readFile(join(outputs, "list_projects-1.json"), "utf8"))).toEqual({
+      items,
+      nextCursor: "1",
+    });
+    expect(JSON.parse(text(result))).toMatchObject({
+      path: `.substrate/outputs/${binding.turnId}/list_projects-2.json`,
+    });
   } finally {
     await mcp.close();
   }

@@ -11,7 +11,9 @@ export const skillRepositorySchema = z
 export const packageSkillNameSchema = z
   .string()
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
-  .max(64);
+  .max(64)
+  // A skill name becomes a folder name. Windows opens these device names instead of a folder.
+  .refine((value) => !/^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/.test(value));
 export const skillUpdateFrequencySchema = z.enum(["daily", "weekly", "manual"]);
 export type SkillUpdateFrequency = z.infer<typeof skillUpdateFrequencySchema>;
 export const skillPackageStateSchema = z.object({

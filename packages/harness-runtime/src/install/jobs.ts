@@ -50,6 +50,7 @@ export interface InstallOptions {
 export function createInstalls(options: InstallOptions) {
   const jobs = new Map<HarnessKind, Job>();
   const starting = new Map<HarnessKind, Promise<HarnessInstallState>>();
+  let disposed = false;
   const start = options.launch ?? launch;
   const stop = options.stop ?? stopProcess;
 
@@ -120,6 +121,8 @@ export function createInstalls(options: InstallOptions) {
         "unsupported-capability",
         `Substrate cannot ${action} this harness on this device.`,
       );
+    // dispose() may run while detection is pending; no command starts after it.
+    if (disposed) throw new HarnessError("disposed", "Harness host is disposed.");
     const command = resolveUpdate(harness, detection.cli.command);
     const job: Job = {
       id: randomUUID(),
@@ -202,6 +205,8 @@ export function createInstalls(options: InstallOptions) {
       return jobs.get(harness)?.status === "running" || starting.has(harness);
     },
     async dispose() {
+      disposed = true;
+      await Promise.allSettled(starting.values());
       await Promise.allSettled([...jobs.values()].map(cancel));
     },
   };

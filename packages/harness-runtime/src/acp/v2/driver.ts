@@ -234,7 +234,11 @@ function connectionV2(
     // The turn ends with the idle state_update, not the prompt response (see turns.ts).
     prompt: (sessionId, text) =>
       call(() => sessions.get(sessionId).turns.prompt(prompt(sessionId, text))),
-    cancel: (sessionId) => call(() => agent.notify("session/cancel", { sessionId })),
+    cancel: (sessionId) =>
+      call(async () => {
+        await agent.notify("session/cancel", { sessionId });
+        sessions.get(sessionId).turns.cancel();
+      }),
     // Native steering: a prompt during the turn joins it. Without a turn the agent would
     // start a detached one, so nothing is sent.
     steer: (sessionId, text) =>

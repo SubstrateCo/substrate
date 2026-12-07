@@ -91,8 +91,8 @@ export async function readSessionFile(folders: readonly string[], path: string, 
 function safeFilename(filename: string) {
   const name = filename
     .replace(/[^\w .()-]/g, "_")
-    .replace(/^[ .]+|[ .]+$/g, "")
-    .slice(0, filenameMaxCharacters);
+    .slice(0, filenameMaxCharacters)
+    .replace(/^[ .]+|[ .]+$/g, "");
   return name || "file";
 }
 

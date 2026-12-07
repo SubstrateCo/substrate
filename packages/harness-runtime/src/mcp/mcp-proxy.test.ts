@@ -96,6 +96,32 @@ test("a rejected token is refreshed once, and the request is sent again", async 
   expect(f.requests.map((request) => request.refresh)).toEqual([undefined, true]);
 });
 
+test("requests that the server rejects together share one credential refresh", async () => {
+  const bothRejected = Promise.withResolvers<void>();
+  let stale = 0;
+  const remote = await upstream((request, response) => {
+    if (request.headers.authorization === "Bearer fresh") {
+      response.writeHead(200, { "content-type": "application/json" }).end("{}");
+      return;
+    }
+    // The refresh ends only after the proxy has had time to read the second rejection.
+    if (++stale === 2) response.on("finish", () => setTimeout(bothRejected.resolve, 100));
+    response.writeHead(401).end();
+  });
+  const refreshes: McpCredentialRequest[] = [];
+  const created = await createMcpProxy(async (request) => {
+    if (!request.refresh) return ready("stale");
+    refreshes.push(request);
+    await bothRejected.promise;
+    return ready("fresh");
+  });
+  cleanups.push(() => created.close());
+  const lease = created.issue(route(`${remote.origin}/mcp`));
+  const responses = await Promise.all([call(lease), call(lease)]);
+  expect(responses.map((response) => response.status)).toEqual([200, 200]);
+  expect(refreshes).toHaveLength(1);
+});
+
 test("a connection that needs sign-in answers with a JSON-RPC error, never an OAuth challenge", async () => {
   const remote = await upstream((_request, response) => {
     response.writeHead(401, { "www-authenticate": 'Bearer resource_metadata="x"' }).end();
@@ -144,4 +170,18 @@ test("a legacy SSE stream's endpoint is rewritten so messages go through the pro
     ["/sse", "Bearer vault-token"],
     ["/messages?session=abc", "Bearer vault-token"],
   ]);
+});
+
+test("a legacy SSE stream keeps a character whose bytes arrive in two chunks", async () => {
+  const message = Buffer.from('event: message\ndata: {"name":"Café"}\n\n');
+  const split = message.indexOf(Buffer.from("é")) + 1;
+  const remote = await upstream((_request, response) => {
+    response.writeHead(200, { "content-type": "text/event-stream" });
+    response.write(message.subarray(0, split));
+    setTimeout(() => response.end(message.subarray(split)), 50);
+  });
+  const f = await proxy(() => ready("vault-token"));
+  const lease = f.proxy.issue(route(`${remote.origin}/sse`, { transport: "sse" }));
+  const stream = await fetch(lease.url, { headers: { authorization: `Bearer ${lease.token}` } });
+  expect(await stream.text()).toBe(message.toString("utf8"));
 });

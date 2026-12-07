@@ -165,8 +165,15 @@ export async function createHostSessions<Binding>(options: SessionControllerOpti
     try {
       sessions.set(live.ref.id, live);
       void live.adapter.closed?.then(() => closeSession(live, "native_exited")).catch(() => {});
-      if (live.state === "closing" || disposed) {
-        await closeSession(live, "closed");
+      // configure() closes only open sessions, so one that opened meanwhile checks itself.
+      const current = configurations
+        .get(command.organizationId)
+        ?.agents.find((entry) => entry.id === agent.id && entry.enabled);
+      const changed =
+        !current ||
+        sessionDefinition(current, command.folder) !== sessionDefinition(agent, command.folder);
+      if (live.state === "closing" || disposed || changed) {
+        await closeSession(live, changed ? "configuration" : "closed");
         throw new HarnessError(
           disposed ? "disposed" : "not-connected",
           "The session closed while opening.",
@@ -202,7 +209,8 @@ export async function createHostSessions<Binding>(options: SessionControllerOpti
       const pending = opening.get(command.sessionId);
       if (pending) {
         await pending.promise;
-        assertOpen();
+        // Another waiter may have started the next open; check again before opening.
+        continue;
       }
       const existing = sessions.get(command.sessionId);
       if (!existing) break;

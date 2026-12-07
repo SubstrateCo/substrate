@@ -94,9 +94,10 @@ export async function createHarnessHost<Binding = unknown>(
     async configure(input) {
       assertOpen();
       const configuration = harnessConfigurationSchema.parse(input);
-      await sessions.configure(configuration);
+      // Store first: opens then use it, and a rejected configuration closes nothing.
       await materialize(accountDirectory, configuration);
       configurations.set(configuration.organizationId, configuration);
+      await sessions.configure(configuration);
     },
     async inspect() {
       assertOpen();

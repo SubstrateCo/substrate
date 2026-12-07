@@ -1,4 +1,10 @@
-import { findCommands, overrideEnvironment, windowsCommandExtensions } from "./process.ts";
+import {
+  findCommands,
+  launch,
+  overrideEnvironment,
+  stopProcess,
+  windowsCommandExtensions,
+} from "./process.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -18,6 +24,62 @@ async function files(folder: string, names: string[]) {
   for (const name of names) await writeFile(join(directory, name), "");
   return directory;
 }
+
+const posixOnly = test.skipIf(process.platform === "win32");
+const windowsOnly = test.skipIf(process.platform !== "win32");
+
+/** A child that runs script, once it has printed that it is ready. */
+async function started(script: string) {
+  const child = launch(process.execPath, ["-e", `${script}; console.log("ready")`], root);
+  child.stderr.resume();
+  await new Promise<void>((resolve) => child.stdout.once("data", () => resolve()));
+  return child;
+}
+
+posixOnly(
+  "a child that ignores SIGTERM is killed with SIGKILL before stopProcess resolves",
+  async () => {
+    const child = await started("process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)");
+    try {
+      await stopProcess(child, 200);
+      expect(child.signalCode).toBe("SIGKILL");
+    } finally {
+      child.kill("SIGKILL");
+    }
+  },
+  10_000,
+);
+
+posixOnly(
+  "a child that exits on SIGTERM ends stopProcess without waiting for the grace",
+  async () => {
+    const child = await started("setInterval(() => {}, 1000)");
+    try {
+      // The test times out long before this grace, so passing proves stopProcess did not wait for it.
+      await stopProcess(child, 60_000);
+      expect(child.signalCode).toBe("SIGTERM");
+    } finally {
+      child.kill("SIGKILL");
+    }
+  },
+  10_000,
+);
+
+windowsOnly(
+  "when taskkill fails, the direct child is still ended before stopProcess resolves",
+  async () => {
+    const child = await started("setInterval(() => {}, 1000)");
+    // Windows process ids are multiples of 4, so taskkill cannot find an odd id and fails.
+    Object.defineProperty(child, "pid", { value: 4_000_001 });
+    try {
+      await stopProcess(child, 5_000);
+      expect(child.exitCode !== null || child.signalCode !== null).toBe(true);
+    } finally {
+      child.kill();
+    }
+  },
+  15_000,
+);
 
 test("PATHEXT extensions are normalized and .ps1 is tried last", () => {
   expect(windowsCommandExtensions(".COM;EXE;;.Cmd")).toEqual([".com", ".exe", ".cmd", ".ps1"]);

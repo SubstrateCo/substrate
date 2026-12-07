@@ -855,6 +855,96 @@ test("configure closes changed idle sessions at once and live ones after their t
   }
 });
 
+test("a configuration the host rejects leaves the open sessions running", async () => {
+  const f = await host();
+  try {
+    await f.host.execute(open);
+    const changed = agent({ instructions: "Changed" });
+    await rejects(f.host.configure({ organizationId: "org-a", agents: [changed, changed] }), {
+      code: "duplicate-id",
+    });
+    expect(closedEvents(f.events)).toEqual([]);
+    await f.host.execute(turn);
+    expect(f.events.at(-1)).toMatchObject({ type: "turn.started", sessionId: "session-a" });
+  } finally {
+    await f.host.dispose();
+  }
+});
+
+test("a session that was opening when its agent was disabled closes instead of opening", async () => {
+  const native = fakeNative();
+  const connecting = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let disconnected = false;
+  const f = await host({
+    connect: async (...args) => {
+      connecting.resolve();
+      await release.promise;
+      const adapter = await native.connect(...args);
+      return {
+        ...adapter,
+        disconnect: async () => {
+          disconnected = true;
+        },
+      };
+    },
+  });
+  try {
+    const opened = f.host.execute(open).catch((error: Error) => error);
+    await connecting.promise;
+    await f.host.configure({ organizationId: "org-a", agents: [agent({ enabled: false })] });
+    release.resolve();
+    expect(await opened).toMatchObject({ code: "not-connected" });
+    expect(disconnected).toBe(true);
+    expect(closedEvents(f.events)).toEqual([["session-a", "configuration"]]);
+    await rejects(f.host.execute(turn), { code: "not-connected" });
+  } finally {
+    release.resolve();
+    await f.host.dispose();
+  }
+});
+
+test("opens that wait on one pending open never open the same session twice", async () => {
+  const native = fakeNative();
+  const connecting = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const adapters: { disconnected: boolean }[] = [];
+  const f = await host({
+    connect: async (...args) => {
+      const first = !adapters.length;
+      const record = { disconnected: false };
+      adapters.push(record);
+      if (first) {
+        connecting.resolve();
+        await release.promise;
+      }
+      const adapter: NativeAdapter = {
+        ...(await native.connect(...args)),
+        disconnect: async () => {
+          record.disconnected = true;
+        },
+      };
+      // The first native process exits as soon as its session opens.
+      return first ? { ...adapter, closed: Promise.resolve() } : adapter;
+    },
+  });
+  try {
+    const first = f.host.execute(open);
+    await connecting.promise;
+    const waiting = [f.host.execute(open), f.host.execute(open)];
+    release.resolve();
+    await first;
+    await Promise.all(waiting);
+    await f.host.dispose();
+    // One replacement session, and disposal reaches every native process.
+    expect(adapters).toHaveLength(2);
+    expect(adapters.every((record) => record.disconnected)).toBe(true);
+  } finally {
+    release.resolve();
+    await f.host.dispose();
+  }
+});
+
 test("closeOrganization ends and closes that organization's sessions, whatever is active", async () => {
   const f = await host();
   try {

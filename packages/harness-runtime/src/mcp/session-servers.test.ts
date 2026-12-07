@@ -1,6 +1,6 @@
 import type { HarnessCommand, McpCredentials } from "@substrate/contracts/harness-runtime";
 
-import type { McpProxyLease } from "./mcp-proxy.ts";
+import { createMcpProxy, type McpProxyLease } from "./mcp-proxy.ts";
 import { createSessionServers } from "./session-servers.ts";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
@@ -66,6 +66,47 @@ test("credentials arriving after shutdown cannot create a new proxy route", asyn
   } finally {
     credentials.resolve({ status: "ready", headers: {}, environment: {} });
     await pending.catch(() => {});
+    await servers.close();
+  }
+});
+
+test("a proxy that failed to start is started again for the next session", async () => {
+  let starts = 0;
+  const servers = createSessionServers(
+    async () => ({ status: "ready", headers: {}, environment: {} }),
+    (source) =>
+      ++starts === 1 ? Promise.reject(new Error("listen failed")) : createMcpProxy(source),
+  );
+  const proxied: Extract<HarnessCommand, { type: "open" }> = {
+    ...open,
+    mcpServers: [
+      {
+        id: "remote",
+        name: "Remote",
+        transport: "http",
+        url: "https://tools.example/mcp",
+        credentials: true,
+      },
+    ],
+  };
+  try {
+    await rejects(
+      servers.resolve(proxied, [], () => {}),
+      { message: "listen failed" },
+    );
+    const routes: McpProxyLease[] = [];
+    const resolved = await servers.resolve(proxied, routes, () => {});
+    expect(starts).toBe(2);
+    expect(routes).toHaveLength(1);
+    expect(resolved).toEqual([
+      {
+        name: "Remote",
+        transport: "http",
+        url: routes[0]!.url,
+        headers: { Authorization: `Bearer ${routes[0]!.token}` },
+      },
+    ]);
+  } finally {
     await servers.close();
   }
 });

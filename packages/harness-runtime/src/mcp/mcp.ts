@@ -180,6 +180,8 @@ async function callTool<Binding>(
     if (!live()) throw new Error("Credential revoked or expired");
     if (!lease.options.tools.includes(name)) throw new Error("Tool not offered on this lease");
     const turn = lease.context;
+    // The turn's own sequence map: a later bind must not renumber this turn's files.
+    const outputs = lease.outputs;
     if (!turn)
       return {
         isError: true,
@@ -225,13 +227,14 @@ async function callTool<Binding>(
     if (file) return file;
     const { data } = result;
     const policy = provider.outputPolicy(name);
-    const sequence = (lease.outputs.get(name) ?? 0) + 1;
+    const sequence = (outputs.get(name) ?? 0) + 1;
+    // Reserve before the write so a concurrent call of the same tool gets another file.
+    if (policy === "offload") outputs.set(name, sequence);
     const offloaded =
       policy === "offload"
         ? await offloadOutput(folder, turn.turnId, name, sequence, data, provider.pagingFields)
         : undefined;
     if (!offloaded) return jsonResult(data);
-    lease.outputs.set(name, sequence);
     // Code that calls the tool reads the whole result; a model reading text gets the summary.
     return {
       structuredContent: data,
@@ -402,7 +405,7 @@ export async function createStartupMcp<Binding>(
         endpoint: state.endpoint,
         bind(context) {
           state.context = context;
-          state.outputs.clear();
+          state.outputs = new Map<string, number>();
         },
         unbind() {
           state.context = undefined;

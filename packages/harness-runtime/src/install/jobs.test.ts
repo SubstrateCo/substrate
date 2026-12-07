@@ -14,7 +14,12 @@ const waitForever = "setInterval(() => {}, 1000);";
  * Jobs whose update command is replaced by a short script in this runtime. The fixture records
  * the command the job chose and runs the script instead.
  */
-function fixture(options: { detections: AgentDetection[]; script?: string; busy?: boolean }) {
+function fixture(options: {
+  detections: AgentDetection[];
+  script?: string;
+  busy?: boolean;
+  detecting?: Promise<void>;
+}) {
   const detections = [...options.detections];
   const launches: { command: string; args: string[]; env: NodeJS.ProcessEnv | undefined }[] = [];
   let resets = 0;
@@ -24,8 +29,10 @@ function fixture(options: { detections: AgentDetection[]; script?: string; busy?
     resetSearchPath: () => {
       resets++;
     },
-    inspect: async (_harness: HarnessKind) =>
-      detections.length > 1 ? detections.shift()! : detections[0]!,
+    inspect: async (_harness: HarnessKind) => {
+      await options.detecting;
+      return detections.length > 1 ? detections.shift()! : detections[0]!;
+    },
     isBusy: () => options.busy ?? false,
     launch: (command, args, cwd, env) => {
       launches.push({ command, args, env });
@@ -96,6 +103,18 @@ test("a second start while the harness updates returns the running job", async (
   expect(f.launches).toHaveLength(1);
   expect(f.installs.running("claude")).toBe(true);
   await f.installs.dispose();
+});
+
+test("an update still detecting when the host is disposed never starts its command", async () => {
+  const detecting = Promise.withResolvers<void>();
+  const f = fixture({ detections: [detected("claude", "2.1.300")], detecting: detecting.promise });
+  const started = f.installs.start({ harness: "claude", action: "update" });
+  const disposed = f.installs.dispose();
+  detecting.resolve();
+  await disposed;
+  await rejects(started, { code: "disposed" });
+  expect(f.launches).toEqual([]);
+  expect(f.installs.running("claude")).toBe(false);
 });
 
 test("nothing runs while sessions of the harness are open", async () => {

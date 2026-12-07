@@ -131,8 +131,14 @@ export async function connectAcp(
   let version: number = cached && drivers.has(cached) ? cached : highest;
   const tried = new Set<number>();
   const bounded = AbortSignal.any([signal, AbortSignal.timeout(initializeTimeoutMs)]);
+  // A call does not narrow, so the catch path still reads the live abort state.
+  const timedOut = () => bounded.aborted;
   for (;;) {
-    bounded.throwIfAborted();
+    signal.throwIfAborted();
+    if (timedOut())
+      throw new HarnessError("process-timeout", "ACP initialize timed out.", {
+        cause: bounded.reason,
+      });
     tried.add(version);
     const driver = drivers.get(version)!;
     log("acp.connect.started", {

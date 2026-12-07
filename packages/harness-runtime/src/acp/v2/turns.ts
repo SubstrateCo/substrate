@@ -52,6 +52,8 @@ interface Turn {
   subagents: boolean;
   /** Whether a subagent was listed during the turn: its end may start a follow-up. */
   heldForSubagents: boolean;
+  /** Whether session/cancel was sent during the turn. */
+  cancelled: boolean;
   quiet?: ReturnType<typeof setTimeout>;
   submissions: Submission[];
   resolve(result: AcpPromptResult): void;
@@ -144,6 +146,7 @@ export class SessionTurns {
       active: this.state === "active",
       subagents: false,
       heldForSubagents: false,
+      cancelled: false,
       submissions: [],
       resolve: done.resolve,
       reject: done.reject,
@@ -171,6 +174,18 @@ export class SessionTurns {
       if (errorCode.safeParse(error).data?.code === cancelledCode) return "promptRequired";
       throw error;
     }
+  }
+
+  /**
+   * session/cancel stops foreground work only (CancelSessionNotification). If that work had
+   * already ended, its stop reason stands and the agent sends no further idle, so the turn
+   * stops waiting for background work and ends with the idle it has.
+   */
+  cancel() {
+    const turn = this.turn;
+    if (!turn) return;
+    turn.cancelled = true;
+    this.finish(turn);
   }
 
   fail(error: Error) {
@@ -227,8 +242,9 @@ export class SessionTurns {
       return;
     }
     // A cancel does not stop listed background work (prompt-lifecycle "Cancellation"), so the
-    // turn ends at the cancelled idle.
-    if (turn.idle.stopReason !== "cancelled") {
+    // turn ends at the cancelled idle, or at once with the idle's own stop reason when the
+    // cancel came after the foreground ended.
+    if (turn.idle.stopReason !== "cancelled" && !turn.cancelled) {
       if (turn.subagents) {
         this.log("acp.turn.waiting", { level: "info", reason: "subagents" });
         return;
@@ -242,6 +258,8 @@ export class SessionTurns {
         });
         turn.quiet = setTimeout(() => {
           this.log("acp.turn.wait-expired", { level: "info", reason: "background-follow-up" });
+          // A steer sent during the wait is not settled yet: its settle calls finish again.
+          if (turn.submissions.some((entry) => !entry.settled)) return;
           this.resolve(turn);
         }, quietGraceMs);
         return;

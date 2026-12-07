@@ -168,6 +168,28 @@ test("a native ACP CLI older than the pinned minimum is not detected", async () 
   });
 });
 
+test.each([
+  ["1.0.0-beta.2", "1.0.0-beta.10"],
+  ["1.0.0-alpha.9", "1.0.0-alpha.10"],
+  ["1.0.0-beta.11", "1.0.0-rc.1"],
+  ["1.0.0-alpha", "1.0.0-alpha.1"],
+  ["1.0.0-alpha.1", "1.0.0-alpha.beta"],
+  ["1.0.0-1", "1.0.0-alpha"],
+  ["1.0.0-rc.1", "1.0.0"],
+  ["0.174.0-alpha.10", "0.174.0"],
+  ["1.0.0", "1.0.1-alpha.1"],
+])("semver precedence: %s sorts below %s", (lower, higher) => {
+  expect(compareVersions(lower, higher)).toBeLessThan(0);
+  expect(compareVersions(higher, lower)).toBeGreaterThan(0);
+});
+
+test.each(["1.0.0", "1.0.0-beta.10", "rust-v0.173.0-alpha.2"])(
+  "a version equals itself: %s",
+  (version) => {
+    expect(compareVersions(version, version)).toBe(0);
+  },
+);
+
 test("versions compare numerically and a prerelease sorts below its release", () => {
   expect(compareVersions("0.110.0", "0.109.0")).toBeGreaterThan(0);
   expect(compareVersions("2.3.2", "2.3.10")).toBeLessThan(0);

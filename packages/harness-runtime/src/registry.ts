@@ -7,8 +7,8 @@ import { acpManifest } from "./acp/detect/manifest.ts";
 import { connectAcpAdapter } from "./acp/index.ts";
 import type { AdapterContext, NativeAdapter } from "./adapters/types.ts";
 import { prefixFilePath } from "./agent-folder/prefix-files.ts";
-import { safePath, readOptional } from "./paths.ts";
-import { writeFile, rename, unlink } from "node:fs/promises";
+import { safePath } from "./paths.ts";
+import { writeFile, rename, unlink, utimes } from "node:fs/promises";
 import { join } from "node:path";
 
 export interface HarnessDefinition {
@@ -59,7 +59,16 @@ export async function prepareHarnessEnvironment(
     // Immutable prefix files keep concurrent sessions' policy and memory separate in one cwd.
     // A file pruned while no session used it is written again here.
     prefixFile = await safePath(folder, prefixFilePath(prefix), false, true);
-    if ((await readOptional(prefixFile)) === undefined) {
+    // A reused file becomes young again, so a prune keeps it while this session opens.
+    const now = new Date();
+    const reused = await utimes(prefixFile, now, now).then(
+      () => true,
+      (error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") throw error;
+        return false;
+      },
+    );
+    if (!reused) {
       const temporary = `${prefixFile}.${crypto.randomUUID()}.tmp`;
       try {
         await writeFile(temporary, prefix, { mode: 0o600 });
