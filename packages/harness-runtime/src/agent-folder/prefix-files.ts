@@ -1,9 +1,10 @@
+/** A file this young may belong to a session that is opening now. */
+import { runtimeLimits } from "../limits.ts";
 import { createHash } from "node:crypto";
 import { readdir, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
 
-/** A file this young may belong to a session that is opening now. */
-export const prefixFileMinAgeMs = 24 * 60 * 60_000;
+export const { prefixFileMinAgeMs } = runtimeLimits.files;
 
 /** The folder-relative path of a prefix's file. Immutable: one file per distinct prefix. */
 export function prefixFilePath(prefix: string) {

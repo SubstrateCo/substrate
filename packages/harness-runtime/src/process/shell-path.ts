@@ -1,6 +1,14 @@
+import { runtimeLimits } from "../limits.ts";
 import { execFile } from "node:child_process";
 import { userInfo } from "node:os";
 import { posix, win32 } from "node:path";
+
+const {
+  shellProbeTimeoutMs,
+  launchctlProbeTimeoutMs,
+  registryProbeTimeoutMs,
+  probeOutputMaxBytes,
+} = runtimeLimits.process;
 
 export interface ShellPathProbe {
   platform: NodeJS.Platform;
@@ -61,12 +69,15 @@ function loginShellCandidates(probe: ShellPathProbe): string[] {
 
 async function loginShellPath(probe: ShellPathProbe): Promise<string | undefined> {
   for (const shell of loginShellCandidates(probe)) {
-    const output = await probe.run(shell, ["-ilc", captureCommand], 5000);
+    const output = await probe.run(shell, ["-ilc", captureCommand], shellProbeTimeoutMs);
     const path = output === undefined ? undefined : extractCapturedPath(output);
     if (path) return path;
   }
   if (probe.platform === "darwin")
-    return (await probe.run("/bin/launchctl", ["getenv", "PATH"], 2000))?.trim() || undefined;
+    return (
+      (await probe.run("/bin/launchctl", ["getenv", "PATH"], launchctlProbeTimeoutMs))?.trim() ||
+      undefined
+    );
   return undefined;
 }
 
@@ -99,7 +110,7 @@ async function registryPath(probe: ShellPathProbe): Promise<string[]> {
   );
   const values = await Promise.all(
     registryPathKeys.map(async (key) => {
-      const output = await probe.run(reg, ["query", key, "/v", "Path"], 5000);
+      const output = await probe.run(reg, ["query", key, "/v", "Path"], registryProbeTimeoutMs);
       const path = output === undefined ? undefined : parseRegistryPath(output);
       return path ? expandWindowsVariables(path, probe.env) : undefined;
     }),
@@ -175,7 +186,7 @@ function run(command: string, args: string[], timeoutMs: number): Promise<string
           encoding: "utf8",
           timeout: timeoutMs,
           killSignal: "SIGKILL",
-          maxBuffer: 1024 * 1024,
+          maxBuffer: probeOutputMaxBytes,
           shell: false,
           windowsHide: true,
         },

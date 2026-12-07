@@ -1,7 +1,36 @@
+import type { HarnessEventBody } from "@substrate/contracts/harness-runtime";
+
+import type { EventScope } from "../adapters/types.ts";
 import { progressSummary } from "./progress.ts";
+import { AcpTranscript } from "./transcript.ts";
 import { updateV1 } from "./v1/events.ts";
 import { SessionUpdatesV2 } from "./v2/events.ts";
 import { expect, test } from "bun:test";
+
+test("the transcript flushes text before tools and emits each tool terminal event once", () => {
+  const events: { body: HarnessEventBody; scope?: EventScope }[] = [];
+  const transcript = new AcpTranscript(
+    { emit: (body, scope) => events.push({ body, scope }) },
+    () => "session",
+  );
+  transcript.update({ type: "text", text: "Hello ", messageId: "m1" });
+  transcript.update({ type: "text", text: "world", messageId: "m1" });
+  transcript.update({
+    type: "tool",
+    toolCallId: "t1",
+    created: true,
+    title: "Read",
+    status: "pending",
+  });
+  transcript.update({ type: "tool", toolCallId: "t1", created: false, status: "completed" });
+  transcript.update({ type: "tool", toolCallId: "t1", created: false, status: "completed" });
+  transcript.flush();
+  expect(events[0]).toEqual({ body: { type: "text", text: "Hello world" }, scope: "session" });
+  expect(events.filter((event) => event.body.type === "item.started")).toHaveLength(1);
+  expect(events.filter((event) => event.body.type === "item.completed")).toEqual([
+    { body: { type: "item.completed", itemId: "t1", status: "completed" }, scope: "session" },
+  ]);
+});
 
 test("v1 tool calls retain a short result summary and target", () => {
   const update = updateV1({

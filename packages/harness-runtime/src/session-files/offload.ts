@@ -4,11 +4,12 @@ import {
   type OffloadedOutput,
 } from "@substrate/contracts/harness-runtime";
 
+import { runtimeLimits } from "../limits.ts";
 import { safeId, safePath } from "../paths.ts";
 import { writeFile } from "node:fs/promises";
 import { z } from "zod";
 
-const previewCharacters = 1000;
+const { previewCharacters } = runtimeLimits.files;
 const listPage = z.looseObject({ items: z.array(z.unknown()).optional() });
 
 function pagingNotes(

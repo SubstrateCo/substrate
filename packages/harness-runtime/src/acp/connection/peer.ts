@@ -1,7 +1,10 @@
 import { HarnessError, unsupported } from "../../errors.ts";
+import { runtimeLimits } from "../../limits.ts";
 import type { AcpLaunch, AcpPeer, OpenAcpPeer } from "../api.ts";
 import type { AcpDriverHandlers } from "../driver.ts";
 import { connectAcp, type AcpConnectDeps } from "./connection.ts";
+
+const { closeTimeoutMs: cleanupTimeoutMs } = runtimeLimits.acp;
 
 const noAsk: AcpDriverHandlers = {
   update: () => {},
@@ -42,9 +45,13 @@ export async function openAcpPeerWith(
         return opened.configOptions;
       } finally {
         if (capabilities.close)
-          await connection.closeSession(opened.sessionId, signal).catch(() => {});
+          await connection
+            .closeSession(opened.sessionId, AbortSignal.timeout(cleanupTimeoutMs))
+            .catch(() => {});
         if (capabilities.delete)
-          await connection.deleteSession(opened.sessionId, signal).catch(() => {});
+          await connection
+            .deleteSession(opened.sessionId, AbortSignal.timeout(cleanupTimeoutMs))
+            .catch(() => {});
       }
     },
     authenticate: async (methodId, signal) => {

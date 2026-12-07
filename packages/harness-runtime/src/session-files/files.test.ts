@@ -1,7 +1,7 @@
-import { readSessionFile } from "./files.ts";
+import { readSessionFile, saveDownload } from "./files.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -46,6 +46,19 @@ test("an upload cannot traverse a junction into another folder", async () => {
     process.platform === "win32" ? "junction" : "dir",
   );
   await rejects(readSessionFile([folder], "linked/secret.txt", 6), { reason: "symlink" });
+});
+
+test("a long download name never ends in a dot or space after it is shortened", async () => {
+  // Windows drops a trailing dot or space, so such a name points at another file there.
+  const filename = `${"a".repeat(119)}. b.pdf`;
+  const saved = await saveDownload(
+    folder,
+    "turn-1",
+    { id: "download-1", filename, base64: Buffer.from("pdf").toString("base64") },
+    {},
+  );
+  expect(saved.path).toBe(`.substrate/files/turn-1/download-1-${"a".repeat(119)}`);
+  expect(await readFile(join(folder, saved.path), "utf8")).toBe("pdf");
 });
 
 test("a session with a working folder uploads from it and from its own folder", async () => {

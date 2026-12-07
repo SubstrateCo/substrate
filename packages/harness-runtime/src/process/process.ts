@@ -1,9 +1,12 @@
 import { HarnessError } from "../errors.ts";
+import { runtimeLimits } from "../limits.ts";
 import { spawn } from "node:child_process";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import { access, realpath } from "node:fs/promises";
 import { delimiter, extname, join } from "node:path";
+
+const { stopTimeoutMs, versionTimeoutMs, versionOutputMaxCharacters } = runtimeLimits.process;
 
 // Node 24 and Bun expose the same process events, but their ambient ChildProcess
 // declarations disagree when a consumer loads both sets of types.
@@ -91,10 +94,37 @@ export function launch(
   }) as NativeProcess;
 }
 
-export async function stopProcess(child: NativeProcess): Promise<void> {
+/** True when the child exits within ms; false when ms passes first. */
+function exitWithin(exited: Promise<void>, ms: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), ms);
+    void exited.then(() => {
+      clearTimeout(timer);
+      resolve(true);
+    });
+  });
+}
+
+/**
+ * Resolves once the child has exited, or once graceMs has passed after a forced kill.
+ * Never rejects.
+ */
+export async function stopProcess(
+  child: NativeProcess,
+  graceMs: number = stopTimeoutMs,
+): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) return;
-  if (process.platform !== "win32" || !child.pid) {
+  if (!child.pid) {
     child.kill();
+    return;
+  }
+  // exitCode is set when "exit" is emitted, so a null exitCode means the listener is in time.
+  const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
+  if (process.platform !== "win32") {
+    child.kill("SIGTERM");
+    if (await exitWithin(exited, graceMs)) return;
+    child.kill("SIGKILL");
+    await exitWithin(exited, graceMs);
     return;
   }
   // Native Windows launchers (including Scoop .exe shims) can own a second process.
@@ -103,22 +133,23 @@ export async function stopProcess(child: NativeProcess): Promise<void> {
   const killer = launch(taskkill, ["/PID", String(child.pid), "/T", "/F"], process.cwd());
   killer.stdout.resume();
   killer.stderr.resume();
-  await new Promise<void>((resolve) => {
+  const killed = await new Promise<boolean>((resolve) => {
     const timer = setTimeout(() => {
       killer.kill();
-      child.kill();
-      resolve();
-    }, 5000);
+      resolve(false);
+    }, stopTimeoutMs);
     killer.once("error", () => {
       clearTimeout(timer);
-      child.kill();
-      resolve();
+      resolve(false);
     });
-    killer.once("exit", () => {
+    killer.once("exit", (code) => {
       clearTimeout(timer);
-      resolve();
+      resolve(code === 0);
     });
   });
+  // taskkill failed, timed out or did not start: terminate at least the direct child.
+  if (!killed) child.kill();
+  await exitWithin(exited, graceMs);
 }
 
 export async function binaryVersion(executable: string): Promise<string> {
@@ -128,9 +159,9 @@ export async function binaryVersion(executable: string): Promise<string> {
     const timer = setTimeout(() => {
       child.kill();
       reject(new HarnessError("process-timeout", "Version inspection timed out."));
-    }, 10_000);
+    }, versionTimeoutMs);
     child.stdout.on("data", (chunk: Buffer) => {
-      output = (output + chunk.toString()).slice(0, 4096);
+      output = (output + chunk.toString()).slice(0, versionOutputMaxCharacters);
     });
     child.stderr.resume();
     child.once("error", (error) => {

@@ -7,6 +7,7 @@ import {
   type ToolServerIdentity,
 } from "@substrate/contracts/harness-runtime";
 
+import { runtimeLimits } from "../limits.ts";
 import { readSessionFile, saveDownload, type SavedDownload } from "../session-files/files.ts";
 import { offloadOutput } from "../session-files/offload.ts";
 import { closeServer, listenOnLoopback } from "./loopback.ts";
@@ -15,6 +16,15 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
+
+const {
+  leaseIdleTtlMs,
+  requestTimeoutMs,
+  headersTimeoutMs,
+  requestMaxBytes,
+  errorMaxCharacters,
+  leaseTokenBytes,
+} = runtimeLimits.mcp;
 
 export interface McpLeaseOptions {
   organizationId: string;
@@ -94,8 +104,6 @@ function mcpToolConfig(tool: ToolDescriptor) {
   };
 }
 
-const leaseIdleTtlMs = 24 * 60 * 60 * 1000;
-
 interface LeaseState<Binding> {
   options: McpLeaseOptions;
   expires: number;
@@ -172,6 +180,8 @@ async function callTool<Binding>(
     if (!live()) throw new Error("Credential revoked or expired");
     if (!lease.options.tools.includes(name)) throw new Error("Tool not offered on this lease");
     const turn = lease.context;
+    // The turn's own sequence map: a later bind must not renumber this turn's files.
+    const outputs = lease.outputs;
     if (!turn)
       return {
         isError: true,
@@ -217,13 +227,14 @@ async function callTool<Binding>(
     if (file) return file;
     const { data } = result;
     const policy = provider.outputPolicy(name);
-    const sequence = (lease.outputs.get(name) ?? 0) + 1;
+    const sequence = (outputs.get(name) ?? 0) + 1;
+    // Reserve before the write so a concurrent call of the same tool gets another file.
+    if (policy === "offload") outputs.set(name, sequence);
     const offloaded =
       policy === "offload"
         ? await offloadOutput(folder, turn.turnId, name, sequence, data, provider.pagingFields)
         : undefined;
     if (!offloaded) return jsonResult(data);
-    lease.outputs.set(name, sequence);
     // Code that calls the tool reads the whole result; a model reading text gets the summary.
     return {
       structuredContent: data,
@@ -232,7 +243,7 @@ async function callTool<Binding>(
   } catch (error) {
     // The agent sees only "unavailable"; the cause is kept here for the owner.
     failed("mcp.tool.failed", "error", {
-      error: (error instanceof Error ? error.message : String(error)).slice(0, 500),
+      error: (error instanceof Error ? error.message : String(error)).slice(0, errorMaxCharacters),
     });
     return unavailable;
   }
@@ -293,7 +304,7 @@ export async function createStartupMcp<Binding>(
       // here would drain Node's stream while mcp.connect() is awaited.
       for await (const chunk of request) {
         bytes += chunk.length;
-        if (bytes > 1024 * 1024) {
+        if (bytes > requestMaxBytes) {
           response.writeHead(413).end();
           return;
         }
@@ -330,13 +341,13 @@ export async function createStartupMcp<Binding>(
       await mcp.close();
     }
   });
-  server.requestTimeout = 30_000;
-  server.headersTimeout = 10_000;
+  server.requestTimeout = requestTimeoutMs;
+  server.headersTimeout = headersTimeoutMs;
   const port = await listenOnLoopback(server, 0, "MCP loopback listener failed");
   authority = `127.0.0.1:${port}`;
   return {
     issue(options: McpLeaseOptions): McpLease<Binding> {
-      const token = randomBytes(32).toString("hex");
+      const token = randomBytes(leaseTokenBytes).toString("hex");
       const discovery = toolDiscovery(provider, options.tools);
       const tools = [...discovery.operations.keys()];
       const live = () => leases.get(token) === state && valid(state);
@@ -394,7 +405,7 @@ export async function createStartupMcp<Binding>(
         endpoint: state.endpoint,
         bind(context) {
           state.context = context;
-          state.outputs.clear();
+          state.outputs = new Map<string, number>();
         },
         unbind() {
           state.context = undefined;

@@ -63,6 +63,8 @@ export interface FakeV2Answers {
 interface Run {
   sessionId: string;
   cancelled: boolean;
+  /** A scripted idle ended the run's foreground work; later steps are background follow-up. */
+  foregroundIdle: boolean;
   requests: AbortController;
   cancel(): void;
   steer(): void;
@@ -193,8 +195,10 @@ export function fakeAgentAppV2(
       });
     else if ("notice" in entry)
       await send(client, sessionId, { sessionUpdate: "notice", ...entry.notice });
-    else if ("state" in entry) await state(client, sessionId, entry.state);
-    else if ("waitForRelease" in entry) {
+    else if ("state" in entry) {
+      run.foregroundIdle = entry.state.state === "idle";
+      await state(client, sessionId, entry.state);
+    } else if ("waitForRelease" in entry) {
       wait("waitForRelease");
       await Promise.race([gate.wait(), run.stopped]);
     } else if ("permission" in entry) {
@@ -263,6 +267,7 @@ export function fakeAgentAppV2(
     const run: Run = {
       sessionId,
       cancelled: false,
+      foregroundIdle: false,
       requests: new AbortController(),
       cancel: () => {
         run.cancelled = true;
@@ -442,6 +447,7 @@ export function fakeAgentAppV2(
     .onNotification("session/cancel", ({ params }) => {
       log("session/cancel", params);
       dropHeld();
-      running?.cancel();
+      // A cancel stops foreground work only: with the foreground idle, nothing changes.
+      if (!running?.foregroundIdle) running?.cancel();
     });
 }

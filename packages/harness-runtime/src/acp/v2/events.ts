@@ -1,7 +1,15 @@
 import type { HarnessError } from "../../errors.ts";
 import type { AcpConfigOption, AcpConfigSelectValue } from "../api.ts";
+import { diagnosticLog, type AcpDiagnosticLog } from "../connection/diagnostics.ts";
 import type { AcpPromptResult, AcpUpdate } from "../driver.ts";
-import { noticeUpdate, progressPlan, progressSummary, toolSummary, toolText } from "../progress.ts";
+import {
+  noticeUpdate,
+  progressMaxCharacters,
+  progressPlan,
+  progressSummary,
+  toolSummary,
+  toolText,
+} from "../progress.ts";
 import { requestError } from "../requests/request-errors.ts";
 import {
   AvailableCommand,
@@ -12,6 +20,8 @@ import {
   type IdleStateUpdate as IdleState,
   type ToolCallStatus,
 } from "@agentclientprotocol/sdk/experimental/v2/unstable";
+
+const summaryBufferMaxCharacters = progressMaxCharacters + 1;
 
 /**
  * Flattens grouped select values. Custom and future option types are skipped: the client
@@ -94,9 +104,14 @@ function toolStatus(status: ToolCallStatus | null | undefined): ToolProgress | u
  * dropped. state_update is not reduced here: the driver owns turn state.
  */
 export class SessionUpdatesV2 {
+  private readonly log;
   private readonly messages = new Map<string, string>();
   private readonly tools = new Set<string>();
   private readonly summaries = new Map<string, string>();
+
+  constructor(log?: AcpDiagnosticLog) {
+    this.log = diagnosticLog(log);
+  }
 
   reduce(update: SessionUpdate): AcpUpdate | undefined {
     if (SessionUpdate.isAgentMessageChunk(update)) {
@@ -110,7 +125,15 @@ export class SessionUpdatesV2 {
       const next = (update.content ?? []).map(blockText).join("");
       const shown = this.messages.get(update.messageId) ?? "";
       this.messages.set(update.messageId, next);
-      if (!next.startsWith(shown) || next === shown) return undefined;
+      if (!next.startsWith(shown)) {
+        this.log("acp.message.rewrite-dropped", {
+          level: "warn",
+          previousLength: shown.length,
+          nextLength: next.length,
+        });
+        return undefined;
+      }
+      if (next === shown) return undefined;
       return { type: "text", text: next.slice(shown.length), messageId: update.messageId };
     }
     if (SessionUpdate.isToolCallUpdate(update)) {
@@ -127,7 +150,10 @@ export class SessionUpdatesV2 {
       const summary = toolSummary(update.content);
       if (summary !== undefined) {
         tool.summary = summary;
-        this.summaries.set(update.toolCallId, toolText(update.content).slice(0, 301));
+        this.summaries.set(
+          update.toolCallId,
+          toolText(update.content).slice(0, summaryBufferMaxCharacters),
+        );
       }
       if (update.locations !== undefined) tool.target = update.locations?.[0]?.path ?? null;
       const status =
@@ -142,7 +168,7 @@ export class SessionUpdatesV2 {
       const text = toolText([update.content]);
       if (!text) return undefined;
       const previous = this.summaries.get(update.toolCallId) ?? "";
-      const next = (previous + text).slice(0, 301);
+      const next = (previous + text).slice(0, summaryBufferMaxCharacters);
       this.summaries.set(update.toolCallId, next);
       const summary = progressSummary(next);
       if (!summary || summary === progressSummary(previous)) return undefined;

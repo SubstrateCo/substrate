@@ -1,10 +1,11 @@
 import { startFakeAgent, type FakeAgent, type FakeAgentScript } from "../../testing/fake-agent.ts";
 import type { AcpLaunch, AcpProtocolVersion } from "../api.ts";
-import type { AcpDriverHandlers, AcpTransport, ProtocolDriver } from "../driver.ts";
+import type { AcpDriverHandlers, ProtocolDriver } from "../driver.ts";
 import { v1Driver } from "../v1/driver.ts";
+import { v2Driver } from "../v2/driver.ts";
 import { connectAcp, type AcpConnectDeps } from "./connection.ts";
 import type { AcpDiagnosticFields } from "./diagnostics.ts";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import { join } from "node:path";
 
@@ -88,31 +89,33 @@ test("diagnostics learn the native model and preserve auth failures before fallb
   });
 });
 
+test("negotiation diagnostics explain the offered version and cache reuse", async () => {
+  const entries: { event: string; fields: AcpDiagnosticFields }[] = [];
+  const cache = new Map<string, AcpProtocolVersion>();
+  const agents = spawner({ protocolVersions: [1] });
+  const deps = {
+    spawn: agents.spawn,
+    cache,
+    log: (event: string, fields: AcpDiagnosticFields) => entries.push({ event, fields }),
+  };
+  const first = await connectAcp(launch, "C:/agent", handlers, AbortSignal.timeout(5000), deps);
+  await first.close();
+  expect(entries).toContainEqual({
+    event: "acp.protocol.retry",
+    fields: expect.objectContaining({ protocolVersion: 2, offeredVersions: "1", nextVersion: 1 }),
+  });
+  const next = await connectAcp(launch, "C:/agent", handlers, AbortSignal.timeout(5000), deps);
+  await next.close();
+  expect(entries).toContainEqual({
+    event: "acp.connect.started",
+    fields: expect.objectContaining({ protocolVersion: 1, cached: true }),
+  });
+});
+
 const launch: AcpLaunch = { harness: "codex", command: "fake", args: [], version: "1" };
 const handlers: AcpDriverHandlers = {
   update: () => {},
   request: async (request) => request.deny(),
-};
-
-const v2Probe: ProtocolDriver = {
-  version: 2,
-  async initialize(transport: AcpTransport) {
-    const writer = transport.output.getWriter();
-    const request = { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 2 } };
-    await writer.write(new TextEncoder().encode(`${JSON.stringify(request)}\n`));
-    writer.releaseLock();
-    const reader = transport.input.getReader();
-    let line = "";
-    while (!line.includes("\n")) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      line += new TextDecoder().decode(chunk.value);
-    }
-    reader.releaseLock();
-    const response = JSON.parse(line.split("\n")[0]!);
-    if (response.error) return { type: "retry", versions: response.error.data.supported };
-    return { type: "retry", versions: [response.result.protocolVersion] };
-  },
 };
 
 function spawner(script: FakeAgentScript) {
@@ -137,7 +140,7 @@ test("a -32022 answer restarts the agent and initializes with a supported versio
   const cache = new Map<string, AcpProtocolVersion>();
   const live = await connectAcp(launch, "C:/agent", handlers, AbortSignal.timeout(5000), {
     spawn: agents.spawn,
-    drivers: [v1Driver, v2Probe],
+    drivers: [v1Driver, v2Driver],
     cache,
   });
   expect(live.connection.protocolVersion).toBe(1);
@@ -152,19 +155,119 @@ test("a -32022 answer restarts the agent and initializes with a supported versio
   const again = spawner({ protocolVersions: [1], rejectUnsupportedVersion: true });
   const next = await connectAcp(launch, "C:/agent", handlers, AbortSignal.timeout(5000), {
     spawn: again.spawn,
-    drivers: [v1Driver, v2Probe],
+    drivers: [v1Driver, v2Driver],
     cache,
   });
   expect(again.spawned).toHaveLength(1);
-  expect(cache.get("agent:fake-agent@1.0.0")).toBe(1);
   await next.close();
+});
+
+test("an already cancelled connection never starts an agent", async () => {
+  const agents = spawner({});
+  const controller = new AbortController();
+  controller.abort(new Error("cancelled"));
+  await rejects(
+    connectAcp(launch, "C:/agent", handlers, controller.signal, { spawn: agents.spawn }),
+    /cancelled/,
+  );
+  expect(agents.spawned).toHaveLength(0);
+});
+
+test("cancellation during negotiation prevents the next process start", async () => {
+  const agents = spawner({});
+  const controller = new AbortController();
+  const probe: ProtocolDriver = {
+    version: 2,
+    initialize: async () => {
+      controller.abort(new Error("cancelled"));
+      return { type: "retry", versions: [1] };
+    },
+  };
+  await rejects(
+    connectAcp(launch, "C:/agent", handlers, controller.signal, {
+      spawn: agents.spawn,
+      drivers: [probe, v1Driver],
+      cache: new Map<string, AcpProtocolVersion>(),
+    }),
+    /cancelled/,
+  );
+  expect(agents.spawned).toHaveLength(1);
+  expect(agents.stopped).toEqual(agents.spawned);
+});
+
+test("an initialize deadline that passes while a rejected version stops fails as a timeout", async () => {
+  const deadline = new AbortController();
+  const timeout = spyOn(AbortSignal, "timeout").mockReturnValue(deadline.signal);
+  const spawned: FakeAgent[] = [];
+  const probe: ProtocolDriver = {
+    version: 2,
+    initialize: async () => ({ type: "retry", versions: [1] }),
+  };
+  try {
+    await rejects(
+      connectAcp(launch, "C:/agent", handlers, new AbortController().signal, {
+        spawn: () => {
+          const agent = startFakeAgent({});
+          spawned.push(agent);
+          return {
+            ...agent,
+            stop: async () => {
+              await agent.stop();
+              deadline.abort(new DOMException("The operation timed out.", "TimeoutError"));
+            },
+          };
+        },
+        drivers: [probe, v1Driver],
+        cache: new Map<string, AcpProtocolVersion>(),
+      }),
+      { code: "process-timeout" },
+    );
+  } finally {
+    timeout.mockRestore();
+  }
+  expect(spawned).toHaveLength(1);
+});
+
+test("concurrent connection closes stop the process once", async () => {
+  const agents = spawner({});
+  const live = await connectAcp(launch, "C:/agent", handlers, AbortSignal.timeout(5000), {
+    spawn: agents.spawn,
+    drivers: [v1Driver],
+    cache: new Map<string, AcpProtocolVersion>(),
+  });
+  await Promise.all([live.close(), live.close()]);
+  expect(agents.stopped).toEqual(agents.spawned);
+});
+
+test("different argument boundaries never share a negotiated version cache entry", async () => {
+  const cache = new Map<string, AcpProtocolVersion>();
+  const first = await connectAcp(
+    { ...launch, args: ["a b", "c"] },
+    "C:/agent",
+    handlers,
+    AbortSignal.timeout(5000),
+    { spawn: spawner({ protocolVersions: [1] }).spawn, cache },
+  );
+  await first.close();
+  const next = await connectAcp(
+    { ...launch, args: ["a", "b c"] },
+    "C:/agent",
+    handlers,
+    AbortSignal.timeout(5000),
+    { spawn: spawner({ protocolVersions: [1, 2] }).spawn, cache },
+  );
+  try {
+    expect(next.connection.protocolVersion).toBe(2);
+  } finally {
+    await next.close();
+  }
 });
 
 test("an agent that selects a lower version is restarted with that version", async () => {
   const agents = spawner({ protocolVersions: [1] });
   const live = await connectAcp(launch, "C:/agent", handlers, AbortSignal.timeout(5000), {
     spawn: agents.spawn,
-    drivers: [v1Driver, v2Probe],
+    drivers: [v1Driver, v2Driver],
     cache: new Map<string, AcpProtocolVersion>(),
   });
   expect(live.connection.protocolVersion).toBe(1);

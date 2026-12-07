@@ -1,8 +1,11 @@
 import type { HarnessPlan } from "@substrate/contracts/harness-runtime";
 
+import { runtimeLimits } from "../limits.ts";
 import type { AcpUpdate } from "./driver.ts";
 import type { PlanUpdate } from "@agentclientprotocol/sdk/experimental/v2/unstable";
 import { z } from "zod";
+
+export const { progressMaxCharacters } = runtimeLimits.acp;
 
 /** The severity is an open enum (NoticeSeverity, dist/v1/unstable/schema/types.gen.d.ts:3864). */
 export function noticeUpdate(notice: {
@@ -20,7 +23,9 @@ export function noticeUpdate(notice: {
 export function progressSummary(value: string) {
   const paragraph = value.trim().split(/\r?\n\s*\r?\n/)[0] ?? "";
   const text = paragraph.replace(/\s+/g, " ");
-  return text.length > 300 ? `${text.slice(0, 299)}…` : text;
+  return text.length > progressMaxCharacters
+    ? `${text.slice(0, progressMaxCharacters - 1)}…`
+    : text;
 }
 
 const contentItem = z.object({

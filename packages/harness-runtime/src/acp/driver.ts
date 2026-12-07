@@ -10,6 +10,7 @@ import type {
   AcpPeerCapabilities,
   AcpProtocolVersion,
 } from "./api.ts";
+import type { AcpDiagnosticLog } from "./connection/diagnostics.ts";
 import type { McpServerAdapter } from "@agentclientprotocol/sdk/experimental/mcp-server";
 
 export interface AcpTransport {
@@ -86,6 +87,8 @@ export type AcpUpdate =
   | { type: "commands"; names: string[] }
   | { type: "config"; options: AcpConfigOption[] };
 
+export type AcpOutput = Exclude<AcpUpdate, { type: "commands" | "config" }>;
+
 export interface AcpClientRequest<R> {
   kind: "permission" | "input";
   sessionId?: string;
@@ -96,6 +99,7 @@ export interface AcpClientRequest<R> {
 }
 
 export interface AcpDriverHandlers {
+  diagnostic?: AcpDiagnosticLog;
   authStatus?(status: AcpAuthStatus): void;
   urlRequest?(request: AcpUrlRequest, signal: AbortSignal): Promise<AcpUrlResponse>;
   urlComplete?(elicitationId: string): void;

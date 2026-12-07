@@ -5,6 +5,8 @@ import {
   type AcpLaunch,
   type AcpProtocolVersion,
 } from "../api.ts";
+import type { ProtocolDriver } from "../driver.ts";
+import { v1Driver } from "../v1/driver.ts";
 import { openAcpPeerWith } from "./peer.ts";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
@@ -122,6 +124,56 @@ test("probing an agent that needs sign-in fails with the auth-required code", as
     code: acpAuthRequired,
   });
   await peer.close();
+});
+
+test("probe cleanup gets its own deadline when the discovery signal is cancelled", async () => {
+  const controller = new AbortController();
+  const agent = startFakeAgent({
+    agentCapabilities: { sessionCapabilities: { close: {}, delete: {} } },
+  });
+  const driver: ProtocolDriver = {
+    version: 1,
+    initialize: async (...args) => {
+      const outcome = await v1Driver.initialize(...args);
+      if (outcome.type !== "ready") return outcome;
+      const connection = outcome.connection;
+      return {
+        type: "ready",
+        connection: {
+          ...connection,
+          newSession: async (...setup) => {
+            const opened = await connection.newSession(...setup);
+            controller.abort();
+            return opened;
+          },
+          closeSession: async (id, signal) => {
+            signal.throwIfAborted();
+            await connection.closeSession(id, signal);
+          },
+          deleteSession: async (id, signal) => {
+            signal.throwIfAborted();
+            await connection.deleteSession(id, signal);
+          },
+        },
+      };
+    },
+  };
+  const peer = await openAcpPeerWith(
+    launch,
+    { cwd: "C:/agent", signal: controller.signal },
+    { spawn: () => agent, drivers: [driver], cache: new Map<string, AcpProtocolVersion>() },
+  );
+  try {
+    await peer.probeConfigOptions("C:/agent", controller.signal);
+    expect(agent.record.calls.map((call) => call.method)).toEqual([
+      "initialize",
+      "session/new",
+      "session/close",
+      "session/delete",
+    ]);
+  } finally {
+    await peer.close();
+  }
 });
 
 test("authStatus asks auth/status and reads unrecognized states as unknown", async () => {

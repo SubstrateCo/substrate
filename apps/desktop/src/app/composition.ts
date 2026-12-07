@@ -110,7 +110,7 @@ export function composeDesktop(options: {
         (event) => agentWork.onHarnessEvent(event),
         proxy,
         localTools,
-        {},
+        { log: createDiagnosticLog(join(directory, "logs", "harness-worker.log")) },
         (request) => mcp.credentials(request),
         onAuthChange,
       ),
@@ -204,3 +204,5 @@ export function composeDesktop(options: {
   });
   return { harness, agentWork, mcp, realtime, authority, meetingReminders, ...lifecycle };
 }
+import { createDiagnosticLog } from "./diagnostic-log.ts";
+import { join } from "node:path";

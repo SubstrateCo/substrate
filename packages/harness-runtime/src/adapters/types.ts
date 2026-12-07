@@ -8,6 +8,7 @@ import type {
   TurnResult,
 } from "@substrate/contracts/harness-runtime";
 
+import type { AcpDiagnosticLog } from "../acp/connection/diagnostics.ts";
 import type { JsonValue } from "../json.ts";
 import type { McpLease } from "../mcp/mcp.ts";
 import type { HostTools } from "./tool-label.ts";
@@ -33,6 +34,7 @@ export type ResolvedMcpServer =
   | { name: string; transport: "http" | "sse"; url: string; headers: Record<string, string> };
 
 export interface AdapterContext {
+  log?: AcpDiagnosticLog;
   model?: HarnessAgent["model"];
   directory: string;
   /**

@@ -70,6 +70,8 @@ function event(sessionId: string, body: Partial<HarnessEvent>): HarnessEvent {
 
 async function started(timeouts?: { commandMs?: number; requestMs?: number }) {
   const events: HarnessEvent[] = [];
+  const diagnostics: { event: string; fields: Record<string, string | number | boolean | null> }[] =
+    [];
   const child = new FakeChild();
   const worker = createHarnessProcess(
     { fork: () => child },
@@ -78,7 +80,7 @@ async function started(timeouts?: { commandMs?: number; requestMs?: number }) {
     (entry) => events.push(entry),
     async () => ({ success: true, data: {} }),
     async () => ({ success: true, data: {} }),
-    timeouts,
+    { ...timeouts, log: (event, fields = {}) => diagnostics.push({ event, fields }) },
   );
   child.answer("initialize");
   const current = child;
@@ -89,7 +91,7 @@ async function started(timeouts?: { commandMs?: number; requestMs?: number }) {
     current.answer("execute", { id: sessionId });
     await pending;
   }
-  return { worker, events, child: current, openSession };
+  return { worker, events, child: current, openSession, diagnostics };
 }
 
 function closed(events: HarnessEvent[]) {
@@ -226,6 +228,17 @@ test("a slow session command fails alone; the worker and its sessions keep runni
   await failed;
   expect(f.child.killed).toBe(false);
   expect(closed(f.events)).toEqual([]);
+  expect(f.diagnostics).toContainEqual({
+    event: "harness.worker.request-timeout",
+    fields: expect.objectContaining({
+      command: "compact",
+      sessionId: "session-1",
+      workMayContinue: true,
+      deadlineMs: 20,
+    }),
+  });
+  f.child.answer("execute");
+  expect(f.diagnostics.at(-1)).toMatchObject({ event: "harness.worker.unmatched-response" });
   const sent = f.child.posted("inspect");
   const status = f.worker.request("inspect");
   await sent;
@@ -241,6 +254,10 @@ test("a hung worker request stops the worker and closes its sessions", async () 
   await advanceTimersAsync(20);
   await stopped;
   expect(f.child.killed).toBe(true);
+  expect(f.diagnostics).toContainEqual({
+    event: "harness.worker.request-timeout",
+    fields: expect.objectContaining({ method: "inspect", workMayContinue: false, deadlineMs: 20 }),
+  });
   expect(closed(f.events)).toEqual([["session-1", "worker_exited", null, null]]);
 });
 

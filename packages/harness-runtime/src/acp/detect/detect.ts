@@ -73,7 +73,21 @@ export function compareVersions(a: string, b: string): number {
   if (left[4] === right[4]) return 0;
   if (!left[4]) return 1;
   if (!right[4]) return -1;
-  return left[4] < right[4] ? -1 : 1;
+  return comparePrerelease(left[4].slice(1).split("."), right[4].slice(1).split("."));
+}
+
+/** Semver pre-release precedence: numbers compare numerically and sort below words. */
+function comparePrerelease(left: string[], right: string[]): number {
+  for (let index = 0; index < Math.min(left.length, right.length); index++) {
+    const a = left[index]!;
+    const b = right[index]!;
+    if (a === b) continue;
+    const numeric = [/^\d+$/.test(a), /^\d+$/.test(b)];
+    if (numeric[0] && numeric[1] && BigInt(a) !== BigInt(b)) return BigInt(a) < BigInt(b) ? -1 : 1;
+    if (numeric[0] !== numeric[1]) return numeric[0] ? -1 : 1;
+    return a < b ? -1 : 1;
+  }
+  return left.length - right.length;
 }
 
 const packageManifestSchema = z

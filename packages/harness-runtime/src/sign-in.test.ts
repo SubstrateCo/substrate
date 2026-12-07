@@ -49,9 +49,13 @@ function manualTerminal() {
   let onOutput: (text: string) => void = () => {};
   const exit = Promise.withResolvers<boolean>();
   const lines: string[] = [];
+  let cancelled = false;
   const login: TerminalLogin = {
     write: (line) => void lines.push(line),
-    cancel: async () => exit.resolve(false),
+    cancel: async () => {
+      cancelled = true;
+      exit.resolve(false);
+    },
     done: exit.promise,
   };
   return {
@@ -63,6 +67,7 @@ function manualTerminal() {
     print: (text: string) => onOutput(text),
     exit,
     lines,
+    cancelled: () => cancelled,
   };
 }
 
@@ -223,6 +228,43 @@ describe("native sign-in", () => {
     const { loginId } = await signIns.start({ harness: "claude", methodId: "login" });
     await signIns.cancel({ loginId });
     expect(signIns.read({ loginId, cursor: 0 }).status).toBe("cancelled");
+  });
+
+  test("overlapping sign-ins of one harness leave no login that dispose cannot stop", async () => {
+    const terminals = [manualTerminal(), manualTerminal()];
+    let next = 0;
+    const signIns = createSignIns({
+      cwd: ".",
+      openPeer: fakePeer([terminalMethod]).openPeer,
+      requireAgent: async () => launch,
+      startTerminal: (agent, method, options) => terminals[next++]!.start!(agent, method, options),
+    });
+    await Promise.all([
+      signIns.start({ harness: "claude", methodId: "login" }),
+      signIns.start({ harness: "claude", methodId: "login" }),
+    ]);
+    await signIns.dispose();
+    expect(terminals.map((terminal) => terminal.cancelled())).toEqual([true, true]);
+  });
+
+  test("a sign-in that finishes starting after dispose is cancelled at once", async () => {
+    const terminal = manualTerminal();
+    const peer = fakePeer([terminalMethod]);
+    const opening = Promise.withResolvers<void>();
+    const signIns = createSignIns({
+      cwd: ".",
+      openPeer: async (agent, options) => {
+        await opening.promise;
+        return peer.openPeer(agent, options);
+      },
+      requireAgent: async () => launch,
+      startTerminal: terminal.start,
+    });
+    const started = signIns.start({ harness: "claude", methodId: "login" });
+    await signIns.dispose();
+    opening.resolve();
+    expect((await started).status).toBe("cancelled");
+    expect(terminal.cancelled()).toBe(true);
   });
 
   test("sign-out requires the agent's logout capability", async () => {
