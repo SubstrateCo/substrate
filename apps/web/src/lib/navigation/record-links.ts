@@ -86,7 +86,7 @@ export function agentLink(
     itemId?: string;
     attentionId?: string;
     messageId?: string;
-    section?: "routines" | "needs-you";
+    section?: "routines" | "needs-you" | "marketplace";
   },
 ) {
   const { view, section, ...rest } = target ?? {};

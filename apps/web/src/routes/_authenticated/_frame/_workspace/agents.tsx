@@ -19,7 +19,7 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/agents")
     messageId: z.uuid().optional(),
     view: z.enum(agentViews).optional(),
     settings: z.enum(agentSettingsPages).optional(),
-    section: z.enum(["routines", "needs-you"]).optional(),
+    section: z.enum(["routines", "needs-you", "marketplace"]).optional(),
     agentFilter: z.uuid().optional(),
     query: z.string().optional(),
     dateRange: z.enum(["today", "7d", "30d"]).optional(),

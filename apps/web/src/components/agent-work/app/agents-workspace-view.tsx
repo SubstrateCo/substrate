@@ -13,6 +13,7 @@ import { AgentPage } from "./agent-page/agent-page-view";
 import { NeedsYou } from "./needs-you/needs-you";
 import { RoutinesOverview } from "./routines-overview";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
+import { AgentMarketplace } from "@/components/agents/marketplace/marketplace";
 import { NewAgentDialog } from "@/components/agents/new-agent-dialog";
 import { AgentSettings } from "@/components/agents/settings/agent-settings";
 import { IconAction } from "@/components/feedback/actions/icon-action";
@@ -53,6 +54,7 @@ import {
   MessageCircle,
   Plus,
   Repeat,
+  Store,
   Unlink,
   type LucideIcon,
 } from "lucide-react";
@@ -141,7 +143,7 @@ export function AgentsWorkspace({
   messageId?: string;
   view: AgentView;
   settings?: AgentSettingsPage;
-  section?: "routines" | "needs-you";
+  section?: "routines" | "needs-you" | "marketplace";
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const navigate = useNavigate({ from: "/agents" });
@@ -195,10 +197,19 @@ export function AgentsWorkspace({
     focusAfterRender(() => newAgentButton.current);
   };
   const routinesSelected = section === "routines" && !agentId;
+  const marketplaceSelected = section === "marketplace" && !agentId;
   const needsYouSelected = section === "needs-you" || !!attentionId;
   const pendingCount = needsYouCount(needsYou.data, needingAgents);
   let content: ReactNode;
-  if (routinesSelected)
+  if (marketplaceSelected)
+    content = (
+      <AgentMarketplace
+        key={organizationId}
+        agents={catalogState.data?.agents ?? []}
+        onOpenAgent={(id, settings) => go({ agentId: id, settings })}
+      />
+    );
+  else if (routinesSelected)
     content = (
       <RoutinesOverview
         agents={agents}
@@ -328,7 +339,11 @@ export function AgentsWorkspace({
       <PageLayout
         id="agents"
         aria-label="Agents"
-        mobileView={agentId || routinesSelected || needsYouSelected ? "content" : "sidebar"}
+        mobileView={
+          agentId || routinesSelected || needsYouSelected || marketplaceSelected
+            ? "content"
+            : "sidebar"
+        }
         onMobileBack={() => go({})}
       >
         <PageSidebar aria-label="Agents">
@@ -347,7 +362,10 @@ export function AgentsWorkspace({
                 variant="sidebar"
                 size={desktop ? "default" : "selection"}
                 aria-current={
-                  !agentId && !routinesSelected && (desktop || needsYouSelected)
+                  !agentId &&
+                  !routinesSelected &&
+                  !marketplaceSelected &&
+                  (desktop || needsYouSelected)
                     ? "page"
                     : undefined
                 }
@@ -373,6 +391,18 @@ export function AgentsWorkspace({
                 </Link>
               </Button>
               {desktop && routines}
+              <Button
+                asChild
+                variant="sidebar"
+                size={desktop ? "default" : "selection"}
+                aria-current={marketplaceSelected ? "page" : undefined}
+                className="w-full justify-start"
+              >
+                <Link {...agentLink(organizationId, undefined, { section: "marketplace" })}>
+                  <Store aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate text-left">Marketplace</span>
+                </Link>
+              </Button>
             </nav>
             <section
               aria-label="Your agents"

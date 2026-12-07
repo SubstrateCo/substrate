@@ -497,6 +497,7 @@ function main() {
           saveSkill: (input) => composed.harness.run("saveSkill", input),
           deleteSkill: (input) => composed.harness.run("deleteSkill", input),
           resetDefaults: (input) => composed.harness.run("resetDefaults", input),
+          prepareMarketplace: (input) => composed.harness.run("prepareMarketplace", input),
           "mcp.list": () => composed.mcp.list(),
           "mcp.save": (input) => composed.mcp.save(input),
           "mcp.delete": (input) => composed.mcp.delete(input),

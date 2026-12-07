@@ -10,12 +10,13 @@ import { rendererLocalSchemas, type LocalHarnessMethod } from "@substrate/contra
 
 import type { z } from "zod";
 
-type MainLocalMethod = "chooseWorkspace" | "clearWorkspace";
+type MainLocalMethod = "chooseWorkspace" | "clearWorkspace" | "prepareMarketplace";
 export type NativeLocalMethod = Exclude<LocalHarnessMethod, MainLocalMethod>;
 
 /** The MCP connections an agent uses, as its sessions receive them. */
 export interface LocalMcpServers {
   forAgent(organizationId: string, agentId: string): Promise<HarnessMcpServer[]>;
+  installExa?(organizationId: string, agentId: string): Promise<void>;
 }
 
 export interface LocalWorkspaces {

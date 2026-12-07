@@ -4,6 +4,7 @@ import {
   type AgentConfiguration as AgentConfigurationView,
   type AgentOptionalAppId,
 } from "@substrate/contracts/agents";
+import { marketplaceTemplate } from "@substrate/contracts/agents/marketplace";
 
 import { useQuery } from "@tanstack/react-query";
 import type { LinkProps } from "@tanstack/react-router";
@@ -307,6 +308,12 @@ export function AgentSettings({
           <Routines
             agentId={agent.id}
             name={agent.name}
+            templates={
+              agent.marketplace
+                ? marketplaceTemplate(agent.marketplace.templateId, agent.marketplace.version)
+                    ?.routines
+                : undefined
+            }
             selectedId={routineId}
             selectedRevision={routineRevision}
             onShowAllRoutines={onShowAllRoutines}

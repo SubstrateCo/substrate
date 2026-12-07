@@ -298,7 +298,7 @@ export async function createHarnessHost<Binding = unknown>(
     });
   }
 
-  async function directory(scope: HarnessLocalScope) {
+  async function directory(scope: HarnessLocalScope, create = false) {
     assertOpen();
     if (!harnessKinds.includes(scope.harness))
       throw new HarnessError("invalid-harness", "Unknown harness.");
@@ -310,6 +310,7 @@ export async function createHarnessHost<Binding = unknown>(
     const path = await safePath(
       accountDirectory,
       join("orgs", scope.organizationId, scope.agentId),
+      create,
     );
     if ((await realpath(path)) !== path)
       throw new HarnessError("unsafe-path", "Agent folder is not canonical.");
@@ -887,12 +888,13 @@ export async function createHarnessHost<Binding = unknown>(
       await deleteNativeSkill(root, input.harness, input.id);
     },
     async resetDefaults(scope) {
-      const root = await directory(scope);
       const agent = configurations
         .get(scope.organizationId)
         ?.agents.find((entry) => entry.id === scope.agentId && entry.harness === scope.harness);
       if (!agent)
         throw new HarnessError("agent-not-found", "Agent is not configured for this harness.");
+      // An explicitly requested setup can prepare files while the agent remains paused.
+      const root = await directory(scope, true);
       await writeAgentFiles(root, agent, { replaceInstructions: true });
     },
     async inspect() {
