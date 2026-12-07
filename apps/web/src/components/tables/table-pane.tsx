@@ -83,6 +83,7 @@ export function TablePane({
   onViewChange,
   onOpenRow,
   onDeleted,
+  pageSize: fixedPageSize,
 }: {
   organizationId: string;
   detail: TableDetail;
@@ -92,6 +93,11 @@ export function TablePane({
   onOpenRow: (row: DataRow) => void;
   /** Leaves the deleted table. Without it, as in an embedded table, the pane offers no delete. */
   onDeleted?: () => void;
+  /**
+   * Rows on a page. Without it the pane fits its rows to its own height; an embedded table grows
+   * with its page and has no height to fit, so it names the size.
+   */
+  pageSize?: number;
 }) {
   const { table, actors } = detail;
   const editable = table.level === "edit" || table.level === "owner";
@@ -112,7 +118,7 @@ export function TablePane({
     ...tablePeopleQueryOptions(organizationId, table.entityId),
     enabled: dialog.value?.kind === "share",
   });
-  const [pageSize, setPageSize] = useState<number>();
+  const [pageSize, setPageSize] = useState(fixedPageSize);
   const changeQuery = (change: Partial<ViewQuery>) => {
     setQuery({ ...query, ...change });
     pages.reset();
@@ -439,7 +445,7 @@ export function TablePane({
           pageIndex: pages.pageIndex,
           pageSize: pageSize ?? 1,
           hasNextPage: !!rows.data?.nextCursor,
-          onFitPageSize: fitPageSize,
+          onFitPageSize: fixedPageSize === undefined ? fitPageSize : undefined,
           onPageChange: (next) =>
             next < pages.pageIndex
               ? pages.previous()

@@ -8,6 +8,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 
 import { useId, useMemo } from "react";
 
+import { Sparkline } from "./chart";
 import { formatValue } from "./format";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { Tag, type TagTone } from "@/components/feedback/badges/tag";
@@ -33,7 +34,16 @@ import { recordLink, tableLink } from "@/lib/navigation/record-links";
 import { useTableDetail } from "@/queries/tables/detail";
 import { useBoundProp, type ComponentRenderProps } from "@json-render/react";
 import { cn } from "cn";
-import { CircleAlert, CircleCheck, Info, Rows3, TriangleAlert } from "lucide-react";
+import {
+  CircleAlert,
+  CircleCheck,
+  Info,
+  Minus,
+  Rows3,
+  TrendingDown,
+  TrendingUp,
+  TriangleAlert,
+} from "lucide-react";
 import { z } from "zod";
 
 /** What the renderer passes a catalog component: its resolved props, children and events. */
@@ -180,15 +190,38 @@ export function EmptyStateView({ element }: CatalogProps<"EmptyState">) {
   );
 }
 
+const trends = {
+  up: { icon: TrendingUp, tone: "success" },
+  down: { icon: TrendingDown, tone: "danger" },
+  flat: { icon: Minus, tone: "neutral" },
+} as const;
+// A change is not live work, so "info" must not show the working dot.
+const deltaTones: Record<Tone, TagTone> = { ...tagTones, info: "default" };
+
 export function MetricView({ element }: CatalogProps<"Metric">) {
   const { label, value, format = "number", currency, decimals, hint } = element.props;
+  const { delta, trend, tone, sparkline, color } = element.props;
+  const TrendIcon = trend && trends[trend].icon;
+  // A whole amount of money shows no cents unless the spec asks for them.
+  const wholeAmount = format === "currency" && Number.isInteger(value) ? 0 : undefined;
   return (
     <div className="flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-card p-4">
       <span className="truncate text-xs font-medium text-muted-foreground">{label}</span>
-      <span className="truncate text-2xl font-medium tabular-nums">
-        {formatValue(value, format, { currency, decimals })}
-      </span>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="truncate text-2xl font-medium tabular-nums">
+          {formatValue(value, format, { currency, decimals: decimals ?? wholeAmount }) || "—"}
+        </span>
+        {delta && (
+          <Tag
+            tone={deltaTones[tone ?? (trend ? trends[trend].tone : "neutral")]}
+            icon={TrendIcon && <TrendIcon aria-hidden="true" className="size-3 shrink-0" />}
+          >
+            {delta}
+          </Tag>
+        )}
+      </div>
       {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
+      {sparkline && <Sparkline values={sparkline} color={color ?? "chart-1"} />}
     </div>
   );
 }
@@ -220,18 +253,46 @@ const helper = createAppColumnHelper<DataRow>();
 const numeric = new Set(["number", "currency", "percent"]);
 const rowId = z.object({ id: z.string() });
 
+// Numbers, dates and badges are short, so their columns take a set width and the text columns
+// share what remains. Equal shares gave a date as much room as a name.
+const shortWidths = {
+  number: "w-28",
+  percent: "w-28",
+  currency: "w-36",
+  date: "w-36",
+  datetime: "w-44",
+} as const;
+const badgeWidth = "w-36";
+
 function dataColumns(columns: Column[]) {
   return helper.columns(
-    columns.map((column) =>
-      helper.accessor((row) => row.values[column.key], {
+    columns.map((column) => {
+      const format = column.format ?? "text";
+      return helper.accessor((row) => row.values[column.key], {
         id: column.key,
         header: column.label,
         enableSorting: false,
-        meta: { align: numeric.has(column.format ?? "text") ? "end" : "start" },
-        cell: ({ getValue }) =>
-          formatValue(getValue(), column.format, { currency: column.currency }),
-      }),
-    ),
+        meta: {
+          align: numeric.has(format) ? "end" : "start",
+          width: format === "text" ? column.tones && badgeWidth : shortWidths[format],
+        },
+        cell: ({ getValue }) => {
+          const shown = formatValue(getValue(), column.format, { currency: column.currency });
+          const tone =
+            column.tones && Object.hasOwn(column.tones, shown) ? column.tones[shown] : undefined;
+          // The layout is fixed, so a long value is cut and keeps its full text in a title.
+          return (
+            <span className="block truncate" title={shown}>
+              {column.tones && shown ? (
+                <Tag tone={tagTones[tone ?? "neutral"]}>{shown}</Tag>
+              ) : (
+                shown
+              )}
+            </span>
+          );
+        },
+      });
+    }),
   );
 }
 
@@ -274,6 +335,10 @@ export function RecordLinkView({ element }: CatalogProps<"RecordLink">) {
   );
 }
 
+// An interface page scrolls, so an embedded table shows a full page of rows, not the few that
+// fit its minimum height.
+const embeddedPageSize = 25;
+
 /** The real table, with the viewer's own access, filters and edits. */
 export function TableViewView({ element }: CatalogProps<"TableView">) {
   const { organizationId } = useWorkspaceScope();
@@ -294,6 +359,7 @@ export function TableViewView({ element }: CatalogProps<"TableView">) {
         key={detail.data.table.entityId}
         organizationId={organizationId}
         detail={detail.data}
+        pageSize={embeddedPageSize}
         onOpenRow={(row) => {
           void navigate(tableLink(organizationId, row.tableEntityId, row.entityId));
         }}
@@ -314,6 +380,8 @@ export function ButtonView({ element, emit, loading }: CatalogProps<"Button">) {
   return (
     <Button
       size="sm"
+      // A column stretches its children; a button keeps the width of its label.
+      className="w-fit"
       variant={buttonVariants[variant]}
       disabled={disabled || loading}
       onClick={() => emit("press")}

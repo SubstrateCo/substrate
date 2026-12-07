@@ -2,6 +2,7 @@ import type { InterfaceComponentName } from "@substrate/contracts/interfaces/cat
 
 import type { ComponentType } from "react";
 
+import { BarListView, ChartView } from "./chart";
 import {
   AlertView,
   BadgeView,
@@ -36,6 +37,8 @@ const components = {
   Alert: AlertView,
   EmptyState: EmptyStateView,
   Metric: MetricView,
+  Chart: ChartView,
+  BarList: BarListView,
   Progress: ProgressView,
   DataTable: DataTableView,
   Link: LinkView,
