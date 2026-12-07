@@ -1,3 +1,4 @@
+import type { ActorType } from "../../records/registry";
 import type { ConversationKind } from "../input";
 
 type NamedConversation = {
@@ -7,7 +8,7 @@ type NamedConversation = {
 };
 
 type ConversationMember = {
-  type: "human" | "agent";
+  type: ActorType;
   userId: string | null;
   name: string;
   agentId?: string | null;

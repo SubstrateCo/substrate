@@ -5,7 +5,7 @@ import {
   recoverySubject,
   stoppedAgentSubject,
   uncertainItemSubject,
-} from "@substrate/contracts/agent-work/needs-you";
+} from "@substrate/contracts/agent-work";
 import type { AgentAlert } from "@substrate/contracts/attention";
 import { alertsAllowed } from "@substrate/contracts/notifications/alerts";
 

@@ -1,13 +1,11 @@
-import { permissionLevels } from "../../access/levels.ts";
 import {
   createInterface,
   interfaceDefinition,
   updateInterface,
 } from "../../interfaces/definition.ts";
-import { id, type ToolDefinition } from "./shared.ts";
+import { id, level, members, type ToolDefinition } from "./shared.ts";
 import { z } from "zod";
 
-const level = z.enum(permissionLevels);
 const summary = z.object({
   entityId: id,
   name: z.string(),
@@ -18,7 +16,7 @@ const summary = z.object({
 const detail = summary.extend({
   definition: interfaceDefinition,
   level,
-  members: z.array(z.object({ actorEntityId: id, level })),
+  members,
 });
 export { detail as interfaceRecordDetail };
 

@@ -1,9 +1,5 @@
 import { utcTimestamp } from "./timestamps.ts";
-import { organizationId } from "./workspace.ts";
 import { z } from "zod";
-
-/** The workspace whose Focus rows to list. */
-export const focusInput = z.object({ organizationId });
 
 export const attentionSummary = z.strictObject({
   count: z.number().int().nonnegative(),
@@ -22,7 +18,7 @@ export const attentionSummary = z.strictObject({
 
 export type AttentionSummary = z.infer<typeof attentionSummary>;
 
-export const agentAlertKinds = ["question", "approval", "recovery", "routine"] as const;
+const agentAlertKinds = ["question", "approval", "recovery", "routine"] as const;
 
 /**
  * An agent's Needs you item or a routine awaiting approval, as an operating system alert. `key` is

@@ -1,11 +1,11 @@
 import {
+  maxMeetingPeople,
   type AttendeeResponseStatus,
   type CalendarEventKind,
   type CalendarEventStatus,
   type CalendarEventVisibility,
-} from "./providers.ts";
-import { maxMeetingPeople } from "./sync.ts";
-import { type MeetingSkipReason } from "./views.ts";
+  type MeetingSkipReason,
+} from "./calendar.ts";
 
 export interface QualificationInput {
   calendar: {
@@ -40,7 +40,7 @@ export type Qualification =
   | { state: "skipped"; reason: MeetingSkipReason };
 
 /** The number of people in a meeting: attendees who are not rooms, plus the owner if unlisted. */
-export function meetingPeopleCount(attendees: QualificationInput["attendees"]) {
+function meetingPeopleCount(attendees: QualificationInput["attendees"]) {
   const people = attendees.filter((attendee) => !attendee.isResource);
   return people.length + (people.some((attendee) => attendee.isOwner) ? 0 : 1);
 }

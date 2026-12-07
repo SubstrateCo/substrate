@@ -1,4 +1,5 @@
 import { permissionLabels } from "@substrate/contracts/access/levels";
+import { hiddenConversation } from "@substrate/contracts/agent-work";
 import { recordTypes } from "@substrate/contracts/records";
 import { taskStatusLabels, type TaskPriority } from "@substrate/contracts/tasks";
 
@@ -8,7 +9,6 @@ import type { ReactNode } from "react";
 
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { MessageMarkdown } from "@/components/messaging/markdown/message-markdown";
-import { hiddenConversation } from "@/lib/agent-work/hidden-records";
 import type {
   ProposalField,
   ProposalRecord,

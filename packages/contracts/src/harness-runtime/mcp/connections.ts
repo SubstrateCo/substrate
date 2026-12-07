@@ -1,4 +1,4 @@
-import { harnessIdSchema } from "../ids.ts";
+import { harnessIdSchema } from "../kinds.ts";
 import { z } from "zod";
 
 /**
@@ -41,8 +41,14 @@ const remoteUrl = z
     );
   });
 
+const command = plainValue.pipe(z.string().min(1).max(2000));
+const environment = z.record(plainName(environmentNameSchema), plainValue);
+/** http is Streamable HTTP. sse is the deprecated HTTP+SSE transport. */
+const remoteTransport = z.enum(["http", "sse"]);
+const headers = z.record(plainName(userHeaderName), plainValue);
+
 const scope = z.string().regex(/^[\x21\x23-\x5B\x5D-\x7E]{1,500}$/);
-export const mcpConnectionAuthSchema = z.discriminatedUnion("type", [
+const mcpConnectionAuthSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("none") }),
   z.strictObject({
     type: z.literal("oauth"),
@@ -63,19 +69,18 @@ const common = {
 const stdioConnection = z.strictObject({
   ...common,
   transport: z.literal("stdio"),
-  command: plainValue.pipe(z.string().min(1).max(2000)),
+  command,
   args: z.array(plainValue).max(200).default([]),
-  environment: z.record(plainName(environmentNameSchema), plainValue).default({}),
+  environment: environment.default({}),
   /** Environment variables whose values are in the vault. */
   secretEnvironment: z.array(environmentNameSchema).max(100).default([]),
   auth: z.strictObject({ type: z.literal("none") }).default({ type: "none" }),
 });
 const remoteConnection = z.strictObject({
   ...common,
-  /** http is Streamable HTTP. sse is the deprecated HTTP+SSE transport. */
-  transport: z.enum(["http", "sse"]),
+  transport: remoteTransport,
   url: remoteUrl,
-  headers: z.record(plainName(userHeaderName), plainValue).default({}),
+  headers: headers.default({}),
   /** Request headers whose values are in the vault, such as Authorization. */
   secretHeaders: z.array(userHeaderName).max(50).default([]),
   auth: mcpConnectionAuthSchema.default({ type: "none" }),
@@ -128,7 +133,7 @@ export const mcpSecretValuesSchema = z
   .refine((values) => Object.keys(values).length <= 150);
 export type McpSecretValues = z.infer<typeof mcpSecretValuesSchema>;
 
-export const mcpSignInStates = ["not-required", "signed-in", "signed-out", "expired"] as const;
+const mcpSignInStates = ["not-required", "signed-in", "signed-out", "expired"] as const;
 export type McpSignInState = (typeof mcpSignInStates)[number];
 
 export const mcpConnectionViewSchema = z.object({
@@ -169,19 +174,19 @@ export const harnessMcpServerSchema = z.discriminatedUnion("transport", [
     id: mcpConnectionIdSchema,
     name,
     transport: z.literal("stdio"),
-    command: plainValue.pipe(z.string().min(1).max(2000)),
+    command,
     args: z.array(plainValue).max(200).optional(),
     /** Plain settings only. Secret values come from the desktop when the session opens. */
-    environment: z.record(plainName(environmentNameSchema), plainValue).optional(),
+    environment: environment.optional(),
     credentials: z.literal(true).optional(),
     revision: z.number().int().min(0).optional(),
   }),
   z.strictObject({
     id: mcpConnectionIdSchema,
     name,
-    transport: z.enum(["http", "sse"]),
+    transport: remoteTransport,
     url: remoteUrl,
-    headers: z.record(plainName(userHeaderName), plainValue).optional(),
+    headers: headers.optional(),
     credentials: z.literal(true).optional(),
     revision: z.number().int().min(0).optional(),
   }),

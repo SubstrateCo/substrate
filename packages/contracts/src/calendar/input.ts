@@ -1,15 +1,14 @@
 import { utcTimestamp } from "../timestamps.ts";
-import { organizationId } from "../workspace.ts";
+import { workspaceInput } from "../workspace.ts";
 import { z } from "zod";
 
-export const calendarWorkspace = z.object({ organizationId });
-export const providerCalendarList = calendarWorkspace.extend({
+const providerCalendarList = workspaceInput.extend({
   credentialAccountId: z.string().min(1).max(200),
 });
 export const calendarConnect = providerCalendarList.extend({
   providerCalendarIds: z.array(z.string().min(1).max(1024)).min(1).max(50),
 });
-export const calendarUpdate = calendarWorkspace
+export const calendarUpdate = workspaceInput
   .extend({
     recordsInteractions: z.boolean().optional(),
     paused: z.boolean().optional(),
@@ -19,7 +18,7 @@ export const calendarUpdate = calendarWorkspace
     "Change at least one setting.",
   );
 
-export const calendarEventRange = calendarWorkspace
+export const calendarEventRange = workspaceInput
   .extend({
     from: utcTimestamp,
     until: utcTimestamp,
@@ -32,10 +31,10 @@ export const calendarEventRange = calendarWorkspace
     const duration = Date.parse(until) - Date.parse(from);
     return duration > 0 && duration <= 42 * 86_400_000;
   }, "Choose a period of at most 42 days.");
-export const contactMeetings = calendarWorkspace.extend({
+export const contactMeetings = workspaceInput.extend({
   limit: z.coerce.number().int().min(1).max(50).optional(),
 });
-export const interactionSourceEvents = calendarWorkspace.extend({
+export const interactionSourceEvents = workspaceInput.extend({
   interactionEntityIds: z.array(z.uuid()).min(1).max(100),
 });
 

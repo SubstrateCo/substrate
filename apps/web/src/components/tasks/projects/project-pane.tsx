@@ -1,5 +1,5 @@
 import type { TaskStatus } from "@substrate/contracts/tasks";
-import type { ProjectExport } from "@substrate/contracts/tasks/export";
+import type { ProjectExport } from "@substrate/contracts/tasks/input";
 
 import { useNavigate } from "@tanstack/react-router";
 

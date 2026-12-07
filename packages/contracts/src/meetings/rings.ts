@@ -1,5 +1,5 @@
-import { organizationId } from "../workspace.ts";
-import { meetingParticipantInput, meetingTargetInput } from "./meetings.ts";
+import { workspaceInput } from "../workspace.ts";
+import { meetingParticipantInput } from "./meetings.ts";
 import { z } from "zod";
 
 export const meetingRingStates = [
@@ -16,9 +16,7 @@ export const meetingRingCreateInput = meetingParticipantInput.extend({
   targetActorId: z.uuid(),
   requestId: z.uuid(),
 });
-export const meetingRingInboxInput = z.object({ organizationId });
-export const meetingRingListInput = meetingTargetInput.extend({ callId: z.uuid() });
-export const meetingRingCancelInput = meetingRingInboxInput.extend({ ringId: z.uuid() });
+export const meetingRingCancelInput = workspaceInput.extend({ ringId: z.uuid() });
 export const meetingRingRespondInput = meetingRingCancelInput.extend({
   response: z.enum(["accepted", "declined"]),
 });

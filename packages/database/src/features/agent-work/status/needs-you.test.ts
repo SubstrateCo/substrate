@@ -1,5 +1,4 @@
-import { sessionKeys } from "@substrate/contracts/agent-work";
-import { needsYouItems } from "@substrate/contracts/agent-work/needs-you";
+import { needsYouItems, sessionKeys } from "@substrate/contracts/agent-work";
 
 import { measureDatabaseWork } from "../../../measurement";
 import { actors, agentRequests, agentSessions, userAgents } from "../../../schema";

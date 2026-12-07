@@ -1,7 +1,6 @@
 import type {
   AgentNeedsYou,
   AgentStatusView,
-  decideProposalInput,
   ownerScopeInput,
   respondRequestInput,
 } from "@substrate/contracts/agent-work";
@@ -39,7 +38,7 @@ const decideProposal =
   ({
     data: { requestId, ...json },
     signal,
-  }: RequestAction<z.input<typeof decideProposalInput>>): Promise<void> =>
+  }: RequestAction<z.input<typeof ownerScopeInput>>): Promise<void> =>
     readResult(
       routes.requests[":id"][decision].$post(
         { param: { id: requestId }, json },

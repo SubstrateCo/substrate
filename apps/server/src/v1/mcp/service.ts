@@ -1,4 +1,5 @@
-import { mcpTools, type mcpCall } from "@substrate/contracts/agent-tools/tools";
+import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
+import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 import { approvalPendingCode } from "@substrate/contracts/agent-work";
 import type { ServiceResult } from "@substrate/contracts/result";
 import {
@@ -16,7 +17,6 @@ import { storageFileReader } from "../files/agent-file-reader";
 import { prepareAgentFileUpload } from "../files/agent-file-upload";
 import type { ImageCodec } from "../files/images/codec";
 import { validateWorkspaceToolCall } from "./validation";
-import type { z } from "zod";
 
 export type ApprovalPending = {
   success: false;
@@ -40,7 +40,7 @@ export function createMcpService({
   return {
     async callAgentTool(
       scope: WorkspaceScope,
-      call: z.output<typeof mcpCall>,
+      call: WorkspaceApiRequest,
     ): Promise<ServiceResult<unknown> | { pending: ApprovalPending }> {
       const result = await serviceResult(async () => {
         validateWorkspaceToolCall(call.tool, call.input);

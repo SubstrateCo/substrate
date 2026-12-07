@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const routineApprovalSearch = z.object({
+const routineApprovalSearch = z.object({
   workspaceId: z.string().min(1),
   agentId: z.uuid(),
   settings: z.literal("routines"),

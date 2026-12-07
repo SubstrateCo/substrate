@@ -27,9 +27,9 @@ export interface TaskLinkView {
 }
 
 /** A link end in a project's read: an end in that project leaves out the project. */
-export type ProjectLinkEnd = Omit<TaskLinkEnd, "projectEntityId" | "projectName"> &
+type ProjectLinkEnd = Omit<TaskLinkEnd, "projectEntityId" | "projectName"> &
   Partial<Pick<TaskLinkEnd, "projectEntityId" | "projectName">>;
-export interface ProjectLinkView extends Omit<TaskLinkView, "source" | "target"> {
+interface ProjectLinkView extends Omit<TaskLinkView, "source" | "target"> {
   source: ProjectLinkEnd | null;
   target: ProjectLinkEnd | null;
 }

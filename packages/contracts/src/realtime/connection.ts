@@ -25,7 +25,7 @@ export interface RealtimeTransportHandlers {
   end: (forbidden?: boolean) => void;
 }
 
-export interface RealtimeTransport {
+interface RealtimeTransport {
   close(): void;
   send?(text: string): void;
 }

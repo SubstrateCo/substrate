@@ -1,4 +1,4 @@
-import { organizationSettingsAccess } from "@substrate/contracts/auth/settings-access";
+import { organizationSettingsAccess } from "@substrate/contracts/auth/roles";
 
 import { createFileRoute, redirect } from "@tanstack/react-router";
 

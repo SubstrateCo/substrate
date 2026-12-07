@@ -1,11 +1,11 @@
 import type {
+  MeetingTrackKind,
+  meetingParticipantInput,
   partytracksAnswer,
   partytracksClose,
-  partytracksContext,
   partytracksQuality,
   partytracksTracks,
-} from "@substrate/contracts/meeting-partytracks";
-import type { MeetingTrackKind } from "@substrate/contracts/meetings";
+} from "@substrate/contracts/meetings";
 import { AccessDeniedError, ConflictError, ValidationError } from "@substrate/database";
 import { finishMeetingCleanup, type Database } from "@substrate/database/trusted";
 
@@ -16,7 +16,7 @@ import { validateMediaDescription, validatePublication } from "./sfu/publication
 import { SfuError, type MeetingSfu } from "./sfu/sfu";
 import type { z } from "zod";
 
-type Context = z.output<typeof partytracksContext>;
+type Context = z.output<typeof meetingParticipantInput>;
 type Target = Context & { connectionId: string; direction: "duplex" };
 
 /**

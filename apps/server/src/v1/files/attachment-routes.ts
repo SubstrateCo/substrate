@@ -2,11 +2,11 @@ import {
   addRecordAttachments,
   recordAttachmentParam,
   recordAttachmentRequest,
-  recordAttachmentWorkspace,
   taskAttachmentTarget,
   messageAttachmentRequest,
 } from "@substrate/contracts/files/attachments";
 import type { ServiceResult } from "@substrate/contracts/result";
+import { workspaceInput } from "@substrate/contracts/workspace";
 
 import { fileDisposition } from "../../shared/content-disposition";
 import { respond, v } from "../../shared/http";
@@ -31,7 +31,7 @@ export function createAttachmentRoutes(services: AttachmentService, scopes: Scop
     .get(
       "/records/:entityId",
       v("param", recordAttachmentParam),
-      v("query", recordAttachmentWorkspace),
+      v("query", workspaceInput),
       scopes.workspace("query"),
       async (c) =>
         respond(

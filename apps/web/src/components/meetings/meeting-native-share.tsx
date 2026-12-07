@@ -1,4 +1,4 @@
-import type { DesktopMediaAPI, ScreenCaptureRequest } from "@substrate/contracts/desktop/media";
+import type { DesktopMediaAPI, ScreenCaptureRequest } from "@substrate/contracts/desktop/media-ipc";
 
 import { useEffect, useState } from "react";
 

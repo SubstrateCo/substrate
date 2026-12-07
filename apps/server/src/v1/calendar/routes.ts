@@ -4,12 +4,12 @@ import {
   calendarEventRange,
   calendarParams,
   calendarUpdate,
-  calendarWorkspace,
   contactMeetings,
   contactParams,
   interactionSourceEvents,
   providerAccountParams,
 } from "@substrate/contracts/calendar/input";
+import { workspaceInput } from "@substrate/contracts/workspace";
 
 import { respond, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
@@ -18,13 +18,13 @@ import { Hono } from "hono";
 
 export function createCalendarRoutes(service: CalendarService, scopes: Scopes) {
   return new Hono<ScopeEnv>()
-    .get("/settings", v("query", calendarWorkspace), scopes.workspace("query"), async (c) =>
+    .get("/settings", v("query", workspaceInput), scopes.workspace("query"), async (c) =>
       respond(c, await service.settings(c.var.scope)),
     )
     .get(
       "/accounts/:credentialAccountId/calendars",
       v("param", providerAccountParams),
-      v("query", calendarWorkspace),
+      v("query", workspaceInput),
       scopes.workspace("query"),
       async (c) =>
         respond(
@@ -51,7 +51,7 @@ export function createCalendarRoutes(service: CalendarService, scopes: Scopes) {
     .post(
       "/calendars/:calendarEntityId/disconnect",
       v("param", calendarParams),
-      v("json", calendarWorkspace),
+      v("json", workspaceInput),
       scopes.workspace("json"),
       async (c) =>
         respond(c, await service.disconnect(c.var.scope, c.req.valid("param").calendarEntityId)),
@@ -59,7 +59,7 @@ export function createCalendarRoutes(service: CalendarService, scopes: Scopes) {
     .post(
       "/calendars/:calendarEntityId/backfill",
       v("param", calendarParams),
-      v("json", calendarWorkspace),
+      v("json", workspaceInput),
       scopes.workspace("json"),
       async (c) =>
         respond(c, await service.backfill(c.var.scope, c.req.valid("param").calendarEntityId)),
@@ -67,7 +67,7 @@ export function createCalendarRoutes(service: CalendarService, scopes: Scopes) {
     .post(
       "/calendars/:calendarEntityId/sync",
       v("param", calendarParams),
-      v("json", calendarWorkspace),
+      v("json", workspaceInput),
       scopes.workspace("json"),
       async (c) =>
         respond(c, await service.syncNow(c.var.scope, c.req.valid("param").calendarEntityId)),
@@ -79,7 +79,7 @@ export function createCalendarRoutes(service: CalendarService, scopes: Scopes) {
     .get(
       "/events/:entityId",
       v("param", calendarEventParams),
-      v("query", calendarWorkspace),
+      v("query", workspaceInput),
       scopes.workspace("query"),
       async (c) => respond(c, await service.event(c.var.scope, c.req.valid("param").entityId)),
     )

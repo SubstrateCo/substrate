@@ -1,4 +1,4 @@
-import type { CrmExport } from "@substrate/contracts/crm/export";
+import type { CrmExport } from "@substrate/contracts/crm/input";
 import { readResult } from "@substrate/contracts/http-result";
 
 import { shareRecordExport } from "./export-session";

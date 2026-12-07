@@ -1,5 +1,5 @@
 import { permissionLevels } from "../access/levels.ts";
-import { organizationId } from "../workspace.ts";
+import { workspaceInput } from "../workspace.ts";
 import { fileSource } from "./attachments.ts";
 import { fileRecordTypes } from "./records.ts";
 import { z } from "zod";
@@ -54,8 +54,7 @@ export const listLibrary = z.strictObject({
   cursor: z.uuid().optional(),
   limit: z.number().int().min(1).max(100).default(50),
 });
-export const libraryWorkspace = z.object({ organizationId });
-export const libraryQuery = libraryWorkspace.extend({
+export const libraryQuery = workspaceInput.extend({
   parentFolderId: z.uuid().optional(),
   root: z.enum(["true"]).optional(),
   query: listLibrary.shape.query,
@@ -80,3 +79,5 @@ export const libraryRecord = z.object({
 });
 export type LibraryRecord = z.output<typeof libraryRecord>;
 export type ListLibrary = z.output<typeof listLibrary>;
+
+export const fileNameFormSchema = z.object({ name: fileEntryName });

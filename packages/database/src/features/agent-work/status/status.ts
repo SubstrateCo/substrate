@@ -6,6 +6,7 @@ import {
   type AgentWorkPlace,
   type InboxSource,
 } from "@substrate/contracts/agent-work";
+import type { TurnKind } from "@substrate/contracts/harness-runtime";
 
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
@@ -63,7 +64,7 @@ export function workPlace(
     typeof agentSessions.$inferSelect,
     "originConversationId" | "originThreadId" | "destinationConversationId" | "destinationThreadId"
   >,
-  kind: "interactive" | "unattended",
+  kind: TurnKind,
   visible: ReadonlySet<string>,
 ): AgentWorkPlace {
   const destination = session.destinationConversationId

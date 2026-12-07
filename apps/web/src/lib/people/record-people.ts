@@ -1,4 +1,4 @@
-import type { RecordActor } from "@substrate/contracts/crm/people";
+import type { RecordActor } from "@substrate/contracts/crm/input";
 import type { PickerPerson } from "@substrate/contracts/people/picker";
 
 export function recordPeople(actors: readonly RecordActor[], members: readonly PickerPerson[]) {

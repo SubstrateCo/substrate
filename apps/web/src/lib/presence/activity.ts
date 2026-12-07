@@ -1,3 +1,5 @@
+import type { PresenceActivity } from "@substrate/contracts/presence";
+
 export interface BrowserPresenceDocument extends Pick<
   EventTarget,
   "addEventListener" | "removeEventListener"
@@ -12,7 +14,7 @@ export function createBrowserPresenceActivity({
   schedule = (callback, delay) => setTimeout(callback, delay),
   cancel = clearTimeout,
 }: {
-  onChange: (activity: "active" | "away") => void;
+  onChange: (activity: PresenceActivity) => void;
   document?: BrowserPresenceDocument;
   now?: () => number;
   schedule?: (callback: () => void, delay: number) => ReturnType<typeof setTimeout>;
@@ -20,7 +22,7 @@ export function createBrowserPresenceActivity({
 }) {
   const idleAfter = 600_000;
   let lastInteraction = now();
-  let previous: "active" | "away" | undefined;
+  let previous: PresenceActivity | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
   function sample() {

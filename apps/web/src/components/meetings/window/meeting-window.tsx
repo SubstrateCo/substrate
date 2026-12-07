@@ -1,4 +1,4 @@
-import { meetingWindowPath } from "@substrate/contracts/desktop/meeting-window";
+import { meetingWindowPath } from "@substrate/contracts/desktop/links";
 
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";

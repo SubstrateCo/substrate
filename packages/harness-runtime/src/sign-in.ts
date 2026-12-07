@@ -1,7 +1,7 @@
 import type {
   HarnessKind,
   HarnessSignInState,
-  HarnessSignInStatus,
+  HarnessRunStatus,
 } from "@substrate/contracts/harness-runtime";
 
 import type { AcpLaunch, AcpPeer, OpenAcpPeer } from "./acp/api.ts";
@@ -22,8 +22,8 @@ const signOutTimeoutMs = 60_000;
 interface Login {
   id: string;
   harness: HarnessKind;
-  type: "agent" | "terminal";
-  status: HarnessSignInStatus;
+  type: HarnessSignInState["type"];
+  status: HarnessRunStatus;
   output: string;
   dropped: number;
   terminal?: TerminalLogin;
@@ -69,7 +69,7 @@ export function createSignIns(options: SignInOptions) {
     }
   }
 
-  function finish(login: Login, status: HarnessSignInStatus) {
+  function finish(login: Login, status: HarnessRunStatus) {
     if (login.status === "running") {
       login.status = status;
       login.verification = undefined;

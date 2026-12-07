@@ -1,4 +1,4 @@
-import { meetingWindowName } from "@substrate/contracts/desktop/meeting-window";
+import { meetingWindowName } from "@substrate/contracts/desktop/links";
 
 import { useRouter } from "@tanstack/react-router";
 

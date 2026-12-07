@@ -1,3 +1,4 @@
+import type { TurnPlace } from "../../agent-tools/turn-context.ts";
 import { knownTimeZone, utcTimestamp } from "../../timestamps.ts";
 import { organizationId } from "../../workspace.ts";
 import { z } from "zod";
@@ -43,14 +44,10 @@ export type UpdateRoutineInput = z.input<typeof updateRoutineInput>;
 /** The fields a routine write changes. */
 export type RoutineChanges = z.output<typeof routineChanges>;
 
-/** GET /agent-work/agents/:id/routines */
-export const listRoutinesInput = z.strictObject({ organizationId });
 /** POST /agent-work/routines. The owner's own routine is approved as saved. */
 export const ownerCreateRoutineInput = createRoutineInput.extend({ organizationId });
 /** PATCH /agent-work/routines/:id. The owner's change is approved as saved. */
 export const ownerUpdateRoutineInput = z.strictObject({ organizationId, changes: routineChanges });
-/** DELETE /agent-work/routines/:id */
-export const ownerDeleteRoutineInput = z.strictObject({ organizationId });
 /**
  * POST /agent-work/routines/:id/approve. Approves exactly this revision; a routine that changed
  * since the owner looked is a conflict.
@@ -59,7 +56,6 @@ export const approveRoutineInput = z.strictObject({
   organizationId,
   revision: z.number().int().min(1),
 });
-export const routineParams = z.strictObject({ id });
 
 export interface AgentRoutineView {
   id: string;
@@ -76,7 +72,7 @@ export interface AgentRoutineView {
    */
   approvedRevision: number | null;
   /** Resolved at save time; a null input becomes the owner's direct conversation. */
-  destination: { conversationId: string; threadId: string | null };
+  destination: TurnPlace;
   /** Missed ticks collapse to the latest one. */
   catchUp: "latest";
   enabled: boolean;

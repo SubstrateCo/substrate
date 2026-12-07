@@ -1,6 +1,5 @@
 import { activityList } from "@substrate/contracts/activity";
 import {
-  contextWorkspace,
   contextEntity,
   contextFollow,
   contextRelated,
@@ -13,13 +12,14 @@ import {
   contextRecordLabels,
   contextSourceTask,
   contextNotificationPage,
+  contextRecordLink,
 } from "@substrate/contracts/context/input";
 import {
   notificationGroupsInput,
   notificationGroupEventsInput,
   notificationGroupReadInput,
 } from "@substrate/contracts/context/notification-groups";
-import { contextRecordLink } from "@substrate/contracts/context/record-links";
+import { workspaceInput } from "@substrate/contracts/workspace";
 
 import { respond, respondCancellable, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
@@ -97,7 +97,7 @@ export function createContextRoutes(services: ContextService, scopes: Scopes) {
     )
     .get(
       "/notifications/unread",
-      v("query", contextWorkspace),
+      v("query", workspaceInput),
       scopes.workspace("query"),
       async (c) =>
         respond(c, await services.getNotificationUnread(c.var.scope, c.req.valid("query"))),
@@ -118,7 +118,7 @@ export function createContextRoutes(services: ContextService, scopes: Scopes) {
     )
     .post(
       "/notifications/read-all",
-      v("json", contextWorkspace),
+      v("json", workspaceInput),
       scopes.workspace("json"),
       async (c) => respond(c, await services.markAllRead(c.var.scope, c.req.valid("json"))),
     )

@@ -1,7 +1,7 @@
 import type { AgentWorkStore } from "@substrate/client-storage/agent-work";
 import type {
   AgentRequestDelivery,
-  AgentRequestStatus,
+  AgentRequestOpened,
   AgentSourcesResult,
   CloseRequestStatus,
   openRequestInput,
@@ -98,7 +98,7 @@ export interface AgentWorkServer {
   ): Promise<ThreadMessage[]>;
   openRequest(
     input: Omit<z.input<typeof openRequestInput>, "installationId">,
-  ): Promise<{ id: string; status: AgentRequestStatus }>;
+  ): Promise<AgentRequestOpened>;
   closeRequest(
     organizationId: string,
     requestId: string,

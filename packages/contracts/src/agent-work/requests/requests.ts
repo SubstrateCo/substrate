@@ -10,7 +10,7 @@ export const agentRequestKinds = ["permission", "question", "proposal"] as const
 export type AgentRequestKind = (typeof agentRequestKinds)[number];
 
 /** blocking: a native callback waits on the home desktop. async: the turn ended; the answer wakes the agent. */
-export const agentRequestModes = ["blocking", "async"] as const;
+const agentRequestModes = ["blocking", "async"] as const;
 export type AgentRequestMode = (typeof agentRequestModes)[number];
 
 export const agentRequestStatuses = [
@@ -53,10 +53,10 @@ export const agentAsk = z.strictObject({
   multiSelect: z.boolean().default(false),
   allowCustom: z.boolean().default(true),
 });
-export type AgentAsk = z.output<typeof agentAsk>;
+type AgentAsk = z.output<typeof agentAsk>;
 
 /** The ID of the single question in a reply.ask request. */
-export const askQuestionId = "answer";
+const askQuestionId = "answer";
 
 /** A reply.ask question as a request payload. A question without options always allows typing. */
 export function askRequestPayload(ask: AgentAsk): AgentRequestPayload {

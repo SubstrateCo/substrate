@@ -48,7 +48,7 @@ const settled = z
   .describe("Set when the thread is settled. null while it is open.");
 
 /** What reply returns. The place is always the posted message's own conversation and thread. */
-export const replyResult = z.object({
+const replyResult = z.object({
   messageId: id,
   conversationId: id,
   threadId: id.nullable(),

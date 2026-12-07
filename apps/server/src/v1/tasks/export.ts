@@ -1,4 +1,4 @@
-import type { ProjectExport } from "@substrate/contracts/tasks/export";
+import type { ProjectExport } from "@substrate/contracts/tasks/input";
 
 import type { ExportRecord } from "../../shared/export/types";
 import type { WorkspaceScope } from "../../shared/scope/types";

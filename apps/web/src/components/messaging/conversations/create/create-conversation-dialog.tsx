@@ -1,5 +1,7 @@
-import type { ConversationDraft } from "@substrate/contracts/messaging/drafts";
-import { createConversationFormSchema } from "@substrate/contracts/messaging/forms";
+import {
+  createConversationFormSchema,
+  type ConversationDraft,
+} from "@substrate/contracts/messaging/forms";
 import {
   isDirectConversation,
   type StartableConversationKind,

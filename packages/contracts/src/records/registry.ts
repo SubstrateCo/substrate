@@ -32,14 +32,14 @@ export type EntityType = (typeof entityTypes)[number];
  * - `grants`: only actors with a grant on the container.
  * - `members`: workspace-wide records; members edit and admins manage. Grants are ignored.
  */
-export type ContainerSharing = "grants" | "members";
+type ContainerSharing = "grants" | "members";
 
 /**
  * How messages and context views use a record type.
  * - `link`: people link it to messages and reference it from them.
  * - `target`: context views show it as related, but people cannot link or reference it.
  */
-export type RecordContext = "link" | "target" | false;
+type RecordContext = "link" | "target" | false;
 
 /**
  * What every part of the app knows about one entity type.
@@ -104,6 +104,10 @@ const coreRecordTypes = {
   },
 } as const satisfies RecordTypes<"actor">;
 
+/** What an actor is: a person or an agent. */
+export const actorTypes = ["human", "agent"] as const;
+export type ActorType = (typeof actorTypes)[number];
+
 /**
  * Every entity type's record type. A new entity type does not compile until a domain registers it.
  * The key order is the order of every list derived from the registry, such as enum options and
@@ -139,7 +143,7 @@ type RecordFlag =
   | "delete";
 
 /** The record types whose `Flag` is one of `Value`. */
-export type RecordTypesWith<Flag extends RecordFlag, Value extends RecordType[Flag]> = {
+type RecordTypesWith<Flag extends RecordFlag, Value extends RecordType[Flag]> = {
   [Type in EntityType]: Registry[Type][Flag] extends Value ? Type : never;
 }[EntityType];
 

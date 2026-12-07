@@ -1,11 +1,10 @@
 import {
   workspaceApiResult,
-  workspaceApiRequest,
   type WorkspaceApiProxy,
   type WorkspaceApiRequest,
   type WorkspaceApiResult,
 } from "@substrate/contracts/agent-tools/mcp";
-import { mcpTools } from "@substrate/contracts/agent-tools/tools";
+import { mcpCall, mcpTools } from "@substrate/contracts/agent-tools/tools";
 import {
   approvalPendingCode,
   type AgentRequestStatus,
@@ -112,7 +111,7 @@ export function createMcpApiProxy(options: {
   ) => void | Promise<void>;
 }): WorkspaceApiProxy {
   return async (raw) => {
-    const request = workspaceApiRequest.parse(raw);
+    const request = mcpCall.parse(raw);
     mcpTools[request.tool].input.parse(request.input);
     if (!options.isActive()) throw new Error("MCP connection closed.");
     const startedAt = (options.approval?.now ?? Date.now)();

@@ -1,4 +1,4 @@
-import type { MeetingRing } from "@substrate/contracts/meeting-rings";
+import type { MeetingRing } from "@substrate/contracts/meetings";
 
 import { queryOptions } from "@tanstack/react-query";
 

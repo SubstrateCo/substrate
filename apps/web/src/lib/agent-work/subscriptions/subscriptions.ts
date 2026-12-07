@@ -1,5 +1,6 @@
 import { eventGroups, type EventGroup } from "@substrate/contracts/activity";
 import {
+  hiddenConversation,
   subscriptionTiming,
   type SubscriptionCreator,
   type SubscriptionFigures,
@@ -13,7 +14,6 @@ import {
   type RecordType,
 } from "@substrate/contracts/records";
 
-import { hiddenConversation } from "../hidden-records";
 import { formatDateTime } from "@/lib/format/date";
 
 export const hiddenSubscriptionRecord = "A record you can’t open";

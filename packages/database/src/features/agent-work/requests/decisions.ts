@@ -3,6 +3,7 @@ import {
   proposalActionHash,
   requestMachine,
   responseMatchesPayload,
+  type AgentRequestKind,
   type AgentRequestResponse,
   type ProposalOutcome,
 } from "@substrate/contracts/agent-work";
@@ -31,7 +32,7 @@ async function requireOwnedRequest(
   db: DatabaseExecutor,
   identity: SessionIdentity,
   requestId: string,
-  kinds: ("permission" | "question" | "proposal")[],
+  kinds: AgentRequestKind[],
 ) {
   const [request] = await db
     .select()

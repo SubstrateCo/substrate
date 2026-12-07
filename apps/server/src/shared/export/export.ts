@@ -1,4 +1,6 @@
-import type { ExportFormat, ExportRecord, ExportValue } from "./types";
+import type { ExportFormat } from "@substrate/contracts/workspace";
+
+import type { ExportRecord, ExportValue } from "./types";
 import { stringify } from "csv-stringify/sync";
 import type { Context } from "hono";
 

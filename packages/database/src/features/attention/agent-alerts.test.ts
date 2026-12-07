@@ -1,4 +1,4 @@
-import { hiddenConversation } from "@substrate/contracts/agent-work/needs-you";
+import { hiddenConversation } from "@substrate/contracts/agent-work";
 
 import {
   agentRequests,

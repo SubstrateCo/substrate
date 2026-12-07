@@ -1,13 +1,13 @@
-import { projectExport } from "@substrate/contracts/tasks/export";
 import {
   projectArchivedRequest,
+  projectExport,
   projectList,
   projectRequest,
   projectTasksRequest,
   taskLocationRequest,
-  tasksWorkspace,
   tasksWrite,
 } from "@substrate/contracts/tasks/input";
+import { workspaceInput } from "@substrate/contracts/workspace";
 
 import { exportResponse } from "../../shared/export/export";
 import { respond, v } from "../../shared/http";
@@ -17,7 +17,7 @@ import { Hono } from "hono";
 
 export function createTasksRoutes(services: TasksService, scopes: Scopes) {
   return new Hono<ScopeEnv>()
-    .get("/assigned", v("query", tasksWorkspace), scopes.workspace("query"), async (c) =>
+    .get("/assigned", v("query", workspaceInput), scopes.workspace("query"), async (c) =>
       respond(c, await services.getAssigned(c.var.scope)),
     )
     .get("/export", v("query", projectExport), scopes.workspace("query"), async (c) => {

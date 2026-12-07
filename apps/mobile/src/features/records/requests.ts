@@ -1,5 +1,5 @@
 import type { CompanyWrite, ContactWrite } from "@substrate/contracts/contacts/input";
-import type { RelatedGroup } from "@substrate/contracts/context/input";
+import type { RecordLinkInput, RelatedGroup } from "@substrate/contracts/context/input";
 import {
   interactionDirectoryQuery,
   type InteractionDirectory,
@@ -7,7 +7,6 @@ import {
   type InteractionTimeline,
   type InteractionWrite,
 } from "@substrate/contracts/context/interactions";
-import type { RecordLinkInput } from "@substrate/contracts/context/record-links";
 import type { CrmFromMessageInput } from "@substrate/contracts/crm/from-message";
 import type { crmReport } from "@substrate/contracts/crm/input";
 import type {

@@ -1,7 +1,6 @@
 import { bridgeOutput, type BridgeAPI } from "../desktop/ipc.ts";
-import { harnessIdSchema } from "../harness-runtime/ids.ts";
 import { harnessInstallActions, type HarnessInstallState } from "../harness-runtime/install.ts";
-import { harnessKinds } from "../harness-runtime/kinds.ts";
+import { harnessIdSchema, harnessKinds, type HarnessKind } from "../harness-runtime/kinds.ts";
 import { harnessSkillSchema } from "../harness-runtime/local.ts";
 import type { HarnessInspection, HarnessLocalConfiguration } from "../harness-runtime/local.ts";
 import {
@@ -25,7 +24,7 @@ export const authChangeChannel = "substrate:harness:auth-change";
 /** Local invalidation hint only. Never carries account details or credentials. */
 export interface HarnessAuthChange {
   organizationId: string;
-  harness: (typeof harnessKinds)[number];
+  harness: HarnessKind;
 }
 export const skillsChangeChannel = "substrate:harness:skills-change";
 /**
@@ -38,35 +37,28 @@ export interface HarnessSkillsChange {
 }
 const id = harnessIdSchema;
 const harness = z.enum(harnessKinds);
+const agent = { harness, agentId: id };
 export const rendererLocalSchemas = {
   listModels: z.strictObject({ harness, agentId: id.optional() }),
-  scanConfiguration: z.strictObject({ harness, agentId: id }),
-  scanSkillPackages: z.strictObject({ harness, agentId: id }),
-  previewSkillSource: z.strictObject({ harness, agentId: id, source: skillRepositorySchema }),
+  scanConfiguration: z.strictObject(agent),
+  scanSkillPackages: z.strictObject(agent),
+  previewSkillSource: z.strictObject({ ...agent, source: skillRepositorySchema }),
   installSkillPackage: z.strictObject({
-    harness,
-    agentId: id,
+    ...agent,
     source: skillRepositorySchema,
     name: packageSkillNameSchema,
   }),
-  removeSkillPackage: z.strictObject({ harness, agentId: id, name: packageSkillNameSchema }),
-  updateSkillPackages: z.strictObject({
-    harness,
-    agentId: id,
-    scheduled: z.boolean().default(false),
-  }),
-  setSkillUpdateFrequency: z.strictObject({
-    harness,
-    agentId: id,
-    frequency: skillUpdateFrequencySchema,
-  }),
-  saveSkill: harnessSkillSchema.extend({ harness, agentId: id, id: id.optional() }),
-  deleteSkill: z.strictObject({ harness, agentId: id, id }),
-  resetDefaults: z.strictObject({ harness, agentId: id }),
+  removeSkillPackage: z.strictObject({ ...agent, name: packageSkillNameSchema }),
+  updateSkillPackages: z.strictObject({ ...agent, scheduled: z.boolean().default(false) }),
+  setSkillUpdateFrequency: z.strictObject({ ...agent, frequency: skillUpdateFrequencySchema }),
+  saveSkill: harnessSkillSchema.extend({ ...agent, id: id.optional() }),
+  deleteSkill: z.strictObject({ ...agent, id }),
+  resetDefaults: z.strictObject(agent),
   /** Main asks the owner for a folder in a native dialog. The renderer never sends a path. */
   chooseWorkspace: z.strictObject({ agentId: id }),
   clearWorkspace: z.strictObject({ agentId: id }),
 };
+const cursor = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const loginId = z.uuid();
 /**
  * Sign-in to a native agent. Credentials stay in the agent's own store; Substrate only starts the
@@ -74,10 +66,7 @@ const loginId = z.uuid();
  */
 export const rendererSignInSchemas = {
   signIn: z.strictObject({ harness, methodId: z.string().min(1).max(200) }),
-  readSignIn: z.strictObject({
-    loginId,
-    cursor: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
-  }),
+  readSignIn: z.strictObject({ loginId, cursor }),
   sendSignInInput: z.strictObject({
     loginId,
     text: z
@@ -95,10 +84,7 @@ const jobId = z.uuid();
  */
 export const rendererInstallSchemas = {
   installHarness: z.strictObject({ harness, action: z.enum(harnessInstallActions) }),
-  readInstall: z.strictObject({
-    jobId,
-    cursor: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
-  }),
+  readInstall: z.strictObject({ jobId, cursor }),
   cancelInstall: z.strictObject({ jobId }),
 };
 const connectionId = mcpConnectionIdSchema;

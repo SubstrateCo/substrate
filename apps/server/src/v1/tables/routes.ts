@@ -1,11 +1,11 @@
 import {
-  tableList,
   tableRequest,
   tableRowRequest,
   tablePeopleRequest,
   tablesMutation,
   tablesQuery,
 } from "@substrate/contracts/tables/input";
+import { workspaceInput } from "@substrate/contracts/workspace";
 
 import { respond, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
@@ -14,7 +14,7 @@ import { Hono } from "hono";
 
 export function createTablesRoutes(service: TablesService, scopes: Scopes) {
   return new Hono<ScopeEnv>()
-    .get("/", v("query", tableList), scopes.workspace("query"), async (c) =>
+    .get("/", v("query", workspaceInput), scopes.workspace("query"), async (c) =>
       respond(c, await service.list(c.var.scope)),
     )
     .get("/table", v("query", tableRequest), scopes.workspace("query"), async (c) =>

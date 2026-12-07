@@ -1,7 +1,7 @@
 import { eventGroupMeanings, eventGroups, type EventGroup } from "@substrate/contracts/activity";
 import type { McpInput, McpOutput } from "@substrate/contracts/agent-tools/tools";
 import type { SubscriptionView } from "@substrate/contracts/agent-work";
-import { routineApprovalPath } from "@substrate/contracts/agent-work/routine-links";
+import { routineApprovalPath } from "@substrate/contracts/agent-work";
 
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";

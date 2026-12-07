@@ -1,4 +1,4 @@
-import type { ScreenCaptureFailure } from "@substrate/contracts/desktop/media";
+import type { ScreenCaptureFailure } from "@substrate/contracts/desktop/media-ipc";
 
 export function screenCaptureError(
   failure: Exclude<ScreenCaptureFailure, "cancelled"> | "busy",

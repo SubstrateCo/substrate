@@ -2,8 +2,8 @@ import { optionalAppIds, type AppId } from "../apps/index.ts";
 import { startupInstructions } from "./defaults.ts";
 import { runtimePolicy } from "./policy.ts";
 import { agentToolProvider } from "./provider.ts";
-import { appGuides, enabledStartupSkills, startupSkills } from "./skills/index.ts";
-import { mcpTools, toolApps, type McpToolName } from "./tools/index.ts";
+import { appGuides, enabledStartupSkills, startupSkills } from "./skills/registry.ts";
+import { mcpTools, toolApps, type McpToolName } from "./tools/registry.ts";
 import { expect, test } from "bun:test";
 
 // SAFETY: Object.keys reads the statically defined tool registry.

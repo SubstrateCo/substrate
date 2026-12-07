@@ -1,4 +1,4 @@
-import type { DictationAPI } from "@substrate/contracts/desktop/dictation-ipc";
+import type { DictationAPI, DictationStatus } from "@substrate/contracts/desktop/dictation-ipc";
 
 import { useEffect, useRef, useState } from "react";
 
@@ -64,9 +64,7 @@ function ConnectedDictationControl({
 }: DictationTarget & { bridge: DictationAPI }) {
   const status = useDictationStatus(bridge);
   const operation = useRef<{ id: string; insert: (text: string) => boolean } | null>(null);
-  const [localPhase, setLocalPhase] = useState<"idle" | "starting" | "recording" | "transcribing">(
-    "idle",
-  );
+  const [localPhase, setLocalPhase] = useState<DictationStatus["phase"]>("idle");
   useEffect(
     () => () => {
       const current = operation.current;

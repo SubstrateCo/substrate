@@ -1,4 +1,4 @@
-import { needsYouCount } from "@substrate/contracts/agent-work/needs-you";
+import { needsYouCount } from "@substrate/contracts/agent-work";
 
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";

@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 /** Project instructions file each harness loads from its agent folder. */
 export const harnessInstructionsFiles = {
   opencode: "AGENTS.md",
@@ -20,3 +22,5 @@ export const harnessKinds = Object.keys(harnessInstructionsFiles) as [
   HarnessKind,
   ...HarnessKind[],
 ];
+
+export const harnessIdSchema = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/);

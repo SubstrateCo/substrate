@@ -1,4 +1,4 @@
-import type { StorageScope } from "@substrate/contracts/files/scope";
+import type { StorageScope } from "@substrate/contracts/files/input";
 
 import type { DatabaseExecutor } from "../../core/executor";
 import { workspaceContext } from "../../core/session/workspace";

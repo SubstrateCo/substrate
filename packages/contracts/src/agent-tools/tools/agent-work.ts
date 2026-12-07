@@ -13,8 +13,8 @@ import { entityTypes } from "../../records/registry.ts";
 import { id, page, pageInput, requestId, timestamp } from "./shared.ts";
 import { z } from "zod";
 
-const place = z
-  .object({ conversationId: id, threadId: id.nullable() })
+const conversationPlace = z.object({ conversationId: id, threadId: id.nullable() });
+const place = conversationPlace
   .strict()
   .nullable()
   .describe(
@@ -51,7 +51,7 @@ const routine = z.object({
   expiresAt: timestamp.nullable(),
   maxRuns: z.number().int().positive().nullable(),
   runsStarted: z.number().int().nonnegative(),
-  destination: z.object({ conversationId: id, threadId: id.nullable() }),
+  destination: conversationPlace,
   approved: z
     .boolean()
     .describe("Whether your owner approved this version. Routines run only when approved."),
@@ -152,7 +152,7 @@ export const agentWorkTools = {
         sessionKind: z.enum(agentSessionKinds),
         status: z.enum(turnStatuses),
         outcome: z.enum(turnOutcomes).nullable(),
-        place: z.object({ conversationId: id, threadId: id.nullable() }).optional(),
+        place: conversationPlace.optional(),
         outputs: z.array(
           z.discriminatedUnion("kind", [
             z.object({

@@ -1,15 +1,13 @@
-import { agentWorkChannel } from "@substrate/contracts/agent-work/desktop";
+import * as agentWorkIPC from "@substrate/contracts/agent-work/ipc";
 import * as attentionIPC from "@substrate/contracts/desktop/attention-ipc";
 import { desktopIdentity } from "@substrate/contracts/desktop/identity";
 import { handleBridge } from "@substrate/contracts/desktop/ipc";
 import { resolveDesktopLink } from "@substrate/contracts/desktop/links";
 import { defaultMeetingReminderSettings } from "@substrate/contracts/desktop/screen-notifications-ipc";
 import * as settingsIPC from "@substrate/contracts/desktop/settings-ipc";
-import { desktopSettingsChannel } from "@substrate/contracts/desktop/window";
 import * as harnessIPC from "@substrate/contracts/harness/ipc";
 import { noticeURL } from "@substrate/contracts/notifications/notice";
-import { realtimeChannel } from "@substrate/contracts/realtime";
-import * as realtimeIPC from "@substrate/contracts/realtime/ipc";
+import { realtimeChannel, realtimeMethods } from "@substrate/contracts/realtime";
 
 import { installationId } from "./agents/installation.ts";
 import { pickWorkspace } from "./agents/workspace-picker.ts";
@@ -427,7 +425,7 @@ function main() {
         });
         composed.authority.onChange(clearMeetingAlert);
         ({ agentWork, realtime } = composed);
-        const dispatchRealtime = handleBridge(realtimeChannel, realtimeIPC.methods, {
+        const dispatchRealtime = handleBridge(realtimeChannel, realtimeMethods, {
           connect: (input) => composed.realtime.connect(input),
           disconnect: () => composed.realtime.disconnect(),
           // Electron main owns native activity. Renderer focus must not override it.
@@ -441,7 +439,7 @@ function main() {
           return dispatchRealtime(method, value);
         });
         if (!smokeTest) agentWork.start();
-        ipcMain.handle(agentWorkChannel, (event, method, value) => {
+        ipcMain.handle(agentWorkIPC.channel, (event, method, value) => {
           if (!trustedSender(event, mainWindow?.webContents, rendererURL))
             throw new Error("Agent work unavailable.");
           if (!agentWork) throw new Error("Agent work unavailable.");
@@ -461,7 +459,7 @@ function main() {
           launchAtLogin: app.getLoginItemSettings({ args: loginArguments }).openAtLogin,
           meetingReminders: screenNotifications?.store.settings() ?? defaultMeetingReminderSettings,
         });
-        const dispatchSettings = handleBridge(desktopSettingsChannel, settingsIPC.methods, {
+        const dispatchSettings = handleBridge(settingsIPC.channel, settingsIPC.methods, {
           get: readSettings,
           setLaunchAtLogin: (enabled) => {
             app.setLoginItemSettings({ openAtLogin: enabled, args: loginArguments });
@@ -476,7 +474,7 @@ function main() {
           getShortcuts: () => userSettings.shortcuts(),
           setShortcuts: (value) => userSettings.setShortcuts(value),
         });
-        ipcMain.handle(desktopSettingsChannel, (event, method, value) => {
+        ipcMain.handle(settingsIPC.channel, (event, method, value) => {
           if (!trustedSender(event, mainWindow?.webContents, rendererURL))
             throw new Error("Settings unavailable.");
           return dispatchSettings(method, value);

@@ -24,6 +24,12 @@ const roleLabels = {
   member: "Member",
 } satisfies Record<OrganizationRole, string>;
 
+export function organizationSettingsAccess(role?: string) {
+  const stored = storedRoles(role);
+  const isOwner = stored.includes("owner");
+  return { allowed: isOwner || stored.includes("admin"), isOwner };
+}
+
 /** A human label for the most powerful stored role, such as "Admin". */
 export function roleLabel(role: string | null | undefined) {
   return roleLabels[primaryRole(role)];

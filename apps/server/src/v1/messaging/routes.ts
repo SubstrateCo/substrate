@@ -1,5 +1,4 @@
 import {
-  workspaceInput,
   conversationListInput,
   conversationInput,
   messageListInput,
@@ -24,6 +23,7 @@ import {
   moveThreadInput,
 } from "@substrate/contracts/messaging/input";
 import { conversationLinksInput } from "@substrate/contracts/urls/input";
+import { workspaceInput } from "@substrate/contracts/workspace";
 
 import { respond, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope/scope";

@@ -1,4 +1,4 @@
-import type { HarnessInstallStatus, HarnessKind } from "@substrate/contracts/harness-runtime";
+import type { HarnessRunStatus, HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -36,7 +36,7 @@ export type StartUpdate = (harness: HarnessKind) => void;
 type ActiveUpdate = { harness: HarnessKind; jobId?: string };
 
 type UpdateJob = {
-  status: HarnessInstallStatus | "starting";
+  status: HarnessRunStatus | "starting";
   output: string;
   version?: string;
   error?: string;

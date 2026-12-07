@@ -1,8 +1,8 @@
 import {
-  memoryLimits,
   memoryReviewOperationSchema,
   memoryScopeSchema,
   memorySourceReferencesSchema,
+  memoryText,
 } from "../../agent-work/memory.ts";
 import { z } from "zod";
 
@@ -16,7 +16,7 @@ export const localTools = {
     idempotent: false,
     input: z.strictObject({
       scope: memoryScopeSchema,
-      text: z.string().trim().min(1).max(memoryLimits.scopedEntryChars),
+      text: memoryText,
       expiresAt: z.iso.datetime({ offset: true }).optional(),
       replaces: z.uuid().optional(),
       sources: memorySourceReferencesSchema.optional(),

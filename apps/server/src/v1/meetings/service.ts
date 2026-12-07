@@ -4,7 +4,7 @@ import type {
   meetingConnectionInput,
   meetingSessionInput,
   meetingCloseInput,
-  meetingEndInput,
+  meetingCallInput,
   meetingHeartbeatInput,
   meetingParticipantInput,
   meetingPublishInput,
@@ -345,7 +345,7 @@ export function createMeetingService({
         return result;
       });
     },
-    end(this: void, scope: WorkspaceScope, input: z.output<typeof meetingEndInput>) {
+    end(this: void, scope: WorkspaceScope, input: z.output<typeof meetingCallInput>) {
       return serviceResult(async () => {
         const result = await scope.repositories.meetings.end(input).then(publish);
         await cleanup({ callId: input.callId });

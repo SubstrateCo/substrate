@@ -1,5 +1,5 @@
-import { enabledStartupSkills } from "../skills/index.ts";
-import { leaseTools, mcpTools, type McpToolName } from "./index.ts";
+import { enabledStartupSkills } from "../skills/registry.ts";
+import { leaseTools, mcpTools, type McpToolName } from "./registry.ts";
 import { expect, test } from "bun:test";
 
 const calendarToolNames: McpToolName[] = ["list_calendars", "list_calendar_events"];

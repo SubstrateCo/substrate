@@ -1,4 +1,4 @@
-import { routineApprovalPath } from "@substrate/contracts/agent-work/routine-links";
+import { routineApprovalPath } from "@substrate/contracts/agent-work";
 import { notifications } from "@substrate/database/schema";
 
 import { calls, check, said, writes, type Scenario } from "./scenario.ts";

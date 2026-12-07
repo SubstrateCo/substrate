@@ -1,15 +1,12 @@
-import { permissionLevels } from "../../access/levels.ts";
 import { contextTargetTypes } from "../../context/input.ts";
 import { libraryRecord } from "../../files/library.ts";
 import { recordTypesWith } from "../../records/registry.ts";
 import { taskLinkRelations } from "../../tasks/links.ts";
 import { calendarTools, calendarEventDetail } from "./calendar.ts";
-import { companyRecordDetail } from "./companies.ts";
-import { contactRecordDetail, interactionRecordDetail } from "./contacts.ts";
-import { crmRecordDetail } from "./crm.ts";
 import { fileRefsOmittedByOlderServers } from "./files.ts";
 import { interfaceRecordDetail } from "./interfaces.ts";
-import { id, requestId, timestamp } from "./shared.ts";
+import { linkedRecordDetail } from "./links.ts";
+import { actorType, id, jsonRecord, level, page, requestId, timestamp } from "./shared.ts";
 import { tableRecordDetail, tableRowDetail } from "./tables.ts";
 import { taskResult, projectResult } from "./tasks.ts";
 import { z } from "zod";
@@ -18,10 +15,10 @@ import { z } from "zod";
 const recordDetails = {
   task: taskResult,
   project: projectResult,
-  contact: contactRecordDetail,
-  company: companyRecordDetail,
-  deal: crmRecordDetail,
-  contact_interaction: interactionRecordDetail,
+  contact: linkedRecordDetail,
+  company: linkedRecordDetail,
+  deal: linkedRecordDetail,
+  contact_interaction: jsonRecord,
   table: tableRecordDetail,
   table_row: tableRowDetail,
   interface: interfaceRecordDetail,
@@ -54,8 +51,6 @@ const relatedRecord = z.object({
   relation: z.string(),
   direction: z.enum(["none", "incoming", "outgoing"]),
 });
-const relatedPage = <T extends z.ZodType>(item: T) =>
-  z.object({ items: z.array(item), nextCursor: z.string().nullable() }).optional();
 const linkInput = z.strictObject({
   requestId,
   recordId: id.describe("The record that gets the link. Needs edit access."),
@@ -117,9 +112,9 @@ export const recordTools = {
       limit: z.number().int().min(1).max(100).default(50),
     }),
     output: z.object({
-      structure: relatedPage(relatedRecord),
-      links: relatedPage(relatedRecord),
-      messages: relatedPage(
+      structure: page(relatedRecord).optional(),
+      links: page(relatedRecord).optional(),
+      messages: page(
         z.object({
           messageId: id,
           conversationId: id,
@@ -129,12 +124,12 @@ export const recordTools = {
           deletedAt: timestamp.nullable(),
           threadId: id.nullable(),
           authorName: z.string(),
-          authorType: z.enum(["human", "agent"]),
+          authorType: actorType,
           createdAt: timestamp,
           replyCount: z.number(),
           purpose: z.enum(["source", "mention", "association", "discussion"]),
         }),
-      ),
+      ).optional(),
     }),
   },
   link_records: {
@@ -205,11 +200,8 @@ export const recordTools = {
       requestId,
       recordId: id,
       actorId: id.describe("A person's actor ID."),
-      level: z
-        .enum(permissionLevels)
-        .nullable()
-        .describe("view | comment | edit | owner, or null to remove access."),
+      level: level.nullable().describe("view | comment | edit | owner, or null to remove access."),
     }),
-    output: z.object({ recordId: id, actorId: id, level: z.enum(permissionLevels).nullable() }),
+    output: z.object({ recordId: id, actorId: id, level: level.nullable() }),
   },
 } as const;

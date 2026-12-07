@@ -1,15 +1,14 @@
 import {
   closeRequestInput,
   conversationRequestsInput,
-  decideProposalInput,
   deviceHeartbeatInput,
   openRequestInput,
   ownerScopeInput,
   registerDeviceInput,
   requestAnswersInput,
-  requestParams,
   respondRequestInput,
   sourcesInput,
+  workParams,
 } from "@substrate/contracts/agent-work";
 
 import { respond, v } from "../../shared/http";
@@ -42,7 +41,7 @@ export function createAgentWorkRoutes(
     )
     .post(
       "/requests/:id/respond",
-      v("param", requestParams),
+      v("param", workParams),
       v("json", respondRequestInput),
       scopes.workspace("json"),
       async (c) =>
@@ -53,8 +52,8 @@ export function createAgentWorkRoutes(
     )
     .post(
       "/requests/:id/approve",
-      v("param", requestParams),
-      v("json", decideProposalInput),
+      v("param", workParams),
+      v("json", ownerScopeInput),
       scopes.workspace("json"),
       async (c) =>
         respond(
@@ -64,8 +63,8 @@ export function createAgentWorkRoutes(
     )
     .post(
       "/requests/:id/decline",
-      v("param", requestParams),
-      v("json", decideProposalInput),
+      v("param", workParams),
+      v("json", ownerScopeInput),
       scopes.workspace("json"),
       async (c) =>
         respond(
@@ -106,7 +105,7 @@ export function createAgentWorkRoutes(
     )
     .get(
       "/device/requests/:id",
-      v("param", requestParams),
+      v("param", workParams),
       v("query", requestAnswersInput),
       scopes.device("query"),
       async (c) => respond(c, await device.requestStatus(c.var.scope, c.req.valid("param").id)),

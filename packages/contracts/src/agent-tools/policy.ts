@@ -189,7 +189,7 @@ ${memoryEvidenceRules}
 `;
 
 /** Workspace identity for the managed prefix. agentId is the agent definition ID. */
-export interface ManagedPrefixInput {
+interface ManagedPrefixInput {
   agentName: string;
   agentId: string;
   organizationId: string;

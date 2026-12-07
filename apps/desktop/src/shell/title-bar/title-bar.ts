@@ -1,6 +1,5 @@
 import { handleBridge } from "@substrate/contracts/desktop/ipc";
-import { fullscreenChannel, windowChannel } from "@substrate/contracts/desktop/window";
-import { methods } from "@substrate/contracts/desktop/window-ipc";
+import { channel, fullscreenChannel, methods } from "@substrate/contracts/desktop/window-ipc";
 
 import { trustedSender } from "../trusted-sender.ts";
 import { googleLinkURL } from "./google-link.ts";
@@ -41,11 +40,11 @@ export function registerWindowBridge(
   apiURL: string,
   getWindow: () => BrowserWindow | undefined,
 ) {
-  ipcMain.handle(windowChannel, (event, method, value) => {
+  ipcMain.handle(channel, (event, method, value) => {
     const window = getWindow();
     if (!window || window.isDestroyed() || !trustedSender(event, window.webContents, rendererURL))
       throw new Error("Untrusted window request.");
-    return handleBridge(windowChannel, methods, {
+    return handleBridge(channel, methods, {
       isFullscreen: () => window.isFullScreen(),
       setTheme: (theme) => {
         nativeTheme.themeSource = theme;

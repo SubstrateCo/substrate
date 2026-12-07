@@ -1,4 +1,4 @@
-import { needsYouItems } from "@substrate/contracts/agent-work/needs-you";
+import { needsYouItems } from "@substrate/contracts/agent-work";
 
 import { needsYouAgentsShown } from "./needs-you";
 import { request, status } from "@/lib/agent-work/test-support";

@@ -1,4 +1,4 @@
-import type { CrmExport } from "@substrate/contracts/crm/export";
+import type { CrmExport } from "@substrate/contracts/crm/input";
 
 import type { ExportRecord } from "../../shared/export/types";
 import type { WorkspaceScope } from "../../shared/scope/types";

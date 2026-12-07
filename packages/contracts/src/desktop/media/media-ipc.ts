@@ -3,7 +3,7 @@ import { z } from "zod";
 
 export const channel = "substrate:media";
 export const screenCaptureRequestChannel = "substrate:screen-capture-request";
-export const screenCaptureFailure = z.enum([
+const screenCaptureFailure = z.enum([
   "cancelled",
   "interrupted",
   "invalid-source",
@@ -12,6 +12,14 @@ export const screenCaptureFailure = z.enum([
   "permission-denied",
   "unavailable",
 ]);
+export type ScreenCaptureFailure = z.output<typeof screenCaptureFailure>;
+
+export interface ScreenCaptureRequest {
+  requestId: string;
+  sources: { id: string; kind: "screen" | "window"; name: string; thumbnail: string }[];
+  systemAudio: false;
+}
+
 export const methods = {
   /** False when another screen capture request is still pending. */
   beginScreenCapture: { input: z.undefined(), output: z.boolean() },
@@ -24,4 +32,6 @@ export const methods = {
     output: z.boolean(),
   },
 };
-export type MediaMethods = BridgeAPI<typeof methods>;
+export interface DesktopMediaAPI extends BridgeAPI<typeof methods> {
+  onScreenCaptureRequest(callback: (request: ScreenCaptureRequest) => void): () => void;
+}

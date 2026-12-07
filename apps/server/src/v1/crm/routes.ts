@@ -1,5 +1,4 @@
 import {
-  crmWorkspace,
   crmBoard,
   crmDealList,
   crmRecord,
@@ -8,6 +7,7 @@ import {
   crmTimeline,
 } from "@substrate/contracts/crm/input";
 import { crmReportDeals } from "@substrate/contracts/crm/report-input";
+import { workspaceInput } from "@substrate/contracts/workspace";
 
 import { respond, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
@@ -25,7 +25,7 @@ export function createCrmRoutes(service: CrmService, scopes: Scopes) {
         await service.timeline(c.var.scope, c.req.valid("query").entityId, c.req.valid("query")),
       ),
     )
-    .get("/settings", v("query", crmWorkspace), scopes.workspace("query"), async (c) =>
+    .get("/settings", v("query", workspaceInput), scopes.workspace("query"), async (c) =>
       respond(c, await service.settings(c.var.scope)),
     )
     .get("/follow-ups", v("query", crmRecord), scopes.workspace("query"), async (c) =>
@@ -51,10 +51,10 @@ export function createCrmRoutes(service: CrmService, scopes: Scopes) {
     .get("/deal", v("query", crmRecord), scopes.workspace("query"), async (c) =>
       respond(c, await service.getDeal(c.var.scope, c.req.valid("query").entityId)),
     )
-    .get("/pipeline", v("query", crmWorkspace), scopes.workspace("query"), async (c) =>
+    .get("/pipeline", v("query", workspaceInput), scopes.workspace("query"), async (c) =>
       respond(c, await service.pipeline(c.var.scope)),
     )
-    .get("/owned-deals", v("query", crmWorkspace), scopes.workspace("query"), async (c) =>
+    .get("/owned-deals", v("query", workspaceInput), scopes.workspace("query"), async (c) =>
       respond(c, await service.ownedDeals(c.var.scope)),
     )
     .post("/mutations", v("json", crmWrite), scopes.workspace("json"), async (c) =>

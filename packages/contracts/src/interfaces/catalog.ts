@@ -5,7 +5,7 @@ import { z } from "zod";
  * The components an interface spec can use. The renderer maps each one to a Substrate design
  * system component, so agents choose structure and data, never styling.
  */
-export interface InterfaceComponent {
+interface InterfaceComponent {
   description: string;
   props: z.ZodObject;
   /** The element may list children. */
@@ -20,7 +20,7 @@ const text = z.string().max(2000);
 const label = z.string().trim().min(1).max(200);
 const httpsUrl = z.url({ protocol: /^https$/ }).max(2000);
 
-export const recordLinkTypes = recordTypesWith("interfaceLink", true);
+const recordLinkTypes = recordTypesWith("interfaceLink", true);
 
 export const dataColumnFormats = [
   "text",

@@ -1,4 +1,4 @@
-import { defaultPresencePreferences } from "@substrate/contracts/presence";
+import { defaultPresencePreferences, type PresenceActivity } from "@substrate/contracts/presence";
 import type { StoredPresencePreferences } from "@substrate/database/trusted";
 
 import { environment } from "../../../environment";
@@ -37,7 +37,7 @@ async function fixture() {
     operation: "open" | "renew" | "close" | "read",
     id = "",
     sequence = 0,
-    activity: "active" | "away" = "away",
+    activity: PresenceActivity = "away",
     p = preference,
   ) => store.mutate(person, operation, id, sequence, activity, p);
   return { topic, store, client, person, preference, prefix, key, mutate };

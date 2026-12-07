@@ -4,8 +4,16 @@ import {
   interactionOrigins,
   interactionWrite,
 } from "../../context/interactions.ts";
-import { recordLinks } from "./links.ts";
-import { byAction, id, page, pageInput, requestId, timestamp } from "./shared.ts";
+import {
+  byAction,
+  id,
+  jsonRecord,
+  page,
+  pageInput,
+  recordResult,
+  requestId,
+  timestamp,
+} from "./shared.ts";
 import { z } from "zod";
 
 export const contactDetailActions = [
@@ -20,15 +28,11 @@ export const contactDetailActions = [
   "removeUrl",
 ] as const;
 const detailText = z.string().trim().min(1).max(1000).nullable().optional();
-const record = z.record(z.string(), z.json());
-export const contactRecordDetail = z.object({ record, linked: recordLinks });
-export { record as interactionRecordDetail };
-const recordResult = z.object({ record: z.object({ entityId: id }).catchall(z.json()) });
 const contactResult = z.object({
-  record: record.describe("The full contact record."),
+  record: jsonRecord.describe("The full contact record."),
 });
 const interactionItems = z.object({
-  items: z.array(record),
+  items: z.array(jsonRecord),
   nextCursor: z
     .string()
     .nullable()
@@ -67,7 +71,7 @@ export const contactTools = {
         cursor: pageInput.cursor,
       })
       .strict(),
-    output: page(record),
+    output: page(jsonRecord),
   },
   create_contact: {
     targets: [

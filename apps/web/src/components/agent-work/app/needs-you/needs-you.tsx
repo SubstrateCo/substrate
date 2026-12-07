@@ -1,3 +1,4 @@
+import { hiddenConversation } from "@substrate/contracts/agent-work";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import { conversationName } from "@substrate/contracts/messaging/conversations";
 
@@ -26,7 +27,6 @@ import {
   type AttentionEntry,
   type AttentionGroup,
 } from "@/lib/agent-work/attention/inbox";
-import { hiddenConversation } from "@/lib/agent-work/hidden-records";
 import { agentLink, messageLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { useNeedsYouAgents } from "@/queries/agent-work/needs-you";

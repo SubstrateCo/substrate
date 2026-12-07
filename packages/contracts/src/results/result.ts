@@ -13,9 +13,9 @@ export const serviceErrorCodes = [
 ] as const;
 
 export type ServiceErrorCode = (typeof serviceErrorCodes)[number];
-export type ServiceErrorKind = "access" | "validation" | "conflict" | "server";
+type ServiceErrorKind = "access" | "validation" | "conflict" | "server";
 
-export const serviceErrorKinds = {
+const serviceErrorKinds = {
   INVALID_INPUT: "validation",
   UNAUTHENTICATED: "access",
   FORBIDDEN: "access",

@@ -48,7 +48,7 @@ export const staleProposalError =
  * deleted record has nothing to open, so its receipt only names it. done is a call whose result
  * names no single record.
  */
-export const proposalReceipt = z.discriminatedUnion("kind", [
+const proposalReceipt = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("message"),
     id,

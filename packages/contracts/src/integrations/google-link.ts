@@ -8,7 +8,7 @@ export const googleLinkTicketInput = z.strictObject({ product: googleProduct });
 export const googleLinkTicket = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 
 /** The settings page that each product's link returns to. */
-export const googleProductSettingsPath = {
+const googleProductSettingsPath = {
   calendar: "/calendar?section=settings",
 } as const satisfies Record<GoogleProduct, string>;
 
@@ -24,7 +24,7 @@ export function googleLinkReturnPath(product: GoogleProduct, outcome: GoogleLink
 }
 
 /** The public API page that turns a ticket into Google's consent screen in the system browser. */
-export const googleLinkStartPath = "/api/v1/integrations/google/link/start";
+const googleLinkStartPath = "/api/v1/integrations/google/link/start";
 /** Any value reaches the start page, which shows its expired page for a bad ticket. */
 export const googleLinkStartQuery = z.object({ ticket: z.string().catch("") });
 

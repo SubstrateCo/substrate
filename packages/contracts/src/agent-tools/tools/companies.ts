@@ -1,13 +1,9 @@
 import { companyWrite, contactsList, contactWrite } from "../../contacts/input.ts";
-import { recordLinks } from "./links.ts";
-import { byAction, id, page, pageInput, requestId } from "./shared.ts";
+import { byAction, id, jsonRecord, page, pageInput, recordResult, requestId } from "./shared.ts";
 import { z } from "zod";
 
-const record = z.record(z.string(), z.json());
-export const companyRecordDetail = z.object({ record, linked: recordLinks });
-const recordResult = z.object({ record: z.object({ entityId: id }).catchall(z.json()) });
 const contactResult = z.object({
-  record: record.describe("The full company record."),
+  record: jsonRecord.describe("The full company record."),
 });
 const mutations = byAction([...companyWrite.options, ...contactWrite.options]);
 
@@ -24,7 +20,7 @@ export const companyTools = {
         cursor: pageInput.cursor,
       })
       .strict(),
-    output: page(record),
+    output: page(jsonRecord),
   },
   create_company: {
     targets: [{ field: "sourceMessageId", access: "message" }],

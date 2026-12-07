@@ -1,12 +1,12 @@
 import {
+  meetingParticipantInput,
   partytracksAnswer,
   partytracksClose,
   partytracksConnection,
-  partytracksContext,
   partytracksQuality,
   partytracksSourceHeaders,
   partytracksTracks,
-} from "@substrate/contracts/meeting-partytracks";
+} from "@substrate/contracts/meetings";
 import { serviceErrorCodes, type ServiceResult } from "@substrate/contracts/result";
 
 import { respond, v } from "../../shared/http";
@@ -49,12 +49,15 @@ export function createPartytracksRoutes(meetings: MeetingService, scopes: Scopes
         { status },
       );
     })
-    .post("/sessions/new", v("query", partytracksContext), scopes.workspace("query"), async (c) =>
-      sdkResponse(c, await service.session(c.var.scope, c.req.valid("query"))),
+    .post(
+      "/sessions/new",
+      v("query", meetingParticipantInput),
+      scopes.workspace("query"),
+      async (c) => sdkResponse(c, await service.session(c.var.scope, c.req.valid("query"))),
     )
     .post(
       "/sessions/:sessionId/tracks/new",
-      v("query", partytracksContext),
+      v("query", meetingParticipantInput),
       v("param", partytracksConnection),
       v("json", partytracksTracks),
       v("header", partytracksSourceHeaders),
@@ -75,7 +78,7 @@ export function createPartytracksRoutes(meetings: MeetingService, scopes: Scopes
     )
     .put(
       "/sessions/:sessionId/renegotiate",
-      v("query", partytracksContext),
+      v("query", meetingParticipantInput),
       v("param", partytracksConnection),
       v("json", partytracksAnswer),
       scopes.workspace("query"),
@@ -92,7 +95,7 @@ export function createPartytracksRoutes(meetings: MeetingService, scopes: Scopes
     )
     .delete(
       "/sessions/:sessionId",
-      v("query", partytracksContext),
+      v("query", meetingParticipantInput),
       v("param", partytracksConnection),
       scopes.workspace("query"),
       async (c) =>
@@ -103,7 +106,7 @@ export function createPartytracksRoutes(meetings: MeetingService, scopes: Scopes
     )
     .put(
       "/sessions/:sessionId/tracks/close",
-      v("query", partytracksContext),
+      v("query", meetingParticipantInput),
       v("param", partytracksConnection),
       v("json", partytracksClose),
       scopes.workspace("query"),
@@ -120,7 +123,7 @@ export function createPartytracksRoutes(meetings: MeetingService, scopes: Scopes
     )
     .put(
       "/sessions/:sessionId/tracks/update",
-      v("query", partytracksContext),
+      v("query", meetingParticipantInput),
       v("param", partytracksConnection),
       v("json", partytracksQuality),
       scopes.workspace("query"),

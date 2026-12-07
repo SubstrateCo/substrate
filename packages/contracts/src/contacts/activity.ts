@@ -6,7 +6,7 @@ export const contactActivityActions = [
   "interaction_updated",
   "interaction_deleted",
 ] as const;
-export type ContactActivityAction = (typeof contactActivityActions)[number];
+type ContactActivityAction = (typeof contactActivityActions)[number];
 
 export const contactActivityLabels = {
   interaction_created: "Recorded customer interaction",

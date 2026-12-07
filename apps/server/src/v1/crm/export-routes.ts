@@ -1,4 +1,4 @@
-import { crmRecordExport } from "@substrate/contracts/crm/export";
+import { crmRecordExport } from "@substrate/contracts/crm/input";
 
 import { exportResponse } from "../../shared/export/export";
 import { respond, v } from "../../shared/http";

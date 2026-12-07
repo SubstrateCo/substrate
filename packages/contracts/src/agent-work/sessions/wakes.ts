@@ -88,7 +88,7 @@ export type AgentWakeRequestDetail = z.infer<typeof agentWakeRequestDetail>;
 const ref = z.string().min(1);
 
 /** A message body for the home desktop, returned only while the owner can see the message. */
-export const agentSourceMessage = z.object({
+const agentSourceMessage = z.object({
   attachments: z.array(attachmentRef).optional(),
   id: ref,
   conversationId: ref,

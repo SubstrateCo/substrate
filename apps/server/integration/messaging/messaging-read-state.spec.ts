@@ -1,4 +1,4 @@
-import type { threadFollowInput } from "@substrate/contracts/messaging/read-state";
+import type { threadFollowInput } from "@substrate/contracts/messaging/input";
 
 import { concurrently, result } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";

@@ -1,4 +1,4 @@
-import { meetingWindowName, meetingWindowPath } from "@substrate/contracts/desktop/meeting-window";
+import { meetingWindowName, meetingWindowPath } from "@substrate/contracts/desktop/links";
 
 import type { MessageLocation } from "@/queries/messaging/messages/new-messages";
 

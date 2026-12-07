@@ -1,4 +1,4 @@
-import type { StorageScope } from "@substrate/contracts/files/scope";
+import type { StorageScope } from "@substrate/contracts/files/input";
 
 export interface PrivateFile {
   uri: string;

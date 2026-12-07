@@ -1,8 +1,7 @@
 import { utcTimestamp } from "../timestamps.ts";
-import { organizationId } from "../workspace.ts";
+import { workspaceInput } from "../workspace.ts";
 import { z } from "zod";
 
-const workspace = z.object({ organizationId });
 /** A query string sends one ID as a string and several as an array. */
 const calendarEntityIds = z
   .union([z.uuid(), z.array(z.uuid()).max(50)])
@@ -25,8 +24,8 @@ export const interactionParticipants = z
   .max(50)
   .transform((ids) => [...new Set(ids)]);
 
-export const interactionRecord = workspace.extend({ entityId: z.uuid() });
-export const contactInteractionList = workspace.extend({ contactEntityId: z.uuid() });
+export const interactionRecord = workspaceInput.extend({ entityId: z.uuid() });
+export const contactInteractionList = workspaceInput.extend({ contactEntityId: z.uuid() });
 export const interactionFields = z.object({
   participants: interactionParticipants,
   kind: z.enum(interactionKinds),
@@ -35,8 +34,8 @@ export const interactionFields = z.object({
   summary: z.string().trim().min(1).max(10000),
 });
 export const interactionWrite = z.discriminatedUnion("action", [
-  workspace.extend({ action: z.literal("createInteraction"), ...interactionFields.shape }),
-  workspace.extend({
+  workspaceInput.extend({ action: z.literal("createInteraction"), ...interactionFields.shape }),
+  workspaceInput.extend({
     action: z.literal("publishInteraction"),
     ...interactionFields.shape,
     messageId: z.uuid(),
@@ -58,7 +57,7 @@ export const interactionWrite = z.discriminatedUnion("action", [
 ]);
 export type InteractionWrite = z.output<typeof interactionWrite>;
 
-export const interactionPeriod = workspace
+export const interactionPeriod = workspaceInput
   .extend({
     from: utcTimestamp,
     until: utcTimestamp,

@@ -1,4 +1,4 @@
-import type { ConversationDraft } from "@substrate/contracts/messaging/drafts";
+import type { ConversationDraft } from "@substrate/contracts/messaging/forms";
 import { messagingLimits } from "@substrate/contracts/messaging/input";
 import type { PickedRecipient, PickerPerson } from "@substrate/contracts/people/picker";
 

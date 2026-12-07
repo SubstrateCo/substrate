@@ -7,7 +7,7 @@ export type JsonObject = { [field: string]: JsonValue };
 
 /** MCP results larger than this are written to the agent folder and returned as a reference. */
 export const mcpOutputOffloadBytes = 8 * 1024;
-export const offloadedOutput = z.object({
+const offloadedOutput = z.object({
   summary: z.string(),
   truncated: z.literal(true),
   path: z.string(),

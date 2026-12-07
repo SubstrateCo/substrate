@@ -1,3 +1,4 @@
+import type { TurnPlace } from "../../agent-tools/turn-context.ts";
 import { agentRequestResponse, type AgentRequestResponse } from "../../harness-runtime/requests.ts";
 import type { InboxSource, TurnAttentionReason } from "../sessions/turns.ts";
 import type { AgentStatusView } from "../status.ts";
@@ -14,7 +15,7 @@ import { z } from "zod";
  * Where a request belongs, as the viewer can see it now. hidden carries no IDs or names; the UI
  * shows "A conversation you can't open". none is work without a conversation, such as a routine.
  */
-export type AgentRequestPlace =
+type AgentRequestPlace =
   | {
       access: "visible";
       conversationId: string;
@@ -71,7 +72,7 @@ export type AgentRequestView = AgentVisibleRequestView | AgentHiddenRequestView;
  * Where a turn or item belongs, as the owner can see it now: the session's place, or null when
  * it has none or the owner cannot open its conversation.
  */
-export type AgentWorkPlace = { conversationId: string; threadId: string | null } | null;
+export type AgentWorkPlace = TurnPlace | null;
 
 /** A turn that waits for its owner to retry, start fresh or dismiss it. */
 export interface AgentAttentionTurnView {

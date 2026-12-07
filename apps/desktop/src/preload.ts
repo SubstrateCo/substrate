@@ -1,6 +1,5 @@
 import {
   agentWorkChangeChannel,
-  agentWorkChannel,
   type AgentWorkChange,
 } from "@substrate/contracts/agent-work/desktop";
 import * as agentWorkIPC from "@substrate/contracts/agent-work/ipc";
@@ -10,23 +9,16 @@ import { exposeBridge } from "@substrate/contracts/desktop/ipc";
 import * as meetingAlertIPC from "@substrate/contracts/desktop/meeting-alert-ipc";
 import * as settingsIPC from "@substrate/contracts/desktop/settings-ipc";
 import * as updatesIPC from "@substrate/contracts/desktop/updates-ipc";
-import {
-  desktopSettingsChannel,
-  fullscreenChannel,
-  windowChannel,
-  type DesktopSettingsAPI,
-  type DesktopWindowAPI,
-} from "@substrate/contracts/desktop/window";
 import * as windowIPC from "@substrate/contracts/desktop/window-ipc";
 import * as harnessIPC from "@substrate/contracts/harness/ipc";
 import * as interfacesIPC from "@substrate/contracts/interfaces/ipc";
 import {
   realtimeChannel,
   realtimeEventChannel,
+  realtimeMethods,
   type RealtimeAPI,
   type RealtimeUpdate,
 } from "@substrate/contracts/realtime";
-import * as realtimeIPC from "@substrate/contracts/realtime/ipc";
 
 import { exposeMediaBridge } from "./media-preload.ts";
 import { isTrustedFrame } from "./trusted-frame.ts";
@@ -54,7 +46,7 @@ if (isTrustedFrame()) {
     exposeBridge(attentionIPC.channel, attentionIPC.methods, ipcRenderer.invoke.bind(ipcRenderer)),
   );
   const realtime: RealtimeAPI = {
-    ...exposeBridge(realtimeChannel, realtimeIPC.methods, ipcRenderer.invoke.bind(ipcRenderer)),
+    ...exposeBridge(realtimeChannel, realtimeMethods, ipcRenderer.invoke.bind(ipcRenderer)),
     onEvent: (callback: (event: RealtimeUpdate) => void) => {
       const listener = (_event: Electron.IpcRendererEvent, value: RealtimeUpdate) =>
         callback(value);
@@ -63,14 +55,14 @@ if (isTrustedFrame()) {
     },
   };
   contextBridge.exposeInMainWorld("substrateRealtime", realtime);
-  const windowAPI: DesktopWindowAPI = {
+  const windowAPI: windowIPC.DesktopWindowAPI = {
     platform: process.platform,
     production: process.argv.includes("--substrate-production"),
-    ...exposeBridge(windowChannel, windowIPC.methods, ipcRenderer.invoke.bind(ipcRenderer)),
+    ...exposeBridge(windowIPC.channel, windowIPC.methods, ipcRenderer.invoke.bind(ipcRenderer)),
     onFullscreenChange: (callback) => {
       const listener = (_event: Electron.IpcRendererEvent, value: boolean) => callback(value);
-      ipcRenderer.on(fullscreenChannel, listener);
-      return () => ipcRenderer.removeListener(fullscreenChannel, listener);
+      ipcRenderer.on(windowIPC.fullscreenChannel, listener);
+      return () => ipcRenderer.removeListener(windowIPC.fullscreenChannel, listener);
     },
   };
   contextBridge.exposeInMainWorld("substrateWindow", windowAPI);
@@ -83,8 +75,8 @@ if (isTrustedFrame()) {
       ipcRenderer.invoke.bind(ipcRenderer),
     ),
   );
-  const settings: DesktopSettingsAPI = exposeBridge(
-    desktopSettingsChannel,
+  const settings: settingsIPC.DesktopSettingsAPI = exposeBridge(
+    settingsIPC.channel,
     settingsIPC.methods,
     ipcRenderer.invoke.bind(ipcRenderer),
   );
@@ -126,7 +118,11 @@ if (isTrustedFrame()) {
     ),
   );
   contextBridge.exposeInMainWorld("substrateAgentWork", {
-    ...exposeBridge(agentWorkChannel, agentWorkIPC.methods, ipcRenderer.invoke.bind(ipcRenderer)),
+    ...exposeBridge(
+      agentWorkIPC.channel,
+      agentWorkIPC.methods,
+      ipcRenderer.invoke.bind(ipcRenderer),
+    ),
     onChange: (callback: (change: AgentWorkChange) => void) => {
       const listener = (_event: Electron.IpcRendererEvent, value: AgentWorkChange) =>
         callback(value);

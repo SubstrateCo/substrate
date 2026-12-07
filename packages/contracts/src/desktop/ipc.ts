@@ -1,10 +1,10 @@
 import { z } from "zod";
 
-export interface BridgeMethod {
+interface BridgeMethod {
   input: z.ZodType;
   output?: z.ZodType;
 }
-export type BridgeMethods = Record<string, BridgeMethod>;
+type BridgeMethods = Record<string, BridgeMethod>;
 /** A value the renderer sends through Electron's structured clone. Main parses it with the method's input schema. */
 export type IpcValue =
   | string

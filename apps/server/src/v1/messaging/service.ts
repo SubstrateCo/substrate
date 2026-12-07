@@ -1,5 +1,4 @@
 import type {
-  workspaceInput,
   conversationListInput,
   messageListInput,
   conversationInput,
@@ -24,6 +23,7 @@ import type {
   moveThreadInput,
 } from "@substrate/contracts/messaging/input";
 import type { conversationLinksInput } from "@substrate/contracts/urls/input";
+import type { workspaceInput } from "@substrate/contracts/workspace";
 
 import type { createCommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";

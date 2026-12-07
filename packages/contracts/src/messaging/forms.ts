@@ -28,6 +28,8 @@ export function createConversationFormSchema(kind: StartableConversationKind) {
   });
 }
 
+export type ConversationDraft = z.infer<ReturnType<typeof createConversationFormSchema>>;
+
 export const addMembersFormSchema = z.object({
   recipients: z
     .custom<PickedRecipient[]>()

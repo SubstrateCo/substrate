@@ -5,7 +5,7 @@ import type {
   AgentWorkSessionView,
   AgentWorkTurnView,
 } from "@substrate/contracts/agent-work";
-import { wakeReason } from "@substrate/contracts/agent-work";
+import { hiddenConversation, wakeReason } from "@substrate/contracts/agent-work";
 
 import { Link } from "@tanstack/react-router";
 
@@ -25,7 +25,6 @@ import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { hiddenConversation } from "@/lib/agent-work/hidden-records";
 import { outputLabel, outputLink } from "@/lib/agent-work/links";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
 import { turnLabel, turnTone } from "@/lib/agent-work/status";

@@ -1,4 +1,4 @@
-import type { StorageScope } from "@substrate/contracts/files/scope";
+import type { StorageScope } from "@substrate/contracts/files/input";
 
 import { fetchPrivateBytes } from "./bytes";
 import { privateFiles } from "./private-files";

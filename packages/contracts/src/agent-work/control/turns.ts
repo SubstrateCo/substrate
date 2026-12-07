@@ -110,7 +110,7 @@ export const recoveryDecision = z.discriminatedUnion("action", [
 export type RecoveryDecision = z.infer<typeof recoveryDecision>;
 
 /** Input claimed for a running attempt during reconciliation. */
-export const hostSteerResult = z.object({
+const hostSteerResult = z.object({
   /** Items now submitted to the turn as steered. Steer each one, then report its result. */
   items: z.array(hostItem),
   /** Owner items wait for this turn's folder: wrap up a long unattended turn. */
@@ -138,8 +138,5 @@ export type HostReconcileResult = z.infer<typeof hostReconcileResult>;
 /** POST /host/receipts */
 export const hostReceiptResult = z.object({});
 
-/** POST /host/items */
-export const hostSubmitItemResult = z.object({ created: z.boolean() });
-
-/** POST /host/reflect */
-export const hostSubmitReflectResult = z.object({ created: z.boolean() });
+/** POST /host/items and POST /host/reflect */
+export const hostSubmitResult = z.object({ created: z.boolean() });

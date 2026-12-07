@@ -1,4 +1,4 @@
-import type { ScreenCaptureFailure } from "@substrate/contracts/desktop/media";
+import type { ScreenCaptureFailure } from "@substrate/contracts/desktop/media-ipc";
 
 import { createScreenCaptureSelection } from "./selection.ts";
 import { describe, expect, test } from "bun:test";

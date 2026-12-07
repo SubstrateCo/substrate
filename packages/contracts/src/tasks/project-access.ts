@@ -1,6 +1,7 @@
 import type { PermissionLevel } from "../access/levels";
+import type { ActorType } from "../records/registry";
 
-type ProjectActor = { entityId: string; type: "human" | "agent"; assignable: boolean };
+type ProjectActor = { entityId: string; type: ActorType; assignable: boolean };
 /** One actor's direct project access. */
 export type ProjectGrant = { actorEntityId: string; level: PermissionLevel };
 type ProjectPeople<T> = { actors: readonly T[]; members: readonly ProjectGrant[] };

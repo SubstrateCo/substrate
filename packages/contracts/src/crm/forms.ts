@@ -48,7 +48,7 @@ export function dealFormSchema({ creating }: { creating: boolean }) {
     });
 }
 
-export type DealFormValues = z.input<ReturnType<typeof dealFormSchema>>;
+type DealFormValues = z.input<ReturnType<typeof dealFormSchema>>;
 
 export function toDealFields(values: DealFormValues) {
   const amount = values.amount.trim() || null;
@@ -76,7 +76,7 @@ export const dealTransitionFormSchema = z
     path: ["lostReason"],
   });
 
-export type DealTransitionFormValues = z.input<typeof dealTransitionFormSchema>;
+type DealTransitionFormValues = z.input<typeof dealTransitionFormSchema>;
 
 export function toDealTransitionInput(values: DealTransitionFormValues) {
   return {
@@ -98,7 +98,7 @@ export const followUpFormSchema = z.object({
   consent: z.boolean().refine((consent) => consent, "Approve sharing this task with the project."),
 });
 
-export type FollowUpFormValues = z.input<typeof followUpFormSchema>;
+type FollowUpFormValues = z.input<typeof followUpFormSchema>;
 
 export function toFollowUpFields(values: FollowUpFormValues) {
   return {
@@ -138,7 +138,7 @@ export const pipelineFormSchema = z.object({
     .max(20),
 });
 
-export type PipelineFormValues = z.input<typeof pipelineFormSchema>;
+type PipelineFormValues = z.input<typeof pipelineFormSchema>;
 
 export function toStagesInput(values: PipelineFormValues) {
   return values.stages.map(({ id, name }) => ({ id, name: name.trim() }));

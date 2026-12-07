@@ -36,9 +36,6 @@ export type SharingConfirmation = {
 
 export const sharingInvitationInput = z.object({ invitationId: z.uuid() });
 export const sharingAcceptInput = sharingInvitationInput.extend({ organizationId });
-export const sharingDisconnectInput = conversationTargetInput.extend({
-  partnerOrganizationId: organizationId,
-});
 export const sharingRemoveInput = conversationTargetInput.extend({ actorId: z.uuid() });
 export const sharingOrganizationInput = conversationTargetInput.extend({
   partnerOrganizationId: organizationId,

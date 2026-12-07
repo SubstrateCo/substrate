@@ -1,20 +1,14 @@
 import {
   agentActivityInput,
   approveRoutineInput,
-  listRoutinesInput,
   listSubscriptionsInput,
   ownerCreateRoutineInput,
   ownerCreateSubscriptionInput,
-  ownerDeleteRoutineInput,
-  ownerDeleteSubscriptionInput,
+  ownerScopeInput,
   ownerUpdateRoutineInput,
   ownerUpdateSubscriptionInput,
   requestSubscriptionReviewInput,
-  routineParams,
-  subscriptionParams,
-  workCommandInput,
   workParams,
-  workReadInput,
 } from "@substrate/contracts/agent-work";
 
 import { respond, v } from "../../shared/http";
@@ -24,7 +18,7 @@ import { Hono } from "hono";
 
 export function createWorkRoutes(work: WorkService, scopes: Scopes) {
   const command = <P extends string>(path: P) =>
-    [path, v("param", workParams), v("json", workCommandInput), scopes.workspace("json")] as const;
+    [path, v("param", workParams), v("json", ownerScopeInput), scopes.workspace("json")] as const;
   return new Hono<ScopeEnv>()
     .get(
       "/agents/:id/activity",
@@ -37,21 +31,21 @@ export function createWorkRoutes(work: WorkService, scopes: Scopes) {
     .get(
       "/agents/:id/routines",
       v("param", workParams),
-      v("query", listRoutinesInput),
+      v("query", ownerScopeInput),
       scopes.workspace("query"),
       async (c) => respond(c, await work.listRoutines(c.var.scope, c.req.valid("param").id)),
     )
     .get(
       "/conversations/:id/work",
       v("param", workParams),
-      v("query", workReadInput),
+      v("query", ownerScopeInput),
       scopes.workspace("query"),
       async (c) => respond(c, await work.conversationWork(c.var.scope, c.req.valid("param").id)),
     )
     .get(
       "/turns/:id",
       v("param", workParams),
-      v("query", workReadInput),
+      v("query", ownerScopeInput),
       scopes.workspace("query"),
       async (c) => respond(c, await work.turn(c.var.scope, c.req.valid("param").id)),
     )
@@ -87,7 +81,7 @@ export function createWorkRoutes(work: WorkService, scopes: Scopes) {
     )
     .patch(
       "/routines/:id",
-      v("param", routineParams),
+      v("param", workParams),
       v("json", ownerUpdateRoutineInput),
       scopes.workspace("json"),
       async (c) =>
@@ -98,14 +92,14 @@ export function createWorkRoutes(work: WorkService, scopes: Scopes) {
     )
     .delete(
       "/routines/:id",
-      v("param", routineParams),
-      v("query", ownerDeleteRoutineInput),
+      v("param", workParams),
+      v("query", ownerScopeInput),
       scopes.workspace("query"),
       async (c) => respond(c, await work.deleteRoutine(c.var.scope, c.req.valid("param").id)),
     )
     .post(
       "/routines/:id/approve",
-      v("param", routineParams),
+      v("param", workParams),
       v("json", approveRoutineInput),
       scopes.workspace("json"),
       async (c) =>
@@ -143,7 +137,7 @@ export function createWorkRoutes(work: WorkService, scopes: Scopes) {
     )
     .patch(
       "/subscriptions/:id",
-      v("param", subscriptionParams),
+      v("param", workParams),
       v("json", ownerUpdateSubscriptionInput),
       scopes.workspace("json"),
       async (c) =>
@@ -154,8 +148,8 @@ export function createWorkRoutes(work: WorkService, scopes: Scopes) {
     )
     .delete(
       "/subscriptions/:id",
-      v("param", subscriptionParams),
-      v("query", ownerDeleteSubscriptionInput),
+      v("param", workParams),
+      v("query", ownerScopeInput),
       scopes.workspace("query"),
       async (c) => respond(c, await work.deleteSubscription(c.var.scope, c.req.valid("param").id)),
     );

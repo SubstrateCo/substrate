@@ -1,4 +1,4 @@
-import type { CrmExport } from "@substrate/contracts/crm/export";
+import type { CrmExport } from "@substrate/contracts/crm/input";
 
 import { useMutation } from "@tanstack/react-query";
 

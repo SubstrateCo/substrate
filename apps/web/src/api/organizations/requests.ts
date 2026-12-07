@@ -1,11 +1,11 @@
 import { type ApiInput, readResult } from "@substrate/contracts/http-result";
-import type { organizationWorkspace } from "@substrate/contracts/organizations/input";
 import type { manageResource } from "@substrate/contracts/organizations/resources";
+import type { workspaceInput } from "@substrate/contracts/workspace";
 
 import { api } from "../client";
 import type { z } from "zod";
 
-type Input = ApiInput<z.input<typeof organizationWorkspace>>;
+type Input = ApiInput<z.input<typeof workspaceInput>>;
 
 export const getCurrentOrganization = ({ data, signal }: Input) =>
   readResult(api.organizations.current.$get({ query: data }, { init: { signal } }));
@@ -21,7 +21,7 @@ export const getOrganizationPeople = ({ data, signal }: Input) =>
 export const getInvitationLink = ({
   data: { organizationId, invitationId },
   signal,
-}: ApiInput<z.input<typeof organizationWorkspace> & { invitationId: string }>) =>
+}: ApiInput<z.input<typeof workspaceInput> & { invitationId: string }>) =>
   readResult(
     api.organizations.invitations[":invitationId"].link.$get(
       { param: { invitationId }, query: { organizationId } },

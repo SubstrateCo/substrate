@@ -1,4 +1,4 @@
-import type { MeetingRingState } from "@substrate/contracts/meeting-rings";
+import type { MeetingRingState } from "@substrate/contracts/meetings";
 
 import { actors } from "../../../core/actors/schema";
 import { idColumn } from "../../../core/ids";

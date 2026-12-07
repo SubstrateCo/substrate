@@ -1,11 +1,10 @@
 import { harnessConfiguration, turnContextSchema } from "@substrate/contracts/agent-tools";
 import {
-  localToolRequest,
   workspaceApiResult,
   type LocalToolProxy,
   type WorkspaceApiProxy,
 } from "@substrate/contracts/agent-tools/mcp";
-import { mcpTools } from "@substrate/contracts/agent-tools/tools";
+import { localToolCall, mcpTools } from "@substrate/contracts/agent-tools/tools";
 import type { AgentCatalog } from "@substrate/contracts/agents";
 import type { IpcValue } from "@substrate/contracts/desktop/ipc";
 import {
@@ -18,6 +17,7 @@ import {
   harnessSessionRefSchema,
   harnessSignInStateSchema,
   commandSchema,
+  interruptReceiptSchema,
   skillPackagesSchema,
   skillSourcePreviewSchema,
   type HarnessCommand,
@@ -64,7 +64,6 @@ const methodSchema = z.enum(harnessMethods);
 const localMethodSchema = z.enum(localHarnessMethods);
 const signInMethodSchema = z.enum(signInHarnessMethods);
 const installMethodSchema = z.enum(installHarnessMethods);
-const interruptReceiptSchema = z.object({ stillQueuedInputIds: z.array(z.string()).optional() });
 
 class CommandFailure extends Error {}
 
@@ -167,7 +166,7 @@ export function createHarnessController(options: {
     return async (raw) => {
       if (current !== generation || !localToolHandler)
         throw new Error("Local tools are unavailable.");
-      const request = localToolRequest.parse(raw);
+      const request = localToolCall.parse(raw);
       mcpTools[request.tool].input.parse(request.input);
       return workspaceApiResult.parse(await localToolHandler(request));
     };

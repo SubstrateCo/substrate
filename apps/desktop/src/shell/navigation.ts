@@ -1,5 +1,8 @@
-import { desktopOrigin } from "@substrate/contracts/desktop/links";
-import { meetingWindowName, meetingWindowPath } from "@substrate/contracts/desktop/meeting-window";
+import {
+  desktopOrigin,
+  meetingWindowName,
+  meetingWindowPath,
+} from "@substrate/contracts/desktop/links";
 
 export const applicationURL = new URL(process.env.SUBSTRATE_WEB_URL ?? "http://localhost:3000")
   .origin;

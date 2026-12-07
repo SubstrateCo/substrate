@@ -1,6 +1,5 @@
 import {
   askRequestPayload,
-  askQuestionId,
   agentAsk,
   denyResponse,
   responseMatchesPayload,
@@ -81,7 +80,7 @@ test("reply.ask becomes one question that accepts only its own answer", () => {
     title: "The agent has a question",
     questions: [
       {
-        id: askQuestionId,
+        id: "answer",
         header: "",
         question: "Ship today?",
         options: [],
@@ -98,9 +97,9 @@ test("reply.ask becomes one question that accepts only its own answer", () => {
     agentAsk.parse({ question: "Which?", options: [{ label: "A" }], allowCustom: false }),
   );
   expect(choice.type === "questions" && choice.questions[0]!.allowCustom).toBe(false);
-  expect(
-    responseMatchesPayload(payload, { type: "questions", answers: { [askQuestionId]: ["Yes"] } }),
-  ).toBe(true);
+  expect(responseMatchesPayload(payload, { type: "questions", answers: { answer: ["Yes"] } })).toBe(
+    true,
+  );
   expect(responseMatchesPayload(payload, { type: "questions", answers: { other: ["Yes"] } })).toBe(
     false,
   );

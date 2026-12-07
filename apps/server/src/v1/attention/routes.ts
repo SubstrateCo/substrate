@@ -1,4 +1,4 @@
-import { focusInput } from "@substrate/contracts/attention";
+import { workspaceInput } from "@substrate/contracts/workspace";
 
 import { respond, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
@@ -14,7 +14,7 @@ export function createAttentionRoutes(service: AttentionService, scopes: Scopes)
     );
   const workspace = new Hono<ScopeEnv>().get(
     "/focus",
-    v("query", focusInput),
+    v("query", workspaceInput),
     scopes.workspace("query"),
     async (c) => respond(c, await service.focus(c.var.scope)),
   );

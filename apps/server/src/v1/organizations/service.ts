@@ -1,6 +1,5 @@
 import type { AppId } from "@substrate/contracts/apps";
-import { canShareInvitation } from "@substrate/contracts/auth/roles";
-import { organizationSettingsAccess } from "@substrate/contracts/auth/settings-access";
+import { canShareInvitation, organizationSettingsAccess } from "@substrate/contracts/auth/roles";
 import { desktopHandoffURL } from "@substrate/contracts/desktop/links";
 import type { manageResource } from "@substrate/contracts/organizations/resources";
 

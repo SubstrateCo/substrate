@@ -1,7 +1,7 @@
+import { workParams } from "@substrate/contracts/agent-work";
 import {
   hostReconcileInput,
   hostFinishInput,
-  hostParams,
   hostProgressInput,
   hostRecoverInput,
   hostRetryLaterInput,
@@ -24,7 +24,7 @@ export function createHostRoutes(host: HostService, scopes: Scopes) {
     )
     .post(
       "/host/turns/:id/start",
-      v("param", hostParams),
+      v("param", workParams),
       v("json", hostStartInput),
       scopes.device("json"),
       async (c) =>
@@ -32,7 +32,7 @@ export function createHostRoutes(host: HostService, scopes: Scopes) {
     )
     .post(
       "/host/turns/:id/progress",
-      v("param", hostParams),
+      v("param", workParams),
       v("json", hostProgressInput),
       scopes.device("json"),
       async (c) =>
@@ -40,7 +40,7 @@ export function createHostRoutes(host: HostService, scopes: Scopes) {
     )
     .post(
       "/host/turns/:id/finish",
-      v("param", hostParams),
+      v("param", workParams),
       v("json", hostFinishInput),
       scopes.device("json"),
       async (c) =>
@@ -48,7 +48,7 @@ export function createHostRoutes(host: HostService, scopes: Scopes) {
     )
     .post(
       "/host/turns/:id/retry-later",
-      v("param", hostParams),
+      v("param", workParams),
       v("json", hostRetryLaterInput),
       scopes.device("json"),
       async (c) =>
@@ -59,7 +59,7 @@ export function createHostRoutes(host: HostService, scopes: Scopes) {
     )
     .post(
       "/host/turns/:id/recover",
-      v("param", hostParams),
+      v("param", workParams),
       v("json", hostRecoverInput),
       scopes.device("json"),
       async (c) =>

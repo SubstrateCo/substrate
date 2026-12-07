@@ -1,4 +1,3 @@
-import { workspaceInput } from "@substrate/contracts/messaging/input";
 import {
   createSidebarSectionInput,
   deleteSidebarSectionInput,
@@ -7,6 +6,7 @@ import {
   renameSidebarSectionInput,
   reorderSidebarSectionsInput,
 } from "@substrate/contracts/messaging/sidebar";
+import { workspaceInput } from "@substrate/contracts/workspace";
 
 import { respond, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope/scope";

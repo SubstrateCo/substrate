@@ -1,5 +1,5 @@
 import type { BridgeAPI } from "../desktop/ipc.ts";
-import { interfaceHost } from "./definition.ts";
+import { interfaceHost, interfaceLimits } from "./definition.ts";
 import { interfaceFetchRequest, interfaceFetchResponse } from "./runtime.ts";
 import { z } from "zod";
 
@@ -11,7 +11,7 @@ export const channel = "substrate:interfaces";
 export const methods = {
   fetch: {
     input: z.strictObject({
-      hosts: z.array(interfaceHost).max(10),
+      hosts: z.array(interfaceHost).max(interfaceLimits.hosts),
       request: interfaceFetchRequest,
     }),
     output: interfaceFetchResponse,

@@ -1,7 +1,6 @@
-import { meetingDescription, meetingParticipantInput, meetingTrackKind } from "./meetings.ts";
+import { meetingAnswer, meetingDescription, meetingOffer, meetingTrackKind } from "./meetings.ts";
 import { z } from "zod";
 
-export const partytracksContext = meetingParticipantInput;
 const resourceId = z.string().min(1).max(256);
 export const partytracksConnection = z.object({ sessionId: resourceId });
 const mid = z.string().min(1).max(64);
@@ -23,18 +22,18 @@ export const partytracksTracks = z.object({
   sessionDescription: meetingDescription.optional(),
 });
 export const partytracksAnswer = z.object({
-  sessionDescription: meetingDescription.extend({ type: z.literal("answer") }),
+  sessionDescription: meetingAnswer,
 });
 export const partytracksClose = z.object({
   tracks: z.array(z.object({ mid })).min(1).max(48),
-  sessionDescription: meetingDescription.extend({ type: z.literal("offer") }),
+  sessionDescription: meetingOffer,
   force: z.literal(false),
 });
 export const partytracksQuality = z.object({
   tracks: z.array(track.extend({ mid })).min(1).max(48),
 });
 /** Native MIDs classify offered sources; labels never confer permission. */
-export const partytracksSources = z
+const partytracksSources = z
   .record(z.string().min(1).max(128), meetingTrackKind)
   .refine((sources) => Object.keys(sources).length <= 16);
 type CaptureSources = z.output<typeof partytracksSources>;

@@ -1,6 +1,6 @@
 import type { AppId, OptionalAppId } from "@substrate/contracts/apps";
 import { appIds, isOptionalApp } from "@substrate/contracts/apps";
-import { organizationSettingsAccess } from "@substrate/contracts/auth/settings-access";
+import { organizationSettingsAccess } from "@substrate/contracts/auth/roles";
 
 import { useQuery } from "@tanstack/react-query";
 

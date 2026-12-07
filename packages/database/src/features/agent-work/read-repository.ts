@@ -1,6 +1,7 @@
 import type {
   AgentActivityFilters,
   AgentItemCommandResult,
+  AgentNewTopicResult,
   AgentRequestResponse,
   AgentTurnCommandResult,
   OwnerCreateSubscriptionInput,
@@ -113,7 +114,7 @@ export function createAgentWorkReadRepository(
       await cancelWakeItem(db, identity, itemId);
       return itemResult(itemId, null);
     },
-    async newTopic(conversationId: string) {
+    async newTopic(conversationId: string): Promise<AgentNewTopicResult> {
       return { sessionIds: await newTopic(db, identity, conversationId) };
     },
     async createRoutine(userAgentId: string, input: NewRoutine) {

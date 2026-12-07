@@ -10,9 +10,6 @@ const attempt = z.number().int().min(1).max(1000);
 const itemIds = (max: number) => z.array(id).max(max).default([]);
 const decidedRequestIds = z.array(id).max(100).optional();
 
-/** The :id route parameter of turn and item calls. */
-export const hostParams = z.strictObject({ id });
-
 /** POST /host/reconcile: execution facts, then the server's next work decisions. */
 export const hostReconcileInput = z.strictObject({
   ...device,

@@ -1,11 +1,11 @@
-import type { conversationTargetInput, workspaceInput } from "@substrate/contracts/messaging/input";
+import type { conversationTargetInput } from "@substrate/contracts/messaging/input";
 import type {
   sharingAcceptInput,
-  sharingDisconnectInput,
   sharingInvitationInput,
   sharingRemoveInput,
   sharingOrganizationInput,
 } from "@substrate/contracts/messaging/sharing";
+import type { workspaceInput } from "@substrate/contracts/workspace";
 
 import type { CommittedPublisher } from "../../../shared/committed";
 import type { UserScope, WorkspaceScope } from "../../../shared/scope/types";
@@ -45,7 +45,11 @@ export function createSharingService({ publish }: { publish: CommittedPublisher 
         publish(await scope.owner.sharing.decline(input.invitationId)),
       );
     },
-    disconnect(this: void, scope: WorkspaceScope, input: z.output<typeof sharingDisconnectInput>) {
+    disconnect(
+      this: void,
+      scope: WorkspaceScope,
+      input: z.output<typeof sharingOrganizationInput>,
+    ) {
       return serviceResult(async () =>
         publish(
           await scope.repositories.sharing.disconnect(

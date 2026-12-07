@@ -1,3 +1,4 @@
+import { harnessRunProgress } from "./install.ts";
 import { harnessKinds } from "./kinds.ts";
 import { z } from "zod";
 
@@ -13,7 +14,7 @@ const harnessModelSchema = z.object({
  * system browser. terminal: Substrate runs the agent's own login command and shows its output.
  * Launch arguments and environment stay in the harness worker.
  */
-export const harnessAuthMethodSchema = z.object({
+const harnessAuthMethodSchema = z.object({
   id: z.string().min(1).max(200),
   name: z.string().min(1).max(200),
   description: z.string().max(2000).optional(),
@@ -54,20 +55,12 @@ export type HarnessModel = z.infer<typeof harnessModelSchema>;
 export type HarnessAuthMethod = z.infer<typeof harnessAuthMethodSchema>;
 export type HarnessModelCatalog = z.infer<typeof harnessModelCatalogSchema>;
 
-/** Status of one sign-in. running until the agent or its login command finishes. */
-export const harnessSignInStatuses = ["running", "succeeded", "failed", "cancelled"] as const;
-export type HarnessSignInStatus = (typeof harnessSignInStatuses)[number];
-/**
- * Output of a sign-in since cursor. output has no ANSI escapes. cursor is the position to read
- * from next; text before the retained window is dropped.
- */
+/** One sign-in. running until the agent or its login command finishes. */
 export const harnessSignInStateSchema = z.object({
   loginId: z.string(),
   harness: z.enum(harnessKinds),
-  type: z.enum(["agent", "terminal"]),
-  status: z.enum(harnessSignInStatuses),
-  output: z.string().max(200_000),
-  cursor: z.number().int().min(0),
+  type: harnessAuthMethodSchema.shape.type,
+  ...harnessRunProgress,
   verification: z.object({ url: z.url(), message: z.string().max(4000) }).optional(),
 });
 export type HarnessSignInState = z.infer<typeof harnessSignInStateSchema>;

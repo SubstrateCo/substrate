@@ -1,10 +1,10 @@
 import {
   conversationNotificationParams,
-  notificationWorkspace,
   updateAccountNotificationPreferences,
   updateConversationNotificationPreferences,
   updateWorkspaceNotificationPreferences,
 } from "@substrate/contracts/notifications/preferences";
+import { workspaceInput } from "@substrate/contracts/workspace";
 
 import { respond, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
@@ -27,7 +27,7 @@ export function createNotificationPreferencesRoutes(
   const workspace = new Hono<ScopeEnv>()
     .get(
       "/preferences/workspace",
-      v("query", notificationWorkspace),
+      v("query", workspaceInput),
       scopes.workspace("query"),
       async (c) => respond(c, await service.workspace(c.var.scope)),
     )
@@ -40,7 +40,7 @@ export function createNotificationPreferencesRoutes(
     .get(
       "/preferences/conversations/:conversationId",
       v("param", conversationNotificationParams),
-      v("query", notificationWorkspace),
+      v("query", workspaceInput),
       scopes.workspace("query"),
       async (c) =>
         respond(c, await service.conversation(c.var.scope, c.req.valid("param").conversationId)),

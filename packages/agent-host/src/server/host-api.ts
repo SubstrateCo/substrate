@@ -4,9 +4,8 @@ import {
   hostReconcileInput,
   hostReconcileResult,
   hostReceiptResult,
-  hostSubmitItemResult,
   hostSubmitReflectInput,
-  hostSubmitReflectResult,
+  hostSubmitResult,
   hostTurnStatusResult,
   recoveryDecision,
 } from "@substrate/contracts/agent-work/control";
@@ -31,7 +30,7 @@ export function createHostApi(options: { call: ServerCall; installationId: strin
   return {
     async submitReflect(organizationId, input) {
       const body = hostSubmitReflectInput.parse({ ...device(organizationId), ...input });
-      return (await call("/agent-work/host/reflect", body, hostSubmitReflectResult)).created;
+      return (await call("/agent-work/host/reflect", body, hostSubmitResult)).created;
     },
     reconcile(organizationId, input) {
       return call(
@@ -79,7 +78,7 @@ export function createHostApi(options: { call: ServerCall; installationId: strin
       const result = await call(
         "/agent-work/host/items",
         { ...device(organizationId), source: "epoch", ...input },
-        hostSubmitItemResult,
+        hostSubmitResult,
       );
       return result.created;
     },

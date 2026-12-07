@@ -1,4 +1,5 @@
-import { workspaceInput, type ConversationKind } from "../input.ts";
+import { workspaceInput } from "../../workspace.ts";
+import type { ConversationKind } from "../input.ts";
 import { z } from "zod";
 
 /** Limits for a person's own sidebar sections. */

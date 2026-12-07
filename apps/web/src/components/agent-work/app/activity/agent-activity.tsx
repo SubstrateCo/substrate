@@ -1,4 +1,5 @@
 import {
+  hiddenConversation,
   liveTurnStatuses,
   type AgentActivityView,
   type AgentStatusView,
@@ -23,7 +24,6 @@ import { Pager, type PagerProps } from "@/components/table/pagination/table-pagi
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
-import { hiddenConversation } from "@/lib/agent-work/hidden-records";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
 import { sessionKindLabels } from "@/lib/agent-work/status";
 import { queueEntry, queueReasons, turnEntry, type WorkGroup } from "@/lib/agent-work/work-console";

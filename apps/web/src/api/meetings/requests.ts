@@ -3,8 +3,7 @@ import type {
   meetingTargetInput,
   meetingParticipantInput,
   meetingHeartbeatInput,
-  meetingEndInput,
-  meetingRemoveInput,
+  meetingCallInput,
 } from "@substrate/contracts/meetings";
 
 import { api } from "@/api/client";
@@ -27,10 +26,10 @@ export const heartbeatMeeting = ({
 // Leaving closes the meeting window, so the request must outlive the page.
 export const leaveMeeting = ({ data, signal }: ApiInput<z.input<typeof meetingParticipantInput>>) =>
   readResult(api.meetings.leave.$post({ json: data }, { init: { signal, keepalive: true } }));
-export const endMeeting = ({ data, signal }: ApiInput<z.input<typeof meetingEndInput>>) =>
+export const endMeeting = ({ data, signal }: ApiInput<z.input<typeof meetingCallInput>>) =>
   readResult(api.meetings.end.$post({ json: data }, { init: { signal } }));
 export const removeMeetingParticipant = ({
   data,
   signal,
-}: ApiInput<z.input<typeof meetingRemoveInput>>) =>
+}: ApiInput<z.input<typeof meetingParticipantInput>>) =>
   readResult(api.meetings.remove.$post({ json: data }, { init: { signal } }));

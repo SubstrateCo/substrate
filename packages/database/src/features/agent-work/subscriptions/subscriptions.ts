@@ -4,6 +4,7 @@ import {
   sessionKeys,
   subscriptionLimits,
   subscriptionMachine,
+  type CreatedSubscriptionScope,
 } from "@substrate/contracts/agent-work";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import type { EntityType } from "@substrate/contracts/records";
@@ -44,7 +45,7 @@ export const conversationFilterRefused =
   "A conversation subscription hears every message in it. Leave events and changed fields out.";
 
 export interface NewSubscription {
-  scope: "record" | "container" | "type" | "conversation";
+  scope: CreatedSubscriptionScope;
   /** The record of a record scope. For a container scope, a container or any record in it. */
   recordId?: string;
   recordTypes?: EntityType[];

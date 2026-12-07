@@ -1,7 +1,7 @@
 import type { PermissionLevel } from "./levels";
 import { atLeast } from "./levels";
 
-export type RecordAccess = { level: PermissionLevel | null | undefined; archived: boolean };
+type RecordAccess = { level: PermissionLevel | null | undefined; archived: boolean };
 
 /** What the reader may do in a record. An archived record is read-only until it is restored. */
 export function entityCapabilities({ level, archived }: RecordAccess) {

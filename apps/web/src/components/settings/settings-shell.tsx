@@ -1,4 +1,4 @@
-import { organizationSettingsAccess } from "@substrate/contracts/auth/settings-access";
+import { organizationSettingsAccess } from "@substrate/contracts/auth/roles";
 
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";

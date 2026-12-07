@@ -1,4 +1,5 @@
 import type { AgentRequestPayload, AgentRequestView } from "@substrate/contracts/agent-work";
+import { hiddenConversation } from "@substrate/contracts/agent-work";
 import type { RecordLabel } from "@substrate/contracts/context/input";
 import { ApiError } from "@substrate/contracts/http-result";
 
@@ -23,7 +24,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
-import { hiddenConversation } from "@/lib/agent-work/hidden-records";
 import { proposalResultLink } from "@/lib/agent-work/links";
 import {
   proposalDetailTask,

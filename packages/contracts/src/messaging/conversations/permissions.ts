@@ -1,3 +1,4 @@
+import type { ActorType } from "../../records/registry";
 import { isDirectConversation, type ConversationKind } from "../input";
 
 type ConversationFacts = {
@@ -10,7 +11,7 @@ type ConversationFacts = {
 };
 
 type MemberFacts = {
-  type: "human" | "agent";
+  type: ActorType;
   userId?: string | null;
   organizationId: string;
   /** The server sets this only for the viewer's own agents. */

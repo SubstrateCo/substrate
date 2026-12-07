@@ -1,5 +1,6 @@
 import type {
   HarnessAuthAccount,
+  HarnessAuthMethod,
   HarnessErrorCode,
   HarnessKind,
 } from "@substrate/contracts/harness-runtime";
@@ -35,11 +36,7 @@ export interface AcpPeerCapabilities {
   authStatus: boolean;
 }
 
-export interface AcpAuthMethod {
-  id: string;
-  name: string;
-  description?: string;
-  type: "agent" | "terminal";
+export interface AcpAuthMethod extends HarnessAuthMethod {
   /** terminal only: appended to the agent's own launch args. */
   args?: string[];
   env?: Record<string, string>;

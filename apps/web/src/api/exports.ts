@@ -1,5 +1,5 @@
-import type { contactsExport, crmRecordExport } from "@substrate/contracts/crm/export";
-import type { projectExport } from "@substrate/contracts/tasks/export";
+import type { contactsExport, crmRecordExport } from "@substrate/contracts/crm/input";
+import type { projectExport } from "@substrate/contracts/tasks/input";
 import type { AppType } from "@substrate/server/api";
 
 import { hc } from "hono/client";

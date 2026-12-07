@@ -1,5 +1,4 @@
 import { type ApiInput, readResult } from "@substrate/contracts/http-result";
-import type { workspaceInput } from "@substrate/contracts/messaging/input";
 import type {
   createSidebarSectionInput,
   deleteSidebarSectionInput,
@@ -8,6 +7,7 @@ import type {
   renameSidebarSectionInput,
   reorderSidebarSectionsInput,
 } from "@substrate/contracts/messaging/sidebar";
+import type { workspaceInput } from "@substrate/contracts/workspace";
 
 import { api } from "@/api/client";
 import type { z } from "zod";

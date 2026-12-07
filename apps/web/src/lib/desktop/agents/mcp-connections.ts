@@ -4,7 +4,7 @@ import type {
   McpConnectionView,
   McpSecretValues,
 } from "@substrate/contracts/harness-runtime";
-import type { HarnessAPI } from "@substrate/contracts/harness/desktop";
+import type { HarnessAPI } from "@substrate/contracts/harness/ipc";
 
 import { harnessBridge, withHarnessSession } from "../bridges";
 

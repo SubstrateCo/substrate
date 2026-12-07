@@ -1,5 +1,5 @@
 import type { AgentNeedsYou, AgentStatusView } from "@substrate/contracts/agent-work";
-import { needsYouItems } from "@substrate/contracts/agent-work/needs-you";
+import { needsYouItems } from "@substrate/contracts/agent-work";
 
 import { useState } from "react";
 

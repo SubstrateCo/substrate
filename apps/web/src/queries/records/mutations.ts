@@ -1,7 +1,6 @@
 import type { CompanyWrite, ContactWrite } from "@substrate/contracts/contacts/input";
 import type { InteractionWrite } from "@substrate/contracts/context/interactions";
-import type { CrmExport } from "@substrate/contracts/crm/export";
-import type { CrmWrite } from "@substrate/contracts/crm/input";
+import type { CrmExport, CrmWrite } from "@substrate/contracts/crm/input";
 import type { EntityType } from "@substrate/contracts/records";
 
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";

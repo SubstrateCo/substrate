@@ -1,4 +1,3 @@
-import { permissionLevels } from "../../access/levels.ts";
 import {
   columnsSchema,
   createTable,
@@ -10,7 +9,7 @@ import {
   viewDefinition,
 } from "../../tables/input.ts";
 import { recordLinks } from "./links.ts";
-import { id, type ToolDefinition } from "./shared.ts";
+import { actorType, id, level, members, type ToolDefinition } from "./shared.ts";
 import { z } from "zod";
 
 const row = z.object({
@@ -28,12 +27,12 @@ const table = z.object({
   columns: columnsSchema,
   primaryColumnId: id.nullable().describe("The column whose cell titles each row."),
   views: z.array(viewDefinition),
-  level: z.enum(permissionLevels),
-  members: z.array(z.object({ actorEntityId: id, level: z.enum(permissionLevels) })),
+  level,
+  members,
 });
 export const tableRecordDetail = z.object({
   table,
-  actors: z.array(z.object({ entityId: id, name: z.string(), type: z.enum(["human", "agent"]) })),
+  actors: z.array(z.object({ entityId: id, name: z.string(), type: actorType })),
 });
 export const tableRowDetail = row.extend({ linked: recordLinks });
 const result = z.object({

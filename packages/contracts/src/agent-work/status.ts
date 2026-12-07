@@ -1,6 +1,6 @@
 /** An agent's status, derived on the server from its sessions, items, turns and requests. */
-export const agentStatusStates = ["idle", "working", "queued", "needs_you"] as const;
-export type AgentStatusState = (typeof agentStatusStates)[number];
+const agentStatusStates = ["idle", "working", "queued", "needs_you"] as const;
+type AgentStatusState = (typeof agentStatusStates)[number];
 
 export const agentActivityMaxLength = 200;
 

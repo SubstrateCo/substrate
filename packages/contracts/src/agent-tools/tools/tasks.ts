@@ -1,11 +1,16 @@
-import { permissionLevels } from "../../access/levels.ts";
 import { contextTargetTypes } from "../../context/input.ts";
 import { taskLinkRelations } from "../../tasks/links.ts";
 import { taskPriorityValues, taskStatusValues } from "../../tasks/status.ts";
 import { fileRefsOmittedByOlderServers } from "./files.ts";
 import { recordLinks } from "./links.ts";
-import { actor, id, messageRef, page, pageInput, requestId, timestamp } from "./shared.ts";
+import { actor, id, level, messageRef, page, pageInput, requestId, timestamp } from "./shared.ts";
 import { z } from "zod";
+
+const projectRef = z.object({ id, name: z.string() });
+const archivedFilter = z
+  .enum(["active", "archived", "all"])
+  .default("active")
+  .describe("active (default) | archived | all");
 
 const status = z
   .enum(taskStatusValues)
@@ -36,7 +41,7 @@ const taskSummary = z.object({
   dueDate: z.iso.date().nullable(),
   archived: taskArchived,
   parentTaskId: id.nullable(),
-  project: z.object({ id, name: z.string() }),
+  project: projectRef,
   updatedAt: timestamp,
 });
 const relation = z
@@ -52,7 +57,7 @@ const taskLink = z.object({
       id,
       title: z.string(),
       status: z.enum(taskStatusValues),
-      project: z.object({ id, name: z.string() }),
+      project: projectRef,
     })
     .nullable()
     .describe("The other task. Null when you cannot open it."),
@@ -67,7 +72,7 @@ export const taskResult = z.object({
   priority: z.enum(taskPriorityValues),
   assignee: actor.nullable(),
   dueDate: z.iso.date().nullable(),
-  project: z.object({ id, name: z.string() }),
+  project: projectRef,
   parent: z.object({ id, title: z.string() }).nullable(),
   subtaskCount: z.number().int(),
   source: messageRef.nullable().describe("The message this task was created from."),
@@ -90,7 +95,6 @@ export const taskResult = z.object({
 const taskCounts = z
   .record(z.enum(taskStatusValues), z.number().int())
   .describe("Task counts by status, without archived tasks.");
-const level = z.enum(permissionLevels);
 const archived = z
   .boolean()
   .describe("An archived project and its tasks are read-only until an owner restores it.");
@@ -121,10 +125,7 @@ export const taskTools = {
     readOnly: true,
     input: z
       .object({
-        archived: z
-          .enum(["active", "archived", "all"])
-          .default("active")
-          .describe("active (default) | archived | all"),
+        archived: archivedFilter,
         ...pageInput,
       })
       .strict(),
@@ -177,10 +178,7 @@ export const taskTools = {
         projectId: id
           .optional()
           .describe("Omit to list tasks from every active project you can open."),
-        archived: z
-          .enum(["active", "archived", "all"])
-          .default("active")
-          .describe("active (default) | archived | all"),
+        archived: archivedFilter,
         statuses: z.array(z.enum(taskStatusValues)).min(1).max(5).optional(),
         priorities: z
           .array(z.enum(taskPriorityValues))

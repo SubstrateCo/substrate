@@ -2,9 +2,8 @@ import type { AgentConfiguration } from "../agents/input.ts";
 import type { AppId } from "../apps/index.ts";
 import type { HarnessAgent, HarnessConfiguration } from "../harness-runtime/configuration.ts";
 import { startupInstructions } from "./defaults.ts";
-import { enabledStartupSkills, startupSkills } from "./skills/index.ts";
-import { retiredStartupSkillIds } from "./skills/registry.ts";
-import { leaseTools } from "./tools/index.ts";
+import { enabledStartupSkills, retiredStartupSkillIds, startupSkills } from "./skills/registry.ts";
+import { leaseTools } from "./tools/registry.ts";
 
 /** The agent fields that decide how the runtime runs it. */
 export type RuntimeAgentDefinition = Pick<

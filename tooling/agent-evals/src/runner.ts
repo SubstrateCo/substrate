@@ -34,6 +34,7 @@ import type {
   EnvelopeItem,
   MemoryEntry,
   SubscriptionView,
+  TurnOutcome,
 } from "@substrate/contracts/agent-work";
 import type { HostItem, HostTurn } from "@substrate/contracts/agent-work/control";
 import type { AppId } from "@substrate/contracts/apps";
@@ -877,7 +878,7 @@ export async function runScenario(
       const asked = calls.some((call) => call.tool === "reply" && call.ok && call.input.ask);
       const proposed = calls.some((call) => call.code === "APPROVAL_PENDING");
       const replied = calls.some((call) => call.tool === "reply" && call.ok);
-      let outcome: "asked" | "proposed" | "replied" | "silent" = "silent";
+      let outcome: TurnOutcome = "silent";
       if (asked) outcome = "asked";
       else if (proposed) outcome = "proposed";
       else if (replied) outcome = "replied";

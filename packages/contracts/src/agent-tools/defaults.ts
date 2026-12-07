@@ -1,6 +1,6 @@
 import type { AppId } from "../apps/index.ts";
 import type { HarnessKind } from "../harness-runtime/kinds.ts";
-import { enabledAppGuides } from "./skills/index.ts";
+import { enabledAppGuides } from "./skills/registry.ts";
 
 function appSection(enabledApps: readonly AppId[]) {
   const guides = enabledAppGuides(enabledApps);

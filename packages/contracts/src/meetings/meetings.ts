@@ -11,10 +11,12 @@ export const meetingParticipantInput = meetingTargetInput.extend({
   callId: z.uuid(),
   participantId: z.uuid(),
 });
-export const meetingDirection = z.enum(["send", "receive", "duplex"]);
+const meetingDirection = z.enum(["send", "receive", "duplex"]);
 export type MeetingDirection = z.infer<typeof meetingDirection>;
 export const meetingSessionInput = meetingParticipantInput.extend({ direction: meetingDirection });
 export const meetingConnectionInput = meetingSessionInput.extend({ connectionId: z.uuid() });
+export const meetingTrackKind = z.enum(["audio", "video", "screen"]);
+export type MeetingTrackKind = z.infer<typeof meetingTrackKind>;
 export const meetingHeartbeatInput = meetingParticipantInput.extend({
   /** Receiver is ready before it asks anyone to publish. */
   receiveAudio: z.boolean(),
@@ -24,7 +26,7 @@ export const meetingHeartbeatInput = meetingParticipantInput.extend({
     .array(
       z.object({
         participantId: z.uuid(),
-        kind: z.enum(["audio", "video", "screen"]),
+        kind: meetingTrackKind,
       }),
     )
     .max(300)
@@ -32,20 +34,16 @@ export const meetingHeartbeatInput = meetingParticipantInput.extend({
   /** Provider track names of this participant's pushes that have started sending media. */
   sending: z.array(z.string().min(1).max(256)).max(8).optional(),
 });
-export const meetingRemoveInput = meetingTargetInput.extend({
-  callId: z.uuid(),
-  participantId: z.uuid(),
-});
-export const meetingEndInput = meetingTargetInput.extend({ callId: z.uuid() });
+export const meetingCallInput = meetingTargetInput.extend({ callId: z.uuid() });
 export const meetingDescription = z.object({
   type: z.enum(["offer", "answer"]),
   sdp: z.string().min(1).max(200_000),
 });
-export const meetingTrackKind = z.enum(["audio", "video", "screen"]);
-export type MeetingTrackKind = z.infer<typeof meetingTrackKind>;
+export const meetingOffer = meetingDescription.extend({ type: z.literal("offer") });
+export const meetingAnswer = meetingDescription.extend({ type: z.literal("answer") });
 export const meetingPublishInput = meetingParticipantInput.extend({
   connectionId: z.uuid(),
-  sessionDescription: meetingDescription.extend({ type: z.literal("offer") }),
+  sessionDescription: meetingOffer,
   tracks: z
     .array(
       z.object({
@@ -79,7 +77,7 @@ export const meetingQualityInput = meetingParticipantInput.extend({
     .max(48),
 });
 export const meetingRenegotiateInput = meetingConnectionInput.extend({
-  sessionDescription: meetingDescription.extend({ type: z.literal("answer") }),
+  sessionDescription: meetingAnswer,
 });
 export const meetingCloseInput = meetingConnectionInput.extend({
   /** Publication or subscription IDs returned by media operations. */
@@ -95,7 +93,7 @@ export type MeetingParticipant = {
   receiveScreen: boolean;
   publishKinds: MeetingTrackKind[];
 };
-export type MeetingTrack = {
+type MeetingTrack = {
   id: string;
   participantId: string;
   kind: MeetingTrackKind;

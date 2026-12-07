@@ -165,5 +165,5 @@ for (const theme of reviewThemes("light")) {
       .click();
   });
 }
-import { type MeetingRing } from "@substrate/contracts/meeting-rings";
+import { type MeetingRing } from "@substrate/contracts/meetings";
 import type { ServiceResult } from "@substrate/contracts/result";

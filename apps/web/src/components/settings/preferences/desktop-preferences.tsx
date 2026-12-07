@@ -2,7 +2,7 @@ import type {
   MeetingReminderSettings,
   reminderLeadMinutes,
 } from "@substrate/contracts/desktop/screen-notifications-ipc";
-import type { DesktopSettingsAPI } from "@substrate/contracts/desktop/window";
+import type { DesktopSettingsAPI } from "@substrate/contracts/desktop/settings-ipc";
 
 import { useQuery } from "@tanstack/react-query";
 

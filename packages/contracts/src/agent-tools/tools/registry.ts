@@ -9,7 +9,7 @@ import { crmTools } from "./crm.ts";
 import { fileLibraryTools } from "./file-library.ts";
 import { fileTools } from "./files.ts";
 import { interfaceTools } from "./interfaces.ts";
-import { localTools as hostTools } from "./local.ts";
+import { localTools } from "./local.ts";
 import { messagingTools } from "./messaging.ts";
 import { recordTools } from "./records.ts";
 import type { ToolDefinition } from "./shared.ts";
@@ -18,7 +18,7 @@ import { taskTools } from "./tasks.ts";
 import { z } from "zod";
 
 /** server: the workspace API executes the call. local: the home desktop handles it. */
-export type ToolScope = "server" | "local";
+type ToolScope = "server" | "local";
 
 const serverTools = {
   ...required(crmTools, ["crm"]),
@@ -44,7 +44,6 @@ function required<T extends Record<string, ToolDefinition>>(tools: T, apps: read
 }
 
 type Scoped<T, S extends ToolScope> = { [K in keyof T]: T[K] & { scope: S } };
-const localTools = hostTools;
 function scoped<T extends Record<string, ToolDefinition>, S extends ToolScope>(
   tools: T,
   scope: S,

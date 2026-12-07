@@ -5,7 +5,7 @@ import { builtInInterfaceActions, interfaceCatalog, isInterfaceComponent } from 
 import type { InterfaceDefinition } from "./definition.ts";
 import { z } from "zod";
 
-export interface InterfaceIssue {
+interface InterfaceIssue {
   path: string;
   message: string;
 }
@@ -28,7 +28,7 @@ const actionBinding = z.looseObject({ action: z.string() });
 const actionBindings = z.union([actionBinding, z.array(actionBinding)]);
 
 /** A dynamic prop value that the renderer resolves from state or the current repeat item. */
-export function isPropExpression(value: JsonValue) {
+function isPropExpression(value: JsonValue) {
   return propExpression.safeParse(value).success;
 }
 

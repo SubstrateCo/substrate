@@ -4,7 +4,7 @@ import type {
   threadFollowInput,
   threadFollowingInput,
   unreadInput,
-} from "@substrate/contracts/messaging/read-state";
+} from "@substrate/contracts/messaging/input";
 
 import { api } from "../client";
 import type { z } from "zod";

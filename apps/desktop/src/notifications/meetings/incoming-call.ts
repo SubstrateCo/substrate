@@ -1,4 +1,4 @@
-import { meetingRingStates } from "@substrate/contracts/meeting-rings";
+import { meetingRingStates } from "@substrate/contracts/meetings";
 
 import { z } from "zod";
 

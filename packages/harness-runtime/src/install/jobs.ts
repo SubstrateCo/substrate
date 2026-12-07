@@ -1,7 +1,7 @@
 import type {
   HarnessInstallAction,
   HarnessInstallState,
-  HarnessInstallStatus,
+  HarnessRunStatus,
   HarnessKind,
 } from "@substrate/contracts/harness-runtime";
 
@@ -20,7 +20,7 @@ interface Job {
   id: string;
   harness: HarnessKind;
   action: HarnessInstallAction;
-  status: HarnessInstallStatus;
+  status: HarnessRunStatus;
   output: string;
   dropped: number;
   version?: string;
@@ -82,7 +82,7 @@ export function createInstalls(options: InstallOptions) {
 
   function finish(
     job: Job,
-    status: HarnessInstallStatus,
+    status: HarnessRunStatus,
     detail?: { error?: string; version?: string },
   ) {
     if (job.status !== "running") return;

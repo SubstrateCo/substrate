@@ -1,10 +1,10 @@
 import { recordTypesWith } from "../records/registry.ts";
-import { organizationWorkspace } from "./input";
+import { workspaceInput } from "../workspace.ts";
 import { z } from "zod";
 
 export const managedResourceTypes = recordTypesWith("managed", true);
 export type ManagedResourceType = (typeof managedResourceTypes)[number];
-export const resourceActions = ["archive", "restore", "delete"] as const;
+const resourceActions = ["archive", "restore", "delete"] as const;
 export type ResourceAction = (typeof resourceActions)[number];
 
 export interface ManagedResource {
@@ -14,7 +14,7 @@ export interface ManagedResource {
   archived: boolean;
 }
 
-export const manageResource = organizationWorkspace.extend({
+export const manageResource = workspaceInput.extend({
   entityId: z.uuid(),
   type: z.enum(managedResourceTypes),
   action: z.enum(resourceActions),

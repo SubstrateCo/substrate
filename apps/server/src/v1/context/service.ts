@@ -1,6 +1,5 @@
 import type { activityList } from "@substrate/contracts/activity";
 import type {
-  contextWorkspace,
   contextEntity,
   contextFollow,
   contextRelated,
@@ -13,13 +12,14 @@ import type {
   contextRecordLabels,
   contextSourceTask,
   contextNotificationPage,
+  RecordLinkInput,
 } from "@substrate/contracts/context/input";
 import type {
   notificationGroupsInput,
   notificationGroupEventsInput,
   notificationGroupReadInput,
 } from "@substrate/contracts/context/notification-groups";
-import type { RecordLinkInput } from "@substrate/contracts/context/record-links";
+import type { workspaceInput } from "@substrate/contracts/workspace";
 
 import type { createCommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
@@ -157,7 +157,7 @@ export function createContextService({
     getNotificationUnread(
       this: void,
       scope: WorkspaceScope,
-      _input: z.output<typeof contextWorkspace>,
+      _input: z.output<typeof workspaceInput>,
     ) {
       return serviceResult(async () => ({ unread: await scope.repositories.feed.hasUnread() }));
     },
@@ -191,7 +191,7 @@ export function createContextService({
         return null;
       });
     },
-    markAllRead(this: void, scope: WorkspaceScope, _input: z.output<typeof contextWorkspace>) {
+    markAllRead(this: void, scope: WorkspaceScope, _input: z.output<typeof workspaceInput>) {
       return serviceResult(async () => {
         await publish(await scope.repositories.feed.markAllRead());
         return null;

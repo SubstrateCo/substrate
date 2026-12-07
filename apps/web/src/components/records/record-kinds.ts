@@ -1,5 +1,4 @@
-import type { CrmExport } from "@substrate/contracts/crm/export";
-import type { DealOutcome } from "@substrate/contracts/crm/input";
+import type { CrmExport, DealOutcome } from "@substrate/contracts/crm/input";
 
 import { numberFormat } from "@/components/table/columns/number-format";
 

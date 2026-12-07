@@ -22,8 +22,8 @@ import type {
   editMessageInput,
   settleMessageInput,
   moveThreadInput,
-  workspaceInput,
 } from "@substrate/contracts/messaging/input";
+import type { workspaceInput } from "@substrate/contracts/workspace";
 
 import { api } from "../client";
 import type { z } from "zod";

@@ -2,7 +2,7 @@ import type {
   conversationReadInput,
   threadFollowInput,
   threadFollowingInput,
-} from "@substrate/contracts/messaging/read-state";
+} from "@substrate/contracts/messaging/input";
 
 import type { createCommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";

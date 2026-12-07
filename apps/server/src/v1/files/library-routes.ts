@@ -1,10 +1,10 @@
 import {
   createFolder,
   libraryQuery,
-  libraryWorkspace,
   saveFile,
   updateFileRecord,
 } from "@substrate/contracts/files/library";
+import { workspaceInput } from "@substrate/contracts/workspace";
 
 import { respond, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
@@ -13,7 +13,7 @@ import { previewKeepSeconds, privateFileResponse, privateRedirect } from "./priv
 import { Hono } from "hono";
 import { z } from "zod";
 
-const recordQuery = libraryWorkspace.extend({ recordId: z.uuid() });
+const recordQuery = workspaceInput.extend({ recordId: z.uuid() });
 const shareInput = recordQuery.extend({
   actorEntityId: z.uuid(),
   level: z.enum(["view", "comment", "edit", "owner"]).nullable(),
@@ -70,7 +70,7 @@ export function createLibraryRoutes(service: LibraryService, scopes: Scopes) {
     })
     .post(
       "/folders",
-      v("json", libraryWorkspace.extend(createFolder.shape)),
+      v("json", workspaceInput.extend(createFolder.shape)),
       scopes.workspace("json"),
       async (c) => {
         const { organizationId: _, ...input } = c.req.valid("json");
@@ -79,7 +79,7 @@ export function createLibraryRoutes(service: LibraryService, scopes: Scopes) {
     )
     .post(
       "/save",
-      v("json", libraryWorkspace.extend(saveFile.shape)),
+      v("json", workspaceInput.extend(saveFile.shape)),
       scopes.workspace("json"),
       async (c) => {
         const { organizationId: _, ...input } = c.req.valid("json");
@@ -88,7 +88,7 @@ export function createLibraryRoutes(service: LibraryService, scopes: Scopes) {
     )
     .post(
       "/update",
-      v("json", libraryWorkspace.extend(updateFileRecord.shape)),
+      v("json", workspaceInput.extend(updateFileRecord.shape)),
       scopes.workspace("json"),
       async (c) => {
         const { organizationId: _, ...input } = c.req.valid("json");

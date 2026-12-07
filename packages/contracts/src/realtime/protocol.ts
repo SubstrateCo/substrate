@@ -89,7 +89,7 @@ const meetingScopes = ["call"] as const;
  * who see its invitations, and the invited person hear it; nobody's membership changed.
  */
 const organizationScopes = ["invitations"] as const;
-export const realtimeScope = z.enum([
+const realtimeScope = z.enum([
   ...messagingScopes,
   ...agentWorkScopes,
   ...meetingScopes,
@@ -259,9 +259,7 @@ const readyEvent = z.object({
 /** The most timelines and threads one connection views at once: a conversation and its thread. */
 export const realtimeViewLimit = 4;
 /** A timeline, or a thread when `threadId` names its root, that a connection shows in front. */
-export const realtimeView = z
-  .object({ conversationId: z.uuid(), threadId: z.uuid().optional() })
-  .strict();
+const realtimeView = z.object({ conversationId: z.uuid(), threadId: z.uuid().optional() }).strict();
 export type RealtimeView = z.infer<typeof realtimeView>;
 /**
  * Everything the connection views now; an empty list ends every view. The server keeps each

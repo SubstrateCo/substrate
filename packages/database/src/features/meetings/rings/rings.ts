@@ -1,9 +1,9 @@
 import type {
   MeetingRing,
   meetingRingCreateInput,
-  meetingRingListInput,
+  meetingCallInput,
   meetingRingRespondInput,
-} from "@substrate/contracts/meeting-rings";
+} from "@substrate/contracts/meetings";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { effectsFor } from "../../../core/effects";
@@ -419,7 +419,7 @@ export function createMeetingRingRepository(
         return { rings: await visibleRings(tx, result, actorId, visibleByCall) };
       });
     },
-    async list(input: z.output<typeof meetingRingListInput>) {
+    async list(input: z.output<typeof meetingCallInput>) {
       return run(async (tx) => {
         const actorId = await actor(tx);
         const [call] = await tx

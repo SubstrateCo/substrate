@@ -1,23 +1,25 @@
-import { organizationId, recordListFields } from "../workspace.ts";
+import { recordListFields, workspaceInput } from "../workspace.ts";
 import { z } from "zod";
 
-export const contactsWorkspace = z.object({ organizationId });
-export const contactsRecord = contactsWorkspace.extend({ entityId: z.uuid() });
-export const contactsList = contactsWorkspace.extend(recordListFields);
-export const contactReference = contactsWorkspace.extend({ contactEntityId: z.uuid() });
-export const contactIdentifierSearch = contactsWorkspace.extend({
+export const contactsRecord = workspaceInput.extend({ entityId: z.uuid() });
+export const contactsList = workspaceInput.extend(recordListFields);
+const contactReference = workspaceInput.extend({ contactEntityId: z.uuid() });
+export const contactIdentifierSearch = workspaceInput.extend({
   type: z.enum(["email", "phone"]),
   value: z.string().trim().min(1).max(1000),
   countryCode: z.string().length(2).optional(),
 });
+/** A short text field that may be left out or cleared. */
+const optionalText = z.string().trim().min(1).max(1000).nullable().optional();
+const webUrl = z.url({ protocol: /^https?$/ }).max(4000);
 export const contactFields = z.object({
   displayName: z.string().trim().min(1).max(500),
-  givenName: z.string().trim().min(1).max(1000).nullable().optional(),
-  familyName: z.string().trim().min(1).max(1000).nullable().optional(),
+  givenName: optionalText,
+  familyName: optionalText,
   notes: z.string().max(50000).nullable().optional(),
 });
 const detailFields = {
-  label: z.string().trim().min(1).max(1000).nullable().optional(),
+  label: optionalText,
   isPrimary: z.boolean().optional(),
 };
 export const contactIdentifierFields = z.object({
@@ -33,27 +35,26 @@ export const contactIdentifierFields = z.object({
   countryCode: contactIdentifierSearch.shape.countryCode,
 });
 export type ContactIdentifierType = z.output<typeof contactIdentifierFields>["type"];
-const addressText = z.string().trim().min(1).max(1000).nullable().optional();
-export const contactAddressFields = z.object({
+const contactAddressFields = z.object({
   ...detailFields,
-  streetAddress: addressText,
-  extendedAddress: addressText,
-  city: addressText,
-  region: addressText,
-  postalCode: addressText,
+  streetAddress: optionalText,
+  extendedAddress: optionalText,
+  city: optionalText,
+  region: optionalText,
+  postalCode: optionalText,
   countryCode: z
     .string()
     .regex(/^[A-Z]{2}$/)
     .nullable()
     .optional(),
-  formattedAddress: addressText,
+  formattedAddress: optionalText,
 });
-export const contactUrlFields = z.object({
+const contactUrlFields = z.object({
   ...detailFields,
-  url: z.url({ protocol: /^https?$/ }).max(4000),
+  url: webUrl,
 });
 export const contactWrite = z.discriminatedUnion("action", [
-  contactsWorkspace.extend({ action: z.literal("createContact"), ...contactFields.shape }),
+  workspaceInput.extend({ action: z.literal("createContact"), ...contactFields.shape }),
   contactsRecord.extend({ action: z.literal("updateContact"), ...contactFields.partial().shape }),
   contactReference.extend({ action: z.literal("addIdentifier"), ...contactIdentifierFields.shape }),
   contactReference.extend({
@@ -90,16 +91,12 @@ export type ContactWrite = z.output<typeof contactWrite>;
 /** A customer business. Its name is the entity title. */
 export const companyFields = z.object({
   name: z.string().trim().min(1).max(300),
-  website: z
-    .url({ protocol: /^https?$/ })
-    .max(4000)
-    .nullable()
-    .default(null),
+  website: webUrl.nullable().default(null),
   domain: z.string().trim().max(253).nullable().default(null),
   summary: z.string().max(20000).default(""),
 });
 export const companyWrite = z.discriminatedUnion("action", [
-  contactsWorkspace.extend({
+  workspaceInput.extend({
     action: z.literal("createCompany"),
     requestId: z.uuid().optional(),
     ...companyFields.shape,
@@ -110,7 +107,7 @@ export const companyWrite = z.discriminatedUnion("action", [
 export type CompanyWrite = z.output<typeof companyWrite>;
 
 /** A record created from a message keeps the message as its source. */
-export const messageRecordSource = contactsWorkspace.extend({
+export const messageRecordSource = workspaceInput.extend({
   messageId: z.uuid(),
   requestId: z.uuid(),
   consentToRecordAudience: z.literal(true),

@@ -1,4 +1,4 @@
-import type { HarnessSignInStatus } from "@substrate/contracts/harness-runtime";
+import type { HarnessRunStatus, HarnessSignInState } from "@substrate/contracts/harness-runtime";
 
 import { useState } from "react";
 
@@ -25,13 +25,10 @@ import { Spinner } from "@/components/ui/spinner";
 import { TextLink } from "@/components/ui/text-link";
 import { CircleAlert, CircleCheck, CircleSlash } from "lucide-react";
 
-type SignInStatus = HarnessSignInStatus | "starting";
+type SignInStatus = HarnessRunStatus | "starting";
 
-type SignInDialogState = {
-  type: "agent" | "terminal";
+type SignInDialogState = Pick<HarnessSignInState, "type" | "output" | "verification"> & {
   status: SignInStatus;
-  output: string;
-  verification?: { url: string; message: string };
 };
 
 function statusLine(label: string, status: SignInStatus, waiting: string): StatusLine {

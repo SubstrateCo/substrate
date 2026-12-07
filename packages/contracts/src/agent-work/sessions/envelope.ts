@@ -5,7 +5,7 @@ import type { AgentSessionKind } from "./wakes.ts";
 import type { z } from "zod";
 
 /** system marks items the runtime wrote, such as routine ticks and resume notes. */
-export type EnvelopeAuthorKind = "owner" | "member" | "agent" | "system";
+type EnvelopeAuthorKind = "owner" | "member" | "agent" | "system";
 
 export interface EnvelopeItem {
   /** The inbox item ID. */

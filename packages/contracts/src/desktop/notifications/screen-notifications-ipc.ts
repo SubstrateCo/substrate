@@ -17,10 +17,10 @@ const base = {
   expiresAt: utcTimestamp,
 };
 
-export const screenNotificationAction = z.enum(["join", "open", "snooze", "dismiss"]);
+const screenNotificationAction = z.enum(["join", "open", "snooze", "dismiss"]);
 export type ScreenNotificationAction = z.infer<typeof screenNotificationAction>;
 
-export const meetingNotification = z.object({
+const meetingNotification = z.object({
   ...base,
   kind: z.literal("meeting"),
   payload: z.object({
@@ -54,7 +54,7 @@ export const methods = {
   /** The pointer entered (true) or left (false) the card stack. */
   setInteractive: { input: z.boolean() },
 };
-export type ScreenNotificationsAPI = BridgeAPI<typeof methods>;
+type ScreenNotificationsAPI = BridgeAPI<typeof methods>;
 
 /** The overlay preload's API: requests plus a subscription to main's events. */
 export interface ScreenNotificationsBridge extends ScreenNotificationsAPI {

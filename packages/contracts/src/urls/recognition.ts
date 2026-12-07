@@ -1,4 +1,4 @@
-export type UrlProvider =
+type UrlProvider =
   | "github"
   | "google"
   | "youtube"

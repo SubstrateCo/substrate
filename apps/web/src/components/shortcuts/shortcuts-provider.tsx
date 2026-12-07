@@ -1,4 +1,4 @@
-import type { DesktopSettingsAPI } from "@substrate/contracts/desktop/window";
+import type { DesktopSettingsAPI } from "@substrate/contracts/desktop/settings-ipc";
 
 import { HotkeysProvider } from "@tanstack/react-hotkeys";
 import { useQuery } from "@tanstack/react-query";

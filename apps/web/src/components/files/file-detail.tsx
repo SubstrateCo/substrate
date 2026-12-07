@@ -1,6 +1,5 @@
 import { atLeast, permissionVerbs, type PermissionLevel } from "@substrate/contracts/access/levels";
-import { fileNameFormSchema } from "@substrate/contracts/files/forms";
-import type { LibraryRecord } from "@substrate/contracts/files/library";
+import { fileNameFormSchema, type LibraryRecord } from "@substrate/contracts/files/library";
 
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";

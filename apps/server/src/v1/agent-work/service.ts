@@ -1,6 +1,5 @@
 import type {
   conversationRequestsInput,
-  decideProposalInput,
   ownerScopeInput,
   respondRequestInput,
 } from "@substrate/contracts/agent-work";
@@ -41,7 +40,7 @@ export function createAgentWorkService({ publish }: { publish: CommittedPublishe
       this: void,
       scope: WorkspaceScope,
       requestId: string,
-      _input: z.output<typeof decideProposalInput>,
+      _input: z.output<typeof ownerScopeInput>,
     ) {
       return serviceResult(async () =>
         publish(await scope.repositories.agentWork.approveProposal(requestId)),
@@ -51,7 +50,7 @@ export function createAgentWorkService({ publish }: { publish: CommittedPublishe
       this: void,
       scope: WorkspaceScope,
       requestId: string,
-      _input: z.output<typeof decideProposalInput>,
+      _input: z.output<typeof ownerScopeInput>,
     ) {
       return serviceResult(async () =>
         publish(await scope.repositories.agentWork.declineProposal(requestId)),

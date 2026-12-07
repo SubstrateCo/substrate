@@ -1,6 +1,6 @@
 import type { AppId } from "../apps/index.ts";
 import { harnessConfiguration, type RuntimeAgentDefinition } from "./configuration.ts";
-import { startupSkills } from "./skills/index.ts";
+import { startupSkills } from "./skills/registry.ts";
 import { expect, test } from "bun:test";
 
 const definition: RuntimeAgentDefinition = {

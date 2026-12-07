@@ -1,13 +1,14 @@
 import { permissionLevels } from "../access/levels.ts";
 import { recordTypesWith, type EntityType } from "../records/registry.ts";
-import { organizationId } from "../workspace.ts";
+import { organizationId, workspaceInput } from "../workspace.ts";
 import { z } from "zod";
 
-export const tableColumnLimit = 50;
+const tableColumnLimit = 50;
 const unique = (values: readonly string[]) => new Set(values).size === values.length;
 const ids = z.array(z.uuid()).max(100).refine(unique, "Use each ID once.");
-const base = { id: z.uuid(), name: z.string().trim().min(1).max(100) };
-const option = z.strictObject({ id: z.uuid(), name: z.string().trim().min(1).max(100) });
+const name = z.string().trim().min(1).max(100);
+const base = { id: z.uuid(), name };
+const option = z.strictObject(base);
 const options = z
   .array(option)
   .max(100)
@@ -31,7 +32,7 @@ export const columnTypes = [
  * other records' names cannot.
  */
 export const primaryColumnTypes = ["text", "number", "url", "select", "date"] as const;
-export type PrimaryColumnType = (typeof primaryColumnTypes)[number];
+type PrimaryColumnType = (typeof primaryColumnTypes)[number];
 export function canTitleRows(
   column: TableColumn,
 ): column is Extract<TableColumn, { type: PrimaryColumnType }> {
@@ -87,7 +88,8 @@ export const columnsSchema = z
   .max(tableColumnLimit)
   .refine((columns) => unique(columns.map((column) => column.id)), "Use each column ID once.");
 
-export const cellValue = z.union([z.string().max(10_000), z.number(), z.boolean(), ids]);
+const text = z.string().max(10_000);
+const cellValue = z.union([text, z.number(), z.boolean(), ids]);
 export type CellValue = z.output<typeof cellValue>;
 export type RowValues = Record<string, CellValue>;
 export const rowValues = z
@@ -97,14 +99,14 @@ export const rowValues = z
  * A record that a record cell references, as a reader sees it. `title` is null when the reader
  * cannot open the record: show a locked placeholder, never a name.
  */
-export const recordReference = z.object({
+const recordReference = z.object({
   entityType: z.enum(referenceableTypes),
   entityId: z.uuid(),
   title: z.string().nullable(),
 });
 export type RecordReference = z.output<typeof recordReference>;
 /** A cell as rows return it: a record cell lists its references; other cells hold their value. */
-export const readCellValue = z.union([cellValue, z.array(recordReference)]);
+const readCellValue = z.union([cellValue, z.array(recordReference)]);
 export type ReadCellValue = z.output<typeof readCellValue>;
 export type RowCells = Record<string, ReadCellValue>;
 export const rowCells = z.record(z.uuid(), readCellValue);
@@ -132,7 +134,7 @@ const dateTime = z.iso
 export function validateCellValue(column: TableColumn, value: CellValue): CellValue {
   switch (column.type) {
     case "text":
-      return z.string().max(10_000).parse(value);
+      return text.parse(value);
     case "number":
       return z.number().parse(value);
     case "checkbox":
@@ -167,7 +169,7 @@ export function validateCellValue(column: TableColumn, value: CellValue): CellVa
   }
 }
 
-export const tableFilter = z.strictObject({
+const tableFilter = z.strictObject({
   fieldId: z.uuid(),
   operator: z.enum([
     "eq",
@@ -185,33 +187,37 @@ export const tableFilter = z.strictObject({
   value: cellValue.optional(),
 });
 export type TableFilter = z.output<typeof tableFilter>;
-export const tableSort = z.strictObject({ fieldId: z.uuid(), direction: z.enum(["asc", "desc"]) });
+const tableSort = z.strictObject({ fieldId: z.uuid(), direction: z.enum(["asc", "desc"]) });
+const filters = z.array(tableFilter).max(tableColumnLimit).default([]);
+const sort = tableSort.nullable().default(null);
+const columnIds = z.array(z.uuid()).max(tableColumnLimit).refine(unique);
 export const viewDefinition = z.strictObject({
   id: z.uuid(),
-  name: z.string().trim().min(1).max(100),
-  filters: z.array(tableFilter).max(tableColumnLimit).default([]),
-  sort: tableSort.nullable().default(null),
-  visibleColumnIds: z.array(z.uuid()).max(tableColumnLimit).refine(unique).default([]),
+  name,
+  filters,
+  sort,
+  visibleColumnIds: columnIds.default([]),
 });
 export type TableView = z.output<typeof viewDefinition>;
-export const tableList = z.object({ organizationId });
-export const tableRequest = tableList.extend({ tableId: z.uuid() });
-export const tableRowRequest = tableList.extend({ rowId: z.uuid() });
+export const tableRequest = workspaceInput.extend({ tableId: z.uuid() });
+export const tableRowRequest = workspaceInput.extend({ rowId: z.uuid() });
 /** The people who can be assigned in a table's actor cells. */
-export const tablePeopleRequest = tableList.extend({ tableEntityId: z.uuid() });
-export const tableQueryFields = {
+export const tablePeopleRequest = workspaceInput.extend({ tableEntityId: z.uuid() });
+const tableQueryFields = {
   tableId: z.uuid(),
-  filters: z.array(tableFilter).max(tableColumnLimit).default([]),
-  sort: tableSort.nullable().default(null),
-  columnIds: z.array(z.uuid()).max(tableColumnLimit).refine(unique).optional(),
+  filters,
+  sort,
+  columnIds: columnIds.optional(),
   cursor: z.string().max(100_000).optional(),
   limit: z.number().int().min(1).max(100).default(50),
 };
 export const queryRows = z.strictObject(tableQueryFields);
 export type QueryRows = z.output<typeof queryRows>;
+const tableName = z.string().trim().min(1).max(200);
+const version = z.number().int().positive();
 export const createTable = z.strictObject({
   requestId: z.uuid(),
-  name: z.string().trim().min(1).max(200),
+  name: tableName,
   columns: columnsSchema.default([]),
   /** The column whose cell titles each row. Omitted: the first text column. Null: no titles. */
   primaryColumnId: z.uuid().nullable().optional(),
@@ -220,8 +226,8 @@ export type CreateTable = z.output<typeof createTable>;
 export const updateTable = z.strictObject({
   requestId: z.uuid(),
   tableId: z.uuid(),
-  expectedSchemaVersion: z.number().int().positive(),
-  name: z.string().trim().min(1).max(200).optional(),
+  expectedSchemaVersion: version,
+  name: tableName.optional(),
   columns: columnsSchema.optional(),
   views: z.array(viewDefinition).max(20).optional(),
   /** Omitted: unchanged. Null: rows have no titles. */
@@ -237,20 +243,20 @@ export const rowMutation = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("update"),
     rowId: z.uuid(),
-    expectedVersion: z.number().int().positive(),
+    expectedVersion: version,
     set: rowValues.default({}),
-    clear: z.array(z.uuid()).max(tableColumnLimit).refine(unique).default([]),
+    clear: columnIds.default([]),
   }),
   z.strictObject({
     action: z.literal("delete"),
     rowId: z.uuid(),
-    expectedVersion: z.number().int().positive(),
+    expectedVersion: version,
   }),
 ]);
 export const mutateRows = z.strictObject({
   requestId: z.uuid(),
   tableId: z.uuid(),
-  expectedSchemaVersion: z.number().int().positive(),
+  expectedSchemaVersion: version,
   mutations: z.array(rowMutation).min(1).max(100),
 });
 export type MutateRows = z.output<typeof mutateRows>;

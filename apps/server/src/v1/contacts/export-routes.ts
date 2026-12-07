@@ -1,4 +1,4 @@
-import { contactsExport } from "@substrate/contracts/crm/export";
+import { contactsExport } from "@substrate/contracts/crm/input";
 
 import { exportResponse } from "../../shared/export/export";
 import { respond, v } from "../../shared/http";

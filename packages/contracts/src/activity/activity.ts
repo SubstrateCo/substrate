@@ -4,7 +4,7 @@ import {
   contactActivityLabels,
 } from "../contacts/activity.ts";
 import { crmActivityActions, crmActivityGroups, crmActivityLabels } from "../crm/activity.ts";
-import type { EntityType } from "../records/registry.ts";
+import type { ActorType, EntityType } from "../records/registry.ts";
 import {
   tableActivityActions,
   tableActivityGroups,
@@ -34,7 +34,7 @@ import { organizationId } from "../workspace.ts";
 import { z } from "zod";
 
 /** Actions that every record type can record. Each domain adds its own next to its records. */
-export const sharedActivityActions = [
+const sharedActivityActions = [
   "created",
   "updated",
   "archived",
@@ -106,7 +106,7 @@ const activityLabels = {
 } as const satisfies Record<ActivityAction, string>;
 
 /** Field names an event stores instead of values, so history never copies record content. */
-export const recordActivityFields = [
+const recordActivityFields = [
   "name",
   "website",
   "domain",
@@ -258,13 +258,13 @@ export type ActivityInput = z.infer<typeof activityInput>;
 export type ActivityPageOptions = z.infer<typeof activityPageOptions>;
 export type ActivityCursor = z.infer<typeof activityCursor>;
 export type ActivityActor = {
-  type: "human" | "agent";
+  type: ActorType;
   displayName: string;
   /** A person's picture. Agents have none here. */
   image: string | null;
 };
 /** The message an event is about, shown only to readers of its conversation. */
-export type ActivitySource = {
+type ActivitySource = {
   messageId: string;
   conversationId: string;
   threadId: string | null;

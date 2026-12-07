@@ -1,10 +1,11 @@
+import { organizationId } from "../workspace.ts";
 import { z } from "zod";
 
 export const presenceWatchLimit = 100;
-export const presenceActivity = z.enum(["active", "away"]);
-export const presenceState = z.enum(["active", "away", "offline"]);
-export const presenceMode = z.enum(["automatic", "away", "offline"]);
-export const presencePreferences = z
+const presenceActivity = z.enum(["active", "away"]);
+const presenceState = z.enum(["active", "away", "offline"]);
+const presenceMode = z.enum(["automatic", "away", "offline"]);
+const presencePreferences = z
   .object({
     mode: presenceMode,
     expiresAt: z.iso.datetime({ offset: true }).nullable(),
@@ -20,16 +21,11 @@ export const defaultPresencePreferences: PresencePreferences = {
 };
 export const presenceWorkspace = z
   .object({
-    organizationId: z.string().min(1).max(200).optional(),
+    organizationId: organizationId.optional(),
   })
   .strict();
 export const updatePresencePreferences = presenceWorkspace
-  .extend({
-    mode: presenceMode.optional(),
-    expiresAt: z.iso.datetime({ offset: true }).nullable().optional(),
-    sharing: z.boolean().optional(),
-    partnerSharing: z.boolean().optional(),
-  })
+  .extend(presencePreferences.partial().shape)
   .strict();
 export const presenceClientMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("presence.activity"), activity: presenceActivity }).strict(),
@@ -46,7 +42,7 @@ export const presenceEvent = z
   .object({
     version: z.literal(1),
     type: z.literal("presence"),
-    organizationId: z.string().min(1).max(200),
+    organizationId,
     entries: z.array(z.tuple([z.uuid(), presenceState])).max(presenceWatchLimit),
   })
   .strict();

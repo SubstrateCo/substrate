@@ -1,10 +1,10 @@
 import type {
   meetingRingCancelInput,
   meetingRingCreateInput,
-  meetingRingInboxInput,
-  meetingRingListInput,
+  meetingCallInput,
   meetingRingRespondInput,
-} from "@substrate/contracts/meeting-rings";
+} from "@substrate/contracts/meetings";
+import type { workspaceInput } from "@substrate/contracts/workspace";
 
 import type { CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
@@ -22,12 +22,12 @@ export function createMeetingRingService({ publish }: { publish: CommittedPublis
     create(this: void, scope: WorkspaceScope, input: z.output<typeof meetingRingCreateInput>) {
       return serviceResult(() => scope.repositories.meetingRings.create(input).then(publish));
     },
-    inbox(this: void, scope: WorkspaceScope, _input: z.output<typeof meetingRingInboxInput>) {
+    inbox(this: void, scope: WorkspaceScope, _input: z.output<typeof workspaceInput>) {
       return serviceResult(() =>
         scope.repositories.meetingRings.inbox().then(publish).then(withServerNow),
       );
     },
-    list(this: void, scope: WorkspaceScope, input: z.output<typeof meetingRingListInput>) {
+    list(this: void, scope: WorkspaceScope, input: z.output<typeof meetingCallInput>) {
       return serviceResult(() =>
         scope.repositories.meetingRings.list(input).then(publish).then(withServerNow),
       );

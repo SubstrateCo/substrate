@@ -1,4 +1,4 @@
-import type { HarnessSignInStatus } from "@substrate/contracts/harness-runtime";
+import type { HarnessRunStatus } from "@substrate/contracts/harness-runtime";
 
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 
@@ -76,7 +76,7 @@ export function CommandFooter({
   onClose,
 }: {
   /** Installs report the same statuses as sign-ins. */
-  status: HarnessSignInStatus | "starting";
+  status: HarnessRunStatus | "starting";
   onCancel: () => void;
   onRetry: () => void;
   onClose: () => void;

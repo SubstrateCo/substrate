@@ -4,6 +4,9 @@ import { z } from "zod";
 
 export const desktopOrigin = "https://desktop.substrate.local";
 export const desktopInstallationHeader = "x-substrate-installation";
+/** A workspace window opens the meeting route in its own window under this target name. */
+export const meetingWindowName = "substrate-meeting";
+export const meetingWindowPath = "/meeting";
 
 export const desktopPath = z
   .string()

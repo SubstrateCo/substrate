@@ -1,11 +1,11 @@
-import { conversationTargetInput, workspaceInput } from "@substrate/contracts/messaging/input";
+import { conversationTargetInput } from "@substrate/contracts/messaging/input";
 import {
   sharingAcceptInput,
-  sharingDisconnectInput,
   sharingInvitationInput,
   sharingRemoveInput,
   sharingOrganizationInput,
 } from "@substrate/contracts/messaging/sharing";
+import { workspaceInput } from "@substrate/contracts/workspace";
 
 import { respond, v } from "../../../shared/http";
 import type { ScopeEnv, Scopes } from "../../../shared/scope/scope";
@@ -31,7 +31,7 @@ export function createSharingRoutes(service: SharingService, scopes: Scopes) {
       scopes.workspace("json"),
       async (c) => respond(c, await service.shareOrganization(c.var.scope, c.req.valid("json"))),
     )
-    .post("/disconnect", v("json", sharingDisconnectInput), scopes.workspace("json"), async (c) =>
+    .post("/disconnect", v("json", sharingOrganizationInput), scopes.workspace("json"), async (c) =>
       respond(c, await service.disconnect(c.var.scope, c.req.valid("json"))),
     )
     .post("/remove", v("json", sharingRemoveInput), scopes.workspace("json"), async (c) =>

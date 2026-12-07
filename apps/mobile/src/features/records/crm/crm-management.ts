@@ -1,7 +1,6 @@
 import { companyFields, contactFields } from "@substrate/contracts/contacts/input";
 import type { CrmFromMessageInput } from "@substrate/contracts/crm/from-message";
-import { dealFields, type CrmWrite } from "@substrate/contracts/crm/input";
-import type { RecordActor } from "@substrate/contracts/crm/people";
+import { dealFields, type CrmWrite, type RecordActor } from "@substrate/contracts/crm/input";
 
 import type { z } from "zod";
 

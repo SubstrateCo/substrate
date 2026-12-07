@@ -6,13 +6,13 @@ import type {
   AgentUncertainItemView,
 } from "@substrate/contracts/agent-work";
 import {
+  hiddenConversation,
   needsYouItems,
   recoverySubject,
   stoppedAgentSubject,
   uncertainItemSubject,
-} from "@substrate/contracts/agent-work/needs-you";
+} from "@substrate/contracts/agent-work";
 
-import { hiddenConversation } from "../hidden-records";
 import { workSubject } from "../work-console";
 
 export type AttentionGroup = "Questions" | "Approvals" | "Recovery";

@@ -1,10 +1,10 @@
 import type { MeetingReminderSettings } from "@substrate/contracts/desktop/screen-notifications-ipc";
+import type { DesktopSettingsAPI } from "@substrate/contracts/desktop/settings-ipc";
 import type { ShortcutSettings } from "@substrate/contracts/desktop/shortcuts";
 import type {
   DesktopUpdatesAPI,
   DesktopUpdateStatus,
 } from "@substrate/contracts/desktop/updates-ipc";
-import type { DesktopSettingsAPI } from "@substrate/contracts/desktop/window";
 
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 

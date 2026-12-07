@@ -8,8 +8,8 @@ import type {
   contextLink,
   contextRecordLabels,
   RecordLabel,
+  RecordLinkInput,
 } from "@substrate/contracts/context/input";
-import type { RecordLinkInput } from "@substrate/contracts/context/record-links";
 import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 
 import { api } from "../client";

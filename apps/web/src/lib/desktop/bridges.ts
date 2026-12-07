@@ -2,9 +2,10 @@ import type { AgentWorkAPI } from "@substrate/contracts/agent-work/desktop";
 import type { DesktopAttentionAPI } from "@substrate/contracts/desktop/attention-ipc";
 import type { DictationAPI } from "@substrate/contracts/desktop/dictation-ipc";
 import type { ScreenNotificationsBridge } from "@substrate/contracts/desktop/screen-notifications-ipc";
+import type { DesktopSettingsAPI } from "@substrate/contracts/desktop/settings-ipc";
 import type { DesktopUpdatesAPI } from "@substrate/contracts/desktop/updates-ipc";
-import type { DesktopSettingsAPI, DesktopWindowAPI } from "@substrate/contracts/desktop/window";
-import type { HarnessAPI } from "@substrate/contracts/harness/desktop";
+import type { DesktopWindowAPI } from "@substrate/contracts/desktop/window-ipc";
+import type { HarnessAPI } from "@substrate/contracts/harness/ipc";
 import type { InterfacesAPI } from "@substrate/contracts/interfaces/ipc";
 import type { RealtimeAPI } from "@substrate/contracts/realtime";
 

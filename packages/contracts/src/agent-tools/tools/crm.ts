@@ -1,12 +1,18 @@
 import { crmList, crmWrite } from "../../crm/input.ts";
-import { recordLinks } from "./links.ts";
-import { byAction, id, page, pageInput, requestId, type ToolTarget } from "./shared.ts";
+import { currencyCode } from "../../crm/report-input.ts";
+import {
+  byAction,
+  id,
+  jsonRecord,
+  page,
+  pageInput,
+  recordResult,
+  requestId,
+  type ToolTarget,
+} from "./shared.ts";
 import { z } from "zod";
 
 const kind = z.enum(["company", "contact", "deal"]);
-const record = z.record(z.string(), z.json());
-export const crmRecordDetail = z.object({ record, linked: recordLinks });
-const recordResult = z.object({ record: z.object({ entityId: id }).catchall(z.json()) });
 const mutations = byAction(crmWrite.options);
 
 /** The company and contacts a deal names. */
@@ -15,10 +21,7 @@ const dealRelations: readonly ToolTarget[] = [
   { field: "contactEntityIds[]", access: "view", type: "contact" },
   { field: "primaryContactEntityId", access: "view", type: "contact" },
 ];
-const currency = z
-  .string()
-  .regex(/^[A-Z]{3}$/)
-  .nullable();
+const currency = currencyCode.nullable();
 const settings = z.object({ defaultCurrency: currency }).catchall(z.json());
 
 export const crmTools = {
@@ -28,7 +31,7 @@ export const crmTools = {
       "Read the pipeline's stages with their stable IDs, and the organization's CRM defaults. Outcomes open, won and lost are separate from stages. defaultCurrency null means unset, not USD; use a configured currency only for a new deal with an amount and no stated currency.",
     readOnly: true,
     input: z.object({}).strict(),
-    output: z.object({ stages: z.array(record), settings }),
+    output: z.object({ stages: z.array(jsonRecord), settings }),
   },
   update_crm_settings: {
     title: "Update organization CRM defaults",
@@ -74,7 +77,7 @@ export const crmTools = {
         cursor: pageInput.cursor,
       })
       .strict(),
-    output: page(record),
+    output: page(jsonRecord),
   },
   create_crm_deal: {
     targets: [...dealRelations, { field: "sourceMessageId", access: "message" }],

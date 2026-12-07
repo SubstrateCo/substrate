@@ -1,3 +1,4 @@
+import type { TurnKind } from "../../harness-runtime/runtime.ts";
 import type { InboxLane, InboxSource } from "../sessions/turns.ts";
 
 export interface TriggerDefinition {
@@ -5,7 +6,7 @@ export interface TriggerDefinition {
   origin: "server" | "host";
   principal: "owner" | "system" | "agent";
   lane: InboxLane;
-  turnMode: "interactive" | "unattended";
+  turnMode: TurnKind;
   steerable: boolean;
   /** Passive context can join a live turn, but cannot create one. */
   canStartTurn: boolean;

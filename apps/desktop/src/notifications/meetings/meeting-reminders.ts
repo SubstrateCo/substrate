@@ -120,7 +120,11 @@ export function createMeetingReminders(options: {
     createdAt.clear();
   }
 
-  function card(item: Meeting, phase: "upcoming" | "started", now: number): MeetingNotification {
+  function card(
+    item: Meeting,
+    phase: MeetingNotification["payload"]["phase"],
+    now: number,
+  ): MeetingNotification {
     const created = createdAt.get(item.id) ?? now;
     createdAt.set(item.id, created);
     const joinable = item.joinURL !== null;

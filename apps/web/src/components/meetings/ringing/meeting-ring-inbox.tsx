@@ -1,5 +1,5 @@
 import type { DesktopMeetingAlertAPI } from "@substrate/contracts/desktop/meeting-alert-ipc";
-import type { MeetingRing } from "@substrate/contracts/meeting-rings";
+import type { MeetingRing } from "@substrate/contracts/meetings";
 import { conversationName } from "@substrate/contracts/messaging/conversations";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";

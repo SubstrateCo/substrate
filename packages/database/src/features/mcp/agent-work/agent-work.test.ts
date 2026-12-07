@@ -1,7 +1,6 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import type { McpOutput, ServerToolName } from "@substrate/contracts/agent-tools/tools";
-import { maxPendingWakes } from "@substrate/contracts/agent-work";
-import { parseRoutineApprovalPath } from "@substrate/contracts/agent-work/routine-links";
+import { maxPendingWakes, parseRoutineApprovalPath } from "@substrate/contracts/agent-work";
 
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";

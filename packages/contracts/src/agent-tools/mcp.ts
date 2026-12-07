@@ -1,10 +1,9 @@
-import { localToolCall, mcpCall } from "./tools/index.ts";
+import type { localToolCall, mcpCall } from "./tools/registry.ts";
 import { z } from "zod";
 
-export { turnContextSchema, type TurnContext } from "./turn-context.ts";
+export type { TurnContext } from "./turn-context.ts";
 
-export const workspaceApiRequest = mcpCall;
-export type WorkspaceApiRequest = z.infer<typeof workspaceApiRequest>;
+export type WorkspaceApiRequest = z.infer<typeof mcpCall>;
 export const workspaceApiResult = z.discriminatedUnion("success", [
   z.object({ success: z.literal(true), data: z.json() }),
   z.object({
@@ -21,6 +20,5 @@ export type WorkspaceApiResult = z.infer<typeof workspaceApiResult>;
 export type WorkspaceApiProxy = (request: WorkspaceApiRequest) => Promise<WorkspaceApiResult>;
 
 /** Local tools return the same result shape as workspace calls. */
-export const localToolRequest = localToolCall;
-export type LocalToolRequest = z.infer<typeof localToolRequest>;
+export type LocalToolRequest = z.infer<typeof localToolCall>;
 export type LocalToolProxy = (request: LocalToolRequest) => Promise<WorkspaceApiResult>;

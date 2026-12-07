@@ -1,9 +1,6 @@
 import { interfaceCall } from "@substrate/contracts/interfaces/calls";
-import {
-  interfaceList,
-  interfaceRequest,
-  interfacesMutation,
-} from "@substrate/contracts/interfaces/definition";
+import { interfaceRequest, interfacesMutation } from "@substrate/contracts/interfaces/definition";
+import { workspaceInput } from "@substrate/contracts/workspace";
 
 import { respond, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
@@ -12,7 +9,7 @@ import { Hono } from "hono";
 
 export function createInterfacesRoutes(service: InterfacesService, scopes: Scopes) {
   return new Hono<ScopeEnv>()
-    .get("/", v("query", interfaceList), scopes.workspace("query"), async (c) =>
+    .get("/", v("query", workspaceInput), scopes.workspace("query"), async (c) =>
       respond(c, await service.list(c.var.scope)),
     )
     .get("/interface", v("query", interfaceRequest), scopes.workspace("query"), async (c) =>

@@ -1,3 +1,5 @@
+import type { SharingConfirmation } from "@substrate/contracts/messaging/sharing";
+
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
@@ -16,7 +18,7 @@ import { useMessagingScope } from "../../scope";
 
 export type SharingAction =
   | { kind: "share"; partnerOrganizationId: string }
-  | { kind: "disconnect" | "remove"; id: string };
+  | Pick<SharingConfirmation, "kind" | "id">;
 
 export function useSharingDetails(organizationId: string, conversationId: string) {
   const scope = useMessagingScope(organizationId);

@@ -1,4 +1,4 @@
-import { needsYouItems } from "@substrate/contracts/agent-work/needs-you";
+import { needsYouItems } from "@substrate/contracts/agent-work";
 
 import { attentionScenario, orgC } from "../../testing/agent-work/attention";
 import { setupDatabase } from "../../testing/database/database";

@@ -1,6 +1,9 @@
-import type { CreateUploadInput, FilePurpose } from "@substrate/contracts/files/input";
+import type {
+  CreateUploadInput,
+  FilePurpose,
+  StorageScope,
+} from "@substrate/contracts/files/input";
 import type { PictureKind } from "@substrate/contracts/files/pictures";
-import type { StorageScope } from "@substrate/contracts/files/scope";
 
 import { AccessDeniedError, ConflictError } from "../../errors";
 import { user } from "../authentication/schema";

@@ -29,7 +29,7 @@ export function memoryScopeKey(scope: MemoryScope): string {
   return "id" in scope ? `${scope.kind}:${scope.id}` : scope.kind;
 }
 
-const text = z.string().trim().min(1).max(memoryLimits.scopedEntryChars);
+export const memoryText = z.string().trim().min(1).max(memoryLimits.scopedEntryChars);
 export const memorySourceReferencesSchema = z
   .array(z.strictObject({ kind: z.enum(["memory", "turn"]), id: z.uuid() }))
   .min(1)
@@ -49,7 +49,7 @@ export const memoryOperationSchema = z.discriminatedUnion("op", [
   z.strictObject({
     op: z.literal("add"),
     scope: memoryScopeSchema,
-    text,
+    text: memoryText,
     expiresAt: z.iso.datetime({ offset: true }).optional(),
     sources: memorySourceReferencesSchema.optional(),
     private: z
@@ -62,7 +62,7 @@ export const memoryOperationSchema = z.discriminatedUnion("op", [
   z.strictObject({
     op: z.literal("replace"),
     id: z.uuid(),
-    text,
+    text: memoryText,
     sources: memorySourceReferencesSchema.optional(),
   }),
   z.strictObject({ op: z.literal("remove"), id: z.uuid() }),

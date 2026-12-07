@@ -4,12 +4,8 @@ import { substrateMcpServerId } from "../harness-runtime/mcp/connections.ts";
 import type { ToolCallResult, ToolProvider } from "../harness-runtime/mcp/tools.ts";
 import type { LocalToolProxy, WorkspaceApiProxy, WorkspaceApiResult } from "./mcp.ts";
 import { uploadFilePathInput } from "./tools/files.ts";
-import {
-  mcpTools,
-  type LocalToolName,
-  type McpToolName,
-  type ToolDefinition,
-} from "./tools/index.ts";
+import { mcpTools, type LocalToolName, type McpToolName } from "./tools/registry.ts";
+import type { ToolDefinition } from "./tools/shared.ts";
 import { turnContextSchema, type TurnContext } from "./turn-context.ts";
 import { z, ZodObject } from "zod";
 
@@ -116,7 +112,7 @@ function publishedOutput(name: McpToolName, output: z.ZodType) {
     : undefined;
 }
 
-export interface AgentToolHandlers {
+interface AgentToolHandlers {
   /** Receives server tool calls. */
   workspace?: WorkspaceApiProxy;
   /** Receives local tool calls. */

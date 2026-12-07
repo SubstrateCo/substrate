@@ -4,9 +4,9 @@ import {
   calendarEventStatuses,
   calendarEventVisibilities,
   calendarProviders,
-} from "../../calendar/providers.ts";
-import { calendarSyncStatuses } from "../../calendar/sync.ts";
-import { meetingSkipReasons } from "../../calendar/views.ts";
+  calendarSyncStatuses,
+  meetingSkipReasons,
+} from "../../calendar/calendar.ts";
 import { id, page, pageInput, timestamp } from "./shared.ts";
 import { z } from "zod";
 

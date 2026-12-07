@@ -1,9 +1,9 @@
 import { z } from "zod";
 
-export type HarnessErrorClassification = "transient" | "definitive" | "undelivered";
+type HarnessErrorClassification = "transient" | "definitive" | "undelivered";
 
 /** Retry policy and, for steer, proof that the input never reached a live turn. */
-export const harnessErrors = {
+const harnessErrors = {
   INVALID_INPUT: ["definitive"],
   "agent-disabled": ["definitive"],
   "agent-not-found": ["definitive"],
@@ -66,10 +66,7 @@ export const harnessErrors = {
 
 export type HarnessErrorCode = keyof typeof harnessErrors;
 // SAFETY: Object.keys of a literal object returns exactly its own keys, and the registry is not empty.
-export const harnessErrorCodes = Object.keys(harnessErrors) as [
-  HarnessErrorCode,
-  ...HarnessErrorCode[],
-];
+const harnessErrorCodes = Object.keys(harnessErrors) as [HarnessErrorCode, ...HarnessErrorCode[]];
 const harnessErrorCodeSchema = z.enum(harnessErrorCodes);
 
 export function isHarnessErrorCode(code: unknown): code is HarnessErrorCode {

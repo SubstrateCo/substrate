@@ -1,4 +1,4 @@
-import { needsYouCount } from "@substrate/contracts/agent-work/needs-you";
+import { needsYouCount } from "@substrate/contracts/agent-work";
 import { isOptionalApp } from "@substrate/contracts/apps";
 import type { ShortcutId } from "@substrate/contracts/desktop/shortcuts";
 

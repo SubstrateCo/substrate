@@ -1,12 +1,6 @@
-import {
-  leaseTools,
-  localToolCall,
-  mcpCall,
-  mcpTools,
-  retiredToolHint,
-  retiredTools,
-  type ToolDefinition,
-} from "./index.ts";
+import { leaseTools, localToolCall, mcpCall, mcpTools } from "./registry.ts";
+import { retiredToolHint, retiredTools } from "./retired.ts";
+import type { ToolDefinition } from "./shared.ts";
 import { expect, test } from "bun:test";
 import { z } from "zod";
 

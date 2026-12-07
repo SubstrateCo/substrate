@@ -19,7 +19,7 @@ export const companyFormSchema = z.object({
   summary: company.summary.unwrap(),
 });
 
-export type CompanyFormValues = z.input<typeof companyFormSchema>;
+type CompanyFormValues = z.input<typeof companyFormSchema>;
 
 export function toCompanyFields(values: CompanyFormValues) {
   return {
@@ -35,7 +35,7 @@ export const contactFormSchema = z.object({
   summary: contact.notes.unwrap().unwrap(),
 });
 
-export type ContactFormValues = z.input<typeof contactFormSchema>;
+type ContactFormValues = z.input<typeof contactFormSchema>;
 
 export function toContactFields(values: ContactFormValues) {
   return { displayName: values.name.trim(), notes: values.summary.trim() || null };

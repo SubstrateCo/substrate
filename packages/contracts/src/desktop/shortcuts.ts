@@ -43,7 +43,7 @@ export const savedShortcuts = z
     >,
   )
   .catch({});
-export type SavedShortcuts = z.infer<typeof savedShortcuts>;
+type SavedShortcuts = z.infer<typeof savedShortcuts>;
 
 /**
  * Gives each missing shortcut its default, so one bad entry keeps the others. `filled` is true

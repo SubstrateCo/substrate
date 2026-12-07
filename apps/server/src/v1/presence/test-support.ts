@@ -1,3 +1,4 @@
+import type { PresenceState } from "@substrate/contracts/presence";
 import type { RealtimeEvent } from "@substrate/contracts/realtime";
 import { resolveReceiver } from "@substrate/database/realtime";
 
@@ -25,7 +26,7 @@ export async function presenceFixture(f: Fixture, interests?: PresenceInterests)
   await connectOrganizations(f.db, f.orgA, f.orgB);
   await sharing.shareWithOrganization(channel.id, f.orgB);
   await host.addMembers(channel.id, ["outside@example.com"]);
-  let state: "active" | "away" | "offline" = "active";
+  let state: PresenceState = "active";
   let mutations = 0;
   const store: PresenceStore = {
     topic: "test",

@@ -14,7 +14,7 @@ test("Electron can load CRM and context contracts from TypeScript source", () =>
       "-e",
       `
         await import('@substrate/contracts/activity');
-        await import('@substrate/contracts/crm/export');
+        await import('@substrate/contracts/crm/input');
         await import('@substrate/contracts/crm/from-message');
         await import('@substrate/contracts/context/input');
       `,

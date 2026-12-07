@@ -21,14 +21,8 @@ export function parseGrantedScopes(scope: string | null): string[] {
   return (scope ?? "").split(/[\s,]+/).filter(Boolean);
 }
 
-/** The products whose scopes the grant includes in full. */
-export function grantedGoogleProducts(scope: string | null): GoogleProduct[] {
-  const granted = new Set(parseGrantedScopes(scope));
-  return googleProducts.filter((product) =>
-    googleProductScopes[product].every((required) => granted.has(required)),
-  );
-}
-
+/** Whether the grant includes every scope of the product. */
 export function hasGoogleProduct(scope: string | null, product: GoogleProduct) {
-  return grantedGoogleProducts(scope).includes(product);
+  const granted = new Set(parseGrantedScopes(scope));
+  return googleProductScopes[product].every((required) => granted.has(required));
 }

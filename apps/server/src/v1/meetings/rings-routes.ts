@@ -1,10 +1,10 @@
 import {
   meetingRingCancelInput,
   meetingRingCreateInput,
-  meetingRingInboxInput,
-  meetingRingListInput,
+  meetingCallInput,
   meetingRingRespondInput,
-} from "@substrate/contracts/meeting-rings";
+} from "@substrate/contracts/meetings";
+import { workspaceInput } from "@substrate/contracts/workspace";
 
 import { respond, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
@@ -16,10 +16,10 @@ export function createMeetingRingRoutes(service: MeetingRingService, scopes: Sco
     .post("/create", v("json", meetingRingCreateInput), scopes.workspace("json"), async (c) =>
       respond(c, await service.create(c.var.scope, c.req.valid("json"))),
     )
-    .get("/inbox", v("query", meetingRingInboxInput), scopes.workspace("query"), async (c) =>
+    .get("/inbox", v("query", workspaceInput), scopes.workspace("query"), async (c) =>
       respond(c, await service.inbox(c.var.scope, c.req.valid("query"))),
     )
-    .get("/list", v("query", meetingRingListInput), scopes.workspace("query"), async (c) =>
+    .get("/list", v("query", meetingCallInput), scopes.workspace("query"), async (c) =>
       respond(c, await service.list(c.var.scope, c.req.valid("query"))),
     )
     .post("/respond", v("json", meetingRingRespondInput), scopes.workspace("json"), async (c) =>

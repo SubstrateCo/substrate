@@ -2,7 +2,7 @@ import type { ActivityEventGroup } from "../activity/groups.ts";
 
 /** What deal activity records besides the shared record actions. */
 export const crmActivityActions = ["stage_changed", "owner_changed", "follow_up_created"] as const;
-export type CrmActivityAction = (typeof crmActivityActions)[number];
+type CrmActivityAction = (typeof crmActivityActions)[number];
 
 export const crmActivityLabels = {
   stage_changed: "Changed stage or outcome",

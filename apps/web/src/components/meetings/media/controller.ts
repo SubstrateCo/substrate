@@ -1,4 +1,4 @@
-import type { DesktopMediaAPI } from "@substrate/contracts/desktop/media";
+import type { DesktopMediaAPI } from "@substrate/contracts/desktop/media-ipc";
 
 import { screenCaptureError } from "./errors";
 import type {

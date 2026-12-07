@@ -6,7 +6,7 @@ export const channel = "substrate:desktop-updates";
 export const statusChannel = "substrate:desktop-updates:status";
 
 const version = z.string().min(1);
-export const updateStateSchema = z.discriminatedUnion("status", [
+const updateStateSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("idle") }),
   z.object({ status: z.literal("checking") }),
   /** The last check found no newer version. */
@@ -22,7 +22,7 @@ export const updateStateSchema = z.discriminatedUnion("status", [
 ]);
 export type DesktopUpdateState = z.infer<typeof updateStateSchema>;
 
-export const updateStatusSchema = z.object({
+const updateStatusSchema = z.object({
   /** The running app's version. */
   appVersion: version,
   /**

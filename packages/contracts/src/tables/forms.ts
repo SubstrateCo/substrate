@@ -31,7 +31,7 @@ const columnFormFields = z.object({
   /** Select options, one name per line. */
   optionsText: z.string(),
 });
-export type ColumnFormValues = z.output<typeof columnFormFields>;
+type ColumnFormValues = z.output<typeof columnFormFields>;
 
 export function columnFormValues(column: TableColumn | undefined, id: string): ColumnFormValues {
   return {

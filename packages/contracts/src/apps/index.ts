@@ -1,5 +1,5 @@
 import { recordTypes, type EntityType } from "../records/registry.ts";
-import { organizationId } from "../workspace.ts";
+import { workspaceInput } from "../workspace.ts";
 import { z } from "zod";
 
 export const optionalAppIds = ["tasks", "crm", "calendar", "tables", "interfaces"] as const;
@@ -25,8 +25,7 @@ export function requiredAppsForEntityType(type: string): readonly OptionalAppId[
   return Object.hasOwn(recordTypes, type) ? recordTypes[type as EntityType].apps : [];
 }
 
-export const appsWorkspace = z.object({ organizationId });
-export const updateApps = appsWorkspace.extend({
+export const updateApps = workspaceInput.extend({
   enabledApps: z
     .array(z.enum(appIds))
     .max(appIds.length)

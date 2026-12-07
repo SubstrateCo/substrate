@@ -6,6 +6,7 @@ import { taskPriorityValues, taskStatusValues } from "../../tasks/status.ts";
 import { messageRecord } from "./links.ts";
 import {
   actor,
+  actorType,
   author,
   excerpt,
   id,
@@ -118,35 +119,32 @@ export const contextTools = {
         cursor: z.string().max(200).optional().describe("nextCursor from the previous page."),
       })
       .strict(),
-    output: z.object({
-      items: z.array(
-        z.object({
-          kind: notificationKind,
-          title: z.string(),
-          createdAt: timestamp,
-          read: z.boolean().describe("Whether your owner has seen the newest event."),
-          count: z.number().int().describe("Events in this thread or record."),
-          unreadCount: z.number().int(),
-          actorName: z.string().nullable().describe("Who acted, for the newest event."),
-          excerpt: z.string().nullable().describe("The newest message, shortened."),
-          source: z.object({
-            kind: z.string().describe("record, or the conversation kind."),
-            name: z.string(),
-            private: z.boolean().optional(),
-          }),
-          conversationId: id.nullable(),
-          messageId: id.nullable(),
-          threadId: id.nullable().describe("Root message of a thread reply."),
-          entityId: id.nullable().describe("The record of a notification."),
-          entityType: z.enum(contextTargetTypes).nullable(),
-          location: id.nullable().describe("The container of a child record."),
-          agentCanOpen: z
-            .boolean()
-            .describe("false: you cannot open the source. Do not quote it to others."),
+    output: page(
+      z.object({
+        kind: notificationKind,
+        title: z.string(),
+        createdAt: timestamp,
+        read: z.boolean().describe("Whether your owner has seen the newest event."),
+        count: z.number().int().describe("Events in this thread or record."),
+        unreadCount: z.number().int(),
+        actorName: z.string().nullable().describe("Who acted, for the newest event."),
+        excerpt: z.string().nullable().describe("The newest message, shortened."),
+        source: z.object({
+          kind: z.string().describe("record, or the conversation kind."),
+          name: z.string(),
+          private: z.boolean().optional(),
         }),
-      ),
-      nextCursor: z.string().nullable(),
-    }),
+        conversationId: id.nullable(),
+        messageId: id.nullable(),
+        threadId: id.nullable().describe("Root message of a thread reply."),
+        entityId: id.nullable().describe("The record of a notification."),
+        entityType: z.enum(contextTargetTypes).nullable(),
+        location: id.nullable().describe("The container of a child record."),
+        agentCanOpen: z
+          .boolean()
+          .describe("false: you cannot open the source. Do not quote it to others."),
+      }),
+    ),
   },
   list_activity: {
     title: "Read a record's change history",
@@ -163,7 +161,7 @@ export const contextTools = {
           label: z.string(),
           changedFields: z.array(z.enum(activityFields)),
           createdAt: timestamp,
-          actor: z.object({ type: z.enum(["human", "agent"]), displayName: z.string() }).strict(),
+          actor: z.object({ type: actorType, displayName: z.string() }).strict(),
           relatedEntityId: id.optional(),
           source: messageRef.optional(),
           changes: z.object({ before: z.json(), after: z.json() }).optional(),

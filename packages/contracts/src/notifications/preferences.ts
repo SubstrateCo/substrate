@@ -6,13 +6,14 @@ import { z } from "zod";
 export const notificationLevels = ["all", "mentions", "nothing"] as const;
 export type NotificationLevel = (typeof notificationLevels)[number];
 /** How much of a message an operating system alert shows. */
-export const notificationPreviews = ["hidden", "sender", "full"] as const;
+const notificationPreviews = ["hidden", "sender", "full"] as const;
 export type NotificationPreview = (typeof notificationPreviews)[number];
 /** When the taskbar or dock flashes for an alert. "idle" flashes only after the user is away. */
-export const notificationFlashModes = ["idle", "always", "never"] as const;
+const notificationFlashModes = ["idle", "always", "never"] as const;
 export type NotificationFlashMode = (typeof notificationFlashModes)[number];
 
 const minuteOfDay = z.number().int().min(0).max(1439);
+const timeZone = z.string().min(1).max(100).refine(knownTimeZone, "Unknown time zone.");
 
 /**
  * Hours that allow alerts. Days are 0 (Sunday) to 6. An end before the start crosses midnight, and
@@ -27,7 +28,7 @@ export const notificationSchedule = z
       .refine((days) => new Set(days).size === days.length, "Days must be unique."),
     start: minuteOfDay,
     end: minuteOfDay,
-    timeZone: z.string().min(1).max(100).refine(knownTimeZone, "Unknown time zone."),
+    timeZone,
   })
   .strict()
   .refine((schedule) => schedule.start !== schedule.end, "Start and end must differ.");
@@ -44,7 +45,7 @@ export const accountNotificationPreferences = z.object({
   preview: z.enum(notificationPreviews),
   sound: z.boolean(),
   flash: z.enum(notificationFlashModes),
-  timeZone: z.string().min(1).max(100).refine(knownTimeZone, "Unknown time zone.").nullable(),
+  timeZone: timeZone.nullable(),
 });
 export type AccountNotificationPreferences = z.output<typeof accountNotificationPreferences>;
 
@@ -91,7 +92,6 @@ export type ConversationNotificationPreferences = z.output<
   typeof conversationNotificationPreferences
 >;
 
-export const notificationWorkspace = z.object({ organizationId });
 export const conversationNotificationParams = z.object({ conversationId: z.uuid() });
 
 export const updateConversationNotificationPreferences = conversationNotificationPreferences

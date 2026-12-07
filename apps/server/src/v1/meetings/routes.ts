@@ -2,11 +2,10 @@ import {
   meetingCloseInput,
   meetingConnectionInput,
   meetingSessionInput,
-  meetingEndInput,
+  meetingCallInput,
   meetingHeartbeatInput,
   meetingParticipantInput,
   meetingPublishInput,
-  meetingRemoveInput,
   meetingRenegotiateInput,
   meetingSubscribeInput,
   meetingQualityInput,
@@ -46,10 +45,10 @@ export function createMeetingRoutes(service: MeetingService, scopes: Scopes) {
     .post("/leave", v("json", meetingParticipantInput), scopes.workspace("json"), async (c) =>
       respond(c, await service.leave(c.var.scope, c.req.valid("json"))),
     )
-    .post("/end", v("json", meetingEndInput), scopes.workspace("json"), async (c) =>
+    .post("/end", v("json", meetingCallInput), scopes.workspace("json"), async (c) =>
       respond(c, await service.end(c.var.scope, c.req.valid("json"))),
     )
-    .post("/remove", v("json", meetingRemoveInput), scopes.workspace("json"), async (c) =>
+    .post("/remove", v("json", meetingParticipantInput), scopes.workspace("json"), async (c) =>
       respond(c, await service.remove(c.var.scope, c.req.valid("json"))),
     )
     .post("/close", v("json", meetingCloseInput), scopes.workspace("json"), async (c) =>

@@ -1,12 +1,12 @@
 import { type ApiInput, readResult } from "@substrate/contracts/http-result";
-import type { conversationTargetInput, workspaceInput } from "@substrate/contracts/messaging/input";
+import type { conversationTargetInput } from "@substrate/contracts/messaging/input";
 import type {
   sharingAcceptInput,
-  sharingDisconnectInput,
   sharingInvitationInput,
   sharingRemoveInput,
   sharingOrganizationInput,
 } from "@substrate/contracts/messaging/sharing";
+import type { workspaceInput } from "@substrate/contracts/workspace";
 
 import { api } from "@/api/client";
 import type { z } from "zod";
@@ -27,7 +27,7 @@ export const declineSharingInvitation = ({
   readResult(sharing.decline.$post({ json: data }));
 export const shareOrganization = ({ data }: ApiInput<z.input<typeof sharingOrganizationInput>>) =>
   readResult(sharing.organization.$post({ json: data }));
-export const disconnectSharing = ({ data }: ApiInput<z.input<typeof sharingDisconnectInput>>) =>
+export const disconnectSharing = ({ data }: ApiInput<z.input<typeof sharingOrganizationInput>>) =>
   readResult(sharing.disconnect.$post({ json: data }));
 export const removeSharing = ({ data }: ApiInput<z.input<typeof sharingRemoveInput>>) =>
   readResult(sharing.remove.$post({ json: data }));

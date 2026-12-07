@@ -16,20 +16,25 @@ export type HarnessMissingCode = (typeof harnessMissingCodes)[number];
 export const harnessInstallActions = ["update"] as const;
 export type HarnessInstallAction = (typeof harnessInstallActions)[number];
 
-export const harnessInstallStatuses = ["running", "succeeded", "failed", "cancelled"] as const;
-export type HarnessInstallStatus = (typeof harnessInstallStatuses)[number];
-
+/** Status of an install, update or sign-in command. running until the command finishes. */
+const harnessRunStatuses = ["running", "succeeded", "failed", "cancelled"] as const;
+export type HarnessRunStatus = (typeof harnessRunStatuses)[number];
 /**
- * Output of an install or update since cursor, without ANSI escapes. cursor is the position to
- * read from next; text before the retained window is dropped.
+ * A command's output since cursor, without ANSI escapes. cursor is the position to read from
+ * next; text before the retained window is dropped.
  */
+export const harnessRunProgress = {
+  status: z.enum(harnessRunStatuses),
+  output: z.string().max(200_000),
+  cursor: z.number().int().min(0),
+};
+
+/** An install or update of a harness CLI. */
 export const harnessInstallStateSchema = z.object({
   jobId: z.uuid(),
   harness: z.enum(harnessKinds),
   action: z.enum(harnessInstallActions),
-  status: z.enum(harnessInstallStatuses),
-  output: z.string().max(200_000),
-  cursor: z.number().int().min(0),
+  ...harnessRunProgress,
   /** The detected version after a successful job. */
   version: z.string().optional(),
   /** Why a finished job failed. */

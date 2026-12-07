@@ -1,6 +1,6 @@
 import { contextEntityTypes } from "../../context/input.ts";
 import { relationTypes } from "../../records/relations.ts";
-import { actor, excerpt, id, messageRef, timestamp } from "./shared.ts";
+import { actor, excerpt, id, jsonRecord, messageRef, timestamp } from "./shared.ts";
 import { z } from "zod";
 
 export const linkKinds = ["origin", "mention", "attachment"] as const;
@@ -48,3 +48,6 @@ export const recordLinks = z
   .describe(
     "Explicit links you can read. Structural relationships, such as a deal's company, are in the record itself. A link never grants access.",
   );
+
+/** The detail of a contact, company or deal. */
+export const linkedRecordDetail = z.object({ record: jsonRecord, linked: recordLinks });

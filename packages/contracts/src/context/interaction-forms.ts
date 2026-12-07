@@ -11,7 +11,7 @@ export function localDateTime(value: string | Date | null | undefined) {
 }
 
 /** A datetime-local value, read in the viewer's time zone, as a UTC timestamp. */
-export function utcDateTime(value: string) {
+function utcDateTime(value: string) {
   if (!value) return null;
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? date.toISOString() : null;

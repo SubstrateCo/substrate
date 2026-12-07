@@ -1,3 +1,5 @@
+import type { PresenceActivity } from "@substrate/contracts/presence";
+
 const powerEvents = ["lock-screen", "unlock-screen", "suspend", "resume"] as const;
 type PowerEvent = (typeof powerEvents)[number];
 
@@ -15,13 +17,13 @@ export function createDesktopPresenceActivity({
   cancel = clearInterval,
 }: {
   powerMonitor: PresencePowerMonitor;
-  onChange: (activity: "active" | "away") => void;
+  onChange: (activity: PresenceActivity) => void;
   schedule?: (callback: () => void) => ReturnType<typeof setInterval>;
   cancel?: (timer: ReturnType<typeof setInterval>) => void;
 }) {
   let locked = powerMonitor.getSystemIdleState(600) === "locked";
   let suspended = false;
-  let previous: "active" | "away" | undefined;
+  let previous: PresenceActivity | undefined;
   function sample() {
     const activity =
       locked || suspended || powerMonitor.getSystemIdleTime() >= 600 ? "away" : "active";

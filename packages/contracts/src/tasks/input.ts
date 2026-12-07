@@ -1,15 +1,14 @@
 import { permissionLevels } from "../access/levels.ts";
 import { attachmentFileIds } from "../files/attachments.ts";
 import { projectIcon } from "../files/pictures.ts";
-import { organizationId, recordListFields } from "../workspace.ts";
+import { exportFormat, recordListFields, workspaceInput } from "../workspace.ts";
 import { taskLinkRelations } from "./links.ts";
 import { taskPriorityValues, taskStatusValues } from "./status.ts";
 import { z } from "zod";
 
-export const tasksWorkspace = z.object({ organizationId });
-export const projectList = tasksWorkspace.extend({ archived: recordListFields.archived });
-export const projectRequest = tasksWorkspace.extend({ projectEntityId: z.uuid() });
-export const taskRequest = projectRequest.extend({ taskEntityId: z.uuid() });
+export const projectList = workspaceInput.extend({ archived: recordListFields.archived });
+export const projectRequest = workspaceInput.extend({ projectEntityId: z.uuid() });
+const taskRequest = projectRequest.extend({ taskEntityId: z.uuid() });
 /** Named tasks of a project, comma-separated: as many as one realtime hint names. */
 export const projectTasksRequest = projectRequest.extend({
   taskEntityIds: z
@@ -21,9 +20,10 @@ export const projectTasksRequest = projectRequest.extend({
 export const projectArchivedRequest = projectRequest.extend({
   cursor: z.string().max(100).optional(),
 });
-export const taskLocationRequest = tasksWorkspace.extend({ taskEntityId: z.uuid() });
+export const taskLocationRequest = workspaceInput.extend({ taskEntityId: z.uuid() });
 const title = z.string().trim().min(1).max(300);
 const description = z.string().max(20000);
+const projectName = z.string().trim().min(1).max(200);
 export const taskFields = z.object({
   title,
   description,
@@ -35,14 +35,14 @@ export const taskFields = z.object({
 export const createTaskFields = taskFields.partial().extend({ title });
 
 export const tasksWrite = z.discriminatedUnion("action", [
-  tasksWorkspace.extend({
+  workspaceInput.extend({
     action: z.literal("createProject"),
-    name: z.string().trim().min(1).max(200),
+    name: projectName,
     description: description.optional(),
   }),
   projectRequest.extend({
     action: z.literal("updateProject"),
-    name: z.string().trim().min(1).max(200),
+    name: projectName,
     description,
   }),
   projectRequest
@@ -86,3 +86,8 @@ export const tasksWrite = z.discriminatedUnion("action", [
 ]);
 
 export type TasksWrite = z.input<typeof tasksWrite>;
+
+export const projectExport = projectRequest.extend({
+  format: exportFormat.optional(),
+});
+export type ProjectExport = z.output<typeof projectExport>;

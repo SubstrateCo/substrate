@@ -1,6 +1,5 @@
-import { harnessIdSchema } from "./ids.ts";
 import { harnessMissingCodes } from "./install.ts";
-import { harnessKinds } from "./kinds.ts";
+import { harnessIdSchema, harnessKinds } from "./kinds.ts";
 import { harnessMcpServerSchema, maxHarnessMcpServers } from "./mcp/connections.ts";
 import { z } from "zod";
 

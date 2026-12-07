@@ -1,6 +1,5 @@
 import type { HarnessConfiguration } from "./configuration.ts";
-import { harnessIdSchema } from "./ids.ts";
-import { harnessKinds } from "./kinds.ts";
+import { harnessIdSchema, harnessKinds } from "./kinds.ts";
 import type { HarnessInspection, HarnessNativeConfiguration, HarnessSkill } from "./local.ts";
 import { harnessMcpServerSchema, maxHarnessMcpServers } from "./mcp/connections.ts";
 import type { HarnessModelCatalog } from "./models.ts";
@@ -17,7 +16,7 @@ export type HarnessLocalScope = Pick<
 >;
 
 /** What a native harness proved it supports. Anything unproven is false. */
-export const adapterCapabilitiesSchema = z.object({
+const adapterCapabilitiesSchema = z.object({
   /** New input can join a live turn. */
   steer: z.boolean(),
   /** The harness reports when steered input was consumed. */
@@ -67,12 +66,13 @@ export type TurnInput = Extract<HarnessCommand, { type: "turn" }>["input"];
 
 export type TurnResult = Extract<HarnessEventBody, { type: "turn.completed" }>["result"];
 
-export interface InterruptReceipt {
-  stillQueuedInputIds?: string[];
-}
+export const interruptReceiptSchema = z.object({
+  stillQueuedInputIds: z.array(z.string()).optional(),
+});
+export type InterruptReceipt = z.infer<typeof interruptReceiptSchema>;
 
 /** The shared main agent folder, or the keeper's sibling folder. */
-export const harnessFolderSchema = z.union([
+const harnessFolderSchema = z.union([
   z.literal("main"),
   z.strictObject({ keeper: z.literal(true) }),
 ]);
@@ -147,7 +147,7 @@ export const commandSchema = z.discriminatedUnion("type", [
 export type HarnessCommand = z.infer<typeof commandSchema>;
 
 /** turn and steer acknowledge at once; their outcome arrives as events. */
-export interface HarnessCommandResults {
+interface HarnessCommandResults {
   open: HarnessSessionRef;
   turn: void;
   steer: void;

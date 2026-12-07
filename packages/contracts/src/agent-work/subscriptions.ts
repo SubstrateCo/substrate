@@ -1,5 +1,6 @@
 import { activityFields, type ActivityField } from "../activity/activity.ts";
 import { eventGroups, type EventGroup } from "../activity/groups.ts";
+import type { TurnPlace } from "../agent-tools/turn-context.ts";
 import { entityTypes, type EntityType } from "../records/registry.ts";
 import { organizationId } from "../workspace.ts";
 import { z } from "zod";
@@ -21,6 +22,7 @@ export const subscriptionScopes = [
 export type SubscriptionScope = (typeof subscriptionScopes)[number];
 /** The scopes a person or an agent creates. */
 export const createdSubscriptionScopes = ["record", "container", "type", "conversation"] as const;
+export type CreatedSubscriptionScope = (typeof createdSubscriptionScopes)[number];
 
 /** A subscription is active from its creation; there is no approval. */
 export const subscriptionStatuses = ["active", "paused"] as const;
@@ -109,7 +111,7 @@ export interface SubscriptionFigures {
  * rate_limit: the subscription ran its burst. running_turn: its last run is still working.
  * agent: nothing; it starts when the agent's desktop has a free slot.
  */
-export const subscriptionWaits = ["events", "rate_limit", "running_turn", "agent"] as const;
+const subscriptionWaits = ["events", "rate_limit", "running_turn", "agent"] as const;
 export type SubscriptionWait = (typeof subscriptionWaits)[number];
 
 /** A subscription as its owner and its agent see it. */
@@ -130,7 +132,7 @@ export interface SubscriptionView {
   pauseReason: SubscriptionPauseReason | null;
   createdBy: SubscriptionCreator;
   instructions: string;
-  destination: { conversationId: string; threadId: string | null };
+  destination: TurnPlace;
   /** Last 30 days, except the event counts, which are totals. */
   figures: SubscriptionFigures;
   lastEventAt: string | null;
@@ -222,11 +224,8 @@ export const ownerUpdateSubscriptionInput = z.strictObject({
     .partial()
     .refine((value) => Object.keys(value).length > 0, "Supply at least one change"),
 });
-/** DELETE /agent-work/subscriptions/:id */
-export const ownerDeleteSubscriptionInput = z.strictObject({ organizationId });
 /** POST /agent-work/subscriptions/review: the agent proposes a starter set. */
 export const requestSubscriptionReviewInput = z.strictObject({ organizationId, userAgentId: id });
-export const subscriptionParams = z.strictObject({ id });
 
 export type OwnerCreateSubscriptionInput = z.output<typeof ownerCreateSubscriptionInput>;
 export type OwnerUpdateSubscriptionInput = z.output<typeof ownerUpdateSubscriptionInput>;

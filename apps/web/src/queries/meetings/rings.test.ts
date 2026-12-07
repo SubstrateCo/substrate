@@ -1,4 +1,4 @@
-import type { MeetingRing } from "@substrate/contracts/meeting-rings";
+import type { MeetingRing } from "@substrate/contracts/meetings";
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
 import { environmentManager, QueryClient, QueryObserver } from "@tanstack/react-query";

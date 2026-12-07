@@ -3,7 +3,7 @@ import { z } from "zod";
 
 export const channel = "substrate:dictation";
 export const statusChannel = "substrate:dictation:status";
-export const dictationStatus = z.object({
+const dictationStatus = z.object({
   installed: z.boolean(),
   enabled: z.boolean(),
   phase: z.enum(["idle", "starting", "recording", "transcribing"]),

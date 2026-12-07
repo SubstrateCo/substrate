@@ -1,4 +1,4 @@
-import { organizationId } from "../workspace.ts";
+import { organizationId, workspaceInput } from "../workspace.ts";
 import { z } from "zod";
 
 export const MAX_ATTACHMENTS = 10;
@@ -38,11 +38,10 @@ export interface Attachment {
 export type RecordAttachmentTarget = { organizationId: string; entityId: string };
 /** The record in /files/attachments/records/:entityId. */
 export const recordAttachmentParam = z.object({ entityId: z.uuid() });
-export const recordAttachmentWorkspace = z.object({ organizationId });
-export const addRecordAttachments = recordAttachmentWorkspace.extend({
+export const addRecordAttachments = workspaceInput.extend({
   attachmentFileIds: attachmentFileIds.min(1),
 });
-export const recordAttachmentRequest = recordAttachmentWorkspace.extend({
+export const recordAttachmentRequest = workspaceInput.extend({
   attachmentId: z.uuid(),
 });
 /** A task, for the files of the message it was created from. */

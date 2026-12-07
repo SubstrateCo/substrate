@@ -6,10 +6,10 @@ import { z } from "zod";
  * A skill the host owns in the agent folder. Installed skills are rewritten on every write;
  * others are removed while the folder still holds the host's copy. User skills are never touched.
  */
-export const managedSkillSchema = harnessSkillSchema.extend({ installed: z.boolean() });
+const managedSkillSchema = harnessSkillSchema.extend({ installed: z.boolean() });
 
 /** One agent as the runtime runs it. The host computes its instructions, skills and tools. */
-export const harnessAgentSchema = z.object({
+const harnessAgentSchema = z.object({
   id: z.string(),
   harness: z.enum(harnessKinds),
   model: z.string().optional(),

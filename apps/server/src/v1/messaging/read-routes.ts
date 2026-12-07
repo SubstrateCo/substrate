@@ -3,7 +3,7 @@ import {
   threadFollowInput,
   threadFollowingInput,
   unreadInput,
-} from "@substrate/contracts/messaging/read-state";
+} from "@substrate/contracts/messaging/input";
 
 import { respond, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope/scope";

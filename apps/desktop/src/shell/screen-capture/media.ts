@@ -1,8 +1,4 @@
 import { handleBridge } from "@substrate/contracts/desktop/ipc";
-import type {
-  ScreenCaptureFailure,
-  ScreenCaptureRequest,
-} from "@substrate/contracts/desktop/media";
 import * as mediaIPC from "@substrate/contracts/desktop/media-ipc";
 
 import { navigationTarget } from "../navigation.ts";
@@ -28,7 +24,7 @@ export function configureScreenCapture(
     getWindows().flatMap((window) => (window && !window.isDestroyed() ? [window.webContents] : []));
   const selection = createScreenCaptureSelection<WebFrameMain, DesktopCapturerSource>();
   const intent = createScreenCaptureIntent<WebFrameMain>();
-  const failures = new WeakMap<WebFrameMain, ScreenCaptureFailure>();
+  const failures = new WeakMap<WebFrameMain, mediaIPC.ScreenCaptureFailure>();
   let choosing = false;
   let releaseIntent = () => {};
   const clearIntent = () => {
@@ -112,7 +108,7 @@ export function configureScreenCapture(
     const cancel = () => selection.cancel();
     const complete = (
       source: DesktopCapturerSource | undefined,
-      failure?: ScreenCaptureFailure,
+      failure?: mediaIPC.ScreenCaptureFailure,
     ) => {
       if (settled) return;
       settled = true;
@@ -162,7 +158,7 @@ export function configureScreenCapture(
         }
         // Keep the source objects in main. Renderer IDs can only choose from this request.
         available.push(...sources);
-        const payload: ScreenCaptureRequest = {
+        const payload: mediaIPC.ScreenCaptureRequest = {
           requestId,
           sources: sources.map((source) => ({
             id: source.id,

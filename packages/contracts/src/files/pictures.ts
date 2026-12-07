@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const pictureKind = z.enum(["avatar", "organization-logo", "project-icon"]);
+const pictureKind = z.enum(["avatar", "organization-logo", "project-icon"]);
 export type PictureKind = z.infer<typeof pictureKind>;
 export const pictureKindParam = z.object({ purpose: pictureKind });
 export const pictureOwnerParam = z

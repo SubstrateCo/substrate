@@ -1,4 +1,4 @@
-import { parseRoutineApprovalPath } from "@substrate/contracts/agent-work/routine-links";
+import { parseRoutineApprovalPath } from "@substrate/contracts/agent-work";
 import { referenceKindOf } from "@substrate/contracts/messaging/references";
 
 import { Link } from "@tanstack/react-router";

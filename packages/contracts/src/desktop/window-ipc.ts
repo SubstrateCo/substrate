@@ -6,6 +6,7 @@ export const googleLinkRequest = z.strictObject({ ticket: googleLinkTicket });
 export type GoogleLinkRequest = z.infer<typeof googleLinkRequest>;
 
 export const channel = "substrate:window";
+export const fullscreenChannel = "substrate:fullscreen";
 export const methods = {
   isFullscreen: { input: z.undefined(), output: z.boolean() },
   setTheme: { input: z.enum(["light", "dark", "system"]) },
@@ -15,5 +16,11 @@ export const methods = {
    */
   openGoogleLink: { input: googleLinkRequest },
 };
-export type WindowMethods = BridgeAPI<typeof methods>;
+type WindowMethods = BridgeAPI<typeof methods>;
 export type Theme = Parameters<WindowMethods["setTheme"]>[0];
+
+export interface DesktopWindowAPI extends WindowMethods {
+  platform: string;
+  production: boolean;
+  onFullscreenChange(callback: (fullscreen: boolean) => void): () => void;
+}

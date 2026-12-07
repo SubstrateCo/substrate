@@ -1,4 +1,5 @@
 import { fileTextPage } from "@substrate/contracts/agent-tools/tools";
+import type { TurnKind } from "@substrate/contracts/harness-runtime";
 
 import { AccessDeniedError, ValidationError } from "../../../../../packages/database/src/errors";
 import { storedFiles } from "../../../../../packages/database/src/schema";
@@ -18,7 +19,7 @@ async function tools() {
   const call = <K extends Parameters<typeof fixture.call>[0]>(
     tool: K,
     input: Parameters<typeof fixture.call>[1],
-    kind: "interactive" | "unattended" = "interactive",
+    kind: TurnKind = "interactive",
   ) => fixture.call(tool, input, kind === "interactive" ? turn : routineTurn(null));
   async function stored(
     filename: string,

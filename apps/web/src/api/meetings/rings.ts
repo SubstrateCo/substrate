@@ -1,11 +1,11 @@
 import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 import type {
   meetingRingCreateInput,
-  meetingRingInboxInput,
-  meetingRingListInput,
+  meetingCallInput,
   meetingRingCancelInput,
   meetingRingRespondInput,
-} from "@substrate/contracts/meeting-rings";
+} from "@substrate/contracts/meetings";
+import type { workspaceInput } from "@substrate/contracts/workspace";
 
 import { api } from "@/api/client";
 import type { z } from "zod";
@@ -15,15 +15,9 @@ export const createMeetingRing = ({
   signal,
 }: ApiInput<z.input<typeof meetingRingCreateInput>>) =>
   readResult(api.meetings.rings.create.$post({ json: data }, { init: { signal } }));
-export const meetingRingInbox = ({
-  data,
-  signal,
-}: ApiInput<z.input<typeof meetingRingInboxInput>>) =>
+export const meetingRingInbox = ({ data, signal }: ApiInput<z.input<typeof workspaceInput>>) =>
   readResult(api.meetings.rings.inbox.$get({ query: data }, { init: { signal } }));
-export const listMeetingRings = ({
-  data,
-  signal,
-}: ApiInput<z.input<typeof meetingRingListInput>>) =>
+export const listMeetingRings = ({ data, signal }: ApiInput<z.input<typeof meetingCallInput>>) =>
   readResult(api.meetings.rings.list.$get({ query: data }, { init: { signal } }));
 export const cancelMeetingRing = ({
   data,

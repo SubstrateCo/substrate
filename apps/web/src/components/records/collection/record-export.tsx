@@ -1,5 +1,5 @@
-import { organizationSettingsAccess } from "@substrate/contracts/auth/settings-access";
-import type { CrmExport as CrmExportInput } from "@substrate/contracts/crm/export";
+import { organizationSettingsAccess } from "@substrate/contracts/auth/roles";
+import type { CrmExport as CrmExportInput } from "@substrate/contracts/crm/input";
 
 import { useQuery } from "@tanstack/react-query";
 

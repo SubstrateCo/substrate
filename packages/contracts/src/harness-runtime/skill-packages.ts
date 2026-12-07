@@ -20,7 +20,7 @@ export const skillPackageStateSchema = z.object({
   lastSuccessAt: z.number().nullable(),
   error: z.string().nullable(),
 });
-export const installedSkillPackageSchema = z.object({
+const installedSkillPackageSchema = z.object({
   name: z.string(),
   description: z.string(),
   source: z.string(),

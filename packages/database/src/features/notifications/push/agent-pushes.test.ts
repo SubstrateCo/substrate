@@ -1,3 +1,5 @@
+import type { NotificationPreview } from "@substrate/contracts/notifications/preferences";
+
 import { session } from "../../../core/authentication/schema";
 import { pruneRecords } from "../../../maintenance";
 import { createRepositories } from "../../../repositories";
@@ -138,7 +140,7 @@ test("a queued agent push is sent as the Needs you list shows it, per preview se
     userId: "alice",
     key,
   });
-  const delivery = async (preview: "hidden" | "sender" | "full") => {
+  const delivery = async (preview: NotificationPreview) => {
     await f.db
       .insert(notificationPreferences)
       .values({ userId: "alice", preview })

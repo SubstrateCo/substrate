@@ -1,7 +1,5 @@
 import type { AgentWorkMethods } from "./ipc.ts";
-export type { MemoryEntry, MemoryScope } from "./memory.ts";
 
-export { channel as agentWorkChannel } from "./ipc.ts";
 export const agentWorkChangeChannel = "substrate:agent-work:change";
 /** The most events one turnEvents call returns. A full page means more may follow. */
 export const turnEventsPageSize = 1000;
