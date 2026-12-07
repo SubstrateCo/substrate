@@ -335,7 +335,13 @@ export const messagingTools = {
     ],
     agentOnly: true,
     publishes: [
-      { kind: "message", id: "messageId", conversationId: "conversationId", threadId: "threadId" },
+      {
+        kind: "message",
+        id: "messageId",
+        conversationId: "conversationId",
+        threadId: "threadId",
+        body: "body",
+      },
       { kind: "request", id: "questionId", requestKind: "question" },
     ],
     title: "Reply",

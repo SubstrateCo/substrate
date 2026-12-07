@@ -40,7 +40,7 @@ const call = (tool: ServerToolName): WorkspaceApiRequest => ({
   },
 });
 
-test("a server reply with ask records the message in its place and the question", () => {
+test("a server reply with ask records the message with its text in its place and the question", () => {
   const found = toolOutputs(call("reply"), {
     success: true,
     data: {
@@ -54,7 +54,13 @@ test("a server reply with ask records the message in its place and the question"
   expect(found).toEqual({
     turnId: ids.turn,
     outputs: [
-      { kind: "message", id: ids.message, conversationId: ids.conversation, threadId: ids.thread },
+      {
+        kind: "message",
+        id: ids.message,
+        conversationId: ids.conversation,
+        threadId: ids.thread,
+        body: "Which one?",
+      },
       { kind: "request", id: ids.question, requestKind: "question" },
     ],
   });

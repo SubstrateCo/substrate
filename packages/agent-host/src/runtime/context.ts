@@ -41,7 +41,14 @@ export interface RuntimeContext extends HostCapabilities, Clock, Logger {
 }
 
 export type TurnOutput =
-  | { kind: "message"; id: string; conversationId: string; threadId: string | null }
+  | {
+      kind: "message";
+      id: string;
+      conversationId: string;
+      threadId: string | null;
+      /** The text the agent published, for the transcript and memory reviews. */
+      body?: string;
+    }
   | { kind: "record"; entityType: EntityType; id: string }
   | { kind: "request"; id: string; requestKind: "question" | "proposal" };
 

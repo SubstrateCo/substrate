@@ -183,6 +183,73 @@ test("a review shows the work without host bookkeeping and still acknowledges it
   }
 });
 
+test("a review summarizes tool calls by final title and joins text that tools interrupted", async () => {
+  const f = await runtimeFixture();
+  try {
+    await f.runtime.start();
+    const first = await f.message();
+    const call = async (itemId: string, title: string, detailed?: string) => {
+      await f.emit(first.turnId, { type: "item.started", itemId, itemType: "tool", title });
+      if (detailed)
+        await f.emit(first.turnId, {
+          type: "item.updated",
+          itemId,
+          itemType: "tool",
+          title: detailed,
+        });
+    };
+    await call("read-1", "Read", "Read · alpha.ts");
+    await call("read-2", "Read", "Read · beta.ts");
+    await f.emit(first.turnId, { type: "text", text: "Tests are" });
+    await call("run-1", "Run", "Run · bun run test");
+    await f.emit(first.turnId, { type: "item.completed", itemId: "run-1", status: "failed" });
+    await f.emit(first.turnId, { type: "text", text: " failing in beta." });
+    // Text without a reply gets one nudge; the second end finishes the turn.
+    await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+    await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+    const input = await reviewInput(f);
+    expect(input).toContain("tools: Read ×2 (alpha.ts, beta.ts), Run (bun run test)");
+    expect(input).toContain("failed: Run · bun run test");
+    expect(input).toContain('text: "Tests are failing in beta."');
+    expect(input).not.toContain('tool: "Read"');
+  } finally {
+    await f.close();
+  }
+});
+
+test("a review shows the text of what the agent replied", async () => {
+  const f = await runtimeFixture();
+  try {
+    await f.runtime.start();
+    const first = await f.message();
+    const messageId = crypto.randomUUID();
+    await f.runtime.observeToolCall(
+      {
+        tool: "reply",
+        organizationId,
+        agentId,
+        turn: { turnId: first.turnId, attempt: 1 },
+        input: { requestId: "r", body: "REPLY_BODY: the PR is open." },
+      },
+      {
+        success: true,
+        data: {
+          messageId,
+          conversationId: first.conversationId,
+          threadId: null,
+          questionId: null,
+          createdAt: new Date().toISOString(),
+        },
+      },
+    );
+    await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+    const input = await reviewInput(f);
+    expect(input).toContain(`replied: message ${messageId}: "REPLY_BODY: the PR is open."`);
+  } finally {
+    await f.close();
+  }
+});
+
 test("a late event of an earlier turn names its turn without repeating either turn's input", async () => {
   const f = await runtimeFixture();
   try {
