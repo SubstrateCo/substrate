@@ -1,27 +1,28 @@
-import { permissionLabels } from "@substrate/contracts/access/levels";
+import { projectCapabilities } from "@substrate/contracts/access/capabilities";
 
 import { useQuery } from "@tanstack/react-query";
 
-import { useMemo, useState } from "react";
-import { RefreshControl, SectionList, View } from "react-native";
+import { useState } from "react";
+import { FlatList, RefreshControl, View } from "react-native";
 
+import { useProjectRestore } from "./archive/use-task-archive";
 import { ProjectForm } from "./projects/project-form";
 import { ProjectIcon } from "./projects/project-icon";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { recordQueries, useRecordScope, useTasksWrite } from "@/features/records/queries";
 import type { ProjectSummary } from "@/features/records/requests";
-import type { OnOpenRecord, WorkspaceScreenProps } from "@/features/records/types";
-import { ListToolbar, SearchBar } from "@/features/records/ui/layout";
-import { Chip, Row, Segments, SectionHeader } from "@/features/records/ui/rows";
+import type { WorkspaceScreenProps } from "@/features/records/types";
+import { ListToolbar } from "@/features/records/ui/layout";
+import { ListButton } from "@/features/records/ui/rows";
 import { EmptyState, ErrorState, LoadingRows } from "@/features/records/ui/states";
+import { usePullRefresh } from "@/features/records/ui/use-pull-refresh";
 import { useWorkspaceApps } from "@/features/workspace/use-workspace-apps";
+import { cn } from "@/lib/utils";
 import type { QueryScope } from "@/queries/keys";
-import { Archive, FolderKanban, Plus } from "lucide-react-native";
-
-type ProjectView = "active" | "archived";
-type Section = { title: string; data: ProjectSummary[] };
+import { ArrowRight, ChevronRight, FolderKanban, Plus, RotateCcw } from "lucide-react-native";
 
 export function TasksScreen({ organizationId, onOpenRecord }: WorkspaceScreenProps) {
   const scope = useRecordScope(organizationId);
@@ -48,27 +49,19 @@ export function TasksScreen({ organizationId, onOpenRecord }: WorkspaceScreenPro
 
 function EnabledTasks({ organizationId, onOpenRecord }: WorkspaceScreenProps) {
   const scope = useRecordScope(organizationId);
-  const [view, setView] = useState<ProjectView>("active");
-  const [search, setSearch] = useState("");
   const [creating, setCreating] = useState(false);
-  const projects = useQuery(recordQueries.projects(scope, view));
+  const [archivedOpen, setArchivedOpen] = useState(false);
+  const projects = useQuery(recordQueries.projects(scope, "active"));
+  const archived = useQuery(recordQueries.projects(scope, "archived"));
+  const restore = useProjectRestore(scope);
   const write = useTasksWrite(scope);
-
-  const sections = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    const matches = (text: string) => !term || text.toLowerCase().includes(term);
-    const list = (projects.data ?? []).filter((project) => matches(project.name));
-    return [
-      {
-        title: view === "active" ? "Projects" : "Archived projects",
-        data: list,
-      },
-    ];
-  }, [projects.data, search, view]);
+  const pull = usePullRefresh(() => Promise.all([projects.refetch(), archived.refetch()]));
+  const archivedList = archived.data ?? [];
+  const open = (project: ProjectSummary) => onOpenRecord({ kind: "project", id: project.entityId });
 
   return (
     <View className="flex-1 bg-surface" testID="tasks-screen">
-      <ListToolbar title="Tasks">
+      <ListToolbar title="Projects">
         <Button
           variant="ghost"
           size="icon"
@@ -79,16 +72,6 @@ function EnabledTasks({ organizationId, onOpenRecord }: WorkspaceScreenProps) {
           <Icon as={Plus} className="size-5 text-foreground" />
         </Button>
       </ListToolbar>
-      <Segments
-        label="Project list"
-        value={view}
-        onChange={setView}
-        options={[
-          { value: "active", label: "Active" },
-          { value: "archived", label: "Archived" },
-        ]}
-      />
-      <SearchBar value={search} onChange={setSearch} placeholder="Filter projects" />
       {projects.isPending ? <LoadingRows label="Loading projects" /> : null}
       {projects.isError ? (
         <ErrorState
@@ -98,30 +81,60 @@ function EnabledTasks({ organizationId, onOpenRecord }: WorkspaceScreenProps) {
         />
       ) : null}
       {projects.isSuccess ? (
-        <SectionList
-          sections={sections}
+        <FlatList
+          data={projects.data}
           keyExtractor={(item) => item.entityId}
-          stickySectionHeadersEnabled={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={projects.isRefetching}
-              onRefresh={() => void projects.refetch()}
+          contentContainerClassName="py-2"
+          refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
+          ListEmptyComponent={
+            <EmptyState
+              icon={FolderKanban}
+              title={archivedList.length ? "No active projects" : "No projects yet"}
+              action={
+                <Button onPress={() => setCreating(true)}>
+                  <Icon as={Plus} className="size-4 text-primary-foreground" />
+                  <Text>New project</Text>
+                </Button>
+              }
             />
           }
-          renderSectionHeader={({ section }) => (
-            <SectionHeader title={section.title} count={section.data.length || undefined} />
-          )}
-          renderSectionFooter={({ section }) => (
-            <SectionFooter
-              section={section}
-              view={view}
-              search={search}
-              onCreate={() => setCreating(true)}
-            />
-          )}
           renderItem={({ item }) => (
-            <ItemRow project={item} scope={scope} onOpenRecord={onOpenRecord} />
+            <ProjectRow project={item} scope={scope} onPress={() => open(item)} />
           )}
+          ListFooterComponent={
+            archivedList.length ? (
+              <Collapsible open={archivedOpen} onOpenChange={setArchivedOpen} className="mt-2">
+                <CollapsibleTrigger
+                  accessibilityLabel={`Archived, ${archivedList.length}`}
+                  className="h-9 flex-row items-center gap-1 self-start px-4"
+                >
+                  <Text className="text-xs font-medium text-muted-foreground">Archived</Text>
+                  <Text className="text-xs tabular-nums text-muted-foreground">
+                    {archivedList.length}
+                  </Text>
+                  <Icon
+                    as={ChevronRight}
+                    className={cn("size-3.5 text-muted-foreground", archivedOpen && "rotate-90")}
+                  />
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  {archivedList.map((project) => (
+                    <ProjectRow
+                      key={project.entityId}
+                      project={project}
+                      scope={scope}
+                      onPress={() => open(project)}
+                      onRestore={
+                        projectCapabilities({ level: project.level, archived: true }).canArchive
+                          ? () => restore.restore(project.entityId)
+                          : undefined
+                      }
+                    />
+                  ))}
+                </CollapsibleContent>
+              </Collapsible>
+            ) : null
+          }
         />
       ) : null}
       {creating ? (
@@ -149,69 +162,41 @@ function EnabledTasks({ organizationId, onOpenRecord }: WorkspaceScreenProps) {
   );
 }
 
-function emptyTitle(view: ProjectView, search: string) {
-  if (search) return "No projects match";
-  return view === "archived" ? "No archived projects" : "No projects yet";
-}
-
-function SectionFooter({
-  section,
-  view,
-  search,
-  onCreate,
-}: {
-  section: Section;
-  view: ProjectView;
-  search: string;
-  onCreate: () => void;
-}) {
-  if (section.data.length) return null;
-  const invite = view === "active" && !search;
-  return (
-    <EmptyState
-      icon={view === "archived" ? Archive : FolderKanban}
-      title={emptyTitle(view, search)}
-      description={
-        invite
-          ? "Create a project to start tracking tasks. Projects you're added to appear here."
-          : undefined
-      }
-      action={
-        invite ? (
-          <Button size="sm" onPress={onCreate}>
-            <Text>New project</Text>
-          </Button>
-        ) : undefined
-      }
-    />
-  );
-}
-
-function ItemRow({
+function ProjectRow({
   project,
   scope,
-  onOpenRecord,
+  onPress,
+  onRestore,
 }: {
   project: ProjectSummary;
   scope: QueryScope;
-  onOpenRecord: OnOpenRecord;
+  onPress: () => void;
+  onRestore?: () => void;
 }) {
   return (
-    <Row
-      title={project.name}
-      subtitle={project.description || undefined}
-      leading={<ProjectIcon image={project.image} scope={scope} />}
-      trailing={
-        project.archivedAt ? (
-          <Chip
-            label={project.level ? permissionLabels[project.level] : "Archived"}
-            tone="outline"
-          />
-        ) : undefined
-      }
-      chevron
-      onPress={() => onOpenRecord({ kind: "project", id: project.entityId })}
-      testID={`project-${project.entityId}`}
-    />
+    <View className="flex-row items-center pr-2">
+      <ListButton
+        accessibilityLabel={project.name}
+        onPress={onPress}
+        testID={`project-${project.entityId}`}
+        className="min-h-11 flex-1 gap-3 rounded-md px-4 py-2"
+      >
+        <ProjectIcon image={project.image} scope={scope} />
+        <Text numberOfLines={1} className="flex-1 text-sm font-medium">
+          {project.name}
+        </Text>
+        {onRestore ? null : <Icon as={ArrowRight} className="size-4 text-muted-foreground" />}
+      </ListButton>
+      {onRestore ? (
+        <Button
+          variant="ghost"
+          size="icon"
+          accessibilityLabel={`Restore ${project.name}`}
+          onPress={onRestore}
+        >
+          <Icon as={RotateCcw} className="size-4 text-muted-foreground" />
+        </Button>
+      ) : null}
+    </View>
   );
 }

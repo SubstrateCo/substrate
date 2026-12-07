@@ -2,8 +2,10 @@ import { taskPriorityValues, taskStatusValues, taskStatusLabels } from "@substra
 import type { taskFields } from "@substrate/contracts/tasks/input";
 import { assignableActors } from "@substrate/contracts/tasks/project-access";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
+import { Button } from "@/components/ui/button";
+import { Text } from "@/components/ui/text";
 import { taskPriorityLabels } from "@/features/records/format";
 import type { ProjectActor, ProjectTask } from "@/features/records/requests";
 import { dateFieldValid, DateField, SelectField, TextField } from "@/features/records/ui/fields";
@@ -17,24 +19,38 @@ const unassigned = "unassigned";
 export function TaskForm({
   task,
   parentTitle,
+  place,
+  initialStatus,
   actors,
+  currentActorEntityId,
   pending,
   error,
+  attachments,
+  ready = true,
   onSubmit,
   onClose,
 }: {
   task?: ProjectTask & Pick<TaskDraft, "description">;
   parentTitle?: string;
+  /** Where a new task goes, such as "In Autumn launch". */
+  place?: string;
+  initialStatus?: TaskDraft["status"];
   actors: ProjectActor[];
+  /** Offers "Assign to me" when the viewer can be assigned. */
+  currentActorEntityId?: string | null;
   pending: boolean;
   error: Error | null;
+  /** Files attached while the task is created. */
+  attachments?: ReactNode;
+  /** False while attachments upload. */
+  ready?: boolean;
   onSubmit: (draft: TaskDraft) => void;
   onClose: () => void;
 }) {
   const initial: TaskDraft = {
     title: task?.title ?? "",
     description: task?.description ?? "",
-    status: task?.status ?? "not_started",
+    status: task?.status ?? initialStatus ?? "not_started",
     priority: task?.priority ?? "none",
     assigneeActorEntityId: task?.assigneeActorEntityId ?? null,
     dueDate: task?.dueDate ?? null,
@@ -46,17 +62,24 @@ export function TaskForm({
   const dirty = JSON.stringify({ ...draft, dueDate: due || null }) !== JSON.stringify(initial);
   const title = draft.title.trim();
   const assignees = assignableActors({ actors }, initial.assigneeActorEntityId);
+  const me = assignees.find((actor) => actor.entityId === currentActorEntityId);
   let formTitle = "New task";
-  if (task) formTitle = "Edit task";
-  else if (parentTitle) formTitle = "New subtask";
+  let saveLabel = "Create task";
+  if (task) {
+    formTitle = "Edit task";
+    saveLabel = "Save";
+  } else if (parentTitle) {
+    formTitle = "New subtask";
+    saveLabel = "Create subtask";
+  }
   return (
     <FormSheet
       title={formTitle}
-      description={parentTitle ? `Subtask of ${parentTitle}` : undefined}
-      saveLabel={task ? "Save" : "Create"}
+      description={place ?? (parentTitle ? `Subtask of ${parentTitle}` : undefined)}
+      saveLabel={saveLabel}
       dirty={dirty}
       pending={pending}
-      canSave={title.length > 0 && dateFieldValid(due)}
+      canSave={title.length > 0 && dateFieldValid(due) && ready}
       error={error}
       onClose={onClose}
       onSave={() => onSubmit({ ...draft, title, dueDate: due || null })}
@@ -95,6 +118,16 @@ export function TaskForm({
         ]}
         description="Only people and agents who can read this project appear here."
       />
+      {me && draft.assigneeActorEntityId !== me.entityId ? (
+        <Button
+          variant="outline"
+          size="sm"
+          className="-mt-2 self-start"
+          onPress={() => set("assigneeActorEntityId", me.entityId)}
+        >
+          <Text>Assign to me</Text>
+        </Button>
+      ) : null}
       <DateField label="Due date" value={due} onChange={setDue} />
       <TextField
         label="Description"
@@ -104,6 +137,7 @@ export function TaskForm({
         maxLength={20000}
         placeholder="Add details"
       />
+      {attachments}
     </FormSheet>
   );
 }

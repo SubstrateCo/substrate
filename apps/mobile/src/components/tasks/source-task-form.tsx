@@ -8,7 +8,7 @@ import { useRef, useState } from "react";
 import { ProjectPickerSheet } from "./projects/project-picker-sheet";
 import { TaskForm, type TaskDraft } from "./task-form";
 import { newRequestId } from "@/features/records/format";
-import { refreshRecords } from "@/features/records/invalidation";
+import { refreshRecordWrite } from "@/features/records/invalidation";
 import { recordQueries, useRecordScope } from "@/features/records/queries";
 import { taskApi } from "@/features/records/tasks/task-api";
 import type { OnOpenRecord } from "@/features/records/types";
@@ -56,7 +56,7 @@ export function SourceTaskForm({
       });
     },
     onSuccess: async (task) => {
-      await refreshRecords(client, scope);
+      await refreshRecordWrite(client, scope, { family: "source", domain: "tasks" });
       onOpenRecord({ kind: "task", id: task.entityId, projectId: projectId! });
       onClose();
     },

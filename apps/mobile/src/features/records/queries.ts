@@ -1,5 +1,9 @@
 import type { CompanyWrite, ContactWrite } from "@substrate/contracts/contacts/input";
-import type { InteractionWrite } from "@substrate/contracts/context/interactions";
+import type { InteractionDays } from "@substrate/contracts/context/interaction-filters";
+import type {
+  InteractionTimeline,
+  InteractionWrite,
+} from "@substrate/contracts/context/interactions";
 import type { CrmWrite } from "@substrate/contracts/crm/input";
 import type { TasksWrite } from "@substrate/contracts/tasks/input";
 
@@ -12,12 +16,8 @@ import {
   type QueryKey,
 } from "@tanstack/react-query";
 
-import {
-  interactionPeriod,
-  type InteractionDays,
-  type InteractionOrigin,
-} from "./interactions/interaction-filters";
-import { refreshRecords } from "./invalidation";
+import { interactionPeriod } from "./interactions/interaction-filters";
+import { refreshRecordWrite } from "./invalidation";
 import { createRecord, recordRequests } from "./requests";
 import { authClient } from "@/api/auth-client";
 import { queryKeys, type QueryScope } from "@/queries/keys";
@@ -87,6 +87,37 @@ export const recordQueries = {
         : skipToken,
       retry: false,
     }),
+  /** The project's archived tasks, a page at a time, for the Archived tab. */
+  projectArchived: (scope: QueryScope, projectEntityId: string) =>
+    infiniteQueryOptions({
+      queryKey: [...queryKeys.detail(scope, "tasks", projectEntityId), "archived"],
+      queryFn: ({ signal, pageParam }) =>
+        recordRequests.projectArchived(
+          { organizationId: scope.organizationId, projectEntityId, cursor: pageParam },
+          { signal },
+        ),
+      initialPageParam: noCursor<string>(),
+      getNextPageParam: (page) => page.nextCursor ?? undefined,
+      retry: false,
+    }),
+  /** A record's own discussion conversation, or null before anyone opens it. */
+  recordDiscussion: (scope: QueryScope, entityId: string) =>
+    queryOptions({
+      queryKey: [...queryKeys.domain(scope, "discussions"), entityId],
+      queryFn: ({ signal }) =>
+        recordRequests.recordDiscussion(
+          { organizationId: scope.organizationId, entityId },
+          { signal },
+        ),
+      retry: false,
+    }),
+  following: (scope: QueryScope, entityId: string) =>
+    queryOptions({
+      queryKey: [...queryKeys.domain(scope, "following"), entityId],
+      queryFn: ({ signal }) =>
+        recordRequests.following({ organizationId: scope.organizationId, entityId }, { signal }),
+      retry: false,
+    }),
   /** The task's description, which the project leaves out. Task hints refresh it with the task. */
   task: (scope: QueryScope, taskEntityId: string) =>
     queryOptions({
@@ -151,28 +182,15 @@ export const recordQueries = {
         recordRequests.deal({ organizationId: scope.organizationId, entityId }, { signal }),
       retry: false,
     }),
-  pipelineDeals: (scope: QueryScope) =>
+  /** The pipeline board's open deals, read at once as the web board does (docs/PERF.md). */
+  board: (scope: QueryScope, search: string) =>
     queryOptions({
-      queryKey: queryKeys.list(scope, "crm", { view: "pipeline-deals" }),
-      queryFn: async ({ signal }) => {
-        const deals = [];
-        let afterEntityId: string | undefined;
-        for (;;) {
-          const page = await recordRequests.deals(
-            {
-              organizationId: scope.organizationId,
-              archived: "active",
-              outcome: "open",
-              afterEntityId,
-            },
-            { signal },
-          );
-          deals.push(...page);
-          afterEntityId = page.at(-1)?.entityId;
-          if (page.length < pageLimit || !afterEntityId || deals.length >= 1000)
-            return { deals, truncated: page.length === pageLimit };
-        }
-      },
+      queryKey: queryKeys.list(scope, "crm", { view: "board", search }),
+      queryFn: ({ signal }) =>
+        recordRequests.board(
+          { organizationId: scope.organizationId, search: search || undefined },
+          { signal },
+        ),
       retry: false,
     }),
   pipeline: (scope: QueryScope) =>
@@ -226,7 +244,7 @@ export const recordQueries = {
       companyEntityId?: string;
       contactEntityId?: string;
       days?: InteractionDays;
-      origin?: InteractionOrigin;
+      origin?: InteractionTimeline["origin"];
     },
   ) =>
     infiniteQueryOptions({
@@ -251,6 +269,38 @@ export const recordQueries = {
       getNextPageParam: (page) => page.nextCursor ?? undefined,
       retry: false,
     }),
+  /** A filtered interactions timeline, as the web timeline and profile request it. */
+  interactionList: (
+    scope: QueryScope,
+    input: Omit<InteractionTimeline, "beforeOccurredAt" | "beforeEntityId">,
+  ) =>
+    infiniteQueryOptions({
+      queryKey: queryKeys.list(scope, "interactions", { view: "list", ...input }),
+      queryFn: ({ signal, pageParam }) =>
+        recordRequests.interactionTimeline({ ...input, ...pageParam }, { signal }),
+      initialPageParam: noCursor<{ beforeOccurredAt: string; beforeEntityId: string }>(),
+      getNextPageParam: (page) => page.nextCursor ?? undefined,
+      retry: false,
+    }),
+  /** A contact's or company's interaction profile. */
+  interactionProfile: (scope: QueryScope, entityId: string, type: "person" | "company") =>
+    queryOptions({
+      queryKey: [...queryKeys.detail(scope, "interactions", entityId), "profile", type],
+      queryFn: ({ signal }) =>
+        recordRequests.interactionProfile(
+          { organizationId: scope.organizationId, entityId, type },
+          { signal },
+        ),
+      retry: false,
+    }),
+  calendarSettings: (scope: QueryScope) =>
+    queryOptions({
+      queryKey: queryKeys.list(scope, "interactions", { view: "calendars" }),
+      queryFn: ({ signal }) =>
+        recordRequests.calendarSettings({ organizationId: scope.organizationId }, { signal }),
+      staleTime: 60_000,
+      retry: false,
+    }),
   interaction: (scope: QueryScope, entityId: string) =>
     queryOptions({
       queryKey: queryKeys.detail(scope, "interactions", entityId),
@@ -267,13 +317,11 @@ export function useTasksWrite(scope: QueryScope) {
     mutationFn: (data: DistributiveOmit<TasksWrite, "organizationId">) =>
       recordRequests.mutateTasks({ ...data, organizationId: scope.organizationId } as TasksWrite),
     onSuccess: (_result, input) =>
-      refreshRecords(
-        client,
-        scope,
-        input.action === "deleteProject" ||
-          input.action === "deleteTask" ||
-          input.action === "moveTask",
-      ),
+      refreshRecordWrite(client, scope, {
+        family: "tasks",
+        action: input.action,
+        fields: Object.keys(input),
+      }),
   });
 }
 
@@ -283,7 +331,8 @@ export function useCrmWrite(scope: QueryScope) {
     // SAFETY: adding organizationId back to one member of the union rebuilds that member.
     mutationFn: (data: DistributiveOmit<CrmWrite, "organizationId">) =>
       recordRequests.mutateCrm({ ...data, organizationId: scope.organizationId } as CrmWrite),
-    onSuccess: () => refreshRecords(client, scope),
+    onSuccess: (_result, input) =>
+      refreshRecordWrite(client, scope, { family: "crm", action: input.action }),
   });
 }
 
@@ -296,7 +345,8 @@ export function useContactWrite(scope: QueryScope) {
         ...data,
         organizationId: scope.organizationId,
       } as ContactWrite),
-    onSuccess: () => refreshRecords(client, scope),
+    onSuccess: (_result, input) =>
+      refreshRecordWrite(client, scope, { family: "contacts", action: input.action }),
   });
 }
 
@@ -309,7 +359,8 @@ export function useCompanyWrite(scope: QueryScope) {
         ...data,
         organizationId: scope.organizationId,
       } as CompanyWrite),
-    onSuccess: () => refreshRecords(client, scope),
+    onSuccess: (_result, input) =>
+      refreshRecordWrite(client, scope, { family: "contacts", action: input.action }),
   });
 }
 
@@ -323,7 +374,7 @@ export function useInteractionWrite(scope: QueryScope) {
         organizationId: scope.organizationId,
       } as InteractionWrite),
     onSuccess: (_result, input) =>
-      refreshRecords(client, scope, input.action === "deleteInteraction"),
+      refreshRecordWrite(client, scope, { family: "interactions", action: input.action }),
   });
 }
 
@@ -331,16 +382,19 @@ export type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omi
 
 function useCreate<Data>(
   scope: QueryScope,
+  family: "contacts" | "crm" | "interactions",
   create: (organizationId: string, data: Data) => Promise<string>,
 ) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (data: Data) => create(scope.organizationId, data),
-    onSuccess: () => refreshRecords(client, scope),
+    onSuccess: () => refreshRecordWrite(client, scope, { family, action: "create" }),
   });
 }
-export const useCreateContact = (scope: QueryScope) => useCreate(scope, createRecord.contact);
-export const useCreateCompany = (scope: QueryScope) => useCreate(scope, createRecord.company);
-export const useCreateDeal = (scope: QueryScope) => useCreate(scope, createRecord.deal);
+export const useCreateContact = (scope: QueryScope) =>
+  useCreate(scope, "contacts", createRecord.contact);
+export const useCreateCompany = (scope: QueryScope) =>
+  useCreate(scope, "contacts", createRecord.company);
+export const useCreateDeal = (scope: QueryScope) => useCreate(scope, "crm", createRecord.deal);
 export const useCreateInteraction = (scope: QueryScope) =>
-  useCreate(scope, createRecord.interaction);
+  useCreate(scope, "interactions", createRecord.interaction);

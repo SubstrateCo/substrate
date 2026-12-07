@@ -46,9 +46,3 @@ export function recordURL(organizationId: string, record: RecordTarget, webURL?:
   const base = webURL ? `${webOrigin(webURL)}/` : "substrate-mobile://";
   return `${base}${path}?${params}`;
 }
-
-export function calendarRecordURL(organizationId: string, eventId: string, webURL?: string) {
-  if (!webURL)
-    throw new Error("Calendar opens on the web. No workspace web address is configured.");
-  return `${webOrigin(webURL)}/calendar?${new URLSearchParams({ workspaceId: organizationId, eventId })}`;
-}

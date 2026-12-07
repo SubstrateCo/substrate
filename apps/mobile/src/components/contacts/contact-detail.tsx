@@ -3,20 +3,23 @@ import { crmRecordCapabilities } from "@substrate/contracts/access/capabilities"
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
-import { RefreshControl, ScrollView, View } from "react-native";
+import { Linking, RefreshControl, ScrollView, View } from "react-native";
 
 import { ContactForm } from "./contact-form";
 import { ContactMethods } from "./contact-methods";
+import { ContactMeetings } from "@/components/calendar/contact-meetings";
 import { AffiliationForm, type Affiliation } from "@/components/crm/companies/affiliation-form";
 import { CrmActivityLog } from "@/components/crm/crm-activity";
 import { FollowUps } from "@/components/crm/follow-ups";
+import { RecordSharing } from "@/components/crm/records/record-access";
+import { RecordAttachments } from "@/components/crm/records/record-attachments";
 import { RecordConnections } from "@/components/crm/records/record-connections";
+import { RecordDiscussion } from "@/components/crm/records/record-discussion";
 import { RecordDiscussions } from "@/components/crm/records/record-discussions";
 import { InteractionForm } from "@/components/interactions/interaction-form";
 import { InteractionRow } from "@/components/interactions/interaction-row";
 import { PublishInteractionSheet } from "@/components/interactions/publish-interaction-sheet";
 import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import {
   recordQueries,
@@ -27,7 +30,7 @@ import {
 import { recordLinkActions } from "@/features/records/record-links/record-tools";
 import type { OnOpenConversation, OnOpenRecord } from "@/features/records/types";
 import { DetailHeader } from "@/features/records/ui/layout";
-import { DetailSection, Property, Row } from "@/features/records/ui/rows";
+import { DetailSection, Property } from "@/features/records/ui/rows";
 import { ActionSheet, ConfirmSheet } from "@/features/records/ui/sheet";
 import {
   ErrorState,
@@ -36,8 +39,12 @@ import {
   Notice,
   SectionQuery,
 } from "@/features/records/ui/states";
-import { useWorkspaceApps } from "@/features/workspace/use-workspace-apps";
-import { Archive, Building2, UserRound } from "lucide-react-native";
+import { usePullRefresh } from "@/features/records/ui/use-pull-refresh";
+import { appHref, asHref } from "@/features/workspace/routes";
+import { captureToast } from "@/lib/toast";
+import * as Clipboard from "expo-clipboard";
+import { router } from "expo-router";
+import { Archive, UserRound } from "lucide-react-native";
 
 export function ContactDetailView({
   organizationId,
@@ -53,15 +60,15 @@ export function ContactDetailView({
   onOpenConversation?: OnOpenConversation;
 }) {
   const scope = useRecordScope(organizationId);
-  const apps = useWorkspaceApps(scope);
-  const crm = apps.enabled("crm");
   const query = useQuery(recordQueries.contact(scope, contactId));
+  const pull = usePullRefresh(query.refetch);
   const interactions = useInfiniteQuery(
     recordQueries.interactionTimeline(scope, { search: "", contactEntityId: contactId }),
   );
   const write = useContactWrite(scope);
   const interactionWrite = useInteractionWrite(scope);
   const [editing, setEditing] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [logging, setLogging] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [affiliating, setAffiliating] = useState(false);
@@ -114,13 +121,16 @@ export function ContactDetailView({
         onEdit={editable ? () => setEditing(true) : undefined}
         actions={[
           ...recordLinkActions(organizationId, { kind: "contact", id: contactId }),
+          ...(crmRecordCapabilities({ level: contact.level, archived }).canManageAccess
+            ? [{ label: "Share", onPress: () => setSharing(true) }]
+            : []),
           ...(editable
             ? [
                 { label: "Log interaction", onPress: () => setLogging(true) },
                 { label: "Record from discussion", onPress: () => setPublishing(true) },
               ]
             : []),
-          ...(crm && canArchive
+          ...(canArchive
             ? [
                 archived
                   ? {
@@ -142,7 +152,7 @@ export function ContactDetailView({
       ) : null}
       <ScrollView
         refreshControl={
-          <RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />
+          <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />
         }
       >
         {write.error && !editing && !archiving && !affiliating ? (
@@ -150,52 +160,65 @@ export function ContactDetailView({
             <MutationError error={write.error} />
           </View>
         ) : null}
+        {profile.notes ? (
+          <Text className="px-4 py-2 text-sm" selectable>
+            {profile.notes}
+          </Text>
+        ) : null}
         <View className="mt-2 border-t border-border">
           {fullName && fullName !== profile.displayName ? (
             <Property label="Full name" value={fullName} />
           ) : null}
           {profile.nickname ? <Property label="Nickname" value={profile.nickname} /> : null}
+          {contact.urls.map((url) => (
+            <Property
+              key={url.id}
+              label={url.label || "Website"}
+              value={url.url}
+              onPress={() => void Linking.openURL(url.url).catch(() => undefined)}
+              onLongPress={() => {
+                const feedback = captureToast();
+                void Clipboard.setStringAsync(url.url).then(
+                  () => feedback.success("Copied"),
+                  () => feedback.error("Couldn't copy. Try again."),
+                );
+              }}
+            />
+          ))}
         </View>
-        <DetailSection title="Notes">
-          <Text className="px-4 py-3 text-sm" selectable>
-            {profile.notes || "No notes."}
-          </Text>
-        </DetailSection>
-        <ContactMethods scope={scope} contact={contact} editable={editable} />
-        <DetailSection
-          title="Companies"
-          count={contact.affiliations.length || undefined}
-          action={
-            editable ? { label: "Add to company", onPress: () => setAffiliating(true) } : undefined
+        <RecordConnections
+          scope={scope}
+          entityId={contactId}
+          editable={editable}
+          structureAction={
+            editable ? { label: "Link company", onPress: () => setAffiliating(true) } : undefined
           }
-        >
-          {contact.affiliations.length ? (
-            contact.affiliations.map(({ affiliation, company }) => (
-              <Row
-                key={affiliation.id}
-                title={company.name}
-                subtitle={
-                  [affiliation.title, affiliation.isPrimary ? "Primary company" : null]
-                    .filter(Boolean)
-                    .join(" · ") || undefined
-                }
-                leading={<Icon as={Building2} className="size-4 text-muted-foreground" />}
-                onPress={() =>
-                  setAffiliationMenu({
-                    companyEntityId: company.entityId,
-                    name: company.name,
-                    title: affiliation.title,
-                    isPrimary: affiliation.isPrimary,
-                  })
-                }
-              />
-            ))
-          ) : (
-            <Text className="px-4 py-3 text-sm text-muted-foreground">
-              Not linked to a company.
-            </Text>
-          )}
-        </DetailSection>
+          describeStructure={(record) => {
+            const entry = contact.affiliations.find(
+              ({ company }) => company.entityId === record.entityId,
+            );
+            return entry
+              ? [entry.affiliation.title, entry.affiliation.isPrimary ? "Primary" : null]
+                  .filter(Boolean)
+                  .join(" · ") || undefined
+              : undefined;
+          }}
+          onStructureSelect={(record) => {
+            const entry = contact.affiliations.find(
+              ({ company }) => company.entityId === record.entityId,
+            );
+            if (!entry) return false;
+            setAffiliationMenu({
+              companyEntityId: entry.company.entityId,
+              name: entry.company.name,
+              title: entry.affiliation.title,
+              isPrimary: entry.affiliation.isPrimary,
+            });
+            return true;
+          }}
+          onOpenRecord={onOpenRecord}
+        />
+        <ContactMethods scope={scope} contact={contact} editable={editable} />
         <DetailSection
           title="Interactions"
           count={interactionRows.length || undefined}
@@ -233,16 +256,10 @@ export function ContactDetailView({
             ) : null}
           </SectionQuery>
         </DetailSection>
-        <RecordConnections
+        <ContactMeetings
           scope={scope}
-          entityId={contactId}
-          editable={editable}
-          onOpenRecord={onOpenRecord}
-        />
-        <RecordDiscussions
-          scope={scope}
-          entityId={contactId}
-          onOpenConversation={onOpenConversation}
+          contactEntityId={contactId}
+          onOpenEvent={(eventId) => router.push(asHref(appHref("calendar", { eventId })))}
         />
         <FollowUps
           scope={scope}
@@ -250,10 +267,36 @@ export function ContactDetailView({
           canCreate={editable}
           onOpenRecord={onOpenRecord}
         />
-        {crm ? <CrmActivityLog scope={scope} entityId={contactId} /> : null}
+        <RecordAttachments
+          scope={scope}
+          target={{ organizationId: scope.organizationId, entityId: contactId }}
+          editable={editable}
+          noun="contact"
+        />
+        <RecordDiscussion
+          scope={scope}
+          entityId={contactId}
+          archived={archived}
+          onOpenConversation={onOpenConversation}
+          onOpenRecord={onOpenRecord}
+        />
+        <RecordDiscussions
+          scope={scope}
+          entityId={contactId}
+          onOpenConversation={onOpenConversation}
+        />
+        <CrmActivityLog scope={scope} entityId={contactId} />
         <View className="h-10" />
       </ScrollView>
 
+      {sharing ? (
+        <RecordSharing
+          scope={scope}
+          entityId={contactId}
+          name={profile.displayName}
+          onClose={() => setSharing(false)}
+        />
+      ) : null}
       {editing ? (
         <ContactForm
           contact={profile}

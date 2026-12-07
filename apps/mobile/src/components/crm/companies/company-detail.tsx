@@ -9,13 +9,15 @@ import { CrmActivityLog } from "../crm-activity";
 import { DealForm } from "../deals/deal-form";
 import { FollowUps } from "../follow-ups";
 import { InteractionRollup } from "../interaction-rollup";
+import { RecordSharing } from "../records/record-access";
+import { RecordAttachments } from "../records/record-attachments";
 import { RecordConnections } from "../records/record-connections";
+import { RecordDiscussion } from "../records/record-discussion";
 import { RecordDiscussions } from "../records/record-discussions";
 import { AffiliationForm, type Affiliation } from "./affiliation-form";
 import { CompanyForm } from "./company-form";
-import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import { formatMoney, newRequestId, outcomeLabels, outcomeTones } from "@/features/records/format";
+import { newRequestId } from "@/features/records/format";
 import {
   recordQueries,
   useCompanyWrite,
@@ -26,11 +28,12 @@ import {
 import { recordLinkActions } from "@/features/records/record-links/record-tools";
 import type { OnOpenConversation, OnOpenRecord } from "@/features/records/types";
 import { DetailHeader } from "@/features/records/ui/layout";
-import { Chip, DetailSection, Property, Row } from "@/features/records/ui/rows";
+import { DetailSection, Property } from "@/features/records/ui/rows";
 import { ActionSheet, ConfirmSheet } from "@/features/records/ui/sheet";
 import { ErrorState, LoadingRows, MutationError, Notice } from "@/features/records/ui/states";
+import { usePullRefresh } from "@/features/records/ui/use-pull-refresh";
 import { useWorkspaceApps } from "@/features/workspace/use-workspace-apps";
-import { Archive, Building2, Handshake, UserRound } from "lucide-react-native";
+import { Archive, Building2 } from "lucide-react-native";
 
 export function CompanyDetailView({
   organizationId,
@@ -47,10 +50,12 @@ export function CompanyDetailView({
 }) {
   const scope = useRecordScope(organizationId);
   const query = useQuery(recordQueries.company(scope, companyId));
+  const pull = usePullRefresh(query.refetch);
   const crm = useWorkspaceApps(scope).enabled("crm");
   const write = useCompanyWrite(scope);
   const contactWrite = useContactWrite(scope);
   const [editing, setEditing] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [creatingDeal, setCreatingDeal] = useState(false);
   const [affiliating, setAffiliating] = useState(false);
   const [archiving, setArchiving] = useState(false);
@@ -91,6 +96,7 @@ export function CompanyDetailView({
         onEdit={editable ? () => setEditing(true) : undefined}
         actions={[
           ...recordLinkActions(organizationId, { kind: "company", id: companyId }),
+          ...(access.canManageAccess ? [{ label: "Share", onPress: () => setSharing(true) }] : []),
           ...(editable && crm ? [{ label: "New deal", onPress: () => setCreatingDeal(true) }] : []),
           ...(access.canArchive
             ? [
@@ -117,7 +123,7 @@ export function CompanyDetailView({
       ) : null}
       <ScrollView
         refreshControl={
-          <RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />
+          <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />
         }
       >
         {mutationError && !editing && !archiving && !creatingDeal ? (
@@ -126,6 +132,7 @@ export function CompanyDetailView({
           </View>
         ) : null}
         <View className="mt-2 border-t border-border">
+          <Property label="Domain" value={company.domain} />
           <Property
             label="Website"
             value={company.website}
@@ -135,77 +142,39 @@ export function CompanyDetailView({
                 : undefined
             }
           />
-          <Property label="Domain" value={company.domain} />
         </View>
         <DetailSection title="Summary">
           <Text className="px-4 py-3 text-sm" selectable>
             {company.summary || "No summary."}
           </Text>
         </DetailSection>
-        <DetailSection
-          title="People"
-          count={detail.contacts.length || undefined}
-          action={
-            editable ? { label: "Add person", onPress: () => setAffiliating(true) } : undefined
-          }
-        >
-          {detail.contacts.length ? (
-            detail.contacts.map(({ contact, affiliation }) => (
-              <Row
-                key={contact.entityId}
-                title={contact.displayName}
-                subtitle={
-                  [affiliation.title, affiliation.isPrimary ? "Primary company" : null]
-                    .filter(Boolean)
-                    .join(" · ") || undefined
-                }
-                leading={<Icon as={UserRound} className="size-4 text-muted-foreground" />}
-                onPress={() =>
-                  setPersonMenu({
-                    contactEntityId: contact.entityId,
-                    name: contact.displayName,
-                    title: affiliation.title,
-                    isPrimary: affiliation.isPrimary,
-                  })
-                }
-              />
-            ))
-          ) : (
-            <Text className="px-4 py-3 text-sm text-muted-foreground">No people you can read.</Text>
-          )}
-        </DetailSection>
-        {crm ? (
-          <DetailSection
-            title="Deals"
-            count={detail.deals.length || undefined}
-            action={
-              editable ? { label: "New deal", onPress: () => setCreatingDeal(true) } : undefined
-            }
-          >
-            {detail.deals.length ? (
-              detail.deals.map((deal) => (
-                <Row
-                  key={deal.entityId}
-                  title={deal.title}
-                  subtitle={formatMoney(deal.amount, deal.currency) || undefined}
-                  leading={<Icon as={Handshake} className="size-4 text-muted-foreground" />}
-                  trailing={
-                    <Chip label={outcomeLabels[deal.outcome]} tone={outcomeTones[deal.outcome]} />
-                  }
-                  onPress={() => onOpenRecord({ kind: "deal", id: deal.entityId })}
-                />
-              ))
-            ) : (
-              <Text className="px-4 py-3 text-sm text-muted-foreground">
-                No deals you can read.
-              </Text>
-            )}
-          </DetailSection>
-        ) : null}
-        <InteractionRollup
+        <RecordConnections
           scope={scope}
           entityId={companyId}
-          kind="company"
+          editable={editable}
+          describeStructure={(record) => {
+            const entry = detail.contacts.find(
+              ({ contact }) => contact.entityId === record.entityId,
+            );
+            return entry
+              ? [entry.affiliation.title, entry.affiliation.isPrimary ? "Primary company" : null]
+                  .filter(Boolean)
+                  .join(" · ") || undefined
+              : undefined;
+          }}
+          onStructureSelect={(record) => {
+            const entry = detail.contacts.find(
+              ({ contact }) => contact.entityId === record.entityId,
+            );
+            if (!entry) return false;
+            setPersonMenu({
+              contactEntityId: entry.contact.entityId,
+              name: entry.contact.displayName,
+              title: entry.affiliation.title,
+              isPrimary: entry.affiliation.isPrimary,
+            });
+            return true;
+          }}
           onOpenRecord={onOpenRecord}
         />
         <FollowUps
@@ -214,10 +183,23 @@ export function CompanyDetailView({
           canCreate={editable}
           onOpenRecord={onOpenRecord}
         />
-        <RecordConnections
+        <InteractionRollup
           scope={scope}
           entityId={companyId}
+          kind="company"
+          onOpenRecord={onOpenRecord}
+        />
+        <RecordAttachments
+          scope={scope}
+          target={{ organizationId: scope.organizationId, entityId: companyId }}
           editable={editable}
+          noun="company"
+        />
+        <RecordDiscussion
+          scope={scope}
+          entityId={companyId}
+          archived={archived}
+          onOpenConversation={onOpenConversation}
           onOpenRecord={onOpenRecord}
         />
         <RecordDiscussions
@@ -229,6 +211,14 @@ export function CompanyDetailView({
         <View className="h-10" />
       </ScrollView>
 
+      {sharing ? (
+        <RecordSharing
+          scope={scope}
+          entityId={companyId}
+          name={company.name}
+          onClose={() => setSharing(false)}
+        />
+      ) : null}
       {editing ? (
         <CompanyForm
           company={company}

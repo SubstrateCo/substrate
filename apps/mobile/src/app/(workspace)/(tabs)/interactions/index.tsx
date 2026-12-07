@@ -1,5 +1,5 @@
-import { InteractionsRoute } from "@/components/workspace/record-app-routes";
+import { InteractionsApp } from "@/components/interactions/interactions-app";
 
 export default function InteractionsRouteScreen() {
-  return <InteractionsRoute />;
+  return <InteractionsApp />;
 }

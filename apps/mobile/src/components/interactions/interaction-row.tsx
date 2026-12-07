@@ -5,22 +5,22 @@ import {
   type InteractionKind,
 } from "@/features/records/format";
 import { Row } from "@/features/records/ui/rows";
-import { FileText, Mail, MessageSquare, MoreHorizontal, Phone, Users } from "lucide-react-native";
+import { Calendar, Layers, Mail, MessageSquare, NotebookPen, Phone } from "lucide-react-native";
 import type { LucideIcon } from "lucide-react-native";
 
 export const interactionIcons: Record<InteractionKind, LucideIcon> = {
   email: Mail,
-  meeting: Users,
+  meeting: Calendar,
   call: Phone,
   message: MessageSquare,
-  note: FileText,
-  other: MoreHorizontal,
+  note: NotebookPen,
+  other: Layers,
 };
 
 export const originLabels = {
-  manual: "Logged by hand",
-  message_publication: "Published from a message",
-  calendar_event: "From a calendar event",
+  manual: "Logged manually",
+  message_publication: "Published from message",
+  calendar_event: "Recorded from meeting",
 } as const;
 
 export function durationLabel(occurredAt: string, endedAt: string | null) {

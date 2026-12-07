@@ -1,5 +1,11 @@
 import type { CompanyWrite, ContactWrite } from "@substrate/contracts/contacts/input";
-import type { RelatedGroup } from "@substrate/contracts/context/input";
+import {
+  contextEntityTypes,
+  contextSearchKinds,
+  type ContextSearchBatchKind,
+  type ContextSearchKind,
+  type RelatedGroup,
+} from "@substrate/contracts/context/input";
 import {
   interactionDirectoryQuery,
   type InteractionDirectory,
@@ -9,14 +15,12 @@ import {
 } from "@substrate/contracts/context/interactions";
 import type { RecordLinkInput } from "@substrate/contracts/context/record-links";
 import type { CrmFromMessageInput } from "@substrate/contracts/crm/from-message";
-import type { crmReport } from "@substrate/contracts/crm/input";
 import type {
   CrmTimelineMode,
   CrmWrite,
   DealOutcome,
   RecordArchiveFilter,
 } from "@substrate/contracts/crm/input";
-import type { crmReportDeals } from "@substrate/contracts/crm/report-input";
 import { readResult } from "@substrate/contracts/http-result";
 import type { TasksWrite } from "@substrate/contracts/tasks/input";
 import { expandProjectLink } from "@substrate/contracts/tasks/links";
@@ -33,28 +37,13 @@ type ListInput = Workspace & {
   afterEntityId?: string;
 };
 const init = ({ signal }: Init) => ({ init: { signal } });
+// Search kinds that a batch search accepts: every kind but "all", "channel" and "thread".
+const notBatchKinds = new Set<ContextSearchKind>(["all", "channel", "thread"]);
+const batchKinds: readonly string[] = contextSearchKinds.filter((kind) => !notBatchKinds.has(kind));
+const isBatchKind = (kind: string): kind is ContextSearchBatchKind => batchKinds.includes(kind);
+const linkableKinds = contextEntityTypes.filter(isBatchKind);
 
 export const recordRequests = {
-  crmReport: (data: z.input<typeof crmReport>, options: Init = {}) =>
-    readResult(
-      api.crm.report.$get(
-        { query: { ...data, staleDays: data.staleDays?.toString() } },
-        init(options),
-      ),
-    ),
-  crmReportDeals: (data: z.input<typeof crmReportDeals>, options: Init = {}) =>
-    readResult(
-      api.crm["report-deals"].$get(
-        {
-          query: {
-            ...data,
-            staleDays: data.staleDays?.toString(),
-            limit: data.limit?.toString(),
-          },
-        },
-        init(options),
-      ),
-    ),
   addRecordLink: (data: RecordLinkInput) =>
     readResult(api.context["record-links"].$post({ json: data })),
   removeRecordLink: (data: RecordLinkInput) =>
@@ -65,7 +54,8 @@ export const recordRequests = {
         {
           json: {
             ...data,
-            kinds: ["task", "project", "contact", "company", "deal", "contact_interaction"],
+            // Every record type that can be linked by hand, as the web record picker.
+            kinds: linkableKinds,
             limit: 30,
           },
         },
@@ -95,6 +85,28 @@ export const recordRequests = {
   taskLocation: (data: Workspace & { taskEntityId: string }, options: Init = {}) =>
     readResult(api.tasks["task-location"].$get({ query: data }, init(options))),
   mutateTasks: (data: TasksWrite) => readResult(api.tasks.mutations.$post({ json: data })),
+  /** The project's archived tasks, newest first, a page at a time. */
+  projectArchived: (
+    data: Workspace & { projectEntityId: string; cursor?: string },
+    options: Init = {},
+  ) => readResult(api.tasks["project-archived"].$get({ query: data }, init(options))),
+  /** The agents that join every discussion of the records in a container, such as a project. */
+  discussionAgents: (data: Workspace & { containerEntityId: string }, options: Init = {}) =>
+    readResult(api.messaging["discussion-agents"].$get({ query: data }, init(options))),
+  addDiscussionAgent: (data: Workspace & { containerEntityId: string; agentId: string }) =>
+    readResult(api.messaging["discussion-agents"].add.$post({ json: data })),
+  removeDiscussionAgent: (data: Workspace & { containerEntityId: string; actorId: string }) =>
+    readResult(api.messaging["discussion-agents"].remove.$post({ json: data })),
+  /** Marks the viewer's notifications about a record as read when it opens. */
+  markEntityRead: (data: Entity) =>
+    readResult(api.context.notifications["read-entity"].$post({ json: data })),
+  /** The record's own discussion, if it has one yet. */
+  recordDiscussion: (data: Entity, options: Init = {}) =>
+    readResult(api.context.discussion.$get({ query: data }, init(options))),
+  following: (data: Entity, options: Init = {}) =>
+    readResult(api.context.following.$get({ query: data }, init(options))),
+  follow: (data: Entity & { following: boolean }) =>
+    readResult(api.context.follow.$post({ json: data })),
 
   contacts: (data: ListInput, options: Init = {}) =>
     readResult(api.contacts.$get({ query: { ...data, limit: "100" } }, init(options))),
@@ -112,6 +124,9 @@ export const recordRequests = {
     readResult(api.crm.deals.$get({ query: { ...data, limit: "100" } }, init(options))),
   deal: (data: Entity, options: Init = {}) =>
     readResult(api.crm.deal.$get({ query: data }, init(options))),
+  /** Open deals for the pipeline board in one read, up to the board limit. */
+  board: (data: Workspace & { search?: string }, options: Init = {}) =>
+    readResult(api.crm.board.$get({ query: data }, init(options))),
   pipeline: (data: Workspace, options: Init = {}) =>
     readResult(api.crm.pipeline.$get({ query: data }, init(options))),
   crmSettings: (data: Workspace, options: Init = {}) =>
@@ -172,6 +187,19 @@ export const recordRequests = {
         init(options),
       ),
     ),
+  /** Connected calendars, for the interactions "Source calendar" filter. */
+  calendarSettings: (data: Workspace, options: Init = {}) =>
+    readResult(api.calendar.settings.$get({ query: data }, init(options))),
+  /** A contact's or company's interaction profile: its title and saved connections. */
+  interactionProfile: (data: Entity & { type: "person" | "company" }, options: Init = {}) =>
+    readResult(
+      api.context.interactions.profile.$get(
+        {
+          query: { organizationId: data.organizationId, entityId: data.entityId, type: data.type },
+        },
+        init(options),
+      ),
+    ),
   interaction: (data: Entity, options: Init = {}) =>
     readResult(api.context.interactions.record.$get({ query: data }, init(options))),
   mutateInteraction: (data: InteractionWrite) =>
@@ -183,7 +211,10 @@ export const recordRequests = {
     readResult(api.crm.people.$get({ query: data }, init(options))),
   crmGrants: (data: Entity, options: Init = {}) =>
     readResult(api.crm.grants.$get({ query: data }, init(options))),
-  related: (data: Entity & { group?: RelatedGroup; limit?: number }, options: Init = {}) =>
+  related: (
+    data: Entity & { group?: RelatedGroup; cursor?: string; limit?: number },
+    options: Init = {},
+  ) =>
     readResult(
       api.context.related.$get(
         { query: { ...data, limit: data.limit?.toString() } },

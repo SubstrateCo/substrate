@@ -6,10 +6,12 @@ import { useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 
 import { CalendarSource, openCalendarConnection } from "./calendar-source";
-import { InteractionSummaryForm } from "./interaction-form";
+import { InteractionEditForm } from "./interaction-form";
 import { durationLabel, interactionIcons, originLabels } from "./interaction-row";
 import { FollowUps } from "@/components/crm/follow-ups";
+import { RecordAttachments } from "@/components/crm/records/record-attachments";
 import { RecordConnections } from "@/components/crm/records/record-connections";
+import { RecordDiscussion } from "@/components/crm/records/record-discussion";
 import { RecordDiscussions } from "@/components/crm/records/record-discussions";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -21,6 +23,7 @@ import { DetailHeader } from "@/features/records/ui/layout";
 import { DetailSection, Property, Row } from "@/features/records/ui/rows";
 import { ConfirmSheet } from "@/features/records/ui/sheet";
 import { ErrorState, LoadingRows, MutationError } from "@/features/records/ui/states";
+import { usePullRefresh } from "@/features/records/ui/use-pull-refresh";
 import { Link2, MessagesSquare } from "lucide-react-native";
 
 export function InteractionDetailView({
@@ -38,6 +41,7 @@ export function InteractionDetailView({
 }) {
   const scope = useRecordScope(organizationId);
   const query = useQuery(recordQueries.interaction(scope, interactionId));
+  const pull = usePullRefresh(query.refetch);
   const write = useInteractionWrite(scope);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -90,7 +94,7 @@ export function InteractionDetailView({
       />
       <ScrollView
         refreshControl={
-          <RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />
+          <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />
         }
       >
         {write.error && !editing && !deleting ? (
@@ -132,6 +136,7 @@ export function InteractionDetailView({
         <RecordConnections
           scope={scope}
           entityId={interactionId}
+          structure={false}
           editable={editable}
           onOpenRecord={onOpenRecord}
         />
@@ -141,10 +146,10 @@ export function InteractionDetailView({
               <Row
                 key={link.entityId}
                 title={link.title}
-                subtitle="Calendar event · Opens the authorized web calendar"
+                subtitle="Calendar event"
                 leading={<Icon as={Link2} className="size-4 text-muted-foreground" />}
                 chevron
-                onPress={() => openCalendarConnection(organizationId, link.entityId)}
+                onPress={() => openCalendarConnection(link.entityId)}
               />
             ))}
           </DetailSection>
@@ -155,26 +160,41 @@ export function InteractionDetailView({
           canCreate={editable}
           onOpenRecord={onOpenRecord}
         />
+        <RecordAttachments
+          scope={scope}
+          target={{ organizationId: scope.organizationId, entityId: interactionId }}
+          editable={editable}
+          noun="interaction"
+        />
+        <RecordDiscussion
+          scope={scope}
+          entityId={interactionId}
+          onOpenConversation={onOpenConversation}
+          onOpenRecord={onOpenRecord}
+        />
         <RecordDiscussions
           scope={scope}
           entityId={interactionId}
+          label="Source messages"
+          emptyTitle="No source messages"
           onOpenConversation={onOpenConversation}
         />
         <View className="h-10" />
       </ScrollView>
 
       {editing ? (
-        <InteractionSummaryForm
-          summary={interaction.summary}
+        <InteractionEditForm
+          scope={scope}
+          interaction={interaction}
           pending={write.isPending}
           error={write.error}
           onClose={() => {
             write.reset();
             setEditing(false);
           }}
-          onSubmit={(summary) =>
+          onSubmit={(change) =>
             write.mutate(
-              { action: "updateInteraction", entityId: interactionId, summary },
+              { action: "updateInteraction", entityId: interactionId, ...change },
               { onSuccess: () => setEditing(false) },
             )
           }

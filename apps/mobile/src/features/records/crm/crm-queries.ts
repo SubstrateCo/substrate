@@ -9,24 +9,30 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 
-import { refreshRecords } from "../invalidation";
+import { refreshRecordWrite } from "../invalidation";
 import { recordRequests } from "../requests";
 import { messageRecordInput, recordPeople, type MessageRecordDraft } from "./crm-management";
 import { timelineCursor } from "./crm-timeline";
 import { queryKeys, type QueryScope } from "@/queries/keys";
 
+const firstRelatedPage = (): string | undefined => undefined;
 const firstTimelinePage = (): { beforeOccurredAt: string; beforeEntityId: string } | undefined =>
   undefined;
 
 export const crmQueries = {
-  recordLinks: (scope: QueryScope, entityId: string) =>
-    queryOptions({
-      queryKey: [...queryKeys.detail(scope, "crm", entityId), "record-links"],
-      queryFn: ({ signal }) =>
-        recordRequests.related(
-          { organizationId: scope.organizationId, entityId, group: "links" },
+  /** One related group of a record, 20 at a time, as the web related panel pages it. */
+  related: (scope: QueryScope, entityId: string, group: "structure" | "links") =>
+    infiniteQueryOptions({
+      queryKey: [...queryKeys.detail(scope, "crm", entityId), "related", group],
+      queryFn: async ({ signal, pageParam }) => {
+        const result = await recordRequests.related(
+          { organizationId: scope.organizationId, entityId, group, cursor: pageParam, limit: 20 },
           { signal },
-        ),
+        );
+        return result[group] ?? { items: [], nextCursor: null };
+      },
+      initialPageParam: firstRelatedPage(),
+      getNextPageParam: (page) => page.nextCursor ?? undefined,
       retry: false,
     }),
   linkTargets: (scope: QueryScope, search: string) =>
@@ -102,7 +108,8 @@ export function useCrmAccessWrite(scope: QueryScope) {
   return useMutation({
     mutationFn: (data: Extract<CrmWrite, { action: "assignOwner" | "share" | "revoke" }>) =>
       recordRequests.mutateCrm(data),
-    onSuccess: () => refreshRecords(client, scope),
+    onSuccess: (_result, input) =>
+      refreshRecordWrite(client, scope, { family: "crm", action: input.action }),
   });
 }
 
@@ -129,7 +136,12 @@ export function useCrmFromMessage(scope: QueryScope) {
           consentToRecordAudience,
         ),
       ),
-    onSuccess: () => refreshRecords(client, scope),
+    // A contact, company or deal from a message: the record families and that message's context.
+    onSuccess: () =>
+      Promise.all([
+        refreshRecordWrite(client, scope, { family: "source", domain: "contacts" }),
+        refreshRecordWrite(client, scope, { family: "source", domain: "crm" }),
+      ]),
   });
 }
 
@@ -147,6 +159,7 @@ export function usePublishInteraction(scope: QueryScope) {
         action: "publishInteraction",
         organizationId: scope.organizationId,
       }),
-    onSuccess: () => refreshRecords(client, scope),
+    onSuccess: () =>
+      refreshRecordWrite(client, scope, { family: "source", domain: "interactions" }),
   });
 }

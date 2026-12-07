@@ -16,7 +16,7 @@ export const interactionKindLabels = {
   meeting: "Meeting",
   call: "Call",
   message: "Message",
-  note: "Note",
+  note: "Internal note",
   other: "Other",
 } as const;
 export type InteractionKind = keyof typeof interactionKindLabels;

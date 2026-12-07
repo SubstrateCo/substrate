@@ -1,16 +1,16 @@
+import {
+  interactionFormSchema,
+  localDateTime,
+  toInteractionInput,
+} from "@substrate/contracts/context/interaction-forms";
+
 import { useState } from "react";
+import { View } from "react-native";
 
 import { ParticipantsField, type ParticipantChoice } from "./participants-field";
-import {
-  interactionKindLabels,
-  interactionKinds,
-  localInstant,
-  nowTime,
-  todayDate,
-  validDate,
-  type InteractionKind,
-} from "@/features/records/format";
-import { interactionMinutes } from "@/features/records/interactions/interaction-duration";
+import { DateTimeField } from "@/components/ui/date-time-field";
+import { Text } from "@/components/ui/text";
+import { interactionKindLabels, type InteractionKind } from "@/features/records/format";
 import { SelectField, TextField } from "@/features/records/ui/fields";
 import { FormSheet } from "@/features/records/ui/sheet";
 import type { QueryScope } from "@/queries/keys";
@@ -23,8 +23,141 @@ export type InteractionDraft = {
   summary: string;
 };
 
-const kinds = interactionKinds.map((value) => ({ value, label: interactionKindLabels[value] }));
+// The web dialogs list call first, then meeting, email, message, note and other.
+const kindOrder: InteractionKind[] = ["call", "meeting", "email", "message", "note", "other"];
+const kinds = kindOrder.map((value) => ({ value, label: interactionKindLabels[value] }));
 
+const fieldNames = ["participants", "kind", "occurredAt", "endedAt", "summary"] as const;
+
+type Values = {
+  participants: ParticipantChoice[];
+  kind: InteractionKind;
+  occurredAt: Date | null;
+  endedAt: Date | null;
+  summary: string;
+};
+
+/** The schema's first message for a field, shown under it once the person tried to save. */
+function fieldErrors(
+  values: Values,
+  rules: { participants: boolean; times: boolean },
+): Partial<Record<keyof Values, string>> {
+  const result = interactionFormSchema(rules).safeParse({
+    participants: values.participants.map((participant) => ({
+      contactEntityId: participant.entityId,
+      name: participant.name,
+    })),
+    kind: values.kind,
+    occurredAt: localDateTime(values.occurredAt),
+    endedAt: localDateTime(values.endedAt),
+    summary: values.summary,
+    messageId: "",
+    consent: false,
+  });
+  if (result.success) return {};
+  const errors: Partial<Record<keyof Values, string>> = {};
+  for (const issue of result.error.issues) {
+    const key = fieldNames.find((name) => name === issue.path[0]);
+    if (key && !errors[key]) errors[key] = issue.message;
+  }
+  return errors;
+}
+
+function toDraft(values: Values): InteractionDraft {
+  return toInteractionInput({
+    participants: values.participants.map((participant) => ({
+      contactEntityId: participant.entityId,
+      name: participant.name,
+    })),
+    kind: values.kind,
+    occurredAt: localDateTime(values.occurredAt),
+    endedAt: localDateTime(values.endedAt),
+    summary: values.summary,
+    messageId: "",
+    consent: false,
+  });
+}
+
+function InteractionFields({
+  scope,
+  values,
+  errors,
+  participants,
+  times,
+  onChange,
+}: {
+  scope: QueryScope;
+  values: Values;
+  errors: Partial<Record<keyof Values, string>>;
+  participants: boolean;
+  times: boolean;
+  onChange: (patch: Partial<Values>) => void;
+}) {
+  return (
+    <>
+      {participants ? (
+        <View className="gap-1">
+          <ParticipantsField
+            scope={scope}
+            value={values.participants}
+            onChange={(next) => onChange({ participants: next })}
+          />
+          {errors.participants ? (
+            <Text className="text-xs text-destructive">{errors.participants}</Text>
+          ) : null}
+        </View>
+      ) : null}
+      {times ? (
+        <>
+          <SelectField
+            label="Kind"
+            value={values.kind}
+            onChange={(kind) => onChange({ kind })}
+            choices={kinds}
+          />
+          <View className="gap-1.5">
+            <Text className="text-sm font-medium">Occurred at</Text>
+            <DateTimeField
+              mode="datetime"
+              label="Occurred at"
+              value={values.occurredAt}
+              onChange={(occurredAt) => onChange({ occurredAt })}
+              invalid={!!errors.occurredAt}
+            />
+            {errors.occurredAt ? (
+              <Text className="text-xs text-destructive">{errors.occurredAt}</Text>
+            ) : null}
+          </View>
+          <View className="gap-1.5">
+            <Text className="text-sm font-medium">Ended at (optional)</Text>
+            <DateTimeField
+              mode="datetime"
+              label="Ended at"
+              clearable
+              value={values.endedAt}
+              minimumDate={values.occurredAt ?? undefined}
+              onChange={(endedAt) => onChange({ endedAt })}
+              invalid={!!errors.endedAt}
+            />
+            {errors.endedAt ? (
+              <Text className="text-xs text-destructive">{errors.endedAt}</Text>
+            ) : null}
+          </View>
+        </>
+      ) : null}
+      <TextField
+        label="Summary"
+        value={values.summary}
+        onChange={(summary) => onChange({ summary })}
+        multiline
+        maxLength={10000}
+        error={errors.summary ?? null}
+      />
+    </>
+  );
+}
+
+/** "New interaction", as the web dialog: contacts, kind, start and optional end, and a summary. */
 export function InteractionForm({
   scope,
   contact,
@@ -41,112 +174,110 @@ export function InteractionForm({
   onSubmit: (draft: InteractionDraft) => void;
   onClose: () => void;
 }) {
-  const [participants, setParticipants] = useState(contact ? [contact] : []);
-  const [kind, setKind] = useState<InteractionKind>("note");
-  const [date, setDate] = useState(todayDate);
-  const [time, setTime] = useState(nowTime);
-  const [minutes, setMinutes] = useState("");
-  const [summary, setSummary] = useState("");
-  const start = localInstant(date, time);
-  const duration = interactionMinutes(kind, minutes);
-  const validDuration = duration !== null;
-  const timed = kind === "meeting" || kind === "call";
+  const [values, setValues] = useState<Values>(() => ({
+    participants: contact ? [contact] : [],
+    kind: "call",
+    occurredAt: new Date(),
+    endedAt: null,
+    summary: "",
+  }));
+  const [tried, setTried] = useState(false);
+  const rules = { participants: true, times: true };
+  const errors = fieldErrors(values, rules);
+  const valid = Object.keys(errors).length === 0;
   return (
     <FormSheet
-      title="Log interaction"
+      title="New interaction"
       description="Everyone in the workspace can read the interaction."
-      saveLabel="Log"
-      dirty={summary.length > 0 || minutes.length > 0}
+      saveLabel="Create interaction"
+      dirty={values.summary.length > 0 || values.participants.length > (contact ? 1 : 0)}
       pending={pending}
-      canSave={participants.length > 0 && !!start && summary.trim().length > 0 && validDuration}
+      canSave
       error={error}
       onClose={onClose}
       onSave={() => {
-        if (!participants.length || !start) return;
-        onSubmit({
-          participants: participants.map((participant) => participant.entityId),
-          kind,
-          occurredAt: start.toISOString(),
-          endedAt:
-            timed && duration ? new Date(start.getTime() + duration * 60_000).toISOString() : null,
-          summary: summary.trim(),
-        });
+        setTried(true);
+        if (valid) onSubmit(toDraft(values));
       }}
     >
-      <ParticipantsField scope={scope} value={participants} onChange={setParticipants} />
-      <SelectField label="Type" value={kind} onChange={setKind} choices={kinds} />
-      <TextField
-        label="Date"
-        value={date}
-        onChange={setDate}
-        placeholder="YYYY-MM-DD"
-        maxLength={10}
-        keyboardType="numbers-and-punctuation"
-        error={validDate(date) ? null : "Use a real date, like 2026-12-31."}
-      />
-      <TextField
-        label="Time"
-        value={time}
-        onChange={setTime}
-        placeholder="HH:MM"
-        maxLength={5}
-        keyboardType="numbers-and-punctuation"
-        description="Your local time."
-        error={start || !validDate(date) ? null : "Use 24-hour time, like 14:30."}
-      />
-      {timed ? (
-        <TextField
-          label="Duration in minutes"
-          value={minutes}
-          onChange={setMinutes}
-          keyboardType="number-pad"
-          maxLength={4}
-          error={validDuration ? null : "Use a whole number of minutes."}
-        />
-      ) : null}
-      <TextField
-        label="Summary"
-        value={summary}
-        onChange={setSummary}
-        multiline
-        maxLength={10000}
-        placeholder="What happened?"
+      <InteractionFields
+        scope={scope}
+        values={values}
+        errors={tried ? errors : {}}
+        participants
+        times
+        onChange={(patch) => setValues((current) => ({ ...current, ...patch }))}
       />
     </FormSheet>
   );
 }
 
-export function InteractionSummaryForm({
-  summary: initial,
+/**
+ * "Edit interaction", as the web dialog: an interaction logged by hand changes its contacts, kind
+ * and times too; one recorded from a message or meeting changes only its summary.
+ */
+export function InteractionEditForm({
+  scope,
+  interaction,
   pending,
   error,
   onSubmit,
   onClose,
 }: {
-  summary: string;
+  scope: QueryScope;
+  interaction: {
+    origin: string;
+    kind: InteractionKind;
+    occurredAt: string;
+    endedAt: string | null;
+    summary: string;
+    participants: readonly { contactEntityId: string; name: string }[];
+  };
   pending: boolean;
   error: Error | null;
-  onSubmit: (summary: string) => void;
+  onSubmit: (change: Partial<InteractionDraft> & { summary: string }) => void;
   onClose: () => void;
 }) {
-  const [summary, setSummary] = useState(initial);
+  const manual = interaction.origin === "manual";
+  const initial: Values = {
+    participants: interaction.participants.map((participant) => ({
+      entityId: participant.contactEntityId,
+      name: participant.name,
+    })),
+    kind: interaction.kind,
+    occurredAt: new Date(interaction.occurredAt),
+    endedAt: interaction.endedAt ? new Date(interaction.endedAt) : null,
+    summary: interaction.summary,
+  };
+  const [values, setValues] = useState(initial);
+  const [tried, setTried] = useState(false);
+  const rules = { participants: manual, times: manual };
+  const errors = fieldErrors(values, rules);
+  const valid = Object.keys(errors).length === 0;
   return (
     <FormSheet
-      title="Edit summary"
-      dirty={summary !== initial}
+      title="Edit interaction"
+      description="The summary remains visible to everyone in the workspace."
+      saveLabel="Save"
+      dirty={JSON.stringify(values) !== JSON.stringify(initial)}
       pending={pending}
-      canSave={summary.trim().length > 0}
+      canSave
       error={error}
       onClose={onClose}
-      onSave={() => onSubmit(summary.trim())}
+      onSave={() => {
+        setTried(true);
+        if (!valid) return;
+        const draft = toDraft(values);
+        onSubmit(manual ? draft : { summary: draft.summary });
+      }}
     >
-      <TextField
-        label="Summary"
-        value={summary}
-        onChange={setSummary}
-        multiline
-        maxLength={10000}
-        autoFocus
+      <InteractionFields
+        scope={scope}
+        values={values}
+        errors={tried ? errors : {}}
+        participants={manual}
+        times={manual}
+        onChange={(patch) => setValues((current) => ({ ...current, ...patch }))}
       />
     </FormSheet>
   );

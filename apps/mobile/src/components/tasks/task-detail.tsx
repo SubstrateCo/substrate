@@ -7,33 +7,50 @@ import {
   taskStatusLabels,
 } from "@substrate/contracts/tasks";
 import {
-  taskLinkRelation,
   taskLinkRelationLabels,
   taskLinkRelations,
   type TaskLinkRelation,
 } from "@substrate/contracts/tasks/links";
 import { assignableActors } from "@substrate/contracts/tasks/project-access";
+import {
+  archivedByName,
+  hiddenTask,
+  isArchivedTask,
+  isClosedTask,
+  taskRelations,
+  type TaskRelation,
+} from "@substrate/contracts/tasks/task-list";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 
+import { ArchivedNotice } from "./archive/archived-notice";
+import { useTaskArchive } from "./archive/use-task-archive";
+import { TaskPriorityIcon } from "./cues/task-cues";
+import { TaskCreate } from "./editor/task-create";
 import { TaskLinkPicker } from "./links/task-link-picker";
-import { TaskAttachments } from "./task-attachments";
 import { TaskForm } from "./task-form";
 import { TaskMessageContext } from "./task-message-context";
 import { TaskMove } from "./task-move";
+import { TaskSourceFiles } from "./task-source-files";
+import { RecordAttachments } from "@/components/crm/records/record-attachments";
 import { RecordConnections } from "@/components/crm/records/record-connections";
+import { RecordDiscussion } from "@/components/crm/records/record-discussion";
+import { Button } from "@/components/ui/button";
+import { DateTimeField } from "@/components/ui/date-time-field";
+import { Pressable } from "@/components/ui/pressable";
 import { Text } from "@/components/ui/text";
 import { formatDate, taskPriorityLabels } from "@/features/records/format";
 import { recordQueries, useRecordScope, useTasksWrite } from "@/features/records/queries";
-import { recordRequests, type ProjectDetail, type ProjectTask } from "@/features/records/requests";
+import { recordLinkActions } from "@/features/records/record-links/record-tools";
+import { recordRequests, type ProjectTask } from "@/features/records/requests";
 import type { OnOpenRecord } from "@/features/records/types";
-import { dateFieldValid, DateField } from "@/features/records/ui/fields";
+import { dateOnlyToDate, dateToDateOnly } from "@/features/records/ui/date-only";
 import { DetailHeader } from "@/features/records/ui/layout";
 import { DetailSection, Property, Row, TaskStatusIcon } from "@/features/records/ui/rows";
-import { ActionSheet, ConfirmSheet, FormSheet, PickerSheet } from "@/features/records/ui/sheet";
+import { ActionSheet, ConfirmSheet, PickerSheet } from "@/features/records/ui/sheet";
 import {
   EmptyState,
   ErrorState,
@@ -41,8 +58,9 @@ import {
   MutationError,
   Notice,
 } from "@/features/records/ui/states";
+import { usePullRefresh } from "@/features/records/ui/use-pull-refresh";
 import type { QueryScope } from "@/queries/keys";
-import { Archive, Link2, ListTodo, Lock } from "lucide-react-native";
+import { Link2, ListTodo, Lock } from "lucide-react-native";
 
 type Props = {
   organizationId: string;
@@ -96,12 +114,12 @@ function TaskInProject({
   onOpenConversation,
 }: Props & { scope: QueryScope; projectId: string }) {
   const query = useQuery(recordQueries.project(scope, projectId));
+  const pull = usePullRefresh(query.refetch);
   const taskRead = useQuery(recordQueries.task(scope, taskId));
   const write = useTasksWrite(scope);
   const [picking, setPicking] = useState<Picking>(null);
   const [editing, setEditing] = useState(false);
   const [addingSubtask, setAddingSubtask] = useState(false);
-  const [dueEditing, setDueEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [linkRelation, setLinkRelation] = useState<TaskLinkRelation | null>(null);
   const [linkMenu, setLinkMenu] = useState<string | null>(null);
@@ -119,12 +137,7 @@ function TaskInProject({
     retry: false,
   });
   const task = listed ?? archivedRead.data?.tasks[0];
-  const discussion = useMutation({
-    retry: false,
-    mutationFn: () =>
-      recordRequests.discussion({ organizationId: scope.organizationId, entityId: taskId }),
-    onSuccess: (result) => onOpenConversation?.(result.conversationId),
-  });
+  const archive = useTaskArchive(scope, projectId);
 
   if (query.isPending || (detail && !listed && archivedRead.isPending))
     return (
@@ -149,8 +162,18 @@ function TaskInProject({
       </View>
     );
 
-  const archived = !!detail.project.archivedAt;
+  const projectArchived = !!detail.project.archivedAt;
+  // An archived task is read-only like a task in an archived project, until an editor restores it.
+  const taskArchived = isArchivedTask(task);
+  const archived = projectArchived || taskArchived;
   const editable = projectCapabilities({ level: detail.level, archived }).canEdit;
+  const canArchive = projectCapabilities({
+    level: detail.level,
+    archived: projectArchived,
+  }).canEdit;
+  const currentActor = detail.actors.find(
+    (actor) => actor.entityId === detail.currentActorEntityId,
+  );
   const description = taskRead.data?.description;
   const update = (
     fields: Partial<Pick<ProjectTask, "status" | "priority" | "assigneeActorEntityId" | "dueDate">>,
@@ -166,7 +189,9 @@ function TaskInProject({
     detail.tasks.find((row) => row.entityId === task.parentTaskEntityId) ??
     detail.archivedParents.find((row) => row.entityId === task.parentTaskEntityId);
   const subtasks = detail.tasks.filter((row) => row.parentTaskEntityId === taskId);
-  const links = taskLinks(detail, taskId);
+  const doneSubtasks = subtasks.filter((row) => row.status === "completed").length;
+  const links = taskRelations(detail.links, taskId);
+  const link = recordLinkActions(scope.organizationId, { kind: "task", id: taskId, projectId });
 
   return (
     <View className="flex-1 bg-surface" testID="task-detail">
@@ -176,29 +201,52 @@ function TaskInProject({
         icon={ListTodo}
         onClose={onClose}
         onEdit={editable && description !== undefined ? () => setEditing(true) : undefined}
-        actions={
-          editable
+        actions={[
+          ...link,
+          ...(editable
+            ? [{ label: "Move to another project", onPress: () => setPicking("move") }]
+            : []),
+          ...(canArchive
             ? [
-                { label: "Move to another project", onPress: () => setPicking("move") },
-                { label: "Delete task", destructive: true, onPress: () => setDeleting(true) },
+                {
+                  label: taskArchived ? "Restore task" : "Archive task",
+                  disabled: archive.pendingId === taskId,
+                  onPress: () => (taskArchived ? archive.restore(task) : archive.archive(task)),
+                },
               ]
-            : []
-        }
+            : []),
+          ...(editable
+            ? [{ label: "Delete task", destructive: true, onPress: () => setDeleting(true) }]
+            : []),
+        ]}
       />
-      {archived ? (
-        <Notice icon={Archive}>This task&apos;s project is archived and read-only.</Notice>
+      {task.archivedAt ? (
+        <View className="px-4 pt-3">
+          <ArchivedNotice
+            kind="task"
+            archivedAt={task.archivedAt}
+            archivedBy={archivedByName(detail, task.archivedByActorEntityId)}
+            restorePending={archive.pendingId === taskId}
+            onRestore={canArchive ? () => archive.restore(task) : undefined}
+          />
+        </View>
       ) : null}
       {!archived && !editable ? <Notice>You can view this task but not change it.</Notice> : null}
       <ScrollView
         refreshControl={
-          <RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />
+          <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />
         }
       >
-        {write.error && !editing && !addingSubtask && !dueEditing && !deleting ? (
+        {write.error && !editing && !addingSubtask && !deleting ? (
           <View className="px-4 pt-2">
             <MutationError error={write.error} />
           </View>
         ) : null}
+        <TaskDescription
+          failed={!!taskRead.error}
+          description={description}
+          onAdd={editable && description !== undefined ? () => setEditing(true) : undefined}
+        />
         <View className="mt-2 border-t border-border">
           <Property
             label="Status"
@@ -212,84 +260,62 @@ function TaskInProject({
           />
           <Property
             label="Assignee"
-            value={assignee?.name ?? (task.assigneeActorEntityId ? "Someone you can't see" : null)}
+            value={assignee?.name ?? (task.assigneeActorEntityId ? "Former member" : null)}
             placeholder="Unassigned"
             onPress={editable ? () => setPicking("assignee") : undefined}
           />
-          <Property
-            label="Due"
-            value={formatDate(task.dueDate)}
-            placeholder="No due date"
-            onPress={editable ? () => setDueEditing(true) : undefined}
-          />
+          {editable &&
+          currentActor?.assignable &&
+          currentActor.entityId !== task.assigneeActorEntityId ? (
+            <View className="border-b border-border px-4 py-2 pl-[136px]">
+              <Button
+                variant="outline"
+                size="sm"
+                className="self-start"
+                disabled={write.isPending}
+                onPress={() => update({ assigneeActorEntityId: currentActor.entityId })}
+              >
+                <Text>Assign to me</Text>
+              </Button>
+            </View>
+          ) : null}
+          <View className="min-h-11 flex-row items-center gap-2 border-b border-border px-4 py-1.5">
+            <Text className="w-28 text-sm font-normal text-muted-foreground">Due date</Text>
+            {editable ? (
+              <DateTimeField
+                mode="date"
+                label="Due date"
+                placeholder="No due date"
+                clearable
+                className="flex-1"
+                value={dateOnlyToDate(task.dueDate ?? "")}
+                onChange={(date) => update({ dueDate: date ? dateToDateOnly(date) : null })}
+              />
+            ) : (
+              <Text className="flex-1 text-sm">{formatDate(task.dueDate) || "No due date"}</Text>
+            )}
+          </View>
           <Property
             label="Project"
             value={detail.project.name}
             onPress={() => onOpenRecord({ kind: "project", id: projectId })}
           />
-          {parent ? (
+          {task.parentTaskEntityId ? (
             <Property
               label="Parent"
-              value={parent.title}
-              onPress={() => onOpenRecord({ kind: "task", id: parent.entityId, projectId })}
+              value={parent?.title ?? hiddenTask}
+              onPress={
+                parent
+                  ? () => onOpenRecord({ kind: "task", id: parent.entityId, projectId })
+                  : undefined
+              }
             />
           ) : null}
         </View>
-        <DetailSection title="Description">
-          {taskRead.error ? (
-            <View className="px-4 py-2">
-              <MutationError error={taskRead.error} />
-            </View>
-          ) : (
-            <Text className="px-4 py-3 text-sm" selectable>
-              {description === undefined ? "Loading…" : description || "No description."}
-            </Text>
-          )}
-        </DetailSection>
-        {onOpenConversation && (!archived || task.discussionConversationId) ? (
-          <DetailSection title="Discussion">
-            <Row
-              title={discussion.isPending ? "Opening discussion…" : "Open discussion"}
-              subtitle="Messages shared with this task's readers"
-              chevron
-              onPress={
-                discussion.isPending
-                  ? undefined
-                  : () => {
-                      if (task.discussionConversationId)
-                        onOpenConversation(task.discussionConversationId);
-                      else discussion.mutate();
-                    }
-              }
-            />
-            {discussion.error ? (
-              <View className="px-4 py-2">
-                <MutationError error={discussion.error} />
-              </View>
-            ) : null}
-          </DetailSection>
-        ) : null}
-        <TaskMessageContext
-          scope={scope}
-          entityId={taskId}
-          onOpenConversation={onOpenConversation}
-        />
-        <RecordConnections
-          scope={scope}
-          entityId={taskId}
-          editable={false}
-          onOpenRecord={onOpenRecord}
-        />
-        <TaskAttachments
-          scope={scope}
-          target={{ organizationId: scope.organizationId, entityId: taskId }}
-          editable={editable}
-        />
         <DetailSection
-          title="Subtasks"
-          count={subtasks.length || undefined}
+          title={subtasks.length ? `Subtasks  ${doneSubtasks}/${subtasks.length}` : "Subtasks"}
           action={
-            editable ? { label: "New subtask", onPress: () => setAddingSubtask(true) } : undefined
+            editable ? { label: "Add subtask", onPress: () => setAddingSubtask(true) } : undefined
           }
         >
           {subtasks.length ? (
@@ -297,14 +323,15 @@ function TaskInProject({
               <Row
                 key={row.entityId}
                 title={row.title}
-                subtitle={taskStatusLabels[row.status]}
+                muted={isClosedTask(row)}
                 leading={<TaskStatusIcon status={row.status} />}
+                accessibilityLabel={`${taskStatusLabels[row.status]}: ${row.title}`}
                 chevron
                 onPress={() => onOpenRecord({ kind: "task", id: row.entityId, projectId })}
               />
             ))
           ) : (
-            <Text className="px-4 py-3 text-sm text-muted-foreground">No subtasks.</Text>
+            <Text className="px-4 py-3 text-sm text-muted-foreground">No subtasks</Text>
           )}
         </DetailSection>
         <DetailSection
@@ -320,7 +347,7 @@ function TaskInProject({
             links.map((link) => (
               <Row
                 key={link.id}
-                title={link.other?.title ?? "A task you can't open"}
+                title={link.other?.title ?? hiddenTask}
                 subtitle={`${taskLinkRelationLabels[link.relation]}${link.other ? ` · ${link.other.projectName}` : ""}${link.blocking ? " · Blocking" : ""}`}
                 leading={link.other ? <TaskStatusIcon status={link.other.status} /> : undefined}
                 onPress={() => {
@@ -339,6 +366,39 @@ function TaskInProject({
             <Text className="px-4 py-3 text-sm text-muted-foreground">No linked tasks.</Text>
           )}
         </DetailSection>
+        <RecordConnections
+          scope={scope}
+          entityId={taskId}
+          structure={false}
+          excludeRelations={["blocks", "duplicates"]}
+          editable={editable}
+          onOpenRecord={onOpenRecord}
+        />
+        <RecordDiscussion
+          scope={scope}
+          entityId={taskId}
+          archived={archived}
+          conversationId={task.discussionConversationId}
+          onOpenConversation={onOpenConversation}
+          onOpenRecord={onOpenRecord}
+        />
+        <RecordAttachments
+          scope={scope}
+          target={{ organizationId: scope.organizationId, entityId: taskId }}
+          editable={editable}
+          noun="task"
+        />
+        <TaskSourceFiles
+          scope={scope}
+          projectEntityId={projectId}
+          taskEntityId={taskId}
+          onOpenConversation={onOpenConversation}
+        />
+        <TaskMessageContext
+          scope={scope}
+          entityId={taskId}
+          onOpenConversation={onOpenConversation}
+        />
         <View className="h-10" />
       </ScrollView>
 
@@ -346,7 +406,11 @@ function TaskInProject({
         <PickerSheet
           title="Status"
           value={task.status}
-          choices={taskStatusValues.map((value) => ({ value, label: taskStatusLabels[value] }))}
+          choices={taskStatusValues.map((value) => ({
+            value,
+            label: taskStatusLabels[value],
+            icon: <TaskStatusIcon status={value} />,
+          }))}
           onSelect={(status: TaskStatus) => update({ status })}
           onClose={() => setPicking(null)}
         />
@@ -355,7 +419,11 @@ function TaskInProject({
         <PickerSheet
           title="Priority"
           value={task.priority}
-          choices={taskPriorityValues.map((value) => ({ value, label: taskPriorityLabels[value] }))}
+          choices={taskPriorityValues.toReversed().map((value) => ({
+            value,
+            label: taskPriorityLabels[value],
+            icon: <TaskPriorityIcon priority={value} />,
+          }))}
           onSelect={(priority: TaskPriority) => update({ priority })}
           onClose={() => setPicking(null)}
         />
@@ -472,43 +540,15 @@ function TaskInProject({
         />
       ) : null}
       {addingSubtask ? (
-        <TaskForm
-          parentTitle={task.title}
-          actors={assignableActors(detail)}
-          pending={write.isPending}
-          error={write.error}
-          onClose={() => {
-            write.reset();
+        <TaskCreate
+          scope={scope}
+          detail={detail}
+          parentTaskEntityId={taskId}
+          onClose={() => setAddingSubtask(false)}
+          onCreated={(id) => {
             setAddingSubtask(false);
+            onOpenRecord({ kind: "task", id, projectId });
           }}
-          onSubmit={(draft) =>
-            write.mutate(
-              {
-                action: "createTask",
-                projectEntityId: projectId,
-                parentTaskEntityId: taskId,
-                ...draft,
-              },
-              { onSuccess: () => setAddingSubtask(false) },
-            )
-          }
-        />
-      ) : null}
-      {dueEditing ? (
-        <DueDateSheet
-          value={task.dueDate}
-          pending={write.isPending}
-          error={write.error}
-          onClose={() => {
-            write.reset();
-            setDueEditing(false);
-          }}
-          onSave={(dueDate) =>
-            write.mutate(
-              { action: "updateTask", projectEntityId: projectId, taskEntityId: taskId, dueDate },
-              { onSuccess: () => setDueEditing(false) },
-            )
-          }
         />
       ) : null}
       {deleting ? (
@@ -541,37 +581,37 @@ function TaskInProject({
   );
 }
 
-type LinkEnd = NonNullable<ProjectDetail["links"][number]["source"]>;
-type ViewedLink = {
-  id: string;
-  relation: TaskLinkRelation;
-  other: LinkEnd | null;
-  blocking: boolean;
-};
-
-function taskLinks(detail: ProjectDetail, taskId: string): ViewedLink[] {
-  return detail.links.flatMap((link) => {
-    if (link.source?.entityId === taskId)
-      return [
-        {
-          id: link.id,
-          relation: taskLinkRelation(link.kind, "source"),
-          other: link.target,
-          blocking: link.blocking,
-        },
-      ];
-    if (link.target?.entityId === taskId)
-      return [
-        {
-          id: link.id,
-          relation: taskLinkRelation(link.kind, "target"),
-          other: link.source,
-          blocking: link.blocking,
-        },
-      ];
-    return [];
-  });
+/** The description under the title, as the web `RecordDescription`. */
+function TaskDescription({
+  failed,
+  description,
+  onAdd,
+}: {
+  failed: boolean;
+  description: string | null | undefined;
+  onAdd?: () => void;
+}) {
+  if (failed)
+    return (
+      <Text className="px-4 py-2 text-sm text-muted-foreground">
+        Couldn&apos;t load the description
+      </Text>
+    );
+  if (description)
+    return (
+      <Text className="px-4 py-2 text-sm" selectable>
+        {description}
+      </Text>
+    );
+  if (!onAdd) return null;
+  return (
+    <Pressable role="button" pressScale={false} onPress={onAdd} className="self-start px-4 py-2">
+      <Text className="text-sm text-muted-foreground">Add a description</Text>
+    </Pressable>
+  );
 }
+
+type LinkEnd = NonNullable<TaskRelation["other"]>;
 
 function LinkMenu({
   link,
@@ -579,7 +619,7 @@ function LinkMenu({
   onOpen,
   onRemove,
 }: {
-  link: ViewedLink | undefined;
+  link: TaskRelation | undefined;
   onClose: () => void;
   onOpen: (other: LinkEnd) => void;
   onRemove: () => void;
@@ -595,34 +635,5 @@ function LinkMenu({
         { label: "Remove link", destructive: true, onPress: onRemove },
       ]}
     />
-  );
-}
-
-function DueDateSheet({
-  value,
-  pending,
-  error,
-  onSave,
-  onClose,
-}: {
-  value: string | null;
-  pending: boolean;
-  error: Error | null;
-  onSave: (value: string | null) => void;
-  onClose: () => void;
-}) {
-  const [due, setDue] = useState(value ?? "");
-  return (
-    <FormSheet
-      title="Due date"
-      dirty={due !== (value ?? "")}
-      pending={pending}
-      canSave={dateFieldValid(due)}
-      error={error}
-      onClose={onClose}
-      onSave={() => onSave(due || null)}
-    >
-      <DateField label="Due date" value={due} onChange={setDue} />
-    </FormSheet>
   );
 }

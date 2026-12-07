@@ -9,21 +9,24 @@ import { RefreshControl, ScrollView, View } from "react-native";
 import { CrmActivityLog } from "../crm-activity";
 import { FollowUps } from "../follow-ups";
 import { InteractionRollup } from "../interaction-rollup";
-import { RecordOwnerProperty, RecordSharing } from "../records/record-access";
+import { OwnerForm, RecordOwnerProperty, RecordSharing } from "../records/record-access";
+import { RecordAttachments } from "../records/record-attachments";
 import { RecordConnections } from "../records/record-connections";
+import { RecordDiscussion } from "../records/record-discussion";
 import { RecordDiscussions } from "../records/record-discussions";
 import { DealForm } from "./deal-form";
 import { DealTransitionForm } from "./deal-transition";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import { formatDate, formatMoney, outcomeLabels, outcomeTones } from "@/features/records/format";
+import { formatDate, formatMoney, outcomeLabels } from "@/features/records/format";
 import { recordQueries, useCrmWrite, useRecordScope } from "@/features/records/queries";
 import { recordLinkActions } from "@/features/records/record-links/record-tools";
 import type { OnOpenConversation, OnOpenRecord } from "@/features/records/types";
 import { DetailHeader } from "@/features/records/ui/layout";
-import { Chip, DetailSection, Property, Row } from "@/features/records/ui/rows";
+import { DetailSection, Property, Row } from "@/features/records/ui/rows";
 import { ConfirmSheet } from "@/features/records/ui/sheet";
 import { ErrorState, LoadingRows, MutationError, Notice } from "@/features/records/ui/states";
+import { usePullRefresh } from "@/features/records/ui/use-pull-refresh";
 import { Archive, Handshake, UserRound } from "lucide-react-native";
 
 export function DealDetailView({
@@ -43,7 +46,9 @@ export function DealDetailView({
   const query = useQuery(recordQueries.deal(scope, dealId));
   const stages = useQuery(recordQueries.pipeline(scope));
   const write = useCrmWrite(scope);
+  const pull = usePullRefresh(query.refetch);
   const [editing, setEditing] = useState(false);
+  const [managing, setManaging] = useState<"share" | "owner" | null>(null);
   const [moving, setMoving] = useState(false);
   const [archiving, setArchiving] = useState(false);
 
@@ -78,11 +83,16 @@ export function DealDetailView({
         icon={Handshake}
         onClose={onClose}
         onEdit={editable ? () => setEditing(true) : undefined}
-        trailing={<Chip label={outcomeLabels[deal.outcome]} tone={outcomeTones[deal.outcome]} />}
         actions={[
           ...recordLinkActions(organizationId, { kind: "deal", id: dealId }),
           ...(editable && stages.data
-            ? [{ label: "Move stage or close", onPress: () => setMoving(true) }]
+            ? [{ label: "Move deal", onPress: () => setMoving(true) }]
+            : []),
+          ...(access.canManageAccess
+            ? [{ label: "Share", onPress: () => setManaging("share") }]
+            : []),
+          ...(access.canReassign
+            ? [{ label: "Change owner", onPress: () => setManaging("owner") }]
             : []),
           ...(access.canArchive
             ? [
@@ -105,7 +115,7 @@ export function DealDetailView({
       ) : null}
       <ScrollView
         refreshControl={
-          <RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />
+          <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />
         }
       >
         {write.error && !editing && !moving && !archiving ? (
@@ -113,12 +123,18 @@ export function DealDetailView({
             <MutationError error={write.error} />
           </View>
         ) : null}
+        {deal.summary ? (
+          <Text className="px-4 py-2 text-sm" selectable>
+            {deal.summary}
+          </Text>
+        ) : null}
         <View className="mt-2 border-t border-border">
           <Property
             label="Stage"
-            value={stage?.name ?? (stages.isPending ? "Loading…" : "Unknown stage")}
+            value={stage?.name ?? (stages.isPending ? "Loading…" : "Stage unavailable")}
             onPress={editable && stages.data ? () => setMoving(true) : undefined}
           />
+          <Property label="Outcome" value={outcomeLabels[deal.outcome]} />
           <Property label="Amount" value={formatMoney(deal.amount, deal.currency)} />
           <Property label="Expected close" value={formatDate(deal.expectedCloseDate)} />
           <RecordOwnerProperty
@@ -129,10 +145,14 @@ export function DealDetailView({
               ownerActorEntityId: deal.ownerActorEntityId,
               version: deal.version,
             }}
+            name={deal.title}
             canReassign={access.canReassign}
           />
-          {deal.closedAt ? <Property label="Closed" value={formatDate(deal.closedAt)} /> : null}
+          {deal.closedAt ? (
+            <Property label="Actual close" value={formatDate(deal.closedAt)} />
+          ) : null}
           {deal.lostReason ? <Property label="Lost reason" value={deal.lostReason} /> : null}
+          <Property label="Access" value={permissionLabels[detail.level]} />
           <Property
             label="Company"
             value={detail.company?.name ?? null}
@@ -140,11 +160,6 @@ export function DealDetailView({
             onPress={companyId ? () => onOpenRecord({ kind: "company", id: companyId }) : undefined}
           />
         </View>
-        <DetailSection title="Summary">
-          <Text className="px-4 py-3 text-sm" selectable>
-            {deal.summary || "No summary."}
-          </Text>
-        </DetailSection>
         <DetailSection title="Contacts" count={detail.contacts.length || undefined}>
           {detail.contacts.length ? (
             detail.contacts.map(({ contact, isPrimary }) => (
@@ -163,10 +178,10 @@ export function DealDetailView({
             </Text>
           )}
         </DetailSection>
-        <InteractionRollup
+        <RecordConnections
           scope={scope}
           entityId={dealId}
-          kind="deal"
+          editable={editable}
           onOpenRecord={onOpenRecord}
         />
         <FollowUps
@@ -175,10 +190,23 @@ export function DealDetailView({
           canCreate={editable}
           onOpenRecord={onOpenRecord}
         />
-        <RecordConnections
+        <InteractionRollup
           scope={scope}
           entityId={dealId}
+          kind="deal"
+          onOpenRecord={onOpenRecord}
+        />
+        <RecordAttachments
+          scope={scope}
+          target={{ organizationId: scope.organizationId, entityId: dealId }}
           editable={editable}
+          noun="deal"
+        />
+        <RecordDiscussion
+          scope={scope}
+          entityId={dealId}
+          archived={archived}
+          onOpenConversation={onOpenConversation}
           onOpenRecord={onOpenRecord}
         />
         <RecordDiscussions
@@ -186,13 +214,31 @@ export function DealDetailView({
           entityId={dealId}
           onOpenConversation={onOpenConversation}
         />
-        {access.canManageAccess ? (
-          <RecordSharing scope={scope} entityId={dealId} noun="deal" />
-        ) : null}
         <CrmActivityLog scope={scope} entityId={dealId} />
         <View className="h-10" />
       </ScrollView>
 
+      {managing === "share" ? (
+        <RecordSharing
+          scope={scope}
+          entityId={dealId}
+          name={deal.title}
+          onClose={() => setManaging(null)}
+        />
+      ) : null}
+      {managing === "owner" ? (
+        <OwnerForm
+          scope={scope}
+          name={deal.title}
+          record={{
+            kind: "deal",
+            entityId: dealId,
+            ownerActorEntityId: deal.ownerActorEntityId,
+            version: deal.version,
+          }}
+          onClose={() => setManaging(null)}
+        />
+      ) : null}
       {editing ? (
         <DealForm
           scope={scope}

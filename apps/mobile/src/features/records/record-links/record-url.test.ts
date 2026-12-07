@@ -1,5 +1,5 @@
 import { mobileRouteFromUrl } from "../../../lib/record-links";
-import { calendarRecordURL, recordURL } from "./record-url";
+import { recordURL } from "./record-url";
 import { expect, test } from "bun:test";
 
 const web = "https://workspace.example";
@@ -38,12 +38,7 @@ test("without a configured web origin, shared links still open the installed mob
   expect(mobileRouteFromUrl(url)).toBe("/crm/record/deal/record-one?workspaceId=org-one");
 });
 
-test("calendar links open the existing scoped web calendar", () => {
-  const url = new URL(calendarRecordURL("org-one", "event-one", web));
-  expect(url.pathname).toBe("/calendar");
-  expect(url.searchParams.get("eventId")).toBe("event-one");
-  expect(url.searchParams.get("workspaceId")).toBe("org-one");
-  expect(() => calendarRecordURL("org-one", "event-one")).toThrow();
+test("a web origin with credentials is refused", () => {
   expect(() =>
     recordURL("org", { kind: "contact", id: "one" }, "https://user:secret@example.test"),
   ).toThrow();

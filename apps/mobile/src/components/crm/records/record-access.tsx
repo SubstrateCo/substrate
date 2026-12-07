@@ -1,12 +1,14 @@
-import { crmAccessLabels } from "@substrate/contracts/access/levels";
-import { permissionLevels, type PermissionLevel } from "@substrate/contracts/access/levels";
+import {
+  crmAccessLabels,
+  permissionVerbs,
+  type PermissionLevel,
+} from "@substrate/contracts/access/levels";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useState } from "react";
-import { View } from "react-native";
 
-import { Text } from "@/components/ui/text";
+import { ShareAccessSheet } from "./share-access-sheet";
 import {
   ownerAssignment,
   personName,
@@ -14,10 +16,12 @@ import {
   type ResponsibleRecord,
 } from "@/features/records/crm/crm-management";
 import { crmQueries, useCrmAccessWrite, useRecordPeople } from "@/features/records/crm/crm-queries";
-import { SelectField, SwitchField } from "@/features/records/ui/fields";
-import { DetailSection, Property, Row } from "@/features/records/ui/rows";
-import { AccessLevelSheet, ConfirmSheet, FormSheet } from "@/features/records/ui/sheet";
-import { ErrorState, SectionQuery } from "@/features/records/ui/states";
+import { refreshRecordWrite } from "@/features/records/invalidation";
+import { recordRequests } from "@/features/records/requests";
+import { SelectField } from "@/features/records/ui/fields";
+import { Property } from "@/features/records/ui/rows";
+import { FormSheet } from "@/features/records/ui/sheet";
+import { ErrorState } from "@/features/records/ui/states";
 import type { QueryScope } from "@/queries/keys";
 
 function PersonField({
@@ -59,10 +63,12 @@ function PersonField({
 export function RecordOwnerProperty({
   scope,
   record,
+  name,
   canReassign,
 }: {
   scope: QueryScope;
   record: ResponsibleRecord;
+  name: string;
   canReassign: boolean;
 }) {
   const directory = useRecordPeople(scope);
@@ -77,18 +83,22 @@ export function RecordOwnerProperty({
         value={owner}
         onPress={canReassign ? () => setOpen(true) : undefined}
       />
-      {open ? <OwnerForm scope={scope} record={record} onClose={() => setOpen(false)} /> : null}
+      {open ? (
+        <OwnerForm scope={scope} record={record} name={name} onClose={() => setOpen(false)} />
+      ) : null}
     </>
   );
 }
 
-function OwnerForm({
+export function OwnerForm({
   scope,
   record,
+  name,
   onClose,
 }: {
   scope: QueryScope;
   record: ResponsibleRecord;
+  name: string;
   onClose: () => void;
 }) {
   const directory = useRecordPeople(scope);
@@ -98,9 +108,9 @@ function OwnerForm({
   const [keepRestricted, setKeepRestricted] = useState(false);
   return (
     <FormSheet
-      title="Change owner"
-      description="Choose who is responsible for this record. Responsibility is not access: it doesn't let them open the record."
-      saveLabel="Reassign"
+      title={`Reassign ${name}`}
+      description="Choose the person responsible for this record. Responsibility is not security ownership and does not grant access."
+      saveLabel="Reassign responsibility"
       dirty={!!personId}
       pending={write.isPending}
       canSave={!!personId && personId !== expected.ownerActorEntityId}
@@ -128,202 +138,86 @@ function OwnerForm({
         onChange={setPersonId}
         exclude={expected.ownerActorEntityId}
       />
-      <SwitchField
-        label="Reassign even if they can't open it"
-        checked={keepRestricted}
-        onChange={setKeepRestricted}
+      <SelectField
+        label="If this person cannot read the record"
+        value={keepRestricted ? "keep_restricted" : "require_existing_access"}
+        onChange={(value) => setKeepRestricted(value === "keep_restricted")}
+        choices={[
+          { value: "require_existing_access", label: "Do not reassign without existing access" },
+          { value: "keep_restricted", label: "Reassign and keep access restricted" },
+        ]}
         description={
           keepRestricted
-            ? "Warning: they may become responsible for a record they cannot open. No access is granted."
-            : "Reassignment fails if this person can't read the record. An access owner can share it first."
+            ? "Warning: this person may be responsible for a record they cannot open. No access will be granted."
+            : "Reassignment will fail if this person cannot read the record. An access owner can share it separately first."
         }
       />
     </FormSheet>
   );
 }
 
+const crmOutcomes: Record<PermissionLevel, string> = {
+  view: "can now view this record",
+  comment: "can now comment on this record",
+  edit: "can now edit this record",
+  owner: "now manages access to this record",
+};
+
+/**
+ * Who can open a CRM record, as the web "Share" sheet: several people at once, one level each,
+ * confirm, and Undo a level change. Responsibility and linked records stay unchanged.
+ */
 export function RecordSharing({
   scope,
   entityId,
-  noun,
-}: {
-  scope: QueryScope;
-  entityId: string;
-  noun: string;
-}) {
-  const directory = useRecordPeople(scope);
-  const grants = useQuery(crmQueries.grants(scope, entityId));
-  const write = useCrmAccessWrite(scope);
-  const [sharing, setSharing] = useState(false);
-  const [selected, setSelected] = useState<{
-    actorEntityId: string;
-    name: string;
-    level: PermissionLevel;
-  } | null>(null);
-  const [removing, setRemoving] = useState<{ actorEntityId: string; name: string } | null>(null);
-  const rows = grants.data ?? [];
-  return (
-    <DetailSection
-      title="Direct access"
-      count={rows.length || undefined}
-      action={{ label: `Share ${noun}`, onPress: () => setSharing(true) }}
-    >
-      <Text className="px-4 pt-2 text-xs text-muted-foreground">
-        Workspace roles do not grant access. Linked records and discussions keep their own access.
-      </Text>
-      <SectionQuery
-        pending={grants.isPending || directory.pending}
-        error={grants.error ?? directory.error}
-        noun="direct access"
-        onRetry={() => void grants.refetch()}
-        emptyText={rows.length ? null : "No one has direct access."}
-      >
-        {rows.map((grant) => {
-          const name = personName(directory.people, grant.actorEntityId);
-          return (
-            <Row
-              key={grant.actorEntityId}
-              title={name}
-              subtitle={crmAccessLabels[grant.level]}
-              onPress={() =>
-                setSelected({ actorEntityId: grant.actorEntityId, name, level: grant.level })
-              }
-            />
-          );
-        })}
-      </SectionQuery>
-      {selected ? (
-        <AccessLevelSheet
-          title={selected.name}
-          level={selected.level}
-          labels={crmAccessLabels}
-          removeLabel="Remove direct access"
-          onChange={(level) =>
-            write.mutate({
-              action: "share",
-              organizationId: scope.organizationId,
-              entityId,
-              actorEntityId: selected.actorEntityId,
-              level,
-            })
-          }
-          onRemove={() => setRemoving(selected)}
-          onClose={() => setSelected(null)}
-        />
-      ) : null}
-      {sharing ? (
-        <ShareForm
-          scope={scope}
-          entityId={entityId}
-          noun={noun}
-          people={directory.people}
-          pending={directory.pending}
-          error={directory.error}
-          currentLevel={(actorEntityId) =>
-            rows.find((grant) => grant.actorEntityId === actorEntityId)?.level
-          }
-          onClose={() => setSharing(false)}
-        />
-      ) : null}
-      {removing ? (
-        <ConfirmSheet
-          title={`Remove ${removing.name}'s direct access?`}
-          description="Their agents also lose access. This doesn't change who is responsible or access to linked records."
-          confirmLabel="Remove access"
-          destructive
-          pending={write.isPending}
-          error={write.error}
-          onCancel={() => setRemoving(null)}
-          onConfirm={() =>
-            write.mutate(
-              {
-                action: "revoke",
-                organizationId: scope.organizationId,
-                entityId,
-                actorEntityId: removing.actorEntityId,
-              },
-              { onSuccess: () => setRemoving(null) },
-            )
-          }
-        />
-      ) : null}
-      {write.error && !sharing && !removing ? (
-        <View className="px-4 py-2">
-          <ErrorState compact error={write.error} noun="access" />
-        </View>
-      ) : null}
-    </DetailSection>
-  );
-}
-
-function ShareForm({
-  scope,
-  entityId,
-  noun,
-  people,
-  pending,
-  error,
-  currentLevel,
+  name,
   onClose,
 }: {
   scope: QueryScope;
   entityId: string;
-  noun: string;
-  people: RecordPerson[];
-  pending: boolean;
-  error: Error | null;
-  currentLevel: (actorEntityId: string) => PermissionLevel | undefined;
+  name: string;
   onClose: () => void;
 }) {
-  const write = useCrmAccessWrite(scope);
-  const [personId, setPersonId] = useState<string | null>(null);
-  const [level, setLevel] = useState<PermissionLevel>("view");
+  const client = useQueryClient();
+  const directory = useRecordPeople(scope);
+  const grants = useQuery(crmQueries.grants(scope, entityId));
   return (
-    <FormSheet
-      title={`Share ${noun}`}
-      description="Sets this person's direct access. Their agent can act with their access."
-      saveLabel="Share"
-      dirty={!!personId}
-      pending={write.isPending}
-      canSave={!!personId}
-      error={write.error}
-      onClose={onClose}
-      onSave={() => {
-        if (!personId) return;
-        write.mutate(
-          {
-            action: "share",
-            organizationId: scope.organizationId,
-            entityId,
-            actorEntityId: personId,
-            level,
-          },
-          { onSuccess: onClose },
+    <ShareAccessSheet
+      name={name}
+      description="Share this record, not its linked customer records or discussions. Organization roles do not grant access."
+      people={directory.people.map((person) => ({
+        entityId: person.id,
+        name: person.name,
+        email: person.email,
+      }))}
+      members={grants.data ?? []}
+      loading={directory.pending || grants.isPending}
+      loadError={directory.error ?? grants.error}
+      onRetry={() => void grants.refetch()}
+      labels={crmAccessLabels}
+      ownerNoun="access manager"
+      defaultLevel="view"
+      effect={(person, level) =>
+        level
+          ? `${person} will be able to ${permissionVerbs[level]} ${name}. This does not change who is responsible or share linked records.`
+          : `${person} will lose their direct access to ${name}. Responsibility and access to linked records stay unchanged.`
+      }
+      outcome={(level) => crmOutcomes[level]}
+      onSave={async (actorEntityId, level) => {
+        await recordRequests.mutateCrm(
+          level === null
+            ? { action: "revoke", organizationId: scope.organizationId, entityId, actorEntityId }
+            : {
+                action: "share",
+                organizationId: scope.organizationId,
+                entityId,
+                actorEntityId,
+                level,
+              },
         );
       }}
-    >
-      <PersonField
-        label="Person"
-        people={people}
-        pending={pending}
-        error={error}
-        value={personId}
-        onChange={(value) => {
-          setPersonId(value);
-          setLevel(currentLevel(value) ?? "view");
-        }}
-      />
-      <SelectField
-        label="Access"
-        value={level}
-        onChange={setLevel}
-        choices={permissionLevels.map((value) => ({ value, label: crmAccessLabels[value] }))}
-        description={
-          level === "owner"
-            ? "They can edit this record and manage access. This doesn't make them responsible for it."
-            : undefined
-        }
-      />
-    </FormSheet>
+      onSettled={() => void refreshRecordWrite(client, scope, { family: "crm", action: "share" })}
+      onClose={onClose}
+    />
   );
 }

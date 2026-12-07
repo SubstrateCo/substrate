@@ -1,6 +1,6 @@
 import { View } from "react-native";
 
-import { InteractionActivity } from "./interaction-activity";
+import { InteractionDashboard } from "./interaction-dashboard";
 import { InteractionDirectory } from "./interaction-directory";
 import { InteractionFeed } from "./interaction-feed";
 import { InteractionForm } from "./interaction-form";
@@ -11,7 +11,6 @@ import {
 import { useCreateInteraction } from "@/features/records/queries";
 import type { OnOpenRecord } from "@/features/records/types";
 import { Segments } from "@/features/records/ui/rows";
-import { useWorkspaceApps } from "@/features/workspace/use-workspace-apps";
 import { firstParam } from "@/lib/navigation";
 import type { QueryScope } from "@/queries/keys";
 import { router, useLocalSearchParams } from "expo-router";
@@ -30,9 +29,8 @@ export function InteractionsScreen({
   const params = useLocalSearchParams<{ section?: string }>();
   const view = interactionView(firstParam(params.section));
   const setView = (next: InteractionView) => router.setParams({ section: next });
-  const apps = useWorkspaceApps(scope);
   const write = useCreateInteraction(scope);
-  const current = view === "companies" && !apps.enabled("crm") ? "people" : view;
+  const current = view;
   return (
     <View className="flex-1">
       <Segments
@@ -40,25 +38,24 @@ export function InteractionsScreen({
         value={current}
         onChange={setView}
         options={[
+          { value: "dashboard", label: "Dashboard" },
           { value: "timeline", label: "Timeline" },
-          { value: "activity", label: "Activity" },
           { value: "people", label: "People" },
-          ...(apps.enabled("crm") ? [{ value: "companies" as const, label: "Organizations" }] : []),
+          { value: "companies", label: "Companies" },
         ]}
       />
       {current === "timeline" ? (
         <InteractionFeed scope={scope} onOpenRecord={onOpenRecord} />
       ) : null}
-      {current === "activity" ? (
-        <InteractionActivity scope={scope} onOpenRecord={onOpenRecord} />
+      {current === "dashboard" ? (
+        <InteractionDashboard
+          scope={scope}
+          onOpenRecord={onOpenRecord}
+          onViewTimeline={() => setView("timeline")}
+        />
       ) : null}
       {current === "people" || current === "companies" ? (
-        <InteractionDirectory
-          key={current}
-          scope={scope}
-          type={current}
-          onOpenRecord={onOpenRecord}
-        />
+        <InteractionDirectory key={current} scope={scope} type={current} />
       ) : null}
       {logging ? (
         <InteractionForm

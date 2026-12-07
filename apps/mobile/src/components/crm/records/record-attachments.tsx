@@ -9,6 +9,7 @@ import { useState } from "react";
 import { View } from "react-native";
 
 import { uploadFile } from "@/api/files/uploads";
+import { AttachSavedFile } from "@/components/files/attach-saved-file";
 import { Text } from "@/components/ui/text";
 import { pickDocuments } from "@/features/messaging/composer/pick-files";
 import { taskApi, saveRecordAttachment } from "@/features/records/tasks/task-api";
@@ -17,17 +18,22 @@ import { ActionSheet, ConfirmSheet } from "@/features/records/ui/sheet";
 import { ErrorState, MutationError } from "@/features/records/ui/states";
 import { queryKeys, type QueryScope } from "@/queries/keys";
 
-export function TaskAttachments({
+/** A record's attachments: list, add, save and remove files, as the web "Attachments" section. */
+export function RecordAttachments({
   scope,
   target,
   editable,
+  noun = "record",
 }: {
   scope: QueryScope;
   target: RecordAttachmentTarget;
   editable: boolean;
+  /** The record kind in copy, such as "task" or "deal". */
+  noun?: string;
 }) {
   const client = useQueryClient();
-  const queryKey = [...queryKeys.detail(scope, "tasks", target.entityId), "attachments", target];
+  // The files app refreshes [attachments, record id] after it attaches a saved file.
+  const queryKey = [...queryKeys.domain(scope, "attachments"), target.entityId, target];
   const query = useQuery({
     queryKey,
     queryFn: ({ signal }) => taskApi.attachments(target, signal),
@@ -41,11 +47,11 @@ export function TaskAttachments({
     retry: false,
     mutationFn: async (action: "add" | "remove" | "save") => {
       if (action === "add") {
-        if (!editable) throw new Error("This task is read-only.");
+        if (!editable) throw new Error(`This ${noun} is read-only.`);
         const files = await pickDocuments();
         if (!files.length) return;
         if (files.length + (query.data?.length ?? 0) > MAX_ATTACHMENTS)
-          throw new Error(`This task can have up to ${MAX_ATTACHMENTS} files.`);
+          throw new Error(`This ${noun} can have up to ${MAX_ATTACHMENTS} files.`);
         const ids = [];
         for (const file of files) ids.push(await uploadFile(file));
         await taskApi.attach(target, ids);
@@ -53,7 +59,7 @@ export function TaskAttachments({
         if (!attachment) throw new Error("Select the attachment again.");
         if (action === "save")
           return saveRecordAttachment(target, attachment.id, attachment.filename);
-        if (!editable) throw new Error("This task is read-only.");
+        if (!editable) throw new Error(`This ${noun} is read-only.`);
         await taskApi.remove(target, attachment.id);
       }
     },
@@ -66,6 +72,11 @@ export function TaskAttachments({
   return (
     <DetailSection
       title="Attachments"
+      tools={
+        editable && query.isSuccess ? (
+          <AttachSavedFile scope={scope} recordId={target.entityId} disabled={write.isPending} />
+        ) : undefined
+      }
       count={query.data?.length || undefined}
       action={
         editable && !write.isPending && query.isSuccess
@@ -101,7 +112,7 @@ export function TaskAttachments({
         />
       ))}
       {query.data?.length === 0 ? (
-        <Text className="px-4 py-3 text-sm text-muted-foreground">No attachments.</Text>
+        <Text className="px-4 py-3 text-sm text-muted-foreground">No attachments</Text>
       ) : null}
       {write.isPending ? (
         <Text className="px-4 py-3 text-sm text-muted-foreground">Working…</Text>
@@ -132,7 +143,7 @@ export function TaskAttachments({
       {attachment && removing ? (
         <ConfirmSheet
           title="Remove attachment?"
-          description="This removes the file from this task."
+          description={`This removes the file from this ${noun}.`}
           confirmLabel="Remove"
           destructive
           pending={write.isPending}

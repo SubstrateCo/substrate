@@ -21,7 +21,9 @@ import {
   FormSheet,
   type SheetAction,
 } from "@/features/records/ui/sheet";
+import { captureToast } from "@/lib/toast";
 import type { QueryScope } from "@/queries/keys";
+import * as Clipboard from "expo-clipboard";
 import { Globe, Mail, MapPin, Phone } from "lucide-react-native";
 
 type Identifier = ContactDetail["identifiers"][number];
@@ -52,8 +54,16 @@ export function ContactMethods({
   const [menu, setMenu] = useState<{ title: string; actions: SheetAction[] } | null>(null);
   const [removing, setRemoving] = useState<Removal | null>(null);
   const [adding, setAdding] = useState(false);
-  const count = contact.identifiers.length + contact.urls.length + contact.addresses.length;
+  const count =
+    contact.identifiers.length + (editable ? contact.urls.length : 0) + contact.addresses.length;
   const open = (url: string) => () => void Linking.openURL(url).catch(() => undefined);
+  const copy = (text: string) => () => {
+    const feedback = captureToast();
+    void Clipboard.setStringAsync(text).then(
+      () => feedback.success("Copied"),
+      () => feedback.error("Couldn't copy. Try again."),
+    );
+  };
   const editorForm = {
     pending: write.isPending,
     error: write.error,
@@ -93,13 +103,14 @@ export function ContactMethods({
                 className="size-4 text-muted-foreground"
               />
             }
-            onPress={() =>
+            onPress={open(href)}
+            onLongPress={() =>
               setMenu({
                 title: value,
                 actions: [
                   {
-                    label: identifier.type === "email" ? "Send email" : "Call",
-                    onPress: open(href),
+                    label: identifier.type === "email" ? "Copy email" : "Copy number",
+                    onPress: copy(identifier.value),
                   },
                   ...(editable
                     ? [
@@ -125,17 +136,19 @@ export function ContactMethods({
           />
         );
       })}
-      {contact.urls.map((url) => (
+      {/* Websites show as the contact's properties; editors also change them here. */}
+      {(editable ? contact.urls : []).map((url) => (
         <Row
           key={url.id}
           title={url.url}
           subtitle={`${url.label || "Website"}${url.isPrimary ? " · Primary" : ""}`}
           leading={<Icon as={Globe} className="size-4 text-muted-foreground" />}
-          onPress={() =>
+          onPress={open(url.url)}
+          onLongPress={() =>
             setMenu({
               title: url.url,
               actions: [
-                { label: "Open link", onPress: open(url.url) },
+                { label: "Copy link", onPress: copy(url.url) },
                 ...(editable
                   ? [
                       { label: "Edit", onPress: () => setEditor({ type: "url", record: url }) },

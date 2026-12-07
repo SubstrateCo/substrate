@@ -1,4 +1,5 @@
 import type { OnOpenRecord } from "./types";
+import { useReadRecordNotifications } from "./use-read-record";
 import { ContactDetailView } from "@/components/contacts/contact-detail";
 import { CompanyDetailView } from "@/components/crm/companies/company-detail";
 import { DealDetailView } from "@/components/crm/deals/deal-detail";
@@ -22,6 +23,8 @@ export function RecordDetail({
   onClose,
   onOpenConversation,
 }: RecordDetailProps) {
+  // Opening any record reads its notifications, as the web record sheets do.
+  useReadRecordNotifications(organizationId, target.id);
   const common = { organizationId, onOpenRecord, onClose, onOpenConversation };
   switch (target.kind) {
     case "project":

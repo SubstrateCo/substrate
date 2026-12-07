@@ -21,25 +21,30 @@ const purposeLabels = {
 
 type RelatedMessage = Awaited<ReturnType<typeof recordRequests.relatedMessages>>[number];
 
+/** Messages you can read that link to the record, as the web "Related discussions" section. */
 export function RecordDiscussions({
   scope,
   entityId,
+  label = "Related discussions",
+  emptyTitle = "No linked discussions",
   onOpenConversation,
 }: {
   scope: QueryScope;
   entityId: string;
+  label?: string;
+  emptyTitle?: string;
   onOpenConversation?: OnOpenConversation;
 }) {
   const query = useQuery(crmQueries.relatedMessages(scope, entityId));
   const rows = query.data ?? [];
   return (
-    <DetailSection title="Discussions" count={rows.length || undefined}>
+    <DetailSection title={label} count={rows.length || undefined}>
       <SectionQuery
         pending={query.isPending}
         error={query.error}
         noun="discussions"
         onRetry={() => void query.refetch()}
-        emptyText={rows.length ? null : "No messages you can read mention this record."}
+        emptyText={rows.length ? null : emptyTitle}
       >
         {rows.map((row) => (
           <RelatedMessageRow
