@@ -24,6 +24,7 @@ import { visibleConversations } from "../../messaging/access";
 import { messagingConversations, type messagingMessages } from "../../messaging/schema";
 import { responsibleDeliveries, type RecordedEvent } from "../inbox/delivery";
 import { externalInboxItems } from "../inbox/inbox.schema";
+import { queueWakesFor, wakesQueued } from "../wake/queue";
 import { externalSubscriptions } from "./subscriptions.schema";
 import { and, eq, exists, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -43,6 +44,8 @@ import { alias } from "drizzle-orm/pg-core";
  *   is part of the conversation read's `subscribed`, and a column of the agent candidate read).
  *   Otherwise 1 candidate read, and on a match 1 write (plus the hop read for an agent's turn).
  * A write that loses a race for a new item's dedupe key runs once more.
+ * The write also queues a wake on the assistant's live wake channels, in the same statement
+ * (`queueWakesFor`): no statement is added, with or without a channel.
  */
 
 const subscriber = alias(actors, "subscriber_actor");
@@ -210,7 +213,8 @@ const eventIdCap = subscriptionLimits.eventIds;
  * item `subscription:<id>:<itemSequence>` while that item is unhandled and both ID lists stay
  * within the cap (a guarded update that bumps the revision). Otherwise it inserts item
  * `<itemSequence + 1>` with ON CONFLICT DO NOTHING, and moves the subscription's sequence there.
- * It also counts the matched events. Returns the subscriptions whose events found an item.
+ * It also counts the matched events, and queues a wake for each new or grown item (a wake still
+ * waiting for that item absorbs it). Returns the subscriptions whose events found an item.
  */
 async function writeEvents(db: DatabaseExecutor, matches: readonly ExternalSubscriptionMatch[]) {
   const input = matches.map(({ subscription, activityIds, messageIds }) => {
@@ -239,7 +243,7 @@ async function writeEvents(db: DatabaseExecutor, matches: readonly ExternalSubsc
   const empty = sql.raw("'[]'::jsonb");
   const current = (key: "activityIds" | "messageIds") =>
     sql`coalesce(item.source_ref -> ${key}::text, '[]'::jsonb)`;
-  const rows = await db.execute<{ subscription_id: string }>(sql`
+  const rows = await db.execute<{ subscription_id: string; queued: number }>(sql`
     WITH batch AS (
       SELECT * FROM jsonb_to_recordset(${JSON.stringify(input)}::jsonb) AS matched(
         subscription_id uuid, assistant_id uuid, organization_id text, sequence integer,
@@ -257,7 +261,7 @@ async function writeEvents(db: DatabaseExecutor, matches: readonly ExternalSubsc
         AND item.state = 'unhandled'
         AND ${fits("activityIds", activities)}
         AND ${fits("messageIds", messages)}
-      RETURNING batch.subscription_id
+      RETURNING batch.subscription_id, item.id, item.assistant_id
     ),
     started AS (
       INSERT INTO ${externalInboxItems} (organization_id, assistant_id, reason, source_ref, dedupe_key)
@@ -269,8 +273,14 @@ async function writeEvents(db: DatabaseExecutor, matches: readonly ExternalSubsc
       FROM batch
       WHERE batch.subscription_id NOT IN (SELECT appended.subscription_id FROM appended)
       ON CONFLICT (assistant_id, dedupe_key) DO NOTHING
-      RETURNING (source_ref ->> 'subscriptionId')::uuid AS subscription_id
+      RETURNING (source_ref ->> 'subscriptionId')::uuid AS subscription_id, id, assistant_id
     ),
+    touched AS (
+      SELECT appended.id, appended.assistant_id FROM appended
+      UNION ALL
+      SELECT started.id, started.assistant_id FROM started
+    ),
+    queued AS (${queueWakesFor(sql.raw("touched"))}),
     counted AS (
       UPDATE ${externalSubscriptions} counted_subscription
       SET events_matched = counted_subscription.events_matched + batch.events,
@@ -284,11 +294,14 @@ async function writeEvents(db: DatabaseExecutor, matches: readonly ExternalSubsc
           OR counted_subscription.id IN (SELECT started.subscription_id FROM started))
       RETURNING counted_subscription.id
     )
-    SELECT appended.subscription_id::text AS subscription_id FROM appended
+    SELECT appended.subscription_id::text AS subscription_id,
+      (SELECT count(*) FROM queued)::int AS queued FROM appended
     UNION ALL
-    SELECT started.subscription_id::text FROM started
+    SELECT started.subscription_id::text, (SELECT count(*) FROM queued)::int FROM started
   `);
-  return new Set([...rows].map((row) => row.subscription_id));
+  const written = [...rows];
+  wakesQueued(db, written[0]?.queued ?? 0);
+  return new Set(written.map((row) => row.subscription_id));
 }
 
 /**

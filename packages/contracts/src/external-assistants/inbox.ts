@@ -10,6 +10,10 @@ export const inboxReasons = [
   "record_responsible",
   "subscription",
   "setup_check",
+  /** The owner approved or declined a call that waited for approval. */
+  "approval_result",
+  /** The owner answered a question the assistant asked with reply.ask. */
+  "answer",
 ] as const;
 export type InboxReason = (typeof inboxReasons)[number];
 
@@ -25,6 +29,8 @@ export const inboxSourceRef = z.strictObject({
   activityIds: z.array(id).max(50).optional(),
   messageIds: z.array(id).max(50).optional(),
   subscriptionId: id.optional(),
+  /** The approval or question request an approval_result or answer item reports. */
+  requestId: id.optional(),
 });
 export type InboxSourceRef = z.infer<typeof inboxSourceRef>;
 

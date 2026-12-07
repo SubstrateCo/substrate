@@ -8,6 +8,7 @@ const connection = (keyPrefix: string | null, lastSeenAt: string | null) => ({
   keyCreatedAt: keyPrefix && "2026-12-01T10:00:00.000Z",
   lastSeenAt,
   signalUrl: "missing" as const,
+  webhook: null,
 });
 
 const signIn = (connectedAt: string | null) => ({
@@ -17,6 +18,7 @@ const signIn = (connectedAt: string | null) => ({
   keyCreatedAt: null,
   lastSeenAt: null,
   signalUrl: "missing" as const,
+  webhook: null,
 });
 
 test.each([

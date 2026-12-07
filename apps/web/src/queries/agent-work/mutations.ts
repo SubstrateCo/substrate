@@ -17,7 +17,14 @@ import {
 
 import { invalidateTargets } from "../targets";
 import { agentWorkInvalidations } from "./invalidation";
-import { approveProposal, declineProposal, respondToRequest } from "@/api/agent-work/requests";
+import {
+  approveAssistantProposal,
+  approveProposal,
+  declineAssistantProposal,
+  declineProposal,
+  respondToAssistantRequest,
+  respondToRequest,
+} from "@/api/agent-work/requests";
 import {
   approveRoutine,
   createRoutine,
@@ -38,20 +45,28 @@ import {
 } from "@/api/agent-work/work";
 import type { z } from "zod";
 
-export type RequestAction =
+/** source "assistant": an external assistant's request, decided on the assistants' routes. */
+export type RequestAction = { source?: "assistant" } & (
   | { kind: "respond"; requestId: string; response: AgentRequestResponse }
   | { kind: "approve"; requestId: string; action: ProposalAction | null }
-  | { kind: "decline"; requestId: string };
+  | { kind: "decline"; requestId: string }
+);
 
 export function requestActionMutationOptions(
   client: QueryClient,
   userId: string,
   organizationId: string,
-  requests = { respondToRequest, approveProposal, declineProposal },
+  agentRequests = { respondToRequest, approveProposal, declineProposal },
+  assistantRequests: typeof agentRequests = {
+    respondToRequest: respondToAssistantRequest,
+    approveProposal: approveAssistantProposal,
+    declineProposal: declineAssistantProposal,
+  },
 ) {
   return mutationOptions({
     mutationFn: (input: RequestAction) => {
       const { requestId } = input;
+      const requests = input.source === "assistant" ? assistantRequests : agentRequests;
       if (input.kind === "respond")
         return requests.respondToRequest({
           data: { organizationId, requestId, response: input.response },

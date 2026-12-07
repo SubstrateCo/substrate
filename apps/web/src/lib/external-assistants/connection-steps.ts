@@ -74,6 +74,20 @@ function facts(assistant: Assistant): Fact[] {
       pending: "The assistant checks for work on its own schedule until this is set up.",
       before: "It was set up before.",
     });
+  // A webhook counts once it accepted a wake: a saved URL alone proves nothing.
+  if (provider.wake.includes("webhook")) {
+    const verified = connection.webhook?.status === "active" ? connection.webhook.verifiedAt : null;
+    list.push({
+      key: "receiving",
+      title: "Receiving set up",
+      happened: !!verified,
+      at: verified,
+      done: "The assistant hears about new work as soon as it arrives.",
+      pending:
+        "Add the webhook under Instant replies so the assistant answers at once. Until then it checks every few minutes.",
+      before: "It was set up before.",
+    });
+  }
   list.push({
     key: "reply",
     title: "First reply",
@@ -88,7 +102,8 @@ function facts(assistant: Assistant): Fact[] {
 
 /**
  * How far an assistant got in connecting, as a strict sequence: its key and first contact, or the
- * allowed sign-in, then receiving (only for providers that get a signal URL) and the first reply.
+ * allowed sign-in, then receiving (only for providers with a wake channel: a signal URL, or a
+ * webhook that accepted a wake) and the first reply.
  * A step counts as done only while every step above it is done; one that happened but sits below
  * a pending step reads as done before, with its date.
  */

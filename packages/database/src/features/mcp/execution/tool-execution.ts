@@ -53,7 +53,7 @@ type AgentToolExecution = {
 export type PendingToolCall = { tool: ServerToolName; pending: { requestId: string } };
 
 /** The stored result of a call that waits for the owner: a retry returns the same proposal. */
-const pendingReceipt = z.strictObject({ approvalPending: z.uuid() });
+export const pendingReceipt = z.strictObject({ approvalPending: z.uuid() });
 
 /** A ledger row whose call still waits for its owner. Retention keeps it. */
 export const pendingProposalReceipt = sql`EXISTS (SELECT 1 FROM ${agentRequests}

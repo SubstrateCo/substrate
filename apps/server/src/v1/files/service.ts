@@ -1,4 +1,8 @@
-import { MAX_FILE_BYTES, type CreateUploadInput } from "@substrate/contracts/files/input";
+import {
+  MAX_FILE_BYTES,
+  type CreateUploadInput,
+  type FilePurpose,
+} from "@substrate/contracts/files/input";
 import { newId } from "@substrate/contracts/ids";
 import {
   finalObjectKey,
@@ -13,13 +17,61 @@ import type { ImageCodec } from "./images/codec";
 import { normalizePicture } from "./images/policy";
 import { createHash } from "node:crypto";
 
-const uploadTtlMs = 15 * 60_000;
+/** How long a declared upload waits for its completion. */
+export const uploadTtlMs = 15 * 60_000;
 const cleanupRounds = 20;
 
 export interface FileServiceDependencies {
   repository: StorageRepository;
   storage: ObjectStorage;
   images: ImageCodec;
+}
+
+/** A declared upload, as `file_uploads` holds it. */
+interface DeclaredUpload {
+  id: string;
+  purpose: FilePurpose;
+  organizationId: string | null;
+  ownerUserId: string | null;
+  temporaryKey: string;
+  contentType: string;
+  size: number;
+}
+
+/**
+ * Reads an upload's object from its temporary key, checks it against the declaration, and stores
+ * it under its final key. A picture is re-encoded as WebP. People's and assistants' completions
+ * share it. Object storage I/O: call it outside a database transaction.
+ */
+export async function storeUploadedObject(
+  deps: Pick<FileServiceDependencies, "storage" | "images"> & {
+    repository: Pick<StorageRepository, "addCandidate">;
+  },
+  upload: DeclaredUpload,
+) {
+  const { storage, images, repository } = deps;
+  let bytes: Uint8Array;
+  try {
+    bytes = await storage.read(upload.temporaryKey, MAX_FILE_BYTES);
+  } catch (error) {
+    if (error instanceof RangeError)
+      throw new ServiceError("PAYLOAD_TOO_LARGE", "File exceeds 5 MB.");
+    if (error instanceof ObjectNotFoundError)
+      throw new ServiceError("CONFLICT", "Upload has not finished. Try again.");
+    throw error;
+  }
+  if (bytes.length !== upload.size)
+    throw new ServiceError("INVALID_INPUT", "Uploaded size does not match the declared size.");
+  const isPicture = upload.purpose !== "file";
+  if (isPicture) bytes = await normalizePicture(images, bytes, upload.contentType);
+  if (bytes.length > MAX_FILE_BYTES)
+    throw new ServiceError("PAYLOAD_TOO_LARGE", "File exceeds 5 MB.");
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const objectKey = finalObjectKey(upload, sha256);
+  const contentType = isPicture ? "image/webp" : upload.contentType;
+  await repository.addCandidate(objectKey);
+  await storage.putImmutable(objectKey, bytes, contentType);
+  return { objectKey, contentType, size: bytes.length, sha256 };
 }
 
 export function createFileService(deps: FileServiceDependencies) {
@@ -44,36 +96,8 @@ export function createFileService(deps: FileServiceDependencies) {
         if (completed) return { fileId: completed.id };
         if (upload.expiresAt <= new Date())
           throw new ServiceError("CONFLICT", "Upload expired. Start a new upload.");
-        let bytes: Uint8Array;
-        try {
-          bytes = await storage.read(upload.temporaryKey, MAX_FILE_BYTES);
-        } catch (error) {
-          if (error instanceof RangeError)
-            throw new ServiceError("PAYLOAD_TOO_LARGE", "File exceeds 5 MB.");
-          if (error instanceof ObjectNotFoundError)
-            throw new ServiceError("CONFLICT", "Upload has not finished. Try again.");
-          throw error;
-        }
-        if (bytes.length !== upload.size)
-          throw new ServiceError(
-            "INVALID_INPUT",
-            "Uploaded size does not match the declared size.",
-          );
-        const isPicture = upload.purpose !== "file";
-        if (isPicture) bytes = await normalizePicture(images, bytes, upload.contentType);
-        if (bytes.length > MAX_FILE_BYTES)
-          throw new ServiceError("PAYLOAD_TOO_LARGE", "File exceeds 5 MB.");
-        const sha256 = createHash("sha256").update(bytes).digest("hex");
-        const objectKey = finalObjectKey(upload, sha256);
-        const contentType = isPicture ? "image/webp" : upload.contentType;
-        await repository.addCandidate(objectKey);
-        await storage.putImmutable(objectKey, bytes, contentType);
-        const file = await repository.complete(scope, id, {
-          objectKey,
-          contentType,
-          size: bytes.length,
-          sha256,
-        });
+        const stored = await storeUploadedObject({ repository, storage, images }, upload);
+        const file = await repository.complete(scope, id, stored);
         return { fileId: file.id };
       });
     },

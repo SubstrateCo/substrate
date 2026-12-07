@@ -16,6 +16,7 @@ import {
   messagingParticipants,
   type messagingMessages,
 } from "../../messaging/schema";
+import { queueWakesFor, wakesQueued } from "../wake/queue";
 import { externalInboxItems } from "./inbox.schema";
 import { and, eq, exists, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -117,24 +118,33 @@ export type Delivery = Extract<ExternalDeliveryDecision, { type: "deliver" }> & 
   assistantId: string;
 };
 
-/** One insert for the whole batch. A cause that already has an item adds nothing. */
-async function insertItems(db: DatabaseExecutor, deliveries: Delivery[]) {
+/**
+ * One statement for the whole batch: the items, and a wake on each live wake channel of their
+ * assistants (`queueWakesFor`). A cause that already has an item adds nothing. Signal URLs need
+ * no write: their value is derived from the newest item.
+ */
+export async function insertItems(db: DatabaseExecutor, deliveries: Delivery[]) {
   if (!deliveries.length) return;
-  await db
-    .insert(externalInboxItems)
-    .values(
-      deliveries.map((delivery) => ({
-        organizationId: delivery.organizationId,
-        assistantId: delivery.assistantId,
-        reason: delivery.reason,
-        sourceRef: delivery.sourceRef,
-        dedupeKey: delivery.dedupeKey,
-      })),
-    )
-    .onConflictDoNothing({
-      target: [externalInboxItems.assistantId, externalInboxItems.dedupeKey],
-    });
-  // Wake delivery is queued here (signal URL, webhook).
+  const batch = deliveries.map((delivery) => ({
+    organization_id: delivery.organizationId,
+    assistant_id: delivery.assistantId,
+    reason: delivery.reason,
+    source_ref: delivery.sourceRef,
+    dedupe_key: delivery.dedupeKey,
+  }));
+  const [row] = await db.execute<{ queued: number }>(sql`
+    WITH written AS (
+      INSERT INTO ${externalInboxItems} (organization_id, assistant_id, reason, source_ref, dedupe_key)
+      SELECT organization_id, assistant_id, reason, source_ref, dedupe_key
+      FROM jsonb_to_recordset(${JSON.stringify(batch)}::jsonb) AS batch(
+        organization_id text, assistant_id uuid, reason text, source_ref jsonb, dedupe_key text)
+      ON CONFLICT (assistant_id, dedupe_key) DO NOTHING
+      RETURNING id, assistant_id
+    ),
+    queued AS (${queueWakesFor(sql.raw("written"))})
+    SELECT count(*)::int AS queued FROM queued
+  `);
+  wakesQueued(db, row?.queued ?? 0);
 }
 
 /**
@@ -143,7 +153,9 @@ async function insertItems(db: DatabaseExecutor, deliveries: Delivery[]) {
  *
  * Statements: 0 for an agent's message, for a message with no agent mention outside an
  * `agent_dm`, and for a direct message that an internal agent took (`agentAddressed`). Otherwise
- * 1 to read the candidate assistants, and 1 more to insert their items when any receives one.
+ * 1 to read the candidate assistants, and 1 more to insert their items when any receives one. That
+ * insert also queues their wakes: an assistant with a live wake channel adds no statement, and
+ * one without it adds only an index probe inside the insert.
  * Returns the assistants the message addressed, which its subscriptions then skip.
  */
 export async function deliverMessageToExternal(
@@ -268,7 +280,8 @@ export function responsibleDeliveries(
 
 /**
  * Creates the `record_responsible` items of `responsibleDeliveries`. The activity writer read the
- * assistant in its insert, so this costs no statement unless an item is created: then 1 insert.
+ * assistant in its insert, so this costs no statement unless an item is created: then 1 insert,
+ * which also queues the item's wakes.
  */
 export async function deliverResponsibleToExternal(
   ctx: RepositoryContext,

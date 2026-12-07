@@ -1,4 +1,4 @@
-import type { AgentRequestView, TurnOutputView } from "@substrate/contracts/agent-work";
+import type { OwnerRequestView, TurnOutputView } from "@substrate/contracts/agent-work";
 import { contextTargetTypes, type ContextTargetType } from "@substrate/contracts/context/input";
 import { recordTypes, type EntityType } from "@substrate/contracts/records";
 
@@ -19,7 +19,7 @@ function recordNoun(entityType: EntityType) {
   return recordTypes[entityType].label.toLowerCase();
 }
 
-export function proposalResultLink(organizationId: string, request: AgentRequestView) {
+export function proposalResultLink(organizationId: string, request: OwnerRequestView) {
   const outcome = request.proposal?.outcome;
   if (outcome?.status !== "executed") return undefined;
   const { receipt } = outcome;

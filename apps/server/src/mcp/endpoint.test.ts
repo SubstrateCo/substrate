@@ -181,8 +181,11 @@ test("tools/list offers the direct tools, search and execute, each with a flat o
   expect(tools.map((tool) => tool.name).sort()).toEqual(
     [
       "acknowledge_item",
+      "complete_upload",
       "configure_receiving",
+      "create_upload",
       "execute",
+      "get_file_url",
       "get_inbox",
       "get_item_context",
       "get_overview",
@@ -230,12 +233,25 @@ test("execute runs an allowed write, publishes its hints, and refuses a denied t
   });
   expect(errorText(invalid)).toContain("input.title");
   const denied = await callTool(app, key, "execute", {
-    name: "delete_records",
-    input: { requestId: crypto.randomUUID(), recordType: "task", recordIds: [crypto.randomUUID()] },
+    name: "share_record",
+    input: {
+      requestId: crypto.randomUUID(),
+      recordId: project.entityId,
+      actorId: crypto.randomUUID(),
+      level: "view",
+    },
   });
   expect(errorText(denied)).toContain(
-    "delete_records is not available to external assistants. Ask your owner to do this step in Substrate.",
+    "share_record is not available to external assistants. Ask your owner to do this step in Substrate.",
   );
+  // A deletion waits for the owner: a normal result with its status, not an error.
+  const task = z.object({ id: z.string() }).parse(created.structuredContent);
+  const pending = await callTool(app, key, "execute", {
+    name: "delete_records",
+    input: { requestId: crypto.randomUUID(), recordType: "task", recordIds: [task.id] },
+  });
+  expect(pending.isError).toBeUndefined();
+  expect(pending.structuredContent).toMatchObject({ status: "approval_pending" });
   const direct = await callTool(app, key, "execute", { name: "get_overview", input: {} });
   expect(errorText(direct)).toContain("Call it directly");
 });
@@ -260,15 +276,15 @@ test("search returns an operation's schema by name and never offers a denied too
       outputSchema: { type: "object" },
     },
   });
-  expect(errorText(await callTool(app, key, "search", { name: "delete_records" }))).toContain(
+  expect(errorText(await callTool(app, key, "search", { name: "share_record" }))).toContain(
     "not available to external assistants",
   );
-  const found = await callTool(app, key, "search", { query: "delete records", limit: 8 });
+  const found = await callTool(app, key, "search", { query: "share record", limit: 8 });
   const { items } = z
     .object({ items: z.array(z.object({ name: z.string() })) })
     .parse(found.structuredContent);
   expect(items.length).toBeGreaterThan(0);
-  expect(items.map((item) => item.name)).not.toContain("delete_records");
+  expect(items.map((item) => item.name)).not.toContain("share_record");
 });
 
 test("configure_receiving issues a signal URL on the server's base URL; the settings show it", async () => {

@@ -1,6 +1,7 @@
 import { agentAvatarCode } from "../agents/avatar.ts";
 import { agentOptionalAppIds } from "../agents/input.ts";
 import { utcTimestamp } from "../timestamps.ts";
+import { wakeChannelEndedReasons, wakeDeliveryStatuses } from "./events.ts";
 import { externalAssistantLimits, externalJoinKinds, externalProviders } from "./providers.ts";
 import { z } from "zod";
 
@@ -17,6 +18,21 @@ const disabledApps = z
 /** active: the assistant has a live signal URL. ended: its last URL ended. */
 export const signalUrlStatuses = ["active", "missing", "ended"] as const;
 export type SignalUrlStatus = (typeof signalUrlStatuses)[number];
+
+/**
+ * The owner's webhook for instant wakes. The URL and the sender key are never shown again.
+ * active: the server sends wakes there. ended: it stopped, for `endedReason`.
+ */
+export const externalWebhookStatus = z.object({
+  status: z.enum(["active", "ended"]),
+  endedReason: z.enum(wakeChannelEndedReasons).nullable(),
+  /** The first time the webhook accepted a wake. Null until then. */
+  verifiedAt: utcTimestamp.nullable(),
+  /** The last wake the webhook accepted. */
+  lastDeliveryAt: utcTimestamp.nullable(),
+  lastStatus: z.enum(wakeDeliveryStatuses).nullable(),
+});
+export type ExternalWebhookStatus = z.output<typeof externalWebhookStatus>;
 
 export const externalAssistantConfiguration = z.object({
   id,
@@ -39,6 +55,8 @@ export const externalAssistantConfiguration = z.object({
     keyCreatedAt: utcTimestamp.nullable(),
     lastSeenAt: utcTimestamp.nullable(),
     signalUrl: z.enum(signalUrlStatuses),
+    /** Null when the owner has set no webhook. */
+    webhook: externalWebhookStatus.nullable(),
   }),
 });
 export type ExternalAssistantConfiguration = z.output<typeof externalAssistantConfiguration>;
@@ -72,6 +90,31 @@ export type ExternalAssistantIdInput = z.input<typeof externalAssistantIdInput>;
 /** A new key. The server returns the whole key only once and stores only its hash. */
 export const issuedExternalKey = z.object({ key: z.string(), keyPrefix: z.string() });
 export type IssuedExternalKey = z.output<typeof issuedExternalKey>;
+
+/**
+ * The owner's webhook: the URL and the sender key they copy from the provider. The key is
+ * write-only: the server stores it encrypted and never returns it.
+ */
+export const setExternalWebhookInput = z.strictObject({
+  id,
+  url: z
+    .url({ protocol: /^https$/, error: "Enter the webhook's https:// URL." })
+    .max(2048, "The URL is too long."),
+  key: z
+    .string()
+    .trim()
+    .min(8, "Paste the whole sender key.")
+    .max(1024, "The sender key is too long.")
+    .regex(/^[\x21-\x7e]+$/, "The sender key has spaces or other characters a key cannot have."),
+});
+export type SetExternalWebhookInput = z.input<typeof setExternalWebhookInput>;
+
+/** What a test wake to the webhook did, and the status it answered with (null: no answer). */
+export const externalWebhookTestResult = z.object({
+  outcome: z.enum(wakeDeliveryStatuses),
+  httpStatus: z.number().int().nullable(),
+});
+export type ExternalWebhookTestResult = z.output<typeof externalWebhookTestResult>;
 
 export const externalAssistantCatalog = z.object({
   assistants: z.array(externalAssistantConfiguration),

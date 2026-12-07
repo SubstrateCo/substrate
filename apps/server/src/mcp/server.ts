@@ -94,7 +94,7 @@ function unavailable(name: string) {
       ? `${name} is a direct tool. Call it directly; tools/list shows its schema.`
       : `There is no operation named ${JSON.stringify(name)}. Find operations with search { query }.`;
   // SAFETY: checked against the registry's own keys.
-  if (toolCallPolicy(name as keyof typeof mcpTools, "external") !== "allow")
+  if (toolCallPolicy(name as keyof typeof mcpTools, "external") === "deny")
     return deniedToolMessage(name);
   return `${name} needs an app that is off for you. Tell your owner the app must be enabled first.`;
 }

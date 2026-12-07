@@ -1,4 +1,5 @@
 import type { TurnPlace } from "../../agent-tools/turn-context.ts";
+import type { ExternalRequestView } from "../../external-assistants/requests.ts";
 import { agentRequestResponse, type AgentRequestResponse } from "../../harness-runtime/requests.ts";
 import type { InboxSource, TurnAttentionReason } from "../sessions/turns.ts";
 import type { AgentStatusView } from "../status.ts";
@@ -68,6 +69,9 @@ export interface AgentHiddenRequestView extends AgentRequestViewBase {
 /** A request as its owner may see it now. */
 export type AgentRequestView = AgentVisibleRequestView | AgentHiddenRequestView;
 
+/** A request of the owner's agent or external assistant; `source` marks an assistant's. */
+export type OwnerRequestView = AgentRequestView | ExternalRequestView;
+
 /**
  * Where a turn or item belongs, as the owner can see it now: the session's place, or null when
  * it has none or the owner cannot open its conversation.
@@ -103,6 +107,11 @@ export interface AgentUncertainItemView {
  */
 export interface AgentNeedsYou {
   requests: AgentRequestView[];
+  /**
+   * Open requests of the owner's external assistants. The server always sends it, empty for an
+   * owner without an assistant.
+   */
+  assistantRequests?: ExternalRequestView[];
   turns: AgentAttentionTurnView[];
   items: AgentUncertainItemView[];
   /** In how many milliseconds, from the response, the list changes by time alone. */

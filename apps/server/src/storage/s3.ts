@@ -1,6 +1,11 @@
 import { environment, type ServerEnvironment } from "../environment";
 import { fileDisposition } from "../shared/content-disposition";
-import { ObjectNotFoundError, type ObjectStorage } from "./types";
+import {
+  ObjectNotFoundError,
+  signedDownloadSeconds,
+  signedUploadSeconds,
+  type ObjectStorage,
+} from "./types";
 import {
   S3Client,
   PutObjectCommand,
@@ -32,7 +37,7 @@ export function createS3Storage(
         ContentLength: size,
       });
       const url = await getSignedUrl(client, command, {
-        expiresIn: 600,
+        expiresIn: signedUploadSeconds,
         signableHeaders: new Set(["content-type", "content-length"]),
       });
       return { url, headers: { "Content-Type": contentType } };
@@ -142,7 +147,7 @@ export function createS3Storage(
           ResponseContentType: isAttachment ? "application/octet-stream" : undefined,
           ResponseCacheControl: "private, no-store",
         }),
-        { expiresIn: 60 },
+        { expiresIn: signedDownloadSeconds },
       );
     },
     async removeMany(keys) {

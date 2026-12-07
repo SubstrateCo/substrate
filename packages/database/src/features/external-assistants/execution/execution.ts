@@ -11,6 +11,10 @@ import {
 } from "@substrate/contracts/agent-tools/tools";
 import type { AppId } from "@substrate/contracts/apps";
 import {
+  approvalPendingMessage,
+  approvalPendingResult,
+} from "@substrate/contracts/external-assistants";
+import {
   externalStaticTools,
   externalToolsFor,
   type ExternalToolInput,
@@ -27,13 +31,21 @@ import { saveRequestResult, type RequestKey } from "../../../core/requests/once"
 import type { SessionIdentity } from "../../../core/session/identity";
 import { workspaceContext } from "../../../core/session/workspace";
 import { AppDisabledError, ValidationError } from "../../../errors";
-import { claimToolCall, requestIdOf, requireToolReplay } from "../../mcp/execution/tool-execution";
+import { proposalInput } from "../../agent-work/requests/proposals";
+import {
+  claimToolCall,
+  pendingReceipt,
+  requestIdOf,
+  requireToolReplay,
+} from "../../mcp/execution/tool-execution";
 import type { FileContentReader } from "../../mcp/files";
 import { serverToolHandlers } from "../../mcp/handlers";
 import { requireMessage } from "../../messaging/access";
 import { messageChangeHints } from "../../realtime/routing";
+import { externalFileTools, requireOwnUpload, type ExternalFileStorage } from "../files/files";
 import type { ExternalAssistantIdentity } from "../identity/repository";
 import { externalInboxTools } from "../inbox/tools";
+import { proposeExternalCall } from "../requests/requests";
 import { externalSubscriptionTools, requireSubscribeReplay } from "../subscriptions/tools";
 import { overview, pollingOnly, skill, type ReceivingTools } from "./direct";
 import { z } from "zod";
@@ -52,6 +64,8 @@ export interface ExternalToolOptions {
   reader?: FileContentReader;
   /** Signal URLs. Without it, the assistant polls get_inbox. */
   receiving?: ReceivingTools;
+  /** Object storage for the file tools. Without it, they refuse. */
+  files?: ExternalFileStorage;
   /**
    * Checks of a server tool's input that need server capabilities. Runs after the app check, so
    * an assistant without the tool's app learns that first.
@@ -141,6 +155,7 @@ function directHandlers(run: ExternalRun, ctx: RepositoryContext): DirectHandler
   return {
     ...externalInboxTools(ctx, run.assistant),
     ...externalSubscriptionTools(ctx, run.assistant),
+    ...externalFileTools(ctx, run.identity, run.assistant, run.options.files),
     get_overview: async () =>
       overview(
         run.tx,
@@ -177,6 +192,12 @@ async function runDirectTool(run: ExternalRun, name: ExternalToolName, raw: Exte
           run.assistant,
           externalStaticTools.subscribe.input.parse(input),
         );
+      if (name === "complete_upload")
+        return requireOwnUpload(
+          run.tx,
+          run.identity,
+          externalStaticTools.complete_upload.output.parse(result).file.fileId,
+        );
       if (name !== "reply") return;
       // The assistant must still be able to open the message it posted.
       const reply = externalStaticTools.reply.output.parse(result);
@@ -198,8 +219,8 @@ async function runServerTool(
   name: keyof typeof mcpTools,
   raw: ExternalToolArguments,
 ) {
-  if (toolCallPolicy(name, "external") !== "allow")
-    throw new ValidationError(deniedToolMessage(name));
+  const policy = toolCallPolicy(name, "external");
+  if (policy === "deny") throw new ValidationError(deniedToolMessage(name));
   // SAFETY: the external policy allows only server tools.
   const tool = name as ServerToolName;
   // Before any input check: an assistant without the app learns that first.
@@ -211,6 +232,7 @@ async function runServerTool(
   // A follow-up task also needs the CRM app, also when a replay returns its stored result.
   if (tool === "create_task" && mcpTools.create_task.input.parse(input).sourceRecordId)
     await run.requireApps(["crm"]);
+  if (policy === "approval") return proposeCall(run, tool, input);
   return once(run, {
     operation: tool,
     requestId: requestIdOf(input),
@@ -236,6 +258,45 @@ async function runServerTool(
         result: result as McpOutput<ServerToolName>,
       }),
   });
+}
+
+const pendingResult = (requestId: string): ExternalToolResult =>
+  jsonObject.parse(
+    approvalPendingResult.parse({
+      status: "approval_pending",
+      requestId,
+      message: approvalPendingMessage,
+    }),
+  );
+
+/**
+ * A call that waits for the owner. Access and targets are checked now, before it waits; the call
+ * is stored as an external request, and a retry with the same requestId returns the same pending
+ * result from the ledger without a second request. The result is a normal tool result with a
+ * status, not an error, so that a client that stops at errors still reads the request ID.
+ */
+async function proposeCall(
+  run: ExternalRun,
+  tool: ServerToolName,
+  input: McpInput<ServerToolName>,
+) {
+  const requestId = requestIdOf(input);
+  const key: RequestKey | undefined = requestId
+    ? {
+        organizationId: run.identity.organizationId,
+        actorEntityId: run.identity.actorEntityId,
+        operation: tool,
+        requestId,
+      }
+    : undefined;
+  const existing = key ? await claimToolCall(run.tx, key, input) : undefined;
+  if (existing) return pendingResult(pendingReceipt.parse(existing.result).approvalPending);
+  const id = await proposeExternalCall(run.context, run.identity, run.assistant, {
+    tool,
+    input: proposalInput(input),
+  });
+  if (key) await saveRequestResult(run.tx, key, { approvalPending: id });
+  return pendingResult(id);
 }
 
 /** A value parsed with a tool's output schema, as the JSON the ledger stores and callers get. */

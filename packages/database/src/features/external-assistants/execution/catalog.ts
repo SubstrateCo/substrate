@@ -1,9 +1,11 @@
 import {
   externalServerTools,
   mcpTools,
+  toolCallPolicy,
   type ToolDefinition,
 } from "@substrate/contracts/agent-tools/tools";
 import type { AppId } from "@substrate/contracts/apps";
+import { externalApprovalDescription } from "@substrate/contracts/external-assistants";
 import { externalSkillNames } from "@substrate/contracts/external-assistants/guidance";
 import { externalToolsFor } from "@substrate/contracts/external-assistants/tools";
 
@@ -35,6 +37,12 @@ export function externalToolCatalog(enabledApps: readonly AppId[]): ExternalTool
       server: new Map(
         externalServerTools(enabledApps).map((name) => {
           const definition: ToolDefinition = mcpTools[name];
+          // A call that waits for the owner says what the assistant gets back.
+          if (toolCallPolicy(name, "external") === "approval")
+            return [
+              name,
+              { ...definition, description: externalApprovalDescription(definition.description) },
+            ] as const;
           return [name, definition] as const;
         }),
       ),

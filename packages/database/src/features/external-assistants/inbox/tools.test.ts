@@ -168,6 +168,8 @@ test("reply with itemId answers in the item's thread as the assistant and marks 
     threadId: asked.id,
     createdAt: expect.any(String),
     handledItemId: item!.id,
+    questionId: null,
+    attachments: [],
   });
   const [posted] = await f.db
     .select()

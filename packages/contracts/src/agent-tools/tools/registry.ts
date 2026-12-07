@@ -72,9 +72,11 @@ export type McpOutput<K extends McpToolName> = z.output<(typeof mcpTools)[K]["ou
 const externalDeniedTools: ReadonlySet<McpToolName> = new Set<McpToolName>([
   // External assistants have their own reply, which answers inbox items.
   "reply",
-  // Reads a file from the agent's local folder, and runs only in a live turn.
+  // Reads a file from the agent's local folder, and runs only in a live turn. External assistants
+  // upload with their own create_upload and complete_upload.
   "upload_file",
-  // The host saves the bytes into the agent's working folder; a remote assistant has none.
+  // The host saves the bytes into the agent's working folder; a remote assistant has none and
+  // gets a short-lived download URL from its own get_file_url.
   "download_file",
   // Runs only in a live turn.
   "create_channel",
@@ -89,15 +91,13 @@ export function toolCallPolicy(
   caller: "agent" | "interface" | "external",
 ): "allow" | "approval" | "deny" {
   const tool: ToolDefinition & { scope: ToolScope } = mcpTools[name];
-  if (caller === "external")
-    return tool.scope !== "server" ||
-      tool.agentOnly ||
-      tool.ownWork ||
-      tool.liveTurnOnly ||
-      tool.approval === "owner" ||
-      externalDeniedTools.has(name)
-      ? "deny"
-      : "allow";
+  if (caller === "external") {
+    const unavailable = tool.scope !== "server" || externalDeniedTools.has(name);
+    const needsTurn = tool.agentOnly || tool.ownWork || tool.liveTurnOnly;
+    if (unavailable || needsTurn) return "deny";
+    // The call waits for the owner as an external request, as an agent's waits as a proposal.
+    return tool.approval === "owner" ? "approval" : "allow";
+  }
   if (
     caller === "interface" &&
     (tool.scope !== "server" || tool.agentOnly || tool.ownWork || tool.liveTurnOnly)
@@ -138,12 +138,15 @@ export function leaseTools(
   });
 }
 
-/** Server tools an external assistant may call through execute: allowed, with their apps on. */
+/**
+ * Server tools an external assistant may call through execute, with their apps on: allowed ones,
+ * and ones that wait for the owner's approval.
+ */
 export function externalServerTools(enabledApps: readonly AppId[]): McpToolName[] {
   // SAFETY: Object.keys reads the statically defined registry above.
   return (Object.keys(mcpTools) as McpToolName[]).filter(
     (name) =>
-      toolCallPolicy(name, "external") === "allow" &&
+      toolCallPolicy(name, "external") !== "deny" &&
       toolApps(name).every((app) => appEnabled(enabledApps, app)),
   );
 }

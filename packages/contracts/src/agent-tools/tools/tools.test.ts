@@ -93,7 +93,6 @@ test("external assistants cannot call device, own-work, approval or turn-bound t
     "remember",
     "wake_me",
     "subscribe",
-    "delete_records",
     "move_messages",
     "share_record",
     "get_me",
@@ -110,11 +109,17 @@ test("external assistants call plain reads and writes at once", () => {
     expect(toolCallPolicy(tool, "external")).toBe("allow");
 });
 
+test("external assistants propose the calls that wait for the owner, as agents do", () => {
+  for (const tool of ["delete_records", "delete_table_rows"] as const)
+    expect(toolCallPolicy(tool, "external")).toBe("approval");
+});
+
 test("external server tools follow the policy and leave out tools of disabled apps", () => {
   const withTasks = externalServerTools(["tasks"]);
   expect(withTasks).toContain("create_task");
   expect(withTasks).toContain("search");
-  expect(withTasks.filter((name) => toolCallPolicy(name, "external") !== "allow")).toEqual([]);
+  expect(withTasks).toContain("delete_records");
+  expect(withTasks.filter((name) => toolCallPolicy(name, "external") === "deny")).toEqual([]);
   expect(externalServerTools([])).not.toContain("create_task");
 });
 

@@ -1,3 +1,5 @@
+import type { ExternalWebhookStatus } from "@substrate/contracts/external-assistants";
+
 import { connectionSteps, setupComplete } from "./connection-steps";
 import { expect, test } from "bun:test";
 
@@ -11,6 +13,7 @@ type KeyConnection = Partial<{
   keyCreatedAt: string | null;
   lastSeenAt: string | null;
   signalUrl: "active" | "missing" | "ended";
+  webhook: ExternalWebhookStatus | null;
 }>;
 
 const muse = (connection: KeyConnection, verifiedAt: string | null = null) => ({
@@ -23,6 +26,7 @@ const muse = (connection: KeyConnection, verifiedAt: string | null = null) => ({
     keyCreatedAt: null,
     lastSeenAt: null,
     signalUrl: "missing" as const,
+    webhook: null,
     ...connection,
   },
 });
@@ -37,6 +41,7 @@ const dots = (connectedAt: string | null, verifiedAt: string | null = null) => (
     keyCreatedAt: null,
     lastSeenAt: null,
     signalUrl: "missing" as const,
+    webhook: null,
   },
 });
 
@@ -98,9 +103,40 @@ test("a reply without a signal URL waits for receiving before it counts", () => 
   );
 });
 
-test("a provider without signal URLs has no receiving step", () => {
-  const steps = connectionSteps({ ...muse({}), provider: "grok_bot" });
-  expect(steps.map((step) => step.key)).toEqual(["key", "contact", "reply"]);
+test("a webhook provider's receiving step counts only once its webhook accepted a wake", () => {
+  const grok = (webhook: ExternalWebhookStatus | null) =>
+    connectionSteps({
+      ...muse({ keyPrefix: "sbx_abcd", keyCreatedAt: created, lastSeenAt: seen, webhook }, replied),
+      provider: "grok_bot",
+    });
+  const webhook: ExternalWebhookStatus = {
+    status: "active",
+    endedReason: null,
+    verifiedAt: null,
+    lastDeliveryAt: null,
+    lastStatus: null,
+  };
+  const receiving = (steps: ReturnType<typeof connectionSteps>) =>
+    steps.find((step) => step.key === "receiving");
+  expect(receiving(grok(null))).toMatchObject({
+    state: "pending",
+    detail:
+      "Add the webhook under Instant replies so the assistant answers at once. Until then it checks every few minutes.",
+  });
+  // Saved, but no wake accepted yet.
+  expect(receiving(grok(webhook))?.state).toBe("pending");
+  const verified = grok({ ...webhook, verifiedAt: seen, lastDeliveryAt: seen, lastStatus: "sent" });
+  expect(receiving(verified)).toMatchObject({ state: "done", at: seen });
+  expect(setupComplete(verified)).toBe(true);
+  // A webhook the server stopped no longer counts, though it accepted wakes before.
+  expect(
+    receiving(grok({ ...webhook, status: "ended", endedReason: "refused", verifiedAt: seen }))
+      ?.state,
+  ).toBe("pending");
+});
+
+test("a provider without a wake channel has no receiving step", () => {
+  expect(connectionSteps(dots(seen)).map((step) => step.key)).toEqual(["allowed", "reply"]);
 });
 
 test("a sign-in assistant starts with the allowed connection and names its app's next step", () => {

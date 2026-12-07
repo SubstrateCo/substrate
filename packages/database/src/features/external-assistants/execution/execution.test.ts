@@ -96,7 +96,13 @@ test("tools the external policy denies are refused before they write", async () 
     title: "Keep me",
   });
   const denied = {
-    delete_records: { requestId: crypto.randomUUID(), recordType: "task", recordIds: [task.id] },
+    share_record: {
+      requestId: crypto.randomUUID(),
+      recordId: project.entityId,
+      actorId: f.bob,
+      level: "edit",
+    },
+    move_messages: { requestId: crypto.randomUUID(), messageIds: [task.id], to: "top_level" },
     create_routine: {},
     upload_file: {},
   };

@@ -221,7 +221,12 @@ export function ConversationAgentWork({
       threadId,
     );
     const waitingItems = itemPlacements(items, turns, conversation.id);
-    const cards = requestPlacements(requests.data ?? [], anchors, conversation.id);
+    // The owner's assistants' questions show under the replies that asked them, as agents' do.
+    const cards = requestPlacements(
+      [...(requests.data ?? []), ...(work.data?.assistantRequests ?? [])],
+      anchors,
+      conversation.id,
+    );
     const agentOf = (item: AgentWorkItemView) => sessions.get(item.sessionId)?.userAgentId ?? "";
     const { openRequest, outputs, itemsByAgent, uncertainIds } = messageWorkLookups(
       turns,

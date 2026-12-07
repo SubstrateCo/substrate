@@ -143,7 +143,9 @@ export function NeedsYou({
     const agent = attentionAgent(selected);
     const place = source(selected);
     let turnId: string | undefined;
-    if (selected.kind === "request") turnId = selected.request.turnId;
+    // An assistant has no turns: its request opens the assistant.
+    if (selected.kind === "request" && !("source" in selected.request))
+      turnId = selected.request.turnId;
     if (selected.kind === "turn") turnId = selected.turn.id;
     if (selected.kind === "item") turnId = selected.item.turnId ?? undefined;
     detail = (

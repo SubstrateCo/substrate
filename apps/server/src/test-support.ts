@@ -5,6 +5,7 @@ import { sessionFixture } from "./auth/test-support";
 import { createServices } from "./services";
 import { createScopes, type ScopeDependencies } from "./shared/scope/scope";
 import type { UserScope, WorkspaceScope } from "./shared/scope/types";
+import { serverSecretBox } from "./shared/secret-box";
 import type { ObjectStorage } from "./storage/types";
 import { createCalendarProviders } from "./v1/calendar/providers";
 import type { ImageCodec } from "./v1/files/images/codec";
@@ -65,9 +66,15 @@ export function createTestServices() {
     externalOAuth: {
       verifyAccessToken: async () => ({ refused: "invalid_token" }),
       verifySignedQuery: async () => false,
+      usedSignedQuery: async () => false,
+      claimSignedQuery: async () => true,
       consent: async () => {
         throw new Error("Tests that consent must provide their own auth instance.");
       },
+    },
+    secretBox: serverSecretBox("test-secret-with-at-least-32-characters"),
+    sendWake: async () => {
+      throw new Error("Tests that send wakes must provide their own sender.");
     },
     desktop: { desktopScheme: "substrate-dev", webURL: "http://localhost:3000" },
     calendar: {

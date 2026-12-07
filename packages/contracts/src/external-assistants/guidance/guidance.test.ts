@@ -203,14 +203,17 @@ test("no external text teaches a tool that external callers cannot call", () => 
   expect(found).toEqual([]);
 });
 
-test("no external text describes attachments or questions on reply, which it does not take", () => {
-  const texts = [
-    externalPolicy,
-    externalInstructions({ ...input, enabledApps: allApps }),
-    ...externalSkills(allApps).map((skill) => skill.description + skill.content),
-  ];
-  const onReply = /reply\.(attachments|ask)\b|`(attachments|ask)` on `reply`/;
-  expect(texts.filter((text) => onReply.test(text))).toEqual([]);
+test("deletions are taught as waiting for the owner, and questions as reply with ask", () => {
+  // substrate-rules holds the policy.
+  const texts = externalSkills(allApps).map((skill) => [skill.name, skill.content] as const);
+  const teaching = (pattern: RegExp) =>
+    texts.flatMap(([source, text]) => (pattern.test(text) ? [source] : []));
+  expect(teaching(/approval_result inbox item/)).toEqual(["substrate-rules", "substrate-records"]);
+  expect(teaching(/`ask` on `reply`|reply with ask/)).toEqual([
+    "substrate-rules",
+    "substrate-messaging",
+  ]);
+  expect(teaching(/are not offered to you|Ask your owner to delete/)).toEqual([]);
 });
 
 test("every substitution still finds its text in the source", () => {

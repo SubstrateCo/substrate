@@ -16,12 +16,15 @@ import {
   ConflictError,
   ValidationError,
 } from "../../../errors";
+import { messageFiles } from "../../mcp/files";
 import { mcpMessagingQueries } from "../../mcp/messaging/messaging";
 import { replyConversation } from "../../mcp/messaging/publishing";
 import { afterEntityCursor } from "../../mcp/pagination";
 import { requireMessage } from "../../messaging/access";
 import { sendMessageAs } from "../../messaging/messages/messages";
 import type { ExternalAssistantIdentity } from "../identity/repository";
+import { askOwner } from "../requests/requests";
+import { decidedRequestContext } from "../requests/results";
 import { subscriptionItemContext } from "../subscriptions/context";
 import { externalInboxItems } from "./inbox.schema";
 import { and, asc, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
@@ -221,6 +224,16 @@ export function externalInboxTools(ctx: RepositoryContext, assistant: ExternalAs
       const context = messageId
         ? await messageContext(messageId)
         : { place: null, messages: [], instructions: null, truncated: false };
+      // The owner's decision, with the thread of the question when it has one.
+      if (row.reason === "approval_result" || row.reason === "answer") {
+        const decided = await decidedRequestContext(db, assistant.assistantId, row.sourceRef);
+        return {
+          item: view(row),
+          ...context,
+          record: null,
+          ...decided,
+        };
+      }
       const record =
         !messageId && entityId
           ? await recordContext(entityId)
@@ -244,6 +257,8 @@ export function externalInboxTools(ctx: RepositoryContext, assistant: ExternalAs
           requestId: input.requestId,
           // The executor claimed this request's ledger row, and a replay never reaches the handler.
           freshRequest: true,
+          // Resolved and access-checked as an agent reply's, by explicit source only.
+          attachmentSources: input.attachments?.length ? input.attachments : undefined,
         },
       );
       let handledItemId: string | null = null;
@@ -284,12 +299,26 @@ export function externalInboxTools(ctx: RepositoryContext, assistant: ExternalAs
             ),
           );
       }
+      // One question for the owner, shown under this reply. The answer comes as an answer item.
+      const questionId = input.ask
+        ? await askOwner(ctx, assistant, input.ask, {
+            conversationId: message.conversationId,
+            threadId: target.threadId,
+            anchorMessageId: message.id,
+            sourceItemId: row?.id ?? null,
+          })
+        : null;
       return {
         messageId: message.id,
         conversationId: message.conversationId,
         threadId: target.threadId,
         createdAt: message.createdAt.toISOString(),
         handledItemId,
+        questionId,
+        // Read only for a reply with files: one without them costs no statement.
+        attachments: input.attachments?.length
+          ? ((await messageFiles(db, [message.id])).get(message.id) ?? [])
+          : [],
       };
     },
 

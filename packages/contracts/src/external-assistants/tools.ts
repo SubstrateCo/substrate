@@ -11,11 +11,14 @@ import {
   timestamp,
   type ToolDefinition,
 } from "../agent-tools/tools/shared.ts";
+import { proposalOutcome } from "../agent-work/requests/proposals.ts";
 import { appIds } from "../apps/index.ts";
 import { discussionTypes, entityTypes } from "../records/registry.ts";
 import { signalUrlStatuses } from "./configuration.ts";
+import { externalFileTools } from "./file-tools.ts";
 import { inboxItem } from "./inbox.ts";
 import { externalProviders } from "./providers.ts";
+import { externalRequestKinds, externalRequestStatuses } from "./requests.ts";
 import { z } from "zod";
 
 const signalUrlStatus = z.enum(signalUrlStatuses);
@@ -38,6 +41,22 @@ const subscriptionEvent = z.object({
   changedFields: z.array(z.enum(activityFields)),
   by: author,
   at: timestamp,
+});
+
+/** A request the owner decided, as an approval_result or answer item reports it. */
+const decidedRequest = z.object({
+  id,
+  kind: z.enum(externalRequestKinds),
+  status: z.enum(externalRequestStatuses),
+  summary: z.string().describe("The call you proposed, or the question you asked."),
+  tool: z.string().nullable().describe("The operation you proposed; null for a question."),
+  decision: z.enum(["approved", "declined", "answered"]),
+  outcome: proposalOutcome
+    .nullable()
+    .describe(
+      "What the approved call did: executed with its result, or failed with the reason. Null for a question.",
+    ),
+  answer: z.string().nullable().describe("Your owner's answer to your question."),
 });
 
 const agentSubscription = agentWorkTools.update_subscription.output;
@@ -127,12 +146,18 @@ export const externalStaticTools = {
         .describe(
           "The record changes of a subscription item that you can still open, oldest first. Read the records with tools before you act.",
         ),
+      request: decidedRequest
+        .optional()
+        .describe(
+          "For an approval_result or answer item: what you asked your owner, and their decision.",
+        ),
     }),
   },
   reply: {
     targets: [
       { field: "to.conversationId", access: "conversation" },
       { field: "to.recordId", access: "view", type: discussionTypes },
+      ...messagingTools.reply.targets.filter((target) => target.field.startsWith("attachments")),
     ],
     publishes: [
       {
@@ -177,6 +202,12 @@ export const externalStaticTools = {
           "Another thread to post in. Leave itemId out, unless the item has no thread of its own.",
         ),
       body: messagingTools.reply.input.shape.body,
+      attachments: messagingTools.reply.input.shape.attachments.describe(
+        "Files to post with the reply: locators from complete_upload or from readable attachments. Every reader of the destination can open them, even people who cannot open the source. Send only the files your owner asked to share there. body may be empty when you attach files.",
+      ),
+      ask: messagingTools.reply.input.shape.ask.describe(
+        "One question for your owner, shown under the reply, with options when the choices are known. Ask only what the workspace cannot settle. The answer arrives later as an inbox item with reason answer.",
+      ),
     }),
     output: z.object({
       messageId: id,
@@ -184,6 +215,11 @@ export const externalStaticTools = {
       threadId: id,
       createdAt: timestamp,
       handledItemId: id.nullable().describe("The item this reply marked handled."),
+      questionId: id
+        .nullable()
+        .default(null)
+        .describe("The question this reply asked with ask, or null."),
+      attachments: fileRefsOmittedByOlderServers,
     }),
   },
   acknowledge_item: {
@@ -218,9 +254,17 @@ export const externalStaticTools = {
           "The new URL, only when this call issued it. Save it now: it is not shown again.",
         ),
       signalUrlStatus,
+      webhook: z
+        .enum(["active", "missing", "ended"])
+        .optional()
+        .describe(
+          "The webhook your owner set in Substrate to wake you at once. You cannot see or change it; ask your owner.",
+        ),
       pollAfterSeconds: z
         .number()
-        .describe("Without a working signal URL, call get_inbox again after this many seconds."),
+        .describe(
+          "Without a working signal URL or webhook, call get_inbox again after this many seconds.",
+        ),
       nextStep: z.string().nullable().describe("What to do next, when something needs you."),
     }),
   },
@@ -264,6 +308,7 @@ export const externalStaticTools = {
     input: agentWorkTools.list_subscriptions.input,
     output: page(subscription),
   },
+  ...externalFileTools,
 } as const satisfies Record<string, ToolDefinition>;
 
 const getSkillBase = {

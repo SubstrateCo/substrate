@@ -17,6 +17,7 @@ const connection = (lastSeenAt: string | null) => ({
   keyCreatedAt: "2026-12-01T10:00:00.000Z",
   lastSeenAt,
   signalUrl: "missing" as const,
+  webhook: null,
 });
 const assistant = (
   id: string,

@@ -1,6 +1,6 @@
-import type { AgentRequestView } from "@substrate/contracts/agent-work";
+import type { AgentRequestView, OwnerRequestView } from "@substrate/contracts/agent-work";
 
-export function requestOutcome(request: AgentRequestView) {
+export function requestOutcome(request: OwnerRequestView) {
   const outcome = request.proposal?.outcome;
   if (outcome?.status === "declined") return "Declined";
   if (outcome?.status === "failed") return `Approved, but it failed: ${outcome.error}`;
@@ -29,7 +29,7 @@ export function requestOutcome(request: AgentRequestView) {
   return requestAnswer(request);
 }
 
-function requestAnswer(request: AgentRequestView) {
+function requestAnswer(request: OwnerRequestView) {
   const response = request.response;
   const payload = request.payload;
   if (payload?.type === "approval" && response?.type === "approval") {

@@ -164,12 +164,8 @@ export async function approveProposalInTransaction(
           context.forTurn(claimed.turnId),
           agent,
           { ...actor, userName },
-          {
-            id: claimed.id,
-            turnId: claimed.turnId,
-            action: parsed.data,
-            targetBasis: claimed.targetBasis,
-          },
+          { id: claimed.id, action: parsed.data, targetBasis: claimed.targetBasis },
+          { kind: "proposal", id: claimed.id, turnId: claimed.turnId },
         );
       });
       outcome = { status: "executed", receipt: result.receipt, result: result.output };

@@ -1,4 +1,7 @@
-import { externalAssistantRepositories } from "@substrate/database/external-assistants";
+import {
+  externalAssistantRepositories,
+  wakeChannelRepositories,
+} from "@substrate/database/external-assistants";
 import {
   createStorageRepository,
   projectIconAccess,
@@ -10,6 +13,7 @@ import type { GoogleLinkTickets } from "./auth/google/link";
 import { createDesktopService, type DesktopConfig } from "./desktop/service";
 import { createExternalMcpService } from "./mcp/service";
 import type { CommittedPublisher } from "./shared/committed";
+import type { SecretBox } from "./shared/secret-box";
 import { createSignalReader } from "./signals/route";
 import type { ObjectStorage } from "./storage/types";
 import { createDeviceService } from "./v1/agent-work/device-service";
@@ -29,6 +33,8 @@ import { createCrmService } from "./v1/crm/service";
 import type { ExternalKeyIssuer } from "./v1/external-assistants/keys";
 import { createExternalAssistantOAuthService } from "./v1/external-assistants/oauth-service";
 import { createExternalAssistantService } from "./v1/external-assistants/service";
+import type { SendWake } from "./v1/external-assistants/wake/sender";
+import { createExternalWebhookService } from "./v1/external-assistants/webhook-service";
 import { createAttachmentService } from "./v1/files/attachments";
 import type { ImageCodec } from "./v1/files/images/codec";
 import { createLibraryService } from "./v1/files/library-service";
@@ -65,6 +71,10 @@ export function createServices(deps: {
   issueExternalKey: ExternalKeyIssuer;
   /** OAuth for external assistants: token checks and the consent step, bound to the auth instance. */
   externalOAuth: ExternalOAuthGateway;
+  /** Seals third-party credentials the server sends again, such as webhook sender keys. */
+  secretBox: SecretBox;
+  /** Sends assistant wakes to public HTTPS hosts only. */
+  sendWake: SendWake;
   desktop: DesktopConfig;
   calendar: CalendarServiceDependencies;
   googleLink: GoogleLinkTickets;
@@ -134,6 +144,13 @@ export function createServices(deps: {
     mcp: createMcpService(deps),
     externalMcp: createExternalMcpService({ ...deps, oauth: deps.externalOAuth }),
     externalAssistantOAuth,
+    externalWebhooks: createExternalWebhookService({
+      publish: deps.publish,
+      channels: wakeChannelRepositories(deps.db),
+      box: deps.secretBox,
+      send: deps.sendWake,
+      apiURL: deps.apiURL,
+    }),
     signals: createSignalReader(deps),
     organizations: createOrganizationService(deps),
     notificationPreferences: createNotificationPreferencesService(deps),

@@ -1,4 +1,4 @@
-import type { AgentRequestPayload, AgentRequestView } from "@substrate/contracts/agent-work";
+import type { AgentRequestPayload, OwnerRequestView } from "@substrate/contracts/agent-work";
 import { hiddenConversation } from "@substrate/contracts/agent-work";
 import type { RecordLabel } from "@substrate/contracts/context/input";
 import { ApiError } from "@substrate/contracts/http-result";
@@ -15,6 +15,7 @@ import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { MessageCard, MessageCardBody } from "@/components/messaging/messages/message-card";
 import { Fold } from "@/components/motion/fold";
 import { useArrivedLive } from "@/components/motion/use-arrived-live";
+import { ActorKindTag } from "@/components/people/actor-avatar";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import {
   DropdownMenu,
@@ -24,6 +25,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
+import { actorIdentity } from "@/lib/actors/identity";
 import { proposalResultLink } from "@/lib/agent-work/links";
 import {
   proposalDetailTask,
@@ -67,7 +69,7 @@ const labelBatch = 50;
 
 function useProposalTarget(
   organizationId: string,
-  request: AgentRequestView,
+  request: OwnerRequestView,
   { enabled = true }: { enabled?: boolean } = {},
 ): ProposalTarget | null {
   const action = enabled ? request.proposal?.action : undefined;
@@ -123,7 +125,7 @@ function RequestResult({
   request,
   link,
 }: {
-  request: AgentRequestView;
+  request: OwnerRequestView;
   link?: { link: RecordLink; label: string };
 }) {
   const { payload } = request;
@@ -263,11 +265,18 @@ function ApprovalRequest({
   );
 }
 
+/** An external assistant's request names its provider beside its name; an agent's names none. */
+function ProviderTag({ request }: { request: OwnerRequestView }) {
+  if (!("source" in request)) return null;
+  const { name, provider } = request.agent;
+  return <ActorKindTag actor={actorIdentity({ type: "agent", name, provider })} size="sm" />;
+}
+
 export function RequestCard({
   request,
   inline = false,
 }: {
-  request: AgentRequestView;
+  request: OwnerRequestView;
   inline?: boolean;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
@@ -286,7 +295,10 @@ export function RequestCard({
     ? failure(attempt.error, failures[attempt.variables.kind])
     : undefined;
   const requestId = request.id;
+  // An assistant's request is decided on the assistants' routes.
+  const source = "source" in request ? request.source : undefined;
   const deadline = requestDeadline(request);
+  const kindTag = <ProviderTag request={request} />;
   const { payload } = request;
   const busy = !!pending;
   let body: ReactNode;
@@ -304,6 +316,7 @@ export function RequestCard({
         inline={inline}
         icon={Lightbulb}
         title={`${request.agent.name} proposes`}
+        meta={kindTag}
         arriving={arriving}
       >
         {request.proposal && target ? (
@@ -331,6 +344,7 @@ export function RequestCard({
             pending={pending?.kind === "approve"}
             onClick={() =>
               attempt.mutate({
+                source,
                 kind: "approve",
                 requestId,
                 action: request.proposal?.action ?? null,
@@ -345,7 +359,7 @@ export function RequestCard({
             variant="outline"
             disabled={busy}
             pending={pending?.kind === "decline"}
-            onClick={() => attempt.mutate({ kind: "decline", requestId })}
+            onClick={() => attempt.mutate({ source, kind: "decline", requestId })}
           >
             Decline
           </PendingButton>
@@ -358,7 +372,7 @@ export function RequestCard({
         inline={inline}
         icon={Hand}
         title={payload.title}
-        meta={deadline ? <Deadline deadline={deadline} /> : undefined}
+        meta={deadline ? <Deadline deadline={deadline} /> : kindTag}
         arriving={arriving}
       >
         {payload.type === "approval" ? (
@@ -367,6 +381,7 @@ export function RequestCard({
             pendingOptionId={pending?.kind === "option" ? pending.optionId : undefined}
             onRespond={(optionId) =>
               attempt.mutate({
+                source,
                 kind: "respond",
                 requestId,
                 response: { type: "approval", optionId },
@@ -378,7 +393,9 @@ export function RequestCard({
             key={request.id}
             payload={payload}
             pending={busy}
-            onSubmit={(response) => attempt.mutate({ kind: "respond", requestId, response })}
+            onSubmit={(response) =>
+              attempt.mutate({ source, kind: "respond", requestId, response })
+            }
           />
         )}
         <RequestError message={error} />

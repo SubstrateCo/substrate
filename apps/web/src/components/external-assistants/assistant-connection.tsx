@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 
 import type { CardChange } from "./assistant-settings";
 import { ConnectionSteps } from "./connection-steps";
+import { InstantRepliesRow } from "./instant-replies-row";
 import { SetupPromptButton } from "./setup-prompt-button";
 import { SignInConnectionRow } from "./sign-in-connection-row";
 import { WithReason } from "./with-reason";
@@ -26,6 +27,7 @@ import { connectionSteps, setupComplete } from "@/lib/external-assistants/connec
 import { shownKeyStart } from "@/lib/external-assistants/key";
 import { providerLabel } from "@/lib/external-assistants/providers";
 import { hasSetupPrompt } from "@/lib/external-assistants/setup-prompt";
+import { takesWebhook } from "@/lib/external-assistants/webhook";
 import { formatRelativeTime } from "@/lib/format/date";
 import { ChevronDown, ChevronRight, Copy, KeyRound, PowerOff } from "lucide-react";
 import { toast } from "sonner";
@@ -95,7 +97,12 @@ function SetupPromptRow({
       description={connectionCopy[assistant.connection.kind].setupPrompt}
       control={
         <WithReason reason={off ? offReason : undefined}>
-          <SetupPromptButton provider={assistant.provider} mcpUrl={mcpUrl} disabled={off} />
+          <SetupPromptButton
+            provider={assistant.provider}
+            mcpUrl={mcpUrl}
+            assistantName={assistant.name}
+            disabled={off}
+          />
         </WithReason>
       }
     />
@@ -172,6 +179,10 @@ export function AssistantConnection({
         }
       />
     );
+  // A state, not a setup step: it stays in view once setup folds away.
+  const instantReplies = takesWebhook(assistant.provider) && (
+    <InstantRepliesRow assistant={assistant} offReason={off ? offReason : undefined} />
+  );
   const setupPrompt = promptReady(assistant) && (
     <SetupPromptRow assistant={assistant} mcpUrl={mcpUrl} off={off} />
   );
@@ -190,6 +201,7 @@ export function AssistantConnection({
             <ServerUrlRow mcpUrl={mcpUrl} />
             {keyRow}
             {setupPrompt}
+            {instantReplies}
           </SettingsRows>
           {error}
         </SettingsCard>
@@ -206,6 +218,7 @@ export function AssistantConnection({
         <SettingsRows>
           {toggle}
           {keyRow}
+          {instantReplies}
           <SettingsRow
             label="Setup"
             description={

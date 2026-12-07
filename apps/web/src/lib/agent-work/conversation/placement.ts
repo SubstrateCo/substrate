@@ -1,7 +1,7 @@
 import type {
-  AgentRequestView,
   AgentWorkItemView,
   AgentWorkTurnView,
+  OwnerRequestView,
 } from "@substrate/contracts/agent-work";
 
 import { isOpenRequest } from "../requests/requests";
@@ -124,17 +124,19 @@ export function queuedReplyItems(items: readonly AgentWorkItemView[]) {
 }
 
 export function requestPlacements(
-  requests: readonly AgentRequestView[],
+  requests: readonly OwnerRequestView[],
   turnAnchors: ReadonlyMap<string, string>,
   conversationId: string,
 ) {
-  const cards = new Map<string, AgentRequestView[]>();
+  const cards = new Map<string, OwnerRequestView[]>();
   for (const request of requests) {
     const { place } = request;
     // Closed requests leave no result here; the Agents app keeps their history.
     if (!isOpenRequest(request)) continue;
     if (place.access !== "visible" || place.conversationId !== conversationId) continue;
-    const anchor = place.anchorMessageId ?? turnAnchors.get(request.turnId);
+    // An assistant's request has no turn: it shows under the message that asked.
+    const turnAnchor = "source" in request ? undefined : turnAnchors.get(request.turnId);
+    const anchor = place.anchorMessageId ?? turnAnchor;
     if (anchor) add(cards, anchor, request);
   }
   return cards;

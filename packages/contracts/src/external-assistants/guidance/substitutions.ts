@@ -1,7 +1,7 @@
 /**
  * Exact-text changes that adapt the internal agents' skills and app section for external
- * assistants. An external assistant has no local folder, no turns and no approval flow, and it
- * cannot call the tools that need them, so the passages about those go. The source texts stay
+ * assistants. An external assistant has no local folder and no turns, and its approvals and
+ * answers arrive as inbox items. It cannot call the tools that need a turn, so those passages go. The source texts stay
  * unchanged; a test fails when a find no longer occurs in its source. Each change replaces every
  * occurrence of find, in list order, so finds must not overlap.
  */
@@ -44,49 +44,54 @@ const backgroundTurns: readonly ExternalSubstitution[] = [
   },
 ];
 
-/** Files move only by locator: there is no local folder, and reply carries no attachments. */
+/**
+ * There is no local folder: files go up with create_upload, a PUT and complete_upload, and come
+ * down through a short-lived URL from get_file_url.
+ */
 const localFiles: readonly ExternalSubstitution[] = [
   {
     source: "apps",
     find: "uses a locator from upload_file or a readable attachment",
-    replace: "uses the locator of a readable attachment",
+    replace: "uses a locator from complete_upload or a readable attachment",
   },
   {
     source: "substrate-files",
     find: "Upload a generated local file with upload_file, then save_file to keep it in Files. An upload alone is temporary.\n",
-    replace: "",
+    replace:
+      "Upload a file you made with create_upload and complete_upload, then save_file to keep it in Files. An upload alone is temporary.\n",
   },
   {
     source: "substrate-search",
     find: "read, download and send files",
-    replace: "read files",
+    replace: "read and send files",
   },
   {
     source: "substrate-search",
     find: "| Open another file type with your own tools | `download_file`, then the saved `path` |\n",
-    replace: "",
+    replace:
+      "| Get the original of another file type | `get_file_url` with the file's `file` locator |\n",
   },
   {
     source: "substrate-search",
     find: "Pass it unchanged to `read_file` or `download_file`.",
-    replace: "Pass it unchanged to `read_file`.",
+    replace: "Pass it unchanged to `read_file` or `get_file_url`.",
   },
   {
     source: "substrate-search",
     find: "- `download_file` saves the original under `.substrate/files/` in your working folder.\n- To deliver a generated file, create it inside your working folder, call `upload_file` with `requestId`, the file's full `path` and `contentType`, then pass its `file` locator in `reply.attachments` or to `attach_file`. Uploading alone publishes nothing. The limit is 5 MiB per file and 10 files per destination.\n- You can also reuse a readable attachment's locator with `reply.attachments` or `attach_file`. This shares the bytes with every destination reader, not just people who can open the source. Do it only when your owner asked for that sharing, and only in an interactive turn. Use returned destination locators for later reads.\n",
     replace:
-      "- You cannot upload or attach files. To share a file, name it and say where it is, or ask your owner to attach it in Substrate.\n",
+      "- `get_file_url` returns a URL that downloads the original for about a minute. Fetch it at once, and never post the URL.\n- To deliver a file you made, call `create_upload` with `requestId`, `fileName`, `contentType` and `byteSize`, send PUT to `uploadUrl` with its `headers` and the bytes, call `complete_upload`, then pass its `file` locator in `reply.attachments`. Uploading alone publishes nothing. The limit is 5 MiB per file and 10 files per destination.\n- You can also reuse a readable attachment's locator in `reply.attachments`. This shares the bytes with every destination reader, not just people who can open the source. Do it only when your owner asked for that sharing. Use returned destination locators for later reads.\n",
   },
   {
     source: "substrate-messaging",
     find: ", to post outside the turn's own place, or to send files.",
-    replace: " or to post outside the item's own thread.",
+    replace: ", to post outside the item's own thread, or to send files.",
   },
   {
     source: "substrate-messaging",
     find: '- To send a file, use `attachments` on `reply` with its file locator. For a generated file, first call `upload_file` with `requestId`, the file\'s full `path` and `contentType`. Never send a local path as if your owner could open it. An attachment-only reply sets `body: ""`.\n- Sharing a readable attachment gives all destination readers access to its bytes. Share only the files and audience your owner requested. Uploads and attachment sharing require an interactive turn.\n',
     replace:
-      "- reply cannot send files. Name the file and say where it is, or ask your owner to attach it in Substrate.\n",
+      '- To send a file, use `attachments` on `reply` with its file locator. For a file you made, first upload it: `create_upload`, a PUT of the bytes to `uploadUrl`, then `complete_upload`. An attachment-only reply sets `body: ""`.\n- Sharing a readable attachment gives all destination readers access to its bytes. Share only the files and audience your owner requested.\n',
   },
   {
     source: "substrate-files",
@@ -96,26 +101,27 @@ const localFiles: readonly ExternalSubstitution[] = [
 ];
 
 /**
- * Tools that external assistants cannot call: they need a live turn, the owner's approval or the
- * agent's own identity. The owner does these steps in Substrate.
+ * Tools that external assistants cannot call: they need a live turn or the agent's own identity,
+ * or they share records. The owner does these steps in Substrate. Deletions wait for the owner's
+ * approval, as an agent's do; the decision arrives as an inbox item.
  */
 const deniedTools: readonly ExternalSubstitution[] = [
   {
     source: "apps",
     find: "get_record, share_record, delete_records, link_records",
-    replace: "get_record, link_records",
+    replace: "get_record, delete_records, link_records",
   },
   {
     source: "substrate-records",
     find: "- One tool does each for every record type it supports: `archive_record { requestId, recordId, archived }`, `delete_records { requestId, recordType, recordIds }` and `share_record { requestId, recordId, actorId, level }`. Set `archived: false` to restore, and `level: null` to remove a person's access.\n",
     replace:
-      "- `archive_record { requestId, recordId, archived }` archives every record type that supports it. Set `archived: false` to restore.\n",
+      "- `archive_record { requestId, recordId, archived }` archives every record type that supports it. Set `archived: false` to restore. `delete_records { requestId, recordType, recordIds }` deletes records of one type for good.\n",
   },
   {
     source: "substrate-records",
     find: "- A deletion always waits for your owner's approval. The call returns APPROVAL_PENDING, and the result arrives as a new item in a later turn. Do not retry it or work around it.\n- Sharing runs at once, but only in an interactive turn. Share and assign records only to people,",
     replace:
-      "- Ask your owner to delete or share a record in Substrate. Assign records only to people,",
+      "- A deletion always waits for your owner's approval. The call returns status approval_pending, and the decision arrives as an approval_result inbox item. Do not retry it or work around it.\n- Ask your owner to share a record in Substrate. Assign records only to people,",
   },
   {
     source: "substrate-messaging",
@@ -141,14 +147,10 @@ const deniedTools: readonly ExternalSubstitution[] = [
       "- You cannot edit a message. To correct one you posted, reply once with the correction.\n",
   },
   {
-    source: "substrate-contacts",
-    find: '- Use `delete_records` with `recordType: "contact_interaction"` only when your owner asks; it waits for your owner\'s approval.\n',
-    replace: "- Ask your owner to delete an interaction in Substrate.\n",
-  },
-  {
     source: "substrate-files",
     find: "Share a root with share_record. Nested items inherit access; share the returned accessEntityId instead.\nUse delete_records with recordType file or file_folder and recordIds for permanent deletion with owner approval. Empty a folder before deleting it. Deleting a saved file does not remove copies attached elsewhere.\n",
-    replace: "Ask your owner to share or delete files and folders in Substrate.\n",
+    replace:
+      "Ask your owner to share files and folders in Substrate.\nUse delete_records with recordType file or file_folder and recordIds for permanent deletion with owner approval. Empty a folder before deleting it. Deleting a saved file does not remove copies attached elsewhere.\n",
   },
   {
     source: "substrate-tasks",
@@ -162,13 +164,9 @@ const deniedTools: readonly ExternalSubstitution[] = [
   },
   {
     source: "substrate-tasks",
-    find: '- `delete_records` with `recordType: "task"` deletes the tasks in `recordIds` and all their subtasks.\n',
-    replace: "",
-  },
-  {
-    source: "substrate-tasks",
     find: '- `delete_records` with `recordType: "project"` needs owner access and archived projects. Archive them first.\n- `share_record` with a project ID gives a person `view`, `comment`, `edit` or `owner` access; `level: null` removes it. Use actor IDs from `get_record` detail.members or `list_assignees`.\n',
-    replace: "- Ask your owner to delete tasks or projects, or to share a project, in Substrate.\n",
+    replace:
+      '- `delete_records` with `recordType: "project"` needs owner access and archived projects. Archive them first.\n- Ask your owner to share a project in Substrate.\n',
   },
   {
     source: "substrate-crm",
@@ -178,16 +176,12 @@ const deniedTools: readonly ExternalSubstitution[] = [
   {
     source: "substrate-tables",
     find: "Row deletion uses delete_table_rows and waits for server-managed owner approval. share_record with the table ID changes direct human grants on the table and all rows; agents use their owner's access. Sharing runs at once, only in an interactive turn, when your owner asks for it. To delete a whole table, use delete_records with recordType table and its ID: the table goes with all its rows for good, it needs owner access, and it waits for your owner's approval.",
-    replace: "Ask your owner to delete rows or tables, or to share a table, in Substrate.",
-  },
-  {
-    source: "substrate-interfaces",
-    find: "5. To remove one your owner no longer wants, call delete_records with recordType interface and its ID. The interface goes with all its versions for good; the records it showed stay. It needs owner access and waits for your owner's approval.",
-    replace: "5. To remove one, ask your owner to delete it in Substrate.",
+    replace:
+      "Row deletion uses delete_table_rows and waits for your owner's approval. Ask your owner to share a table in Substrate. To delete a whole table, use delete_records with recordType table and its ID: the table goes with all its rows for good, it needs owner access, and it waits for your owner's approval.",
   },
 ];
 
-/** Work arrives as inbox items, not turns, and questions are plain replies. */
+/** Work arrives as inbox items, not turns, and so do answers to questions. */
 const items: readonly ExternalSubstitution[] = [
   {
     source: "apps",
@@ -199,7 +193,7 @@ const items: readonly ExternalSubstitution[] = [
     source: "substrate-messaging",
     find: "- Set `ask` on `reply`: one clear `question`, with `options` when the choices are known. Set `multiSelect` to allow several options, and `allowCustom` to allow a typed answer.\n- Then end your turn. The answer comes back as a new item in a later turn.\n",
     replace:
-      "- Ask in a normal reply: one clear question, with the options when the choices are known.\n- Your owner's answer arrives as a new inbox item.\n",
+      "- Set `ask` on `reply`: one clear `question`, with `options` when the choices are known. Set `multiSelect` to allow several options, and `allowCustom` to allow a typed answer.\n- Then end the item. Your owner's answer arrives as an answer inbox item.\n",
   },
   {
     source: "substrate-calendar",

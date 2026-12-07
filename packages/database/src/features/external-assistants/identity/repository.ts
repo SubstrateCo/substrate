@@ -24,6 +24,8 @@ import { member } from "../../../core/organizations/schema";
 import { AccessDeniedError, ValidationError, violatedConstraint } from "../../../errors";
 import { deleteExternalAssistantDirectMessages } from "../../messaging/conversations/direct-messages/agent-dms";
 import { endSignalUrl, signalUrlStatusOf } from "../receiving/receiving";
+import { cancelAssistantRequests } from "../requests/requests";
+import { deleteWakeChannels, webhookStatus, webhookSummaryOf } from "../wake/channels";
 import { authenticateLiveExternalAssistant } from "./live-identity";
 import { externalOAuthConnection, removeExternalOAuthConnection } from "./oauth-connection";
 import { and, count, eq, gt, isNull, ne, or, sql } from "drizzle-orm";
@@ -78,6 +80,7 @@ function configuration(
   row: AssistantRow,
   credential: LiveKey,
   signalUrlStatus: SignalUrlStatus,
+  webhook: string | null,
 ): ExternalAssistantConfiguration {
   return {
     id: row.id,
@@ -96,6 +99,7 @@ function configuration(
       keyCreatedAt: credential?.createdAt.toISOString() ?? null,
       lastSeenAt: row.lastSeenAt?.toISOString() ?? null,
       signalUrl: signalUrlStatus,
+      webhook: webhookStatus(webhook),
     },
   };
 }
@@ -136,6 +140,7 @@ export function createExternalAssistantRepository(
         credential: liveKey,
         // In the same statement as the list: one index probe per assistant.
         signalUrl: signalUrlStatusOf(externalAssistants.id),
+        webhook: webhookSummaryOf(externalAssistants.id),
       })
       .from(externalAssistants)
       .leftJoin(apikey, eq(apikey.id, externalAssistants.apiKeyId))
@@ -144,7 +149,7 @@ export function createExternalAssistantRepository(
   async function read(tx: DatabaseExecutor, id: string) {
     const [row] = await select(tx, own(id));
     if (!row) throw new AccessDeniedError();
-    return configuration(row.assistant, row.credential, row.signalUrl);
+    return configuration(row.assistant, row.credential, row.signalUrl, row.webhook);
   }
   return {
     async list(): Promise<ExternalAssistantConfiguration[]> {
@@ -156,7 +161,9 @@ export function createExternalAssistantRepository(
           isNull(externalAssistants.deletedAt),
         ),
       ).orderBy(externalAssistants.createdAt, externalAssistants.id);
-      return rows.map((row) => configuration(row.assistant, row.credential, row.signalUrl));
+      return rows.map((row) =>
+        configuration(row.assistant, row.credential, row.signalUrl, row.webhook),
+      );
     },
     /** The assistant and its actor are created together, so every assistant has its actor. */
     async create(input: CreateExternalAssistantValues): Promise<ExternalAssistantConfiguration> {
@@ -196,7 +203,7 @@ export function createExternalAssistantRepository(
           .returning();
         await createActor(tx, { organizationId, type: "agent", externalAssistantId: id });
         changed(tx, true);
-        return configuration(row!, null, "missing");
+        return configuration(row!, null, "missing", null);
       });
     },
     /** Changes only the supplied fields. */
@@ -219,6 +226,9 @@ export function createExternalAssistantRepository(
         .where(own(input.id))
         .returning({ id: externalAssistants.id });
       if (!row) throw new AccessDeniedError();
+      // A turned-off assistant's requests can no longer be approved or answered.
+      if (input.enabled === false)
+        await cancelAssistantRequests(db, { assistantId: row.id, userId, organizationId });
       changed(
         db,
         values.name !== undefined ||
@@ -243,7 +253,10 @@ export function createExternalAssistantRepository(
         await deleteAssistantKeys(tx, userId, row.id);
         await removeExternalOAuthConnection(tx, userId, row.id);
         await endSignalUrl(tx, row.id, "assistant_removed");
+        // The owner's webhook key goes with the assistant: nothing sends to it again.
+        await deleteWakeChannels(tx, row.id);
         await deleteExternalAssistantDirectMessages(tx, userId, row.id);
+        await cancelAssistantRequests(tx, { assistantId: row.id, userId, organizationId });
         changed(tx, true);
         return null;
       });

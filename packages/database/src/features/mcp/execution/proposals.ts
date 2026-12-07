@@ -13,6 +13,17 @@ import { turnPlace, type ServerTurn } from "./turn";
 export const approvalPendingMessage =
   "This call waits for your owner's approval. Do not retry it or work around it. Your owner approves or declines exactly this call, and the result arrives as a new item in a later turn.";
 
+/** What the owner sees for a proposed call: the tool's title, or what a deletion removes. */
+export function proposalSummary(action: { tool: ServerToolName; input: ProposalAction["input"] }) {
+  if (action.tool !== "delete_records") return mcpTools[action.tool].title;
+  const { recordType, recordIds } = mcpTools.delete_records.input.parse({
+    ...action.input,
+    requestId: crypto.randomUUID(),
+  });
+  const type = recordTypes[recordType];
+  return `Delete ${recordIds.length} ${(recordIds.length === 1 ? type.label : type.plural).toLowerCase()}`;
+}
+
 export async function proposeToolCall(
   ctx: RepositoryContext,
   identity: SessionIdentity,
@@ -21,15 +32,7 @@ export async function proposeToolCall(
   action: { tool: ServerToolName; input: ProposalAction["input"] },
 ) {
   const targetBasis = await checkProposalAccess(ctx, identity, action);
-  let summary: string = mcpTools[action.tool].title;
-  if (action.tool === "delete_records") {
-    const { recordType, recordIds } = mcpTools.delete_records.input.parse({
-      ...action.input,
-      requestId: crypto.randomUUID(),
-    });
-    const type = recordTypes[recordType];
-    summary = `Delete ${recordIds.length} ${(recordIds.length === 1 ? type.label : type.plural).toLowerCase()}`;
-  }
+  const summary = proposalSummary(action);
   const place = turnPlace(turn);
   const proposalId = await createAsyncRequest(ctx.db, {
     organizationId: identity.organizationId,

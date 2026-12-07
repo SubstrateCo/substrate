@@ -16,6 +16,7 @@ import { ConflictError } from "../../../errors";
 import type { ReceivingTools } from "../execution/direct";
 import type { ExternalAssistantIdentity } from "../identity/repository";
 import { externalInboxItems } from "../inbox/inbox.schema";
+import { webhookState } from "../wake/channels";
 import { externalSignalUrls } from "./receiving.schema";
 import {
   generateSignalToken,
@@ -112,11 +113,25 @@ export function externalReceivingTools(
     ): Promise<ExternalToolOutput<"configure_receiving">> {
       if (!input.signalUrl) {
         const current = await status(tx);
+        const webhook = await webhookState(tx, assistant.assistantId);
+        // A webhook the owner set wakes the assistant at once; it needs no signal URL then.
+        if (webhook === "active" && current !== "active")
+          return {
+            signalUrl: null,
+            signalUrlStatus: current,
+            webhook,
+            pollAfterSeconds: backstopSeconds,
+            nextStep: `Your owner set a webhook that wakes you when work arrives. When it wakes you, read get_inbox. Also read get_inbox every ${backstopSeconds} seconds, in case a wake is missed.`,
+          };
         return {
           signalUrl: null,
           signalUrlStatus: current,
+          webhook,
           pollAfterSeconds: pollAfter(current),
-          nextStep: nextStepFor(current),
+          nextStep:
+            webhook === "ended"
+              ? `${nextStepFor(current)} The webhook your owner set stopped working: ask your owner to replace it in Substrate.`
+              : nextStepFor(current),
         };
       }
       const { assistantId } = assistant;
@@ -150,6 +165,7 @@ export function externalReceivingTools(
       return {
         signalUrl: `${base}${signalPath}/${token}`,
         signalUrlStatus: "active",
+        webhook: await webhookState(tx, assistantId),
         pollAfterSeconds: backstopSeconds,
         nextStep: `Save this URL now: it is not shown again. Set your hook to send GET to it every few seconds, with If-None-Match set to the last ETag it got. On 200, read get_inbox. Also read get_inbox every ${backstopSeconds} seconds, in case a signal is missed.`,
       };

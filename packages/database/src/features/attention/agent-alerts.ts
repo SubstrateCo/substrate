@@ -1,4 +1,4 @@
-import type { AgentRequestView } from "@substrate/contracts/agent-work";
+import type { OwnerRequestView } from "@substrate/contracts/agent-work";
 import {
   hiddenConversation,
   needsYouItems,
@@ -9,6 +9,7 @@ import {
 import type { AgentAlert } from "@substrate/contracts/attention";
 import { alertsAllowed } from "@substrate/contracts/notifications/alerts";
 
+import { externalAssistants } from "../../core/actors/external-assistants.schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../core/executor";
 import { routinesAwaitingApproval } from "../agent-work/routines/awaiting-approval";
@@ -27,14 +28,14 @@ import {
   notificationWorkspacePreferences,
 } from "../notifications/preferences/preferences.schema";
 import { attentionWorkspaces } from "./summary";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 type Alert = Omit<AgentAlert, "organizationId" | "alert">;
 /** An operating system alert shows a line or two; longer text stays in the Needs you list. */
 const bodyLength = 500;
 
 /** A request's text as the Needs you list shows it. A hidden request has no payload to show. */
-function requestAlert(request: AgentRequestView): Alert {
+function requestAlert(request: OwnerRequestView): Alert {
   const payload = request.payload;
   const question = payload?.type === "questions" || request.kind === "question";
   let body = hiddenConversation;
@@ -74,13 +75,20 @@ const recovery = (key: string, agentName: string, body: string, createdAt: strin
  * workspaces, never on the amount of work.
  */
 export async function agentWorkAlerts(db: DatabaseExecutor, userId: string): Promise<AgentAlert[]> {
-  // Every alert is about one of the person's agents: without one there is nothing to read.
-  const [agent] = await db
-    .select({ id: userAgents.id })
-    .from(userAgents)
-    .where(and(eq(userAgents.userId, userId), isNull(userAgents.deletedAt)))
-    .limit(1);
-  if (!agent) return [];
+  // Every alert is about one of the person's agents or external assistants: without one there is
+  // nothing to read. One statement asks for both.
+  const [owned] = await db.execute<{ agents: boolean; assistants: boolean }>(sql`SELECT
+    EXISTS (${db
+      .select({ id: userAgents.id })
+      .from(userAgents)
+      .where(and(eq(userAgents.userId, userId), isNull(userAgents.deletedAt)))}) AS agents,
+    EXISTS (${db
+      .select({ id: externalAssistants.id })
+      .from(externalAssistants)
+      .where(
+        and(eq(externalAssistants.userId, userId), isNull(externalAssistants.deletedAt)),
+      )}) AS assistants`);
+  if (!owned?.agents && !owned?.assistants) return [];
   const workspaces = await attentionWorkspaces(db, userId);
   if (!workspaces.length) return [];
   const organizationIds = workspaces.map((workspace) => workspace.organizationId);
@@ -89,7 +97,7 @@ export async function agentWorkAlerts(db: DatabaseExecutor, userId: string): Pro
       organizationIds.map(async (organizationId) => {
         const identity = { userId, organizationId };
         const [needsYou, statuses] = await Promise.all([
-          queryNeedsYou(db, identity),
+          queryNeedsYou(db, identity, { externalAssistants: owned.assistants }),
           statusViews(db, identity),
         ]);
         return { organizationId, list: needsYouItems(needsYou, statuses) };
@@ -130,6 +138,7 @@ export async function agentWorkAlerts(db: DatabaseExecutor, userId: string): Pro
     ...lists.flatMap(({ organizationId, list }) =>
       [
         ...list.requests.map(requestAlert),
+        ...list.assistantRequests.map(requestAlert),
         ...list.turns.map((turn) =>
           recovery(
             `turn:${turn.id}`,

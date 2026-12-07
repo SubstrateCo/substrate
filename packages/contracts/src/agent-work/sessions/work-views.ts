@@ -1,5 +1,6 @@
 import type { TurnPlace } from "../../agent-tools/turn-context.ts";
 import type { AgentAvatarCode } from "../../agents/avatar.ts";
+import type { ExternalRequestView } from "../../external-assistants/requests.ts";
 import type { TurnKind, Usage } from "../../harness-runtime/runtime.ts";
 import type { AgentRequestView } from "../requests/request-views.ts";
 import type {
@@ -149,6 +150,8 @@ export interface AgentConversationWorkView {
   items: AgentWorkItemView[];
   /** The owner's requests that come from or post to this conversation. */
   requests: AgentRequestView[];
+  /** The owner's external assistants' requests shown in this conversation's threads. */
+  assistantRequests?: ExternalRequestView[];
   /**
    * Agents that work here now and are not in the reader's owner work above: other people's, and
    * the reader's own agents of another workspace. Every reader of the conversation gets it.

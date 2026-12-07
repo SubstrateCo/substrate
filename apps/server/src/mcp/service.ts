@@ -21,6 +21,7 @@ import type { ObjectStorage } from "../storage/types";
 import { storageFileReader } from "../v1/files/agent-file-reader";
 import type { ImageCodec } from "../v1/files/images/codec";
 import { validateWorkspaceToolCall } from "../v1/mcp/validation";
+import { externalFileStorage, storeExternalUpload } from "./files";
 
 /** The database side of the external assistants' MCP endpoint. */
 export function createExternalMcpService({
@@ -40,8 +41,9 @@ export function createExternalMcpService({
   /** Verifies OAuth access tokens. Without it, only keys authenticate. */
   oauth?: Pick<ExternalOAuthGateway, "verifyAccessToken">;
 }) {
-  // Read tools get file content as agent calls do. Uploads are not offered.
+  // Read tools get file content as agent calls do. Uploads go to object storage, not here.
   const reader = storageFileReader(storage, images);
+  const files = externalFileStorage(storage);
   /** The settings show "connected" without a poll after a credential's first call. */
   async function announceFirstContact(assistant: AuthenticatedExternalAssistant) {
     if (assistant.firstContact) await publish(externalAssistantFirstContactHint(assistant.userId));
@@ -95,6 +97,11 @@ export function createExternalMcpService({
       name: string,
       input: ExternalToolArguments,
     ) {
+      // Object storage I/O stays outside the call's transaction.
+      const completed =
+        name === "complete_upload"
+          ? await storeExternalUpload({ db, storage, images }, assistant, input)
+          : undefined;
       return publish(
         await executeExternalTool(
           db,
@@ -103,6 +110,7 @@ export function createExternalMcpService({
           {
             serverUrl: apiURL,
             reader,
+            files: { ...files, completed },
             validateInput: validateWorkspaceToolCall,
             receiving: externalReceivingTools(assistant, { signalBaseUrl: apiURL }),
           },

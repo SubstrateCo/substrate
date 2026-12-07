@@ -26,6 +26,8 @@ export function needsYouItems(
   statuses: readonly AgentStatusView[] | undefined,
 ) {
   const requests = data?.requests ?? [];
+  // An assistant has no status list: its requests are listed on their own.
+  const assistantRequests = data?.assistantRequests ?? [];
   const turns = (data?.turns ?? []).map((turn) => ({
     ...turn,
     uncertainItemIds: (data?.items ?? [])
@@ -42,13 +44,13 @@ export function needsYouItems(
   const agents = (statuses ?? []).filter(
     (status) => status.state === "needs_you" && !explained.has(status.userAgentId),
   );
-  return { requests, turns, items, agents };
+  return { requests, assistantRequests, turns, items, agents };
 }
 
 export function needsYouCount(
   data: AgentNeedsYou | undefined,
   statuses: readonly AgentStatusView[] | undefined,
 ) {
-  const { requests, turns, items, agents } = needsYouItems(data, statuses);
-  return requests.length + turns.length + items.length + agents.length;
+  const { requests, assistantRequests, turns, items, agents } = needsYouItems(data, statuses);
+  return requests.length + assistantRequests.length + turns.length + items.length + agents.length;
 }

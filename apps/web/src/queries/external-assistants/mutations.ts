@@ -1,6 +1,7 @@
 import type {
   ExternalAssistantCatalog,
   ExternalAssistantConfiguration,
+  SetExternalWebhookInput,
 } from "@substrate/contracts/external-assistants";
 
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
@@ -9,7 +10,10 @@ import { disconnectExternalAssistant } from "@/api/external-assistants/oauth-req
 import {
   createExternalAssistant,
   deleteExternalAssistant,
+  deleteExternalWebhook,
   issueExternalAssistantKey,
+  setExternalWebhook,
+  testExternalWebhook,
   updateExternalAssistant,
 } from "@/api/external-assistants/requests";
 import { queryKeys } from "@/queries/keys";
@@ -84,6 +88,51 @@ export function useDisconnectExternalAssistant(userId: string, organizationId: s
       ),
     onError: () => void writer.refresh(),
   });
+}
+
+/**
+ * The owner's webhook. Saving is not a mutation: the mutation cache would keep the sender key in
+ * its variables. Remove and test are mutations; the owner's `agents` hint refreshes the list.
+ */
+export function useExternalWebhook(userId: string, organizationId: string) {
+  const writer = catalogWriter(useQueryClient(), userId, organizationId);
+  const setWebhook = (
+    id: string,
+    webhook: ExternalAssistantConfiguration["connection"]["webhook"],
+  ) =>
+    writer.patch((assistants) =>
+      assistants.map((assistant) =>
+        assistant.id === id
+          ? { ...assistant, connection: { ...assistant.connection, webhook } }
+          : assistant,
+      ),
+    );
+  const save = async (input: SetExternalWebhookInput) => {
+    try {
+      await setExternalWebhook(input);
+      setWebhook(input.id, {
+        status: "active",
+        endedReason: null,
+        verifiedAt: null,
+        lastDeliveryAt: null,
+        lastStatus: null,
+      });
+    } catch (error) {
+      void writer.refresh();
+      throw error;
+    }
+  };
+  const remove = useMutation({
+    mutationFn: deleteExternalWebhook,
+    onSuccess: (_, id) => setWebhook(id, null),
+    onError: () => void writer.refresh(),
+  });
+  // The result changes the webhook's status: read the list again for it.
+  const test = useMutation({
+    mutationFn: testExternalWebhook,
+    onSettled: () => void writer.refresh(),
+  });
+  return { save, remove, test };
 }
 
 /**

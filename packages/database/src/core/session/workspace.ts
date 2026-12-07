@@ -58,7 +58,14 @@ export function resolvedAgentWorkspace(
     actorEntityId: actor.entityId,
     admin,
   };
-  return { context: new RepositoryContext(db, resolved), actor, userName, admin };
+  // An agent's own workspace never lists its owner's assistants' requests.
+  return {
+    context: new RepositoryContext(db, resolved),
+    actor,
+    userName,
+    admin,
+    externalAssistants: false,
+  };
 }
 
 export type ResolvedWorkspace = Awaited<ReturnType<typeof workspaceContext>>;
@@ -76,6 +83,14 @@ function humanWorkspaces(
       admin: adminSelection,
       disabledAt: actors.disabledAt,
       deletedAt: entities.deletedAt,
+      // Whether the person owns an external assistant here, so owner views read its requests
+      // only then. One probe of `external_assistants_owner_id_unique` in the cached read.
+      externalAssistants: sql<boolean>`EXISTS (
+        SELECT 1 FROM ${externalAssistants} owned_assistant
+        WHERE owned_assistant.user_id = ${user.id}
+          AND owned_assistant.organization_id = ${member.organizationId}
+          AND owned_assistant.deleted_at IS NULL
+      )`,
     })
     .from(user)
     .innerJoin(member, eq(member.userId, user.id))
@@ -131,6 +146,7 @@ export async function humanWorkspaceContexts(db: DatabaseExecutor, userId: strin
       actor,
       userName,
       admin,
+      externalAssistants: row.externalAssistants,
     });
   }
   return workspaces;
@@ -145,6 +161,8 @@ export async function workspaceContext(db: DatabaseExecutor, scope: SessionIdent
   let actor: { entityId: string; name: string; type: "human" | "agent" } | undefined;
   let userName: string;
   let admin: boolean;
+  // An agent's own workspace never lists its owner's assistants' requests.
+  let ownsAssistants = false;
   if (scope.actorEntityId) {
     // The actor is the user's own agent or external assistant.
     const [row] = await db
@@ -180,7 +198,7 @@ export async function workspaceContext(db: DatabaseExecutor, scope: SessionIdent
       organizationId: scope.organizationId,
     });
     if (!row || row.disabledAt || row.deletedAt) throw new AccessDeniedError();
-    ({ userName, admin } = row);
+    ({ userName, admin, externalAssistants: ownsAssistants } = row);
     actor = row.actor ? { ...row.actor, name: userName } : undefined;
     if (!actor) {
       const created = await ensureHumanActor(db, scope);
@@ -198,5 +216,5 @@ export async function workspaceContext(db: DatabaseExecutor, scope: SessionIdent
     admin,
   };
   const context = new RepositoryContext(db, resolved);
-  return { context, actor, userName, admin };
+  return { context, actor, userName, admin, externalAssistants: ownsAssistants };
 }
