@@ -1,4 +1,4 @@
-import { externalMcpUrl } from "@substrate/contracts/external-assistants";
+import { decodeSignedRequest, externalMcpUrl } from "@substrate/contracts/external-assistants";
 import type { RealtimeHint } from "@substrate/contracts/realtime";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import { createRepositories } from "@substrate/database";
@@ -229,14 +229,27 @@ async function token(fx: Fixture, form: Record<string, string>) {
   });
 }
 
+/**
+ * Follows the provider's redirect to one of its pages (`loginPage`, `consentPage`): the API page
+ * forwards to the web page, which carries the signed query byte for byte in `oauth`.
+ */
+async function providerPage(fx: Fixture, hop: URL) {
+  expect(hop.origin).toBe(new URL(api).origin);
+  const response = await fx.app.request(`${hop.pathname}${hop.search}`);
+  expect(response.status).toBe(302);
+  const page = new URL(response.headers.get("Location")!);
+  const oauthQuery = decodeSignedRequest(page.searchParams.get("oauth") ?? undefined);
+  // Exactly the query the provider signed, not a parsed and rebuilt copy.
+  expect(oauthQuery).toBe(hop.search.slice(1));
+  return { page, oauthQuery: oauthQuery! };
+}
+
 /** Signs in through the consent page and exchanges the code: a connected client's tokens. */
 async function connect(fx: Fixture, cookie: string, assistantId: string) {
   const { verifier, challenge } = pkce();
-  const consentPage = await authorize(fx, cookie, externalMcpUrl(api, assistantId), challenge);
-  expect(`${consentPage.origin}${consentPage.pathname}`).toBe(
-    `${environment.webURL}/oauth/consent`,
-  );
-  const oauthQuery = consentPage.search.slice(1);
+  const hop = await authorize(fx, cookie, externalMcpUrl(api, assistantId), challenge);
+  const { page, oauthQuery } = await providerPage(fx, hop);
+  expect(`${page.origin}${page.pathname}`).toBe(`${environment.webURL}/oauth/consent`);
   const decided = await call(fx, cookie, "/oauth/consent", { oauthQuery, accept: true }, redirect);
   if (!decided.success) throw new Error(`Consent failed: ${decided.error.code}`);
   const back = new URL(decided.data.redirectUrl);
@@ -330,9 +343,12 @@ test("an OAuth assistant connects end to end, and disconnect, re-consent and rem
   );
 
   // Not signed in: the provider sends the browser to the web sign-in page with the signed request.
-  const signInPage = await authorize(fx, undefined, mcpUrl, pkce().challenge);
-  expect(`${signInPage.origin}${signInPage.pathname}`).toBe(`${environment.webURL}/login`);
-  expect(signInPage.searchParams.get("sig")).toBeTruthy();
+  const loginPage = await providerPage(
+    fx,
+    await authorize(fx, undefined, mcpUrl, pkce().challenge),
+  );
+  expect(`${loginPage.page.origin}${loginPage.page.pathname}`).toBe(`${environment.webURL}/login`);
+  expect(new URLSearchParams(loginPage.oauthQuery).get("sig")).toBeTruthy();
   expect(fx.fetched).toEqual([clientId]);
 
   // The consent page's context, for the owner only.
@@ -661,4 +677,81 @@ test("a user whose email is not verified cannot finish an assistant's sign-in", 
   expect(response.headers.getSetCookie().some((value) => value.includes("session_token"))).toBe(
     false,
   );
+});
+
+test("the sign-in hand-off keeps the signed request intact at every hop and continues to consent", async () => {
+  await f.verifyEmails();
+  const fx = fixture();
+  const owner = await signIn(fx, "alice", "alice@example.com");
+  const dotsId = await createAssistant(fx, owner, "openai_dots", "Dots");
+  const mcpUrl = externalMcpUrl(api, dotsId);
+
+  // Signed out: the provider sends the browser to the API's sign-in page, which forwards it.
+  const toSignIn = await authorize(fx, undefined, mcpUrl, pkce().challenge);
+  expect(`${toSignIn.origin}${toSignIn.pathname}`).toBe(`${api}/oauth/sign-in`);
+  const login = await providerPage(fx, toSignIn);
+  expect(`${login.page.origin}${login.page.pathname}`).toBe(`${environment.webURL}/login`);
+  // One opaque parameter: nothing the router could parse, drop or rebuild.
+  expect([...login.page.searchParams.keys()]).toEqual(["oauth"]);
+  expect(new URLSearchParams(login.oauthQuery).get("resource")).toBe(mcpUrl);
+
+  // The login form signs in with the decoded request, as a browser fetch does.
+  const response = await fx.app.request("/api/auth/sign-in/email", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: environment.webURL,
+      "Sec-Fetch-Mode": "cors",
+    },
+    body: JSON.stringify({
+      email: "alice@example.com",
+      password: "correct horse battery",
+      oauth_query: login.oauthQuery,
+    }),
+  });
+  expect(response.status).toBe(200);
+  const { url } = z
+    .object({ redirect: z.literal(true), url: z.string() })
+    .parse(await response.json());
+  const cookie = response.headers
+    .getSetCookie()
+    .map((value) => value.split(";")[0]!)
+    .filter((value) => value.includes("session_token"))
+    .join("; ");
+
+  // It continues to the consent page, never the workspace, with the request intact again.
+  const toConsent = new URL(url);
+  expect(`${toConsent.origin}${toConsent.pathname}`).toBe(`${api}/oauth/consent`);
+  const consent = await providerPage(fx, toConsent);
+  expect(`${consent.page.origin}${consent.page.pathname}`).toBe(
+    `${environment.webURL}/oauth/consent`,
+  );
+  const context = await call(
+    fx,
+    cookie,
+    "/oauth/consent-context",
+    { oauthQuery: consent.oauthQuery },
+    consentContext,
+  );
+  expect(context).toMatchObject({
+    success: true,
+    data: { assistant: { id: dotsId, name: "Dots" } },
+  });
+
+  // Signed in already: straight to consent.
+  const direct = await authorize(fx, cookie, mcpUrl, pkce().challenge);
+  expect(`${direct.origin}${direct.pathname}`).toBe(`${api}/oauth/consent`);
+
+  // Someone who is not a member of the assistant's workspace gets "not available", not onboarding.
+  const outsider = await signIn(fx, "outsider", "outside@example.com");
+  const theirs = await providerPage(fx, await authorize(fx, outsider, mcpUrl, pkce().challenge));
+  expect(
+    await call(
+      fx,
+      outsider,
+      "/oauth/consent-context",
+      { oauthQuery: theirs.oauthQuery },
+      z.unknown(),
+    ),
+  ).toMatchObject({ success: false, error: { code: "NOT_FOUND" } });
 });

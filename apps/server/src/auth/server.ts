@@ -38,6 +38,7 @@ import {
   requestedProvider,
 } from "./google/calendar-accounts";
 import { createMetadataFetch } from "./metadata-fetch";
+import { oauthPagePaths } from "./oauth-pages";
 import { createOrganizationLifecycle } from "./organizations/lifecycle";
 import {
   organizationBody,
@@ -336,8 +337,9 @@ export function createAuth(deps: {
       // link, so every new client would be refused. Links are still written at consent.
       oauthProvider({
         scopes: oauthScopes,
-        loginPage: `${environment.webURL}/login`,
-        consentPage: `${environment.webURL}/oauth/consent`,
+        // API pages that hand the signed request to the web app intact (`oauth-pages.ts`).
+        loginPage: `${environment.apiURL}${oauthPagePaths.signIn}`,
+        consentPage: `${environment.apiURL}${oauthPagePaths.consent}`,
         grantTypes: ["authorization_code", "refresh_token"],
         accessTokenExpiresIn: 15 * 60,
         refreshTokenReuseInterval: 30,
@@ -349,7 +351,7 @@ export function createAuth(deps: {
         // current call in `getOAuthProviderState` before it asks for the reference, at authorize
         // and at consent alike. No page follows sign-in: `shouldRedirect` is always false.
         postLogin: {
-          page: `${environment.webURL}/oauth/consent`,
+          page: `${environment.apiURL}${oauthPagePaths.consent}`,
           shouldRedirect: () => false,
           consentReferenceId: async () =>
             requestedAssistant((await getOAuthProviderState())?.query, environment.apiURL),

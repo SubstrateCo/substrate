@@ -6,7 +6,7 @@ import { useRouter } from "@tanstack/react-router";
 import { ConsentProblem, ConsentScreen } from "./consent-screen";
 import { decideConsent, readConsentContext } from "@/api/external-assistants/oauth-requests";
 import { Spinner } from "@/components/ui/spinner";
-import { signedOAuthQuery, verifyThenConnect } from "@/lib/auth/oauth-query";
+import { signedRequest, verifyThenConnect } from "@/lib/auth/oauth-query";
 import { sessionQueryOptions } from "@/queries/auth/session";
 import { queryKeys } from "@/queries/keys";
 
@@ -15,9 +15,10 @@ import { queryKeys } from "@/queries/keys";
  * assistant's app opened. The server checks the signed request and the owner; this page shows
  * what it is told and sends the decision. Either decision leaves for the app.
  */
-export function ConsentPage({ search }: { search: string }) {
+export function ConsentPage({ oauth }: { oauth: string | undefined }) {
   const router = useRouter();
-  const oauthQuery = signedOAuthQuery(search);
+  // The signed request travels as the one opaque `oauth` parameter; it is decoded, never rebuilt.
+  const oauthQuery = signedRequest(oauth);
   const session = useQuery(sessionQueryOptions());
   const signedIn = !!session.data?.user;
   const context = useQuery({
@@ -52,7 +53,7 @@ export function ConsentPage({ search }: { search: string }) {
         description="Sign in with the account that added this assistant."
         action={{
           label: "Sign in",
-          onClick: () => void router.navigate({ href: `/login?${oauthQuery}` }),
+          onClick: () => void router.navigate({ to: "/login", search: { oauth } }),
         }}
       />
     );

@@ -3,6 +3,7 @@ import { signalPath } from "@substrate/database/external-assistants";
 import { measureDatabaseWork } from "@substrate/database/trusted";
 
 import { authBasePath, createDiscoveryRoutes, createIssuerDiscoveryRoutes } from "./auth/discovery";
+import { createOAuthPageRoutes } from "./auth/oauth-pages";
 import type { Auth } from "./auth/server";
 import { createDesktopRoutes } from "./desktop/routes";
 import { createExternalMcpRoutes } from "./mcp/endpoint";
@@ -69,6 +70,8 @@ export function createApp({
   // credentials and keeps its own short cache lifetime.
   app.route("/.well-known", createDiscoveryRoutes(auth));
   app.route(`${authBasePath}/.well-known`, createIssuerDiscoveryRoutes(auth));
+  // Where the OAuth provider sends the browser to sign in or consent; they forward to the web app.
+  app.route("/oauth", createOAuthPageRoutes());
   // Signal URLs carry no credential and are checked by hooks, not browsers: also outside /api.
   app.route(signalPath, createSignalRoutes(services.signals));
   return wired
