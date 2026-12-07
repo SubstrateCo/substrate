@@ -4,6 +4,7 @@ import type { AgentCatalog } from "@substrate/contracts/agents";
 import {
   harnessIdSchema,
   mcpCatalog,
+  mcpCatalogEntry,
   mcpConnectionSchema,
   mcpCredentialRequestSchema,
   oauthClientSecretKey,
@@ -64,6 +65,16 @@ const iconWaitMs = 8_000;
 /** Where the connection points. A new target needs a new icon. */
 const target = (connection: McpConnection) =>
   connection.transport === "stdio" ? connection.command : connection.url;
+
+/** A catalog connection on the provider's free tier: no key and no sign-in. */
+const freeTier = (connection: McpConnection) =>
+  connection.transport !== "stdio" &&
+  connection.auth.type === "none" &&
+  !connection.secretHeaders.length &&
+  mcpCatalogEntry(connection.catalogId)?.auth.some((auth) => auth.type === "none");
+
+/** The SDK reports the HTTP status only in the error text. */
+const rateLimited = (message: string) => /\b429\b|too many requests|rate.?limit/i.test(message);
 
 const remoteOAuth = (connection: McpConnection) =>
   connection.transport !== "stdio" && connection.auth.type === "oauth"
@@ -242,6 +253,15 @@ export function createMcpConnectionService(options: {
             headers: { ...connection.headers, ...credentials.headers },
           },
     );
+    if (result.test.status === "failed" && freeTier(connection) && rateLimited(result.test.message))
+      return {
+        test: {
+          status: "failed",
+          message:
+            "The free tier's rate limit was reached. Try again later, or sign in or add an API key for higher limits.",
+        },
+        icons: [],
+      };
     if (result.test.status === "connected") {
       const icon = pickIcon(result.icons);
       const uri = icon && (await iconDataUri(icon, options.fetchIcon));

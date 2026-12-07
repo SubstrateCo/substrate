@@ -39,6 +39,7 @@ import { Pressable } from "@/components/ui/pressable";
 import { TextLink } from "@/components/ui/text-link";
 import {
   catalogSetup,
+  catalogSignsIn,
   emptyCatalogSetup,
   type CatalogSetupErrors,
   type CatalogSetupValues,
@@ -80,6 +81,8 @@ function stepCopy(step: Step) {
 
 function methodLabel(auth: McpCatalogAuth) {
   switch (auth.type) {
+    case "none":
+      return "Free";
     case "oauth":
       return "Browser sign-in";
     case "oauth-client":
@@ -159,6 +162,8 @@ function MethodFields({
   onChange: (change: Partial<CatalogSetupValues>) => void;
 }) {
   switch (auth.type) {
+    case "none":
+      return <p className="text-sm text-muted-foreground">{auth.limits}</p>;
     case "oauth":
       return (
         <p className="text-sm text-muted-foreground">
@@ -285,7 +290,7 @@ export function AddConnectionDialog({
   const copy = stepCopy(step);
   const close = () => (step.kind === "signIn" && signIn.pending ? signIn.onCancel() : onClose());
   const modal = modalDialogProps({ pending: saving, onClose: close, onRestoreFocus });
-  const signsIn = entry && (entry.auth[values.method] ?? entry.auth[0]).type !== "token";
+  const signsIn = entry && catalogSignsIn(entry.auth[values.method] ?? entry.auth[0]);
   const shown = mcpCatalog.filter(
     (item) =>
       (category === "all" || item.category === category) &&

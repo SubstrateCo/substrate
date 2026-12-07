@@ -1,6 +1,7 @@
 import {
   catalogConnection,
   oauthClientSecretKey,
+  type McpCatalogAuth,
   type McpCatalogEntry,
   type McpSecretValues,
 } from "@substrate/contracts/harness-runtime";
@@ -70,5 +71,9 @@ export function catalogSetup(
     id: entry.id,
     clientId: clientId || undefined,
   });
-  return { connection: { ...connection, id: undefined }, secrets, signIn: auth.type !== "token" };
+  return { connection: { ...connection, id: undefined }, secrets, signIn: catalogSignsIn(auth) };
 }
+
+/** True when the owner signs in in the browser after saving. */
+export const catalogSignsIn = (auth: McpCatalogAuth) =>
+  auth.type === "oauth" || auth.type === "oauth-client";

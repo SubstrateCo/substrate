@@ -6,7 +6,7 @@ import {
   oauthClientSecretKey,
 } from "@substrate/contracts/harness-runtime";
 
-import type { ProbeTarget } from "./connection-probe.ts";
+import type { ProbeResult, ProbeTarget } from "./connection-probe.ts";
 import { connectionId, createMcpConnectionService } from "./connection-service.ts";
 import type { SecretCipher } from "./vault.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
@@ -57,7 +57,15 @@ const catalog: AgentCatalog = {
 
 const pngIcon = `data:image/png;base64,${Buffer.from("png-bytes").toString("base64")}`;
 
-function service(probes: ProbeTarget[] = []) {
+const connected: ProbeResult = {
+  test: { status: "connected", tools: [{ name: "search" }] },
+  icons: [
+    { src: "https://cdn.example/dark.png", theme: "dark" },
+    { src: pngIcon, mimeType: "image/png", sizes: ["64x64"] },
+  ],
+};
+
+function service(probes: ProbeTarget[] = [], result: ProbeResult = connected) {
   return createMcpConnectionService({
     organization: async () => ({ organizationId: "org-1", catalog: async () => catalog }),
     store: async (organizationId) => {
@@ -69,13 +77,7 @@ function service(probes: ProbeTarget[] = []) {
     now: () => 5_000,
     probe: async (target) => {
       probes.push(target);
-      return {
-        test: { status: "connected", tools: [{ name: "search" }] },
-        icons: [
-          { src: "https://cdn.example/dark.png", theme: "dark" },
-          { src: pngIcon, mimeType: "image/png", sizes: ["64x64"] },
-        ],
-      };
+      return result;
     },
   });
 }
@@ -219,6 +221,27 @@ test("a connection test sends the plain and secret settings together", async () 
       environment: { LOG: "1", TOOLS_KEY: "key" },
     },
   ]);
+});
+
+test("a free-tier connection that hits its rate limit says how to get higher limits", async () => {
+  const limited: ProbeResult = {
+    test: { status: "failed", message: "Error POSTing to endpoint (HTTP 429): Too Many Requests" },
+    icons: [],
+  };
+  const probes: ProbeTarget[] = [];
+  const mcp = service(probes, limited);
+  const exa = { name: "Exa", transport: "http", url: "https://mcp.exa.ai/mcp" } as const;
+  await mcp.save({ connection: { ...exa, id: "exa", catalogId: "exa" } });
+  await mcp.save({ connection: { ...exa, id: "custom" } });
+  expect(await mcp.test({ id: "exa" })).toMatchObject({
+    status: "failed",
+    message: expect.stringContaining("free tier's rate limit"),
+  });
+  // A server that isn't a catalog free tier keeps the server's own error.
+  expect(await mcp.test({ id: "custom" })).toEqual(limited.test);
+  expect(
+    probes.every((probe) => probe.transport !== "stdio" && !Object.keys(probe.headers).length),
+  ).toBe(true);
 });
 
 test("a server's own light icon is kept after a test, and a local command is not run on save", async () => {
