@@ -97,6 +97,14 @@ function pickedProvider(agent: PickerAgent) {
   return externalProviders.find((provider) => provider === value) ?? null;
 }
 
+/**
+ * Whether a picked agent has not connected yet: an external assistant that is on but has not
+ * made its first contact. Pickers pass `OwnAgentTarget`s, which carry it; others never wait.
+ */
+export function pickedNotConnected(agent: PickerAgent) {
+  return "connected" in agent && agent.connected === false;
+}
+
 export function recipientActor(recipient: PickedRecipient): ActorIdentity | null {
   if (recipient.agent)
     return {

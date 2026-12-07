@@ -10,9 +10,24 @@ const agent = (id: string, name: string, extra: Extra = {}) => ({
   enabled: extra.enabled ?? true,
   organizationId: extra.organizationId ?? here,
 });
-const assistant = (id: string, name: string, extra: Extra = {}) => ({
+const connection = (lastSeenAt: string | null) => ({
+  kind: "key" as const,
+  connectedAt: null,
+  keyPrefix: "sbx_abcdefgh",
+  keyCreatedAt: "2026-12-01T10:00:00.000Z",
+  lastSeenAt,
+  signalUrl: "missing" as const,
+});
+const assistant = (
+  id: string,
+  name: string,
+  extra: Extra & { lastSeenAt?: string | null } = {},
+) => ({
   ...agent(id, name, extra),
   provider: "muse" as const,
+  connection: connection(
+    extra.lastSeenAt === undefined ? "2026-12-01T10:05:00.000Z" : extra.lastSeenAt,
+  ),
 });
 
 describe("ownAgentTargets", () => {
@@ -29,15 +44,34 @@ describe("ownAgentTargets", () => {
     ]);
   });
 
-  test("marks each target's kind and the assistant's provider", () => {
+  test("marks each target's kind, the assistant's provider and whether it connected", () => {
     const targets = ownAgentTargets(here, [agent("a1", "Helper")], [assistant("x1", "Muse")]);
     expect(targets).toEqual([
-      { id: "a1", name: "Helper", avatar: "avatar", kind: "agent", provider: null },
-      { id: "x1", name: "Muse", avatar: "avatar", kind: "assistant", provider: "muse" },
+      {
+        id: "a1",
+        name: "Helper",
+        avatar: "avatar",
+        kind: "agent",
+        provider: null,
+        connected: true,
+      },
+      {
+        id: "x1",
+        name: "Muse",
+        avatar: "avatar",
+        kind: "assistant",
+        provider: "muse",
+        connected: true,
+      },
     ]);
   });
 
-  test("leaves out disabled ones and ones of another workspace", () => {
+  test("offers an assistant that is on but has not connected yet, marked as such", () => {
+    const targets = ownAgentTargets(here, [], [assistant("x1", "New Muse", { lastSeenAt: null })]);
+    expect(targets.map((target) => [target.id, target.connected])).toEqual([["x1", false]]);
+  });
+
+  test("leaves out ones that are off and ones of another workspace", () => {
     const targets = ownAgentTargets(
       here,
       [

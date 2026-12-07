@@ -117,10 +117,13 @@ export function GroupTitle({
 export function SettingsDetail({
   title,
   description,
+  descriptionId,
   children,
 }: {
   title: string;
+  /** Help for the row, under its title. A field points its `aria-describedby` at `descriptionId`. */
   description?: ReactNode;
+  descriptionId?: string;
   children: ReactNode;
 }) {
   const id = useId();
@@ -133,7 +136,11 @@ export function SettingsDetail({
         <Heading level={3} id={id}>
           {title}
         </Heading>
-        {description && <p className="text-sm text-muted-foreground">{description}</p>}
+        {description && (
+          <p id={descriptionId} className="text-sm text-muted-foreground">
+            {description}
+          </p>
+        )}
       </div>
       <div className="min-w-0 @2xl/content:col-span-2">{children}</div>
     </section>

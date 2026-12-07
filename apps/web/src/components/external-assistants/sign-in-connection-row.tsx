@@ -7,6 +7,7 @@ import { SettingsRow } from "@/components/layout/settings-section";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { connectionCopy } from "@/lib/external-assistants/connection-copy";
 import { appLabel } from "@/lib/external-assistants/providers";
 import { useDisconnectExternalAssistant } from "@/queries/external-assistants/mutations";
 import { Unlink } from "lucide-react";
@@ -32,7 +33,7 @@ export function SignInConnectionRow({ assistant }: { assistant: ExternalAssistan
               Connected · since <Timestamp value={connectedAt} />
             </>
           ) : (
-            "Not connected"
+            connectionCopy.oauth.next(app)
           )
         }
         control={

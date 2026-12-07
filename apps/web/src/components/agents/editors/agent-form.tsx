@@ -20,7 +20,7 @@ import {
   SettingsFooter,
   SettingsToggle,
 } from "@/components/layout/settings-section";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { agentFields } from "@/lib/agents/agent-fields";
 import { harnessLabel } from "@/lib/agents/harness/harness-meta";
@@ -243,7 +243,11 @@ export function AgentForm({
                     </>
                   )}
                 </form.Subscribe>
-                <SettingsDetail title="Max concurrent turns">
+                <SettingsDetail
+                  title="Max concurrent turns"
+                  description="Run 1–3 turns at once across conversations and memory reviews. Each conversation runs one turn at a time. The desktop runs at most 3 turns in total. Lowering this limit lets current turns finish."
+                  descriptionId={`${formId}-concurrency-description`}
+                >
                   <form.Field name="maxConcurrentTurns">
                     {(field) => (
                       <Field>
@@ -262,11 +266,6 @@ export function AgentForm({
                           aria-invalid={!field.state.meta.isValid}
                           aria-describedby={`${formId}-concurrency-description`}
                         />
-                        <FieldDescription id={`${formId}-concurrency-description`}>
-                          Run 1–3 turns at once across conversations and memory reviews. Each
-                          conversation runs one turn at a time. The desktop runs at most 3 turns in
-                          total. Lowering this limit lets current turns finish.
-                        </FieldDescription>
                         <FieldError errors={field.state.meta.errors} />
                       </Field>
                     )}

@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { actorIdentity, actorLabel } from "@/lib/actors/identity";
-import type { OwnAgentTarget } from "@/lib/agents/own-agent-targets";
+import { notConnectedYet, type OwnAgentTarget } from "@/lib/agents/own-agent-targets";
 import { Compass, MessageCircle, Plus, Users } from "lucide-react";
 
 // Section tools stay small beside a label, but a finger needs a larger target.
@@ -88,6 +88,11 @@ function AgentGroup({
             <ActorAvatar actor={actor} />
             <span className="truncate font-medium">{agent.name}</span>
             {agent.provider && <ProviderMark provider={agent.provider} size="xs" />}
+            {!agent.connected && (
+              <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                {notConnectedYet}
+              </span>
+            )}
           </CommandItem>
         );
       })}

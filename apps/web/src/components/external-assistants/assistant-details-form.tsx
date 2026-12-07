@@ -9,7 +9,7 @@ import { useId, useState } from "react";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import { SettingsCard, SettingsDetail, SettingsFooter } from "@/components/layout/settings-section";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -104,7 +104,11 @@ export function AssistantDetailsForm({
               {nameMissing && <FieldError id={`${formId}-name-error`}>Enter a name.</FieldError>}
             </Field>
           </SettingsDetail>
-          <SettingsDetail title="Account label (optional)">
+          <SettingsDetail
+            title="Account label (optional)"
+            description="Use a label to tell apart assistants from different accounts."
+            descriptionId={`${formId}-label-description`}
+          >
             <Field>
               <FieldLabel htmlFor={`${formId}-label`} className="sr-only">
                 Account label (optional)
@@ -116,9 +120,6 @@ export function AssistantDetailsForm({
                 value={draft.label}
                 onChange={(event) => edit("label")(event.target.value)}
               />
-              <FieldDescription id={`${formId}-label-description`}>
-                Use a label to tell apart assistants from different accounts.
-              </FieldDescription>
             </Field>
           </SettingsDetail>
           <SettingsDetail title="Instructions (optional)">

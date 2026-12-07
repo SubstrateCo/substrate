@@ -19,21 +19,23 @@ import {
 } from "@/components/layout/settings-section";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useCopyText } from "@/hooks/use-copy-text";
-import { connectionSteps } from "@/lib/external-assistants/connection-steps";
+import { connectionCopy } from "@/lib/external-assistants/connection-copy";
+import { connectionSteps, setupComplete } from "@/lib/external-assistants/connection-steps";
 import { shownKeyStart } from "@/lib/external-assistants/key";
-import { providerLabel } from "@/lib/external-assistants/providers";
+import { appLabel, providerLabel } from "@/lib/external-assistants/providers";
 import { hasSetupPrompt } from "@/lib/external-assistants/setup-prompt";
 import { formatRelativeTime } from "@/lib/format/date";
-import { ChevronDown, Copy, KeyRound, PowerOff } from "lucide-react";
+import { ChevronDown, ChevronRight, Copy, KeyRound, PowerOff } from "lucide-react";
 import { toast } from "sonner";
 
 export const offReason = "Turn the assistant on to use this.";
 
-function keyDescription({ keyPrefix, keyCreatedAt }: ExternalAssistantConfiguration["connection"]) {
-  if (!keyPrefix)
-    return "No key yet. Create one, then paste it into the assistant's connector form.";
+function keyDescription(
+  { keyPrefix, keyCreatedAt }: ExternalAssistantConfiguration["connection"],
+  app: string,
+) {
+  if (!keyPrefix) return connectionCopy.key.next(app);
   const start = shownKeyStart(keyPrefix);
   return keyCreatedAt ? `${start} · created ${formatRelativeTime(keyCreatedAt)}` : start;
 }
@@ -92,7 +94,7 @@ function SetupPromptRow({
   return (
     <SettingsRow
       label="Setup prompt"
-      description="Paste it into your assistant's chat. It has no key."
+      description={connectionCopy[assistant.connection.kind].setupPrompt}
       control={
         <WithReason reason={off ? offReason : undefined}>
           <SetupPromptButton provider={assistant.provider} mcpUrl={mcpUrl} disabled={off} />
@@ -103,10 +105,16 @@ function SetupPromptRow({
 }
 
 /**
+ * The setup prompt helps only once the assistant can use it: at once for a key assistant, after
+ * the owner allowed the sign-in for one that signs in.
+ */
+const promptReady = ({ connection }: ExternalAssistantConfiguration) =>
+  connection.kind === "key" || !!connection.connectedAt;
+
+/**
  * How the assistant connects. The switch and the key, or the sign-in connection, always show.
- * While setup is incomplete, the
- * server URL, the setup prompt and the steps show what to do next; once every step is done, they
- * fold behind one quiet row.
+ * While setup is incomplete, the server URL, the setup prompt and the steps show what to do next;
+ * once every step is done, they fold behind one quiet row.
  */
 export function AssistantConnection({
   assistant,
@@ -126,7 +134,7 @@ export function AssistantConnection({
   const { connection, verifiedAt } = assistant;
   const off = !assistant.enabled;
   const steps = connectionSteps(assistant);
-  const complete = steps.every((step) => step.done);
+  const complete = setupComplete(steps);
   // Off is a state of the switch, so it reads on the switch's own row, not in a framed notice.
   const toggle = (
     <SettingsToggle
@@ -157,7 +165,7 @@ export function AssistantConnection({
     ) : (
       <SettingsRow
         label="Key"
-        description={keyDescription(connection)}
+        description={keyDescription(connection, appLabel(assistant.provider))}
         control={
           <Button type="button" variant="outline" onClick={(event) => onKey(event.currentTarget)}>
             <KeyRound aria-hidden="true" />
@@ -166,6 +174,9 @@ export function AssistantConnection({
         }
       />
     );
+  const setupPrompt = promptReady(assistant) && (
+    <SetupPromptRow assistant={assistant} mcpUrl={mcpUrl} off={off} />
+  );
   const error = (
     <FormMessage
       error={enabled.error}
@@ -180,7 +191,7 @@ export function AssistantConnection({
             {toggle}
             <ServerUrlRow mcpUrl={mcpUrl} />
             {keyRow}
-            <SetupPromptRow assistant={assistant} mcpUrl={mcpUrl} off={off} />
+            {setupPrompt}
           </SettingsRows>
           {error}
         </SettingsCard>
@@ -189,55 +200,53 @@ export function AssistantConnection({
         </SettingsCard>
       </SettingsSection>
     );
+  const detailsId = `${id}-setup-details`;
   return (
     <SettingsSection title="Connection">
-      <Collapsible open={detailsOpen} onOpenChange={setDetailsOpen}>
-        <SettingsCard>
-          <SettingsRows>
-            {toggle}
-            {keyRow}
-            <SettingsRow
-              label="Setup"
-              description={
-                verifiedAt && (
-                  <>
-                    Complete · first reply <Timestamp value={verifiedAt} />
-                  </>
-                )
-              }
-              control={
-                <CollapsibleTrigger asChild>
-                  {/* The negative margin puts the chevron on the buttons' trailing edge above. */}
-                  <Button
-                    type="button"
-                    variant="disclosure"
-                    size="sm"
-                    className="group/setup -mr-1.5"
-                  >
-                    {detailsOpen ? "Hide setup details" : "Show setup details"}
-                    <ChevronDown
-                      aria-hidden="true"
-                      data-icon="inline-end"
-                      className="transition-transform duration-150 ease-out group-data-[state=closed]/setup:-rotate-90"
-                    />
-                  </Button>
-                </CollapsibleTrigger>
-              }
-            />
-            {/* Inside the rows, so a divider separates the Setup row from what it reveals. */}
-            <CollapsibleContent>
-              <div className="grid min-w-0 gap-4 pt-2.5">
-                <SettingsRows>
-                  <ServerUrlRow mcpUrl={mcpUrl} />
-                  <SetupPromptRow assistant={assistant} mcpUrl={mcpUrl} off={off} />
-                </SettingsRows>
-                <ConnectionSteps steps={steps} />
-              </div>
-            </CollapsibleContent>
-          </SettingsRows>
-          {error}
-        </SettingsCard>
-      </Collapsible>
+      <SettingsCard>
+        {/* The revealed rows join the list only while open, so a closed list ends at Setup. */}
+        <SettingsRows>
+          {toggle}
+          {keyRow}
+          <SettingsRow
+            label="Setup"
+            description={
+              verifiedAt && (
+                <>
+                  Complete · first reply <Timestamp value={verifiedAt} />
+                </>
+              )
+            }
+            control={
+              // The negative margin puts the chevron on the buttons' trailing edge above.
+              <Button
+                type="button"
+                variant="disclosure"
+                size="sm"
+                className="-mr-1.5"
+                aria-expanded={detailsOpen}
+                aria-controls={detailsOpen ? detailsId : undefined}
+                onClick={() => setDetailsOpen(!detailsOpen)}
+              >
+                {detailsOpen ? "Hide setup details" : "Show setup details"}
+                {detailsOpen ? (
+                  <ChevronDown aria-hidden="true" data-icon="inline-end" />
+                ) : (
+                  <ChevronRight aria-hidden="true" data-icon="inline-end" />
+                )}
+              </Button>
+            }
+          />
+          {detailsOpen && <ServerUrlRow mcpUrl={mcpUrl} />}
+          {detailsOpen && setupPrompt}
+        </SettingsRows>
+        {detailsOpen && (
+          <div id={detailsId} className="min-w-0">
+            <ConnectionSteps steps={steps} />
+          </div>
+        )}
+        {error}
+      </SettingsCard>
     </SettingsSection>
   );
 }

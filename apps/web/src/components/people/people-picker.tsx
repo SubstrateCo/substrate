@@ -22,10 +22,12 @@ import { ActorAvatar, ActorKindSuffix } from "@/components/people/actor-avatar";
 import { FieldDescription, FieldError } from "@/components/ui/field";
 import { Pressable } from "@/components/ui/pressable";
 import { actorKindLabel, actorLabel, type ActorIdentity } from "@/lib/actors/identity";
+import { notConnectedYet } from "@/lib/agents/own-agent-targets";
 import {
   addTypedRecipients,
   isEmailAddress,
   limitMessage,
+  pickedNotConnected,
   recipientActor,
   recipientFor,
   recipientKey,
@@ -415,7 +417,11 @@ function RecipientOption({
             // The option's accessible name already says "Grok Bot assistant"; the mark is visual.
             <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
               <ProviderMark provider={actor.provider} size="xs" />
-              <span className="truncate">Your assistant</span>
+              <span className="truncate">
+                {recipient.agent && pickedNotConnected(recipient.agent)
+                  ? `Your assistant · ${notConnectedYet}`
+                  : "Your assistant"}
+              </span>
             </span>
           ) : (
             <span className="truncate text-xs text-muted-foreground">
