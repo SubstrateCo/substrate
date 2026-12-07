@@ -116,10 +116,6 @@ function LiveTurnStatus({ turn, openRequest, onTranscript, onVisibilityChange }:
   );
 }
 
-function activityLine(turn: AgentWorkTurnView) {
-  return turn.status === "assigned" ? "Getting started…" : "Working…";
-}
-
 function TurnBody({
   turn,
   agentName,
@@ -172,9 +168,7 @@ export function TurnWork({
       </div>
     );
   const body = <TurnBody turn={turn} agentName={agentName} uncertainItemIds={uncertainItemIds} />;
-  let line: string | undefined;
-  if (tone === "muted") line = silentLabel;
-  else if (tone === "working") line = activityLine(turn);
+  const line = tone === "muted" ? silentLabel : undefined;
   return (
     <PendingReply
       name={agentName}

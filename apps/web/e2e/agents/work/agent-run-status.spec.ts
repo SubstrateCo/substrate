@@ -53,7 +53,6 @@ test("one owner-only run status follows its source visibility and keeps run cont
   const timeline = user.page.getByRole("log", { name: "Messages", exact: true });
   const composer = user.page.getByRole("textbox", { name: /^Message / });
   await expect(inline.getByRole("button", { name: /Working ·/ })).toBeVisible();
-  await expect(inline.getByText("Working…", { exact: true })).toBeVisible();
   await expect(inline).not.toContainText(activity);
   await expect(inline.getByRole("img", { name: "Agent is working", exact: true })).toBeVisible();
   await expect(inline).toBeInViewport({ ratio: 1 });

@@ -43,13 +43,13 @@ test("the pending reply stays visible while claimed work loads its sources", asy
       return !!turn;
     })
     .toBe(true);
-  await expect(pending.getByText("Getting started…", { exact: true })).toBeVisible();
+  await expect(pending.getByRole("button", { name: /^Starting/ })).toBeVisible();
   const started = await account.request.post(`/api/v1/agent-work/host/turns/${turn!.id}/start`, {
     headers,
     data: { ...device, attempt: turn!.attempt },
   });
   expect(started.ok()).toBe(true);
-  await expect(pending.getByText("Working…", { exact: true })).toBeVisible();
+  await expect(pending.getByRole("button", { name: /^Working ·/ })).toBeVisible();
   const progress = await account.request.post(
     `/api/v1/agent-work/host/turns/${turn!.id}/progress`,
     {
