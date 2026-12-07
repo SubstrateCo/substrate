@@ -128,7 +128,8 @@ export function AssistantDetailsForm({
               </FieldLabel>
               <Textarea
                 id={`${formId}-instructions`}
-                rows={6}
+                // The textarea sizes to its content; these bounds match the agent's instructions.
+                className="max-h-128 min-h-32"
                 maxLength={externalAssistantLimits.instructionsLength}
                 value={draft.instructions}
                 onChange={(event) => edit("instructions")(event.target.value)}

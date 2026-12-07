@@ -26,6 +26,7 @@ export function FormTextField({
   label,
   description,
   multiline = false,
+  hideLabel = false,
   fieldClassName,
   ...props
 }: ControlProps & {
@@ -34,6 +35,8 @@ export function FormTextField({
   label: ReactNode;
   description?: ReactNode;
   multiline?: boolean;
+  /** The label names the field for screen readers only, as beside a `SettingsDetail` title. */
+  hideLabel?: boolean;
   fieldClassName?: string;
 }) {
   const invalid = !field.state.meta.isValid;
@@ -52,7 +55,13 @@ export function FormTextField({
   const onChange = (value: string) => changeField(field, value);
   return (
     <Field data-invalid={invalid} className={fieldClassName}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      {hideLabel ? (
+        <FieldLabel htmlFor={id} className="sr-only">
+          {label}
+        </FieldLabel>
+      ) : (
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      )}
       {multiline ? (
         <Textarea {...control} onChange={(event) => onChange(event.target.value)} />
       ) : (

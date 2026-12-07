@@ -4,12 +4,11 @@ import { useId, useState } from "react";
 
 import type { CardChange } from "./assistant-settings";
 import { ConnectionSteps } from "./connection-steps";
-import { ServerUrlReveal } from "./key-reveal";
 import { SetupPromptButton } from "./setup-prompt-button";
 import { WithReason } from "./with-reason";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import { InlineNotice } from "@/components/feedback/inline-notice";
 import {
   SettingsCard,
   SettingsRow,
@@ -20,12 +19,14 @@ import {
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { useCopyText } from "@/hooks/use-copy-text";
 import { connectionSteps } from "@/lib/external-assistants/connection-steps";
 import { shownKeyStart } from "@/lib/external-assistants/key";
 import { providerLabel } from "@/lib/external-assistants/providers";
 import { hasSetupPrompt } from "@/lib/external-assistants/setup-prompt";
 import { formatRelativeTime } from "@/lib/format/date";
-import { ChevronDown, KeyRound, PowerOff } from "lucide-react";
+import { ChevronDown, Copy, KeyRound, PowerOff } from "lucide-react";
+import { toast } from "sonner";
 
 export const offReason = "Turn the assistant on to use this.";
 
@@ -36,16 +37,37 @@ function keyDescription({ keyPrefix, keyCreatedAt }: ExternalAssistantConfigurat
   return keyCreatedAt ? `${start} · created ${formatRelativeTime(keyCreatedAt)}` : start;
 }
 
-/** The assistant's own MCP URL, for its connector. */
+/**
+ * The assistant's own MCP URL, laid out as the Key row: the value as the row's one line, cut to
+ * fit with the whole URL in a tooltip, and a labelled button that copies the whole URL.
+ */
 function ServerUrlRow({ mcpUrl }: { mcpUrl: string }) {
+  const copy = useCopyText();
   return (
     <SettingsRow
       label="Server URL"
-      description="Paste this URL into your assistant's connector."
-      control={null}
-    >
-      <ServerUrlReveal value={mcpUrl} />
-    </SettingsRow>
+      description={
+        <ActionTooltip label={mcpUrl}>
+          <span className="block truncate">{mcpUrl}</span>
+        </ActionTooltip>
+      }
+      control={
+        <Button
+          type="button"
+          variant="outline"
+          aria-busy={copy.isPending}
+          onClick={() =>
+            copy.mutate(mcpUrl, {
+              onSuccess: () => toast.success("Server URL copied."),
+              onError: () => toast.error("Couldn't copy the server URL."),
+            })
+          }
+        >
+          <Copy aria-hidden="true" />
+          Copy URL
+        </Button>
+      }
+    />
   );
 }
 
@@ -103,12 +125,21 @@ export function AssistantConnection({
   const off = !assistant.enabled;
   const steps = connectionSteps(assistant);
   const complete = steps.every((step) => step.done);
+  // Off is a state of the switch, so it reads on the switch's own row, not in a framed notice.
   const toggle = (
     <SettingsToggle
       id={`${id}-enabled`}
       label="On"
-      // The notice above says what off means, so the switch does not repeat it.
-      description={off ? undefined : "When off, the assistant cannot read or post here."}
+      description={
+        off ? (
+          <span className="inline-flex items-center gap-1.5">
+            <PowerOff aria-hidden="true" className="size-3.5 shrink-0" />
+            This assistant is off. It cannot read or post here.
+          </span>
+        ) : (
+          "When off, the assistant cannot read or post here."
+        )
+      }
       checked={enabled.pending ? !assistant.enabled : assistant.enabled}
       disabled={enabled.pending}
       onCheckedChange={(next) => {
@@ -129,9 +160,6 @@ export function AssistantConnection({
       }
     />
   );
-  const notice = off && (
-    <InlineNotice icon={PowerOff}>This assistant is off. It cannot read or post here.</InlineNotice>
-  );
   const error = (
     <FormMessage
       error={enabled.error}
@@ -142,7 +170,6 @@ export function AssistantConnection({
     return (
       <SettingsSection title="Connection">
         <SettingsCard>
-          {notice}
           <SettingsRows>
             {toggle}
             <ServerUrlRow mcpUrl={mcpUrl} />
@@ -160,7 +187,6 @@ export function AssistantConnection({
     <SettingsSection title="Connection">
       <Collapsible open={detailsOpen} onOpenChange={setDetailsOpen}>
         <SettingsCard>
-          {notice}
           <SettingsRows>
             {toggle}
             {keyRow}
@@ -175,26 +201,34 @@ export function AssistantConnection({
               }
               control={
                 <CollapsibleTrigger asChild>
-                  <Button type="button" variant="disclosure" size="sm" className="group/setup">
+                  {/* The negative margin puts the chevron on the buttons' trailing edge above. */}
+                  <Button
+                    type="button"
+                    variant="disclosure"
+                    size="sm"
+                    className="group/setup -mr-1.5"
+                  >
                     {detailsOpen ? "Hide setup details" : "Show setup details"}
                     <ChevronDown
                       aria-hidden="true"
+                      data-icon="inline-end"
                       className="transition-transform duration-150 ease-out group-data-[state=closed]/setup:-rotate-90"
                     />
                   </Button>
                 </CollapsibleTrigger>
               }
             />
+            {/* Inside the rows, so a divider separates the Setup row from what it reveals. */}
+            <CollapsibleContent>
+              <div className="grid min-w-0 gap-4 pt-2.5">
+                <SettingsRows>
+                  <ServerUrlRow mcpUrl={mcpUrl} />
+                  <SetupPromptRow assistant={assistant} mcpUrl={mcpUrl} off={off} />
+                </SettingsRows>
+                <ConnectionSteps steps={steps} />
+              </div>
+            </CollapsibleContent>
           </SettingsRows>
-          <CollapsibleContent>
-            <div className="grid min-w-0 gap-4">
-              <SettingsRows>
-                <ServerUrlRow mcpUrl={mcpUrl} />
-                <SetupPromptRow assistant={assistant} mcpUrl={mcpUrl} off={off} />
-              </SettingsRows>
-              <ConnectionSteps steps={steps} />
-            </div>
-          </CollapsibleContent>
           {error}
         </SettingsCard>
       </Collapsible>

@@ -170,6 +170,7 @@ export function AgentForm({
                         field={field}
                         id={`${formId}-name`}
                         label="Agent name"
+                        hideLabel
                         fieldClassName="min-w-0"
                         form={formId}
                         required
@@ -207,7 +208,9 @@ export function AgentForm({
                     <>
                       <SettingsDetail title="Model">
                         <Field>
-                          <FieldLabel htmlFor={`${formId}-model`}>Model</FieldLabel>
+                          <FieldLabel htmlFor={`${formId}-model`} className="sr-only">
+                            Model
+                          </FieldLabel>
                           <ModelPicker
                             id={`${formId}-model`}
                             agentId={agent.id}
@@ -223,7 +226,9 @@ export function AgentForm({
                         description="The model it uses to review and organize its memory."
                       >
                         <Field>
-                          <FieldLabel htmlFor={`${formId}-memory-model`}>Memory model</FieldLabel>
+                          <FieldLabel htmlFor={`${formId}-memory-model`} className="sr-only">
+                            Memory model
+                          </FieldLabel>
                           <ModelPicker
                             id={`${formId}-memory-model`}
                             agentId={agent.id}
@@ -238,11 +243,11 @@ export function AgentForm({
                     </>
                   )}
                 </form.Subscribe>
-                <SettingsDetail title="Capacity">
+                <SettingsDetail title="Max concurrent turns">
                   <form.Field name="maxConcurrentTurns">
                     {(field) => (
                       <Field>
-                        <FieldLabel htmlFor={`${formId}-concurrency`}>
+                        <FieldLabel htmlFor={`${formId}-concurrency`} className="sr-only">
                           Max concurrent turns
                         </FieldLabel>
                         <Input
@@ -267,7 +272,7 @@ export function AgentForm({
                     )}
                   </form.Field>
                 </SettingsDetail>
-                <SettingsDetail title="Instructions">
+                <SettingsDetail title="Additional instructions (optional)">
                   <form.Subscribe
                     selector={(state) =>
                       [
@@ -283,6 +288,7 @@ export function AgentForm({
                           <InstructionsField
                             field={field}
                             label="Additional instructions (optional)"
+                            hideLabel
                             harness={harness}
                             name={name}
                             agentId={agent.id}

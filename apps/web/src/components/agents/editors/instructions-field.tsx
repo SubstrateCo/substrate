@@ -70,9 +70,12 @@ export function InstructionsField({
   agentId,
   rules,
   compact = false,
+  hideLabel = false,
 }: {
   field: InstructionsFieldApi;
   label: string;
+  /** The label names the field for screen readers only, as beside a `SettingsDetail` title. */
+  hideLabel?: boolean;
   harness: HarnessKind;
   name: string;
   agentId?: string;
@@ -85,7 +88,13 @@ export function InstructionsField({
   return (
     <div className="grid gap-3">
       <Field data-invalid={invalid}>
-        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        {hideLabel ? (
+          <FieldLabel htmlFor={id} className="sr-only">
+            {label}
+          </FieldLabel>
+        ) : (
+          <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        )}
         <Textarea
           id={id}
           placeholder="For example: Review releases and summarize risks."

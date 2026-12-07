@@ -11,6 +11,7 @@ import { useId, useRef, useState, type ComponentProps, type ReactNode } from "re
 
 import { KeyReveal, ServerUrlReveal } from "../key-reveal";
 import { SetupPromptButton } from "../setup-prompt-button";
+import { ConnectOrder, ConnectOrderItem } from "./connect-order";
 import { ProviderChoice } from "./provider-choice";
 import { StepList } from "@/components/agents/create/step-list";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
@@ -36,7 +37,7 @@ const steps = [
   { label: "Details", description: "Name it so you can tell it apart from your other agents." },
   {
     label: "Connect",
-    description: "Give your assistant its server URL, its key and the setup prompt.",
+    description: "Do these in your assistant, in this order.",
   },
   {
     label: "Waiting",
@@ -218,47 +219,35 @@ export function useConnectAssistantFlow({
         </>
       )}
       {step === 2 && created && (
-        <>
-          {/* Laid out as the fields of the Details step: label, control, then help. */}
-          <Field aria-labelledby={`${formId}-url-label`}>
-            <FieldLabel asChild id={`${formId}-url-label`}>
-              <span>Server URL</span>
-            </FieldLabel>
+        <ConnectOrder>
+          <ConnectOrderItem number={1} title="Paste this URL into your assistant’s connector.">
             {mcpUrl ? (
               <ServerUrlReveal value={mcpUrl} />
             ) : (
               <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Spinner aria-hidden="true" />
-                Loading the server URL…
+                Loading the server URL.
               </p>
             )}
-            <FieldDescription>Paste this URL into your assistant’s connector.</FieldDescription>
-          </Field>
-          <Field aria-labelledby={`${formId}-key-label`}>
-            <FieldLabel asChild id={`${formId}-key-label`}>
-              <span>Key</span>
-            </FieldLabel>
+          </ConnectOrderItem>
+          <ConnectOrderItem
+            number={2}
+            title="Paste this key into its secure form. You can’t see it again."
+          >
             {key ? (
               <KeyReveal value={key} />
             ) : (
               <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
                 {keyPending && <Spinner aria-hidden="true" />}
-                {keyPending ? "Creating the key…" : "No key yet."}
+                {keyPending ? "Creating the key." : "No key yet."}
               </p>
             )}
-            <FieldDescription>Copy this key now. You can’t see it again.</FieldDescription>
-          </Field>
-          <FormMessage error={keyError} errorDescription="We couldn't create a key. Try again." />
-          <Field aria-labelledby={`${formId}-prompt-label`}>
-            <FieldLabel asChild id={`${formId}-prompt-label`}>
-              <span>Setup prompt</span>
-            </FieldLabel>
+            <FormMessage error={keyError} errorDescription="We couldn't create a key. Try again." />
+          </ConnectOrderItem>
+          <ConnectOrderItem number={3} title="Paste the setup prompt into its chat.">
             <div>{mcpUrl && <SetupPromptButton provider={created.provider} mcpUrl={mcpUrl} />}</div>
-            <FieldDescription>
-              Paste it into your assistant’s chat. Paste the key only into its connector form.
-            </FieldDescription>
-          </Field>
-        </>
+          </ConnectOrderItem>
+        </ConnectOrder>
       )}
       {step === 3 && created && (
         <>
