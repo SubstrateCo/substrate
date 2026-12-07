@@ -5,8 +5,8 @@ import { View } from "react-native";
 import { AgentFace } from "../shared/agent-face";
 import { ConversationKindIcon } from "../shared/conversation-icon";
 import { PersonAvatar } from "../shared/person-avatar";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CountBadge } from "@/components/ui/count-badge";
 import { Text } from "@/components/ui/text";
 import {
   directPartner,
@@ -64,22 +64,14 @@ export function ConversationRow({
         {name}
       </Text>
       {conversation.mentionCount > 0 ? (
-        <Badge
-          variant="destructive"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          <Text>{`@${conversation.mentionCount}`}</Text>
-        </Badge>
+        <CountBadge accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {`@${conversation.mentionCount > 99 ? "99+" : conversation.mentionCount}`}
+        </CountBadge>
       ) : null}
       {conversation.mentionCount === 0 && unread ? (
-        <Badge
-          variant="secondary"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          <Text>{conversation.unreadCount > 99 ? "99+" : String(conversation.unreadCount)}</Text>
-        </Badge>
+        <CountBadge accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {conversation.unreadCount > 99 ? "99+" : String(conversation.unreadCount)}
+        </CountBadge>
       ) : null}
     </Button>
   );

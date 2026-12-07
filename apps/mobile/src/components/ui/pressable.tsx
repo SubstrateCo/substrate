@@ -9,8 +9,6 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-na
 
 const AnimatedPressable = Animated.createAnimatedComponent(RNPressable);
 
-cssInterop(AnimatedPressable, { className: "style" });
-
 type PressableProps = Omit<React.ComponentProps<typeof RNPressable>, "style" | "ref"> & {
   style?: StyleProp<ViewStyle>;
   /** Scales to 97% while pressed. Off under reduced motion. */
@@ -48,6 +46,10 @@ function Pressable({
     />
   );
 }
+
+// NativeWind resolves `className` here and hands this component a plain style. Resolving it on
+// the animated component instead drops layout classes on native.
+cssInterop(Pressable, { className: "style" });
 
 export { Pressable };
 export type { PressableProps };
