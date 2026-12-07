@@ -1,6 +1,7 @@
 import { user } from "../authentication/schema";
 import { entityIdentity } from "../entities/identity";
 import { entities } from "../entities/schema";
+import { externalAssistants } from "./external-assistants.schema";
 import { userAgents } from "./user-agents.schema";
 import { sql } from "drizzle-orm";
 import {
@@ -24,6 +25,7 @@ export const actors = pgTable(
     type: actorType("type").notNull(),
     userId: text("user_id").references(() => user.id),
     userAgentId: uuid("user_agent_id").references(() => userAgents.id),
+    externalAssistantId: uuid("external_assistant_id").references(() => externalAssistants.id),
     disabledAt: timestamp("disabled_at", { withTimezone: true }),
   },
   (table) => [
@@ -57,6 +59,18 @@ export const actors = pgTable(
     check(
       "actors_user_agent_type_check",
       sql`${table.userAgentId} IS NULL OR ${table.type} = 'agent'`,
+    ),
+    unique("actors_organization_external_assistant_unique").on(
+      table.organizationId,
+      table.externalAssistantId,
+    ),
+    check(
+      "actors_external_assistant_type_check",
+      sql`${table.externalAssistantId} IS NULL OR ${table.type} = 'agent'`,
+    ),
+    check(
+      "actors_agent_identity_check",
+      sql`${table.userAgentId} IS NULL OR ${table.externalAssistantId} IS NULL`,
     ),
   ],
 );

@@ -12,7 +12,8 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 
 type ActorInput = { organizationId: string } & (
   | { type: "human"; userId: string }
-  | { type: "agent"; userAgentId?: string }
+  | { type: "agent"; userAgentId?: string; externalAssistantId?: never }
+  | { type: "agent"; externalAssistantId: string; userAgentId?: never }
 );
 
 async function isMember(tx: DatabaseExecutor, input: { organizationId: string; userId: string }) {
@@ -39,6 +40,7 @@ export function createActor(db: DatabaseExecutor, input: ActorInput) {
         type: input.type,
         userId: input.type === "human" ? input.userId : null,
         userAgentId: input.type === "agent" ? input.userAgentId : null,
+        externalAssistantId: input.type === "agent" ? input.externalAssistantId : null,
       })
       .returning();
     if (input.type === "human") {

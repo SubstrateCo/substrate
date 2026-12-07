@@ -1,4 +1,5 @@
 import { joinedActorAvatar } from "../../../core/actors/avatar";
+import { externalAssistants } from "../../../core/actors/external-assistants.schema";
 import {
   joinActorProfile,
   joinedActorName,
@@ -70,7 +71,14 @@ export function reactionOperations(
               options.afterActorId ? gt(actors.entityId, options.afterActorId) : undefined,
             ),
           )
-          .groupBy(actors.entityId, userAgents.id, user.id, member.id, participants.actorEntityId)
+          .groupBy(
+            actors.entityId,
+            userAgents.id,
+            externalAssistants.id,
+            user.id,
+            member.id,
+            participants.actorEntityId,
+          )
           .orderBy(asc(actors.entityId))
           .limit(limit + 1);
         const items = rows.slice(0, limit);

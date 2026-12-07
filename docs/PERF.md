@@ -510,6 +510,18 @@ Trade-offs accepted:
 - **Presence hints and the owner:** the owner's client also gets the conversation hint, on top of the owner's `agent-work` hint for the same change.
 - **Recovery races:** a recovery of a running or waiting turn hints even when a concurrent change already ended the turn; the extra hint costs one read for the readers.
 
+### External assistant actors
+
+An external assistant is an agent actor without a user agent (`actors.external_assistant_id`). Every place that resolves the owner of an agent actor now reads `external_assistants` as well: the active-actor condition, the permission actor, joined names and avatars, and the messaging sharing check.
+
+| Decision                                                                                  | Why                                                                                              | Conditions                              | Metric                         | Before         | After          | Evidence                                    | Commit      |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------- | ------------------------------ | -------------- | -------------- | ------------------------------------------- | ----------- |
+| The active-actor condition keeps one `EXISTS` for agents and takes the owner from either source | A second `EXISTS` for assistants added about 430 characters to each inlined copy                 | each inlined copy of the condition      | SQL text added                 | —              | about 130 characters | derived from the generated SQL              | this change |
+| Joined names and avatars read `external_assistants` through a left join on its primary key | A correlated subquery put a subplan in the message list plan                                     | message list read                       | subplans in the plan           | 0              | 0              | measured (`message-select.test.ts`)         | this change |
+| The Needs-you request statement budget goes from 17,000 to 18,000 characters                | The statement inlines the owner lookups above; it now measures 17,604 characters                 | one Needs-you read with two proposals   | SQL text; statements           | under 17,000; unchanged | 17,604; unchanged | measured (`requests.test.ts`)               | this change |
+
+The budget guards against a second conversation access check in that statement. That check still appears once, and the test still asserts it.
+
 ## 6. Messaging
 
 | Decision                                                    | Why                                                                        | Conditions                                             | Metric                             | Before                       | After                                | Evidence                            | Commit                 |

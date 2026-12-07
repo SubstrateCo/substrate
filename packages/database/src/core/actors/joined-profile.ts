@@ -3,6 +3,7 @@ import { managedPicture } from "@substrate/contracts/files/pictures";
 import { user } from "../authentication/schema";
 import { member } from "../organizations/schema";
 import type { ActorColumns } from "./display-name";
+import { externalAssistants } from "./external-assistants.schema";
 import { actors } from "./schema";
 import { userAgents } from "./user-agents.schema";
 import { and, eq, sql, type SQL } from "drizzle-orm";
@@ -14,6 +15,7 @@ export function joinActorAccount<T extends PgSelectQueryBuilder>(
 ) {
   return query
     .leftJoin(userAgents, eq(userAgents.id, actor.userAgentId))
+    .leftJoin(externalAssistants, eq(externalAssistants.id, actor.externalAssistantId))
     .leftJoin(user, eq(user.id, actor.userId));
 }
 
@@ -30,7 +32,8 @@ export function joinActorProfile<T extends PgSelectQueryBuilder>(
 
 export function joinedActorName(actor: ActorColumns = actors) {
   return sql<string>`case when ${actor.type} = 'agent'
-    then coalesce(${userAgents.name}, 'Agent') else ${user.name} end`;
+    then coalesce(${userAgents.name}, ${externalAssistants.name}, 'Agent')
+    else ${user.name} end`;
 }
 
 function managedPictureOf(value: string | null) {

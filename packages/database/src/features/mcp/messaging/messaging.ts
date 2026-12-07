@@ -1,5 +1,6 @@
 import type { McpInput, McpOutput } from "@substrate/contracts/agent-tools/tools";
 
+import { externalAssistants } from "../../../core/actors/external-assistants.schema";
 import { joinActorAccount } from "../../../core/actors/joined-profile";
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
@@ -123,6 +124,7 @@ export function mcpMessagingQueries(ctx: RepositoryContext, identity: SessionIde
           .innerJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
           .leftJoin(user, eq(user.id, actors.userId))
           .leftJoin(userAgents, eq(userAgents.id, actors.userAgentId))
+          .leftJoin(externalAssistants, eq(externalAssistants.id, actors.externalAssistantId))
           .$dynamic(),
       )
         .where(

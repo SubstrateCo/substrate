@@ -1,6 +1,7 @@
 import { AccessDeniedError } from "../../errors";
 import { activeActorCondition } from "../actors/access";
 import { actorDisplayName } from "../actors/display-name";
+import { externalAssistants } from "../actors/external-assistants.schema";
 import { ensureHumanActor } from "../actors/provisioning/provisioning";
 import { actors } from "../actors/schema";
 import { userAgents } from "../actors/user-agents.schema";
@@ -11,7 +12,7 @@ import { adminRoleCondition } from "../organizations/roles";
 import { member } from "../organizations/schema";
 import { RepositoryContext } from "../repository-context";
 import type { SessionIdentity, WorkspaceScope } from "./identity";
-import { and, eq, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 
 const actorSelection = { entityId: actors.entityId, name: actorDisplayName(), type: actors.type };
 const adminSelection = sql<boolean>`${adminRoleCondition(member.role)}`;
@@ -145,14 +146,27 @@ export async function workspaceContext(db: DatabaseExecutor, scope: SessionIdent
   let userName: string;
   let admin: boolean;
   if (scope.actorEntityId) {
+    // The actor is the user's own agent or external assistant.
     const [row] = await db
       .select(agentWorkspace.selection)
       .from(user)
       .innerJoin(member, agentWorkspace.member)
       .innerJoin(actors, agentWorkspace.actors(eq(actors.entityId, scope.actorEntityId)))
-      .innerJoin(userAgents, agentWorkspace.userAgents)
+      .leftJoin(userAgents, agentWorkspace.userAgents)
+      .leftJoin(
+        externalAssistants,
+        and(
+          eq(externalAssistants.id, actors.externalAssistantId),
+          eq(externalAssistants.userId, user.id),
+        ),
+      )
       .innerJoin(entities, agentWorkspace.entities)
-      .where(agentWorkspace.where(scope));
+      .where(
+        and(
+          agentWorkspace.where(scope),
+          or(isNotNull(userAgents.id), isNotNull(externalAssistants.id)),
+        ),
+      );
     if (!row) throw new AccessDeniedError();
     ({ actor, userName, admin } = row);
   } else {

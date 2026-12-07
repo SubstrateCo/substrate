@@ -77,7 +77,12 @@ test("migration preserves legacy access, deduplicates both directions, and does 
       .values(
         actors.map((actor) => rootEntityValues(actor.organizationId, "actor", actor.entityId)),
       );
-    await db.insert(schema.actors).values(actors);
+    // Later migrations add actor columns, so write the legacy rows by name.
+    for (const actor of actors)
+      await db.$client`
+        INSERT INTO actors (entity_id, organization_id, type, user_id)
+        VALUES (${actor.entityId}, ${actor.organizationId}, ${actor.type}, ${actor.userId})
+      `;
     const channels = [
       { organizationId: "a", partner: "b", kind: "channel" as const },
       { organizationId: "a", partner: "b", kind: "channel" as const },
