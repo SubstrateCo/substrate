@@ -5,7 +5,7 @@ import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 export function KeyReveal({ value }: { value: string }) {
   return (
     <div className="flex min-w-0 items-center gap-2">
-      <CodeBlock size="sm" className="flex-1">
+      <CodeBlock className="flex-1">
         <CodeBlockContent aria-label="Key" wrap>
           {value}
         </CodeBlockContent>

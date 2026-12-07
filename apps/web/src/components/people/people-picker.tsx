@@ -16,11 +16,12 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
+import { ProviderMark } from "@/components/agents/provider-mark/provider-mark";
 import { useFocusAfterRender } from "@/components/feedback/dialogs/use-focus-after-render";
 import { ActorAvatar, ActorKindSuffix } from "@/components/people/actor-avatar";
 import { FieldDescription, FieldError } from "@/components/ui/field";
 import { Pressable } from "@/components/ui/pressable";
-import { actorLabel, type ActorIdentity } from "@/lib/actors/identity";
+import { actorKindLabel, actorLabel, type ActorIdentity } from "@/lib/actors/identity";
 import {
   addTypedRecipients,
   isEmailAddress,
@@ -410,9 +411,17 @@ function RecipientOption({
         <ActorAvatar actor={actor} />
         <span className="grid min-w-0 flex-1">
           <span className="truncate font-medium">{actor.name}</span>
-          <span className="truncate text-xs text-muted-foreground">
-            {recipient.person ? recipient.email : "Your agent"}
-          </span>
+          {actor.kind === "agent" && actor.provider ? (
+            // The option's accessible name already says "Grok Bot assistant"; the mark is visual.
+            <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+              <ProviderMark provider={actor.provider} size="xs" />
+              <span className="truncate">Your assistant</span>
+            </span>
+          ) : (
+            <span className="truncate text-xs text-muted-foreground">
+              {recipient.person ? recipient.email : "Your agent"}
+            </span>
+          )}
         </span>
       </>
     );
@@ -472,7 +481,9 @@ function RecipientChip({
   return (
     <span
       title={
-        actor?.kind === "agent" ? "Agent" : (recipient.person?.email ?? "Gets an email invitation")
+        actor?.kind === "agent"
+          ? actorKindLabel(actor)
+          : (recipient.person?.email ?? "Gets an email invitation")
       }
       className="inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-md bg-muted pr-0.5 pl-0.5 text-sm"
     >

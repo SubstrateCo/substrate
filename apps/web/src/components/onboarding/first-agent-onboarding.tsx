@@ -1,6 +1,6 @@
 import type { ExternalAssistantConfiguration } from "@substrate/contracts/external-assistants";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { FirstAgentChoice, type FirstAgentPath } from "./first-agent-choice";
 import { useNewAgentWizard } from "@/components/agents/create/new-agent-wizard";
@@ -8,7 +8,6 @@ import { useHarnessReadiness } from "@/components/agents/runtime/use-harness-rea
 import { ConnectAssistantFlow } from "@/components/external-assistants/connect/connect-assistant-flow";
 import type { ConnectAssistantFlowParts } from "@/components/external-assistants/connect/use-connect-assistant-flow";
 import { keepFocusOnPointerDown } from "@/components/feedback/dialogs/keep-focus";
-import { useFocusAfterRender } from "@/components/feedback/dialogs/use-focus-after-render";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { harnessOptions } from "@/lib/agents/harness/harness-meta";
@@ -133,14 +132,6 @@ function AssistantLayout(parts: ConnectAssistantFlowParts) {
   );
 }
 
-/** The first control of a step: the chosen option, else the first one. */
-function firstControl(root: HTMLElement | null) {
-  return (
-    root?.querySelector<HTMLElement>('[role="radio"][data-state="checked"]') ??
-    root?.querySelector<HTMLElement>('[role="radio"], input, textarea, button')
-  );
-}
-
 /**
  * The page a new member sees in a workspace where they have no agent yet. They choose an agent on
  * this desktop or an external assistant, as equals, and set it up. There is no way out: the
@@ -159,16 +150,9 @@ export function FirstAgentOnboarding({
 }) {
   const [path, setPath] = useState<FirstAgentPath>();
   const [choice, setChoice] = useState<FirstAgentPath>();
-  const page = useRef<HTMLDivElement>(null);
-  const focusAfterRender = useFocusAfterRender();
-  // The step that had focus unmounts, so focus moves to the first control of the next one.
-  const go = (next: FirstAgentPath | undefined) => {
-    setPath(next);
-    focusAfterRender(() => firstControl(page.current));
-  };
-  const back = () => go(undefined);
+  const back = () => setPath(undefined);
   let step: ReactNode = (
-    <ChooseStep value={choice} onValueChange={setChoice} onContinue={(next) => go(next)} />
+    <ChooseStep value={choice} onValueChange={setChoice} onContinue={setPath} />
   );
   if (path === "agent") step = <AgentStep onCreated={onCreated} onBack={back} />;
   if (path === "assistant")
@@ -180,9 +164,5 @@ export function FirstAgentOnboarding({
         onBack={back}
       />
     );
-  return (
-    <div ref={page} className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6">
-      {step}
-    </div>
-  );
+  return <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6">{step}</div>;
 }

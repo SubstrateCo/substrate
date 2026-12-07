@@ -16,14 +16,7 @@ import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { keepFocusOnPointerDown } from "@/components/feedback/dialogs/keep-focus";
 import { Button } from "@/components/ui/button";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-  FieldLegend,
-  FieldSet,
-} from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldLabel, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -218,8 +211,11 @@ export function useConnectAssistantFlow({
       )}
       {step === 2 && created && (
         <>
-          <FieldSet className="min-w-0">
-            <FieldLegend variant="label">Key</FieldLegend>
+          {/* Laid out as the fields of the Details step: label, control, then help. */}
+          <Field aria-labelledby={`${formId}-key-label`}>
+            <FieldLabel asChild id={`${formId}-key-label`}>
+              <span>Key</span>
+            </FieldLabel>
             {key ? (
               <KeyReveal value={key} />
             ) : (
@@ -229,17 +225,19 @@ export function useConnectAssistantFlow({
               </p>
             )}
             <FieldDescription>Copy this key now. You can’t see it again.</FieldDescription>
-            <FormMessage error={keyError} errorDescription="We couldn't create a key. Try again." />
-          </FieldSet>
-          <FieldSet className="min-w-0">
-            <FieldLegend variant="label">Setup prompt</FieldLegend>
+          </Field>
+          <FormMessage error={keyError} errorDescription="We couldn't create a key. Try again." />
+          <Field aria-labelledby={`${formId}-prompt-label`}>
+            <FieldLabel asChild id={`${formId}-prompt-label`}>
+              <span>Setup prompt</span>
+            </FieldLabel>
             <div>
               <SetupPromptButton provider={created.provider} />
             </div>
             <FieldDescription>
               Paste it into your assistant’s chat. Paste the key only into its connector form.
             </FieldDescription>
-          </FieldSet>
+          </Field>
         </>
       )}
       {step === 3 && created && (
@@ -268,6 +266,7 @@ export function useConnectAssistantFlow({
 
   // Once the assistant exists, its provider and details change in its settings instead.
   const showBack = step === 1 || (step === 0 && !!onBack);
+  const finished = step === steps.length - 1 && connected;
   const current = steps[step] ?? steps[0];
   return {
     formProps: {
@@ -279,8 +278,11 @@ export function useConnectAssistantFlow({
       },
     },
     title: "Connect an assistant",
-    description: current.description,
-    stepList: <StepList steps={steps.map((item) => item.label)} current={step} />,
+    description: finished ? "Your assistant is connected." : current.description,
+    // Once the assistant connects during the last step, that step is done too.
+    stepList: (
+      <StepList steps={steps.map((item) => item.label)} current={finished ? steps.length : step} />
+    ),
     body,
     back: showBack && (
       <Button

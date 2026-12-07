@@ -86,9 +86,12 @@ export function AssistantDetailsForm({
       />
       <SettingsCard label="Assistant details" footer={(input || pending || error) && footer}>
         <fieldset disabled={pending} className="min-w-0 divide-y">
+          {/* The row title is the visible label; each field keeps its own label for screen readers. */}
           <SettingsDetail title="Name">
             <Field data-invalid={nameMissing}>
-              <FieldLabel htmlFor={`${formId}-name`}>Name</FieldLabel>
+              <FieldLabel htmlFor={`${formId}-name`} className="sr-only">
+                Name
+              </FieldLabel>
               <Input
                 id={`${formId}-name`}
                 required
@@ -101,9 +104,11 @@ export function AssistantDetailsForm({
               {nameMissing && <FieldError id={`${formId}-name-error`}>Enter a name.</FieldError>}
             </Field>
           </SettingsDetail>
-          <SettingsDetail title="Account label">
+          <SettingsDetail title="Account label (optional)">
             <Field>
-              <FieldLabel htmlFor={`${formId}-label`}>Account label (optional)</FieldLabel>
+              <FieldLabel htmlFor={`${formId}-label`} className="sr-only">
+                Account label (optional)
+              </FieldLabel>
               <Input
                 id={`${formId}-label`}
                 maxLength={externalAssistantLimits.labelLength}
@@ -116,11 +121,14 @@ export function AssistantDetailsForm({
               </FieldDescription>
             </Field>
           </SettingsDetail>
-          <SettingsDetail title="Instructions">
+          <SettingsDetail title="Instructions (optional)">
             <Field>
-              <FieldLabel htmlFor={`${formId}-instructions`}>Instructions (optional)</FieldLabel>
+              <FieldLabel htmlFor={`${formId}-instructions`} className="sr-only">
+                Instructions (optional)
+              </FieldLabel>
               <Textarea
                 id={`${formId}-instructions`}
+                rows={6}
                 maxLength={externalAssistantLimits.instructionsLength}
                 value={draft.instructions}
                 onChange={(event) => edit("instructions")(event.target.value)}

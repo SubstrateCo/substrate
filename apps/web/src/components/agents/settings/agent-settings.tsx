@@ -182,6 +182,7 @@ function AgentApps({ agent }: { agent: AgentConfigurationView }) {
   const shown = save.isPending && save.variables.id === agent.id ? save.variables : agent;
   return (
     <AppToggles
+      description="Each app adds its skill and tools. It can always reply, message and search."
       disabledApps={shown.disabledApps ?? []}
       pending={save.isPending}
       error={save.variables?.id === agent.id ? save.error : null}

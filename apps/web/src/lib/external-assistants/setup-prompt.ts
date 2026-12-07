@@ -1,8 +1,11 @@
 import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 
+/** Whether the owner can connect this provider with a setup prompt today. */
+export const hasSetupPrompt = (provider: ExternalProvider) => provider === "muse";
+
 /** The prompt the owner pastes into the assistant's chat, for providers that have one. */
 export function setupPromptFor(provider: ExternalProvider, origin: string): string | undefined {
-  if (provider !== "muse") return undefined;
+  if (!hasSetupPrompt(provider)) return undefined;
   return museSetupPrompt({ mcpUrl: externalMcpUrl(origin) });
 }
 

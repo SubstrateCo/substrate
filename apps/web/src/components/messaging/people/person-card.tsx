@@ -8,7 +8,6 @@ import { useContext, useEffect, useRef, useState, type ReactElement, type ReactN
 
 import { PersonCardContext, type PersonCardRenderer } from "./person-card-context";
 import { HarnessIcon } from "@/components/agents/model-picker/harness-icon";
-import { ProviderMark } from "@/components/agents/provider-mark/provider-mark";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { Tag } from "@/components/feedback/badges/tag";
@@ -20,7 +19,6 @@ import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { actorIdentity, actorKindLabel, type ActorIdentity } from "@/lib/actors/identity";
 import { harnessLabel, harnessOptions } from "@/lib/agents/harness/harness-meta";
-import { providerKindLabel } from "@/lib/external-assistants/providers";
 import {
   externalAssistantStatus,
   externalAssistantStatusLabels,
@@ -200,7 +198,7 @@ function PersonHoverCardBody({
   let action: ReactNode = canMessage && messageButton(openDirectMessage);
   if (assistant)
     action = (
-      <div className="flex flex-wrap gap-2">
+      <div className="flex gap-2">
         {messageButton(() => openAssistantMessage(assistant.id))}
         <Button asChild size="sm" variant="outline">
           <Link {...assistantLink(organizationId, assistant.id)} onClick={onClose}>
@@ -236,27 +234,28 @@ type PersonCardProfile = {
   } | null;
 };
 
+/** The tag already says "Agent", so the line names only how the agent runs. */
 function agentLine(agent: NonNullable<PersonCardProfile["agent"]>) {
   if (!agent.harness) return null;
   const harness = harnessOptions.find((option) => option.value === agent.harness)?.value;
+  const text = [harnessLabel(agent.harness), agent.model].filter(Boolean).join(" · ");
   return (
-    <span className="flex min-w-0 items-center gap-1.5">
+    <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
       {harness && <HarnessIcon harness={harness} compact />}
-      <span className="min-w-0 wrap-anywhere">
-        {["Agent", harnessLabel(agent.harness), agent.model].filter(Boolean).join(" · ")}
+      <span className="truncate" title={text}>
+        {text}
       </span>
-    </span>
+    </p>
   );
 }
 
-function providerLine(provider: ExternalProvider, accountLabel: string | null | undefined) {
+/** The tag names the provider, so the line says only what the actor is, and the owner's label. */
+function assistantLine(accountLabel: string | null | undefined) {
+  const text = ["External assistant", accountLabel].filter(Boolean).join(" · ");
   return (
-    <span className="flex min-w-0 items-center gap-1.5">
-      <ProviderMark provider={provider} size="sm" />
-      <span className="min-w-0 wrap-anywhere">
-        {[providerKindLabel(provider), accountLabel].filter(Boolean).join(" · ")}
-      </span>
-    </span>
+    <p className="truncate text-xs text-muted-foreground" title={text}>
+      {text}
+    </p>
   );
 }
 
@@ -305,12 +304,15 @@ function Header({
     <div className="flex min-w-0 items-start gap-3">
       <ActorAvatar actor={actor} size="xl" />
       <div className="min-w-0 flex-1">
-        <p className="font-medium wrap-anywhere">{actor.name}</p>
+        {/* The badge shares the name's row, so the lines and actions below get the full width. */}
+        <div className="flex min-w-0 items-start gap-3">
+          <p className="min-w-0 flex-1 font-medium wrap-anywhere">{actor.name}</p>
+          {badge && <div className="shrink-0">{badge}</div>}
+        </div>
         {secondary}
         {tags && <div className="mt-1 flex flex-wrap gap-1">{tags}</div>}
         {action && <div className="mt-2">{action}</div>}
       </div>
-      {badge && <div className="shrink-0">{badge}</div>}
     </div>
   );
 }
@@ -369,9 +371,11 @@ function PersonCard({
     avatar: profile.avatar,
     provider,
   });
-  let secondary: ReactNode = profile.email;
+  let secondary: ReactNode = profile.email && (
+    <p className="text-xs wrap-anywhere text-muted-foreground">{profile.email}</p>
+  );
   if (profile.agent)
-    secondary = provider ? providerLine(provider, assistant?.label) : agentLine(profile.agent);
+    secondary = provider ? assistantLine(assistant?.label) : agentLine(profile.agent);
   const tags = [
     profile.role && <Tag key="role">{roleLabel(profile.role)}</Tag>,
     profile.external && <Tag key="external">External</Tag>,
@@ -391,15 +395,17 @@ function PersonCard({
         action={action}
         tags={tags.length ? tags : undefined}
         badge={badge}
-        secondary={
-          secondary && <p className="text-xs wrap-anywhere text-muted-foreground">{secondary}</p>
-        }
+        secondary={secondary}
       />
       {(profile.agent?.ownerName || assistant) && (
         <div className="space-y-1">
           {profile.agent?.ownerName && (
-            <p className="text-xs wrap-anywhere text-muted-foreground">
-              Owned by{" "}
+            // A no-break space keeps "Owned by" with the name's first word; at most two lines.
+            <p
+              className="line-clamp-2 text-xs wrap-break-word text-muted-foreground"
+              title={`Owned by ${profile.agent.ownerName}`}
+            >
+              {"Owned by "}
               <span className="font-medium text-foreground">{profile.agent.ownerName}</span>
             </p>
           )}

@@ -37,6 +37,23 @@ test("a single-colour file is inverted in dark mode, not replaced or recoloured"
   expect(container.querySelector("img")?.className).toContain("dark:invert");
 });
 
+test("a mark with clear space in its file is drawn enlarged inside a clipping box", () => {
+  const { container } = render(
+    <>
+      <ProviderMark provider="openai_dots" />
+      <ProviderMark provider="muse" />
+    </>,
+  );
+  const images = [...container.querySelectorAll("img")];
+  expect(images).toHaveLength(3);
+  const [light, dark, muse] = images;
+  for (const image of [light!, dark!]) {
+    expect(image.classList.contains(`scale-${registered.openai_dots!.scale}`)).toBe(true);
+    expect(image.parentElement?.classList.contains("overflow-hidden")).toBe(true);
+  }
+  expect([...muse!.classList].some((name) => name.startsWith("scale-"))).toBe(false);
+});
+
 test("a mark beside text is hidden; a standalone mark names the provider", () => {
   const { container, getByRole } = render(
     <Providers>

@@ -4,42 +4,26 @@ import type {
   UpdateExternalAssistantInput,
 } from "@substrate/contracts/external-assistants";
 
-import { useId, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
+import { AssistantConnection, offReason } from "./assistant-connection";
 import { AssistantDetailsForm } from "./assistant-details-form";
 import { AssistantStatusTag } from "./assistant-status";
-import { ConnectionSteps } from "./connection-steps";
-import { SetupPromptButton } from "./setup-prompt-button";
+import { WithReason } from "./with-reason";
 import { ProviderMark } from "@/components/agents/provider-mark/provider-mark";
 import { AvatarPicker } from "@/components/agents/settings/agent-appearance";
 import { AppToggles } from "@/components/agents/settings/app-toggles";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { DangerZoneCard } from "@/components/feedback/dialogs/danger-zone-card";
-import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageBody } from "@/components/layout/page-layout";
 import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
 import { SettingsContent } from "@/components/layout/settings-page";
-import {
-  SettingsCard,
-  SettingsRow,
-  SettingsSection,
-  SettingsToggle,
-} from "@/components/layout/settings-section";
+import { SettingsSection } from "@/components/layout/settings-section";
 import { ActorAvatar } from "@/components/people/actor-avatar";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { connectionSteps } from "@/lib/external-assistants/connection-steps";
 import { assistantActor, assistantSource } from "@/lib/external-assistants/status";
-import { formatRelativeTime } from "@/lib/format/date";
-import { KeyRound, MessageCircle } from "lucide-react";
-
-function keyDescription({ keyPrefix, keyCreatedAt }: ExternalAssistantConfiguration["connection"]) {
-  if (!keyPrefix)
-    return "No key yet. Create one, then paste it into the assistant's connector form.";
-  const created = keyCreatedAt ? `, created ${formatRelativeTime(keyCreatedAt)}` : "";
-  return `Key ${keyPrefix}…${created}.`;
-}
+import { MessageCircle } from "lucide-react";
 
 /** A change that one settings card saves, with its own pending state and error. */
 export type CardChange<T> = {
@@ -119,8 +103,7 @@ export function AssistantSettings({
   onDelete: (onDone: () => void) => void;
   onResetDelete: () => void;
 }) {
-  const id = useId();
-  const { connection } = assistant;
+  const off = !assistant.enabled;
   return (
     <AssistantFrame
       header={
@@ -142,63 +125,24 @@ export function AssistantSettings({
             </span>
           }
           actions={
-            <PendingButton
-              type="button"
-              variant="outline"
-              size="sm"
-              pending={opening}
-              onClick={onOpenConversation}
-            >
-              <MessageCircle aria-hidden="true" />
-              Open conversation
-            </PendingButton>
+            <WithReason reason={off ? offReason : undefined}>
+              <PendingButton
+                type="button"
+                variant="outline"
+                size="sm"
+                pending={opening}
+                disabled={off}
+                onClick={onOpenConversation}
+              >
+                <MessageCircle aria-hidden="true" />
+                Open conversation
+              </PendingButton>
+            </WithReason>
           }
         />
       }
     >
-      <SettingsSection title="Connection">
-        <SettingsCard>
-          <div className="min-w-0 divide-y">
-            <SettingsToggle
-              id={`${id}-enabled`}
-              label="On"
-              description="When off, the assistant cannot read or post here."
-              checked={enabled.pending ? !assistant.enabled : assistant.enabled}
-              disabled={enabled.pending}
-              onCheckedChange={(next) => {
-                enabled.reset();
-                enabled.save(next);
-              }}
-            />
-            <SettingsRow
-              label="Key"
-              description={keyDescription(connection)}
-              control={
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={(event) => onKey(event.currentTarget)}
-                >
-                  <KeyRound aria-hidden="true" />
-                  {connection.keyPrefix ? "Replace key" : "Create key"}
-                </Button>
-              }
-            />
-            <SettingsRow
-              label="Setup prompt"
-              description="Paste it into your assistant's chat. It has no key."
-              control={<SetupPromptButton provider={assistant.provider} />}
-            />
-          </div>
-          <FormMessage
-            error={enabled.error}
-            errorDescription="We couldn't save that change. Try again."
-          />
-        </SettingsCard>
-        <SettingsCard title="Setup progress">
-          <ConnectionSteps steps={connectionSteps(assistant)} />
-        </SettingsCard>
-      </SettingsSection>
+      <AssistantConnection assistant={assistant} enabled={enabled} onKey={onKey} />
       <SettingsSection title="Details">
         <AssistantDetailsForm
           key={assistant.id}
@@ -209,19 +153,8 @@ export function AssistantSettings({
           onResetError={details.reset}
         />
       </SettingsSection>
-      <SettingsSection
-        title="Appearance"
-        description="How it looks in messages, lists and pickers."
-      >
-        <AvatarPicker
-          label="Assistant appearance"
-          name={assistant.name}
-          avatar={assistant.avatar}
-          error={avatar.error}
-          onChange={avatar.save}
-        />
-      </SettingsSection>
       <AppToggles
+        description="Each app adds tools the assistant can use. It can always reply, message and search."
         disabledApps={assistant.disabledApps}
         pending={apps.pending}
         error={apps.error}
@@ -230,6 +163,16 @@ export function AssistantSettings({
           apps.save(next);
         }}
       />
+      {/* Secondary for an assistant, so it comes last before the danger zone. */}
+      <SettingsSection title="Appearance">
+        <AvatarPicker
+          label="Assistant appearance"
+          name={assistant.name}
+          avatar={assistant.avatar}
+          error={avatar.error}
+          onChange={avatar.save}
+        />
+      </SettingsSection>
       <DangerZoneCard
         title="Delete assistant"
         actionLabel={`Delete ${assistant.name}`}

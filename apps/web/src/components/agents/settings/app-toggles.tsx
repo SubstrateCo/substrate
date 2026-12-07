@@ -5,6 +5,7 @@ import { useId } from "react";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import {
   SettingsCard,
+  SettingsRows,
   SettingsSection,
   SettingsToggle,
 } from "@/components/layout/settings-section";
@@ -20,11 +21,14 @@ const appCopy: Record<AgentOptionalAppId, { label: string; description: string }
  * in this workspace show; with none, nothing shows. It always keeps the core tools.
  */
 export function AppToggles({
+  description,
   disabledApps,
   pending,
   error,
   onChange,
 }: {
+  /** What an app gives this kind of agent; an internal agent also loads the app's skill. */
+  description: string;
   disabledApps: readonly AgentOptionalAppId[];
   pending: boolean;
   error: Error | null;
@@ -35,12 +39,9 @@ export function AppToggles({
   const available = agentOptionalAppIds.filter((app) => apps.enabled(app));
   if (!available.length) return null;
   return (
-    <SettingsSection
-      title="Substrate apps"
-      description="Each app adds its skill and tools. It can always reply, message and search."
-    >
+    <SettingsSection title="Substrate apps" description={description}>
       <SettingsCard>
-        <div className="min-w-0 divide-y">
+        <SettingsRows>
           {available.map((app) => (
             <SettingsToggle
               key={app}
@@ -58,7 +59,7 @@ export function AppToggles({
               }
             />
           ))}
-        </div>
+        </SettingsRows>
         <FormMessage error={error} errorDescription="We couldn't save that change. Try again." />
       </SettingsCard>
     </SettingsSection>

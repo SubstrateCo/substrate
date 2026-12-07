@@ -15,6 +15,14 @@ const markVariants = cva("inline-grid shrink-0 place-items-center", {
   },
 });
 
+/** Keys match `ProviderMarkScale`; 100 draws the file at its own size. */
+const imageVariants = cva("size-full object-contain", {
+  variants: {
+    invert: { true: "dark:invert", false: "" },
+    scale: { 100: "", 125: "scale-125", 150: "scale-150", 175: "scale-175", 200: "scale-200" },
+  },
+});
+
 const monogramVariants = cva(
   "bg-muted leading-none font-medium text-muted-foreground select-none",
   {
@@ -43,18 +51,21 @@ function ProviderMonogram({
   );
 }
 
-/** The provider's file fills the box as it is: no tile, no crop, no recolouring. */
+/**
+ * The provider's file fills the box as it is: no tile, no recolouring. A mark with clear space
+ * in its file is drawn enlarged; the box clips only that clear space.
+ */
 function Mark({ provider, size }: { provider: ExternalProvider; size: ProviderMarkSize }) {
   const asset = providerMarkAssets[provider];
   const monogram = <ProviderMonogram provider={provider} size={size} />;
   if (!asset) return monogram;
   return (
-    <span className={markVariants({ size })}>
+    <span className={cn(markVariants({ size }), "overflow-hidden")}>
       <Image
         src={asset.light}
         darkSrc={asset.dark}
         fallback={monogram}
-        className={cn("size-full object-contain", asset.invertInDark && "dark:invert")}
+        className={imageVariants({ invert: !!asset.invertInDark, scale: asset.scale ?? 100 })}
       />
     </span>
   );

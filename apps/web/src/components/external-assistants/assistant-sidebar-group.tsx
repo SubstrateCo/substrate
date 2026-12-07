@@ -58,7 +58,7 @@ export function AssistantSidebarGroup({
         }
         empty={
           <div className="px-2">
-            <ContentNotice variant="inline" title="No assistants yet" />
+            <ContentNotice variant="inline" align="start" title="No assistants yet" />
           </div>
         }
       >

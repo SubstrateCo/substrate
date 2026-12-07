@@ -13,6 +13,7 @@ import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import {
   SettingsCard,
   SettingsRow,
+  SettingsRows,
   SettingsSection,
   SettingsToggle,
 } from "@/components/layout/settings-section";
@@ -41,7 +42,7 @@ function RunSettingsGroup({
   return (
     <SettingsSection title={title} description={description}>
       <SettingsCard>
-        <div className="min-w-0 divide-y">{children}</div>
+        <SettingsRows>{children}</SettingsRows>
       </SettingsCard>
     </SettingsSection>
   );

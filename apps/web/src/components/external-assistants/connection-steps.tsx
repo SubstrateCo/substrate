@@ -31,12 +31,23 @@ export function ConnectionSteps({ steps }: { steps: readonly ConnectionStep[] })
               {step.done ? <Check className="size-3" /> : index + 1}
             </span>
             <div className="grid min-w-0 flex-1 gap-0.5 text-sm">
-              <p className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                <span className={cn("font-medium", !step.done && "text-muted-foreground")}>
+              {/* The time keeps its line beside the title and never wraps under it. */}
+              <p className="flex min-w-0 items-baseline gap-2">
+                <span
+                  className={cn(
+                    "min-w-0 truncate font-medium",
+                    !step.done && "text-muted-foreground",
+                  )}
+                >
                   {step.title}
                   <span className="sr-only">{step.done ? " (done)" : " (not yet)"}</span>
                 </span>
-                {step.at && <Timestamp value={step.at} className="text-xs text-muted-foreground" />}
+                {step.at && (
+                  <Timestamp
+                    value={step.at}
+                    className="shrink-0 text-xs whitespace-nowrap text-muted-foreground"
+                  />
+                )}
               </p>
               <p className="text-muted-foreground">{step.detail}</p>
             </div>

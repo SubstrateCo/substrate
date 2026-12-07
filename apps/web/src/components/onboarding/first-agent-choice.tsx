@@ -13,23 +13,32 @@ import {
 } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { harnessOptions } from "@/lib/agents/harness/harness-meta";
+import { Cloud, Laptop } from "lucide-react";
 
 /** Where the first agent runs: a harness on this desktop, or an assistant the owner already uses. */
 export type FirstAgentPath = "agent" | "assistant";
 
 const paths: readonly FirstAgentPath[] = ["agent", "assistant"];
 
+/** The products behind an option, decorative, on one line. */
 function Marks({ children }: { children: ReactNode }) {
   return (
-    <span aria-hidden="true" className="flex items-center gap-2">
+    <span aria-hidden="true" className="flex shrink-0 items-center gap-2">
       {children}
     </span>
   );
 }
 
+/** One mark in the same box as the others, so marks of any shape share a line and gaps. */
+function MarkBox({ children }: { children: ReactNode }) {
+  return <span className="grid size-4 place-items-center">{children}</span>;
+}
+
+/** One option, laid out as a `RuntimeChoice` card: media, text, marks where its tag sits, radio. */
 function ChoiceCard({
   id,
   value,
+  icon,
   title,
   description,
   note,
@@ -37,6 +46,7 @@ function ChoiceCard({
 }: {
   id: string;
   value: FirstAgentPath;
+  icon: ReactNode;
   title: string;
   description: string;
   note?: string;
@@ -45,12 +55,15 @@ function ChoiceCard({
   return (
     <FieldLabel htmlFor={`${id}-${value}`}>
       <Field orientation="horizontal" className="items-center">
+        <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center">
+          {icon}
+        </span>
         <FieldContent>
           <span className="font-medium">{title}</span>
           <FieldDescription>{description}</FieldDescription>
-          {marks}
           {note && <FieldDescription>{note}</FieldDescription>}
         </FieldContent>
+        {marks}
         <RadioGroupItem id={`${id}-${value}`} value={value} />
       </Field>
     </FieldLabel>
@@ -88,6 +101,7 @@ export function FirstAgentChoice({
         <ChoiceCard
           id={id}
           value="agent"
+          icon={<Laptop className="size-4" />}
           title="Run an agent on this computer"
           description="Substrate runs OpenCode, Claude Code or Codex on this desktop with your account."
           note={
@@ -98,7 +112,9 @@ export function FirstAgentChoice({
           marks={
             <Marks>
               {harnessOptions.map((option) => (
-                <HarnessIcon key={option.value} harness={option.value} compact />
+                <MarkBox key={option.value}>
+                  <HarnessIcon harness={option.value} compact />
+                </MarkBox>
               ))}
             </Marks>
           }
@@ -106,12 +122,15 @@ export function FirstAgentChoice({
         <ChoiceCard
           id={id}
           value="assistant"
+          icon={<Cloud className="size-4" />}
           title="Connect an assistant you already use"
           description="Your assistant from Muse, Grok or ChatGPT works here with your access."
           marks={
             <Marks>
               {externalProviders.map((provider) => (
-                <ProviderMark key={provider} provider={provider} size="xs" />
+                <MarkBox key={provider}>
+                  <ProviderMark provider={provider} size="xs" />
+                </MarkBox>
               ))}
             </Marks>
           }

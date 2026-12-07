@@ -170,6 +170,18 @@ export function SettingsRow({
   );
 }
 
+/**
+ * Rows inside a `SettingsCard`, split by dividers. The card owns the inset, so the rows line up
+ * with the card's title and with `SettingsDetail` content in the cards around them.
+ */
+export function SettingsRows({ children }: { children: ReactNode }) {
+  return (
+    <div className="min-w-0 divide-y *:data-[slot=item]:rounded-none *:data-[slot=item]:px-0 *:data-[slot=item]:not-last:border-b-border *:data-[slot=item]:first:pt-0 *:data-[slot=item]:last:pb-0">
+      {children}
+    </div>
+  );
+}
+
 export function SettingsToggle({
   label,
   description,

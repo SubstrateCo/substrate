@@ -7,7 +7,13 @@ import { Copy } from "lucide-react";
 import { toast } from "sonner";
 
 /** Copies the setup prompt. It carries no key. Renders nothing for a provider without one. */
-export function SetupPromptButton({ provider }: { provider: ExternalProvider }) {
+export function SetupPromptButton({
+  provider,
+  disabled = false,
+}: {
+  provider: ExternalProvider;
+  disabled?: boolean;
+}) {
   const copy = useCopyText();
   const prompt = setupPromptFor(provider, window.location.origin);
   if (!prompt) return null;
@@ -15,6 +21,7 @@ export function SetupPromptButton({ provider }: { provider: ExternalProvider }) 
     <Button
       type="button"
       variant="outline"
+      disabled={disabled}
       aria-busy={copy.isPending}
       onClick={() =>
         copy.mutate(prompt, {

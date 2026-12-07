@@ -63,6 +63,38 @@ export function ChannelCreateActions({
   );
 }
 
+/** The owner's agents or external assistants in the menu, as their own group when any match. */
+function AgentGroup({
+  heading,
+  agents,
+  onChoose,
+}: {
+  heading: string;
+  agents: OwnAgentTarget[];
+  onChoose: (choice: Choice) => void;
+}) {
+  if (!agents.length) return null;
+  return (
+    <CommandGroup heading={heading}>
+      {agents.map((agent) => {
+        const actor = actorIdentity({ ...agent, type: "agent" });
+        return (
+          <CommandItem
+            key={agent.id}
+            value={`agent-${agent.id}`}
+            aria-label={actorLabel(actor)}
+            onSelect={() => onChoose({ kind: "agent", agent })}
+          >
+            <ActorAvatar actor={actor} />
+            <span className="truncate font-medium">{agent.name}</span>
+            {agent.provider && <ProviderMark provider={agent.provider} size="xs" />}
+          </CommandItem>
+        );
+      })}
+    </CommandGroup>
+  );
+}
+
 export function DirectMessageCreateMenu({
   people = [],
   agents = [],
@@ -97,6 +129,8 @@ export function DirectMessageCreateMenu({
   const agentMatches = onMessageAgent
     ? agents.filter((agent) => !search || agent.name.toLowerCase().includes(search))
     : [];
+  const ownAgents = agentMatches.filter((agent) => agent.kind === "agent");
+  const assistants = agentMatches.filter((agent) => agent.kind === "assistant");
   const names = new Map<string, number>();
   for (const person of people) {
     const key = person.name.toLowerCase();
@@ -159,39 +193,28 @@ export function DirectMessageCreateMenu({
             />
           </div>
           <CommandList aria-label="New message" className="max-h-80">
-            <CommandGroup heading="People">
-              {matches.map((person) => (
-                <CommandItem
-                  key={person.id}
-                  value={`person-${person.id}`}
-                  onSelect={() => choose({ kind: "person", person })}
-                >
-                  <ActorAvatar actor={actorIdentity(person)} />
-                  <span className="truncate font-medium">{person.name}</span>
-                  {showEmail(person) && (
-                    <span className="min-w-0 truncate text-muted-foreground">{person.email}</span>
-                  )}
-                </CommandItem>
-              ))}
-              {agentMatches.map((agent) => {
-                const actor = actorIdentity({ ...agent, type: "agent" });
-                return (
+            {(matches.length > 0 || !agentMatches.length) && (
+              <CommandGroup heading="People">
+                {matches.map((person) => (
                   <CommandItem
-                    key={agent.id}
-                    value={`agent-${agent.id}`}
-                    aria-label={actorLabel(actor)}
-                    onSelect={() => choose({ kind: "agent", agent })}
+                    key={person.id}
+                    value={`person-${person.id}`}
+                    onSelect={() => choose({ kind: "person", person })}
                   >
-                    <ActorAvatar actor={actor} />
-                    <span className="truncate font-medium">{agent.name}</span>
-                    {agent.provider && <ProviderMark provider={agent.provider} size="xs" />}
+                    <ActorAvatar actor={actorIdentity(person)} />
+                    <span className="truncate font-medium">{person.name}</span>
+                    {showEmail(person) && (
+                      <span className="min-w-0 truncate text-muted-foreground">{person.email}</span>
+                    )}
                   </CommandItem>
-                );
-              })}
-              {!matches.length && !agentMatches.length && (
-                <p className="px-2 py-2 text-center text-sm text-muted-foreground">{emptyText}</p>
-              )}
-            </CommandGroup>
+                ))}
+                {!matches.length && (
+                  <p className="px-2 py-2 text-center text-sm text-muted-foreground">{emptyText}</p>
+                )}
+              </CommandGroup>
+            )}
+            <AgentGroup heading="Your agents" agents={ownAgents} onChoose={choose} />
+            <AgentGroup heading="External assistants" agents={assistants} onChoose={choose} />
             <div className="border-t">
               <CommandGroup>
                 <CommandItem

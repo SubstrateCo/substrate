@@ -474,7 +474,7 @@ export function AgentsWorkspace({
                 }
                 empty={
                   <div className="px-2">
-                    <ContentNotice variant="inline" title="No agents yet" />
+                    <ContentNotice variant="inline" align="start" title="No agents yet" />
                   </div>
                 }
               >

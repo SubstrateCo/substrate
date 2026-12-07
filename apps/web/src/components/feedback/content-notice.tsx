@@ -19,6 +19,7 @@ export function ContentNotice({
   action,
   variant = "pane",
   tone = "default",
+  align = "center",
 }: {
   title: string;
   description?: ReactNode;
@@ -26,12 +27,14 @@ export function ContentNotice({
   action?: ReactNode;
   variant?: "pane" | "compact" | "inline";
   tone?: "default" | "error";
+  /** `start` lines an empty notice up with the group title above it, as in a sidebar group. */
+  align?: "center" | "start";
 }) {
   const role = tone === "error" ? "alert" : "status";
   const media = tone === "error" ? "error" : "icon";
   // Empty and unavailable states sit in the center of their area. Errors stay beside the
   // content they belong to.
-  const centered = tone === "default";
+  const centered = tone === "default" && align === "center";
   if (variant === "inline")
     return (
       <div
