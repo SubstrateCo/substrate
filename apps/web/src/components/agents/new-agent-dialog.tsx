@@ -27,14 +27,14 @@ const kinds: { value: AgentKind; icon: LucideIcon; title: string; description: s
   {
     value: "local",
     icon: Laptop,
-    title: "Run an agent on this computer",
-    description: "Substrate runs OpenCode, Claude Code or Codex on this desktop with your account.",
+    title: "On this computer",
+    description: "Runs with OpenCode, Claude Code or Codex.",
   },
   {
     value: "assistant",
     icon: Plug,
-    title: "Connect an assistant you already use",
-    description: "Your assistant from Muse, Grok or ChatGPT works here with your access.",
+    title: "An assistant you already use",
+    description: "Connect Muse, Grok or ChatGPT.",
   },
 ];
 

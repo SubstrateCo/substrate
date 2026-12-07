@@ -4,13 +4,7 @@ import { useId, type ReactNode } from "react";
 
 import { HarnessIcon } from "@/components/agents/model-picker/harness-icon";
 import { ProviderMark } from "@/components/agents/provider-mark/provider-mark";
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "@/components/ui/field";
+import { Field, FieldContent, FieldError, FieldLabel } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { harnessOptions } from "@/lib/agents/harness/harness-meta";
 import { Cloud, Laptop } from "lucide-react";
@@ -23,7 +17,7 @@ const paths: readonly FirstAgentPath[] = ["agent", "assistant"];
 /** The products behind an option, decorative, on one line. */
 function Marks({ children }: { children: ReactNode }) {
   return (
-    <span aria-hidden="true" className="flex shrink-0 items-center gap-2">
+    <span aria-hidden="true" className="flex h-5 shrink-0 items-center gap-2">
       {children}
     </span>
   );
@@ -34,7 +28,12 @@ function MarkBox({ children }: { children: ReactNode }) {
   return <span className="grid size-4 place-items-center">{children}</span>;
 }
 
-/** One option, laid out as a `RuntimeChoice` card: media, text, marks where its tag sits, radio. */
+/**
+ * One option, laid out as a `RuntimeChoice` card: media, text, marks where its tag sits, radio.
+ * The icon, title, marks and radio share the first line. The text is plain, not
+ * `FieldDescription`, which balances its lines in a horizontal field and so wraps a long
+ * description at half the width.
+ */
 function ChoiceCard({
   id,
   value,
@@ -54,14 +53,14 @@ function ChoiceCard({
 }) {
   return (
     <FieldLabel htmlFor={`${id}-${value}`}>
-      <Field orientation="horizontal" className="items-center">
-        <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center">
+      <Field orientation="horizontal">
+        <span aria-hidden="true" className="grid h-5 w-8 shrink-0 place-items-center">
           {icon}
         </span>
         <FieldContent>
           <span className="font-medium">{title}</span>
-          <FieldDescription>{description}</FieldDescription>
-          {note && <FieldDescription>{note}</FieldDescription>}
+          <span className="text-sm text-muted-foreground">{description}</span>
+          {note && <span className="text-xs text-muted-foreground">{note}</span>}
         </FieldContent>
         {marks}
         <RadioGroupItem id={`${id}-${value}`} value={value} />
@@ -102,13 +101,9 @@ export function FirstAgentChoice({
           id={id}
           value="agent"
           icon={<Laptop className="size-4" />}
-          title="Run an agent on this computer"
-          description="Substrate runs OpenCode, Claude Code or Codex on this desktop with your account."
-          note={
-            noHarness
-              ? "No agent app is installed on this computer yet. You can install one in the next step."
-              : undefined
-          }
+          title="On this computer"
+          description="Runs with OpenCode, Claude Code or Codex."
+          note={noHarness ? "No agent app is installed yet. You install one next." : undefined}
           marks={
             <Marks>
               {harnessOptions.map((option) => (
@@ -123,8 +118,8 @@ export function FirstAgentChoice({
           id={id}
           value="assistant"
           icon={<Cloud className="size-4" />}
-          title="Connect an assistant you already use"
-          description="Your assistant from Muse, Grok or ChatGPT works here with your access."
+          title="An assistant you already use"
+          description="Connect Muse, Grok or ChatGPT."
           marks={
             <Marks>
               {externalProviders.map((provider) => (

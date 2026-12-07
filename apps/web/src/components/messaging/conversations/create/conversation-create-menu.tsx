@@ -193,28 +193,36 @@ export function DirectMessageCreateMenu({
             />
           </div>
           <CommandList aria-label="New message" className="max-h-80">
-            {(matches.length > 0 || !agentMatches.length) && (
-              <CommandGroup heading="People">
-                {matches.map((person) => (
-                  <CommandItem
-                    key={person.id}
-                    value={`person-${person.id}`}
-                    onSelect={() => choose({ kind: "person", person })}
-                  >
-                    <ActorAvatar actor={actorIdentity(person)} />
-                    <span className="truncate font-medium">{person.name}</span>
-                    {showEmail(person) && (
-                      <span className="min-w-0 truncate text-muted-foreground">{person.email}</span>
-                    )}
-                  </CommandItem>
-                ))}
-                {!matches.length && (
-                  <p className="px-2 py-2 text-center text-sm text-muted-foreground">{emptyText}</p>
-                )}
-              </CommandGroup>
-            )}
-            <AgentGroup heading="Your agents" agents={ownAgents} onChoose={choose} />
-            <AgentGroup heading="External assistants" agents={assistants} onChoose={choose} />
+            {/* The groups scroll on their own, capped below the list's height, so the actions
+                under them always show in full. */}
+            <div className="max-h-56 scroll-py-1 overflow-y-auto overscroll-contain">
+              {(matches.length > 0 || !agentMatches.length) && (
+                <CommandGroup heading="People">
+                  {matches.map((person) => (
+                    <CommandItem
+                      key={person.id}
+                      value={`person-${person.id}`}
+                      onSelect={() => choose({ kind: "person", person })}
+                    >
+                      <ActorAvatar actor={actorIdentity(person)} />
+                      <span className="truncate font-medium">{person.name}</span>
+                      {showEmail(person) && (
+                        <span className="min-w-0 truncate text-muted-foreground">
+                          {person.email}
+                        </span>
+                      )}
+                    </CommandItem>
+                  ))}
+                  {!matches.length && (
+                    <p className="px-2 py-2 text-center text-sm text-muted-foreground">
+                      {emptyText}
+                    </p>
+                  )}
+                </CommandGroup>
+              )}
+              <AgentGroup heading="Your agents" agents={ownAgents} onChoose={choose} />
+              <AgentGroup heading="External assistants" agents={assistants} onChoose={choose} />
+            </div>
             <div className="border-t">
               <CommandGroup>
                 <CommandItem

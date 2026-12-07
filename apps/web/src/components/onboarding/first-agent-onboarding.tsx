@@ -14,11 +14,10 @@ import { harnessOptions } from "@/lib/agents/harness/harness-meta";
 import { ArrowLeft, Bot } from "lucide-react";
 
 const descriptions: Record<FirstAgentPath | "choose", string> = {
-  choose: "An agent works for you in Substrate. Choose where it runs.",
+  choose: "Choose where your agent runs.",
   agent:
     "An agent works for you in Substrate. It answers your messages, helps in conversations you add it to, and runs routines on a schedule. Anything beyond a reply waits for your approval.",
-  assistant:
-    "Connect an assistant you already use. It works for you in Substrate with your access.",
+  assistant: "Connect your assistant. It works here with your access.",
 };
 
 function OnboardingHeader({ description }: { description: string }) {
@@ -67,7 +66,7 @@ function ChooseStep({
       onSubmit={(event) => {
         event.preventDefault();
         if (value) onContinue(value);
-        else setError("Choose where your agent runs.");
+        else setError("Choose one to continue.");
       }}
     >
       <OnboardingHeader description={descriptions.choose} />
