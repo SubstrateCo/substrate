@@ -81,7 +81,8 @@ for (const theme of reviewThemes("light")) {
     actors,
     client,
   }) => {
-    test.setTimeout(180_000);
+    // Includes waiting out one 30 s start ring.
+    test.setTimeout(220_000);
     const longName = "Alexandra Montgomery-Wellington · Product and customer operations";
     const renamed = await account.request.post("/api/auth/update-user", {
       data: { name: longName },
@@ -152,7 +153,9 @@ for (const theme of reviewThemes("light")) {
         name: `Meeting in ${channel.name}`,
         exact: true,
       });
-      await expect(room.getByText("You’re the first one here", { exact: true })).toBeVisible();
+      // Starting the call rings the other members at once; no second step.
+      await expect(room.getByText(/^Calling .+…$/)).toBeVisible();
+      await expect(room.getByText("Waiting for someone to join", { exact: true })).toBeVisible();
       await expectAdvancingCameraVideo(
         room.getByLabel("Your camera preview", { exact: true }),
         "The solo local preview decodes advancing, nonblack video before capture",
@@ -172,8 +175,8 @@ for (const theme of reviewThemes("light")) {
         "Solo meeting sends no RTP after its heartbeat",
       ).toBe(0);
 
-      // The camera-off third guest joins first; people already present are not rung, so the
-      // ring below still reaches only the member. Its media connects while the ring runs.
+      // The camera-off third guest joins first, which ends their ring. Their media connects while
+      // the member's ring runs.
       await visit(thirdGuest, channel.id);
       const thirdMeeting = await openMeetingWindow(
         thirdGuest.page,
@@ -189,9 +192,25 @@ for (const theme of reviewThemes("light")) {
         .filter({ hasText: /^Join meeting$/ })
         .click();
 
+      // The member never saw the start ring. After it ends, the Participants panel offers to
+      // call them again; a decline there shows as declined with the same action.
+      const chatOpen =
+        (await room
+          .getByRole("button", { name: "Meeting chat", exact: true })
+          .getAttribute("aria-pressed")) === "true";
+      await room.getByRole("button", { name: /^Participants, \d+$/ }).click();
+      const people = room.getByRole("complementary", { name: "Participants", exact: true });
+      const absentMember = people.getByRole("listitem").filter({ hasText: actors.member.name });
+      const callAgain = people.getByRole("button", {
+        name: `Call again ${actors.member.name}`,
+        exact: true,
+      });
+      await expect(absentMember.getByText("No answer", { exact: true })).toBeVisible({
+        timeout: 35_000,
+      });
       await visit(guest, channel.id);
-      await room.getByRole("button", { name: "Call channel members", exact: true }).click();
-      await expect(room.getByRole("button", { name: "Cancel ringing", exact: true })).toBeVisible();
+      await callAgain.click();
+      await expect(absentMember.getByText("Calling…", { exact: true })).toBeVisible();
       const incoming = guest.page.getByRole("region", {
         name: "Incoming meeting call",
         exact: true,
@@ -203,9 +222,11 @@ for (const theme of reviewThemes("light")) {
       await captureMeetingScreen(guest.page, theme, "incoming-call");
       await incoming.getByRole("button", { name: "Decline", exact: true }).click();
       await expect(incoming).toHaveCount(0);
-      await expect(
-        room.getByRole("button", { name: "Call channel members", exact: true }),
-      ).toBeVisible();
+      await expect(absentMember.getByText("Declined", { exact: true })).toBeVisible();
+      await expect(callAgain).toBeEnabled();
+      await captureMeetingScreen(meeting, theme, "declined-call-again-synthetic-media");
+      if (chatOpen) await room.getByRole("button", { name: "Meeting chat", exact: true }).click();
+      else await people.getByRole("button", { name: "Close participants", exact: true }).click();
       guestMeeting = await openMeetingWindow(
         guest.page,
         guest.page

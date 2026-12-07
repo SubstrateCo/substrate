@@ -6,46 +6,22 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useEffect, useSyncExternalStore } from "react";
 
-import { cancelMeetingRing, createMeetingRing, respondMeetingRing } from "@/api/meetings/rings";
+import { respondMeetingRing } from "@/api/meetings/rings";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { FloatingNotice } from "@/components/feedback/floating-notice";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
+import { useRingSound } from "@/components/meetings/ringing/use-ring-sound";
 import type { MeetingSoundController } from "@/components/meetings/sounds";
 import type { MeetingOutputStatus } from "@/components/meetings/sounds/output-routing";
 import { PersonAvatar } from "@/components/people/person-avatar";
 import { Button } from "@/components/ui/button";
 import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
-import type { Conversation } from "@/lib/messaging/conversations";
-import {
-  meetingRingInboxOptions,
-  meetingRingListOptions,
-  pendingMeetingRings,
-} from "@/queries/meetings/rings";
-import { useConversationMembers } from "@/queries/messaging/conversations/conversations";
+import { meetingRingInboxOptions, pendingMeetingRings } from "@/queries/meetings/rings";
 import { conversationsQueryOptions, loadConversation } from "@/queries/messaging/options";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
-import { PhoneIncoming, PhoneOutgoing } from "lucide-react";
+import { PhoneIncoming } from "lucide-react";
 import { toast } from "sonner";
-
-/** Rings while `ring` is pending, and stops when it ends. Incoming rings unlock audio first. */
-function useRingSound(
-  sounds: MeetingSoundController | undefined,
-  ring: { id: string; expiresAt: string } | undefined,
-  direction: "incoming" | "outgoing",
-) {
-  const ringId = ring?.id;
-  const expiresAt = ring?.expiresAt;
-  useEffect(() => {
-    if (!sounds) return;
-    if (!ringId || !expiresAt) {
-      sounds.setRing(null);
-      return;
-    }
-    if (direction === "incoming") void sounds.activate();
-    sounds.setRing({ id: ringId, direction, expiresAt: Date.parse(expiresAt) });
-  }, [direction, expiresAt, ringId, sounds]);
-}
 
 export function MeetingRingSoundNotice({
   sounds,
@@ -201,107 +177,5 @@ export function MeetingRingInbox({ organizationId }: { organizationId: string })
       ring={ring}
       onResponded={() => void inbox.refetch()}
     />
-  );
-}
-
-export function MeetingCallingMembers({
-  organizationId,
-  conversation,
-  callId,
-  participantId,
-  sounds,
-  presentActorIds,
-}: {
-  organizationId: string;
-  conversation: Conversation;
-  callId: string;
-  participantId: string;
-  sounds: MeetingSoundController;
-  presentActorIds: string[];
-}) {
-  const live = useRealtimeLive(organizationId);
-  const rings = useQuery(meetingRingListOptions(organizationId, conversation.id, callId, live));
-  // A ring ends at its expiry without a fetch: stop showing it then.
-  const now = useExpiryTime(rings.data?.rings.map((ring) => ring.expiresAt));
-  const pending = pendingMeetingRings(rings.data?.rings ?? [], now);
-  const members = useConversationMembers(organizationId, conversation) ?? [];
-  const targets = members.filter(
-    (member) => member.type === "human" && !presentActorIds.includes(member.actorId),
-  );
-  const call = useMutation({
-    mutationFn: async (requests: { targetActorId: string; requestId: string }[]) => {
-      const results = await Promise.allSettled(
-        requests.map((request) =>
-          createMeetingRing({
-            data: {
-              organizationId,
-              conversationId: conversation.id,
-              callId,
-              participantId,
-              ...request,
-            },
-          }),
-        ),
-      );
-      if (results.length && results.every((result) => result.status === "rejected"))
-        throw new Error("No eligible channel members could be called.");
-    },
-    onError: (error) => toast.error(actionErrorMessage(error, "Couldn’t update the call.")),
-    onSettled: () => {
-      void rings.refetch();
-    },
-  });
-  const cancel = useMutation({
-    mutationFn: () =>
-      Promise.all(
-        pending.map((ring) => cancelMeetingRing({ data: { organizationId, ringId: ring.id } })),
-      ),
-    onSuccess: () => {
-      sounds.setRing(null);
-      void rings.refetch();
-    },
-    onError: (error) => toast.error(actionErrorMessage(error, "Couldn’t update the call.")),
-  });
-  useRingSound(sounds, pending[0], "outgoing");
-  if (!targets.length && !pending.length) return null;
-  // Sits inline in the room's fixed status row; its text truncates instead of wrapping.
-  return (
-    <div className="flex min-w-0 shrink items-center gap-2">
-      <p role="status" className="hidden min-w-0 truncate text-xs text-muted-foreground md:block">
-        {pending.length
-          ? `Calling ${pending.length} ${pending.length === 1 ? "channel member" : "channel members"}…`
-          : "Call people who already have channel access."}
-      </p>
-      {pending.length ? (
-        <Button
-          variant="outline"
-          size="sm"
-          className="shrink-0"
-          disabled={cancel.isPending}
-          onClick={() => cancel.mutate()}
-        >
-          Cancel ringing
-        </Button>
-      ) : (
-        <Button
-          variant="outline"
-          size="sm"
-          className="shrink-0"
-          disabled={call.isPending || !targets.length}
-          onClick={() => {
-            void sounds.activate();
-            call.mutate(
-              targets.map((member) => ({
-                targetActorId: member.actorId,
-                requestId: crypto.randomUUID(),
-              })),
-            );
-          }}
-        >
-          <PhoneOutgoing />
-          Call channel members
-        </Button>
-      )}
-    </div>
   );
 }

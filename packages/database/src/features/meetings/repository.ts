@@ -696,7 +696,7 @@ export function createMeetingRepository(
           );
         if (!candidate) throw new ConflictError("The meeting changed. Try again.");
         const call = await claimCall(tx, candidate);
-        // The person who starts a call rings every member of a direct or group conversation.
+        // The person who starts a call rings every member of the conversation.
         const { channel, member, members } = await access(
           tx,
           conversationId,
@@ -755,8 +755,7 @@ export function createMeetingRepository(
             threadId: message!.threadId,
           }))
             effectsFor(tx).hint(hint);
-          if (!threadId && (channel.kind === "dm" || channel.kind === "group"))
-            await ringMeetingMembers(tx, call, endpoint, members);
+          await ringMeetingMembers(tx, call, endpoint, members);
         }
         // A started call is new to every view of the conversation; a join only to the call.
         hintCall(tx, call, !started);

@@ -29,6 +29,8 @@ async function started(emails = ["bob@example.com"]) {
   });
   await meetings().enable(channel.id);
   const joined = await meetings().join(channel.id);
+  // These tests ring by hand; `conversation-calls.test.ts` covers the rings a call start sends.
+  await f.db.delete(meetingRings).where(eq(meetingRings.callId, joined.snapshot.call!.id));
   return {
     organizationId: f.orgA,
     conversationId: channel.id,
@@ -259,8 +261,12 @@ test("caller leave and rejoin cannot revive a ring from the old endpoint", async
   expect(await rings("bob").inbox()).toEqual({ rings: [] });
   const [stored] = await f.db.select().from(meetingRings).where(eq(meetingRings.id, ring.id));
   expect(stored?.state).toBe("cancelled");
-  await meetings().join(input.conversationId);
-  expect(await rings("bob").inbox()).toEqual({ rings: [] });
+  // The rejoin starts a new call, which rings Bob for that call only.
+  const rejoined = await meetings().join(input.conversationId);
+  expect((await rings("bob").inbox()).rings.map((r) => r.callId)).toEqual([
+    rejoined.snapshot.call!.id,
+  ]);
+  expect(rejoined.snapshot.call!.id).not.toBe(input.callId);
 });
 
 test("call end suppresses rings even before physical cleanup", async () => {
