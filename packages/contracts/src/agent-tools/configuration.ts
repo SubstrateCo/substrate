@@ -36,6 +36,7 @@ function harnessAgent(
   const installed = enabledStartupSkills(apps);
   return {
     id: agent.id,
+    name: agent.name,
     harness: agent.harness,
     model: agent.model,
     memoryModel: agent.memoryModel,
@@ -66,13 +67,16 @@ function harnessAgent(
 /** The runtime configuration of an organization's agents. */
 export function harnessConfiguration(input: {
   organizationId: string;
+  /** The workspace's name, when the host knows it. The agents' MCP server shows it. */
+  organizationName?: string;
   agents: readonly RuntimeAgentDefinition[];
   enabledApps?: readonly AppId[];
 }): HarnessConfiguration {
   return {
     organizationId: input.organizationId,
-    agents: input.agents.map((agent) =>
-      harnessAgent(input.organizationId, agent, input.enabledApps ?? []),
-    ),
+    agents: input.agents.map((agent) => ({
+      ...harnessAgent(input.organizationId, agent, input.enabledApps ?? []),
+      organizationName: input.organizationName,
+    })),
   };
 }

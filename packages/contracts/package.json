@@ -27,6 +27,7 @@
     "./presence": "./src/presence/index.ts",
     "./harness-runtime": "./src/harness-runtime/index.ts",
     "./harness-runtime/discovery": "./src/harness-runtime/mcp/discovery.ts",
+    "./harness-runtime/server-identity": "./src/harness-runtime/mcp/server-identity.ts",
     "./agent-tools": "./src/agent-tools/index.ts",
     "./agent-tools/mcp": "./src/agent-tools/mcp.ts",
     "./agent-tools/tools": "./src/agent-tools/tools/index.ts",

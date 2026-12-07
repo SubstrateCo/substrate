@@ -108,7 +108,7 @@ async function serviceFixture(
   const registeredOrganizations: string[] = [];
   const syncedOrganizations: string[] = [];
   const claims: z.core.util.JSONType[] = [];
-  let catalog: AgentCatalog = { agents: [], runSettings: [] };
+  let catalog: AgentCatalog = { agents: [], organizations: [], runSettings: [] };
   const ok = (data: z.core.util.JSONType) => Response.json({ success: true, data });
   const serviceOptions = {
     backend,
@@ -215,6 +215,7 @@ async function serviceFixture(
           maxConcurrentTurns: 3,
           avatar: "100000",
         })),
+        organizations: organizations.map((id) => ({ id, name: id })),
         runSettings: organizations.map((organization) => ({
           agentId: `agent-${organization}`,
           homeDevice: { id: "device-1", name: "Laptop", online: true, current: true },

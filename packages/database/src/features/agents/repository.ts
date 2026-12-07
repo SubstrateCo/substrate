@@ -17,7 +17,7 @@ import { deviceOnline, findDevice } from "../../core/devices/repository";
 import { desktopDevices } from "../../core/devices/schema";
 import { effectsFor } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
-import { member } from "../../core/organizations/schema";
+import { member, organization } from "../../core/organizations/schema";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { endMovedLeases } from "../agent-work/host/leases/lease";
 import { endAgentTurns, endDeletedAgentWork } from "../agent-work/turns/stop";
@@ -96,7 +96,7 @@ export function createAgentRepository(
   async function createAgent(
     values: Omit<typeof userAgents.$inferInsert, "id" | "userId" | "organizationId" | "avatarCode">,
   ) {
-    const organization = await memberOrganization();
+    const workspaceId = await memberOrganization();
     const homeDeviceId = (await currentDevice())?.id ?? null;
     const id = newId();
     return db.transaction(async (tx) => {
@@ -106,26 +106,29 @@ export function createAgentRepository(
           ...values,
           id,
           userId,
-          organizationId: organization,
+          organizationId: workspaceId,
           avatarCode: generateAvatarCode(id),
           homeDeviceId,
         })
         .returning();
-      await createActor(tx, { organizationId: organization, type: "agent", userAgentId: id });
+      await createActor(tx, { organizationId: workspaceId, type: "agent", userAgentId: id });
       return rows;
     });
   }
   return {
     async list(options: ListAgentsInput = {}): Promise<AgentCatalog> {
-      const organization = options.allOrganizations
+      const inWorkspace = options.allOrganizations
         ? undefined
         : eq(userAgents.organizationId, activeOrganization());
+      // The workspace name rides on the same statement: one join on the organization's key.
       const rows = await db
         .select({
           agent: userAgents,
+          organizationName: organization.name,
           device: { id: desktopDevices.id, name: desktopDevices.name, online: deviceOnline },
         })
         .from(userAgents)
+        .innerJoin(organization, eq(organization.id, userAgents.organizationId))
         .leftJoin(
           desktopDevices,
           and(
@@ -133,7 +136,7 @@ export function createAgentRepository(
             eq(desktopDevices.userId, userAgents.userId),
           ),
         )
-        .where(and(eq(userAgents.userId, userId), organization, isNull(userAgents.deletedAt)));
+        .where(and(eq(userAgents.userId, userId), inWorkspace, isNull(userAgents.deletedAt)));
       const ids = rows.map((row) => row.agent.id);
       const overrides = ids.length
         ? await db
@@ -142,8 +145,12 @@ export function createAgentRepository(
             .where(inArray(userAgentTriggers.userAgentId, ids))
         : [];
       const current = await currentDevice();
+      const organizations = new Map(
+        rows.map((row) => [row.agent.organizationId, row.organizationName]),
+      );
       return {
         agents: rows.map((row) => configuration(row.agent)),
+        organizations: [...organizations].map(([id, name]) => ({ id, name })),
         runSettings: rows.map(({ agent, device }) => ({
           agentId: agent.id,
           homeDevice: device?.id ? { ...device, current: device.id === current?.id } : null,

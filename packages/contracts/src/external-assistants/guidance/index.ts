@@ -1,7 +1,9 @@
 export {
   EXTERNAL_INSTRUCTIONS_HEAD_LIMIT,
+  externalIdentitySentence,
   externalInstructions,
   externalInstructionsHead,
+  externalServerInfo,
 } from "./instructions.ts";
 export { externalPolicy } from "./policy.ts";
 export {

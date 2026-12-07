@@ -5,6 +5,7 @@ export * from "./kinds.ts";
 export * from "./local.ts";
 export * from "./mcp/catalog.ts";
 export * from "./mcp/connections.ts";
+export * from "./mcp/server-identity.ts";
 export * from "./mcp/tools.ts";
 export * from "./models.ts";
 export * from "./requests.ts";

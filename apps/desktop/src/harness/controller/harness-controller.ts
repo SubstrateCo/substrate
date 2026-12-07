@@ -327,7 +327,8 @@ export function createHarnessController(options: {
       if (method === "synchronize") {
         const sync = capture();
         // Each organization with agents homed here, and the active one, which the window shows.
-        const homed = homedAgentsByOrganization(await authority.catalog());
+        const catalog = await authority.catalog();
+        const homed = homedAgentsByOrganization(catalog);
         if (!homed.has(auth.organizationId)) homed.set(auth.organizationId, []);
         const configurations = await Promise.all(
           [...homed].map(async ([organizationId, agents]) =>
@@ -335,6 +336,8 @@ export function createHarnessController(options: {
               agents,
               enabledApps: (await authority.appSettings(organizationId)).enabledApps,
               organizationId,
+              organizationName: catalog.organizations.find((entry) => entry.id === organizationId)
+                ?.name,
             }),
           ),
         );

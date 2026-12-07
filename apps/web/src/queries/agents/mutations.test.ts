@@ -21,6 +21,7 @@ const agent = (id: string, avatar: string): AgentConfiguration => ({
 });
 const catalog = (): AgentCatalog => ({
   agents: [agent("a1", "100000"), agent("a2", "111111")],
+  organizations: [],
   runSettings: [],
 });
 

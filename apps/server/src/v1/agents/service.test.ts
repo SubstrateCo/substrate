@@ -21,7 +21,7 @@ test("agent reads and avatar changes use the resolved owner repository without a
   const avatar = "131005";
   const configuration = { ...input, id, organizationId: "org-a", avatar };
   const setAvatar = mock(async () => ({ result: configuration, hints: [] }));
-  const catalog = { agents: [], runSettings: [] };
+  const catalog = { agents: [], organizations: [], runSettings: [] };
   const list = mock(async () => catalog);
   scope.owner = {
     ...scope.owner,

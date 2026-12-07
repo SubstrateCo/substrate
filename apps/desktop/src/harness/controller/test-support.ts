@@ -110,6 +110,10 @@ export function fixture(
         success: true,
         data: {
           agents,
+          organizations: [...new Set(agents.map((agent) => agent.organizationId))].map((id) => ({
+            id,
+            name: `Workspace ${id}`,
+          })),
           runSettings: agents.map((agent) => ({
             agentId: agent.id,
             homeDevice: {

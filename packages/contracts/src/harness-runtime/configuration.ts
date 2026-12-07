@@ -11,6 +11,10 @@ const managedSkillSchema = harnessSkillSchema.extend({ installed: z.boolean() })
 /** One agent as the runtime runs it. The host computes its instructions, skills and tools. */
 const harnessAgentSchema = z.object({
   id: z.string(),
+  /** The agent's name, which its host MCP server shows. */
+  name: z.string().optional(),
+  /** The name of the agent's workspace, which its host MCP server shows. */
+  organizationName: z.string().optional(),
   harness: z.enum(harnessKinds),
   model: z.string().optional(),
   memoryModel: z.string().optional(),

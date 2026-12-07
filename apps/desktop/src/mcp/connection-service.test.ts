@@ -52,6 +52,7 @@ const home = (agentId: string, current: boolean): AgentCatalog["runSettings"][nu
 /** agent-1 runs on this desktop; agent-2 runs on another one. */
 const catalog: AgentCatalog = {
   agents: [agent("agent-1"), agent("agent-2")],
+  organizations: [],
   runSettings: [home("agent-1", true), home("agent-2", false)],
 };
 

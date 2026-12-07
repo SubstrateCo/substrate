@@ -3,7 +3,10 @@ import {
   toolCallPolicy,
   type ToolDefinition,
 } from "@substrate/contracts/agent-tools/tools";
-import { externalInstructions } from "@substrate/contracts/external-assistants/guidance";
+import {
+  externalInstructions,
+  externalServerInfo,
+} from "@substrate/contracts/external-assistants/guidance";
 import { externalToolsFor } from "@substrate/contracts/external-assistants/tools";
 import { DiscoveryError, executeInput } from "@substrate/contracts/harness-runtime/discovery";
 import type { ServiceErrorCode } from "@substrate/contracts/result";
@@ -24,11 +27,13 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
   type CallToolResult,
+  type Implementation,
   type Tool,
 } from "@modelcontextprotocol/sdk/types.js";
 import { z, ZodError } from "zod";
 
-const serverInfo = { name: "substrate", version: "1.0.0" };
+/** The stable machine name. initialize adds the assistant's title and description. */
+const serverInfo: Implementation = { name: "substrate", version: "1.0.0" };
 
 const rpcMessage = z.looseObject({ method: z.string().optional() });
 /** A JSON-RPC message or batch, as far as the endpoint reads it. The SDK checks the rest. */
@@ -66,7 +71,11 @@ function describe(name: string, tool: ToolDefinition): Tool {
 
 const toolLists = new WeakMap<ExternalToolCatalog, Tool[]>();
 
-/** The direct tools, then search and execute. Built once per set of enabled apps. */
+/**
+ * The direct tools, then search and execute. Built once per set of enabled apps. Descriptions
+ * name no assistant or workspace: clients cache tool lists, and names in every description would
+ * cost context. get_overview says which assistant and workspace this server is.
+ */
 function toolList(catalog: ExternalToolCatalog) {
   let tools = toolLists.get(catalog);
   if (!tools) {
@@ -154,15 +163,20 @@ export async function handleMcpRequest(
   };
   const methods = methodsOf(body);
   let instructions: string | undefined;
+  let info: Implementation = serverInfo;
   if (methods.has("initialize") || methods.has("tools/list")) {
     const found = await (setup ??= service.setup(assistant));
     if (!found) return null;
-    if (methods.has("initialize")) instructions = externalInstructions(found);
+    if (methods.has("initialize")) {
+      instructions = externalInstructions(found);
+      // Which assistant and workspace this server is, for a client with several connected.
+      info = { ...serverInfo, ...externalServerInfo(found) };
+    }
   }
   // Capabilities are registered on the low-level server, not passed to McpServer: given them,
   // McpServer installs its own tool handlers and advertises listChanged, which a stateless server
   // can never send. The handlers below serve memoised lists and keep error text in this file.
-  const mcp = new McpServer(serverInfo, { instructions });
+  const mcp = new McpServer(info, { instructions });
   mcp.server.registerCapabilities({ tools: {} });
   mcp.server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: toolList(externalToolCatalog((await readSetup()).enabledApps)),

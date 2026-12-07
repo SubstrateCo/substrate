@@ -199,7 +199,11 @@ export class DesktopSessionAuthority {
     const catalog = await this.catalog();
     const agents = catalog.agents.filter((agent) => agent.organizationId === organizationId);
     const ids = new Set(agents.map((agent) => agent.id));
-    return { agents, runSettings: catalog.runSettings.filter((entry) => ids.has(entry.agentId)) };
+    return {
+      agents,
+      organizations: catalog.organizations.filter((entry) => entry.id === organizationId),
+      runSettings: catalog.runSettings.filter((entry) => ids.has(entry.agentId)),
+    };
   }
 
   /** Every agent of the account, in all its organizations. */

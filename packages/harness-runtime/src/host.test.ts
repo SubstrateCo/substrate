@@ -212,6 +212,32 @@ const open = {
   mcpServers: [],
 };
 
+test("a session's host server names the agent and the workspace from its configuration", async () => {
+  const native = fakeNative();
+  const { provider } = testToolProvider();
+  const created = await createHarnessHost({
+    accountDirectory: root,
+    connect: native.connect,
+    tools: {
+      ...provider,
+      serverFor: ({ agentName, organizationName }) => ({
+        ...provider.server,
+        title: `${agentName} · ${organizationName}`,
+      }),
+    },
+  });
+  try {
+    await created.configure({
+      organizationId: "org-a",
+      agents: [agent({ name: "Scout", organizationName: "Acme" })],
+    });
+    await created.execute(open);
+    expect(native.state.context?.lease?.endpoint?.server.title).toBe("Scout · Acme");
+  } finally {
+    await created.dispose();
+  }
+});
+
 test("old prefix files go at start and when their last session closes", async () => {
   const folder = join(root, "orgs", "org-a", agentId);
   const prefixes = join(folder, ".substrate", "prefixes");

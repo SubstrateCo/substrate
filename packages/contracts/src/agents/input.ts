@@ -70,6 +70,8 @@ const agentRunSettings = z.object({
 export type AgentRunSettings = z.infer<typeof agentRunSettings>;
 export const agentCatalogSchema = z.object({
   agents: z.array(agentConfiguration),
+  /** The workspace of each listed agent, by name. A host shows it in its agents' MCP server. */
+  organizations: z.array(z.object({ id: z.string(), name: z.string() })).default([]),
   runSettings: z.array(agentRunSettings),
 });
 export type AgentCatalog = z.infer<typeof agentCatalogSchema>;

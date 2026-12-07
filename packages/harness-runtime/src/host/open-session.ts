@@ -83,6 +83,8 @@ export async function openNativeSession(
     ? options.issueLease?.({
         organizationId: command.organizationId,
         agentId: agent.id,
+        agentName: agent.name,
+        organizationName: agent.organizationName,
         sessionId: command.sessionId,
         tools,
         folder,

@@ -1,10 +1,13 @@
 import { approvalPendingCode } from "../agent-work/requests/proposals.ts";
 import { MAX_FILE_BYTES } from "../files/input.ts";
 import { substrateMcpServerId } from "../harness-runtime/mcp/connections.ts";
+import { identityName } from "../harness-runtime/mcp/server-identity.ts";
 import {
   FileReadError,
   type ToolCallResult,
   type ToolProvider,
+  type ToolServerIdentity,
+  type ToolServerScope,
 } from "../harness-runtime/mcp/tools.ts";
 import type { LocalToolProxy, WorkspaceApiProxy, WorkspaceApiResult } from "./mcp.ts";
 import { uploadFilePathInput } from "./tools/files.ts";
@@ -23,6 +26,28 @@ const server = {
     "Substrate search discovers operations, not records. For workspace records, load search {name: 'search'} if needed, then execute {name: 'search', input} with the workspace query and filters. " +
     "The substrate-* skills explain multi-step workflows. Only tools offered to this session are available.",
 };
+
+/**
+ * The server as one agent's sessions see it: its names tell the agent's other MCP servers apart.
+ * Without the workspace's name, the text names the agent and the organization ID.
+ */
+function serverFor({
+  agentName,
+  organizationId,
+  organizationName,
+}: ToolServerScope): ToolServerIdentity {
+  const agent = identityName(agentName);
+  const named = organizationName ? identityName(organizationName) : undefined;
+  const workspace = named
+    ? `the "${named}" workspace of Substrate`
+    : `Substrate workspace ${identityName(organizationId, 64)}`;
+  return {
+    ...server,
+    title: `Substrate · ${named ?? agent}`,
+    description: `"${agent}" in ${workspace}.`,
+    instructions: `This server is "${agent}", an agent in ${workspace}. ${server.instructions}`,
+  };
+}
 
 // oxlint-disable-next-line deslop/prefer-literal-union -- Workspace errors use an open string code; unknown codes need the default hint.
 function errorHint(code: string) {
@@ -177,6 +202,7 @@ interface AgentToolHandlers {
 export function agentToolProvider(handlers: AgentToolHandlers = {}): ToolProvider<TurnContext> {
   return {
     server,
+    serverFor,
     discovery: {
       search: "search",
       execute: "execute",

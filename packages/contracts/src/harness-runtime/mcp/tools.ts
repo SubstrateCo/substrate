@@ -19,7 +19,18 @@ export type OffloadedOutput = z.infer<typeof offloadedOutput>;
 export interface ToolServerIdentity {
   name: string;
   version: string;
+  /** A display name that tells this server apart from the agent's other MCP servers. */
+  title?: string;
+  description?: string;
   instructions: string;
+}
+
+/** Whom a session's host MCP server serves. */
+export interface ToolServerScope {
+  agentName: string;
+  organizationId: string;
+  /** Absent when the host does not know it; the server then names the organization by ID. */
+  organizationName?: string;
 }
 
 /** A host tool as the runtime's MCP servers offer it. */
@@ -111,6 +122,8 @@ export type ToolCallResult =
  */
 export interface ToolProvider<Binding = unknown> {
   readonly server: ToolServerIdentity;
+  /** The server as one agent's sessions see it. Without it, every session gets `server`. */
+  serverFor?(scope: ToolServerScope): ToolServerIdentity;
   /** Optional compact discovery surface. Names and direct operations belong to the host. */
   readonly discovery?: { search: string; execute: string; direct: readonly string[] };
   /** Result fields that say whether a list page has more. Offload summaries name them. */
