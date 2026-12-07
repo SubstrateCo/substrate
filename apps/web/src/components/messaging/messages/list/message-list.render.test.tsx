@@ -46,6 +46,7 @@ const message = (index: number): Message => ({
   reactions: [],
   authorImage: null,
   authorAvatar: null,
+  authorProvider: null,
   editedAt: null,
   deletedAt: null,
   settledAt: null,

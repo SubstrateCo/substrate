@@ -11,6 +11,7 @@ const member = (userId: string, organizationId = "org"): ConversationMember => (
   name: userId,
   image: null,
   avatar: null,
+  provider: null,
   organizationId,
   external: organizationId !== "org",
 });

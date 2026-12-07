@@ -1,7 +1,7 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import { discussionAgentContainerTypes } from "@substrate/contracts/records";
 
-import { joinedActorAvatar } from "../../../core/actors/avatar";
+import { joinedActorAvatar, joinedActorProvider } from "../../../core/actors/avatar";
 import { joinActorAccount, joinedActorName } from "../../../core/actors/joined-profile";
 import { actors } from "../../../core/actors/schema";
 import { effectsFor } from "../../../core/effects";
@@ -89,6 +89,7 @@ export function discussionAgentOperations(
               actorId: actors.entityId,
               name: joinedActorName(),
               avatar: joinedActorAvatar(),
+              provider: joinedActorProvider(),
               agentId: ownAgentId(scope.userId),
             })
             .from(discussionAgentDefaults)

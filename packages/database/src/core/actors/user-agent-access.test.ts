@@ -108,6 +108,7 @@ test("agent-created records belong to the owner and keep agent activity attribut
     email: null,
     image: null,
     avatar: "100000",
+    provider: null,
   });
   const task = await agent.tasks.create({
     projectEntityId: project.entityId,
@@ -157,6 +158,7 @@ test("other members cannot see or assign a user's local agent, but see it on ass
       email: null,
       image: null,
       avatar: "100000",
+      provider: null,
     });
   await f.db
     .update(entities)
@@ -178,6 +180,7 @@ test("other members cannot see or assign a user's local agent, but see it on ass
     email: null,
     image: null,
     avatar: "100000",
+    provider: null,
   });
 });
 

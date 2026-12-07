@@ -1,14 +1,18 @@
 import { generateAvatarCode } from "@substrate/agent-avatars/config";
 import { externalAssistantLimits } from "@substrate/contracts/external-assistants";
+import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { activeActorCondition } from "../../../core/actors/access";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { actors, externalAssistantCredentials, externalAssistants, member } from "../../../schema";
 import { setupDatabase } from "../../../testing/database/database";
+import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
+import { externalAssistantRepositories } from "./committed";
 import {
   authenticateExternalKey,
   createExternalAssistantRepository,
+  externalAssistantFirstContactHint,
   hashExternalKey,
 } from "./repository";
 import { expect, test } from "bun:test";
@@ -109,10 +113,16 @@ test("issuing a key replaces the previous one and stores only its hash", async (
     name: "Muse",
     disabledApps: [],
   };
-  expect(await authenticateExternalKey(f.db, first.key)).toEqual(identity);
+  expect(await authenticateExternalKey(f.db, first.key)).toEqual({
+    ...identity,
+    firstContact: true,
+  });
   const second = await owner.issueKey(id);
   expect(await authenticateExternalKey(f.db, first.key)).toBeNull();
-  expect(await authenticateExternalKey(f.db, second.key)).toEqual(identity);
+  expect(await authenticateExternalKey(f.db, second.key)).toEqual({
+    ...identity,
+    firstContact: true,
+  });
   const stored = await f.db
     .select({ keyHash: externalAssistantCredentials.keyHash })
     .from(externalAssistantCredentials)
@@ -127,7 +137,7 @@ test("issuing a key replaces the previous one and stores only its hash", async (
   });
 });
 
-test("authentication records a key's use at most once a minute", async () => {
+test("authentication records a key's use at most once a minute, and reports only its first contact", async () => {
   const owner = assistants();
   const { id } = await owner.create(muse);
   const { key } = await owner.issueKey(id);
@@ -138,18 +148,56 @@ test("authentication records a key's use at most once a minute", async () => {
         .from(externalAssistantCredentials)
         .where(eq(externalAssistantCredentials.keyHash, hashExternalKey(key)))
     )[0]!.at;
-  await authenticateExternalKey(f.db, key);
+  const recorded = recordQueries();
+  expect((await authenticateExternalKey(recorded.db, key))?.firstContact).toBe(true);
+  // The read and the guarded update: first contact costs no extra statement.
+  expect(recorded.queries).toHaveLength(2);
   const first = await lastUsed();
   expect(first).toBeInstanceOf(Date);
-  await authenticateExternalKey(f.db, key);
+  expect((await authenticateExternalKey(f.db, key))?.firstContact).toBe(false);
   expect(await lastUsed()).toEqual(first);
   const old = new Date(Date.now() - 120_000);
   await f.db
     .update(externalAssistantCredentials)
     .set({ lastUsedAt: old })
     .where(eq(externalAssistantCredentials.keyHash, hashExternalKey(key)));
-  await authenticateExternalKey(f.db, key);
+  expect((await authenticateExternalKey(f.db, key))?.firstContact).toBe(false);
   expect((await lastUsed())!.getTime()).toBeGreaterThan(old.getTime());
+});
+
+test("the first-contact hint refreshes only the owner's assistant settings", () => {
+  expect(externalAssistantFirstContactHint("alice")).toEqual({
+    result: null,
+    hints: [{ audience: realtimeKeys.user("alice"), domain: "agents" }],
+  });
+});
+
+test("the owner changes the assistant's look; members are told, and a malformed code is refused", async () => {
+  const { id, avatar } = await assistants().create(muse);
+  const chosen = avatar === "131005" ? "141005" : "131005";
+  const committed = await externalAssistantRepositories(f.db)("alice", f.orgA).update({
+    id,
+    avatar: chosen,
+  });
+  expect(committed.result.avatar).toBe(chosen);
+  expect(committed.hints).toContainEqual({
+    audience: realtimeKeys.organization(f.orgA),
+    domain: "profile",
+  });
+  const stored = async () =>
+    (
+      await f.db
+        .select({ code: externalAssistants.avatarCode })
+        .from(externalAssistants)
+        .where(eq(externalAssistants.id, id))
+    )[0]!.code;
+  expect(await stored()).toBe(chosen);
+  // "1zzzzz" fits the column's check but names no preset.
+  for (const malformed of ["", "1ABCDE", "1zzzzz", "1a3f0c0"])
+    expect(await rejection(assistants().update({ id, avatar: malformed }))).toBeInstanceOf(
+      ValidationError,
+    );
+  expect(await stored()).toBe(chosen);
 });
 
 test("authentication fails for malformed keys, disabled or removed assistants, and a departed owner", async () => {

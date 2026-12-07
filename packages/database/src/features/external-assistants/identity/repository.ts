@@ -1,4 +1,5 @@
 import { generateAvatarCode } from "@substrate/agent-avatars/config";
+import { agentAvatarCode } from "@substrate/contracts/agents";
 import {
   externalAssistantLimits,
   externalKeyPrefix,
@@ -17,14 +18,14 @@ import { activeActorCondition } from "../../../core/actors/access";
 import { externalAssistants } from "../../../core/actors/external-assistants.schema";
 import { createActor } from "../../../core/actors/provisioning/provisioning";
 import { actors } from "../../../core/actors/schema";
-import { effectsFor } from "../../../core/effects";
+import { effectsFor, type Committed } from "../../../core/effects";
 import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { member } from "../../../core/organizations/schema";
 import { AccessDeniedError, ValidationError, violatedConstraint } from "../../../errors";
 import { deleteExternalAssistantDirectMessages } from "../../messaging/conversations/direct-messages/agent-dms";
 import { externalAssistantCredentials } from "./credentials.schema";
-import { and, count, eq, isNull, lt, or, sql } from "drizzle-orm";
+import { and, count, eq, isNull, lt, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 
 type AssistantRow = typeof externalAssistants.$inferSelect;
@@ -89,7 +90,9 @@ export function createExternalAssistantRepository(
       eq(externalAssistants.organizationId, organizationId),
       isNull(externalAssistants.deletedAt),
     );
-  /** `shown` is true when members see the change: the assistant's name or whether it is on. */
+  /**
+   * `shown` is true when members see the change: the assistant's name, look or whether it is on.
+   */
   function changed(tx: DatabaseExecutor, shown: boolean) {
     effectsFor(tx).hint({ audience: realtimeKeys.user(userId), domain: "agents" });
     if (shown)
@@ -177,6 +180,11 @@ export function createExternalAssistantRepository(
       if (input.instructions !== undefined) values.instructions = input.instructions;
       if (input.enabled !== undefined) values.enabled = input.enabled;
       if (input.disabledApps !== undefined) values.disabledApps = input.disabledApps;
+      if (input.avatar !== undefined) {
+        if (!agentAvatarCode.safeParse(input.avatar).success)
+          throw new ValidationError("Choose a look from the avatar picker.");
+        values.avatarCode = input.avatar;
+      }
       if (!Object.keys(values).length) return read(db, input.id);
       const [row] = await db
         .update(externalAssistants)
@@ -184,7 +192,12 @@ export function createExternalAssistantRepository(
         .where(own(input.id))
         .returning({ id: externalAssistants.id });
       if (!row) throw new AccessDeniedError();
-      changed(db, values.name !== undefined || values.enabled !== undefined);
+      changed(
+        db,
+        values.name !== undefined ||
+          values.enabled !== undefined ||
+          values.avatarCode !== undefined,
+      );
       return read(db, row.id);
     },
     /**
@@ -262,6 +275,11 @@ export interface ExternalAssistantIdentity {
   disabledApps: (typeof externalAssistants.$inferSelect)["disabledApps"];
 }
 
+export interface AuthenticatedExternalAssistant extends ExternalAssistantIdentity {
+  /** This call was the key's first use. Publish `externalAssistantFirstContactHint` once. */
+  firstContact: boolean;
+}
+
 /**
  * Trusted, for the server's authentication layer: the assistant a key names, while the key is
  * live, the assistant is on and its actor is active. Records the key's use at most once a minute.
@@ -270,7 +288,7 @@ export interface ExternalAssistantIdentity {
 export async function authenticateExternalKey(
   db: DatabaseExecutor,
   key: string,
-): Promise<ExternalAssistantIdentity | null> {
+): Promise<AuthenticatedExternalAssistant | null> {
   if (!isExternalKey(key)) return null;
   const [row] = await db
     .select({
@@ -317,18 +335,29 @@ export async function authenticateExternalKey(
     );
   if (!row) return null;
   const { credentialId, lastUsedAt, ...identity } = row;
-  if (!lastUsedAt || Date.now() - lastUsedAt.getTime() >= 60_000)
-    await db
-      .update(externalAssistantCredentials)
-      .set({ lastUsedAt: sql`now()` })
-      .where(
-        and(
-          eq(externalAssistantCredentials.id, credentialId),
-          or(
-            isNull(externalAssistantCredentials.lastUsedAt),
-            lt(externalAssistantCredentials.lastUsedAt, sql`now() - interval '1 minute'`),
-          ),
-        ),
-      );
-  return identity;
+  if (lastUsedAt && Date.now() - lastUsedAt.getTime() < 60_000)
+    return { ...identity, firstContact: false };
+  // A key read unused is updated only while it is still unused, so a returned row proves that
+  // this call changed it from NULL. Of concurrent first calls, only one gets the row.
+  const updated = await db
+    .update(externalAssistantCredentials)
+    .set({ lastUsedAt: sql`now()` })
+    .where(
+      and(
+        eq(externalAssistantCredentials.id, credentialId),
+        lastUsedAt
+          ? lt(externalAssistantCredentials.lastUsedAt, sql`now() - interval '1 minute'`)
+          : isNull(externalAssistantCredentials.lastUsedAt),
+      ),
+    )
+    .returning({ id: externalAssistantCredentials.id });
+  return { ...identity, firstContact: !lastUsedAt && updated.length > 0 };
+}
+
+/**
+ * The hint the server publishes when `authenticateExternalKey` reports a key's first contact: the
+ * owner's assistant settings show that it is connected.
+ */
+export function externalAssistantFirstContactHint(userId: string): Committed<null> {
+  return { result: null, hints: [{ audience: realtimeKeys.user(userId), domain: "agents" }] };
 }

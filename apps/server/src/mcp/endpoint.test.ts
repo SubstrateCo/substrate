@@ -1,5 +1,6 @@
 import { EXTERNAL_INSTRUCTIONS_HEAD_LIMIT } from "@substrate/contracts/external-assistants/guidance";
 import type { JsonValue } from "@substrate/contracts/json";
+import { realtimeKeys } from "@substrate/contracts/realtime";
 import type { Committed } from "@substrate/database";
 
 import { createExternalAssistantRepository } from "../../../../packages/database/src/features/external-assistants/identity/repository";
@@ -183,7 +184,9 @@ test("execute runs an allowed write, publishes its hints, and refuses a denied t
     input: { requestId: crypto.randomUUID(), projectId: project.entityId, title: "Draft notes" },
   });
   expect(created.structuredContent).toMatchObject({ title: "Draft notes" });
-  expect(published.map((committed) => committed.result)).toEqual([created.structuredContent]);
+  // The first call with a new key tells the owner's clients, once; then the write publishes.
+  expect(published.map((committed) => committed.result)).toEqual([null, created.structuredContent]);
+  expect(published[0]?.hints).toEqual([{ audience: realtimeKeys.user("alice"), domain: "agents" }]);
   const invalid = await callTool(app, key, "execute", {
     name: "create_task",
     input: { requestId: crypto.randomUUID(), projectId: project.entityId },

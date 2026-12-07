@@ -1,6 +1,7 @@
 import {
   authenticateExternalKey,
   executeExternalTool,
+  externalAssistantFirstContactHint,
   externalAssistantSetup,
   type ExternalAssistantIdentity,
   type ExternalToolArguments,
@@ -28,8 +29,16 @@ export function createExternalMcpService({
   // Read tools get file content as agent calls do. Uploads are not offered.
   const reader = storageFileReader(storage, images);
   return {
-    /** The assistant a key names while it is live, in one query. */
-    authenticate: (key: string) => authenticateExternalKey(db, key),
+    /**
+     * The assistant a key names while it is live, in one query. The first call with a key tells
+     * the owner's clients, so the settings show the connection without a poll.
+     */
+    async authenticate(key: string) {
+      const assistant = await authenticateExternalKey(db, key);
+      if (assistant?.firstContact)
+        await publish(externalAssistantFirstContactHint(assistant.userId));
+      return assistant;
+    },
     /** Names, apps and instructions for initialize, tools/list and search, in one query. */
     setup: (assistant: ExternalAssistantIdentity) => externalAssistantSetup(db, assistant),
     /**

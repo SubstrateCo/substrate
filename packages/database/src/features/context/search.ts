@@ -1,8 +1,10 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import type { ContextSearchBatchKind, ContextSearchKind } from "@substrate/contracts/context/input";
+import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
+import { joinedActorProvider } from "../../core/actors/avatar";
 import { externalAssistants } from "../../core/actors/external-assistants.schema";
 import { joinActorAccount, joinedActorName, memberPicture } from "../../core/actors/joined-profile";
 import { actors } from "../../core/actors/schema";
@@ -70,6 +72,8 @@ interface SearchResult {
   createdAt?: Date;
   agentId?: string;
   avatar?: AgentAvatarCode;
+  /** Set on an agent result: the external assistant's provider, or null for an internal agent. */
+  provider?: ExternalProvider | null;
   private?: boolean;
   membership?: ChannelMembership;
   memberCount?: number;
@@ -488,6 +492,7 @@ export async function contextSearch(
         title: agentName,
         agentId: sql<string>`coalesce(${userAgents.id}, ${externalAssistants.id})`,
         avatar: sql<AgentAvatarCode>`coalesce(${userAgents.avatarCode}, ${externalAssistants.avatarCode})`,
+        provider: joinedActorProvider(),
         rank: rankBy(agentName),
       })
       .from(messagingParticipants)

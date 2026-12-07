@@ -1,4 +1,5 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
+import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 import { managedPicture } from "@substrate/contracts/files/pictures";
 
 import { activeActorCondition } from "../../core/actors/access";
@@ -39,6 +40,10 @@ interface MessagingProfile {
     harness: string | null;
     model: string | null;
     memoryModel: string | null;
+    /** An external assistant's provider, for every viewer; null for an internal agent. */
+    provider: ExternalProvider | null;
+    /** The owner's own external assistant; null for internal agents and other viewers. */
+    assistant: { id: string; label: string | null } | null;
   } | null;
 }
 
@@ -63,6 +68,11 @@ async function profileActor(db: DatabaseExecutor, scope: SessionIdentity, actorE
         harness: userAgents.harness,
         model: userAgents.model,
         memoryModel: userAgents.memoryModel,
+      },
+      assistant: {
+        id: externalAssistants.id,
+        label: externalAssistants.label,
+        provider: externalAssistants.provider,
       },
       ownerName: ownerUser.name,
     })
@@ -193,7 +203,7 @@ export async function messagingProfile(
 ): Promise<MessagingProfile> {
   const found = await profileActor(tx, scope, actorEntityId);
   await requireProfileContext(tx, scope, conversationId, found);
-  const { actor, name, person, definition, ownerId, avatarCode, ownerName } = found;
+  const { actor, name, person, definition, assistant, ownerId, avatarCode, ownerName } = found;
   const base = { id: actor.entityId, type: actor.type, name };
   const self = actor.entityId === viewerActorEntityId;
   if (actor.type === "human") {
@@ -230,6 +240,9 @@ export async function messagingProfile(
       harness: owned ? definition.harness : null,
       model: owned ? definition.model : null,
       memoryModel: owned ? definition.memoryModel : null,
+      provider: assistant?.provider ?? null,
+      assistant:
+        assistant && ownerId === scope.userId ? { id: assistant.id, label: assistant.label } : null,
     },
   };
 }

@@ -56,6 +56,8 @@ export const updateExternalAssistantInput = z.strictObject({
   instructions: instructions.optional(),
   enabled: z.boolean().optional(),
   disabledApps: disabledApps.optional(),
+  /** A new look, as for internal agents. */
+  avatar: agentAvatarCode.optional(),
 });
 export type UpdateExternalAssistantInput = z.input<typeof updateExternalAssistantInput>;
 export type UpdateExternalAssistantValues = z.output<typeof updateExternalAssistantInput>;

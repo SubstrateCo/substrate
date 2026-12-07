@@ -76,13 +76,23 @@ test("only the owner adds or removes their assistant in a channel", async () => 
   const members = async (chat: typeof alice) =>
     (await chat.listMembers(channel.id)).filter(({ type }) => type === "agent");
   expect(await members(bob)).toEqual([
-    expect.objectContaining({ actorId: assistant.actorId, name: "Muse", agentId: null }),
+    expect.objectContaining({
+      actorId: assistant.actorId,
+      name: "Muse",
+      agentId: null,
+      provider: "muse",
+    }),
   ]);
   expect(await rejection(bob.removeAgent(channel.id, assistant.actorId))).toBeInstanceOf(
     AccessDeniedError,
   );
   await alice.removeAgent(channel.id, assistant.actorId);
   expect(await members(alice)).toEqual([]);
+  const sibling = await ownedAgent(f, "alice", "Sibling");
+  await alice.addAgent(channel.id, sibling.agentId);
+  const listed = await bob.listMembers(channel.id);
+  for (const actorId of [sibling.actorId, f.alice])
+    expect(listed.find((member) => member.actorId === actorId)?.provider).toBeNull();
 });
 
 test("the assistant reads and posts where it was added, never beyond its owner's access", async () => {
@@ -131,15 +141,31 @@ test("an assistant's message shows its name, avatar and owner, and only the owne
   const reply = await assistant.chat.sendMessage(channel.id, "Here it is", root.id);
   const seen = async (chat: typeof alice) =>
     (await chat.listMessages(channel.id, root.id)).find(({ id }) => id === reply.id);
-  const author = { authorName: "Muse", authorAvatar: assistant.avatar, authorType: "agent" };
+  const author = {
+    authorName: "Muse",
+    authorAvatar: assistant.avatar,
+    authorProvider: "muse",
+    authorType: "agent",
+  };
   expect(await seen(alice)).toMatchObject({ ...author, canModify: true });
   expect(await seen(bob)).toMatchObject({ ...author, canModify: false });
+  expect(
+    (await bob.listMessages(channel.id)).find(({ id }) => id === root.id)?.authorProvider,
+  ).toBeNull();
+  // Every member sees the provider; only the owner sees which assistant and account it is.
   expect(await bob.getProfile(channel.id, assistant.actorId)).toMatchObject({
     type: "agent",
     name: "Muse",
     avatar: assistant.avatar,
-    agent: { ownerName: "Alice", harness: null },
+    agent: { ownerName: "Alice", harness: null, provider: "muse", assistant: null },
   });
+  await assistant.repository.update({ id: assistant.id, label: "Work account" });
+  expect((await alice.getProfile(channel.id, assistant.actorId)).agent).toMatchObject({
+    provider: "muse",
+    assistant: { id: assistant.id, label: "Work account" },
+  });
+  expect((await bob.getProfile(channel.id, assistant.actorId)).agent?.assistant).toBeNull();
+  expect((await bob.getProfile(channel.id, f.alice)).agent).toBeNull();
   expect(await rejection(bob.editMessage(reply.id, "Changed"))).toBeInstanceOf(AccessDeniedError);
   await alice.editMessage(reply.id, "Corrected");
   expect((await seen(bob))?.body).toBe("Corrected");
@@ -165,6 +191,7 @@ test("mention search offers the owner's assistant only to its owner", async () =
       title: "Muse",
       agentId: assistant.id,
       avatar: assistant.avatar,
+      provider: "muse",
     }),
   ]);
   expect(await search("bob")).toEqual([]);
