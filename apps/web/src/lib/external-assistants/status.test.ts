@@ -2,9 +2,20 @@ import { assistantSource, externalAssistantStatus, externalProviderChoices } fro
 import { expect, test } from "bun:test";
 
 const connection = (keyPrefix: string | null, lastSeenAt: string | null) => ({
+  kind: "key" as const,
+  connectedAt: null,
   keyPrefix,
   keyCreatedAt: keyPrefix && "2026-12-01T10:00:00.000Z",
   lastSeenAt,
+  signalUrl: "missing" as const,
+});
+
+const signIn = (connectedAt: string | null) => ({
+  kind: "oauth" as const,
+  connectedAt,
+  keyPrefix: null,
+  keyCreatedAt: null,
+  lastSeenAt: null,
   signalUrl: "missing" as const,
 });
 
@@ -14,7 +25,15 @@ test.each([
   [true, connection("abcd1234", "2026-12-01T10:05:00.000Z"), "connected"],
   [false, connection("abcd1234", "2026-12-01T10:05:00.000Z"), "off"],
   [false, connection(null, null), "off"],
-] as const)("an assistant enabled %p with %p is %p", (enabled, link, status) => {
+] as const)("a key assistant enabled %p with %p is %p", (enabled, link, status) => {
+  expect(externalAssistantStatus({ enabled, connection: link })).toBe(status);
+});
+
+test.each([
+  [true, signIn(null), "not-connected"],
+  [true, signIn("2026-12-01T10:05:00.000Z"), "connected"],
+  [false, signIn("2026-12-01T10:05:00.000Z"), "off"],
+] as const)("a sign-in assistant enabled %p with %p is %p", (enabled, link, status) => {
   expect(externalAssistantStatus({ enabled, connection: link })).toBe(status);
 });
 
@@ -23,10 +42,16 @@ test("the account label follows the provider only when it is set", () => {
   expect(assistantSource({ provider: "muse", label: null })).toBe("Muse");
 });
 
-test("only providers that join with a key can be added", () => {
-  expect(externalProviderChoices.map(({ provider, available }) => [provider, available])).toEqual([
-    ["muse", true],
-    ["grok_bot", true],
-    ["openai_dots", false],
+test("every provider can be added, each described by how it connects", () => {
+  expect(
+    externalProviderChoices.map(({ provider, available, description }) => [
+      provider,
+      available,
+      description,
+    ]),
+  ).toEqual([
+    ["muse", true, "Connect it with a key."],
+    ["grok_bot", true, "Connect it with a key."],
+    ["openai_dots", true, "Connect it by signing in."],
   ]);
 });

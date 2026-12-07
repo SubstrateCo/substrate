@@ -5,6 +5,7 @@ import { setupDatabase } from "../../../testing/database/database";
 import { explainAnalyze, planNodes, rowsVisited } from "../../../testing/plans";
 import { recordQueries } from "../../../testing/queries";
 import { createExternalAssistantRepository } from "../identity/repository";
+import { issueTestKey } from "../identity/test-support";
 import { externalAssistant } from "../inbox/test-support";
 import { externalReceivingTools, readSignal } from "./receiving";
 import { externalSignalUrls } from "./receiving.schema";
@@ -117,9 +118,10 @@ test("while the assistant is off the value is frozen, and it resumes when it is 
 
 test("a replaced key and a removed assistant end the URL with their reason", async () => {
   const replaced = await externalAssistant(f);
-  await owner().issueKey(replaced.id);
+  const alice = { userId: "alice", organizationId: f.orgA };
+  await issueTestKey(f.db, alice, replaced.id);
   const token = await issue(replaced);
-  await owner().issueKey(replaced.id);
+  await issueTestKey(f.db, alice, replaced.id);
   expect(await readSignal(f.db, token, undefined)).toMatchObject({
     status: 410,
     reason: "credential_replaced",

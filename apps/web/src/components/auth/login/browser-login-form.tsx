@@ -13,6 +13,7 @@ import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { Button } from "@/components/ui/button";
 import { useAuthHref, useAuthLink, useElectronAuthorization } from "@/hooks/use-auth-href";
 import { safeRedirect } from "@/lib/auth/navigation";
+import { oauthSignInStep, signedOAuthQuery, verifyThenConnect } from "@/lib/auth/oauth-query";
 import { ensureElectronRedirect, useElectronTransfer } from "@/queries/auth/desktop-mutations";
 import { useEmailLogin } from "@/queries/auth/mutations";
 import { sessionQueryOptions } from "@/queries/auth/session";
@@ -31,6 +32,10 @@ export function BrowserLoginForm({ redirect, email }: { redirect: string; email:
         email={session.data?.user.email ?? login.variables?.email}
       />
     );
+  const oauthNotice =
+    login.data && oauthSignInStep(login.data, login.variables.oauthQuery) === "verify"
+      ? verifyThenConnect
+      : null;
   const invitation = safeRedirect(redirect).startsWith("/accept-invitation/");
   const signupLink = authLink("/signup", redirect);
   return (
@@ -66,9 +71,15 @@ export function BrowserLoginForm({ redirect, email }: { redirect: string; email:
               password: formText(form, "password"),
               callbackURL: query ? authHref("/login", redirect) : safeRedirect(redirect),
               query,
+              oauthQuery: signedOAuthQuery(window.location.search),
             },
             {
               onSuccess: (result, input) => {
+                // An assistant's app sent the browser here: its authorization goes on, or the
+                // form says to verify the email first (`oauthNotice`).
+                const step = oauthSignInStep(result, input.oauthQuery);
+                if (step === "verify") return;
+                if (step) return window.location.assign(step.continueTo);
                 if (result.verificationRequired) {
                   return router.navigate(authLink("/verify-email", redirect, input.email));
                 }
@@ -98,7 +109,7 @@ export function BrowserLoginForm({ redirect, email }: { redirect: string; email:
           missingMessage="Enter your password."
         />
         <FormMessage
-          error={login.error}
+          error={login.error ?? oauthNotice}
           errorDescription="We couldn’t sign you in. Check your details and try again."
         />
         <PendingButton

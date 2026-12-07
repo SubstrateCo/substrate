@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 import type { CardChange } from "./assistant-settings";
 import { ConnectionSteps } from "./connection-steps";
 import { SetupPromptButton } from "./setup-prompt-button";
+import { SignInConnectionRow } from "./sign-in-connection-row";
 import { WithReason } from "./with-reason";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";
@@ -102,7 +103,8 @@ function SetupPromptRow({
 }
 
 /**
- * How the assistant connects. The switch and the key always show. While setup is incomplete, the
+ * How the assistant connects. The switch and the key, or the sign-in connection, always show.
+ * While setup is incomplete, the
  * server URL, the setup prompt and the steps show what to do next; once every step is done, they
  * fold behind one quiet row.
  */
@@ -148,18 +150,22 @@ export function AssistantConnection({
       }}
     />
   );
-  const keyRow = (
-    <SettingsRow
-      label="Key"
-      description={keyDescription(connection)}
-      control={
-        <Button type="button" variant="outline" onClick={(event) => onKey(event.currentTarget)}>
-          <KeyRound aria-hidden="true" />
-          {connection.keyPrefix ? "Replace key" : "Create key"}
-        </Button>
-      }
-    />
-  );
+  // An assistant that signs in has no key: its row shows the allowed connection instead.
+  const keyRow =
+    connection.kind === "oauth" ? (
+      <SignInConnectionRow assistant={assistant} />
+    ) : (
+      <SettingsRow
+        label="Key"
+        description={keyDescription(connection)}
+        control={
+          <Button type="button" variant="outline" onClick={(event) => onKey(event.currentTarget)}>
+            <KeyRound aria-hidden="true" />
+            {connection.keyPrefix ? "Replace key" : "Create key"}
+          </Button>
+        }
+      />
+    );
   const error = (
     <FormMessage
       error={enabled.error}

@@ -13,6 +13,7 @@ import { createCrmExportRoutes } from "./v1/crm/export-routes";
 import { createCrmFromMessageRoutes } from "./v1/crm/from-message-routes";
 import { createCrmManagementRoutes } from "./v1/crm/management-routes";
 import { createCrmRoutes } from "./v1/crm/routes";
+import { createExternalAssistantOAuthRoutes } from "./v1/external-assistants/oauth-routes";
 import { createExternalAssistantRoutes } from "./v1/external-assistants/routes";
 import { createAttachmentRoutes } from "./v1/files/attachment-routes";
 import { createLibraryRoutes } from "./v1/files/library-routes";
@@ -79,6 +80,10 @@ export function createProductRoutes(services: Services, scopes: Scopes) {
     .route(
       "/external-assistants",
       createExternalAssistantRoutes(services.externalAssistants, scopes),
+    )
+    .route(
+      "/external-assistants/oauth",
+      createExternalAssistantOAuthRoutes(services.externalAssistantOAuth, scopes),
     )
     .route(
       "/agent-work",

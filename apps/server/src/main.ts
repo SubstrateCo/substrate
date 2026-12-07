@@ -8,6 +8,7 @@ import {
 } from "@substrate/database/trusted";
 
 import { createApp } from "./app";
+import { createExternalOAuthGateway } from "./auth/external-oauth";
 import { createGoogleLinkTickets } from "./auth/google/link";
 import { createAuthPublisher } from "./auth/realtime/publisher";
 import { createAuth } from "./auth/server";
@@ -25,6 +26,7 @@ import { createLeaseSweeper } from "./v1/agent-work/lease-sweeper";
 import { createRoutineScheduler } from "./v1/agent-work/routine-scheduler";
 import { createCalendarProviders } from "./v1/calendar/providers";
 import { createCalendarSync } from "./v1/calendar/sync";
+import { createExternalKeyIssuer } from "./v1/external-assistants/keys";
 import { createSharpImageCodec } from "./v1/files/images/image";
 import { createMeetingIce } from "./v1/meetings/ice/turn";
 import { createCloudflareSfu } from "./v1/meetings/sfu/sfu";
@@ -107,6 +109,8 @@ const services = createServices({
   images: createSharpImageCodec(),
   publish,
   apiURL: environment.apiURL,
+  issueExternalKey: createExternalKeyIssuer(auth),
+  externalOAuth: createExternalOAuthGateway(auth, { apiURL: environment.apiURL }),
   desktop: {
     desktopScheme: environment.desktopScheme,
     webURL: environment.webURL,

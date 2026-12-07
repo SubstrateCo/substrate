@@ -1,12 +1,17 @@
 import { ac, roles } from "@substrate/contracts/auth/permissions";
 import { calendarProviders } from "@substrate/contracts/calendar";
-import { externalKeyPrefix } from "@substrate/contracts/external-assistants";
+import {
+  externalKeyPrefix,
+  externalKeyStartLength,
+  externalMcpAssistantId,
+} from "@substrate/contracts/external-assistants";
 import { managedPicture } from "@substrate/contracts/files/pictures";
 import {
   getRememberedOrganization,
   rememberOrganization,
 } from "@substrate/database/authentication";
 import { resumeRelinkedCalendars } from "@substrate/database/calendar";
+import { ensureExternalOAuthResource } from "@substrate/database/external-assistants";
 import { clearMembershipSharing } from "@substrate/database/messaging";
 import * as schema from "@substrate/database/schema";
 import { ensureHumanActor } from "@substrate/database/trusted";
@@ -20,8 +25,10 @@ import { isTrustedOrigin } from "../shared/origin/check";
 import {
   apiKeyRateLimit,
   disabledAuthPaths,
+  assistantClaim,
+  authorizationResources,
   oauthScopes,
-  requireOAuthResource,
+  requestedAssistant,
 } from "./external-access";
 import {
   calendarSocialProviders,
@@ -50,7 +57,11 @@ import { cimd } from "@better-auth/cimd";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { electron } from "@better-auth/electron";
 import { expo } from "@better-auth/expo";
-import { oauthProvider } from "@better-auth/oauth-provider";
+import {
+  getOAuthProviderState,
+  oauthProvider,
+  type ClientMetadataResourceFetch,
+} from "@better-auth/oauth-provider";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { jwt, organization } from "better-auth/plugins";
@@ -65,6 +76,8 @@ export function createAuth(deps: {
   publish: CommittedPublisher;
   realtime: ReturnType<typeof createAuthPublisher>;
   calendarSync: { trigger: () => void };
+  /** How Client ID Metadata Documents are fetched. Tests serve their own documents. */
+  fetchClientMetadata?: ClientMetadataResourceFetch;
 }) {
   const { db, mail, publish: publishCommitted } = deps;
   const {
@@ -196,7 +209,13 @@ export function createAuth(deps: {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
-        requireOAuthResource(ctx);
+        // The provider refuses a resource it has no row for before anyone signs in, so a missing
+        // row of an assistant's MCP URL is repaired here, ahead of it.
+        for (const resource of authorizationResources(ctx) ?? []) {
+          const assistantId = externalMcpAssistantId(environment.apiURL, resource);
+          if (assistantId)
+            await ensureExternalOAuthResource(db, { assistantId, identifier: resource });
+        }
         const { provider } = requestedProvider.parse(ctx.body);
         if (isCalendarProviderSignIn(ctx.path, provider))
           throw new APIError("FORBIDDEN", {
@@ -301,14 +320,20 @@ export function createAuth(deps: {
       }),
       // Signs OAuth access and ID tokens and publishes their keys at /jwks. Sessions get no JWT.
       jwt({ disableSettingJwtHeader: true }),
-      // External assistant keys. A key never stands in for a session.
+      // External assistant keys. A key never stands in for a session. `start` keeps the part of
+      // the key that the owner's settings show.
       apiKey({
         defaultPrefix: externalKeyPrefix,
+        startingCharactersConfig: { shouldStore: true, charactersLength: externalKeyStartLength },
         enableMetadata: true,
         enableSessionForAPIKeys: false,
         rateLimit: apiKeyRateLimit,
       }),
-      // Each assistant's MCP URL is a resource; a client may request only resources linked to it.
+      // Each assistant's MCP URL is a resource. Who may get a token for it is decided at consent:
+      // the server's consent route accepts only the assistant's owner, and the provider asks again
+      // for a resource the stored consent does not name. Per-client links cannot gate it: the
+      // provider checks them when a new client first authorizes, before the client has a row to
+      // link, so every new client would be refused. Links are still written at consent.
       oauthProvider({
         scopes: oauthScopes,
         loginPage: `${environment.webURL}/login`,
@@ -317,9 +342,23 @@ export function createAuth(deps: {
         accessTokenExpiresIn: 15 * 60,
         refreshTokenReuseInterval: 30,
         allowDynamicClientRegistration: false,
-        enforcePerClientResources: true,
+        enforcePerClientResources: false,
+        // Consent is kept per assistant: its reference is the assistant the request's resource
+        // names, so one client (one ChatGPT account) keeps a separate consent, refresh tokens and
+        // access tokens for each assistant it connects. The provider keeps the request for the
+        // current call in `getOAuthProviderState` before it asks for the reference, at authorize
+        // and at consent alike. No page follows sign-in: `shouldRedirect` is always false.
+        postLogin: {
+          page: `${environment.webURL}/oauth/consent`,
+          shouldRedirect: () => false,
+          consentReferenceId: async () =>
+            requestedAssistant((await getOAuthProviderState())?.query, environment.apiURL),
+        },
+        // The reference rides in each access token, so the MCP endpoint can check that the token
+        // was granted for the assistant whose URL it calls.
+        customAccessTokenClaims: ({ referenceId }) => ({ [assistantClaim]: referenceId ?? null }),
       }),
-      cimd({ fetchClientMetadataResource: createMetadataFetch() }),
+      cimd({ fetchClientMetadataResource: deps.fetchClientMetadata ?? createMetadataFetch() }),
     ],
   });
 }

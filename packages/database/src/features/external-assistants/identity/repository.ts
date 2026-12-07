@@ -3,6 +3,7 @@ import { agentAvatarCode } from "@substrate/contracts/agents";
 import {
   externalAssistantLimits,
   externalKeyPrefix,
+  externalKeyStartLength,
   isExternalKey,
   type CreateExternalAssistantValues,
   type ExternalAssistantConfiguration,
@@ -14,38 +15,68 @@ import {
 import { newId } from "@substrate/contracts/ids";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { activeActorCondition } from "../../../core/actors/access";
 import { externalAssistants } from "../../../core/actors/external-assistants.schema";
 import { createActor } from "../../../core/actors/provisioning/provisioning";
-import { actors } from "../../../core/actors/schema";
+import { apikey } from "../../../core/authentication/api-keys.schema";
 import { effectsFor, type Committed } from "../../../core/effects";
-import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { member } from "../../../core/organizations/schema";
 import { AccessDeniedError, ValidationError, violatedConstraint } from "../../../errors";
 import { deleteExternalAssistantDirectMessages } from "../../messaging/conversations/direct-messages/agent-dms";
 import { endSignalUrl, signalUrlStatusOf } from "../receiving/receiving";
-import { externalAssistantCredentials } from "./credentials.schema";
-import { and, count, eq, isNull, lt, sql } from "drizzle-orm";
+import { authenticateLiveExternalAssistant } from "./live-identity";
+import { externalOAuthConnection, removeExternalOAuthConnection } from "./oauth-connection";
+import { and, count, eq, gt, isNull, ne, or, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 
 type AssistantRow = typeof externalAssistants.$inferSelect;
-type LiveCredential = { keyPrefix: string; createdAt: Date; lastUsedAt: Date | null } | null;
+type LiveKey = { start: string | null; createdAt: Date } | null;
 
-/** SHA-256 of the whole key, as hex. Only this is stored. */
+/**
+ * The hash the Better Auth API-key plugin stores in `apikey.key`: SHA-256 of the whole key, as
+ * unpadded base64url (its `defaultKeyHasher`). Authentication finds a key by it.
+ */
 export function hashExternalKey(key: string) {
-  return createHash("sha256").update(key).digest("hex");
+  return createHash("sha256").update(key).digest("base64url");
 }
 
-/** A new key: the prefix, then 32 random bytes as unpadded base64url. */
-function generateExternalKey(): IssuedExternalKey {
-  const random = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
-  return { key: `${externalKeyPrefix}${random}`, keyPrefix: random.slice(0, 8) };
+/** The part of a key the owner sees again: the letters after the prefix that `start` keeps. */
+const shownKeyPart = (start: string) =>
+  start.slice(externalKeyPrefix.length, externalKeyStartLength);
+
+/** A key the plugin created for an assistant, to bind to it. */
+export interface CreatedExternalKey {
+  /** The `apikey` row. */
+  id: string;
+  /** The whole key. It is returned to the owner once and never stored. */
+  key: string;
+}
+
+/**
+ * Deletes the owner's keys of one assistant, except `keep`. The plugin marks each with the
+ * assistant in its metadata, so this also deletes keys created for the assistant that a failed
+ * issue never bound.
+ */
+async function deleteAssistantKeys(
+  tx: DatabaseExecutor,
+  userId: string,
+  assistantId: string,
+  keep?: string,
+) {
+  await tx
+    .delete(apikey)
+    .where(
+      and(
+        eq(apikey.referenceId, userId),
+        sql`${apikey.metadata}::jsonb ->> 'assistantId' = ${assistantId}`,
+        keep === undefined ? undefined : ne(apikey.id, keep),
+      ),
+    );
 }
 
 function configuration(
   row: AssistantRow,
-  credential: LiveCredential,
+  credential: LiveKey,
   signalUrlStatus: SignalUrlStatus,
 ): ExternalAssistantConfiguration {
   return {
@@ -60,18 +91,18 @@ function configuration(
     avatar: row.avatarCode,
     verifiedAt: row.verifiedAt?.toISOString() ?? null,
     connection: {
-      keyPrefix: credential?.keyPrefix ?? null,
+      ...externalOAuthConnection(row),
+      keyPrefix: credential?.start ? shownKeyPart(credential.start) : null,
       keyCreatedAt: credential?.createdAt.toISOString() ?? null,
-      lastSeenAt: credential?.lastUsedAt?.toISOString() ?? null,
+      lastSeenAt: row.lastSeenAt?.toISOString() ?? null,
       signalUrl: signalUrlStatus,
     },
   };
 }
 
-const liveCredential = {
-  keyPrefix: externalAssistantCredentials.keyPrefix,
-  createdAt: externalAssistantCredentials.createdAt,
-  lastUsedAt: externalAssistantCredentials.lastUsedAt,
+const liveKey = {
+  start: apikey.start,
+  createdAt: apikey.createdAt,
 };
 
 /** The owner's external assistants in one organization. */
@@ -102,18 +133,12 @@ export function createExternalAssistantRepository(
     return tx
       .select({
         assistant: externalAssistants,
-        credential: liveCredential,
+        credential: liveKey,
         // In the same statement as the list: one index probe per assistant.
         signalUrl: signalUrlStatusOf(externalAssistants.id),
       })
       .from(externalAssistants)
-      .leftJoin(
-        externalAssistantCredentials,
-        and(
-          eq(externalAssistantCredentials.assistantId, externalAssistants.id),
-          isNull(externalAssistantCredentials.revokedAt),
-        ),
-      )
+      .leftJoin(apikey, eq(apikey.id, externalAssistants.apiKeyId))
       .where(where);
   }
   async function read(tx: DatabaseExecutor, id: string) {
@@ -214,58 +239,75 @@ export function createExternalAssistantRepository(
           .where(own(id))
           .returning({ id: externalAssistants.id });
         if (!row) throw new AccessDeniedError();
-        await tx
-          .update(externalAssistantCredentials)
-          .set({ revokedAt: new Date() })
-          .where(
-            and(
-              eq(externalAssistantCredentials.assistantId, row.id),
-              isNull(externalAssistantCredentials.revokedAt),
-            ),
-          );
+        // Deleting the key row also clears `api_key_id` (ON DELETE SET NULL).
+        await deleteAssistantKeys(tx, userId, row.id);
+        await removeExternalOAuthConnection(tx, userId, row.id);
         await endSignalUrl(tx, row.id, "assistant_removed");
         await deleteExternalAssistantDirectMessages(tx, userId, row.id);
         changed(tx, true);
         return null;
       });
     },
-    /** Ends the live key, then issues a new one. The caller sees the whole key only here. */
-    async issueKey(id: string): Promise<IssuedExternalKey> {
-      const issued = generateExternalKey();
-      try {
-        return await db.transaction(async (tx) => {
-          const [assistant] = await tx
-            .select({ id: externalAssistants.id })
-            .from(externalAssistants)
-            .where(own(id));
-          if (!assistant) throw new AccessDeniedError();
-          await tx
-            .update(externalAssistantCredentials)
-            .set({ revokedAt: new Date() })
-            .where(
-              and(
-                eq(externalAssistantCredentials.assistantId, assistant.id),
-                isNull(externalAssistantCredentials.revokedAt),
-              ),
-            );
-          // The hook was set up with the old key; the assistant sets it up again with the new one.
-          await endSignalUrl(tx, assistant.id, "credential_replaced");
-          await tx.insert(externalAssistantCredentials).values({
-            assistantId: assistant.id,
-            keyHash: hashExternalKey(issued.key),
-            keyPrefix: issued.keyPrefix,
-          });
-          changed(tx, false);
-          return issued;
-        });
-      } catch (error) {
-        if (
-          error instanceof Error &&
-          violatedConstraint(error) === "external_assistant_credentials_live_unique"
-        )
-          throw new ValidationError("Another key was issued at the same time. Try again.");
-        throw error;
-      }
+    /** Refuses before the plugin creates a key for an assistant that is not the owner's. */
+    async requireKeyable(id: string): Promise<null> {
+      const [assistant] = await db
+        .select({ id: externalAssistants.id })
+        .from(externalAssistants)
+        .where(own(id));
+      if (!assistant) throw new AccessDeniedError();
+      return null;
+    },
+    /**
+     * Makes a key the plugin just created the assistant's one live key, and ends the old key.
+     *
+     * The plugin creates keys through its own connection, so a replacement takes two commits:
+     * 1. The plugin commits the new `apikey` row. It is valid for nothing yet: authentication
+     *    accepts only the key that `external_assistants.api_key_id` names.
+     * 2. This transaction points `api_key_id` at the new key, deletes the assistant's other keys
+     *    and ends its signal URL. The old key stops and the new one starts in the same commit.
+     * A crash or failure between 1 and 2 leaves an unbound row that authenticates nothing; the
+     * caller deletes it (`discardKey`), and the next replacement or removal deletes it anyway.
+     * Concurrent replacements: the later one deletes the earlier key; if that key was the one the
+     * later transaction binds, its foreign key fails and the caller is told to try again.
+     */
+    async bindKey(id: string, created: CreatedExternalKey): Promise<IssuedExternalKey> {
+      return db.transaction(async (tx) => {
+        let row;
+        try {
+          [row] = await tx
+            .update(externalAssistants)
+            // A new key is not seen yet: its first call announces it again.
+            .set({ apiKeyId: created.id, lastSeenAt: null })
+            .where(own(id))
+            .returning({ id: externalAssistants.id });
+        } catch (error) {
+          if (
+            error instanceof Error &&
+            violatedConstraint(error) === "external_assistants_api_key_id_apikey_id_fk"
+          )
+            throw new ValidationError("Another key was issued at the same time. Try again.");
+          throw error;
+        }
+        if (!row) throw new AccessDeniedError();
+        await deleteAssistantKeys(tx, userId, row.id, created.id);
+        // The hook was set up with the old key; the assistant sets it up again with the new one.
+        await endSignalUrl(tx, row.id, "credential_replaced");
+        changed(tx, false);
+        return { key: created.key, keyPrefix: shownKeyPart(created.key) };
+      });
+    },
+    /** Deletes a key the plugin created for this owner while no assistant names it. */
+    async discardKey(keyId: string): Promise<null> {
+      await db
+        .delete(apikey)
+        .where(
+          and(
+            eq(apikey.id, keyId),
+            eq(apikey.referenceId, userId),
+            sql`NOT EXISTS (SELECT 1 FROM ${externalAssistants} WHERE ${externalAssistants.apiKeyId} = ${apikey.id})`,
+          ),
+        );
+      return null;
     },
   };
 }
@@ -281,82 +323,40 @@ export interface ExternalAssistantIdentity {
 }
 
 export interface AuthenticatedExternalAssistant extends ExternalAssistantIdentity {
-  /** This call was the key's first use. Publish `externalAssistantFirstContactHint` once. */
+  /**
+   * This call was the first use of the current key or OAuth connection. Publish
+   * `externalAssistantFirstContactHint` once.
+   */
   firstContact: boolean;
 }
 
 /**
  * Trusted, for the server's authentication layer: the assistant a key names, while the key is
- * live, the assistant is on and its actor is active. Records the key's use at most once a minute.
- * It does not check the owner's verified email: `workspaceContext` does that for each request.
+ * live, the assistant is on, its actor is active and its owner's email is verified. On an
+ * assistant's own URL, `pathAssistantId` is part of the read, so another assistant's key matches
+ * no row and marks nothing seen. Marks the assistant seen at most once a minute.
+ *
+ * It reads the API-key plugin's table itself instead of calling `auth.api.verifyApiKey`, which
+ * costs 3 statements per call (a read and 2 writes for its rate limit and `updatedAt`). This is
+ * one read, plus one guarded write of `last_seen_at` at most once a minute. The plugin's per-key
+ * rate limit therefore does not apply here (docs/PERF.md).
  */
 export async function authenticateExternalKey(
   db: DatabaseExecutor,
   key: string,
+  pathAssistantId?: string,
 ): Promise<AuthenticatedExternalAssistant | null> {
   if (!isExternalKey(key)) return null;
-  const [row] = await db
-    .select({
-      credentialId: externalAssistantCredentials.id,
-      lastUsedAt: externalAssistantCredentials.lastUsedAt,
-      assistantId: externalAssistants.id,
-      userId: externalAssistants.userId,
-      organizationId: externalAssistants.organizationId,
-      actorEntityId: actors.entityId,
-      provider: externalAssistants.provider,
-      name: externalAssistants.name,
-      disabledApps: externalAssistants.disabledApps,
-    })
-    .from(externalAssistantCredentials)
-    .innerJoin(
-      externalAssistants,
-      and(
-        eq(externalAssistants.id, externalAssistantCredentials.assistantId),
-        eq(externalAssistants.enabled, true),
-        isNull(externalAssistants.deletedAt),
-      ),
-    )
-    .innerJoin(
-      actors,
-      and(
-        eq(actors.organizationId, externalAssistants.organizationId),
-        eq(actors.externalAssistantId, externalAssistants.id),
-      ),
-    )
-    .innerJoin(
-      entities,
-      and(
-        eq(entities.organizationId, actors.organizationId),
-        eq(entities.entityId, actors.entityId),
-        isNull(entities.deletedAt),
-      ),
-    )
-    .where(
-      and(
-        eq(externalAssistantCredentials.keyHash, hashExternalKey(key)),
-        isNull(externalAssistantCredentials.revokedAt),
-        activeActorCondition(),
-      ),
-    );
-  if (!row) return null;
-  const { credentialId, lastUsedAt, ...identity } = row;
-  if (lastUsedAt && Date.now() - lastUsedAt.getTime() < 60_000)
-    return { ...identity, firstContact: false };
-  // A key read unused is updated only while it is still unused, so a returned row proves that
-  // this call changed it from NULL. Of concurrent first calls, only one gets the row.
-  const updated = await db
-    .update(externalAssistantCredentials)
-    .set({ lastUsedAt: sql`now()` })
-    .where(
-      and(
-        eq(externalAssistantCredentials.id, credentialId),
-        lastUsedAt
-          ? lt(externalAssistantCredentials.lastUsedAt, sql`now() - interval '1 minute'`)
-          : isNull(externalAssistantCredentials.lastUsedAt),
-      ),
-    )
-    .returning({ id: externalAssistantCredentials.id });
-  return { ...identity, firstContact: !lastUsedAt && updated.length > 0 };
+  return authenticateLiveExternalAssistant(db, {
+    via: "key",
+    condition: and(
+      eq(apikey.key, hashExternalKey(key)),
+      // The plugin's own refusals: a disabled or expired key.
+      sql`${apikey.enabled} IS NOT FALSE`,
+      or(isNull(apikey.expiresAt), gt(apikey.expiresAt, sql`now()`)),
+      pathAssistantId === undefined ? undefined : eq(externalAssistants.id, pathAssistantId),
+    ),
+  });
 }
 
 /**

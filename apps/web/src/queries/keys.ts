@@ -75,6 +75,9 @@ export const queryKeys = {
   /** Under the agents key, so the owner's `agents` hints refresh it too. */
   externalAssistants: (userId: string, organizationId: string) =>
     [...queryKeys.agents(userId), organizationId, "external-assistants"] as const,
+  /** What the consent page shows for one signed authorization request. */
+  externalAssistantConsent: (oauthQuery: string) =>
+    ["external-assistant-consent", oauthQuery] as const,
   // Account-wide alert settings. Workspace and conversation settings sit under it, so one
   // preference hint refreshes all of them.
   notificationPreferences: (userId: string) =>

@@ -1,0 +1,664 @@
+import { externalMcpUrl } from "@substrate/contracts/external-assistants";
+import type { RealtimeHint } from "@substrate/contracts/realtime";
+import { realtimeKeys } from "@substrate/contracts/realtime";
+import { createRepositories } from "@substrate/database";
+import { externalAssistantRepositories } from "@substrate/database/external-assistants";
+import {
+  account,
+  externalAssistants,
+  member,
+  oauthConsent,
+  oauthResource,
+  session,
+} from "@substrate/database/schema";
+import { ensureHumanActor, measureDatabaseWork } from "@substrate/database/trusted";
+
+import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
+import { createApp } from "../../app";
+import { createExternalOAuthGateway } from "../../auth/external-oauth";
+import { createAuthPublisher } from "../../auth/realtime/publisher";
+import { createAuth } from "../../auth/server";
+import { createSessionApi } from "../../auth/session-api";
+import { environment } from "../../environment";
+import { createExternalMcpService } from "../../mcp/service";
+import type { CommittedPublisher } from "../../shared/committed";
+import { createScopes } from "../../shared/scope/scope";
+import { createTestServices } from "../../test-support";
+import { createSharpImageCodec } from "../files/images/image";
+import { memoryStorage } from "../mcp/test-support";
+import { createExternalKeyIssuer } from "./keys";
+import { createExternalAssistantOAuthService } from "./oauth-service";
+import { createExternalAssistantService } from "./service";
+import { expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { z } from "zod";
+
+const f = setupDatabase();
+const api = environment.apiURL;
+const clientId = "https://chatgpt.example.com/oauth/client.json";
+const redirectUri = "https://chatgpt.example.com/connector/callback";
+/** The client's Client ID Metadata Document, served instead of a fetch over the network. */
+const clientDocument = {
+  client_id: clientId,
+  client_name: "ChatGPT",
+  redirect_uris: [redirectUri],
+  grant_types: ["authorization_code", "refresh_token"],
+  response_types: ["code"],
+  token_endpoint_auth_method: "none",
+};
+
+const noMail = async () => {};
+
+function fixture() {
+  const hints: RealtimeHint[] = [];
+  const publish: CommittedPublisher = async (committed) => {
+    hints.push(...committed.hints);
+    return committed.result;
+  };
+  const fetched: string[] = [];
+  const auth = createAuth({
+    db: f.db,
+    mail: {
+      resetPassword: noMail,
+      verifyEmail: noMail,
+      organizationInvitation: noMail,
+      sharingInvitation: noMail,
+    },
+    publish,
+    realtime: createAuthPublisher(f.db, publish),
+    calendarSync: { trigger: () => {} },
+    fetchClientMetadata: async (input) => {
+      fetched.push(new Request(input).url);
+      return Response.json(clientDocument);
+    },
+  });
+  const gateway = createExternalOAuthGateway(auth, { apiURL: api });
+  const oauth = createExternalAssistantOAuthService({ db: f.db, publish, apiURL: api, gateway });
+  const mcp = createExternalMcpService({
+    db: f.db,
+    publish,
+    storage: memoryStorage(),
+    images: createSharpImageCodec(),
+    apiURL: api,
+    oauth: gateway,
+  });
+  const app = createApp({
+    auth,
+    services: {
+      ...createTestServices(),
+      externalMcp: mcp,
+      externalAssistantOAuth: oauth,
+      externalAssistants: createExternalAssistantService({
+        publish,
+        assistants: externalAssistantRepositories(f.db),
+        issueKey: createExternalKeyIssuer(auth),
+        apiURL: api,
+        oauthResources: oauth,
+      }),
+    },
+    scopes: createScopes({
+      api: createSessionApi(auth.api),
+      repositories: createRepositories(f.db),
+    }),
+    trustedOrigins: environment.trustedOrigins,
+  });
+  // Only plain requests: the app's full route types are too deep for these helpers.
+  const request = async (path: string, init?: RequestInit) => app.request(path, init);
+  return { app: { request }, auth, mcp, hints, fetched };
+}
+
+type Fixture = ReturnType<typeof fixture>;
+
+/** Signs a fixture user in with a password, as the browser does, in the fixture's workspace. */
+async function signIn({ auth, app }: Fixture, userId: string, email: string) {
+  const context = await auth.$context;
+  await f.db.insert(account).values({
+    id: crypto.randomUUID(),
+    userId,
+    accountId: userId,
+    providerId: "credential",
+    password: await context.password.hash("correct horse battery"),
+  });
+  const response = await app.request("/api/auth/sign-in/email", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: environment.webURL },
+    body: JSON.stringify({ email, password: "correct horse battery" }),
+  });
+  expect(response.status).toBe(200);
+  // Only the session token: the cached session cookie would hide the workspace set below.
+  const cookie = response.headers
+    .getSetCookie()
+    .map((value) => value.split(";")[0]!)
+    .filter((value) => value.includes("session_token"))
+    .join("; ");
+  await f.db
+    .update(session)
+    .set({ activeOrganizationId: f.orgA })
+    .where(eq(session.userId, userId));
+  return cookie;
+}
+
+/** A product API request body: the input fields of one route. */
+type RequestBody = Record<string, string | boolean>;
+type Envelope<T> = { success: true; data: T } | { success: false; error: { code: string } };
+const envelope = z.object({
+  success: z.boolean(),
+  data: z.unknown().optional(),
+  error: z.object({ code: z.string() }).optional(),
+});
+
+/** One product API call as the signed-in browser makes it; the data is checked with `data`. */
+async function call<T>(
+  { app }: Fixture,
+  cookie: string,
+  path: string,
+  body: RequestBody,
+  data: z.ZodType<T>,
+): Promise<Envelope<T>> {
+  const response = await app.request(`/api/v1/external-assistants${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: environment.webURL, Cookie: cookie },
+    body: JSON.stringify(body),
+  });
+  const parsed = envelope.parse(await response.json());
+  if (parsed.success) return { success: true, data: data.parse(parsed.data) };
+  return { success: false, error: parsed.error ?? { code: "UNKNOWN" } };
+}
+
+const createdAssistant: z.ZodType<{ id: string }> = z.object({ id: z.string() });
+
+async function createAssistant(fx: Fixture, cookie: string, provider: string, name: string) {
+  const created = await call(fx, cookie, "/create", { provider, name }, createdAssistant);
+  if (!created.success) throw new Error(`Assistant not created: ${created.error.code}`);
+  return created.data.id;
+}
+
+/** A PKCE pair: the verifier the client keeps and the S256 challenge it sends. */
+function pkce() {
+  const verifier = crypto.randomUUID() + crypto.randomUUID();
+  return { verifier, challenge: createHash("sha256").update(verifier).digest("base64url") };
+}
+
+/** The browser's authorization request; returns where the server sends it. */
+async function authorize(
+  fx: Fixture,
+  cookie: string | undefined,
+  resource: string,
+  challenge: string,
+) {
+  const query = new URLSearchParams({
+    response_type: "code",
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    scope: "mcp offline_access",
+    state: "state-1",
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    resource,
+  });
+  const response = await fx.app.request(`/api/auth/oauth2/authorize?${query}`, {
+    headers: cookie ? { Cookie: cookie } : {},
+  });
+  expect(response.status).toBe(302);
+  return new URL(response.headers.get("Location")!);
+}
+
+const consentContext = z.object({
+  client: z.object({ name: z.string().nullable(), origin: z.string() }),
+  workspace: z.object({ name: z.string() }),
+  assistant: z.object({
+    id: z.string(),
+    name: z.string(),
+    avatar: z.string(),
+    provider: z.string(),
+  }),
+});
+const redirect = z.object({ redirectUrl: z.string() });
+const tokens = z.object({
+  access_token: z.string(),
+  refresh_token: z.string(),
+  token_type: z.string(),
+});
+
+async function token(fx: Fixture, form: Record<string, string>) {
+  return fx.app.request("/api/auth/oauth2/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: clientId, ...form }),
+  });
+}
+
+/** Signs in through the consent page and exchanges the code: a connected client's tokens. */
+async function connect(fx: Fixture, cookie: string, assistantId: string) {
+  const { verifier, challenge } = pkce();
+  const consentPage = await authorize(fx, cookie, externalMcpUrl(api, assistantId), challenge);
+  expect(`${consentPage.origin}${consentPage.pathname}`).toBe(
+    `${environment.webURL}/oauth/consent`,
+  );
+  const oauthQuery = consentPage.search.slice(1);
+  const decided = await call(fx, cookie, "/oauth/consent", { oauthQuery, accept: true }, redirect);
+  if (!decided.success) throw new Error(`Consent failed: ${decided.error.code}`);
+  const back = new URL(decided.data.redirectUrl);
+  expect(`${back.origin}${back.pathname}`).toBe(redirectUri);
+  expect(back.searchParams.get("state")).toBe("state-1");
+  const exchanged = await token(fx, {
+    grant_type: "authorization_code",
+    code: back.searchParams.get("code")!,
+    redirect_uri: redirectUri,
+    code_verifier: verifier,
+  });
+  expect(exchanged.status).toBe(200);
+  return { ...tokens.parse(await exchanged.json()), oauthQuery };
+}
+
+function mcp(
+  fx: Fixture,
+  credential: string | undefined,
+  path: string,
+  method: string,
+  params = {},
+) {
+  const headers = new Headers({
+    "Content-Type": "application/json",
+    Accept: "application/json, text/event-stream",
+  });
+  if (credential) headers.set("Authorization", `Bearer ${credential}`);
+  return fx.app.request(path, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+  });
+}
+
+async function seen(response: Response) {
+  return {
+    status: response.status,
+    challenge: response.headers.get("WWW-Authenticate"),
+    body: await response.text(),
+  };
+}
+
+const initializeParams = {
+  protocolVersion: "2025-06-18",
+  capabilities: {},
+  clientInfo: { name: "chatgpt", version: "1" },
+};
+
+test("an OAuth assistant connects end to end, and disconnect, re-consent and removal take effect at once", async () => {
+  await f.verifyEmails();
+  const fx = fixture();
+  const alice = await signIn(fx, "alice", "alice@example.com");
+  const bob = await signIn(fx, "bob", "bob@example.com");
+  const dotsId = await createAssistant(fx, alice, "openai_dots", "Dots");
+  const otherId = await createAssistant(fx, alice, "openai_dots", "Second dot");
+  const mcpUrl = externalMcpUrl(api, dotsId);
+  const ownPath = `/mcp/a/${dotsId}`;
+
+  // Creating the assistant registered its resource, with the columns the plugin's own API writes.
+  const [registered] = await f.db
+    .select()
+    .from(oauthResource)
+    .where(eq(oauthResource.identifier, mcpUrl));
+  await fx.auth.api.adminCreateOAuthResource({
+    body: { identifier: "https://reference.example.com/mcp" },
+    headers: { Cookie: alice },
+  });
+  const [reference] = await f.db
+    .select()
+    .from(oauthResource)
+    .where(eq(oauthResource.identifier, "https://reference.example.com/mcp"));
+  const policy = ({
+    id: _i,
+    identifier: _r,
+    name: _n,
+    metadata: _m,
+    createdAt: _c,
+    updatedAt: _u,
+    ...rest
+  }: typeof oauthResource.$inferSelect) => rest;
+  expect(policy(registered!)).toEqual(policy(reference!));
+  expect(registered!.metadata).toEqual({ assistantId: dotsId });
+
+  // Discovery names the resource; an unauthenticated call points at it.
+  const document = await fx.app.request(`/.well-known/oauth-protected-resource/mcp/a/${dotsId}`);
+  expect(await document.json()).toMatchObject({ resource: mcpUrl });
+  const anonymous = await seen(await mcp(fx, undefined, ownPath, "tools/list"));
+  expect(anonymous.status).toBe(401);
+  expect(anonymous.challenge).toBe(
+    `Bearer resource_metadata="${api}/.well-known/oauth-protected-resource/mcp/a/${dotsId}"`,
+  );
+
+  // Not signed in: the provider sends the browser to the web sign-in page with the signed request.
+  const signInPage = await authorize(fx, undefined, mcpUrl, pkce().challenge);
+  expect(`${signInPage.origin}${signInPage.pathname}`).toBe(`${environment.webURL}/login`);
+  expect(signInPage.searchParams.get("sig")).toBeTruthy();
+  expect(fx.fetched).toEqual([clientId]);
+
+  // The consent page's context, for the owner only.
+  const { challenge } = pkce();
+  const oauthQuery = (await authorize(fx, alice, mcpUrl, challenge)).search.slice(1);
+  expect(await call(fx, alice, "/oauth/consent-context", { oauthQuery }, consentContext)).toEqual({
+    success: true,
+    data: {
+      client: { name: "ChatGPT", origin: "https://chatgpt.example.com" },
+      workspace: { name: "A" },
+      assistant: { id: dotsId, name: "Dots", provider: "openai_dots", avatar: expect.any(String) },
+    },
+  });
+  const tampered = oauthQuery.replace(
+    encodeURIComponent(mcpUrl),
+    encodeURIComponent(externalMcpUrl(api, otherId)),
+  );
+  expect(
+    await call(fx, alice, "/oauth/consent-context", { oauthQuery: tampered }, consentContext),
+  ).toMatchObject({
+    success: false,
+    error: { code: "INVALID_INPUT" },
+  });
+  // Another member of the workspace cannot see or allow this assistant, through any route.
+  for (const [path, body] of [
+    ["/oauth/consent-context", { oauthQuery }],
+    ["/oauth/consent", { oauthQuery, accept: true }],
+  ] as const)
+    expect(await call(fx, bob, path, body, z.unknown())).toMatchObject({
+      success: false,
+      error: { code: "NOT_FOUND" },
+    });
+  const direct = await fx.app.request("/api/auth/oauth2/consent", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: environment.webURL, Cookie: bob },
+    body: JSON.stringify({ accept: true, oauth_query: oauthQuery }),
+  });
+  expect(direct.status).toBe(404);
+
+  // Allow, then the token works on the assistant's own URL.
+  fx.hints.length = 0;
+  const first = await connect(fx, alice, dotsId);
+  expect(fx.hints).toContainEqual({ audience: realtimeKeys.user("alice"), domain: "agents" });
+  const initialized = await mcp(fx, first.access_token, ownPath, "initialize", initializeParams);
+  expect(initialized.status).toBe(200);
+  const overview = await mcp(fx, first.access_token, ownPath, "tools/call", {
+    name: "get_overview",
+    arguments: {},
+  });
+  expect(await overview.json()).toMatchObject({
+    result: { structuredContent: { assistant: { id: dotsId, mcpUrl } } },
+  });
+  const settings = await call(
+    fx,
+    alice,
+    "/list",
+    {},
+    z.object({
+      assistants: z.array(
+        z.object({
+          id: z.string(),
+          connection: z.object({ kind: z.string(), connectedAt: z.string().nullable() }),
+        }),
+      ),
+    }),
+  );
+  if (!settings.success) throw new Error("No settings");
+  expect(settings.data.assistants.find((item) => item.id === dotsId)?.connection).toMatchObject({
+    kind: "oauth",
+    connectedAt: expect.any(String),
+  });
+
+  // One read per request once the signing keys are cached.
+  await fx.mcp.authenticateToken(first.access_token, dotsId);
+  expect(
+    (await measureDatabaseWork(() => fx.mcp.authenticateToken(first.access_token, dotsId)))
+      .statements,
+  ).toBe(1);
+
+  // Every refusal looks the same: a garbage token, another assistant's audience.
+  const garbage = await seen(await mcp(fx, "not-a-token", `/mcp/a/${otherId}`, "tools/list"));
+  expect(garbage.status).toBe(401);
+  expect(garbage.challenge).toContain('error="invalid_token"');
+  expect(await seen(await mcp(fx, first.access_token, `/mcp/a/${otherId}`, "tools/list"))).toEqual(
+    garbage,
+  );
+  // The legacy path takes keys only.
+  const legacy = await seen(await mcp(fx, first.access_token, "/mcp", "tools/list"));
+  expect(legacy).toMatchObject({ status: 401, challenge: 'Bearer error="invalid_token"' });
+
+  // Off refuses the token; on again accepts it.
+  await f.db
+    .update(externalAssistants)
+    .set({ enabled: false })
+    .where(eq(externalAssistants.id, dotsId));
+  expect((await mcp(fx, first.access_token, ownPath, "tools/list")).status).toBe(401);
+  await f.db
+    .update(externalAssistants)
+    .set({ enabled: true })
+    .where(eq(externalAssistants.id, dotsId));
+  expect((await mcp(fx, first.access_token, ownPath, "tools/list")).status).toBe(200);
+
+  // Disconnect: the same token is refused at once, and the refresh token is gone.
+  expect(await call(fx, alice, "/oauth/disconnect", { id: dotsId }, z.null())).toEqual({
+    success: true,
+    data: null,
+  });
+  expect((await mcp(fx, first.access_token, ownPath, "tools/list")).status).toBe(401);
+  const refreshed = await token(fx, {
+    grant_type: "refresh_token",
+    refresh_token: first.refresh_token,
+  });
+  expect(refreshed.status).toBe(400);
+
+  // A new consent connects again; tokens from before it stay refused.
+  await Bun.sleep(1100);
+  const second = await connect(fx, alice, dotsId);
+  expect((await mcp(fx, second.access_token, ownPath, "tools/list")).status).toBe(200);
+  expect((await mcp(fx, first.access_token, ownPath, "tools/list")).status).toBe(401);
+
+  // A key assistant's key still works on its own URL beside OAuth.
+  const museId = await createAssistant(fx, alice, "muse", "Muse");
+  const issued = await call(fx, alice, "/key", { id: museId }, z.object({ key: z.string() }));
+  if (!issued.success) throw new Error("No key");
+  expect((await mcp(fx, issued.data.key, `/mcp/a/${museId}`, "tools/list")).status).toBe(200);
+
+  // Removal deletes the resource and refuses the tokens.
+  expect(await call(fx, alice, "/delete", { id: dotsId }, z.null())).toEqual({
+    success: true,
+    data: null,
+  });
+  expect(
+    await f.db.select().from(oauthResource).where(eq(oauthResource.identifier, mcpUrl)),
+  ).toEqual([]);
+  expect((await mcp(fx, second.access_token, ownPath, "tools/list")).status).toBe(401);
+});
+
+test("a missing resource is registered again at authorization, only for a live OAuth assistant", async () => {
+  await f.verifyEmails();
+  const fx = fixture();
+  const alice = await signIn(fx, "alice", "alice@example.com");
+  const dotsId = await createAssistant(fx, alice, "openai_dots", "Dots");
+  const museId = await createAssistant(fx, alice, "muse", "Muse");
+  await f.db.delete(oauthResource);
+  const consent = await authorize(fx, alice, externalMcpUrl(api, dotsId), pkce().challenge);
+  expect(consent.pathname).toBe("/oauth/consent");
+  const refused = await authorize(fx, alice, externalMcpUrl(api, museId), pkce().challenge);
+  expect(refused.searchParams.get("error")).toBe("invalid_target");
+  expect(
+    (await f.db.select({ identifier: oauthResource.identifier }).from(oauthResource)).map(
+      (row) => row.identifier,
+    ),
+  ).toEqual([externalMcpUrl(api, dotsId)]);
+});
+
+test("a key assistant offers no consent, and an assistant that is off says so", async () => {
+  await f.verifyEmails();
+  const fx = fixture();
+  const alice = await signIn(fx, "alice", "alice@example.com");
+  const dotsId = await createAssistant(fx, alice, "openai_dots", "Dots");
+  const oauthQuery = (
+    await authorize(fx, alice, externalMcpUrl(api, dotsId), pkce().challenge)
+  ).search.slice(1);
+  await f.db
+    .update(externalAssistants)
+    .set({ enabled: false })
+    .where(eq(externalAssistants.id, dotsId));
+  expect(
+    await call(fx, alice, "/oauth/consent-context", { oauthQuery }, z.unknown()),
+  ).toMatchObject({
+    success: false,
+    error: { code: "FORBIDDEN" },
+  });
+  // Cancel needs no assistant check: it returns the provider's denial to the client.
+  const cancelled = await call(
+    fx,
+    alice,
+    "/oauth/consent",
+    { oauthQuery, accept: false },
+    redirect,
+  );
+  if (!cancelled.success) throw new Error("Cancel failed");
+  expect(new URL(cancelled.data.redirectUrl).searchParams.get("error")).toBe("access_denied");
+});
+
+const byText = (x: string | null, y: string | null) => (x ?? "").localeCompare(y ?? "");
+
+/** Makes `organizationId` the session's workspace, as the workspace switcher does. */
+async function inWorkspace(userId: string, organizationId: string) {
+  await f.db
+    .update(session)
+    .set({ activeOrganizationId: organizationId })
+    .where(eq(session.userId, userId));
+}
+
+/** The claims of a JWT access token, read without verification. */
+const claimsOf = (jwt: string) =>
+  z
+    .object({ aud: z.unknown(), assistant_id: z.string() })
+    .parse(JSON.parse(Buffer.from(jwt.split(".")[1]!, "base64url").toString()));
+
+test("one client keeps separate, concurrent connections to several assistants of one owner and of others", async () => {
+  await f.verifyEmails();
+  // Alice is also a member of the second workspace.
+  await f.db
+    .insert(member)
+    .values({ id: "alice-b", userId: "alice", organizationId: f.orgB, role: "member" });
+  await ensureHumanActor(f.db, { organizationId: f.orgB, userId: "alice" });
+  const fx = fixture();
+  const alice = await signIn(fx, "alice", "alice@example.com");
+  const bob = await signIn(fx, "bob", "bob@example.com");
+  const aId = await createAssistant(fx, alice, "openai_dots", "Dot A");
+  await inWorkspace("alice", f.orgB);
+  const bId = await createAssistant(fx, alice, "openai_dots", "Dot B");
+  const pathOf = (id: string) => `/mcp/a/${id}`;
+  const works = async (accessToken: string, id: string) =>
+    (await mcp(fx, accessToken, pathOf(id), "tools/list")).status;
+
+  const a = await connect(fx, alice, aId);
+  const b = await connect(fx, alice, bId);
+  // Each token names its own assistant, as the consent's reference.
+  expect(claimsOf(a.access_token).assistant_id).toBe(aId);
+  expect(claimsOf(b.access_token).assistant_id).toBe(bId);
+  // One consent per assistant, not one per client and user.
+  const consents = await f.db
+    .select({ referenceId: oauthConsent.referenceId, resources: oauthConsent.resources })
+    .from(oauthConsent)
+    .where(eq(oauthConsent.userId, "alice"));
+  expect(consents.map((row) => row.referenceId).toSorted(byText)).toEqual(
+    [aId, bId].toSorted(byText),
+  );
+  expect(await works(a.access_token, aId)).toBe(200);
+  expect(await works(b.access_token, bId)).toBe(200);
+  expect(await works(a.access_token, bId)).toBe(401);
+  expect(await works(b.access_token, aId)).toBe(401);
+  // Allowing B again needs no consent page: its own consent stands.
+  const again = await authorize(fx, alice, externalMcpUrl(api, bId), pkce().challenge);
+  expect(`${again.origin}${again.pathname}`).toBe(redirectUri);
+
+  // Refreshing A after B was allowed works, and stays A's.
+  const refreshedA = tokens.parse(
+    await (await token(fx, { grant_type: "refresh_token", refresh_token: a.refresh_token })).json(),
+  );
+  expect(claimsOf(refreshedA.access_token).assistant_id).toBe(aId);
+  expect(await works(refreshedA.access_token, aId)).toBe(200);
+
+  // Disconnecting B stops B at once and leaves A's token and refresh working.
+  expect(await call(fx, alice, "/oauth/disconnect", { id: bId }, z.null())).toEqual({
+    success: true,
+    data: null,
+  });
+  expect(await works(b.access_token, bId)).toBe(401);
+  expect(
+    (await token(fx, { grant_type: "refresh_token", refresh_token: b.refresh_token })).status,
+  ).toBe(400);
+  expect(await works(refreshedA.access_token, aId)).toBe(200);
+  const refreshedAgain = await token(fx, {
+    grant_type: "refresh_token",
+    refresh_token: refreshedA.refresh_token,
+  });
+  expect(refreshedAgain.status).toBe(200);
+  const latestA = tokens.parse(await refreshedAgain.json());
+
+  // Reconnect B, then remove A: B is unaffected.
+  const b2 = await connect(fx, alice, bId);
+  await inWorkspace("alice", f.orgA);
+  expect(await call(fx, alice, "/delete", { id: aId }, z.null())).toEqual({
+    success: true,
+    data: null,
+  });
+  expect(await works(latestA.access_token, aId)).toBe(401);
+  expect(await works(b2.access_token, bId)).toBe(200);
+  const refreshedB = await token(fx, {
+    grant_type: "refresh_token",
+    refresh_token: b2.refresh_token,
+  });
+  expect(refreshedB.status).toBe(200);
+
+  // Another person's assistant through the same client is independent of Alice's.
+  const cId = await createAssistant(fx, bob, "openai_dots", "Bob's dot");
+  const c = await connect(fx, bob, cId);
+  expect(await works(c.access_token, cId)).toBe(200);
+  expect(await works(c.access_token, bId)).toBe(401);
+  expect(await works(b2.access_token, cId)).toBe(401);
+  expect(await call(fx, bob, "/oauth/disconnect", { id: cId }, z.null())).toEqual({
+    success: true,
+    data: null,
+  });
+  expect(await works(tokens.parse(await refreshedB.json()).access_token, bId)).toBe(200);
+});
+
+test("a user whose email is not verified cannot finish an assistant's sign-in", async () => {
+  const fx = fixture();
+  await f.verifyEmails();
+  const alice = await signIn(fx, "alice", "alice@example.com");
+  const dotsId = await createAssistant(fx, alice, "openai_dots", "Dots");
+  // Carol signs in from the provider's sign-in page, carrying its signed request.
+  const signInPage = await authorize(fx, undefined, externalMcpUrl(api, dotsId), pkce().challenge);
+  const context = await fx.auth.$context;
+  const carol = await context.internalAdapter.createUser(
+    {
+      name: "Carol",
+      email: "carol@example.com",
+      emailVerified: false,
+    },
+    { method: "email-password" },
+  );
+  await f.db.insert(account).values({
+    id: crypto.randomUUID(),
+    userId: carol.id,
+    accountId: carol.id,
+    providerId: "credential",
+    password: await context.password.hash("correct horse battery"),
+  });
+  const response = await fx.app.request("/api/auth/sign-in/email", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: environment.webURL },
+    body: JSON.stringify({
+      email: "carol@example.com",
+      password: "correct horse battery",
+      oauth_query: signInPage.search.slice(1),
+    }),
+  });
+  expect(response.status).toBe(403);
+  expect(await response.json()).toMatchObject({ code: "EMAIL_NOT_VERIFIED" });
+  expect(response.headers.getSetCookie().some((value) => value.includes("session_token"))).toBe(
+    false,
+  );
+});

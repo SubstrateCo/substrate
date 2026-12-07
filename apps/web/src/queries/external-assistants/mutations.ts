@@ -5,6 +5,7 @@ import type {
 
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
+import { disconnectExternalAssistant } from "@/api/external-assistants/oauth-requests";
 import {
   createExternalAssistant,
   deleteExternalAssistant,
@@ -66,6 +67,23 @@ export function useExternalAssistantMutations(userId: string, organizationId: st
     onError,
   });
   return { create, remove };
+}
+
+/** Ends a sign-in connection. The owner's `agents` hint refreshes every other client. */
+export function useDisconnectExternalAssistant(userId: string, organizationId: string) {
+  const writer = catalogWriter(useQueryClient(), userId, organizationId);
+  return useMutation({
+    mutationFn: disconnectExternalAssistant,
+    onSuccess: (_, id) =>
+      writer.patch((assistants) =>
+        assistants.map((assistant) =>
+          assistant.id === id
+            ? { ...assistant, connection: { ...assistant.connection, connectedAt: null } }
+            : assistant,
+        ),
+      ),
+    onError: () => void writer.refresh(),
+  });
 }
 
 /**

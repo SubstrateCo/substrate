@@ -3,7 +3,7 @@ import {
   type ExternalAssistantConfiguration,
 } from "@substrate/contracts/external-assistants";
 
-export type ConnectionStepKey = "key" | "contact" | "receiving" | "reply";
+export type ConnectionStepKey = "key" | "allowed" | "contact" | "receiving" | "reply";
 
 export type ConnectionStep = {
   key: ConnectionStepKey;
@@ -15,17 +15,12 @@ export type ConnectionStep = {
   detail: string;
 };
 
-/**
- * How far an assistant got in connecting: key, first contact, receiving (only for providers that
- * get a signal URL), first reply. Each step reads its own fact, so a later step can be done while
- * an earlier one is not, such as a reply from an assistant that only checks on its own schedule.
- */
-export function connectionSteps(
-  assistant: Pick<ExternalAssistantConfiguration, "provider" | "verifiedAt" | "connection">,
-): ConnectionStep[] {
-  const { keyCreatedAt, keyPrefix, lastSeenAt, signalUrl } = assistant.connection;
+type Connection = ExternalAssistantConfiguration["connection"];
+
+/** A key assistant: the owner creates a key, then the assistant calls with it. */
+function keySteps({ keyCreatedAt, keyPrefix, lastSeenAt }: Connection): ConnectionStep[] {
   const keyDone = !!keyPrefix;
-  const steps: ConnectionStep[] = [
+  return [
     {
       key: "key",
       title: "Key created",
@@ -45,7 +40,39 @@ export function connectionSteps(
         : "The assistant has not connected yet.",
     },
   ];
-  if (externalProviderInfo[assistant.provider].wake.includes("signal_url"))
+}
+
+/** A sign-in assistant: the owner allows the connection from the assistant's app. */
+function signInSteps({ connectedAt }: Connection, app: string): ConnectionStep[] {
+  return [
+    {
+      key: "allowed",
+      title: "Connection allowed",
+      done: !!connectedAt,
+      at: connectedAt,
+      detail: connectedAt
+        ? "You signed in and allowed this connection."
+        : `Add the server URL as a connector in ${app}, then sign in and allow it.`,
+    },
+  ];
+}
+
+/**
+ * How far an assistant got in connecting: its key and first contact, or the allowed sign-in, then
+ * receiving (only for providers that get a signal URL) and the first reply. Each step reads its
+ * own fact, so a later step can be done while an earlier one is not, such as a reply from an
+ * assistant that only checks on its own schedule.
+ */
+export function connectionSteps(
+  assistant: Pick<ExternalAssistantConfiguration, "provider" | "verifiedAt" | "connection">,
+): ConnectionStep[] {
+  const { signalUrl } = assistant.connection;
+  const provider = externalProviderInfo[assistant.provider];
+  const steps =
+    assistant.connection.kind === "oauth"
+      ? signInSteps(assistant.connection, provider.app)
+      : keySteps(assistant.connection);
+  if (provider.wake.includes("signal_url"))
     steps.push({
       key: "receiving",
       title: "Receiving set up",

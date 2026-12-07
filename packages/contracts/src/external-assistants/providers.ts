@@ -6,25 +6,32 @@ export type ExternalProvider = (typeof externalProviders)[number];
 export const wakeChannelKinds = ["signal_url", "webhook", "mcp_event"] as const;
 export type WakeChannelKind = (typeof wakeChannelKinds)[number];
 
+/** key: the owner pastes an API key into the provider. oauth: the owner signs in from the provider. */
+export const externalJoinKinds = ["key", "oauth"] as const;
+export type ExternalJoinKind = (typeof externalJoinKinds)[number];
+
 /**
- * join: key, the owner pastes an API key into the provider. passcode_invite and oauth_invite,
- * the provider joins through an invite. wake: the channels the server can wake the provider
- * through now. The app shows a receiving step for each; a provider with none polls get_inbox.
+ * label: the assistant's product. app: where the owner adds the connector. join: how it connects.
+ * wake: the channels the server can wake the provider through now. The app shows a receiving
+ * step for each; a provider with none polls get_inbox.
  */
 export const externalProviderInfo: Record<
   ExternalProvider,
-  {
-    label: string;
-    join: "key" | "passcode_invite" | "oauth_invite";
-    wake: readonly WakeChannelKind[];
-  }
+  { label: string; app: string; join: ExternalJoinKind; wake: readonly WakeChannelKind[] }
 > = {
-  muse: { label: "Muse", join: "key", wake: ["signal_url"] },
+  muse: { label: "Muse", app: "Muse", join: "key", wake: ["signal_url"] },
   // Grok polls from a routine. Webhook delivery is planned.
-  grok_bot: { label: "Grok Bot", join: "key", wake: [] },
-  // MCP events are planned with the OAuth invite.
-  openai_dots: { label: "OpenAI Dots", join: "oauth_invite", wake: [] },
+  grok_bot: { label: "Grok Bot", app: "Grok", join: "key", wake: [] },
+  // Dots polls get_inbox on its schedule. MCP events are planned.
+  openai_dots: { label: "OpenAI Dots", app: "ChatGPT", join: "oauth", wake: [] },
 };
+
+/** Whether the provider connects by OAuth sign-in instead of a key. */
+export const joinsByOAuth = (provider: ExternalProvider) =>
+  externalProviderInfo[provider].join === "oauth";
+
+/** The providers that connect by OAuth sign-in. */
+export const oauthProviders = externalProviders.filter(joinsByOAuth);
 
 export const externalAssistantLimits = {
   perUser: 20,
@@ -35,8 +42,10 @@ export const externalAssistantLimits = {
 } as const;
 
 export const externalKeyPrefix = "sbx_";
-/** The prefix, then 32 random bytes as unpadded base64url (43 characters). */
-export const externalKeyPattern = /^sbx_[A-Za-z0-9_-]{43}$/;
+/** The prefix, then 64 random letters: the Better Auth API-key plugin's default key body. */
+export const externalKeyPattern = /^sbx_[A-Za-z]{64}$/;
+/** How much of a key's start the server keeps to tell keys apart: the prefix and 8 letters. */
+export const externalKeyStartLength = externalKeyPrefix.length + 8;
 
 export function isExternalKey(value: string): boolean {
   return externalKeyPattern.test(value);

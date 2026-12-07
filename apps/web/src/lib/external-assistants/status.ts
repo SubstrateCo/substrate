@@ -1,7 +1,9 @@
 import {
+  externalJoinKinds,
   externalProviderInfo,
   externalProviders,
   type ExternalAssistantConfiguration,
+  type ExternalJoinKind,
 } from "@substrate/contracts/external-assistants";
 
 import { actorIdentity } from "@/lib/actors/identity";
@@ -15,13 +17,18 @@ export const externalAssistantStatusLabels: Record<ExternalAssistantStatus, stri
   connected: "Connected",
 };
 
-/** Off wins: a disabled assistant cannot connect, whatever its key. */
+/**
+ * Off wins: a disabled assistant cannot connect, whatever its credential. A key assistant waits
+ * for its first call once it has a key; a sign-in assistant is connected once its owner allows it.
+ */
 export function externalAssistantStatus(
   assistant: Pick<ExternalAssistantConfiguration, "enabled" | "connection">,
 ): ExternalAssistantStatus {
+  const { kind, connectedAt, keyPrefix, lastSeenAt } = assistant.connection;
   if (!assistant.enabled) return "off";
-  if (!assistant.connection.keyPrefix) return "not-connected";
-  return assistant.connection.lastSeenAt ? "connected" : "waiting";
+  if (kind === "oauth") return connectedAt ? "connected" : "not-connected";
+  if (!keyPrefix) return "not-connected";
+  return lastSeenAt ? "connected" : "waiting";
 }
 
 /** Where the assistant comes from: "Muse · Work account", or "Muse" without a label. */
@@ -42,9 +49,15 @@ export function assistantActor({
   return actorIdentity({ type: "agent", name, avatar, provider });
 }
 
-/** Providers in contract order. Only providers that join with a key can be added now. */
+const joinDescriptions: Record<ExternalJoinKind, string> = {
+  key: "Connect it with a key.",
+  oauth: "Connect it by signing in.",
+};
+
+/** Providers in contract order, each with how it connects. */
 export const externalProviderChoices = externalProviders.map((provider) => ({
   provider,
   label: externalProviderInfo[provider].label,
-  available: externalProviderInfo[provider].join === "key",
+  description: joinDescriptions[externalProviderInfo[provider].join],
+  available: externalJoinKinds.includes(externalProviderInfo[provider].join),
 }));

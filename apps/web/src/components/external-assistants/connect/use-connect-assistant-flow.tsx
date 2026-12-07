@@ -1,6 +1,7 @@
 import {
   externalAssistantLimits,
   externalMcpUrl,
+  joinsByOAuth,
   type ExternalAssistantConfiguration,
   type ExternalProvider,
 } from "@substrate/contracts/external-assistants";
@@ -23,7 +24,8 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { providerLabel } from "@/lib/external-assistants/providers";
-import { externalProviderChoices } from "@/lib/external-assistants/status";
+import { appLabel } from "@/lib/external-assistants/providers";
+import { externalAssistantStatus, externalProviderChoices } from "@/lib/external-assistants/status";
 import { externalAssistantsQueryOptions } from "@/queries/external-assistants/catalog";
 import {
   useExternalAssistantMutations,
@@ -105,7 +107,9 @@ export function useConnectAssistantFlow({
   // The list shows the newest state; the `agents` hint refreshes it when the assistant connects.
   const live =
     catalog.data?.assistants.find((assistant) => assistant.id === created?.id) ?? created;
-  const connected = !!live?.connection.lastSeenAt;
+  const connected = !!live && externalAssistantStatus(live) === "connected";
+  // An assistant that signs in needs no key: its owner allows it from the assistant's app.
+  const signsIn = !!provider && joinsByOAuth(provider);
   // The server names its public URL: the app's own origin only proxies the API.
   const serverUrl = catalog.data?.serverUrl;
   const mcpUrl =
@@ -139,7 +143,7 @@ export function useConnectAssistantFlow({
         setCreated(assistant);
       }
       setStep(2);
-      if (!key) await issue(assistant);
+      if (!key && !joinsByOAuth(assistant.provider)) await issue(assistant);
     } catch {
       // The create error shows under the details.
     } finally {
@@ -160,7 +164,7 @@ export function useConnectAssistantFlow({
       return void connect();
     }
     if (step === 2) {
-      if (!key && created) return void issue(created);
+      if (!key && created && !signsIn) return void issue(created);
       return setStep(3);
     }
     if (created)
@@ -218,7 +222,26 @@ export function useConnectAssistantFlow({
           />
         </>
       )}
-      {step === 2 && created && (
+      {step === 2 && created && signsIn && (
+        <ConnectOrder>
+          <ConnectOrderItem number={1} title="Copy this URL.">
+            {mcpUrl ? (
+              <ServerUrlReveal value={mcpUrl} />
+            ) : (
+              <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Spinner aria-hidden="true" />
+                Loading the server URL.
+              </p>
+            )}
+          </ConnectOrderItem>
+          <ConnectOrderItem
+            number={2}
+            title={`In ${appLabel(created.provider)}, add a connector with this URL.`}
+          />
+          <ConnectOrderItem number={3} title="Sign in to Substrate and allow the connection." />
+        </ConnectOrder>
+      )}
+      {step === 2 && created && !signsIn && (
         <ConnectOrder>
           <ConnectOrderItem number={1} title="Paste this URL into your assistant’s connector.">
             {mcpUrl ? (
@@ -257,13 +280,23 @@ export function useConnectAssistantFlow({
             ) : (
               <Spinner aria-hidden="true" />
             )}
-            {connected ? "Connected" : "Waiting for first contact…"}
+            {connected && "Connected"}
+            {!connected && (signsIn ? "Waiting for the connection…" : "Waiting for first contact…")}
           </p>
           <p className="text-sm text-muted-foreground">
             {connected
               ? `${live.name} can read and reply here with your access.`
               : "You can close this. Its status in your agents list changes when it connects."}
           </p>
+          {/* A signed-in assistant gets its setup prompt once it can use it. */}
+          {connected && signsIn && mcpUrl && (
+            <div className="grid min-w-0 gap-2">
+              <p className="text-sm">Paste the setup prompt into its chat.</p>
+              <div>
+                <SetupPromptButton provider={created.provider} mcpUrl={mcpUrl} />
+              </div>
+            </div>
+          )}
           <FormMessage
             error={direct.error}
             errorDescription="We couldn't open the conversation. Try again."
@@ -324,7 +357,7 @@ export function useConnectAssistantFlow({
         type="submit"
         form={formId}
         pending={pending}
-        disabled={(step === 0 && !provider) || (step === 2 && !key && !keyError)}
+        disabled={(step === 0 && !provider) || (step === 2 && !signsIn && !key && !keyError)}
       >
         {primaryLabel}
       </PendingButton>

@@ -1,7 +1,7 @@
 import { agentAvatarCode } from "../agents/avatar.ts";
 import { agentOptionalAppIds } from "../agents/input.ts";
 import { utcTimestamp } from "../timestamps.ts";
-import { externalAssistantLimits, externalProviders } from "./providers.ts";
+import { externalAssistantLimits, externalJoinKinds, externalProviders } from "./providers.ts";
 import { z } from "zod";
 
 const id = z.uuid();
@@ -30,7 +30,11 @@ export const externalAssistantConfiguration = z.object({
   avatar: agentAvatarCode,
   verifiedAt: utcTimestamp.nullable(),
   connection: z.object({
-    /** The start of the current key, to tell keys apart. Never the whole key. */
+    /** How the assistant connects, from its provider: a key, or an OAuth sign-in. */
+    kind: z.enum(externalJoinKinds),
+    /** OAuth only: when the owner allowed the current connection. Null when not connected. */
+    connectedAt: utcTimestamp.nullable(),
+    /** Key only: the start of the current key, to tell keys apart. Never the whole key. */
     keyPrefix: z.string().nullable(),
     keyCreatedAt: utcTimestamp.nullable(),
     lastSeenAt: utcTimestamp.nullable(),

@@ -1,14 +1,21 @@
 import {
+  externalMcpResourceMetadataUrl,
+  externalMcpUrl,
+} from "@substrate/contracts/external-assistants";
+import {
   authenticateExternalKey,
+  authenticateExternalOAuth,
   executeExternalTool,
   externalAssistantFirstContactHint,
   externalAssistantSetup,
   externalReceivingTools,
+  type AuthenticatedExternalAssistant,
   type ExternalAssistantIdentity,
   type ExternalToolArguments,
 } from "@substrate/database/external-assistants";
 import type { Database } from "@substrate/database/trusted";
 
+import type { AccessTokenRefusal, ExternalOAuthGateway } from "../auth/external-oauth";
 import type { CommittedPublisher } from "../shared/committed";
 import type { ObjectStorage } from "../storage/types";
 import { storageFileReader } from "../v1/files/agent-file-reader";
@@ -22,6 +29,7 @@ export function createExternalMcpService({
   storage,
   images,
   apiURL,
+  oauth,
 }: {
   db: Database;
   publish: CommittedPublisher;
@@ -29,18 +37,51 @@ export function createExternalMcpService({
   images: ImageCodec;
   /** The server's public base URL, which signal URLs start with. */
   apiURL: string;
+  /** Verifies OAuth access tokens. Without it, only keys authenticate. */
+  oauth?: Pick<ExternalOAuthGateway, "verifyAccessToken">;
 }) {
   // Read tools get file content as agent calls do. Uploads are not offered.
   const reader = storageFileReader(storage, images);
+  /** The settings show "connected" without a poll after a credential's first call. */
+  async function announceFirstContact(assistant: AuthenticatedExternalAssistant) {
+    if (assistant.firstContact) await publish(externalAssistantFirstContactHint(assistant.userId));
+  }
   return {
     /**
-     * The assistant a key names while it is live, in one query. The first call with a key tells
-     * the owner's clients, so the settings show the connection without a poll.
+     * The assistant an OAuth access token names on the assistant's own URL: the token is checked
+     * in memory against the provider's keys, with the assistant's MCP URL as its audience, then
+     * one read resolves the live assistant (`authenticateExternalOAuth`). The first call of a new
+     * connection tells the owner's clients, as a key's first call does.
      */
-    async authenticate(key: string) {
-      const assistant = await authenticateExternalKey(db, key);
-      if (assistant?.firstContact)
-        await publish(externalAssistantFirstContactHint(assistant.userId));
+    async authenticateToken(
+      token: string,
+      assistantId: string,
+    ): Promise<
+      { refused: undefined; assistant: ExternalAssistantIdentity } | { refused: AccessTokenRefusal }
+    > {
+      if (!oauth) return { refused: "invalid_token" };
+      const verified = await oauth.verifyAccessToken(token, externalMcpUrl(apiURL, assistantId));
+      if (verified.refused) return verified;
+      const assistant = await authenticateExternalOAuth(db, {
+        assistantId,
+        userId: verified.userId,
+        issuedAt: verified.issuedAt,
+      });
+      if (!assistant) return { refused: "invalid_token" };
+      await announceFirstContact(assistant);
+      return { refused: undefined, assistant };
+    },
+    /** Where a client finds how to get a token for the assistant (RFC 9728). */
+    resourceMetadataUrl: (assistantId: string) =>
+      externalMcpResourceMetadataUrl(apiURL, assistantId),
+    /**
+     * The assistant a key names while it is live, in one query. On an assistant's own URL the
+     * path's assistant is part of that query, so another assistant's key finds nothing and marks
+     * nothing seen. The first call with a key tells the owner's clients.
+     */
+    async authenticate(key: string, pathAssistantId?: string) {
+      const assistant = await authenticateExternalKey(db, key, pathAssistantId);
+      if (assistant) await announceFirstContact(assistant);
       return assistant;
     },
     /** Names, apps and instructions for initialize, tools/list and search, in one query. */

@@ -12,7 +12,7 @@ export function ConnectOrder({ children }: { children: ReactNode }) {
   );
 }
 
-/** One thing to do, then the value to copy for it, set in under the text. */
+/** One thing to do, then the value to copy for it, if any, set in under the text. */
 export function ConnectOrderItem({
   number,
   title,
@@ -20,7 +20,7 @@ export function ConnectOrderItem({
 }: {
   number: number;
   title: string;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <li className="grid min-w-0 gap-2">
@@ -33,7 +33,7 @@ export function ConnectOrderItem({
         </span>
         <span className="min-w-0">{title}</span>
       </p>
-      <div className="grid min-w-0 gap-2 pl-7">{children}</div>
+      {children && <div className="grid min-w-0 gap-2 pl-7">{children}</div>}
     </li>
   );
 }

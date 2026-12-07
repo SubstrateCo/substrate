@@ -1,10 +1,17 @@
 import { isExternalKey } from "@substrate/contracts/external-assistants";
 import type { Committed } from "@substrate/database";
-import { externalAssistantRepositories } from "@substrate/database/external-assistants";
+import {
+  authenticateExternalKey,
+  externalAssistantRepositories,
+  hashExternalKey,
+} from "@substrate/database/external-assistants";
+import { apikey, session } from "@substrate/database/schema";
 
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import { scopeFixture } from "../../test-support";
 import { createExternalAssistantService } from "./service";
+import { testKeyIssuer } from "./test-support";
+import { defaultKeyHasher } from "@better-auth/api-key";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
@@ -18,6 +25,7 @@ function serviceFixture() {
       return committed.result;
     },
     assistants: externalAssistantRepositories(f.db),
+    issueKey: testKeyIssuer(f.db),
     apiURL: serverUrl,
   });
   return { service, published };
@@ -31,6 +39,7 @@ function data<T>(result: { success: true; data: T } | { success: false }): T {
 }
 
 test("an owner creates, lists, updates, keys and deletes an assistant, and each write publishes", async () => {
+  await f.verifyEmails();
   const { service, published } = serviceFixture();
   const alice = scopeOf("alice");
   const created = data(await service.create(alice, { provider: "muse", name: "Muse" }));
@@ -42,18 +51,39 @@ test("an owner creates, lists, updates, keys and deletes an assistant, and each 
   );
   expect(updated).toMatchObject({ id: created.id, label: "Work account", enabled: false });
 
+  await service.update(alice, { id: created.id, enabled: true });
   const first = data(await service.issueKey(alice, created.id));
-  const second = data(await service.issueKey(alice, created.id));
   expect(isExternalKey(first.key)).toBe(true);
+  expect(await authenticateExternalKey(f.db, first.key)).toMatchObject({ assistantId: created.id });
+  const second = data(await service.issueKey(alice, created.id));
   expect(second.key).not.toBe(first.key);
-  // Only the newest key is live, and the list never carries a whole key.
+  // Only the newest key is live: the old one is refused at once.
+  expect(await authenticateExternalKey(f.db, first.key)).toBeNull();
+  expect(await authenticateExternalKey(f.db, second.key)).toMatchObject({
+    assistantId: created.id,
+  });
+  // The plugin stores the key's hash, which is ours, and the start the owner sees again.
+  const stored = await f.db.select({ key: apikey.key, start: apikey.start }).from(apikey);
+  expect(stored).toEqual([
+    { key: await defaultKeyHasher(second.key), start: `sbx_${second.keyPrefix}` },
+  ]);
+  expect(hashExternalKey(second.key)).toBe(stored[0]!.key);
+  // The list shows the key's start, creation and last use, and never the whole key.
   const [listed] = data(await service.list(alice)).assistants;
-  expect(listed!.connection.keyPrefix).toBe(second.keyPrefix);
+  expect(listed!.connection).toMatchObject({
+    keyPrefix: second.keyPrefix,
+    keyCreatedAt: expect.any(String),
+    lastSeenAt: expect.any(String),
+  });
   expect(JSON.stringify(listed)).not.toContain(second.key);
+  // A key never stands in for a session.
+  expect(await f.db.select().from(session)).toEqual([]);
 
   published.length = 0;
   expect(data(await service.remove(alice, created.id))).toBeNull();
   expect(published).toContain("agents");
+  expect(await authenticateExternalKey(f.db, second.key)).toBeNull();
+  expect(await f.db.select().from(apikey)).toEqual([]);
   expect(data(await service.list(alice))).toEqual({ assistants: [], serverUrl });
 });
 
@@ -71,6 +101,8 @@ test("another member cannot change, key or delete an owner's assistant and learn
   expect(await service.remove(bob, created.id)).toEqual(await service.remove(bob, missing));
   expect(data(await service.list(bob))).toEqual({ assistants: [], serverUrl });
   expect(published).toEqual([]);
+  // No key was created for another person's assistant.
+  expect(await f.db.select().from(apikey)).toEqual([]);
 
   const [kept] = data(await service.list(scopeOf("alice"))).assistants;
   expect(kept).toEqual(created);

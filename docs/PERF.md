@@ -183,6 +183,7 @@ Trade-offs accepted:
 
 - **Outbox relay (D15):** hints stranded by a crash of another instance arrive in up to about 5 minutes (was about 70 s). No signal for another instance's failure exists, so none was built.
 - **Session prune (D27):** no index on `session.expires_at`. One batch over 20,000 live sessions is a sequential scan of 540 buffers, about 2 ms per hour, and the table now stays bounded by live sessions. `verification` is not pruned: Better Auth deletes its expired rows on lookup (since 1.7.24 at most once a minute per instance). A cached session never outlives its expiry, so the delete cannot leave a stale cached session. **If `preserveSessionInDatabase` is ever turned on, remove this prune.**
+- **External assistant OAuth tokens at the MCP endpoint:** one read per request (`authenticateExternalOAuth`, measured by `oauth-flow.test.ts`). The JWT is checked in memory; the signing keys come from the JWT plugin's `getJwks` in process, one read the first time and again only when a token names an unknown key. No last-seen write yet: it waits for a column (no migration in this change).
 - **OAuth token prune:** no index on `expires_at` of the token tables, for the same reason as sessions; the prune scans each table once per run. The token tables index `session_id` instead: each session the prune deletes sets that column to null, which otherwise scans both tables per session. Consents never expire and are not pruned. The `apikey` table needs no prune: keys do not expire and one live key exists per assistant. Each API-key verification writes its row (rate-limit counter and `updated_at`).
 
 Multiple instances: meetings and the lease sweep wake across instances through the hint fan-out. Routines, sharing mail, push and calendar wake only the instance that made the write; the backstop covers a crash of that instance.
@@ -540,6 +541,7 @@ Trade-offs accepted:
 
 - **An unauthenticated endpoint:** the URL holds no credential, and its answers tell only that something changed. The value is a digest of the newest item ID, not the ID, so it does not show when the item was made. The token is 32 random bytes; only its SHA-256 is stored.
 - **No rate limit:** the server has no rate-limit facility. A flood of checks costs one indexed statement each. This is an open risk.
+- **No rate limit on `/mcp` and `/mcp/a/<id>` (owner decision, open risk):** the API-key plugin's per-key limit is not on this path, because its verify costs 3 statements, 2 of them writes, per call.
 - **While the assistant is off,** a check answers 304 with the caller's own ETag (or a fixed value without one), so the value is frozen; it reads nothing from the inbox then.
 
 Rejected:
@@ -572,6 +574,25 @@ Rejected:
 - **A UNION ALL of agent and external candidates:** the row shapes differ, and the agent read would lose its column mapping.
 - **Finding the open item by `source_ref ->> 'subscriptionId'`:** no index serves it; the stored sequence finds it by the unique dedupe key.
 - **One readability read per assistant (`readablePairs`):** one more statement per matched assistant.
+
+### External assistant API keys
+
+Keys are rows of the Better Auth API-key plugin (`apikey`); the plugin creates them, and `external_assistants.api_key_id` names each assistant's one live key. Every MCP request authenticates, by key or by OAuth token, through one shared read (`authenticateLiveExternalAssistant` in `identity/live-identity.ts`). Workflow: one `POST /mcp/a/<assistantId>` with a live credential. Tests: `expectAuthenticationBudget`, used by `repository.test.ts` (key) and `oauth-connection.test.ts` (token).
+
+| Decision                                                                                                                                                                                                                                                            | Why                                                                                                                            | Conditions                                  | Metric                      | Before                                                          | After                                                                                        | Evidence                                                                                | Commit      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------- | --------------------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ----------- |
+| Both credential kinds authenticate in one read: the live assistant with its actor and verified owner, plus the key by its hash and `api_key_id` (key) or the token's assistant and connection instant (token); on `/mcp/a/<id>` the path's assistant is in the read | `auth.api.verifyApiKey` costs 3 statements per call (its read, a rate-limit write and an `updatedAt` write), then our own read | one authenticated MCP request, key or token | statements; writes          | 1 read, + 1 guarded write at most once a minute (own key table) | the same for both kinds: 1 read, + 1 guarded write of `last_seen_at` at most once a minute   | measured (`expectAuthenticationBudget`); plugin cost measured once with `recordQueries` | this change |
+| `external_assistants.last_seen_at` is the one "last seen" for both kinds; the guarded update returns the old value, so first contact costs no read. It is reset to NULL when a key is replaced and when an OAuth connection starts or ends                          | One column and one update for keys and tokens; the plugin's `last_request` is not written                                      | settings list; first contact                | columns written; statements | 1 (key only)                                                    | 1 (both kinds); first contact: 0 extra                                                       | measured (`expectAuthenticationBudget`)                                                 | this change |
+| A replacement is one plugin insert, then one transaction: bind, delete the old key, end the signal URL                                                                                                                                                              | The plugin writes through its own connection and cannot join our transaction                                                   | owner replaces a key                        | statements                  | 1 transaction                                                   | plugin: 2 (an expired-key sweep at most every 10 s, the insert); ours: 1 read, 1 transaction | derived from code and the measured plugin insert                                        | this change |
+
+Trade-offs accepted:
+
+- **No per-key rate limit on MCP requests (owner decision: none for now):** see the open risk below.
+- **The plugin's `requestCount`, `remaining` and refill columns stay unused** for these keys; `enabled` and `expires_at` are honoured as the plugin honours them.
+
+Rejected:
+
+- **Calling `verifyApiKey` and then reading the assistant:** 4 statements per request, 2 of them writes on one hot row per key.
 
 ## 6. Messaging
 

@@ -7,6 +7,10 @@ import { authError } from "@/api/auth/error";
 import { isDesktop } from "@/lib/desktop/auth";
 import type { ElectronAuthorization } from "@/lib/desktop/authorization-query";
 import { disablePush } from "@/lib/push/browser";
+import { z } from "zod";
+
+/** The OAuth provider's answer to a sign-in that carried its signed request: where to go next. */
+const oauthContinuation = z.object({ redirect: z.literal(true), url: z.url() });
 
 export function useEmailLogin() {
   const client = useQueryClient();
@@ -16,15 +20,22 @@ export function useEmailLogin() {
       password: string;
       callbackURL: string;
       query: ElectronAuthorization | undefined;
-    }) => {
-      const { query, ...credentials } = input;
-      const result = await authClient.signIn.email({ ...credentials, fetchOptions: { query } });
+      /** The provider's signed request, when it sent the browser here to sign in. */
+      oauthQuery?: string;
+    }): Promise<{ verificationRequired: boolean; continueTo?: string }> => {
+      const { query, oauthQuery, ...credentials } = input;
+      // With the signed request, the provider continues the authorization after sign-in.
+      const body = { ...credentials, oauth_query: oauthQuery };
+      const result = await authClient.signIn.email({ ...body, fetchOptions: { query } });
       if (result.error) {
         if (result.error.code === "EMAIL_NOT_VERIFIED") return { verificationRequired: true };
         throw authError(result.error);
       }
       client.clear();
-      return { verificationRequired: false };
+      return {
+        verificationRequired: false,
+        continueTo: oauthContinuation.safeParse(result.data).data?.url,
+      };
     },
   });
 }

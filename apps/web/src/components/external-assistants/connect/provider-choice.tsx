@@ -9,7 +9,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { externalProviderChoices } from "@/lib/external-assistants/status";
 import { cn } from "cn";
 
-/** One card per provider. A provider that cannot join with a key yet is shown but disabled. */
+/** One card per provider, with how it connects. A provider that cannot connect yet is disabled. */
 export function ProviderChoice({
   value,
   onValueChange,
@@ -44,9 +44,7 @@ export function ProviderChoice({
                 {choice.label}
               </span>
               <FieldDescription>
-                {choice.available
-                  ? "Connect it with a key."
-                  : "You can’t connect this assistant yet."}
+                {choice.available ? choice.description : "You can't connect this assistant yet."}
               </FieldDescription>
             </FieldContent>
             {!choice.available && <Tag className="shrink-0">Coming soon</Tag>}

@@ -17,12 +17,44 @@ const muse = (
   provider: "muse" as const,
   verifiedAt,
   connection: {
+    kind: "key" as const,
+    connectedAt: null,
     keyPrefix: null,
     keyCreatedAt: null,
     lastSeenAt: null,
     signalUrl: "missing" as const,
     ...connection,
   },
+});
+
+const dots = (connectedAt: string | null, verifiedAt: string | null = null) => ({
+  provider: "openai_dots" as const,
+  verifiedAt,
+  connection: {
+    kind: "oauth" as const,
+    connectedAt,
+    keyPrefix: null,
+    keyCreatedAt: null,
+    lastSeenAt: null,
+    signalUrl: "missing" as const,
+  },
+});
+
+test("a sign-in assistant shows the allowed connection instead of a key and first contact", () => {
+  expect(done(connectionSteps(dots(null)))).toEqual([
+    ["allowed", false],
+    ["reply", false],
+  ]);
+  const [allowed] = connectionSteps(dots(null));
+  expect(allowed).toMatchObject({
+    title: "Connection allowed",
+    detail: "Add the server URL as a connector in ChatGPT, then sign in and allow it.",
+  });
+  const steps = connectionSteps(dots(seen, replied));
+  expect(steps.map((step) => [step.key, step.done, step.at])).toEqual([
+    ["allowed", true, seen],
+    ["reply", true, replied],
+  ]);
 });
 
 const done = (steps: ReturnType<typeof connectionSteps>) =>

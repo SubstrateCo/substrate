@@ -2,14 +2,34 @@ export {
   externalAssistantLimits,
   externalKeyPattern,
   externalKeyPrefix,
+  externalKeyStartLength,
   externalProviderInfo,
   externalProviders,
   isExternalKey,
+  externalJoinKinds,
+  joinsByOAuth,
+  oauthProviders,
   wakeChannelKinds,
+  type ExternalJoinKind,
   type ExternalProvider,
   type WakeChannelKind,
 } from "./providers.ts";
-export { externalMcpPath, externalMcpUrl } from "./mcp-url.ts";
+export {
+  externalMcpAssistantId,
+  externalMcpPath,
+  externalMcpResourceMetadataUrl,
+  externalMcpUrl,
+} from "./mcp-url.ts";
+export {
+  externalAssistantConsentContext,
+  externalAssistantConsentDecision,
+  externalAssistantConsentInput,
+  externalAssistantConsentResult,
+  type ExternalAssistantConsentContext,
+  type ExternalAssistantConsentDecision,
+  type ExternalAssistantConsentInput,
+  type ExternalAssistantConsentResult,
+} from "./oauth.ts";
 export {
   inboxItem,
   inboxReasons,

@@ -36,7 +36,6 @@ export * from "../features/notifications/preferences/preferences.schema";
 export * from "../features/presence/schema";
 export * from "../features/notifications/push/push.schema";
 export * from "../features/agents/triggers.schema";
-export * from "../features/external-assistants/identity/credentials.schema";
 export * from "../features/external-assistants/inbox/inbox.schema";
 export * from "../features/external-assistants/receiving/receiving.schema";
 export * from "../features/agent-work/queue/sessions.schema";

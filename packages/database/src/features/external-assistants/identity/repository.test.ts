@@ -4,7 +4,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { activeActorCondition } from "../../../core/actors/access";
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { actors, externalAssistantCredentials, externalAssistants, member } from "../../../schema";
+import { actors, apikey, externalAssistants, member, user } from "../../../schema";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
@@ -15,10 +15,15 @@ import {
   externalAssistantFirstContactHint,
   hashExternalKey,
 } from "./repository";
-import { expect, test } from "bun:test";
-import { and, eq, sql } from "drizzle-orm";
+import { createPluginKey, expectAuthenticationBudget, issueTestKey } from "./test-support";
+import { beforeEach, expect, test } from "bun:test";
+import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
+// Authentication requires the owner's verified email.
+beforeEach(async () => {
+  await f.verifyEmails();
+});
 const assistants = (userId = "alice", organizationId = f.orgA) =>
   createExternalAssistantRepository(f.db, userId, organizationId);
 const muse = { provider: "muse" as const, name: "Muse" };
@@ -49,7 +54,14 @@ test("creating an assistant creates its active agent actor in the workspace", as
     disabledApps: [],
     avatar: generateAvatarCode(created.id),
     verifiedAt: null,
-    connection: { keyPrefix: null, keyCreatedAt: null, lastSeenAt: null, signalUrl: "missing" },
+    connection: {
+      kind: "key",
+      connectedAt: null,
+      keyPrefix: null,
+      keyCreatedAt: null,
+      lastSeenAt: null,
+      signalUrl: "missing",
+    },
   });
   expect(await actorOf(created.id)).toEqual([
     {
@@ -97,12 +109,25 @@ test("update changes only the supplied fields", async () => {
   });
 });
 
-test("issuing a key replaces the previous one and stores only its hash", async () => {
+const alice = () => ({ userId: "alice", organizationId: f.orgA });
+const keysOf = (assistantId: string) =>
+  f.db
+    .select({ id: apikey.id, key: apikey.key, start: apikey.start })
+    .from(apikey)
+    .where(sql`${apikey.metadata}::jsonb ->> 'assistantId' = ${assistantId}`);
+const boundKeyOf = async (assistantId: string) =>
+  (
+    await f.db
+      .select({ apiKeyId: externalAssistants.apiKeyId })
+      .from(externalAssistants)
+      .where(eq(externalAssistants.id, assistantId))
+  )[0]!.apiKeyId;
+
+test("issuing a key binds it and ends the previous key in the same commit", async () => {
   const owner = assistants();
   const { id } = await owner.create(muse);
   const [actor] = await actorOf(id);
-  const first = await owner.issueKey(id);
-  expect(first.key).toMatch(/^sbx_[A-Za-z0-9_-]{43}$/);
+  const first = await issueTestKey(f.db, alice(), id);
   expect(first.keyPrefix).toBe(first.key.slice(4, 12));
   const identity = {
     assistantId: id,
@@ -117,52 +142,76 @@ test("issuing a key replaces the previous one and stores only its hash", async (
     ...identity,
     firstContact: true,
   });
-  const second = await owner.issueKey(id);
+  const second = await issueTestKey(f.db, alice(), id);
   expect(await authenticateExternalKey(f.db, first.key)).toBeNull();
   expect(await authenticateExternalKey(f.db, second.key)).toEqual({
     ...identity,
     firstContact: true,
   });
-  const stored = await f.db
-    .select({ keyHash: externalAssistantCredentials.keyHash })
-    .from(externalAssistantCredentials)
-    .where(eq(externalAssistantCredentials.assistantId, id));
-  expect(new Set(stored.map((row) => row.keyHash))).toEqual(
-    new Set([hashExternalKey(first.key), hashExternalKey(second.key)]),
-  );
+  // The old key row is gone; the plugin's table holds only the new key's hash and start.
+  const stored = await keysOf(id);
+  expect(stored).toEqual([
+    {
+      id: (await boundKeyOf(id))!,
+      key: hashExternalKey(second.key),
+      start: second.key.slice(0, 12),
+    },
+  ]);
   const [listed] = await owner.list();
   expect(listed!.connection).toMatchObject({
     keyPrefix: second.keyPrefix,
+    keyCreatedAt: expect.any(String),
     lastSeenAt: expect.any(String),
   });
 });
 
-test("authentication records a key's use at most once a minute, and reports only its first contact", async () => {
-  const owner = assistants();
-  const { id } = await owner.create(muse);
-  const { key } = await owner.issueKey(id);
-  const lastUsed = async () =>
-    (
-      await f.db
-        .select({ at: externalAssistantCredentials.lastUsedAt })
-        .from(externalAssistantCredentials)
-        .where(eq(externalAssistantCredentials.keyHash, hashExternalKey(key)))
-    )[0]!.at;
-  const recorded = recordQueries();
-  expect((await authenticateExternalKey(recorded.db, key))?.firstContact).toBe(true);
-  // The read and the guarded update: first contact costs no extra statement.
-  expect(recorded.queries).toHaveLength(2);
-  const first = await lastUsed();
-  expect(first).toBeInstanceOf(Date);
-  expect((await authenticateExternalKey(f.db, key))?.firstContact).toBe(false);
-  expect(await lastUsed()).toEqual(first);
-  const old = new Date(Date.now() - 120_000);
+test("a key that the assistant does not name authenticates nothing", async () => {
+  const { id } = await assistants().create(muse);
+  const bound = await issueTestKey(f.db, alice(), id);
+  // Created by the plugin for the owner and this assistant, but never bound.
+  const unbound = await createPluginKey(f.db, "alice", id);
+  expect(await authenticateExternalKey(f.db, unbound.key)).toBeNull();
+  expect(await authenticateExternalKey(f.db, bound.key)).not.toBeNull();
+  // A key of another user is refused even when the assistant names it.
+  const foreign = await createPluginKey(f.db, "bob", id);
   await f.db
-    .update(externalAssistantCredentials)
-    .set({ lastUsedAt: old })
-    .where(eq(externalAssistantCredentials.keyHash, hashExternalKey(key)));
-  expect((await authenticateExternalKey(f.db, key))?.firstContact).toBe(false);
-  expect((await lastUsed())!.getTime()).toBeGreaterThan(old.getTime());
+    .update(externalAssistants)
+    .set({ apiKeyId: foreign.id })
+    .where(eq(externalAssistants.id, id));
+  expect(await authenticateExternalKey(f.db, foreign.key)).toBeNull();
+});
+
+test("a disabled or expired key is refused, as the plugin refuses it", async () => {
+  const { id } = await assistants().create(muse);
+  const { key } = await issueTestKey(f.db, alice(), id);
+  const keyId = (await boundKeyOf(id))!;
+  const change = (values: Partial<typeof apikey.$inferInsert>) =>
+    f.db.update(apikey).set(values).where(eq(apikey.id, keyId));
+  await change({ enabled: false });
+  expect(await authenticateExternalKey(f.db, key)).toBeNull();
+  await change({ enabled: true, expiresAt: new Date(Date.now() - 1000) });
+  expect(await authenticateExternalKey(f.db, key)).toBeNull();
+  await change({ expiresAt: new Date(Date.now() + 60_000) });
+  expect(await authenticateExternalKey(f.db, key)).not.toBeNull();
+});
+
+test("an authenticated request costs one read, plus one guarded write at most once a minute", async () => {
+  const { id } = await assistants().create(muse);
+  const { key } = await issueTestKey(f.db, alice(), id);
+  await expectAuthenticationBudget(f.db, id, (db) => authenticateExternalKey(db, key));
+  // The plugin's own usage column is not written.
+  const [stored] = await f.db.select({ at: apikey.lastRequest }).from(apikey);
+  expect(stored!.at).toBeNull();
+  // The settings show the assistant's last seen.
+  expect((await assistants().list())[0]!.connection.lastSeenAt).toEqual(expect.any(String));
+  // A replaced key is not seen yet: its first call is a first contact again.
+  const replaced = await issueTestKey(f.db, alice(), id);
+  expect((await assistants().list())[0]!.connection.lastSeenAt).toBeNull();
+  expect((await authenticateExternalKey(f.db, replaced.key))?.firstContact).toBe(true);
+  // A malformed key costs no statement.
+  const malformed = recordQueries();
+  expect(await authenticateExternalKey(malformed.db, `sbx_${"A".repeat(63)}`)).toBeNull();
+  expect(malformed.queries).toEqual([]);
 });
 
 test("the first-contact hint refreshes only the owner's assistant settings", () => {
@@ -203,10 +252,10 @@ test("the owner changes the assistant's look; members are told, and a malformed 
 test("authentication fails for malformed keys, disabled or removed assistants, and a departed owner", async () => {
   const owner = assistants();
   const { id } = await owner.create(muse);
-  const { key } = await owner.issueKey(id);
+  const { key } = await issueTestKey(f.db, alice(), id);
   for (const malformed of ["", "sbx_short", `sbk_${key.slice(4)}`, `${key}x`])
     expect(await authenticateExternalKey(f.db, malformed)).toBeNull();
-  expect(await authenticateExternalKey(f.db, `sbx_${"A".repeat(43)}`)).toBeNull();
+  expect(await authenticateExternalKey(f.db, `sbx_${"A".repeat(64)}`)).toBeNull();
   await owner.update({ id, enabled: false });
   expect(await authenticateExternalKey(f.db, key)).toBeNull();
   await owner.update({ id, enabled: true });
@@ -215,19 +264,14 @@ test("authentication fails for malformed keys, disabled or removed assistants, a
   expect(await authenticateExternalKey(f.db, key)).toBeNull();
   await f.db.insert(member).values({ id: "alice-a", userId: "alice", organizationId: f.orgA });
   expect(await authenticateExternalKey(f.db, key)).not.toBeNull();
+  await f.db.update(user).set({ emailVerified: false }).where(eq(user.id, "alice"));
+  expect(await authenticateExternalKey(f.db, key)).toBeNull();
+  await f.verifyEmails();
   await owner.remove(id);
   expect(await authenticateExternalKey(f.db, key)).toBeNull();
-  // The key ends with the assistant, and the actor stays for the messages it wrote.
-  const live = await f.db
-    .select()
-    .from(externalAssistantCredentials)
-    .where(
-      and(
-        eq(externalAssistantCredentials.assistantId, id),
-        sql`${externalAssistantCredentials.revokedAt} IS NULL`,
-      ),
-    );
-  expect(live).toEqual([]);
+  // The key row ends with the assistant, and the actor stays for the messages it wrote.
+  expect(await keysOf(id)).toEqual([]);
+  expect(await boundKeyOf(id)).toBeNull();
   expect(await actorOf(id)).toMatchObject([{ active: false }]);
   expect(await owner.list()).toEqual([]);
 });
@@ -235,18 +279,33 @@ test("authentication fails for malformed keys, disabled or removed assistants, a
 test("only the owner, in the assistant's workspace, changes it", async () => {
   const { id } = await assistants().create(muse);
   await f.db.insert(member).values({ id: "alice-b", organizationId: f.orgB, userId: "alice" });
-  for (const other of [assistants("bob"), assistants("alice", f.orgB)]) {
+  for (const [userId, other] of [
+    ["bob", assistants("bob")],
+    ["alice", assistants("alice", f.orgB)],
+  ] as const) {
     expect(await rejection(other.update({ id, name: "Taken" }))).toBeInstanceOf(AccessDeniedError);
     expect(await rejection(other.update({ id }))).toBeInstanceOf(AccessDeniedError);
-    expect(await rejection(other.issueKey(id))).toBeInstanceOf(AccessDeniedError);
+    expect(await rejection(other.requireKeyable(id))).toBeInstanceOf(AccessDeniedError);
+    const created = await createPluginKey(f.db, userId, id);
+    expect(await rejection(other.bindKey(id, created))).toBeInstanceOf(AccessDeniedError);
+    // The service then deletes the key it could not bind.
+    await other.discardKey(created.id);
     expect(await rejection(other.remove(id))).toBeInstanceOf(AccessDeniedError);
   }
   const [row] = await f.db.select().from(externalAssistants).where(eq(externalAssistants.id, id));
-  expect(row).toMatchObject({ name: "Muse", deletedAt: null });
-  expect(
-    await f.db
-      .select()
-      .from(externalAssistantCredentials)
-      .where(eq(externalAssistantCredentials.assistantId, id)),
-  ).toEqual([]);
+  expect(row).toMatchObject({ name: "Muse", deletedAt: null, apiKeyId: null });
+  expect(await keysOf(id)).toEqual([]);
+});
+
+test("discarding deletes only an unbound key of the owner", async () => {
+  const { id } = await assistants().create(muse);
+  const { key } = await issueTestKey(f.db, alice(), id);
+  const owner = assistants();
+  await owner.discardKey((await boundKeyOf(id))!);
+  expect(await authenticateExternalKey(f.db, key)).not.toBeNull();
+  const unbound = await createPluginKey(f.db, "alice", id);
+  await assistants("bob").discardKey(unbound.id);
+  expect(await keysOf(id)).toHaveLength(2);
+  await owner.discardKey(unbound.id);
+  expect(await keysOf(id)).toHaveLength(1);
 });

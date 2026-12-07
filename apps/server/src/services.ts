@@ -5,6 +5,7 @@ import {
   type Database,
 } from "@substrate/database/trusted";
 
+import type { ExternalOAuthGateway } from "./auth/external-oauth";
 import type { GoogleLinkTickets } from "./auth/google/link";
 import { createDesktopService, type DesktopConfig } from "./desktop/service";
 import { createExternalMcpService } from "./mcp/service";
@@ -25,6 +26,8 @@ import { createContactInteractionsService } from "./v1/context/interactions-serv
 import { createContextService } from "./v1/context/service";
 import { createCrmFromMessageService } from "./v1/crm/from-message-service";
 import { createCrmService } from "./v1/crm/service";
+import type { ExternalKeyIssuer } from "./v1/external-assistants/keys";
+import { createExternalAssistantOAuthService } from "./v1/external-assistants/oauth-service";
 import { createExternalAssistantService } from "./v1/external-assistants/service";
 import { createAttachmentService } from "./v1/files/attachments";
 import type { ImageCodec } from "./v1/files/images/codec";
@@ -58,6 +61,10 @@ export function createServices(deps: {
   images: ImageCodec;
   publish: CommittedPublisher;
   apiURL: string;
+  /** Creates external assistant keys through the auth instance's API-key plugin. */
+  issueExternalKey: ExternalKeyIssuer;
+  /** OAuth for external assistants: token checks and the consent step, bound to the auth instance. */
+  externalOAuth: ExternalOAuthGateway;
   desktop: DesktopConfig;
   calendar: CalendarServiceDependencies;
   googleLink: GoogleLinkTickets;
@@ -68,6 +75,10 @@ export function createServices(deps: {
   fetchLinkTitles: boolean;
 }) {
   const repository = createStorageRepository(deps.db);
+  const externalAssistantOAuth = createExternalAssistantOAuthService({
+    ...deps,
+    gateway: deps.externalOAuth,
+  });
   return {
     attention: createAttentionService(),
     presence: createPresenceService(deps),
@@ -112,14 +123,17 @@ export function createServices(deps: {
     externalAssistants: createExternalAssistantService({
       publish: deps.publish,
       assistants: externalAssistantRepositories(deps.db),
+      issueKey: deps.issueExternalKey,
       apiURL: deps.apiURL,
+      oauthResources: externalAssistantOAuth,
     }),
     agentWork: createAgentWorkService(deps),
     devices: createDeviceService(deps),
     host: createHostService(deps),
     work: createWorkService(deps),
     mcp: createMcpService(deps),
-    externalMcp: createExternalMcpService(deps),
+    externalMcp: createExternalMcpService({ ...deps, oauth: deps.externalOAuth }),
+    externalAssistantOAuth,
     signals: createSignalReader(deps),
     organizations: createOrganizationService(deps),
     notificationPreferences: createNotificationPreferencesService(deps),

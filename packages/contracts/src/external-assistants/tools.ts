@@ -61,7 +61,7 @@ export const externalStaticTools = {
   get_overview: {
     title: "Get overview",
     description:
-      "Return who you are, who your owner is, the workspace you work in, the apps you can use and how you receive work. Call it first in each session to check your identity and workspace. If guidanceVersion is higher than the version you read, read the server instructions and your skills again.",
+      "Return which assistant and workspace this server is, who your owner is, the apps you can use and how you receive work. Call it first in each session. With several Substrate servers connected, it tells them apart. If guidanceVersion is higher than the version you read, read the server instructions and your skills again.",
     readOnly: true,
     input: z.strictObject({}),
     output: z.object({

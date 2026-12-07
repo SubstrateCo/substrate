@@ -59,6 +59,16 @@ export function createTestServices() {
     images: {} as ImageCodec,
     publish: async (committed) => committed.result,
     apiURL: "http://localhost:3001",
+    issueExternalKey: async () => {
+      throw new Error("Tests that issue assistant keys must provide their own issuer.");
+    },
+    externalOAuth: {
+      verifyAccessToken: async () => ({ refused: "invalid_token" }),
+      verifySignedQuery: async () => false,
+      consent: async () => {
+        throw new Error("Tests that consent must provide their own auth instance.");
+      },
+    },
     desktop: { desktopScheme: "substrate-dev", webURL: "http://localhost:3000" },
     calendar: {
       providers: createCalendarProviders(
