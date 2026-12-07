@@ -10,7 +10,7 @@ import {
   type ToolDefinition,
 } from "../agent-tools/tools/shared.ts";
 import { appIds } from "../apps/index.ts";
-import { entityTypes } from "../records/registry.ts";
+import { discussionTypes, entityTypes } from "../records/registry.ts";
 import { signalUrlStatuses } from "./configuration.ts";
 import { inboxItem } from "./inbox.ts";
 import { externalProviders } from "./providers.ts";
@@ -92,7 +92,10 @@ export const externalStaticTools = {
     }),
   },
   reply: {
-    targets: [{ field: "to.conversationId", access: "conversation" }],
+    targets: [
+      { field: "to.conversationId", access: "conversation" },
+      { field: "to.recordId", access: "view", type: discussionTypes },
+    ],
     publishes: [
       {
         kind: "message",
@@ -104,7 +107,7 @@ export const externalStaticTools = {
     ],
     title: "Reply",
     description:
-      "Post your answer. Replies always go in a thread, never at the top level. Give itemId to answer an inbox item: the reply goes in that item's thread, and the item becomes handled. Or give to, with a conversation you can open and the root message of a thread in it, to post elsewhere. Give one of them, not both. A retry with the same requestId returns the same message and posts nothing new.",
+      "Post your answer. Replies always go in a thread, never at the top level. Give itemId to answer an inbox item: the reply goes in that item's thread, and the item becomes handled. Or give to, with a conversation you can open or a record with a discussion, and the root message of a thread in it, to post elsewhere. Give one of them, not both. A retry with the same requestId returns the same message and posts nothing new.",
     readOnly: false,
     idempotent: true,
     input: z.strictObject({
@@ -112,7 +115,12 @@ export const externalStaticTools = {
       itemId: id.optional().describe("The inbox item you answer. Leave to out."),
       to: z
         .strictObject({
-          conversationId: id,
+          conversationId: id
+            .optional()
+            .describe("A conversation you can open. Set this or recordId."),
+          recordId: id
+            .optional()
+            .describe("A record whose shared discussion gets the post. Set this or conversationId."),
           threadId: id.describe("The root message of the thread to reply under."),
         })
         .optional()
