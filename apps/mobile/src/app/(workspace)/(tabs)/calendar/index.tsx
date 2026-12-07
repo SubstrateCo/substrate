@@ -1,6 +1,5 @@
-import { AppPlaceholder } from "@/components/workspace/app-placeholder";
-import { CalendarDays } from "lucide-react-native";
+import { CalendarHomeRoute } from "@/components/calendar/calendar-routes";
 
 export default function CalendarRoute() {
-  return <AppPlaceholder title="Calendar" icon={CalendarDays} />;
+  return <CalendarHomeRoute />;
 }

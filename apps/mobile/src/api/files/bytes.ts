@@ -2,6 +2,7 @@ import { MAX_FILE_BYTES } from "@substrate/contracts/files/input";
 import { readResult } from "@substrate/contracts/http-result";
 
 import { authenticatedFetch } from "../client";
+import { throwIfAborted } from "./abort";
 
 export async function fetchPrivateBytes(url: string, signal: AbortSignal, image = false) {
   const response = await authenticatedFetch(url, { signal });
@@ -13,6 +14,6 @@ export async function fetchPrivateBytes(url: string, signal: AbortSignal, image 
     throw new Error("The server did not return a supported private image.");
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.byteLength > MAX_FILE_BYTES) throw new Error("This file exceeds the download limit.");
-  signal.throwIfAborted();
+  throwIfAborted(signal);
   return bytes;
 }

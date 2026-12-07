@@ -1,6 +1,5 @@
-import { AppPlaceholder } from "@/components/workspace/app-placeholder";
-import { Folder } from "lucide-react-native";
+import { FilesHomeRoute } from "@/components/files/files-routes";
 
 export default function FilesRoute() {
-  return <AppPlaceholder title="Files" icon={Folder} />;
+  return <FilesHomeRoute />;
 }

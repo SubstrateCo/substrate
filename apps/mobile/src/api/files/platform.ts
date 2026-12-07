@@ -11,7 +11,9 @@ export async function createTemporaryFile(input: TemporaryFileInput): Promise<Pr
     root.create({ intermediates: true, idempotent: true });
     initialized = true;
   }
-  const directory = new Directory(root, privateScopePath(input.scope), crypto.randomUUID());
+  // Hermes has no global `crypto`; the name only has to differ from other open files.
+  const name = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  const directory = new Directory(root, privateScopePath(input.scope), name);
   directory.create({ intermediates: true, idempotent: true });
   try {
     const file = new File(directory, input.filename);

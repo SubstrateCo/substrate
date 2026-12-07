@@ -25,6 +25,7 @@ export function privateImageURL(
 ) {
   const url = new URL(mobileApiURL(value, baseURL));
   if (url.pathname === "/api/mobile/files/attachments/messages/preview") return url.toString();
+  if (url.pathname === "/api/mobile/file-library/image") return url.toString();
   return pictureBytesURL(value, baseURL);
 }
 

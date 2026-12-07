@@ -1,5 +1,7 @@
 import type { StorageScope } from "@substrate/contracts/files/scope";
 
+import { throwIfAborted } from "./abort";
+
 export interface PrivateFile {
   uri: string;
   release: () => void;
@@ -55,13 +57,13 @@ export function createPrivateFileManager(
       if (signal?.aborted) abort();
       pending.add(controller);
       try {
-        controller.signal.throwIfAborted();
+        throwIfAborted(controller.signal);
         const bytes = await load(controller.signal);
-        controller.signal.throwIfAborted();
+        throwIfAborted(controller.signal);
         const file = await createFile({ ...input, filename: safeFilename(input.filename), bytes });
         if (controller.signal.aborted) {
           file.release();
-          controller.signal.throwIfAborted();
+          throwIfAborted(controller.signal);
         }
         let released = false;
         const resource: PrivateFile = {

@@ -4,6 +4,7 @@ import { readResult } from "@substrate/contracts/http-result";
 import { Platform } from "react-native";
 
 import { api } from "../client";
+import { throwIfAborted } from "./abort";
 import { File } from "expo-file-system";
 import { fetch } from "expo/fetch";
 
@@ -46,7 +47,7 @@ export async function uploadFile(
     signal,
   });
   if (!response.ok) throw new Error("Upload failed. Please try again.");
-  signal?.throwIfAborted();
+  throwIfAborted(signal);
   const completed = await readResult(
     api.files.uploads[":id"].complete.$post(
       { param: { id: ticket.uploadId } },
