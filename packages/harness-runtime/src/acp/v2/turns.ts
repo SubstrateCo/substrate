@@ -8,18 +8,26 @@
  * the user_message update with the response's messageId: notifications keep wire order. A
  * submission inserted after the turn's idle starts more foreground work, and the turn waits
  * for that work's idle too.
+ *
+ * An idle ends foreground work only: it can list background subagents that still run
+ * (prompt-lifecycle "Background work"; IdleStateUpdate.background, types.gen.d.ts:4035). The
+ * turn stays open while a subagent is listed, so the follow-up work the agent starts when the
+ * subagent finishes joins the turn. Once the list drops its last subagent, the turn waits
+ * quietGraceMs for that follow-up before it ends. Other background work does not hold the turn.
  */
 import { HarnessError } from "../../errors.ts";
 import type { AcpPromptResult, AcpSteerOutcome } from "../driver.ts";
 import { stopResultV2 } from "./events.ts";
 import {
   StateUpdate,
+  type BackgroundWork,
   type IdleStateUpdate,
   type PromptResponse,
 } from "@agentclientprotocol/sdk/experimental/v2/unstable";
 import { z } from "zod";
 
 const insertionGraceMs = 1_000;
+const quietGraceMs = 2_000;
 const cancelledCode = -32800;
 const errorCode = z.object({ code: z.number() });
 
@@ -35,6 +43,11 @@ interface Submission {
 interface Turn {
   active: boolean;
   idle?: IdleStateUpdate;
+  /** Whether the latest idle lists a background subagent. */
+  subagents: boolean;
+  /** Whether a subagent was listed during the turn: its end may start a follow-up. */
+  heldForSubagents: boolean;
+  quiet?: ReturnType<typeof setTimeout>;
   submissions: Submission[];
   resolve(result: AcpPromptResult): void;
   reject(error: Error): void;
@@ -56,12 +69,23 @@ export class SessionTurns {
       if (turn) {
         turn.active = true;
         turn.idle = undefined;
+        clearTimeout(turn.quiet);
+        // The follow-up started: its own idle ends the turn without another grace period.
+        if (!turn.subagents) turn.heldForSubagents = false;
       }
       return;
     }
     if (StateUpdate.isIdle(update)) {
       this.state = "idle";
-      if (!turn?.active) return;
+      if (!turn) return;
+      turn.subagents = listsSubagent(update.background);
+      if (turn.subagents) turn.heldForSubagents = true;
+      // A repeated idle reports a new background list, not another completion: the turn keeps
+      // the idle that ended its foreground work.
+      if (!turn.active) {
+        if (turn.idle) this.finish(turn);
+        return;
+      }
       turn.active = false;
       turn.idle = update;
       // A steer still held now would start a turn of its own: withdraw it.
@@ -89,6 +113,8 @@ export class SessionTurns {
     const done = Promise.withResolvers<AcpPromptResult>();
     const turn: Turn = {
       active: this.state === "active",
+      subagents: false,
+      heldForSubagents: false,
       submissions: [],
       resolve: done.resolve,
       reject: done.reject,
@@ -153,6 +179,21 @@ export class SessionTurns {
   private finish(turn: Turn) {
     if (this.turn !== turn || !turn.idle) return;
     if (!turn.submissions.every((entry) => entry.settled)) return;
+    // A cancel does not stop listed background work (prompt-lifecycle "Cancellation"), so the
+    // turn ends at the cancelled idle.
+    if (turn.idle.stopReason !== "cancelled") {
+      if (turn.subagents) return;
+      if (turn.heldForSubagents) {
+        clearTimeout(turn.quiet);
+        turn.quiet = setTimeout(() => this.resolve(turn), quietGraceMs);
+        return;
+      }
+    }
+    this.resolve(turn);
+  }
+
+  private resolve(turn: Turn) {
+    if (this.turn !== turn || !turn.idle) return;
     const result = stopResultV2(turn.idle);
     if (result instanceof HarnessError) {
       this.end(turn, result);
@@ -171,7 +212,13 @@ export class SessionTurns {
   private clear(turn: Turn) {
     this.turn = undefined;
     this.inserted.clear();
+    clearTimeout(turn.quiet);
     for (const submission of turn.submissions) clearTimeout(submission.timer);
     this.ended();
   }
+}
+
+/** A missing list means "not reported" (IdleStateUpdate.background): nothing holds the turn. */
+function listsSubagent(background: BackgroundWork[] | null | undefined) {
+  return (background ?? []).some((item) => item.type === "subagent");
 }

@@ -3,6 +3,8 @@ import type { JsonValue } from "../json.ts";
 import { fakeRecorder, promptText } from "./fake-agent-record.ts";
 import {
   fakeAgentAppV2,
+  fakeGate,
+  type FakeGate,
   type FakeV2Answers,
   type FakeV2Options,
   type FakeV2Step,
@@ -94,7 +96,7 @@ export interface FakeAgentRecord {
   elicitations: (CreateElicitationResponse | FakeV2Answers["elicitation"])[];
   steers: string[];
   mcp: (McpOutcome | { acpError: { code: number; message: string } })[];
-  waits: ("waitForCancel" | "waitForSteer")[];
+  waits: ("waitForCancel" | "waitForSteer" | "waitForRelease")[];
 }
 
 export type FakeRecordChanged = () => void;
@@ -415,6 +417,7 @@ function connectFakeAgent(
   exit: (code: number) => void,
   changed: FakeRecordChanged,
   stream: Stream,
+  gate: FakeGate = fakeGate(),
 ): FakeConnection {
   const supported = script.protocolVersions ?? [1];
   if (!supported.includes(2)) return fakeAgentApp(script, record, exit, changed).connect(stream);
@@ -427,7 +430,7 @@ function connectFakeAgent(
     },
   });
   const router = agentProtocolRouter().withV2(
-    tracked(fakeAgentAppV2(script, record, exit, changed)),
+    tracked(fakeAgentAppV2(script, record, exit, changed, gate)),
   );
   if (supported.includes(1)) router.withV1(tracked(fakeAgentApp(script, record, exit, changed)));
   const routed = router.connect(stream);
@@ -437,10 +440,13 @@ function connectFakeAgent(
 export interface FakeAgent extends AcpProcess {
   record: FakeAgentRecord;
   until(check: (record: FakeAgentRecord) => boolean): Promise<void>;
+  /** Lets the v2 run waiting at a waitForRelease step continue. */
+  release(): void;
 }
 
 export function startFakeAgent(script: FakeAgentScript): FakeAgent {
   const record = newRecord();
+  const gate = fakeGate();
   const waiters = new Set<{ check(record: FakeAgentRecord): boolean; resolve(): void }>();
   const changed = () => {
     for (const waiter of waiters)
@@ -462,9 +468,11 @@ export function startFakeAgent(script: FakeAgentScript): FakeAgent {
     end,
     changed,
     ndJsonStream(toClient.writable, toAgent.readable),
+    gate,
   );
   return {
     record,
+    release: gate.release,
     until: (check) =>
       check(record) ? Promise.resolve() : new Promise((resolve) => waiters.add({ check, resolve })),
     transport: { output: toAgent.writable, input: toClient.readable },

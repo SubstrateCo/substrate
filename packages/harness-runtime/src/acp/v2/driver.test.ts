@@ -125,6 +125,91 @@ test("the turn ends with the idle state_update, carrying its stop reason and usa
   await f.live.close();
 });
 
+test("an idle that lists a running subagent keeps the turn open for the agent's follow-up", async () => {
+  const d = driven();
+  const f = await connect(
+    {
+      protocolVersions: dual,
+      defaultTurn: [
+        { text: "on it", messageId: "m1" },
+        {
+          state: {
+            state: "idle",
+            stopReason: "end_turn",
+            background: [{ type: "subagent", sessionId: "child-1" }],
+          },
+        },
+        { text: " (subagent running)", messageId: "m1" },
+        { waitForRelease: true },
+        { state: { state: "idle", stopReason: "end_turn", background: [] } },
+        { text: " (subagent finished)", messageId: "m1" },
+        { waitForRelease: true },
+        { state: { state: "running" } },
+        { text: "done", messageId: "m2" },
+      ],
+    },
+    d.handlers,
+  );
+  const opened = await f.connection.newSession(open, AbortSignal.timeout(5000));
+  let ended = false;
+  const done = f.connection.prompt(opened.sessionId, "go");
+  void done.then(() => (ended = true));
+  const gate = (count: number) =>
+    f
+      .agent()
+      .until((record) => record.waits.filter((step) => step === "waitForRelease").length === count);
+  await d.seen((update) => update.type === "text" && update.text === " (subagent running)");
+  expect(ended).toBe(false);
+  await gate(1);
+  f.agent().release();
+  // The list is empty, but the agent may still start a follow-up: the grace period holds.
+  await d.seen((update) => update.type === "text" && update.text === " (subagent finished)");
+  expect(ended).toBe(false);
+  await gate(2);
+  f.agent().release();
+  expect(await done).toMatchObject({ stopReason: "end_turn" });
+  expect(textOf(d.updates)).toBe("on it (subagent running) (subagent finished)done");
+  await f.live.close();
+});
+
+test("a cancel ends the turn at its idle even while a subagent is listed", async () => {
+  const f = await connect(
+    {
+      protocolVersions: dual,
+      v2: { idleBackground: [{ type: "subagent", sessionId: "child-1" }] },
+      defaultTurn: [{ text: "a" }, { waitForCancel: true }],
+    },
+    driven().handlers,
+  );
+  const opened = await f.connection.newSession(open, AbortSignal.timeout(5000));
+  const done = f.connection.prompt(opened.sessionId, "go");
+  await f.agent().until((record) => record.waits.includes("waitForCancel"));
+  await f.connection.cancel(opened.sessionId);
+  expect(await done).toMatchObject({ stopReason: "cancelled" });
+  await f.live.close();
+});
+
+test("background work other than a subagent does not hold the turn", async () => {
+  const f = await connect(
+    {
+      protocolVersions: dual,
+      v2: {
+        idleBackground: [
+          { type: "terminal", terminalId: "dev-server" },
+          { type: "tool_call", toolCallId: "watcher" },
+        ],
+      },
+      defaultTurn: [{ text: "a" }],
+    },
+    driven().handlers,
+  );
+  const opened = await f.connection.newSession(open, AbortSignal.timeout(5000));
+  expect(await f.connection.prompt(opened.sessionId, "go")).toMatchObject({
+    stopReason: "end_turn",
+  });
+  await f.live.close();
+});
+
 test("tool patches preserve clears and cancellation; text remains append-only", async () => {
   const d = driven();
   const f = await connect(
