@@ -3,12 +3,7 @@ import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
 import { environmentManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 
-import {
-  meetingRingInboxOptions,
-  meetingRingListOptions,
-  pendingMeetingRings,
-  ringsOnClientClock,
-} from "./rings";
+import { meetingRingInboxOptions, meetingRingListOptions } from "./rings";
 import { describe, expect, test, vi } from "bun:test";
 
 const ring: MeetingRing = {
@@ -58,22 +53,6 @@ describe("meeting ring inbox", () => {
 
   test("polls every 30 seconds while realtime is not live", async () => {
     expect(await inboxReadsInFiveMinutes(false)).toBe(10);
-  });
-
-  test("an expired pending ring is no longer pending", () => {
-    const expiresAt = Date.parse(ring.expiresAt);
-    expect(pendingMeetingRings([ring], expiresAt - 1)).toEqual([ring]);
-    expect(pendingMeetingRings([ring], expiresAt)).toEqual([]);
-    expect(pendingMeetingRings([{ ...ring, state: "accepted" }], expiresAt - 1)).toEqual([]);
-  });
-
-  test("a client clock a minute ahead of the server still shows a new ring for its lifetime", () => {
-    const serverNow = "2026-12-05T10:00:05.000Z";
-    const clientNow = Date.parse(serverNow) + 60_000;
-    const rings = ringsOnClientClock({ rings: [ring], serverNow }, clientNow).rings;
-    expect(pendingMeetingRings(rings, clientNow)).toHaveLength(1);
-    expect(pendingMeetingRings(rings, clientNow + 24_999)).toHaveLength(1);
-    expect(pendingMeetingRings(rings, clientNow + 25_000)).toEqual([]);
   });
 });
 

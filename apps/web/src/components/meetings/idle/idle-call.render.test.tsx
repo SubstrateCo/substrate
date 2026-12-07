@@ -1,4 +1,5 @@
-import type { MeetingMediaController } from "../media/controller";
+import type { MeetingMediaController } from "@substrate/contracts/meetings/media/controller";
+
 import { renderCounter } from "@/components/test-support";
 import { act, renderHook } from "@testing-library/react";
 import { expect, jest, test } from "bun:test";

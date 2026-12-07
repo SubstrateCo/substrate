@@ -1,5 +1,6 @@
 import type { DesktopMeetingAlertAPI } from "@substrate/contracts/desktop/meeting-alert-ipc";
 import type { MeetingRing } from "@substrate/contracts/meeting-rings";
+import { pendingMeetingRings } from "@substrate/contracts/meetings/ring-clock";
 import { conversationName } from "@substrate/contracts/messaging/conversations";
 import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
@@ -16,11 +17,7 @@ import { PersonAvatar } from "@/components/people/person-avatar";
 import { Button } from "@/components/ui/button";
 import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
 import type { Conversation } from "@/lib/messaging/conversations";
-import {
-  meetingRingInboxOptions,
-  meetingRingListOptions,
-  pendingMeetingRings,
-} from "@/queries/meetings/rings";
+import { meetingRingInboxOptions, meetingRingListOptions } from "@/queries/meetings/rings";
 import { useConversationMembers } from "@/queries/messaging/conversations/conversations";
 import { conversationsQueryOptions, loadConversation } from "@/queries/messaging/options";
 import { useRealtimeLive } from "@/queries/realtime/health";

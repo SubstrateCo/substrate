@@ -1,4 +1,15 @@
 import type { MeetingJoinResult, MeetingSnapshot } from "@substrate/contracts/meetings";
+import { resolveMediaDeviceId } from "@substrate/contracts/meetings/media/constraints";
+import { MeetingMediaController } from "@substrate/contracts/meetings/media/controller";
+import {
+  mediaFromSnapshot,
+  meetingReceiverDemand,
+} from "@substrate/contracts/meetings/media/demand";
+import { meetingMediaError } from "@substrate/contracts/meetings/media/errors";
+import { startHeartbeat } from "@substrate/contracts/meetings/media/idle";
+import { participantConnection } from "@substrate/contracts/meetings/media/participant-connection";
+import type { CameraQuality } from "@substrate/contracts/meetings/media/types";
+import { meetingPresence } from "@substrate/contracts/meetings/snapshot-order";
 import { conversationName } from "@substrate/contracts/messaging/conversations";
 import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
@@ -9,11 +20,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { isAccessFailure } from "@/api/access-failure";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useIdleCallGuard } from "@/components/meetings/idle/idle-call";
-import { MeetingMediaController } from "@/components/meetings/media/controller";
-import { mediaFromSnapshot, meetingReceiverDemand } from "@/components/meetings/media/demand";
-import { meetingMediaError } from "@/components/meetings/media/errors";
+import { browserMediaEnvironment } from "@/components/meetings/media/environment";
 import { createMeetingMediaSignaling } from "@/components/meetings/media/signaling";
-import type { CameraQuality } from "@/components/meetings/media/types";
 import { MeetingCallingMembers } from "@/components/meetings/ringing/meeting-ring-inbox";
 import {
   MeetingRoomView,
@@ -30,59 +38,21 @@ import {
 } from "@/components/meetings/session/meeting-panels";
 import { MeetingEnded, MeetingPrejoin } from "@/components/meetings/session/meeting-prejoin";
 import { MeetingAudio, MeetingVideo } from "@/components/meetings/session/meeting-track";
-import { participantConnection } from "@/components/meetings/session/participant-connection";
 import type { MeetingSoundController } from "@/components/meetings/sounds";
 import { useDisposeOnUnmount } from "@/hooks/use-dispose-on-unmount";
 import { useMediaDevices } from "@/hooks/use-media-devices";
-import { useMediaDevicePreferences, resolveMediaDeviceId } from "@/lib/device-preferences/media";
+import { useMediaDevicePreferences } from "@/lib/device-preferences/media";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { queryKeys } from "@/queries/keys";
 import { useMeetingActions } from "@/queries/meetings/mutations";
 import { meetingQueryOptions } from "@/queries/meetings/options";
-import { meetingPresence, writeMeetingSnapshot } from "@/queries/meetings/snapshot-order";
+import { writeMeetingSnapshot } from "@/queries/meetings/snapshot-order";
 import { useConversationMembers } from "@/queries/messaging/conversations/conversations";
 import { useRealtimeLive } from "@/queries/realtime/health";
 
 function subscribeVisibility(changed: () => void) {
   document.addEventListener("visibilitychange", changed);
   return () => document.removeEventListener("visibilitychange", changed);
-}
-
-/**
- * Sends a heartbeat every 5 s, one at a time, until stopped. It is outside the session because
- * its `try/finally` and reassigned flags stop the React Compiler from memoising the component.
- */
-function startHeartbeat(
-  controller: MeetingMediaController,
-  handlers: { onSuccess: () => void; onFailure: (cause: Error, failures: number) => void },
-) {
-  let stopped = false;
-  let busy = false;
-  let failures = 0;
-  const heartbeat = async () => {
-    if (busy) return;
-    busy = true;
-    try {
-      await controller.heartbeat();
-      failures = 0;
-      if (!stopped) handlers.onSuccess();
-    } catch (failure) {
-      if (stopped) return;
-      handlers.onFailure(
-        failure instanceof Error ? failure : new Error("The meeting connection was interrupted."),
-        ++failures,
-      );
-    } finally {
-      busy = false;
-    }
-  };
-  const timer = setInterval(() => {
-    void heartbeat();
-  }, 5_000);
-  return () => {
-    stopped = true;
-    clearInterval(timer);
-  };
 }
 
 /** Runs one meeting in the meeting window, from preview to the end. */
@@ -104,7 +74,9 @@ export function MeetingSession({
   onClose: () => void;
 }) {
   const client = useQueryClient();
-  const [controller] = useState(() => new MeetingMediaController());
+  const [controller] = useState(
+    () => new MeetingMediaController(undefined, browserMediaEnvironment()),
+  );
   const onJoined = (result: MeetingJoinResult) => {
     const callId = result.snapshot.call?.id;
     if (!callId) throw new Error("The meeting ended before you could join.");

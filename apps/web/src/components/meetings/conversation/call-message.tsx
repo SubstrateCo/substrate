@@ -1,10 +1,10 @@
 import { formatDuration } from "@substrate/contracts/agent-work/presentation/time";
+import { sameMeetingScope } from "@substrate/contracts/meetings/scope";
 import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import type { Message } from "@/api/messaging/requests";
-import { sameMeetingScope } from "@/components/meetings/conversation/meeting-scope";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";

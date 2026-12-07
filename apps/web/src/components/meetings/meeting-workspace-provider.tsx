@@ -1,10 +1,10 @@
 import { meetingWindowName } from "@substrate/contracts/desktop/meeting-window";
+import { sameMeetingScope } from "@substrate/contracts/meetings/scope";
 
 import { useRouter } from "@tanstack/react-router";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { sameMeetingScope } from "@/components/meetings/conversation/meeting-scope";
 import { MeetingWorkspaceContext } from "@/components/meetings/meeting-context";
 import { useMeetingSounds } from "@/components/meetings/sounds/use-meeting-sounds";
 import {

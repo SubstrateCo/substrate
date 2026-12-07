@@ -1,4 +1,8 @@
 import type { MeetingSnapshot } from "@substrate/contracts/meetings";
+import {
+  knownWithoutCall,
+  meetingPollInterval,
+} from "@substrate/contracts/meetings/snapshot-order";
 
 import { queryOptions } from "@tanstack/react-query";
 
@@ -7,26 +11,6 @@ import { getMeeting } from "@/api/meetings/requests";
 import { queryKeys } from "@/queries/keys";
 import { shareMeetingSnapshot } from "@/queries/meetings/snapshot-order";
 import { realtimeStaleTime } from "@/queries/realtime/stale-time";
-
-/**
- * An admitted participant keeps safety polling for stalled signaling. Otherwise meeting hints
- * refresh the snapshot while realtime is `live`, so it polls only as a fallback.
- */
-export function meetingPollInterval(
-  snapshot: MeetingSnapshot | undefined,
-  participantId?: string,
-  live = false,
-) {
-  const active =
-    participantId &&
-    snapshot?.call?.participants.some((participant) => participant.id === participantId);
-  if (active) return 15_000;
-  return live ? false : 30_000;
-}
-
-function knownWithoutCall(snapshot: MeetingSnapshot | undefined) {
-  return snapshot?.availability === "available" && !snapshot.call;
-}
 
 export const meetingQueryOptions = (
   organizationId: string,

@@ -1,9 +1,10 @@
 import type { MeetingSnapshot } from "@substrate/contracts/meetings";
+import { meetingPollInterval } from "@substrate/contracts/meetings/snapshot-order";
 import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 
 import { environmentManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 
-import { meetingPollInterval, meetingQueryOptions } from "./options";
+import { meetingQueryOptions } from "./options";
 import { queryKeys } from "@/queries/keys";
 import { testRealtimeCache } from "@/queries/realtime/test-support";
 import { describe, expect, test, vi } from "bun:test";

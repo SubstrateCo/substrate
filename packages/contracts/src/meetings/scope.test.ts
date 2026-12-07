@@ -1,4 +1,4 @@
-import { sameMeetingScope, threadMeetingTarget } from "./meeting-scope";
+import { sameMeetingScope, threadMeetingTarget } from "./scope.ts";
 import { expect, test } from "bun:test";
 
 test("a live call cannot switch to another thread in the same conversation", () => {

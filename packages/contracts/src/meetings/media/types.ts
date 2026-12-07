@@ -1,9 +1,11 @@
-import type { ScreenCaptureFailure } from "@substrate/contracts/desktop/media";
-
+/// <reference lib="dom" />
+import type { ScreenCaptureFailure } from "../../desktop/media/media.ts";
 import type { PartyTracks } from "partytracks/client";
 
 export type MediaSource = "microphone" | "camera" | "screen";
 export type CameraQuality = "high" | "low";
+/** Shown on a participant's tile while their media connects. */
+export type MeetingParticipantConnection = "connecting" | "reconnecting";
 export interface AudioEnergySample {
   id: string;
   energy: number;
@@ -68,6 +70,10 @@ export interface MediaRecoveryEvent {
   connectionState?: RTCPeerConnectionState;
   iceConnectionState?: RTCIceConnectionState;
 }
+/**
+ * The capture devices of one platform: the browser's `navigator.mediaDevices`, or React Native
+ * WebRTC's. The desktop app adds its screen capture picker.
+ */
 export interface MeetingMediaEnvironment {
   devices: Pick<
     MediaDevices,

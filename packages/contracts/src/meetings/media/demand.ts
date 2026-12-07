@@ -1,12 +1,19 @@
-import type { MeetingSnapshot, MeetingTrackKind } from "@substrate/contracts/meetings";
-
+import type {
+  MeetingSnapshot,
+  MeetingTrackKind,
+  meetingHeartbeatInput,
+  meetingParticipantInput,
+} from "../meetings.ts";
 import type {
   CameraQuality,
   MediaSource,
   MeetingMediaDemand,
   ReceiverDemand,
   RemotePublication,
-} from "./types";
+} from "./types.ts";
+import type { z } from "zod";
+
+type MeetingParticipantTarget = z.input<typeof meetingParticipantInput>;
 
 export const sourceKinds: Record<MediaSource, MeetingTrackKind> = {
   microphone: "audio",
@@ -40,6 +47,36 @@ export function mediaFromSnapshot(snapshot: MeetingSnapshot, participantId: stri
       screen: permitted.includes("screen"),
     },
     publications,
+  };
+}
+
+/** The query that scopes every PartyTracks request to one participant of one call. */
+export function partytracksParams(participant: MeetingParticipantTarget) {
+  const params = new URLSearchParams({
+    organizationId: participant.organizationId,
+    conversationId: participant.conversationId,
+    callId: participant.callId,
+    participantId: participant.participantId,
+  });
+  if (participant.threadId) params.set("threadId", participant.threadId);
+  return params.toString();
+}
+
+/** The heartbeat body: what this participant receives, whom it asks for, and what it sends. */
+export function heartbeatDemand(
+  participant: MeetingParticipantTarget,
+  { receivers, sending }: MeetingMediaDemand,
+): z.input<typeof meetingHeartbeatInput> {
+  return {
+    ...participant,
+    receiveAudio: receivers.some((item) => item.source === "microphone"),
+    receiveVideo: receivers.some((item) => item.source === "camera"),
+    receiveScreen: receivers.some((item) => item.source === "screen"),
+    demands: receivers.map((item) => ({
+      participantId: item.participantId,
+      kind: sourceKinds[item.source],
+    })),
+    sending,
   };
 }
 

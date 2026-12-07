@@ -1,7 +1,5 @@
-import type { MeetingSnapshot } from "@substrate/contracts/meetings";
-
-import type { MeetingMediaState } from "../media/types";
-import type { MeetingParticipantConnection } from "../room/meeting-stage";
+import type { MeetingSnapshot } from "../meetings.ts";
+import type { MeetingMediaState, MeetingParticipantConnection } from "./types.ts";
 
 /**
  * Returns the connection state to show on one participant's tile, or undefined when the tile

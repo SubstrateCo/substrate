@@ -1,12 +1,11 @@
-import type { MeetingSnapshot } from "@substrate/contracts/meetings";
-
+import type { MeetingSnapshot } from "../meetings.ts";
 import {
   cameraQuality,
   createReceiverDemandWriter,
   mediaFromSnapshot,
   meetingReceiverDemand,
-} from "./demand";
-import type { MeetingMediaDemand, ReceiverDemand } from "./types";
+} from "./demand.ts";
+import type { MeetingMediaDemand, ReceiverDemand } from "./types.ts";
 import { describe, expect, test } from "bun:test";
 
 const snapshot: MeetingSnapshot = {

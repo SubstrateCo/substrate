@@ -1,15 +1,18 @@
+import { cameraQuality } from "@substrate/contracts/meetings/media/demand";
+import type {
+  CameraQuality,
+  MeetingParticipantConnection,
+} from "@substrate/contracts/meetings/media/types";
+import { meetingFilmstrip, meetingGridLayout } from "@substrate/contracts/meetings/stage-layout";
+
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
-import { cameraQuality } from "../media/demand";
-import type { CameraQuality } from "../media/types";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { PersonAvatar } from "@/components/people/person-avatar";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "cn";
 import { Grid2X2, Maximize2, MicOff, Users } from "lucide-react";
-
-export type MeetingParticipantConnection = "connecting" | "reconnecting";
 
 export type MeetingParticipantView = {
   id: string;
@@ -28,17 +31,6 @@ export type MeetingParticipantView = {
 type MeetingLayoutStyle = CSSProperties & {
   [property: `--meeting-${string}`]: string | number;
 };
-
-/** Height in pixels of a tile's name strip (`h-8`). The layout reserves it under each video. */
-const labelHeight = 32;
-
-function videoHeight(width: number) {
-  return (width * 9) / 16;
-}
-
-function videoWidth(height: number) {
-  return (height * 16) / 9;
-}
 
 /** The name strip shown below a tile's video, or above the focused view. */
 function MeetingParticipantLabel({
@@ -192,25 +184,7 @@ export function MeetingStage({
     return () => observer.disconnect();
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Re-observe replaced stage and filmstrip nodes when the layout or participant IDs change.
   }, [focusedId, onVisibleParticipantsChange, participantIds, sharing, viewport]);
-  let layout = { columns: 1, width: 0, height: 0, tileWidth: 0 };
-  for (let columns = 1; columns <= participants.length; columns++) {
-    const rows = Math.ceil(participants.length / columns);
-    const tileWidth = Math.max(
-      0,
-      Math.min(
-        (bounds.width - bounds.gap * (columns - 1)) / columns,
-        videoWidth((bounds.height - bounds.gap * (rows - 1)) / rows - labelHeight),
-      ),
-    );
-    if (tileWidth > layout.tileWidth) {
-      layout = {
-        columns,
-        tileWidth,
-        width: tileWidth * columns + bounds.gap * (columns - 1),
-        height: (videoHeight(tileWidth) + labelHeight) * rows + bounds.gap * (rows - 1),
-      };
-    }
-  }
+  const layout = meetingGridLayout(participants.length, bounds);
   const qualityPairs = visibleIds
     .map((id) => `${id}:${cameraQuality(id, focused?.id ?? null, sharing, layout.tileWidth)}`)
     .join(",");
@@ -227,8 +201,9 @@ export function MeetingStage({
   const staged = screenShare || focused;
   // A focused participant's video already fills the stage, so the filmstrip leaves them out.
   const filmstrip = participants.filter((participant) => screenShare || participant !== focused);
-  const filmstripHeight = Math.min(bounds.height / 4, 128);
-  const filmstripTileWidth = videoWidth(Math.max(0, filmstripHeight - labelHeight));
+  const { height: filmstripHeight, tileWidth: filmstripTileWidth } = meetingFilmstrip(
+    bounds.height,
+  );
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden p-3 sm:p-4">
       <div ref={setViewport} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden">

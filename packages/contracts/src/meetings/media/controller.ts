@@ -1,6 +1,11 @@
-import type { DesktopMediaAPI } from "@substrate/contracts/desktop/media";
-
-import { screenCaptureError } from "./errors";
+/// <reference lib="dom" />
+import {
+  mediaVideoConstraints,
+  mediaScreenConstraints,
+  mediaAudioConstraints,
+  resolveMediaDeviceId,
+} from "./constraints.ts";
+import { errorName, screenCaptureError } from "./errors.ts";
 import type {
   AudioEnergySample,
   MediaRecoveryEvent,
@@ -12,15 +17,15 @@ import type {
   MeetingTracks,
   ReceiverDemand,
   RemotePublication,
-} from "./types";
-import {
-  mediaVideoConstraints,
-  mediaScreenConstraints,
-  mediaAudioConstraints,
-  resolveMediaDeviceId,
-  type MediaDevicePreferences,
-} from "@/lib/device-preferences/media";
+} from "./types.ts";
 import { BehaviorSubject, Subscription, of } from "rxjs";
+
+/** The saved device choices the controller applies to its captures. */
+export interface MeetingDevicePreferences {
+  microphoneId: string;
+  cameraId: string;
+  noiseSuppression: boolean;
+}
 
 const sources: MediaSource[] = ["microphone", "camera", "screen"];
 const iceRefreshAgeMs = 11 * 60 * 60_000;
@@ -40,15 +45,6 @@ const demandRetryBaseMs = 1_000;
 const demandRetryMaxMs = 15_000;
 const recoveryEventLimit = 20;
 const recoveryLogPrefix = "[meeting-media]";
-function browserMediaEnvironment(): MeetingMediaEnvironment {
-  const desktopWindow: Window & { readonly substrateMedia?: DesktopMediaAPI } = window;
-  const bridge = desktopWindow.substrateMedia;
-  return {
-    devices: navigator.mediaDevices,
-    beginScreenCapture: bridge ? () => bridge.beginScreenCapture() : undefined,
-    getScreenCaptureFailure: bridge ? () => bridge.getScreenCaptureFailure() : undefined,
-  };
-}
 function publicationKey(publication: ReceiverDemand) {
   return `${publication.participantId}:${publication.source}`;
 }
@@ -172,8 +168,8 @@ export class MeetingMediaController {
   private readonly recoveryEvents: MediaRecoveryEvent[] = [];
 
   constructor(
-    private transport?: MeetingMediaSignaling,
-    private readonly environment: MeetingMediaEnvironment = browserMediaEnvironment(),
+    private transport: MeetingMediaSignaling | undefined,
+    private readonly environment: MeetingMediaEnvironment,
   ) {
     this.environment.devices.addEventListener("devicechange", this.deviceChanged);
   }
@@ -303,9 +299,7 @@ export class MeetingMediaController {
     );
     return devices;
   }
-  async applyDevicePreferences(
-    preferences: Pick<MediaDevicePreferences, "microphoneId" | "cameraId" | "noiseSuppression">,
-  ) {
+  async applyDevicePreferences(preferences: MeetingDevicePreferences) {
     const microphoneChanged =
       (this.devices.microphone ?? "") !== preferences.microphoneId ||
       this.noiseSuppression !== preferences.noiseSuppression;
@@ -446,12 +440,8 @@ export class MeetingMediaController {
         stream = await acquire(deviceId);
       } catch (error) {
         if (this.isLeft() || revision !== this.captures[source]) return;
-        if (
-          !deviceId ||
-          !(error instanceof DOMException) ||
-          (error.name !== "NotFoundError" && error.name !== "OverconstrainedError")
-        )
-          throw error;
+        const name = errorName(error);
+        if (!deviceId || (name !== "NotFoundError" && name !== "OverconstrainedError")) throw error;
         this.resolvedDevices[source] = "";
         stream = await acquire("");
       }

@@ -1,4 +1,4 @@
-import { participantConnection } from "./participant-connection";
+import { participantConnection } from "./participant-connection.ts";
 import { describe, expect, test } from "bun:test";
 
 const cameraTrack = { id: "camera", participantId: "guest", kind: "video" as const };

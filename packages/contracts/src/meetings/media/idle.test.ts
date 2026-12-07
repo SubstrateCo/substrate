@@ -1,5 +1,5 @@
-import { hasAudibleAudio, idleCallReducer, idlePromptDeadline } from "./idle-call";
-import type { IdleCallState } from "./idle-call";
+import { hasAudibleAudio, idleCallReducer, idlePromptDeadline } from "./idle.ts";
+import type { IdleCallState } from "./idle.ts";
 import { expect, test } from "bun:test";
 
 test("audio energy detects RMS at and above the audible threshold, not below it", () => {

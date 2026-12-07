@@ -1,7 +1,11 @@
 import type { MeetingSnapshot, meetingParticipantInput } from "@substrate/contracts/meetings";
+import {
+  createReceiverDemandWriter,
+  heartbeatDemand,
+  partytracksParams,
+} from "@substrate/contracts/meetings/media/demand";
+import type { MeetingMediaSignaling } from "@substrate/contracts/meetings/media/types";
 
-import { createReceiverDemandWriter, sourceKinds } from "./demand";
-import type { MeetingMediaSignaling } from "./types";
 import { api } from "@/api/client";
 import { getMeetingIceServers, heartbeatMeeting } from "@/api/meetings/requests";
 import { PartyTracks, setLogLevel } from "partytracks/client";
@@ -19,16 +23,9 @@ export function createMeetingMediaSignaling(
       headers.set("Content-Type", "application/json");
       // The server lists a pushed track to others only after the heartbeat reports it sending.
       headers.set("x-substrate-media-announce", "sending");
-      const params = new URLSearchParams({
-        organizationId: participant.organizationId,
-        conversationId: participant.conversationId,
-        callId: participant.callId,
-        participantId: participant.participantId,
-      });
-      if (participant.threadId) params.set("threadId", participant.threadId);
       const tracks = new PartyTracks({
         prefix: "/api/v1/meetings/partytracks",
-        apiExtraParams: params.toString(),
+        apiExtraParams: partytracksParams(participant),
         iceServers,
         headers,
         maxApiHistory: 1,
@@ -50,19 +47,8 @@ export function createMeetingMediaSignaling(
       if (!result.ok) throw new Error("Could not discard the media session.");
     },
     setReceiverDemand: createReceiverDemandWriter(async (readLatest) => {
-      const { receivers: demand, sending } = readLatest();
       const snapshot = await heartbeatMeeting({
-        data: {
-          ...participant,
-          receiveAudio: demand.some((item) => item.source === "microphone"),
-          receiveVideo: demand.some((item) => item.source === "camera"),
-          receiveScreen: demand.some((item) => item.source === "screen"),
-          demands: demand.map((item) => ({
-            participantId: item.participantId,
-            kind: sourceKinds[item.source],
-          })),
-          sending,
-        },
+        data: heartbeatDemand(participant, readLatest()),
         signal: AbortSignal.timeout(15_000),
       });
       onSnapshot(snapshot);

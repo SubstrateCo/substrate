@@ -1,3 +1,5 @@
+import { resolveMediaDeviceId } from "@substrate/contracts/meetings/media/constraints";
+
 import { useId } from "react";
 
 import { MeetingRingSoundNotice } from "@/components/meetings/ringing/meeting-ring-inbox";
@@ -23,7 +25,6 @@ import {
 import { Slider } from "@/components/ui/slider";
 import { useNow } from "@/hooks/timing/use-now";
 import {
-  resolveMediaDeviceId,
   setMediaDevicePreference,
   useMediaDevicePreferences,
 } from "@/lib/device-preferences/media";

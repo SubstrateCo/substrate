@@ -1,7 +1,8 @@
+import { sameMeetingScope } from "@substrate/contracts/meetings/scope";
+
 import { useQuery } from "@tanstack/react-query";
 
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
-import { sameMeetingScope } from "@/components/meetings/conversation/meeting-scope";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
 import { Button } from "@/components/ui/button";
 import type { Conversation } from "@/lib/messaging/conversations";

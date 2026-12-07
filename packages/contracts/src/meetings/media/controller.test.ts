@@ -1,11 +1,11 @@
-import { MeetingMediaController } from "./controller";
+import { MeetingMediaController } from "./controller.ts";
 import type {
   MeetingMediaEnvironment,
   MeetingMediaSignaling,
   MeetingTracks,
   ReceiverDemand,
   RemotePublication,
-} from "./types";
+} from "./types.ts";
 import { afterEach, expect, jest, mock, test } from "bun:test";
 import type { TrackMetadata } from "partytracks/client";
 import { Observable, Subject } from "rxjs";
