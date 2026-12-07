@@ -33,6 +33,7 @@ test("linking a Google account again resumes its stopped calendars and starts a 
     publish,
     realtime: createAuthPublisher(f.db, publish),
     calendarSync: { trigger: () => syncs++ },
+    checkEmailDomain: () => {},
   });
   const { calendar, credentialAccountId } = await connectCalendar(f.db, {
     userId: "alice",

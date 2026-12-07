@@ -54,6 +54,7 @@ export function createAuth(deps: {
   publish: CommittedPublisher;
   realtime: ReturnType<typeof createAuthPublisher>;
   calendarSync: { trigger: () => void };
+  checkEmailDomain: (email: string) => void;
 }) {
   const { db, mail, publish: publishCommitted } = deps;
   const {
@@ -142,10 +143,16 @@ export function createAuth(deps: {
     databaseHooks: {
       user: {
         create: {
-          before: async (user) => ({ data: protectUserPicture(normalizeUserName(user), true) }),
+          before: async (user) => {
+            deps.checkEmailDomain(user.email);
+            return { data: protectUserPicture(normalizeUserName(user), true) };
+          },
         },
         update: {
-          before: async (user) => ({ data: protectUserPicture(normalizeUserName(user)) }),
+          before: async (user) => {
+            if (user.email !== undefined) deps.checkEmailDomain(user.email);
+            return { data: protectUserPicture(normalizeUserName(user)) };
+          },
           after: publishProfileChange,
         },
       },
@@ -184,6 +191,11 @@ export function createAuth(deps: {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        // Better Auth resends pending invitations before beforeCreateInvitation runs.
+        if (ctx.path === "/organization/invite-member") {
+          const invitation = z.object({ email: z.string() }).safeParse(ctx.body);
+          if (invitation.success) deps.checkEmailDomain(invitation.data.email);
+        }
         const { provider } = requestedProvider.parse(ctx.body);
         if (isCalendarProviderSignIn(ctx.path, provider))
           throw new APIError("FORBIDDEN", {
@@ -239,6 +251,12 @@ export function createAuth(deps: {
         allowUserToCreateOrganization: (user) => user.emailVerified,
         requireEmailVerificationOnInvitation: true,
         organizationHooks: {
+          beforeCreateInvitation: async ({ invitation }) => {
+            deps.checkEmailDomain(invitation.email);
+          },
+          beforeAcceptInvitation: async ({ invitation }) => {
+            deps.checkEmailDomain(invitation.email);
+          },
           beforeCreateOrganization: async ({ organization }) => {
             if (organization.logo != null)
               throw new APIError("BAD_REQUEST", {

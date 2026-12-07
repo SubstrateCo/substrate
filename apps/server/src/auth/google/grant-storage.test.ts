@@ -25,6 +25,7 @@ test("an unsupported Google grant cannot create or overwrite a server account, e
     publish,
     realtime: createAuthPublisher(f.db, publish),
     calendarSync: { trigger: () => {} },
+    checkEmailDomain: () => {},
   });
   const { internalAdapter: accounts } = await auth.$context;
   const base = {

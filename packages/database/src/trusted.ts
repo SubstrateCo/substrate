@@ -4,6 +4,11 @@ import { attachmentReferences } from "./features/files/repository";
 import { sharesConversation } from "./features/messaging/access";
 
 export { createDatabase } from "./client";
+export {
+  claimFreemailRefresh,
+  finishFreemailRefresh,
+  readFreemailList,
+} from "./core/authentication/freemail";
 export { measureDatabaseWork, type DatabaseMeasurement } from "./measurement";
 export type { Database, DatabaseExecutor, Transaction } from "./core/executor";
 export * from "./core/actors/provisioning/provisioning";
