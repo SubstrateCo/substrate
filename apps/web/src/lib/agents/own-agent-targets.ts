@@ -4,7 +4,7 @@ import type {
   ExternalProvider,
 } from "@substrate/contracts/external-assistants";
 
-import { externalAssistantStatus } from "@/lib/external-assistants/status";
+import { assistantReachable } from "@/lib/external-assistants/status";
 
 /**
  * One of the owner's agents that a picker offers: an internal agent or an external assistant.
@@ -28,7 +28,7 @@ export type OwnAgentTarget = {
 type AgentRow = Pick<AgentConfiguration, "id" | "organizationId" | "name" | "avatar" | "enabled">;
 type AssistantRow = Pick<
   ExternalAssistantConfiguration,
-  "id" | "organizationId" | "name" | "avatar" | "enabled" | "provider" | "connection"
+  "id" | "organizationId" | "name" | "avatar" | "enabled" | "provider" | "connection" | "verifiedAt"
 >;
 
 /**
@@ -68,7 +68,7 @@ export function ownAgentTargets(
               avatar: assistant.avatar,
               kind: "assistant",
               provider: assistant.provider,
-              connected: externalAssistantStatus(assistant) === "connected",
+              connected: assistantReachable(assistant),
             },
           ]
         : [],

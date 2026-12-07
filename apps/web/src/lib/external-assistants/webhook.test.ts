@@ -1,6 +1,6 @@
 import type { ExternalWebhookStatus } from "@substrate/contracts/external-assistants";
 
-import { takesWebhook, webhookSummary, webhookTestMessage } from "./webhook";
+import { webhookSummary, webhookTestMessage } from "./webhook";
 import { expect, test } from "bun:test";
 
 const at = "2026-12-07T10:00:00.000Z";
@@ -11,12 +11,6 @@ const active: ExternalWebhookStatus = {
   lastDeliveryAt: null,
   lastStatus: null,
 };
-
-test("only providers whose wake channels include a webhook take one", () => {
-  expect(takesWebhook("grok_bot")).toBe(true);
-  expect(takesWebhook("muse")).toBe(false);
-  expect(takesWebhook("openai_dots")).toBe(false);
-});
 
 test("the row says what the webhook does now, and names the provider's app", () => {
   expect(webhookSummary(null, "grok_bot")).toEqual({

@@ -10,6 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
+import { SetupChecklist } from "../connection-steps";
 import { KeyReveal, ServerUrlReveal } from "../key-reveal";
 import { SetupPromptButton } from "../setup-prompt-button";
 import { ConnectOrder, ConnectOrderItem } from "./connect-order";
@@ -18,21 +19,23 @@ import { StepList } from "@/components/agents/create/step-list";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { keepFocusOnPointerDown } from "@/components/feedback/dialogs/keep-focus";
+import { InlineNotice } from "@/components/feedback/inline-notice";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { assistantSetup, openSetupSummary } from "@/lib/external-assistants/connection-steps";
 import { providerLabel } from "@/lib/external-assistants/providers";
 import { appLabel } from "@/lib/external-assistants/providers";
-import { externalAssistantStatus, externalProviderChoices } from "@/lib/external-assistants/status";
+import { externalProviderChoices } from "@/lib/external-assistants/status";
 import { externalAssistantsQueryOptions } from "@/queries/external-assistants/catalog";
 import {
   useExternalAssistantMutations,
   useIssueExternalKey,
 } from "@/queries/external-assistants/mutations";
 import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
-import { ArrowLeft, Check } from "lucide-react";
+import { ArrowLeft, TriangleAlert } from "lucide-react";
 
 const steps = [
   { label: "Assistant", description: "Choose the service your assistant runs on." },
@@ -42,8 +45,8 @@ const steps = [
     description: "Do these in your assistant, in this order.",
   },
   {
-    label: "Waiting",
-    description: "Your assistant connects on its own. This updates when it does.",
+    label: "Finish setup",
+    description: "Finish these so your assistant answers here. The list updates on its own.",
   },
 ] as const;
 
@@ -58,11 +61,16 @@ export type ConnectAssistantFlowParts = {
   body: ReactNode;
   /** Back to the previous step, or to the frame's own previous screen. */
   back: ReactNode;
-  /** Cancel before the assistant exists, then Finish later, then Done once it connected. */
+  /** Cancel before the assistant exists, then Finish later, or Open the conversation once set up. */
   secondary: ReactNode;
   primary: ReactNode;
   /** While true, the frame must not close. */
   pending: boolean;
+  /**
+   * The frame's close, such as Escape: once the assistant exists, it asks first while setup is
+   * not finished, then finishes later.
+   */
+  leave: () => void;
   /** The assistant once it exists. A frame that closes then finishes later with it. */
   assistant: ExternalAssistantConfiguration | undefined;
 };
@@ -101,13 +109,18 @@ export function useConnectAssistantFlow({
   const [key, setKey] = useState<string>();
   const [keyPending, setKeyPending] = useState(false);
   const [keyError, setKeyError] = useState<Error | null>(null);
+  // Sent in this flow: the test line waits for the reply until the list shows it.
+  const [testSent, setTestSent] = useState(false);
+  // The owner asked to leave while setup is open: the flow lists what is still open first.
+  const [confirmingLeave, setConfirmingLeave] = useState(false);
   // Guards creation against a second press while the first request runs.
   const connecting = useRef(false);
   const nameMissing = nameChecked && !name.trim();
   // The list shows the newest state; the `agents` hint refreshes it when the assistant connects.
   const live =
     catalog.data?.assistants.find((assistant) => assistant.id === created?.id) ?? created;
-  const connected = !!live && externalAssistantStatus(live) === "connected";
+  const setup = live && assistantSetup(live);
+  const openItems = live && setup ? openSetupSummary(live, setup, testSent) : [];
   // An assistant that signs in needs no key: its owner allows it from the assistant's app.
   const signsIn = !!provider && joinsByOAuth(provider);
   // The server names its public URL: the app's own origin only proxies the API.
@@ -167,16 +180,29 @@ export function useConnectAssistantFlow({
       if (!key && created && !signsIn) return void issue(created);
       return setStep(3);
     }
-    if (created)
-      direct.mutate(
-        { agentIds: [created.id] },
-        { onSuccess: (conversation) => onDone(live ?? created, conversation.id) },
-      );
+    if (!live) return;
+    if (setup?.complete) return onDone(live);
+    openConversation();
+  }
+
+  function openConversation() {
+    if (!live || pending) return;
+    direct.mutate(
+      { agentIds: [live.id] },
+      { onSuccess: (conversation) => onDone(live, conversation.id) },
+    );
+  }
+
+  /** Finishes later, after one confirmation that lists what is still open. */
+  function leave() {
+    if (!live) return onCancel();
+    if (openItems.length && !confirmingLeave) return setConfirmingLeave(true);
+    onDone(live);
   }
 
   let primaryLabel = "Next";
   if (step === 2 && !key && keyError) primaryLabel = "Try again";
-  if (step === 3) primaryLabel = "Open the conversation";
+  if (step === 3) primaryLabel = setup?.complete ? "Done" : "Open the conversation";
 
   const body = (
     <FieldSet disabled={pending} className="min-w-0">
@@ -222,7 +248,7 @@ export function useConnectAssistantFlow({
           />
         </>
       )}
-      {step === 2 && created && signsIn && (
+      {step === 2 && created && signsIn && !confirmingLeave && (
         <ConnectOrder>
           <ConnectOrderItem number={1} title="Copy this URL.">
             {mcpUrl ? (
@@ -241,7 +267,7 @@ export function useConnectAssistantFlow({
           <ConnectOrderItem number={3} title="Sign in to Substrate and allow the connection." />
         </ConnectOrder>
       )}
-      {step === 2 && created && !signsIn && (
+      {step === 2 && created && !signsIn && !confirmingLeave && (
         <ConnectOrder>
           <ConnectOrderItem number={1} title="Paste this URL into your assistant’s connector.">
             {mcpUrl ? (
@@ -272,30 +298,22 @@ export function useConnectAssistantFlow({
           </ConnectOrderItem>
         </ConnectOrder>
       )}
-      {step === 3 && created && (
+      {step === 3 && live && setup && !confirmingLeave && (
         <>
-          <p role="status" className="flex items-center gap-2 text-sm font-medium">
-            {connected ? (
-              <Check aria-hidden="true" className="size-4 text-success" />
-            ) : (
+          {mcpUrl ? (
+            <SetupChecklist
+              assistant={live}
+              setup={setup}
+              mcpUrl={mcpUrl}
+              placement="flow"
+              testSent={testSent}
+              onTestSent={() => setTestSent(true)}
+            />
+          ) : (
+            <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
               <Spinner aria-hidden="true" />
-            )}
-            {connected && "Connected"}
-            {!connected && (signsIn ? "Waiting for the connection…" : "Waiting for first contact…")}
-          </p>
-          <p className="text-sm text-muted-foreground">
-            {connected
-              ? `${live.name} can read and reply here with your access.`
-              : "You can close this. Its status in your agents list changes when it connects."}
-          </p>
-          {/* A signed-in assistant gets its setup prompt once it can use it. */}
-          {connected && signsIn && mcpUrl && (
-            <div className="grid min-w-0 gap-2">
-              <p className="text-sm">Paste the setup prompt into its chat.</p>
-              <div>
-                <SetupPromptButton provider={created.provider} mcpUrl={mcpUrl} />
-              </div>
-            </div>
+              Loading the server URL.
+            </p>
           )}
           <FormMessage
             error={direct.error}
@@ -303,32 +321,89 @@ export function useConnectAssistantFlow({
           />
         </>
       )}
+      {confirmingLeave && (
+        <InlineNotice icon={TriangleAlert} tone="warning">
+          <span className="grid gap-2">
+            <span className="font-medium">Setup is not finished.</span>
+            <ul className="grid list-disc gap-1 pl-5">
+              {openItems.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+            <span className="text-muted-foreground">
+              You can finish it later in the assistant’s settings.
+            </span>
+          </span>
+        </InlineNotice>
+      )}
     </FieldSet>
   );
 
   // Once the assistant exists, its provider and details change in its settings instead.
-  const showBack = step === 1 || (step === 0 && !!onBack);
-  const finished = step === steps.length - 1 && connected;
+  const showBack = !confirmingLeave && (step === 1 || (step === 0 && !!onBack));
+  const finished = step === steps.length - 1 && !!setup?.complete;
   const current = steps[step] ?? steps[0];
+  let description: string = current.description;
+  if (finished) description = "Your assistant is set up.";
+  if (confirmingLeave) description = "Finish setup later?";
+  let secondary: ReactNode = (
+    <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>
+      Cancel
+    </Button>
+  );
+  if (created)
+    secondary = (
+      <Button type="button" variant="outline" disabled={pending} onClick={leave}>
+        Finish later
+      </Button>
+    );
+  if (finished)
+    secondary = (
+      <Button type="button" variant="outline" disabled={pending} onClick={openConversation}>
+        Open the conversation
+      </Button>
+    );
+  let primary: ReactNode = (
+    <PendingButton
+      type="submit"
+      form={formId}
+      pending={pending}
+      disabled={
+        (step === 0 && !provider) ||
+        (step === 2 && !signsIn && !key && !keyError) ||
+        // The conversation opens once the assistant can read it.
+        (step === 3 && !setup?.connected)
+      }
+    >
+      {primaryLabel}
+    </PendingButton>
+  );
+  if (confirmingLeave) {
+    secondary = (
+      <Button type="button" variant="outline" onClick={() => setConfirmingLeave(false)}>
+        Keep setting up
+      </Button>
+    );
+    primary = (
+      <Button type="button" onClick={leave}>
+        Finish later
+      </Button>
+    );
+  }
   return {
     formProps: {
       id: formId,
       noValidate: true,
       onSubmit: (event) => {
         event.preventDefault();
-        advance();
+        if (!confirmingLeave) advance();
       },
     },
     title: "Connect an assistant",
-    description: finished ? "Your assistant is connected." : current.description,
-    // Once the assistant connects during the last step, that step is done too.
+    description,
+    // Once every line of the last step is done, that step is done too.
     stepList: (
-      <StepList
-        steps={steps.map((item, index) =>
-          finished && index === steps.length - 1 ? "Connected" : item.label,
-        )}
-        current={finished ? steps.length : step}
-      />
+      <StepList steps={steps.map((item) => item.label)} current={finished ? steps.length : step} />
     ),
     body,
     back: showBack && (
@@ -343,32 +418,10 @@ export function useConnectAssistantFlow({
         Back
       </Button>
     ),
-    secondary: created ? (
-      <Button
-        type="button"
-        variant="outline"
-        disabled={pending}
-        onClick={() => onDone(live ?? created)}
-      >
-        {/* Once connected there is nothing left to finish: the button only closes. */}
-        {connected ? "Done" : "Finish later"}
-      </Button>
-    ) : (
-      <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>
-        Cancel
-      </Button>
-    ),
-    primary: (
-      <PendingButton
-        type="submit"
-        form={formId}
-        pending={pending}
-        disabled={(step === 0 && !provider) || (step === 2 && !signsIn && !key && !keyError)}
-      >
-        {primaryLabel}
-      </PendingButton>
-    ),
+    secondary,
+    primary,
     pending,
+    leave,
     assistant: live,
   };
 }

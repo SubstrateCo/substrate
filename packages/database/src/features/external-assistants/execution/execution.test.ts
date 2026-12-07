@@ -5,6 +5,7 @@ import {
   externalRulesSkillName,
 } from "@substrate/contracts/external-assistants/guidance";
 import type { ExternalToolOutput } from "@substrate/contracts/external-assistants/tools";
+import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { AccessDeniedError, AppDisabledError, ValidationError } from "../../../errors";
 import {
@@ -19,6 +20,7 @@ import {
 } from "../../../schema";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
+import { externalInboxItems } from "../inbox/inbox.schema";
 import { assistantDm, externalAssistant } from "../inbox/test-support";
 import type { ReceivingTools } from "./direct";
 import {
@@ -27,7 +29,7 @@ import {
   type ExternalToolResult,
 } from "./execution";
 import { expect, test } from "bun:test";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -85,6 +87,32 @@ test("a retried reply returns the stored message and posts nothing new", async (
     .from(messagingMessages)
     .where(eq(messagingMessages.authorActorEntityId, assistant.actorId));
   expect(replies).toEqual([{ id: posted.messageId }]);
+});
+
+test("the first answered item tells the owner's clients once, so the setup checklist updates", async () => {
+  const assistant = await externalAssistant(f);
+  const dm = await assistantDm(f, assistant);
+  const messaging = f.messaging("alice");
+  await messaging.sendMessage(dm.id, "First");
+  await messaging.sendMessage(dm.id, "Second");
+  const items = await f.db
+    .select({ id: externalInboxItems.id })
+    .from(externalInboxItems)
+    .where(eq(externalInboxItems.assistantId, assistant.id))
+    .orderBy(asc(externalInboxItems.id));
+  const answer = async (itemId: string) => {
+    const committed = await executeExternalTool(
+      f.db,
+      assistant.identity,
+      { name: "reply", input: { requestId: crypto.randomUUID(), itemId, body: "Done" } },
+      { serverUrl },
+    );
+    const settings = { audience: realtimeKeys.user("alice"), domain: "agents" };
+    return committed.hints.filter((hint) => Bun.deepEquals(hint, settings));
+  };
+  expect(await answer(items[0]!.id)).toHaveLength(1);
+  // The assistant is already verified: a later reply changes nothing the owner's settings show.
+  expect(await answer(items[1]!.id)).toHaveLength(0);
 });
 
 test("tools the external policy denies are refused before they write", async () => {

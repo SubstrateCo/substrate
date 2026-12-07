@@ -176,9 +176,10 @@ export function NewAgentDialog({
       ),
       pending: flow.pending,
     };
-  // Once the assistant exists, closing the dialog finishes later with it.
+  // Once the assistant exists, closing the dialog finishes later with it, after the flow lists
+  // what is still open.
   const close = () => {
-    if (screen === "assistant" && flow.assistant) onAssistantDone(flow.assistant);
+    if (screen === "assistant" && flow.assistant) flow.leave();
     else onClose();
   };
   const modal = modalDialogProps({

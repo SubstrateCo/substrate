@@ -1,4 +1,4 @@
-import { eventSubscriptionSummary, takesEvents } from "./event-subscriptions";
+import { eventSubscriptionSummary } from "./event-subscriptions";
 import { expect, test } from "bun:test";
 
 test("the Instant replies row says whether the assistant subscribed and when it renews", () => {
@@ -14,10 +14,4 @@ test("the Instant replies row says whether the assistant subscribed and when it 
     text: "Subscribed · renews before",
     renewsBefore: "2026-12-02T10:00:00.000Z",
   });
-});
-
-test("only a provider whose client subscribes by itself gets the read-only row", () => {
-  expect(takesEvents("openai_dots")).toBe(true);
-  expect(takesEvents("grok_bot")).toBe(false);
-  expect(takesEvents("muse")).toBe(false);
 });

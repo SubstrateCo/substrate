@@ -1,14 +1,6 @@
-import {
-  externalProviderInfo,
-  type ExternalEventSubscriptions,
-  type ExternalProvider,
-} from "@substrate/contracts/external-assistants";
+import type { ExternalEventSubscriptions } from "@substrate/contracts/external-assistants";
 
 import { eventSubscriptionCopy } from "./connection-copy";
-
-/** Whether the provider's client subscribes to MCP events by itself, so the owner sets nothing. */
-export const takesEvents = (provider: ExternalProvider) =>
-  externalProviderInfo[provider].wake.includes("mcp_event");
 
 /**
  * The read-only Instant replies row. `renewsBefore` is the time the text ends with: the soonest a

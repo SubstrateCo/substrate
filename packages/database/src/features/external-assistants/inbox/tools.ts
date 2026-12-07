@@ -4,9 +4,11 @@ import type {
   ExternalToolInput,
   ExternalToolOutput,
 } from "@substrate/contracts/external-assistants/tools";
+import { realtimeKeys } from "@substrate/contracts/realtime";
 import { recordTypes, type RecordType } from "@substrate/contracts/records";
 
 import { externalAssistants } from "../../../core/actors/external-assistants.schema";
+import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
@@ -288,8 +290,9 @@ export function externalInboxTools(ctx: RepositoryContext, assistant: ExternalAs
           if (current.revision !== expected) throw revisionConflict(current);
         }
         handledItemId = marked?.id ?? null;
-        // The first answered item proves the round trip.
-        await db
+        // The first answered item proves the round trip. The owner's setup checklist shows it, so
+        // that change, and only that one, tells the owner's clients.
+        const [verified] = await db
           .update(externalAssistants)
           .set({ verifiedAt: sql`now()` })
           .where(
@@ -297,7 +300,10 @@ export function externalInboxTools(ctx: RepositoryContext, assistant: ExternalAs
               eq(externalAssistants.id, assistant.assistantId),
               isNull(externalAssistants.verifiedAt),
             ),
-          );
+          )
+          .returning({ id: externalAssistants.id });
+        if (verified)
+          effectsFor(db).hint({ audience: realtimeKeys.user(assistant.userId), domain: "agents" });
       }
       // One question for the owner, shown under this reply. The answer comes as an answer item.
       const questionId = input.ask

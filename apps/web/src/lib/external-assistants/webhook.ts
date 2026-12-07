@@ -7,10 +7,6 @@ import {
 
 type Webhook = ExternalAssistantConfiguration["connection"]["webhook"];
 
-/** Whether the owner can give this provider a webhook for instant replies. */
-export const takesWebhook = (provider: ExternalProvider) =>
-  externalProviderInfo[provider].wake.includes("webhook");
-
 /**
  * The Instant replies row. missing: no webhook. active: wakes go out. failing: wakes go out, but
  * the last one failed. ended: the server stopped sending; the owner replaces it.

@@ -275,7 +275,7 @@ function AssistantStatusLine({ assistantId }: { assistantId: string }) {
   return (
     <p className="text-xs text-muted-foreground">
       {externalAssistantStatusLabels[status]}
-      {status === "connected" && lastSeenAt && (
+      {(status === "connected" || status === "setup-incomplete") && lastSeenAt && (
         <>
           {" · last contact "}
           <time dateTime={lastSeenAt} title={formatDateTime(lastSeenAt)}>

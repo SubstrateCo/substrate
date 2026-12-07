@@ -27,6 +27,7 @@ const assistant = (
 ) => ({
   ...agent(id, name, extra),
   provider: "muse" as const,
+  verifiedAt: null,
   connection: connection(
     extra.lastSeenAt === undefined ? "2026-12-01T10:05:00.000Z" : extra.lastSeenAt,
   ),

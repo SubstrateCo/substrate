@@ -6,7 +6,7 @@ import {
   externalAssistantStatusLabels,
   type ExternalAssistantStatus,
 } from "@/lib/external-assistants/status";
-import { Check, Hourglass, PowerOff, Unplug, type LucideIcon } from "lucide-react";
+import { Check, Hourglass, ListTodo, PowerOff, Unplug, type LucideIcon } from "lucide-react";
 
 type StatusLook = { tone: TagTone; icon: LucideIcon };
 
@@ -15,10 +15,14 @@ const statusLooks: Record<ExternalAssistantStatus, StatusLook> = {
   off: { tone: "default", icon: PowerOff },
   "not-connected": { tone: "warning", icon: Unplug },
   waiting: { tone: "default", icon: Hourglass },
+  "setup-incomplete": { tone: "default", icon: ListTodo },
   connected: { tone: "success", icon: Check },
 };
 
-type StatusSource = Pick<ExternalAssistantConfiguration, "enabled" | "connection">;
+type StatusSource = Pick<
+  ExternalAssistantConfiguration,
+  "provider" | "enabled" | "verifiedAt" | "connection"
+>;
 
 export function AssistantStatusTag({ assistant }: { assistant: StatusSource }) {
   const status = externalAssistantStatus(assistant);

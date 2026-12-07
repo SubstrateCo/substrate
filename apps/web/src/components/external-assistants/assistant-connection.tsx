@@ -3,8 +3,8 @@ import type { ExternalAssistantConfiguration } from "@substrate/contracts/extern
 import { useId, useState } from "react";
 
 import type { CardChange } from "./assistant-settings";
-import { ConnectionSteps } from "./connection-steps";
-import { EventSubscriptionRow, InstantRepliesRow } from "./instant-replies-row";
+import { SetupChecklist } from "./connection-steps";
+import { EventSubscriptionRow, InstantRepliesRow, SignalUrlRow } from "./instant-replies-row";
 import { SetupPromptButton } from "./setup-prompt-button";
 import { SignInConnectionRow } from "./sign-in-connection-row";
 import { WithReason } from "./with-reason";
@@ -23,12 +23,10 @@ import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { useCopyText } from "@/hooks/use-copy-text";
 import { connectionCopy } from "@/lib/external-assistants/connection-copy";
-import { connectionSteps, setupComplete } from "@/lib/external-assistants/connection-steps";
-import { takesEvents } from "@/lib/external-assistants/event-subscriptions";
+import { assistantSetup, type AssistantSetup } from "@/lib/external-assistants/connection-steps";
 import { shownKeyStart } from "@/lib/external-assistants/key";
 import { providerLabel } from "@/lib/external-assistants/providers";
 import { hasSetupPrompt } from "@/lib/external-assistants/setup-prompt";
-import { takesWebhook } from "@/lib/external-assistants/webhook";
 import { formatRelativeTime } from "@/lib/format/date";
 import { ChevronDown, ChevronRight, Copy, KeyRound, PowerOff } from "lucide-react";
 import { toast } from "sonner";
@@ -117,10 +115,54 @@ function SetupPromptRow({
 const promptReady = ({ connection }: ExternalAssistantConfiguration) =>
   connection.kind === "key" || !!connection.connectedAt;
 
+/** How the server wakes the assistant at once, as a row: the owner's webhook, or a read-only state. */
+function InstantRepliesState({
+  assistant,
+  setup,
+  off,
+  buttonId,
+}: {
+  assistant: ExternalAssistantConfiguration;
+  setup: AssistantSetup;
+  off: boolean;
+  buttonId: string;
+}) {
+  switch (setup.wake) {
+    case "webhook":
+      return (
+        <InstantRepliesRow
+          assistant={assistant}
+          offReason={off ? offReason : undefined}
+          buttonId={buttonId}
+        />
+      );
+    case "mcp_event":
+      return <EventSubscriptionRow assistant={assistant} />;
+    case "signal_url":
+      return <SignalUrlRow assistant={assistant} />;
+    case null:
+      return null;
+  }
+}
+
+/** "Complete · first reply 2m", or how many checklist lines are done. */
+function SetupSummary({ setup, verifiedAt }: { setup: AssistantSetup; verifiedAt: string | null }) {
+  if (setup.complete)
+    return verifiedAt ? (
+      <>
+        Complete · first reply <Timestamp value={verifiedAt} />
+      </>
+    ) : (
+      "Complete"
+    );
+  const done = setup.lines.filter((line) => line.state === "done").length;
+  return `Not finished · ${done} of ${setup.lines.length} done`;
+}
+
 /**
- * How the assistant connects. The switch and the key, or the sign-in connection, always show.
- * While setup is incomplete, the server URL, the setup prompt and the steps show what to do next;
- * once every step is done, they fold behind one quiet row.
+ * How the assistant connects, in one fixed row order in every state: On, Server URL, the key or
+ * the sign-in connection, Instant replies, then Setup. Only what is inside Setup folds: while
+ * setup is not finished, its checklist shows; once every line is done, it folds behind the row.
  */
 export function AssistantConnection({
   assistant,
@@ -137,10 +179,13 @@ export function AssistantConnection({
 }) {
   const id = useId();
   const [detailsOpen, setDetailsOpen] = useState(false);
+  // Sent in this visit: the test line waits for the reply until the list shows it.
+  const [testSent, setTestSent] = useState(false);
   const { connection, verifiedAt } = assistant;
   const off = !assistant.enabled;
-  const steps = connectionSteps(assistant);
-  const complete = setupComplete(steps);
+  const setup = assistantSetup(assistant);
+  const open = !setup.complete || detailsOpen;
+  const instantButtonId = `${id}-instant-replies`;
   // Off is a state of the switch, so it reads on the switch's own row, not in a framed notice.
   const toggle = (
     <SettingsToggle
@@ -180,94 +225,79 @@ export function AssistantConnection({
         }
       />
     );
-  // A state, not a setup step: it stays in view once setup folds away.
-  const instantReplies = takesEvents(assistant.provider) ? (
-    <EventSubscriptionRow assistant={assistant} />
-  ) : (
-    takesWebhook(assistant.provider) && (
-      <InstantRepliesRow assistant={assistant} offReason={off ? offReason : undefined} />
-    )
-  );
-  const setupPrompt = promptReady(assistant) && (
-    <SetupPromptRow assistant={assistant} mcpUrl={mcpUrl} off={off} />
-  );
-  const error = (
-    <FormMessage
-      error={enabled.error}
-      errorDescription="We couldn't save that change. Try again."
-    />
-  );
-  if (!complete)
-    return (
-      <SettingsSection title="Connection">
-        <SettingsCard>
-          <SettingsRows>
-            {toggle}
-            <ServerUrlRow mcpUrl={mcpUrl} />
-            {keyRow}
-            {setupPrompt}
-            {instantReplies}
-          </SettingsRows>
-          {error}
-        </SettingsCard>
-        <SettingsCard title="Setup progress">
-          <ConnectionSteps steps={steps} />
-        </SettingsCard>
-      </SettingsSection>
-    );
   const detailsId = `${id}-setup-details`;
   return (
     <SettingsSection title="Connection">
       <SettingsCard>
-        {/* The revealed rows join the list only while open, so a closed list ends at Setup. */}
         <SettingsRows>
           {toggle}
+          <ServerUrlRow mcpUrl={mcpUrl} />
           {keyRow}
-          {instantReplies}
+          <InstantRepliesState
+            assistant={assistant}
+            setup={setup}
+            off={off}
+            buttonId={instantButtonId}
+          />
           <SettingsRow
             label="Setup"
-            description={
-              verifiedAt && (
-                <>
-                  Complete · first reply <Timestamp value={verifiedAt} />
-                </>
+            description={<SetupSummary setup={setup} verifiedAt={verifiedAt} />}
+            control={
+              setup.complete && (
+                // The negative margin puts the chevron on the buttons' trailing edge above.
+                <Button
+                  type="button"
+                  variant="disclosure"
+                  size="sm"
+                  className="-mr-1.5"
+                  aria-expanded={detailsOpen}
+                  aria-controls={detailsOpen ? detailsId : undefined}
+                  onClick={() => setDetailsOpen(!detailsOpen)}
+                >
+                  {detailsOpen ? "Hide setup details" : "Show setup details"}
+                  {detailsOpen ? (
+                    <ChevronDown aria-hidden="true" data-icon="inline-end" />
+                  ) : (
+                    <ChevronRight aria-hidden="true" data-icon="inline-end" />
+                  )}
+                </Button>
               )
             }
-            control={
-              // The negative margin puts the chevron on the buttons' trailing edge above.
-              <Button
-                type="button"
-                variant="disclosure"
-                size="sm"
-                className="-mr-1.5"
-                aria-expanded={detailsOpen}
-                aria-controls={detailsOpen ? detailsId : undefined}
-                onClick={() => setDetailsOpen(!detailsOpen)}
-              >
-                {detailsOpen ? "Hide setup details" : "Show setup details"}
-                {detailsOpen ? (
-                  <ChevronDown aria-hidden="true" data-icon="inline-end" />
-                ) : (
-                  <ChevronRight aria-hidden="true" data-icon="inline-end" />
-                )}
-              </Button>
-            }
           />
-          {detailsOpen && <ServerUrlRow mcpUrl={mcpUrl} />}
-          {detailsOpen && setupPrompt}
         </SettingsRows>
-        {/* The steps are their own group, so they never read as part of the setup prompt row. */}
-        {detailsOpen && (
+        {/* The checklist is its own group, so it never reads as part of the Setup row. */}
+        {open && (
           <section
             id={detailsId}
             aria-labelledby={`${detailsId}-title`}
             className="grid min-w-0 gap-3 border-t pt-4 sm:gap-4 sm:pt-5"
           >
             <GroupTitle id={`${detailsId}-title`} title="Setup steps" />
-            <ConnectionSteps steps={steps} />
+            <SetupChecklist
+              assistant={assistant}
+              setup={setup}
+              mcpUrl={mcpUrl}
+              placement="settings"
+              testSent={
+                testSent &&
+                !setup.lines.some((line) => line.key === "test" && line.state === "done")
+              }
+              onTestSent={() => setTestSent(true)}
+              onCreateKey={onKey}
+              instantButtonId={instantButtonId}
+            />
+            {/* Once setup is done, the prompt stays here for a new chat with the assistant. */}
+            {setup.complete && promptReady(assistant) && (
+              <SettingsRows>
+                <SetupPromptRow assistant={assistant} mcpUrl={mcpUrl} off={off} />
+              </SettingsRows>
+            )}
           </section>
         )}
-        {error}
+        <FormMessage
+          error={enabled.error}
+          errorDescription="We couldn't save that change. Try again."
+        />
       </SettingsCard>
     </SettingsSection>
   );
