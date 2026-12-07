@@ -25,6 +25,7 @@ import {
   tasksIn,
 } from "./scenarios/helpers.ts";
 import { interfaceScenarios } from "./scenarios/interfaces.ts";
+import { marketplaceScenarios } from "./scenarios/marketplace.ts";
 import { memoryScenarios } from "./scenarios/memory.ts";
 import { messagingScenarios } from "./scenarios/messaging.ts";
 import { multiAppScenarios } from "./scenarios/multi-app.ts";
@@ -48,6 +49,7 @@ const certificateDay = spokenDay(6);
 const kickoffDay = spokenDay(5);
 
 export const scenarios: Scenario[] = [
+  ...marketplaceScenarios,
   {
     id: "no-agent-assignment",
     apps: ["tasks"],

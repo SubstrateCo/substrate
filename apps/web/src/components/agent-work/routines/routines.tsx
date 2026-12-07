@@ -1,4 +1,5 @@
 import type { AgentRoutineView } from "@substrate/contracts/agent-work";
+import type { MarketplaceRoutineDraft } from "@substrate/contracts/agents/marketplace";
 
 import { useQuery } from "@tanstack/react-query";
 
@@ -326,12 +327,14 @@ export function Routines({
   selectedId,
   selectedRevision,
   onShowAllRoutines,
+  templates = [],
 }: {
   agentId: string;
   name: string;
   selectedId?: string;
   selectedRevision?: number;
   onShowAllRoutines?: () => void;
+  templates?: readonly MarketplaceRoutineDraft[];
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const routines = useQuery(routinesOptions(userId, organizationId, agentId));
@@ -345,16 +348,26 @@ export function Routines({
   const deleting = deletion.value;
   const saveError = actions.create.error ?? actions.update.error;
   const editing = routines.data?.find((routine) => routine.id === editingId);
+  const template = templates.find((entry) => `template:${entry.id}` === editingId);
+  const [scopeError, setScopeError] = useState<string>();
   const close = () => {
     editor.close();
     actions.create.reset();
     actions.update.reset();
+    setScopeError(undefined);
   };
   const onSaved = (verb: string) => () => {
     toast.success(`Routine ${verb}.`);
     close();
   };
   const save = (draft: RoutineDraft) => {
+    if (template && draft.prompt.includes("[Choose sources]")) {
+      setScopeError(
+        "Replace [Choose sources] with the exact selected sources or a public research query before saving.",
+      );
+      return;
+    }
+    setScopeError(undefined);
     const fields = routineWriteDraft(draft);
     if (editing)
       actions.update.mutate(
@@ -396,8 +409,58 @@ export function Routines({
         },
       ),
   };
+  let initial = blank();
+  if (editing)
+    initial = {
+      name: editing.name,
+      prompt: editing.prompt,
+      cron: editing.cron,
+      timezone: editing.timezone,
+      enabled: editing.enabled,
+      expiresAt: editing.expiresAt,
+      maxRuns: editing.maxRuns,
+    };
+  else if (template)
+    initial = {
+      ...blank(),
+      name: template.name,
+      cron: template.cron,
+      enabled: false,
+      prompt: `${template.instructions}\n\nSource scope: [Choose sources]`,
+    };
   return (
     <div ref={region} tabIndex={-1} className="outline-none">
+      {!selectedId && templates.length > 0 && (
+        <div className="mb-6 grid gap-4">
+          <p className="text-sm text-muted-foreground">
+            Included drafts · Off. Review the source scope, timezone and private delivery before
+            creating a routine. Saving is your approval; enabling the agent never schedules these.
+          </p>
+          <SettingsList label="Included routine drafts">
+            {templates.map((draft) => (
+              <Item key={draft.id} asChild size="xs">
+                <li>
+                  <ItemContent>
+                    <ItemTitle>{draft.name}</ItemTitle>
+                    <p className="text-sm text-muted-foreground">
+                      {describeSchedule(draft.cron)} · Off
+                    </p>
+                  </ItemContent>
+                  <ItemActions>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => editor.open(`template:${draft.id}`)}
+                    >
+                      Review draft
+                    </Button>
+                  </ItemActions>
+                </li>
+              </Item>
+            ))}
+          </SettingsList>
+        </div>
+      )}
       {selectedId ? (
         <RoutineApprovalView
           routine={routines.data?.find((routine) => routine.id === selectedId)}
@@ -423,21 +486,9 @@ export function Routines({
         <RoutineEditor
           key={editingId}
           editing={editing?.name}
-          initial={
-            editing
-              ? {
-                  name: editing.name,
-                  prompt: editing.prompt,
-                  cron: editing.cron,
-                  timezone: editing.timezone,
-                  enabled: editing.enabled,
-                  expiresAt: editing.expiresAt,
-                  maxRuns: editing.maxRuns,
-                }
-              : blank()
-          }
+          initial={initial}
           pending={actions.create.isPending || actions.update.isPending}
-          error={saveError && actionErrorMessage(saveError, saveFailed)}
+          error={scopeError ?? (saveError && actionErrorMessage(saveError, saveFailed))}
           onSave={save}
           onCancel={close}
           onRestoreFocus={editor.restoreFocus}

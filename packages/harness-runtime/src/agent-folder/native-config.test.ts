@@ -1,3 +1,4 @@
+import { marketplaceTemplate } from "@substrate/contracts/agents/marketplace";
 import type { HarnessConfiguration, ManagedSkill } from "@substrate/contracts/harness-runtime";
 
 import { createHarnessHost } from "../host.ts";
@@ -197,5 +198,37 @@ test("recreates the host and synchronizes edited actors without replacing local 
     );
   } finally {
     await second.dispose();
+  }
+});
+
+test("a paused agent gets its folder on reset, then keeps the skills saved into it", async () => {
+  const host = await createHarnessHost({ accountDirectory: root });
+  const skills = marketplaceTemplate("chief-bot")!.skills;
+  try {
+    for (const harness of ["opencode", "claude", "codex"] as const) {
+      const scope = { organizationId: "org-a", agentId: `paused-${harness}`, harness };
+      await host.configure({
+        organizationId: "org-a",
+        agents: [
+          {
+            id: scope.agentId,
+            harness,
+            instructions: "Blueprint instructions",
+            enabled: false,
+            managedSkills,
+            tools: null,
+          },
+        ],
+      });
+      // Configuring writes nothing for a paused agent, so local file operations have no folder.
+      await rejects(host.scanConfiguration(scope));
+      await host.resetDefaults(scope);
+      for (const skill of skills) await host.saveSkill({ ...scope, skill });
+      const scanned = await host.scanConfiguration(scope);
+      for (const skill of skills)
+        expect(scanned.skills.find((entry) => entry.id === skill.id)?.content).toBe(skill.content);
+    }
+  } finally {
+    await host.dispose();
   }
 });
