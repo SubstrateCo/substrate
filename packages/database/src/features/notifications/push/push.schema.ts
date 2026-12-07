@@ -1,3 +1,8 @@
+import type {
+  NativePushPlatform,
+  NativePushProvider,
+} from "@substrate/contracts/notifications/push";
+
 import { session, user } from "../../../core/authentication/schema";
 import { idColumn } from "../../../core/ids";
 import { member } from "../../../core/organizations/schema";
@@ -37,6 +42,33 @@ export const pushSubscriptions = pgTable(
     check("push_subscriptions_endpoint_check", sql`length(${table.endpoint}) BETWEEN 1 AND 2048`),
     check("push_subscriptions_p256dh_check", sql`length(${table.p256dh}) BETWEEN 1 AND 200`),
     check("push_subscriptions_auth_check", sql`length(${table.auth}) BETWEEN 1 AND 100`),
+  ],
+);
+
+/**
+ * One native app install's push token. Like a browser subscription it belongs to the session that
+ * saved it, so signing out or an expired session stops delivery, and it receives alerts from
+ * every workspace of the account. `provider` names the service the token belongs to.
+ */
+export const nativePushDevices = pgTable(
+  "native_push_devices",
+  {
+    id: idColumn(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => session.id, { onDelete: "cascade" }),
+    provider: text("provider").$type<NativePushProvider>().notNull(),
+    token: text("token").notNull(),
+    platform: text("platform").$type<NativePushPlatform>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique("native_push_devices_provider_token_unique").on(table.provider, table.token),
+    check("native_push_devices_token_check", sql`length(${table.token}) BETWEEN 1 AND 256`),
   ],
 );
 

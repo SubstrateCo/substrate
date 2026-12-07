@@ -185,6 +185,23 @@ Trade-offs accepted:
 
 Multiple instances: meetings and the lease sweep wake across instances through the hint fan-out. Routines, sharing mail, push and calendar wake only the instance that made the write; the backstop covers a crash of that instance.
 
+Native push (Expo Push Service):
+
+| Decision                                                                    | Why                                                                                                 | Conditions                                              | Metric                     | Before            | After                                               | Evidence                                                       | Commit |
+| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | -------------------------- | ----------------- | --------------------------------------------------- | -------------------------------------------------------------- | ------ |
+| Browsers and native devices of a recipient come from one `UNION ALL` read   | A second target table must not add a statement to each push or to each agent-push queue             | one claimed push; one agent-work change                 | target statements          | 1 (browsers only) | 1 (browsers and devices)                            | measured (`agent-pushes.test.ts`: no subscriber reads 1 query) | –      |
+| The badge is the attention count, read once per push and only for natives   | iOS shows the badge from the push; the web app reads the same count from `/attention`               | one push to N native devices; one push to browsers only | attention reads            | –                 | 1 for any N; 0 for browsers only                    | measured (`push.test.ts`: same statements for 1 and 3 devices) | –      |
+| The native pushes of one claimed batch go out in one Expo request           | Expo takes 100 messages per request; a request per device would multiply requests by the batch size | claimed batch of up to 30 pushes                        | Expo send requests         | –                 | 1 per 100 messages                                  | measured (`push-worker.test.ts`, `expo-push.test.ts`)          | –      |
+| Receipts are read once, 15 minutes after the send, by the push loop's timer | Expo advises 15 minutes; a poll would wake the loop with nothing to read                            | tickets waiting                                         | receipt requests           | –                 | 1 per 1,000 tickets due; none while no ticket waits | measured (`expo-push.test.ts`, `push.test.ts`)                 | –      |
+| A retry sends only to targets whose last attempt failed for a passing cause | A retry sent the alert to every target again, so a device that had it received it twice             | one target of several fails with 5xx or 429             | sends on the retry         | every target      | the failed targets only (all again after a restart) | measured (`push-worker.test.ts`)                               | –      |
+| The push loop runs when Web Push or native push is configured               | Native push needs no credentials, so it is on by default (`SUBSTRATE_NATIVE_PUSH=0` turns it off)   | idle server without VAPID keys                          | statements per idle minute | 0 (no loop)       | 0.8, the same as with Web Push                      | measured run count (`push.test.ts` idle test); rate derived    | –      |
+
+Trade-offs accepted:
+
+- **Receipt tickets live in memory.** A restart loses up to 15 minutes of tickets, so a dead device is found at its next push instead. At most 10,000 tickets wait; the oldest go first. No table was added for them.
+- **Retry memory is per process.** After a restart a retry sends to every target again, as before.
+- **Android has no collapse key.** FCM keeps at most four collapse keys per device, so Android replaces shown alerts by `tag` only. iOS uses the collapse id.
+
 ## 3. Schema and stored data
 
 The schema changes are in two migrations on top of `main`'s `0040_meeting_track_awaiting_media`:

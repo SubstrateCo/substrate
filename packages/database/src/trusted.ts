@@ -27,12 +27,20 @@ export {
 export {
   claimPushes,
   finishPush,
+  forgetNativePushDevice,
   forgetPushSubscription,
   loadPushDelivery,
   pushRetryDelayMs,
   type ClaimedPush,
   type PushDelivery,
 } from "./features/notifications/push/push";
+export {
+  pushLifetimeMs,
+  type NativePushTarget,
+  type PushChannels,
+  type PushTarget,
+  type WebPushTarget,
+} from "./features/notifications/push/delivery";
 export { queueAgentPushes } from "./features/notifications/push/agent-pushes";
 export {
   nextAgentSweepAt,

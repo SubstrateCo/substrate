@@ -48,6 +48,8 @@ export default defineConfig({
           SMTP_USER: "",
           SMTP_PASSWORD: "",
           EMAIL_FROM: "Substrate Integration <integration@example.test>",
+          // The native push spec serves a fake Expo Push Service here.
+          EXPO_PUSH_API_URL: "http://localhost:3290/push",
         },
       },
 });

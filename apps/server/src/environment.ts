@@ -1,6 +1,7 @@
 import { desktopIdentity } from "@substrate/contracts/desktop/identity";
 import { desktopOrigin } from "@substrate/contracts/desktop/links";
 
+import { expoPushURL } from "./v1/notifications/expo-push";
 import { BlockList, isIP } from "node:net";
 import { z } from "zod";
 
@@ -142,6 +143,27 @@ const variables = z
         "Use a mailto: address or an HTTPS URL.",
       )
       .optional(),
+    // Native app pushes go through the Expo Push Service, which needs no credentials unless the
+    // Expo project requires an access token. Set 0 to turn them off.
+    SUBSTRATE_NATIVE_PUSH: z
+      .enum(["0", "1"])
+      .default("1")
+      .transform((value) => value === "1"),
+    EXPO_ACCESS_TOKEN: z.string().min(1).optional(),
+    EXPO_PUSH_API_URL: z
+      .url()
+      .refine((value) => {
+        const url = new URL(value);
+        return (
+          ["http:", "https:"].includes(url.protocol) &&
+          !url.username &&
+          !url.password &&
+          !url.search &&
+          !url.hash &&
+          !value.endsWith("/")
+        );
+      }, "Use an HTTP(S) push API base URL without credentials, query, fragment or trailing slash.")
+      .default(expoPushURL),
   })
   .superRefine((env, ctx) => {
     const vapid = ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"] as const;
@@ -171,6 +193,12 @@ const variables = z
           code: "custom",
           path: ["CLOUDFLARE_SFU_API_URL"],
           message: "SFU API overrides are only allowed in development and tests.",
+        });
+      if (env.EXPO_PUSH_API_URL !== expoPushURL)
+        ctx.addIssue({
+          code: "custom",
+          path: ["EXPO_PUSH_API_URL"],
+          message: "Push API overrides are only allowed in development and tests.",
         });
       if (env.SKILLS_CATALOG_URL !== "https://skills.sh")
         ctx.addIssue({
@@ -263,6 +291,13 @@ const variables = z
               subject: env.VAPID_SUBJECT,
             }
           : undefined,
+      nativePush: env.SUBSTRATE_NATIVE_PUSH
+        ? {
+            provider: "expo" as const,
+            apiURL: env.EXPO_PUSH_API_URL,
+            accessToken: env.EXPO_ACCESS_TOKEN,
+          }
+        : undefined,
       calendarProviders: {
         google:
           env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET

@@ -8,6 +8,7 @@ import { requestRow } from "../../../testing/agent-work/attention";
 import { threadTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
+import { accountAttention } from "../../attention/summary";
 import {
   notificationPreferences,
   notificationWorkspacePreferences,
@@ -90,6 +91,35 @@ test("an owner without a live push subscription queues nothing and reads no agen
   expect(await queued()).toEqual([]);
 });
 
+test("an owner with only the native app receives agent pushes with their badge", async () => {
+  await f.verifyEmails();
+  const id = `alice-phone-${crypto.randomUUID()}`;
+  await f.db.insert(session).values({
+    id,
+    userId: "alice",
+    token: `${id}-token`,
+    expiresAt: new Date(Date.now() + 60 * 60_000),
+  });
+  const { push } = await createRepositories(f.db).forOwnerSession({ userId: "alice" });
+  const phone = {
+    provider: "expo",
+    token: "ExponentPushToken[alice]",
+    platform: "android",
+  } as const;
+  await push.saveDevice(id, phone);
+  const { key } = await askAlice();
+  expect(await queueAgentPushes(f.db, ["alice"], { web: true, native: false })).toBe(0);
+  expect(await queueAgentPushes(f.db, ["alice"])).toBe(1);
+  const [claimed] = await claimAgentPushes();
+  const delivery = await loadPushDelivery(f.db, claimed!, webURL);
+  expect(delivery).toMatchObject({
+    payload: { tag: key },
+    targets: [{ kind: "native", ...phone }],
+  });
+  expect(delivery!.badge).toBe((await accountAttention(f.db, "alice")).count);
+  expect(delivery!.badge).toBeGreaterThan(0);
+});
+
 test("muted workspaces, paused accounts and items older than a push queue nothing", async () => {
   await subscribe("alice");
   const { key } = await askAlice();
@@ -149,7 +179,8 @@ test("a queued agent push is sent as the Needs you list shows it, per preview se
   expect(await delivery("hidden")).toEqual({
     payload: { title: "An agent has a question", body: "Open Substrate to see it.", ...opens },
     urgency: "high",
-    subscriptions: [{ endpoint: live, ...keys }],
+    targets: [{ kind: "web", endpoint: live, ...keys }],
+    badge: null,
   });
   expect((await delivery("sender"))!.payload).toEqual({
     title: "Research has a question",

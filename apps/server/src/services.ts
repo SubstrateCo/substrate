@@ -58,6 +58,7 @@ export function createServices(deps: {
   calendar: CalendarServiceDependencies;
   googleLink: GoogleLinkTickets;
   pushPublicKey?: string;
+  nativePush?: boolean;
   meetingSfu?: MeetingSfu;
   meetingIce?: MeetingIce;
   skillCatalogURL: string;
@@ -112,7 +113,11 @@ export function createServices(deps: {
     mcp: createMcpService(deps),
     organizations: createOrganizationService(deps),
     notificationPreferences: createNotificationPreferencesService(deps),
-    push: createPushService({ publish: deps.publish, publicKey: deps.pushPublicKey }),
+    push: createPushService({
+      publish: deps.publish,
+      publicKey: deps.pushPublicKey,
+      native: deps.nativePush,
+    }),
   };
 }
 export type Services = ReturnType<typeof createServices>;

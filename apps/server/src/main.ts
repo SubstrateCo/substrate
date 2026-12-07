@@ -76,9 +76,15 @@ const publish = createCommittedPublisher({
 const sharingMail = createSharingMail({ db, mail, publish });
 const routineScheduler = createRoutineScheduler({ db, publish });
 const leaseSweeper = createLeaseSweeper({ db, publish });
-const push = environment.push
-  ? createPush({ db, config: environment.push, webURL: environment.webURL })
-  : undefined;
+const push =
+  environment.push || environment.nativePush
+    ? createPush({
+        db,
+        config: environment.push,
+        native: environment.nativePush,
+        webURL: environment.webURL,
+      })
+    : undefined;
 const auth = createAuth({
   db,
   mail,
@@ -119,6 +125,7 @@ const services = createServices({
   },
   googleLink: createGoogleLinkTickets(auth, { apiURL: environment.apiURL }),
   pushPublicKey: environment.push?.publicKey,
+  nativePush: Boolean(environment.nativePush),
   skillCatalogURL: environment.skillCatalogURL,
   fetchLinkTitles: environment.fetchLinkTitles,
   meetingSfu: environment.meetingSfu ? createCloudflareSfu(environment.meetingSfu) : undefined,

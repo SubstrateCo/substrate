@@ -1,5 +1,20 @@
-import { isPushEndpoint } from "./push.ts";
+import { isPushEndpoint, nativePushDeviceInput } from "./push.ts";
 import { expect, test } from "bun:test";
+
+test("only Expo push tokens are accepted for native devices", () => {
+  const device = (token: string) =>
+    nativePushDeviceInput.safeParse({ provider: "expo", token, platform: "ios" }).success;
+  expect(device("ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]")).toBe(true);
+  expect(device("ExpoPushToken[a1_B-2]")).toBe(true);
+  for (const token of [
+    "ExponentPushToken[]",
+    "ExponentPushToken[abc] ",
+    "ExponentPushToken[a]b]",
+    "https://fcm.googleapis.com/fcm/send/abc",
+    `ExponentPushToken[${"a".repeat(201)}]`,
+  ])
+    expect(device(token)).toBe(false);
+});
 
 test("only the browsers' push services are accepted as subscription endpoints", () => {
   for (const endpoint of [

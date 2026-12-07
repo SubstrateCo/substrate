@@ -244,6 +244,25 @@ describe("server environment", () => {
     );
   });
 
+  test("native push is on by default, can be turned off, and production keeps the Expo API", () => {
+    expect(parse({}).nativePush).toEqual({
+      provider: "expo",
+      apiURL: "https://exp.host/--/api/v2/push",
+      accessToken: undefined,
+    });
+    expect(parse({ SUBSTRATE_NATIVE_PUSH: "0" }).nativePush).toBeUndefined();
+    expect(parse({ EXPO_ACCESS_TOKEN: "token" }).nativePush?.accessToken).toBe("token");
+    expect(parse({ EXPO_PUSH_API_URL: "http://localhost:3299/push" }).nativePush?.apiURL).toBe(
+      "http://localhost:3299/push",
+    );
+    expect(() => parse({ EXPO_PUSH_API_URL: "http://localhost:3299/push/" })).toThrow(
+      "EXPO_PUSH_API_URL",
+    );
+    expect(() =>
+      parse({ ...production, EXPO_PUSH_API_URL: "https://push.example.com/push" }),
+    ).toThrow("EXPO_PUSH_API_URL");
+  });
+
   test.each([
     ["SUBSTRATE_WINDOWS_DOWNLOAD_URL", "windowsDownloadURL"],
     ["SUBSTRATE_MAC_DOWNLOAD_URL", "macDownloadURL"],

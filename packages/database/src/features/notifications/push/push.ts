@@ -1,5 +1,11 @@
 import { alertText, noticeTarget, noticeURL } from "@substrate/contracts/notifications/notice";
-import type { PushPayload, PushSubscriptionInput } from "@substrate/contracts/notifications/push";
+import type {
+  NativePushDeviceInput,
+  NativePushProvider,
+  NativePushUnregisterInput,
+  PushPayload,
+  PushSubscriptionInput,
+} from "@substrate/contracts/notifications/push";
 
 import { actors } from "../../../core/actors/schema";
 import { session } from "../../../core/authentication/schema";
@@ -9,9 +15,15 @@ import { accountNotificationRepository } from "../preferences/preferences";
 import { notifications } from "../schema";
 import { createFeedService } from "../service";
 import { loadAgentPushDelivery } from "./agent-pushes";
-import { liveSubscriptions, pushLifetimeMs } from "./delivery";
-import { agentPushes, pushSubscriptions } from "./push.schema";
-import { and, eq, sql } from "drizzle-orm";
+import {
+  allChannels,
+  pushAudience,
+  pushLifetimeMs,
+  type PushChannels,
+  type PushTarget,
+} from "./delivery";
+import { agentPushes, nativePushDevices, pushSubscriptions } from "./push.schema";
+import { and, eq, ne, or, sql } from "drizzle-orm";
 
 export const pushAttemptLimit = 5;
 
@@ -42,6 +54,50 @@ export function pushSubscriptionRepository(db: DatabaseExecutor, userId: string)
       await db
         .delete(pushSubscriptions)
         .where(and(eq(pushSubscriptions.endpoint, endpoint), eq(pushSubscriptions.userId, userId)));
+      return null;
+    },
+    /**
+     * Saves the native app's push token for its session. A token that moves to another account or
+     * session moves with it, and a session keeps only its newest token, so a rotated token does
+     * not receive pushes twice.
+     */
+    async saveDevice(sessionId: string, input: NativePushDeviceInput) {
+      const values = { userId, sessionId, ...input, updatedAt: sql`now()` };
+      const [owned] = await db
+        .select({ id: session.id })
+        .from(session)
+        .where(and(eq(session.id, sessionId), eq(session.userId, userId)));
+      if (!owned) throw new AccessDeniedError();
+      await db
+        .delete(nativePushDevices)
+        .where(
+          and(
+            eq(nativePushDevices.sessionId, sessionId),
+            or(
+              ne(nativePushDevices.provider, input.provider),
+              ne(nativePushDevices.token, input.token),
+            ),
+          ),
+        );
+      await db
+        .insert(nativePushDevices)
+        .values(values)
+        .onConflictDoUpdate({
+          target: [nativePushDevices.provider, nativePushDevices.token],
+          set: values,
+        });
+      return null;
+    },
+    async removeDevice(input: NativePushUnregisterInput) {
+      await db
+        .delete(nativePushDevices)
+        .where(
+          and(
+            eq(nativePushDevices.provider, input.provider),
+            eq(nativePushDevices.token, input.token),
+            eq(nativePushDevices.userId, userId),
+          ),
+        );
       return null;
     },
   };
@@ -139,20 +195,26 @@ export interface PushDelivery {
   payload: PushPayload;
   /** Mentions, replies and assignments are for the recipient alone, so they may wake a device. */
   urgency: "high" | "normal";
-  subscriptions: { endpoint: string; p256dh: string; auth: string }[];
+  targets: PushTarget[];
+  /**
+   * The account's attention count, the number the web app shows on its icon. It is read only
+   * when a native device receives the push, and is null otherwise.
+   */
+  badge: number | null;
 }
 
 /**
  * What to send for a claimed push, read as the recipient sees it now. Null when nothing should be
  * sent: the row is read or gone, its target is no longer readable, or the recipient's settings
- * allow no alert now.
+ * allow no alert now. Only targets of the given channels are read.
  */
 export async function loadPushDelivery(
   db: DatabaseExecutor,
   claimed: ClaimedPush,
   webURL: string,
+  channels: PushChannels = allChannels,
 ): Promise<PushDelivery | null> {
-  if (claimed.kind === "agent") return loadAgentPushDelivery(db, claimed, webURL);
+  if (claimed.kind === "agent") return loadAgentPushDelivery(db, claimed, webURL, channels);
   const { userId, organizationId } = claimed;
   if (!userId) return null;
   let item;
@@ -170,8 +232,8 @@ export async function loadPushDelivery(
   const row = { ...item, sourceName: item.source.name };
   const target = noticeTarget(row, organizationId);
   if (!target) return null;
-  const subscriptions = await liveSubscriptions(db, userId);
-  if (!subscriptions.length) return null;
+  const audience = await pushAudience(db, userId, channels);
+  if (!audience) return null;
   const { preview } = await accountNotificationRepository(db, userId).get();
   return {
     payload: {
@@ -180,7 +242,7 @@ export async function loadPushDelivery(
       tag: row.conversationId ? `conversation:${row.conversationId}` : `entity:${row.entityId}`,
     },
     urgency: row.kind === "message" ? "normal" : "high",
-    subscriptions,
+    ...audience,
   };
 }
 
@@ -213,4 +275,15 @@ export async function finishPush(
 /** Removes a subscription that its push service reports as gone. */
 export async function forgetPushSubscription(db: DatabaseExecutor, endpoint: string) {
   await db.delete(pushSubscriptions).where(eq(pushSubscriptions.endpoint, endpoint));
+}
+
+/** Removes a native device whose push service reports that it no longer takes pushes. */
+export async function forgetNativePushDevice(
+  db: DatabaseExecutor,
+  provider: NativePushProvider,
+  token: string,
+) {
+  await db
+    .delete(nativePushDevices)
+    .where(and(eq(nativePushDevices.provider, provider), eq(nativePushDevices.token, token)));
 }

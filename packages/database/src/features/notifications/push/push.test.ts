@@ -2,11 +2,19 @@ import { session } from "../../../core/authentication/schema";
 import { AccessDeniedError } from "../../../errors";
 import { createRepositories } from "../../../repositories";
 import { setupDatabase } from "../../../testing/database/database";
+import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
+import { accountAttention } from "../../attention/summary";
 import { notificationWorkspacePreferences } from "../preferences/preferences.schema";
 import { notifications } from "../schema";
-import { claimPushes, finishPush, loadPushDelivery, pushAttemptLimit } from "./push";
-import { pushSubscriptions } from "./push.schema";
+import {
+  claimPushes,
+  finishPush,
+  forgetNativePushDevice,
+  loadPushDelivery,
+  pushAttemptLimit,
+} from "./push";
+import { nativePushDevices, pushSubscriptions } from "./push.schema";
 import { expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 
@@ -14,6 +22,11 @@ const f = setupDatabase();
 const webURL = "https://app.example.com/";
 const keys = { p256dh: "BPublicKey", auth: "secret" };
 const endpoint = (name: string) => `https://fcm.googleapis.com/fcm/send/${name}`;
+const device = (name: string) => ({
+  provider: "expo" as const,
+  token: `ExponentPushToken[${name}]`,
+  platform: "ios" as const,
+});
 
 async function signIn(userId: string, id = `${userId}-session`, expiresIn = 60 * 60_000) {
   await f.db.insert(session).values({
@@ -61,8 +74,80 @@ test("a delivery is read as the recipient sees it and goes to their live session
       tag: `conversation:${dm.id}`,
     },
     urgency: "normal",
-    subscriptions: [{ endpoint: endpoint("live"), ...keys }],
+    targets: [{ kind: "web", endpoint: endpoint("live"), ...keys }],
+    badge: null,
   });
+});
+
+test("a native device receives the push with the account's attention count as its badge", async () => {
+  await messageBob();
+  await (await push("bob")).saveDevice(await signIn("bob"), device("phone"));
+  await (await push("bob")).saveDevice(await signIn("bob", "bob-old", -60_000), device("old"));
+  const [claimed] = await claimPushes(f.db);
+  const delivery = await loadPushDelivery(f.db, claimed!, webURL);
+  expect(delivery!.targets).toEqual([{ kind: "native", ...device("phone") }]);
+  const { count } = await accountAttention(f.db, "bob");
+  expect(count).toBeGreaterThan(0);
+  expect(delivery!.badge).toBe(count);
+  // A server without native delivery reads neither the device nor the badge.
+  const webOnly = await loadPushDelivery(f.db, claimed!, webURL, { web: true, native: false });
+  expect(webOnly).toBeNull();
+});
+
+test("a push reads the badge once for any number of native devices, and never for browsers alone", async () => {
+  await messageBob();
+  await (
+    await push("bob")
+  ).save(await signIn("bob", "bob-browser"), {
+    endpoint: endpoint("bob"),
+    keys,
+  });
+  const [claimed] = await claimPushes(f.db);
+  const work = async () => {
+    const recorded = recordQueries();
+    const delivery = await loadPushDelivery(recorded.db, claimed!, webURL);
+    const attention = recorded.queries.filter((query) => query.includes("GROUPING SETS"));
+    return { targets: delivery!.targets.length, queries: recorded.queries.length, attention };
+  };
+  const browserOnly = await work();
+  expect(browserOnly.attention).toHaveLength(0);
+  await (await push("bob")).saveDevice(await signIn("bob", "bob-phone"), device("phone"));
+  const oneDevice = await work();
+  for (const name of ["tablet", "spare"])
+    await (await push("bob")).saveDevice(await signIn("bob", `bob-${name}`), device(name));
+  const threeDevices = await work();
+  expect(threeDevices.targets).toBe(4);
+  expect(threeDevices.attention).toHaveLength(1);
+  expect(threeDevices.queries).toBe(oneDevice.queries);
+});
+
+test("a session keeps its newest token, a token follows its last account, and sign-out removes it", async () => {
+  await f.verifyEmails();
+  const bobSession = await signIn("bob");
+  const aliceSession = await signIn("alice");
+  const devices = () =>
+    f.db
+      .select({ userId: nativePushDevices.userId, token: nativePushDevices.token })
+      .from(nativePushDevices);
+  await (await push("bob")).saveDevice(bobSession, device("first"));
+  await (await push("bob")).saveDevice(bobSession, device("rotated"));
+  expect(await devices()).toEqual([{ userId: "bob", token: device("rotated").token }]);
+  await (await push("alice")).saveDevice(aliceSession, device("rotated"));
+  expect(await devices()).toEqual([{ userId: "alice", token: device("rotated").token }]);
+  await (await push("bob")).removeDevice({ provider: "expo", token: device("rotated").token });
+  expect(await devices()).toHaveLength(1);
+  expect(await rejection((await push("bob")).saveDevice(aliceSession, device("x")))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  await f.db.delete(session).where(eq(session.id, aliceSession));
+  expect(await devices()).toEqual([]);
+});
+
+test("a device that its push service reports as unregistered is forgotten", async () => {
+  await f.verifyEmails();
+  await (await push("bob")).saveDevice(await signIn("bob"), device("dead"));
+  await forgetNativePushDevice(f.db, "expo", device("dead").token);
+  expect(await f.db.select().from(nativePushDevices)).toEqual([]);
 });
 
 test("muted, read and expired notifications send nothing", async () => {
