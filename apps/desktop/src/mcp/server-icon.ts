@@ -30,7 +30,10 @@ export function pickIcon(icons: readonly Icon[]): Icon | undefined {
 }
 
 /** Downloads an icon. Tests pass a fake. */
-export type IconFetch = (url: string, init: { signal: AbortSignal }) => Promise<Response>;
+export type IconFetch = (
+  url: string,
+  init: { signal: AbortSignal; redirect: RequestRedirect },
+) => Promise<Response>;
 
 const dataUri = (mimeType: string, bytes: Uint8Array) =>
   `data:${mimeType};base64,${Buffer.from(bytes).toString("base64")}`;
@@ -39,18 +42,26 @@ const dataUri = (mimeType: string, bytes: Uint8Array) =>
  * The icon as a small data URI, so the renderer never loads images from a server. Only HTTPS
  * URLs and data URIs of the MCP image types are used. SVG is safe here: the renderer shows it in
  * an img element, which runs no scripts.
+ *
+ * With an origin, only an icon on that origin is downloaded: a server must not make this desktop
+ * reach hosts the owner never chose, such as ones on the owner's network. A redirect is never
+ * followed, so the checked URL is the one fetched.
  */
-export async function iconDataUri(icon: Icon, send: IconFetch = fetch) {
+export async function iconDataUri(icon: Icon, send: IconFetch = fetch, origin?: string) {
   const inline = /^data:([^;,]+);base64,([A-Za-z0-9+/=]+)$/.exec(icon.src);
   if (inline) {
     const mimeType = imageTypes.get(inline[1]!.toLowerCase());
     const bytes = Buffer.from(inline[2]!, "base64");
     return mimeType && bytes.length <= maxIconBytes ? dataUri(mimeType, bytes) : undefined;
   }
-  if (!URL.canParse(icon.src) || new URL(icon.src).protocol !== "https:") return undefined;
-  const response = await send(icon.src, { signal: AbortSignal.timeout(fetchTimeoutMs) }).catch(
-    () => undefined,
-  );
+  if (!URL.canParse(icon.src)) return undefined;
+  const url = new URL(icon.src);
+  if (url.protocol !== "https:" || (origin !== undefined && url.origin !== origin))
+    return undefined;
+  const response = await send(icon.src, {
+    signal: AbortSignal.timeout(fetchTimeoutMs),
+    redirect: "error",
+  }).catch(() => undefined);
   if (!response?.ok) return undefined;
   const declared = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
   const mimeType = declared && imageTypes.get(declared);
