@@ -1,7 +1,8 @@
+import type { ReconnectResult } from "@substrate/contracts/calendar/view/reconnect";
+
 import { createElement, useEffect, useEffectEvent } from "react";
 
 import { Spinner } from "@/components/ui/spinner";
-import type { ReconnectResult } from "@/lib/calendar/reconnect";
 import { toast } from "sonner";
 
 /**

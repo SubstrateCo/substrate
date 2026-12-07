@@ -1,11 +1,11 @@
 import type { ProviderCalendarOption } from "@substrate/contracts/calendar";
+import { isCalendarAccessRequired } from "@substrate/contracts/calendar/access";
 
 import { useQuery } from "@tanstack/react-query";
 
 import { useId, useState } from "react";
 
 import { CalendarColorDot } from "../calendar-color";
-import { isCalendarAccessRequired } from "@/api/calendar/access";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";

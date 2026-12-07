@@ -1,6 +1,5 @@
-import type { CalendarEventSummary } from "@substrate/contracts/calendar";
-
-import { addDays, eventOnDay, eventSpan, startOfDay } from "./days";
+import type { CalendarEventSummary } from "../index.ts";
+import { addDays, eventOnDay, eventSpan, startOfDay } from "./days.ts";
 
 export const dayMinutes = 24 * 60;
 export const minimumBlockMinutes = 20;

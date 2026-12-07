@@ -1,4 +1,3 @@
-import { calendarEvent } from "../test-support";
 import {
   agendaTimeLabel,
   eventDate,
@@ -11,7 +10,8 @@ import {
   shiftAnchor,
   viewAnchor,
   visibleDays,
-} from "./days";
+} from "./days.ts";
+import { calendarEvent } from "./test-support.ts";
 import { expect, test } from "bun:test";
 
 const local = (day: number, hour = 0, minute = 0) =>

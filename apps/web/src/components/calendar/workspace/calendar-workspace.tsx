@@ -1,4 +1,21 @@
 import type { CalendarEventSummary } from "@substrate/contracts/calendar";
+import { isCalendarAccessRequired } from "@substrate/contracts/calendar/access";
+import {
+  eventRange,
+  eventSpan,
+  groupEventsByDay,
+  shiftAnchor,
+  startOfDay,
+  viewAnchor,
+  visibleDays,
+  type CalendarViewMode,
+} from "@substrate/contracts/calendar/view/days";
+import {
+  groupCalendarsByAccount,
+  type CalendarGroup,
+} from "@substrate/contracts/calendar/view/groups";
+import { calendarHealth, type CalendarHealth } from "@substrate/contracts/calendar/view/health";
+import { visibleCalendarEvents } from "@substrate/contracts/calendar/view/shared-meetings";
 import { formatDateOnly, formatDateRange, formatMonthYear } from "@substrate/contracts/format/date";
 import type { GoogleLinkOutcome } from "@substrate/contracts/integrations/google-link";
 
@@ -19,7 +36,6 @@ import {
 } from "./calendar-filter-value";
 import { CalendarMonth } from "./calendar-month";
 import { CalendarWeek } from "./calendar-week";
-import { isCalendarAccessRequired } from "@/api/calendar/access";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -43,19 +59,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useChangeClock } from "@/hooks/timing/use-change-clock";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import {
-  eventRange,
-  eventSpan,
-  groupEventsByDay,
-  shiftAnchor,
-  startOfDay,
-  viewAnchor,
-  visibleDays,
-  type CalendarViewMode,
-} from "@/lib/calendar/events/days";
-import { collapseSharedMeetings } from "@/lib/calendar/events/shared-meetings";
-import { groupCalendarsByAccount, type CalendarGroup } from "@/lib/calendar/groups";
-import { calendarHealth, type CalendarHealth } from "@/lib/calendar/health";
 import { preferences } from "@/lib/device-preferences";
 import { calendarSettingsLink } from "@/lib/navigation/record-links";
 import { calendarEventsOptions, calendarSettingsOptions } from "@/queries/calendar/options";
@@ -282,17 +285,7 @@ function CalendarEvents({
   });
   const calendarGroups = settings.data ? groupCalendarsByAccount(settings.data) : [];
   const accessRequired = isCalendarAccessRequired(events.error);
-  // Collapse after the calendar filter, so hiding one copy's calendar still shows the meeting.
-  const visible = collapseSharedMeetings(
-    (events.data ?? []).filter((event) => !hidden.has(event.calendarEntityId)),
-    new Set(
-      calendarGroups.flatMap((group) =>
-        group.calendars
-          .filter((calendar) => calendar.isPrimary)
-          .map((calendar) => calendar.entityId),
-      ),
-    ),
-  );
+  const visible = visibleCalendarEvents(events.data ?? [], hidden, calendarGroups);
   const ends = visible.map((event) => eventSpan(event).end.getTime());
   useEffect(() => changesAt(ends), [changesAt, ends]);
   const today = startOfDay(new Date(now));

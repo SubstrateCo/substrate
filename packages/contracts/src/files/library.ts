@@ -54,6 +54,20 @@ export const listLibrary = z.strictObject({
   cursor: z.uuid().optional(),
   limit: z.number().int().min(1).max(100).default(50),
 });
+/**
+ * The list request's query string: a root listing sends `root`, a folder its id, and a search
+ * neither, so the server searches every folder.
+ */
+export function libraryListQuery(organizationId: string, input: ListLibrary) {
+  return {
+    organizationId,
+    ...input,
+    parentFolderId: input.parentFolderId ?? undefined,
+    root: input.parentFolderId === null ? ("true" as const) : undefined,
+    limit: String(input.limit),
+  };
+}
+
 export const libraryWorkspace = z.object({ organizationId });
 export const libraryQuery = libraryWorkspace.extend({
   parentFolderId: z.uuid().optional(),

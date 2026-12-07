@@ -3,8 +3,7 @@ import {
   maxMeetingPeople,
   meetingSkipReasons,
   type AttendeeRole,
-} from "@substrate/contracts/calendar";
-
+} from "../index.ts";
 import {
   attendeeRoleLabel,
   calendarActions,
@@ -16,8 +15,8 @@ import {
   syncErrorLabel,
   syncStatusLabels,
   syncSummary,
-} from "./labels";
-import { calendarView } from "./test-support";
+} from "./labels.ts";
+import { calendarView } from "./test-support.ts";
 import { expect, test } from "bun:test";
 
 const now = new Date(2026, 10, 22, 12, 0);

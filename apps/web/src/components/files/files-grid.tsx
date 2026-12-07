@@ -1,10 +1,11 @@
 import type { LibraryRecord } from "@substrate/contracts/files/library";
+import { fileSize, hasThumbnail } from "@substrate/contracts/files/presentation";
 
 import { Link } from "@tanstack/react-router";
 
 import { createElement, type ComponentProps, type ReactNode } from "react";
 
-import { fileIcon, fileLink, fileSize, hasThumbnail } from "./file-presentation";
+import { fileIcon, fileLink } from "./file-presentation";
 import { fileImageUrl } from "@/api/files/library";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";

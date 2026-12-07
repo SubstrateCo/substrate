@@ -113,7 +113,9 @@ export function itemPlacements(
 }
 
 export function queuedReplyItems(items: readonly AgentWorkItemView[]) {
-  const bySession = Map.groupBy(items.filter(waits), (item) => item.sessionId);
+  // Not `Map.groupBy`: the native app's engine, Hermes, does not have it.
+  const bySession = new Map<string, AgentWorkItemView[]>();
+  for (const item of items.filter(waits)) add(bySession, item.sessionId, item);
   return new Set([...bySession.values()].flatMap((list) => newest(list)?.id ?? []));
 }
 

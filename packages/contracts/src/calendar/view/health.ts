@@ -1,6 +1,5 @@
-import type { CalendarSettingsView } from "@substrate/contracts/calendar";
-
-import { syncErrorLabel } from "./labels";
+import type { CalendarSettingsView } from "../index.ts";
+import { syncErrorLabel } from "./labels.ts";
 
 export type CalendarHealth = { message: string; action: string };
 

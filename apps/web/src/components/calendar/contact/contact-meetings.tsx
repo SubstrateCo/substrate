@@ -1,3 +1,6 @@
+import { eventDate, eventTitle, eventWhenLabel } from "@substrate/contracts/calendar/view/days";
+import { collapseSharedMeetings } from "@substrate/contracts/calendar/view/shared-meetings";
+
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
@@ -19,8 +22,6 @@ import {
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
-import { eventDate, eventTitle, eventWhenLabel } from "@/lib/calendar/events/days";
-import { collapseSharedMeetings } from "@/lib/calendar/events/shared-meetings";
 import { calendarLink } from "@/lib/navigation/record-links";
 import { listPhase } from "@/lib/resource-state";
 import { contactMeetingsOptions } from "@/queries/calendar/options";

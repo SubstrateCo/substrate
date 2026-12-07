@@ -1,11 +1,11 @@
 import { projectCapabilities } from "@substrate/contracts/access/capabilities";
+import { descendantIds, isArchivedTask } from "@substrate/contracts/tasks/task-list";
 
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
 import { useRef, useState } from "react";
 
-import { descendantIds } from "../../links/task-relations";
 import type { Task } from "../../types";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
@@ -22,7 +22,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { resourceState } from "@/lib/resource-state";
-import { isArchivedTask } from "@/lib/tasks/task-status";
 import { useTasksMutation } from "@/queries/tasks/mutations";
 import { projectQueryOptions, projectsQueryOptions } from "@/queries/tasks/options";
 import { useLoadedProject } from "@/queries/tasks/use-project";

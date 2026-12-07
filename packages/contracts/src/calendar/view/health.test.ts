@@ -1,5 +1,5 @@
-import { calendarHealth } from "./health";
-import { calendarAccount, calendarView } from "./test-support";
+import { calendarHealth } from "./health.ts";
+import { calendarAccount, calendarView } from "./test-support.ts";
 import { expect, test } from "bun:test";
 
 const settings = (...calendars: ReturnType<typeof calendarView>[]) => ({

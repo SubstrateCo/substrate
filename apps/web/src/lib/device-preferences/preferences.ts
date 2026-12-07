@@ -1,8 +1,8 @@
+import type { CalendarViewMode } from "@substrate/contracts/calendar/view/days";
 import type { Theme } from "@substrate/contracts/desktop/window-ipc";
 import { taskStatusValues } from "@substrate/contracts/tasks";
 
 import { defineScopedPreference, definePreference } from "./preference";
-import type { CalendarViewMode } from "@/lib/calendar/events/days";
 import { z } from "zod";
 
 /** A record the person last opened belongs to one user in one organization. */

@@ -1,4 +1,6 @@
 import type { CalendarView } from "@substrate/contracts/calendar";
+import type { CalendarGroup } from "@substrate/contracts/calendar/view/groups";
+import { calendarSyncHint } from "@substrate/contracts/calendar/view/labels";
 
 import { useId } from "react";
 
@@ -7,8 +9,6 @@ import { ProviderIcon } from "../provider-icon";
 import { PageSidebarGroupTitle } from "@/components/layout/page-layout";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import type { CalendarGroup } from "@/lib/calendar/groups";
-import { calendarSyncHint } from "@/lib/calendar/labels";
 import { cn } from "cn";
 import { Pause, RefreshCw, TriangleAlert, Unlink } from "lucide-react";
 

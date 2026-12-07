@@ -1,11 +1,14 @@
+import { eventDate } from "@substrate/contracts/calendar/view/days";
 import { recordTypes } from "@substrate/contracts/records";
+import { relationLabel } from "@substrate/contracts/records/relation-label";
 
 import { useQuery } from "@tanstack/react-query";
+
+import "@xyflow/react/base.css";
 import { Link } from "@tanstack/react-router";
 
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import "@xyflow/react/base.css";
 import { InteractionRecordLink } from "../interaction-link";
 import type { getInteractionProfile } from "@/api/context/interactions";
 import { entityKinds } from "@/components/context/entity-kinds";
@@ -13,11 +16,9 @@ import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { boardCardTarget } from "@/components/layout/board";
-import { relationLabel } from "@/components/records/related/relation-label";
 import { useTheme } from "@/components/theme/theme-context";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { eventDate } from "@/lib/calendar/events/days";
 import { calendarLink, recordLink } from "@/lib/navigation/record-links";
 import { calendarEventOptions } from "@/queries/calendar/options";
 import {

@@ -1,3 +1,5 @@
+import { archivedByName } from "@substrate/contracts/tasks/task-list";
+
 import { useInfiniteQuery } from "@tanstack/react-query";
 
 import { TaskAssigneeAvatar, TaskRowTitle, TaskStatusMenu } from "../list/task-list-item";
@@ -8,7 +10,7 @@ import {
   taskRowContentClassName,
 } from "../list/task-list-layout";
 import type { ProjectDetail, Task } from "../types";
-import { archivedByName, useTaskArchive } from "./archive-actions";
+import { useTaskArchive } from "./archive-actions";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";

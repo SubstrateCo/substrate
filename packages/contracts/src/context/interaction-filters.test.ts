@@ -5,7 +5,7 @@ import {
   interactionScopeMode,
   interactionScopeValue,
   interactionWindow,
-} from "./interaction-filters";
+} from "./interaction-filters.ts";
 import { describe, expect, test } from "bun:test";
 
 const is = (value: string) => ({ operator: "is" as const, values: [value] });

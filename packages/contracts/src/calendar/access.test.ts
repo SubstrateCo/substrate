@@ -1,6 +1,5 @@
-import { ApiError } from "@substrate/contracts/http-result";
-
-import { isCalendarAccessRequired } from "./access";
+import { ApiError } from "../results/http-result.ts";
+import { isCalendarAccessRequired } from "./access.ts";
 import { expect, test } from "bun:test";
 
 test("only a missing calendar grant asks the user to reconnect", () => {

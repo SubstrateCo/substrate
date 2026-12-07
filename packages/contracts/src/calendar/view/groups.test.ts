@@ -1,5 +1,5 @@
-import { groupCalendarsByAccount } from "./groups";
-import { calendarAccount, calendarView } from "./test-support";
+import { groupCalendarsByAccount } from "./groups.ts";
+import { calendarAccount, calendarView } from "./test-support.ts";
 import { expect, test } from "bun:test";
 
 const names = (groups: ReturnType<typeof groupCalendarsByAccount>) =>

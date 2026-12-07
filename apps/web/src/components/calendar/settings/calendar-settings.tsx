@@ -3,6 +3,10 @@ import {
   type CalendarAccountView,
   type CalendarView,
 } from "@substrate/contracts/calendar";
+import { isCalendarAccessRequired } from "@substrate/contracts/calendar/access";
+import { calendarAccountName } from "@substrate/contracts/calendar/view/groups";
+import { canSyncNow, providerLabels } from "@substrate/contracts/calendar/view/labels";
+import { accountAccess, reconnectResult } from "@substrate/contracts/calendar/view/reconnect";
 import type { GoogleLinkOutcome } from "@substrate/contracts/integrations/google-link";
 import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 
@@ -20,7 +24,6 @@ import {
 import { ChooseCalendars } from "./choose-calendars-dialog";
 import { useReconnectToast, type ReconnectStatusState } from "./use-reconnect-toast";
 import { authClient } from "@/api/auth/client";
-import { isCalendarAccessRequired } from "@/api/calendar/access";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -31,9 +34,6 @@ import { SettingsPanel } from "@/components/layout/settings-page";
 import { SettingsList, SettingsSection } from "@/components/layout/settings-section";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
-import { calendarAccountName } from "@/lib/calendar/groups";
-import { canSyncNow, providerLabels } from "@/lib/calendar/labels";
-import { accountAccess, reconnectResult } from "@/lib/calendar/reconnect";
 import { startGoogleLink } from "@/lib/integrations/google-link";
 import {
   invalidateCalendars,

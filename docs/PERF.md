@@ -396,6 +396,16 @@ Trade-offs accepted:
 | Agent-work polls stop while realtime is live          | Status, needs-you, activity and routines polled every 30 s                     | per mounted view                          | requests per minute   | 2           | 0, plus one read at each due time | measured rule; derived rate | `d8e340cc`, `cce6fe42` |
 | Agent-work hints name their workspace                 | Another workspace's work refetched the active workspace's views                | hint from another workspace               | view refetches        | all mounted | 0                                 | measured                    | `c5816f96`             |
 
+### Mobile app: agent work while realtime is down
+
+The native app now uses the web rule (`agentWorkRefetch`, moved to `packages/contracts/src/agent-work/presentation/refetch.ts` with its test). Agent status, agent activity and routine runs poll every 30 s only while realtime is not live, and read once at each due time while it is. Live has the web meaning: the socket is connected and the cache has synced (`recheck` resolved) since the socket last became `ready` (`presenceHub.live()`, `apps/mobile/src/features/presence/presence-hub.ts`, tested in `presence-hub.test.ts`).
+
+| Decision                                     | Why                                                                                             | Conditions                                    | Metric              | Before              | After                                                      | Evidence                    |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------- | ------------------- | ------------------- | ---------------------------------------------------------- | --------------------------- |
+| Mobile agent-work views poll only while down | Without hints the native views stayed stale until the next due time; the web polls in this case | per mounted status, activity or routines view | requests per minute | 0, stale while down | 2 while down; 0 while live, plus one read at each due time | measured rule; derived rate |
+
+- Trade-off: two extra requests per minute per mounted view while the socket is down or still syncing. Needs you on mobile keeps its own read rule (`needsYouOptions` in `apps/mobile/src/queries/workspace/options.ts`), which reads at each due time and does not poll while down. The web polls Needs you while down only on its Needs you view; the mobile Needs you screen does not yet. This is an open parity gap, not a budget change.
+
 ### Second round: server
 
 | Decision                                                                                                             | Why                                                                                                                               | Conditions                                            | Metric                                                               | Before                               | After                                         | Evidence                                                                  | Commit                 |
@@ -784,6 +794,29 @@ Trade-offs accepted:
 - **Agent-work store:** a slot whose work is unchanged keeps the older renderer; its output is equal by construction.
 - **Calendar:** "ended" styling flips at the event end; day labels flip at local midnight; a 1-hour backstop and a resync on return.
 - **Not verified in Electron:** the table ↔ card switch across 640 px, scroll position in long histories, sidebar unread badges and selection (§11).
+
+### Mobile app: records writes and the deal pipeline
+
+Every records write in the native app (tasks, CRM, contacts, companies, interactions, sharing, record links) used to invalidate the whole workspace cache (`refreshRecords`): messaging, agent work, search, notifications and every records view refetched once mounted. Each write now refreshes only the domains that show the family it changed, as the web's `invalidateTasksWrite` and `invalidateRecordWrite` do (`recordWriteTargets` and `refreshRecordWrite` in `apps/mobile/src/features/records/invalidation.ts`):
+
+- tasks: the tasks domain and the CRM follow-up lists; CRM: CRM and contacts; contacts and companies: contacts, CRM and interactions; interactions: interactions, contacts and CRM.
+- Message context and search refresh only when a write may rename a record or change who reads it; a status, priority, assignee or due-date change, stage and settings changes, and contact methods do not touch them.
+- A record link refreshes only the related groups of its two records.
+- A delete, a move or a revoke resets the family's domains, message context and search, so private previews go; it no longer resets the whole workspace.
+- A task status change from the list or board is optimistic and refreshes only that project (`useTaskStatus`), as on the web.
+
+The deal pipeline reads `GET /crm/board` once (up to 1,000 open deals), as the web board does, instead of paging `/crm/deals` 100 at a time.
+
+| Workflow and conditions                                      | Metric                     | Before                                                    | After                                                                      | Evidence                                            |
+| ------------------------------------------------------------ | -------------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------- |
+| One task status change, writer on the project screen         | query prefixes invalidated | 1: the whole workspace (every mounted query of every app) | 2: the tasks domain and follow-up lists                                    | unit test `invalidation.test.ts` states the targets |
+| One deal rename                                              | query prefixes invalidated | 1: the whole workspace                                    | 4: CRM, contacts, message context, search                                  | unit test                                           |
+| One record link added or removed                             | query prefixes invalidated | 1: the whole workspace                                    | 2: the related groups of the two records                                   | unit test                                           |
+| One task deleted, writer with messages and agent work cached | queries reset              | every query in the workspace                              | tasks domain, message context, search; messaging lists and agent work kept | unit test                                           |
+| Open the CRM pipeline, N open deals                          | requests                   | ceil(N / 100), at most 10                                 | 1                                                                          | derived from code                                   |
+
+- Trade-off: the writer's views outside these domains (for example a conversation sidebar that names a renamed task) now rely on the server's record hints, as other readers' views already do. The messaging app's "link work" action (`use-linkable-records.ts`, owned by messaging) still calls the old `refreshRecords`; it is the only caller left.
+- Rejected: writing every returned record into the cache, as some web writers do. The native writes mostly return only an id, so the narrow refetch is simpler and still bounded.
 
 ## 8. Decisions not to change
 

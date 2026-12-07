@@ -1,13 +1,9 @@
+import type { TaskFilters, TaskSort } from "@substrate/contracts/tasks/task-list";
+
 import { useState, type ReactNode } from "react";
 
 import type { ProjectDetail } from "../types";
-import {
-  taskFilterValue,
-  withTaskFilterValue,
-  type TaskFilterFieldId,
-  type TaskFilters,
-  type TaskSort,
-} from "./task-filters";
+import { taskFilterValue, withTaskFilterValue, type TaskFilterFieldId } from "./task-filters";
 import { TaskFilterLayout } from "./task-list-layout";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { FilterBar, SortControl, type FilterField, type SortOption } from "@/components/filters";

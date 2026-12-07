@@ -1,10 +1,10 @@
-import { calendarEvent } from "../test-support";
+import { calendarEvent } from "./test-support.ts";
 import {
   defaultScrollMinutes,
   initialScrollMinutes,
   layoutDay,
   minimumBlockMinutes,
-} from "./week-layout";
+} from "./week-layout.ts";
 import { expect, test } from "bun:test";
 
 const day = new Date(2026, 10, 23);

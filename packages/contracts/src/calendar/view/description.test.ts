@@ -1,4 +1,4 @@
-import { plainTextDescription } from "./description";
+import { plainTextDescription } from "./description.ts";
 import { expect, test } from "bun:test";
 
 test("an HTML description becomes plain text with its line breaks and list items", () => {

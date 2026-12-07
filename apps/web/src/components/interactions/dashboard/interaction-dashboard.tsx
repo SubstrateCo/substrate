@@ -1,3 +1,4 @@
+import { interactionDay } from "@substrate/contracts/context/interaction-filters";
 import {
   interactionKinds,
   type InteractionPeriod,
@@ -17,7 +18,6 @@ import { Link } from "@tanstack/react-router";
 
 import { useMemo, useState } from "react";
 
-import { interactionDay } from "../filters/interaction-filters";
 import {
   InteractionRecordLink,
   OwnInteractionsNotice,

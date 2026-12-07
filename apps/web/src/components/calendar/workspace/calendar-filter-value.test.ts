@@ -1,6 +1,7 @@
+import type { CalendarGroup } from "@substrate/contracts/calendar/view/groups";
+import { calendarView } from "@substrate/contracts/calendar/view/test-support";
+
 import { hiddenCalendarsValue } from "./calendar-filter-value";
-import type { CalendarGroup } from "@/lib/calendar/groups";
-import { calendarView } from "@/lib/calendar/test-support";
 import { describe, expect, test } from "bun:test";
 
 const groups: CalendarGroup[] = [

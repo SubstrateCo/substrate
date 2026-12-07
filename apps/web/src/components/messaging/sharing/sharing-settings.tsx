@@ -1,3 +1,11 @@
+import {
+  collaborationInvitations,
+  isCollaborationTab,
+  sharedConversationName,
+  type CollaborationTab,
+  type ConnectionConfirmation,
+} from "@substrate/contracts/messaging/collaboration";
+
 import { useQuery } from "@tanstack/react-query";
 
 import type { ReactNode } from "react";
@@ -6,7 +14,6 @@ import { isAccessFailure } from "@/api/access-failure";
 import {
   ConnectionConfirmDialog,
   ConnectOrganizationDialog,
-  type ConnectionConfirmation,
 } from "@/components/connections/connection-dialogs";
 import { ConnectionTable } from "@/components/connections/connection-table";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
@@ -17,12 +24,6 @@ import { SharedConversationTable } from "@/components/messaging/sharing/shared-c
 import { SharingManager } from "@/components/messaging/sharing/sharing-manager";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  collaborationInvitations,
-  isCollaborationTab,
-  sharedConversationName,
-  type CollaborationTab,
-} from "@/lib/messaging/collaboration";
 import { useConnectionAction } from "@/queries/connections/mutations";
 import { connectionOptions } from "@/queries/connections/options";
 import { sharingConversationOptions } from "@/queries/messaging/sharing/options";

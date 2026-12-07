@@ -1,4 +1,10 @@
 import type { CalendarEventSummary } from "@substrate/contracts/calendar";
+import {
+  agendaTimeLabel,
+  eventEnded,
+  eventTitle,
+  type AgendaDay,
+} from "@substrate/contracts/calendar/view/days";
 import { formatDayLabel, formatShortDate, isSameDay } from "@substrate/contracts/format/date";
 
 import { Link, type LinkProps } from "@tanstack/react-router";
@@ -10,12 +16,6 @@ import { rowTitleVariants } from "@/components/layout/row-state";
 import { SettingsList } from "@/components/layout/settings-section";
 import { Heading } from "@/components/ui/heading";
 import { Item, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item";
-import {
-  agendaTimeLabel,
-  eventEnded,
-  eventTitle,
-  type AgendaDay,
-} from "@/lib/calendar/events/days";
 import { cn } from "cn";
 import { MapPin, Users, Video } from "lucide-react";
 

@@ -1,8 +1,9 @@
+import { relationLabel } from "@substrate/contracts/records/relation-label";
+
 import { Link } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
-import { relationLabel } from "./relation-label";
 import type { getRelatedContext } from "@/api/context/links";
 import { entityKinds } from "@/components/context/entity-kinds";
 import { Tag } from "@/components/feedback/badges/tag";

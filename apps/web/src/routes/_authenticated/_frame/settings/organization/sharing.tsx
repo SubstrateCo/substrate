@@ -1,7 +1,8 @@
+import { collaborationTabs } from "@substrate/contracts/messaging/collaboration";
+
 import { createFileRoute } from "@tanstack/react-router";
 
 import { SharingSettings } from "@/components/messaging/sharing/sharing-settings";
-import { collaborationTabs } from "@/lib/messaging/collaboration";
 import { z } from "zod";
 
 export const Route = createFileRoute("/_authenticated/_frame/settings/organization/sharing")({

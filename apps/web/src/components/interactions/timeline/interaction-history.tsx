@@ -1,3 +1,8 @@
+import {
+  interactionScopeMode,
+  interactionScopeValue,
+  type InteractionScopeFieldId,
+} from "@substrate/contracts/context/interaction-filters";
 import type { InteractionKind } from "@substrate/contracts/context/interactions";
 import type { CrmTimelineMode } from "@substrate/contracts/crm/input";
 
@@ -6,11 +11,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Fragment, useState, type ReactNode } from "react";
 
 import { InteractionChangeDialog, type InteractionChange } from "../editor/interaction-dialogs";
-import {
-  interactionScopeMode,
-  interactionScopeValue,
-  type InteractionScopeFieldId,
-} from "../filters/interaction-filters";
 import { RecordOverlayLink } from "../interaction-link";
 import { interactionTypes } from "../interaction-types";
 import { MeetingSourceLink } from "@/components/calendar/meeting-source-link";

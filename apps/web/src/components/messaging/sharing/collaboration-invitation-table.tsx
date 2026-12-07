@@ -1,3 +1,5 @@
+import type { CollaborationInvitation } from "@substrate/contracts/messaging/collaboration";
+
 import { Link } from "@tanstack/react-router";
 
 import { useMemo } from "react";
@@ -5,7 +7,6 @@ import { useMemo } from "react";
 import { Tag } from "@/components/feedback/badges/tag";
 import { AppTable, createAppColumnHelper, dateTimeColumn } from "@/components/table";
 import { Button } from "@/components/ui/button";
-import type { CollaborationInvitation } from "@/lib/messaging/collaboration";
 import { Inbox } from "lucide-react";
 
 export function CollaborationInvitationTable({

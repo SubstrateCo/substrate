@@ -1,10 +1,14 @@
+import {
+  memberCountLabel,
+  sharedConversationName,
+  sharedPartnerLabel,
+} from "@substrate/contracts/messaging/collaboration";
 import type { SharedConversationStatus } from "@substrate/contracts/messaging/sharing";
 
 import type { SharedConversation } from "@/api/messaging/sharing";
 import { Tag } from "@/components/feedback/badges/tag";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { AppTable, createAppColumnHelper } from "@/components/table";
-import { sharedConversationName } from "@/lib/messaging/collaboration";
 import { Globe, Settings } from "lucide-react";
 
 const hiddenName = "A channel you can’t open";
@@ -20,7 +24,7 @@ const columns = column.columns([
     header: "Channel",
     cell: ({ row }) => <ConversationName conversation={row.original} />,
   }),
-  column.accessor((row) => partnerLabel(row) ?? "", {
+  column.accessor((row) => sharedPartnerLabel(row) ?? "", {
     id: "partner",
     header: "Partner",
     cell: ({ getValue }) => (
@@ -94,7 +98,9 @@ export function SharedConversationTable({
             </RowActions>
           </div>
           <p className="text-sm wrap-anywhere text-muted-foreground">
-            {[partnerLabel(row), memberLabel(row.participantCount)].filter(Boolean).join(" · ")}
+            {[sharedPartnerLabel(row), memberCountLabel(row.participantCount)]
+              .filter(Boolean)
+              .join(" · ")}
           </p>
           {row.status && <Tag>{statusLabels[row.status]}</Tag>}
         </>
@@ -123,16 +129,4 @@ function ConversationName({
       </span>
     </span>
   );
-}
-
-function partnerLabel({ partnerOrganizationName, partnerOrganizationCount }: SharedConversation) {
-  if (!partnerOrganizationName) return null;
-  return partnerOrganizationCount > 1
-    ? `${partnerOrganizationName} and ${partnerOrganizationCount - 1} more`
-    : partnerOrganizationName;
-}
-
-function memberLabel(count: number | null) {
-  if (count === null) return "";
-  return `${count} ${count === 1 ? "member" : "members"}`;
 }

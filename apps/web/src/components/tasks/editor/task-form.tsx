@@ -1,5 +1,6 @@
 import { taskFormSchema } from "@substrate/contracts/tasks/forms";
 import { assignableActors } from "@substrate/contracts/tasks/project-access";
+import { hiddenTaskInline } from "@substrate/contracts/tasks/task-list";
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useRouter } from "@tanstack/react-router";
@@ -24,7 +25,6 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { actorIdentity } from "@/lib/actors/identity";
 import { changeField } from "@/lib/forms/change-field";
-import { hiddenTaskInline } from "@/lib/tasks/task-status";
 import { useAttachmentUploads } from "@/queries/files/use-attachment-uploads";
 import { useTasksMutation } from "@/queries/tasks/mutations";
 

@@ -2,10 +2,13 @@ import type { AttentionEntry } from "./inbox";
 import { attentionAgent } from "./inbox";
 
 export function attentionNotices(entries: readonly AttentionEntry[], visible: ReadonlySet<string>) {
-  const groups = Map.groupBy(
-    entries.filter((entry) => !visible.has(entry.id)),
-    (entry) => attentionAgent(entry).id,
-  );
+  // Not `Map.groupBy`: the native app's engine, Hermes, does not have it.
+  const groups = new Map<string, AttentionEntry[]>();
+  for (const entry of entries) {
+    if (visible.has(entry.id)) continue;
+    const id = attentionAgent(entry).id;
+    groups.set(id, [...(groups.get(id) ?? []), entry]);
+  }
   return [...groups.values()].map((entries) => ({ agent: attentionAgent(entries[0]!), entries }));
 }
 

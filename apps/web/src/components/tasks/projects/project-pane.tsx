@@ -1,5 +1,6 @@
 import type { TaskStatus } from "@substrate/contracts/tasks";
 import type { ProjectExport } from "@substrate/contracts/tasks/export";
+import { archivedByName } from "@substrate/contracts/tasks/task-list";
 
 import { useNavigate } from "@tanstack/react-router";
 
@@ -7,7 +8,7 @@ import { useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { WorkDiscussions } from "../../context/discussions/work-discussions";
 import { CopyLink } from "../../context/links/copy-link";
-import { archivedByName, useProjectRestore } from "../archive/archive-actions";
+import { useProjectRestore } from "../archive/archive-actions";
 import { ArchivedNotice } from "../archive/archived-notice";
 import { ArchivedTaskList } from "../archive/archived-task-list";
 import { TaskDetail, TaskSheet } from "../detail/task-detail";

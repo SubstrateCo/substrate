@@ -1,4 +1,4 @@
-import { agentWorkRefetch } from "./server";
+import { agentWorkRefetch } from "./refetch";
 import { afterEach, beforeEach, expect, test, vi } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers({ now: 0 }));

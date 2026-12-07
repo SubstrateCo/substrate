@@ -3,9 +3,8 @@ import type {
   CalendarProvider,
   CalendarSettingsView,
   CalendarView,
-} from "@substrate/contracts/calendar";
-
-import { providerLabels } from "./labels";
+} from "../index.ts";
+import { providerLabels } from "./labels.ts";
 
 export interface CalendarGroup {
   key: string;

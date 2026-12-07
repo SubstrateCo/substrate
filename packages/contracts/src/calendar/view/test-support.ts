@@ -1,8 +1,4 @@
-import type {
-  CalendarAccountView,
-  CalendarEventSummary,
-  CalendarView,
-} from "@substrate/contracts/calendar";
+import type { CalendarAccountView, CalendarEventSummary, CalendarView } from "../index.ts";
 
 export function calendarView(
   overrides: Partial<CalendarView> & Pick<CalendarView, "name">,

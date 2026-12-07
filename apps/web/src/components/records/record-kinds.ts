@@ -1,7 +1,7 @@
 import type { CrmExport } from "@substrate/contracts/crm/export";
 import type { DealOutcome } from "@substrate/contracts/crm/input";
 
-import { numberFormat } from "@/components/table/columns/number-format";
+import { numberFormat } from "@substrate/contracts/format/number";
 
 export type CrmSection = "deals" | "settings";
 /** The record lists: people and companies in Contacts, deals in CRM. */

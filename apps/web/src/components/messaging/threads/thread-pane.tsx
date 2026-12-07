@@ -25,7 +25,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageAside } from "@/components/layout/page-layout";
 import { ChannelMeetingAction } from "@/components/meetings/conversation/channel-meeting-action";
-import { threadMeetingTarget } from "@/components/meetings/conversation/meeting-scope";
+import { threadMeetingTarget } from "@substrate/contracts/meetings/scope";
 import { JumpToLatest } from "@/components/messaging/messages/message-history";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
 import { useActorPresence } from "@/components/presence/use-presence";

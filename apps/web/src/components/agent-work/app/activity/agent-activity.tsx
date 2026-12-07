@@ -3,6 +3,7 @@ import {
   type AgentActivityView,
   type AgentStatusView,
 } from "@substrate/contracts/agent-work";
+import { agentWorkRefetch } from "@substrate/contracts/agent-work/presentation/refetch";
 import {
   agentActivityEntries,
   selectedWorkEntry,
@@ -29,12 +30,7 @@ import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
 import { resourceState } from "@/lib/resource-state";
-import {
-  agentActivityOptions,
-  agentWorkRefetch,
-  needsYouOptions,
-  turnOptions,
-} from "@/queries/agent-work/server";
+import { agentActivityOptions, needsYouOptions, turnOptions } from "@/queries/agent-work/server";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
 import { useRealtimeLive } from "@/queries/realtime/health";

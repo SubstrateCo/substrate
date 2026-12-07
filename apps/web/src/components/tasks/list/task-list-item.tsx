@@ -1,4 +1,5 @@
 import { taskStatusLabels, type TaskStatus } from "@substrate/contracts/tasks";
+import { hiddenTaskInline, isClosedTask } from "@substrate/contracts/tasks/task-list";
 
 import { taskPriorityLabels, taskStatusOptions } from "../task-cues/task-options";
 import { TaskPriorityIcon } from "../task-cues/task-priority-icon";
@@ -27,7 +28,6 @@ import {
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Pressable } from "@/components/ui/pressable";
 import { actorIdentity } from "@/lib/actors/identity";
-import { hiddenTaskInline, isClosedTask } from "@/lib/tasks/task-status";
 import { useDraggable } from "@dnd-kit/core";
 import { cn } from "cn";
 import { Ban, CornerDownRight } from "lucide-react";

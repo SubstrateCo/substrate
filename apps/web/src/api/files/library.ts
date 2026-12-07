@@ -1,9 +1,10 @@
 import type { PermissionLevel } from "@substrate/contracts/access/levels";
-import type {
-  createFolder,
-  saveFile,
-  updateFileRecord,
-  ListLibrary,
+import {
+  libraryListQuery,
+  type createFolder,
+  type saveFile,
+  type updateFileRecord,
+  type ListLibrary,
 } from "@substrate/contracts/files/library";
 import { readResult } from "@substrate/contracts/http-result";
 
@@ -13,18 +14,7 @@ import type { z } from "zod";
 const library = api["file-library"];
 export const listFileRecords = (organizationId: string, input: ListLibrary, signal?: AbortSignal) =>
   readResult(
-    library.$get(
-      {
-        query: {
-          organizationId,
-          ...input,
-          parentFolderId: input.parentFolderId ?? undefined,
-          root: input.parentFolderId === null ? "true" : undefined,
-          limit: String(input.limit),
-        },
-      },
-      { init: { signal } },
-    ),
+    library.$get({ query: libraryListQuery(organizationId, input) }, { init: { signal } }),
   );
 export const getFileRecord = (organizationId: string, recordId: string, signal?: AbortSignal) =>
   readResult(library.record.$get({ query: { organizationId, recordId } }, { init: { signal } }));

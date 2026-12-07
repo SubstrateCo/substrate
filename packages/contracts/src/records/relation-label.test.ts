@@ -1,4 +1,4 @@
-import { relationLabel } from "./relation-label";
+import { relationLabel } from "./relation-label.ts";
 import { describe, expect, test } from "bun:test";
 
 describe("record relation labels", () => {

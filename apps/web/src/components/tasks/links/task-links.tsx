@@ -5,6 +5,12 @@ import {
   taskLinkRelationLabels,
   type TaskLinkRelation,
 } from "@substrate/contracts/tasks/links";
+import {
+  blockedTaskIds,
+  isArchivedTask,
+  taskRelations,
+  type TaskRelation,
+} from "@substrate/contracts/tasks/task-list";
 
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 
@@ -12,7 +18,6 @@ import { useState } from "react";
 
 import { TaskBlockedCue } from "../list/task-list-item";
 import type { Task } from "../types";
-import { blockedTaskIds, taskRelations, type TaskRelation } from "./task-relations";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
@@ -22,7 +27,6 @@ import { RecordSection, RecordSectionAction } from "@/components/layout/record-s
 import { RecordPicker } from "@/components/records/record-picker";
 import { RelatedRecords, type RecordRelation } from "@/components/records/related/related-records";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { isArchivedTask } from "@/lib/tasks/task-status";
 import { useTasksMutation } from "@/queries/tasks/mutations";
 import { useLoadedProject } from "@/queries/tasks/use-project";
 import { Plus, Unlink } from "lucide-react";

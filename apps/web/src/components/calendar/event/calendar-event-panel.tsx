@@ -1,3 +1,16 @@
+import {
+  eventDate,
+  eventSpan,
+  eventTitle,
+  eventWhenLabel,
+} from "@substrate/contracts/calendar/view/days";
+import { plainTextDescription } from "@substrate/contracts/calendar/view/description";
+import {
+  attendeeRoleLabel,
+  meetingOutcomeSummary,
+  providerLabels,
+  sortAttendees,
+} from "@substrate/contracts/calendar/view/labels";
 import { formatTimeZone, localTimeZone } from "@substrate/contracts/format/date";
 
 import { useQuery } from "@tanstack/react-query";
@@ -40,14 +53,6 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { plainTextDescription } from "@/lib/calendar/description";
-import { eventDate, eventSpan, eventTitle, eventWhenLabel } from "@/lib/calendar/events/days";
-import {
-  attendeeRoleLabel,
-  meetingOutcomeSummary,
-  providerLabels,
-  sortAttendees,
-} from "@/lib/calendar/labels";
 import { calendarLink, calendarSettingsLink, contactLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { calendarEventOptions } from "@/queries/calendar/options";

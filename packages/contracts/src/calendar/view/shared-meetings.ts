@@ -1,4 +1,4 @@
-import type { CalendarEventSummary } from "@substrate/contracts/calendar";
+import type { CalendarEventSummary } from "../index.ts";
 
 type Copy = Pick<CalendarEventSummary, "icalUid" | "startsAt" | "calendarEntityId">;
 
@@ -31,4 +31,23 @@ export function collapseSharedMeetings<T extends Copy>(
       result[position] = event;
   }
   return result;
+}
+
+/**
+ * The events a calendar view shows. Collapse after the calendar filter, so hiding one copy's
+ * calendar still shows the meeting.
+ */
+export function visibleCalendarEvents<T extends Copy>(
+  events: readonly T[],
+  hidden: ReadonlySet<string>,
+  groups: readonly { calendars: readonly { entityId: string; isPrimary: boolean }[] }[],
+): T[] {
+  return collapseSharedMeetings(
+    events.filter((event) => !hidden.has(event.calendarEntityId)),
+    new Set(
+      groups.flatMap((group) =>
+        group.calendars.filter((calendar) => calendar.isPrimary).map((item) => item.entityId),
+      ),
+    ),
+  );
 }

@@ -1,10 +1,10 @@
 import type { InteractionSourceEvent } from "@substrate/contracts/calendar";
+import { eventTitle } from "@substrate/contracts/calendar/view/days";
 import { formatDateOnly } from "@substrate/contracts/format/date";
 
 import { Link } from "@tanstack/react-router";
 
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { eventTitle } from "@/lib/calendar/events/days";
 import { calendarLink } from "@/lib/navigation/record-links";
 import { cn } from "cn";
 import { CalendarDays } from "lucide-react";

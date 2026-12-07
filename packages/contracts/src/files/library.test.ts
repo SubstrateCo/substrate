@@ -1,4 +1,4 @@
-import { createFolder, updateFileRecord } from "./library.ts";
+import { createFolder, libraryListQuery, listLibrary, updateFileRecord } from "./library.ts";
 import { expect, test } from "bun:test";
 
 test("file names reject paths and control characters but preserve ordinary names", () => {
@@ -17,4 +17,14 @@ test("an update needs a change and distinguishes a root move from an omitted loc
   expect(
     updateFileRecord.parse({ ...request, name: "Transcript.txt" }).parentFolderId,
   ).toBeUndefined();
+});
+
+test("a root listing, a folder and a search each send what the server tells apart", () => {
+  const root = libraryListQuery("org", listLibrary.parse({ parentFolderId: null }));
+  expect(root).toMatchObject({ root: "true", parentFolderId: undefined, limit: "50" });
+  const folder = "01900000-0000-7000-8000-000000000001";
+  const inFolder = libraryListQuery("org", listLibrary.parse({ parentFolderId: folder }));
+  expect(inFolder).toMatchObject({ root: undefined, parentFolderId: folder });
+  const search = libraryListQuery("org", listLibrary.parse({ query: "plan" }));
+  expect(search).toMatchObject({ root: undefined, parentFolderId: undefined, query: "plan" });
 });

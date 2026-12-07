@@ -3,6 +3,18 @@ import type {
   CalendarSyncStatus,
   CalendarView,
 } from "@substrate/contracts/calendar";
+import type { CalendarAccountActions as SharedAccountActions } from "@substrate/contracts/calendar/view/account-actions";
+import {
+  calendarActions,
+  canSyncNow,
+  pastYearAvailable,
+  providerLabels,
+  syncingLabel,
+  syncStatusLabels,
+  syncSummary,
+  type StatusTone,
+} from "@substrate/contracts/calendar/view/labels";
+import { accountAccess, accountAccessMessage } from "@substrate/contracts/calendar/view/reconnect";
 import { formatFullTimestamp, formatShortDate } from "@substrate/contracts/format/date";
 import type { GoogleLinkOutcome } from "@substrate/contracts/integrations/google-link";
 
@@ -26,17 +38,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Heading } from "@/components/ui/heading";
 import { Switch } from "@/components/ui/switch";
-import {
-  calendarActions,
-  canSyncNow,
-  pastYearAvailable,
-  providerLabels,
-  syncingLabel,
-  syncStatusLabels,
-  syncSummary,
-  type StatusTone,
-} from "@/lib/calendar/labels";
-import { accountAccess, type AccountAccess } from "@/lib/calendar/reconnect";
 import { cn } from "cn";
 import {
   Check,
@@ -54,17 +55,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-export interface CalendarAccountActions {
-  onRecordsInteractions: (calendar: CalendarView, value: boolean) => void;
-  onPause: (calendar: CalendarView, paused: boolean) => void;
-  onSync: (calendar: CalendarView) => void;
-  onBackfill: (calendar: CalendarView) => void;
-  onDisconnect: (calendar: CalendarView) => void;
-  onReconnect: (calendar: CalendarView) => void;
-  onSyncAccount: (account: CalendarAccountView) => void;
-  onAddCalendars: (account: CalendarAccountView) => void;
-  onRemoveAccount: (account: CalendarAccountView) => void;
-  onReconnectAccess: () => void;
+/** The web also cancels a reconnect that waits in the system browser. */
+export interface CalendarAccountActions extends SharedAccountActions {
   onCancelReconnect: () => void;
 }
 
@@ -93,16 +85,6 @@ const neutralIcons: Partial<Record<CalendarSyncStatus, LucideIcon>> = {
   // The account's notice carries the warning and the fix; each row only says it stopped.
   reauth_required: CirclePause,
 };
-
-function accessMessage(access: AccountAccess, provider: string, outcome: GoogleLinkOutcome | null) {
-  if (outcome === "failed")
-    return `${provider} didn’t finish connecting, so nothing changed. Reconnect and allow access to your calendars.`;
-  if (access === "missing_scope")
-    return "This account was linked without calendar access. Reconnect to choose calendars.";
-  if (outcome === "connected")
-    return `${provider} still isn’t sharing these calendars. Reconnect with this account and allow access to your calendars.`;
-  return `${provider} stopped sharing these calendars with Substrate, so they aren’t syncing. Reconnect to resume.`;
-}
 
 export function CalendarAccountCard({
   account,
@@ -212,7 +194,7 @@ export function CalendarAccountCard({
                 </PendingButton>
               }
             >
-              {accessMessage(access, provider, reconnect)}
+              {accountAccessMessage(access, provider, reconnect)}
             </InlineNotice>
           )}
         </div>

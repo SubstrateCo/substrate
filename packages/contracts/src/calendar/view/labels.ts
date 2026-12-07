@@ -1,3 +1,4 @@
+import { formatRelativeTime, formatShortDate, type DateInput } from "../../format/date.ts";
 import {
   backfillPastDays,
   calendarSyncIntervalMs,
@@ -10,12 +11,7 @@ import {
   type CalendarView,
   type MeetingOutcome,
   type MeetingSkipReason,
-} from "@substrate/contracts/calendar";
-import {
-  formatRelativeTime,
-  formatShortDate,
-  type DateInput,
-} from "@substrate/contracts/format/date";
+} from "../index.ts";
 
 export const providerLabels: Record<CalendarProvider, string> = {
   google: "Google",

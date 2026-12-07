@@ -1,4 +1,3 @@
-import type { CalendarEventSummary } from "@substrate/contracts/calendar";
 import {
   formatDateOnly,
   formatDateRange,
@@ -8,7 +7,8 @@ import {
   formatTimeRange,
   isSameDay,
   parseDateOnly,
-} from "@substrate/contracts/format/date";
+} from "../../format/date.ts";
+import type { CalendarEventSummary } from "../index.ts";
 
 export type CalendarViewMode = "agenda" | "week" | "month";
 type CalendarEventTimes = Pick<CalendarEventSummary, "startsAt" | "endsAt" | "allDay">;

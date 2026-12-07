@@ -1,3 +1,9 @@
+import {
+  mediaAudioConstraints,
+  mediaInputConstraint,
+  resolveMediaDeviceId,
+} from "@substrate/contracts/meetings/media/constraints";
+
 import { useForm, useSelector } from "@tanstack/react-form";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -22,13 +28,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useMediaDevices } from "@/hooks/use-media-devices";
-import {
-  mediaAudioConstraints,
-  mediaDevicePreference,
-  mediaInputConstraint,
-  resolveMediaDeviceId,
-  useMediaDevicePreferences,
-} from "@/lib/device-preferences/media";
+import { mediaDevicePreference, useMediaDevicePreferences } from "@/lib/device-preferences/media";
 import type {
   MediaDevicePreferenceKind,
   MediaDevicePreferences,

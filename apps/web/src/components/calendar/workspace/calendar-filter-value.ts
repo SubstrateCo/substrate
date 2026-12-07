@@ -1,5 +1,6 @@
+import type { CalendarGroup } from "@substrate/contracts/calendar/view/groups";
+
 import type { FilterValue } from "@/components/filters";
-import type { CalendarGroup } from "@/lib/calendar/groups";
 
 export type CalendarFilterFieldId = "calendar";
 

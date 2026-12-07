@@ -1,5 +1,5 @@
-import { accountAccess, reconnectResult } from "./reconnect";
-import { calendarAccount, calendarView } from "./test-support";
+import { accountAccess, accountAccessMessage, reconnectResult } from "./reconnect.ts";
+import { calendarAccount, calendarView } from "./test-support.ts";
 import { expect, test } from "bun:test";
 
 test("an account has lost access when it lacks the scope or any calendar stopped for access", () => {
@@ -44,4 +44,17 @@ test("a reconnect succeeds only after a sync proves Google shares the calendars 
   expect(
     reconnectResult("connected", account({ name: "Work", syncStatus: "reauth_required" })),
   ).toBe("still_lost");
+});
+
+test("an account's notice says what the latest return changed before why access is missing", () => {
+  expect(accountAccessMessage("missing_scope", "Google", "failed")).toStartWith(
+    "Google didn’t finish connecting",
+  );
+  expect(accountAccessMessage("missing_scope", "Google", "connected")).toStartWith(
+    "This account was linked without calendar access",
+  );
+  expect(accountAccessMessage("lost", "Google", "connected")).toStartWith(
+    "Google still isn’t sharing",
+  );
+  expect(accountAccessMessage("lost", "Google", null)).toStartWith("Google stopped sharing");
 });

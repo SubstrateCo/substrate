@@ -1,4 +1,14 @@
 import { taskStatusLabels, taskStatusValues, type TaskStatus } from "@substrate/contracts/tasks";
+import {
+  blockedTaskIds,
+  clearedFilters,
+  defaultTaskFilters,
+  filterTasks,
+  hasActiveFilters,
+  isArchivedTask,
+  type TaskFilters,
+  type TaskView,
+} from "@substrate/contracts/tasks/task-list";
 
 import { useNavigate, useSearch } from "@tanstack/react-router";
 
@@ -7,17 +17,8 @@ import { memo, useId, type ReactNode } from "react";
 import { ContentNotice } from "../../feedback/content-notice";
 import { TaskBoard } from "../board/task-board";
 import { TaskStatusDrag } from "../drag/task-status-drag";
-import { blockedTaskIds } from "../links/task-relations";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
 import type { ProjectDetail, Task } from "../types";
-import {
-  clearedFilters,
-  defaultTaskFilters,
-  filterTasks,
-  hasActiveFilters,
-  type TaskFilters,
-  type TaskView,
-} from "./task-filters";
 import { TaskListItem, TaskListRowPreview, type TaskItemProps } from "./task-list-item";
 import { TaskFilterLayout, TaskGroupHeaderLayout } from "./task-list-layout";
 import { TaskListToolbar } from "./task-list-toolbar";
@@ -32,7 +33,6 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { useLatestCallback } from "@/hooks/use-latest-callback";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { preferences, usePreference } from "@/lib/device-preferences";
-import { isArchivedTask } from "@/lib/tasks/task-status";
 import { useTaskUpdate } from "@/queries/tasks/mutations";
 import { useDndContext, useDroppable } from "@dnd-kit/core";
 import { cn } from "cn";

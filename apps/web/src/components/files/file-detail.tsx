@@ -1,6 +1,7 @@
 import { atLeast, permissionVerbs, type PermissionLevel } from "@substrate/contracts/access/levels";
 import { fileNameFormSchema } from "@substrate/contracts/files/forms";
 import type { LibraryRecord } from "@substrate/contracts/files/library";
+import { fileSize, fileType } from "@substrate/contracts/files/presentation";
 
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -8,7 +9,6 @@ import { Link } from "@tanstack/react-router";
 
 import { useRef, useState } from "react";
 
-import { fileSize, fileType } from "./file-presentation";
 import { fileDownloadUrl, fileImageUrl, getFileAccess, shareFileRecord } from "@/api/files/library";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";

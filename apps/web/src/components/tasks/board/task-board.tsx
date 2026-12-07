@@ -1,4 +1,5 @@
 import { taskStatusLabels, taskStatusValues, type TaskStatus } from "@substrate/contracts/tasks";
+import { hiddenTaskInline } from "@substrate/contracts/tasks/task-list";
 
 import { memo, type ReactNode } from "react";
 
@@ -17,7 +18,6 @@ import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Board, BoardCard, BoardColumn } from "@/components/layout/board";
 import { DueDate } from "@/components/time/due-date";
 import { Pressable } from "@/components/ui/pressable";
-import { hiddenTaskInline } from "@/lib/tasks/task-status";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { cn } from "cn";
 import { CornerDownRight } from "lucide-react";

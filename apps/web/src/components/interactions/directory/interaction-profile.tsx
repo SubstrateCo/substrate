@@ -1,3 +1,8 @@
+import {
+  type InteractionDays,
+  type InteractionScope,
+  type SourceCalendarFilter,
+} from "@substrate/contracts/context/interaction-filters";
 import type { InteractionTimeline as TimelineInput } from "@substrate/contracts/context/interactions";
 
 import { useQuery } from "@tanstack/react-query";
@@ -5,12 +10,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
-import {
-  useInteractionSearch,
-  type InteractionDays,
-  type InteractionScope,
-  type SourceCalendarFilter,
-} from "../filters/interaction-filters";
+import { useInteractionSearch } from "../filters/interaction-filters";
 import { RecordOverlayLink } from "../interaction-link";
 import { InteractionTimeline } from "../timeline/interaction-timeline";
 import { RelationshipMap } from "./relationship-map";

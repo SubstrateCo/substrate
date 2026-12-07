@@ -1,5 +1,17 @@
 import type { CalendarEventSummary } from "@substrate/contracts/calendar";
 import {
+  compareEvents,
+  eventEnded,
+  eventOnDay,
+  eventTitle,
+} from "@substrate/contracts/calendar/view/days";
+import {
+  dayMinutes,
+  initialScrollMinutes,
+  layoutDay,
+  nowMinutes,
+} from "@substrate/contracts/calendar/view/week-layout";
+import {
   formatDayLabel,
   formatHour,
   formatTime,
@@ -15,13 +27,6 @@ import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useNow } from "@/hooks/timing/use-now";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { compareEvents, eventEnded, eventOnDay, eventTitle } from "@/lib/calendar/events/days";
-import {
-  dayMinutes,
-  initialScrollMinutes,
-  layoutDay,
-  nowMinutes,
-} from "@/lib/calendar/events/week-layout";
 import { cva } from "class-variance-authority";
 import { cn } from "cn";
 

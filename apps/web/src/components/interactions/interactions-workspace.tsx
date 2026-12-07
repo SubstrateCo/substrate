@@ -1,3 +1,13 @@
+import {
+  interactionFiltersFrom,
+  interactionFilterValue,
+  interactionWindow,
+  type InteractionDays,
+  type InteractionLoggedBy,
+  sameSourceCalendars,
+  type SourceCalendarFilter,
+} from "@substrate/contracts/context/interaction-filters";
+
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
@@ -12,15 +22,6 @@ import {
   periodField,
   useSourceCalendarField,
 } from "./filters/interaction-filter-fields";
-import {
-  interactionFiltersFrom,
-  interactionFilterValue,
-  interactionWindow,
-  type InteractionDays,
-  type InteractionLoggedBy,
-  sameSourceCalendars,
-  type SourceCalendarFilter,
-} from "./filters/interaction-filters";
 import { InteractionDetail } from "./interaction-detail";
 import { ContactProfileLink } from "./interaction-link";
 import { InteractionTimeline } from "./timeline/interaction-timeline";

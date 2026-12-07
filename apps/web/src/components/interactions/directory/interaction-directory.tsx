@@ -1,3 +1,12 @@
+import {
+  interactionFiltersFrom,
+  interactionFilterValue,
+  type InteractionDays,
+  type InteractionFilters,
+  sameSourceCalendars,
+  type SourceCalendarFilter,
+  sourceCalendarsOf,
+} from "@substrate/contracts/context/interaction-filters";
 import type {
   InteractionDirectory as DirectoryInput,
   InteractionTimeline,
@@ -13,16 +22,7 @@ import {
   periodField,
   useSourceCalendarField,
 } from "../filters/interaction-filter-fields";
-import {
-  interactionFiltersFrom,
-  interactionFilterValue,
-  type InteractionDays,
-  type InteractionFilters,
-  sameSourceCalendars,
-  type SourceCalendarFilter,
-  sourceCalendarsOf,
-  useInteractionSearch,
-} from "../filters/interaction-filters";
+import { useInteractionSearch } from "../filters/interaction-filters";
 import type { getInteractionDirectory } from "@/api/context/interactions";
 import { FilterBar, SortControl, type FilterField, type SortOption } from "@/components/filters";
 import { AppTable, createAppColumnHelper, dateTimeColumn, tableLink } from "@/components/table";

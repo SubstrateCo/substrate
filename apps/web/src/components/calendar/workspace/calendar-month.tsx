@@ -1,4 +1,12 @@
 import {
+  agendaTimeLabel,
+  compareEvents,
+  eventEnded,
+  eventOnDay,
+  eventTitle,
+  groupEventsByDay,
+} from "@substrate/contracts/calendar/view/days";
+import {
   formatDateOnly,
   formatDayLabel,
   formatWeekdayShort,
@@ -15,14 +23,6 @@ import type { CalendarGridProps } from "./calendar-week";
 import { Button } from "@/components/ui/button";
 import { Item, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import {
-  agendaTimeLabel,
-  compareEvents,
-  eventEnded,
-  eventOnDay,
-  eventTitle,
-  groupEventsByDay,
-} from "@/lib/calendar/events/days";
 import { cn } from "cn";
 
 export function CalendarMonth({

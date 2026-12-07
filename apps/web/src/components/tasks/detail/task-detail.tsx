@@ -2,6 +2,8 @@ import { projectCapabilities } from "@substrate/contracts/access/capabilities";
 import { actionErrorMessage } from "@substrate/contracts/results/action-message";
 import { taskStatusLabels } from "@substrate/contracts/tasks";
 import { assignableActors } from "@substrate/contracts/tasks/project-access";
+import { archivedByName } from "@substrate/contracts/tasks/task-list";
+import { hiddenTask, isArchivedTask, isClosedTask } from "@substrate/contracts/tasks/task-list";
 
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -10,7 +12,7 @@ import { createContext, useContext, useId, useState, type ReactNode } from "reac
 
 import { CopyLink } from "../../context/links/copy-link";
 import { TaskContext } from "../../context/references/task-context";
-import { archivedByName, useTaskArchive } from "../archive/archive-actions";
+import { useTaskArchive } from "../archive/archive-actions";
 import { ArchivedNotice } from "../archive/archived-notice";
 import { TaskEditForm } from "../editor/task-form";
 import { TaskLinks } from "../links/task-links";
@@ -57,7 +59,6 @@ import { Item, ItemContent, ItemMedia } from "@/components/ui/item";
 import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { messageLink, workLink } from "@/lib/navigation/record-links";
-import { hiddenTask, isArchivedTask, isClosedTask } from "@/lib/tasks/task-status";
 import { useReadRecordNotifications } from "@/queries/context/notifications/mutations";
 import { taskSourceAttachmentsOptions } from "@/queries/files/attachments";
 import { useRecordSectionsPending } from "@/queries/records/detail-readiness";

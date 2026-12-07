@@ -1,5 +1,6 @@
 import { atLeast } from "@substrate/contracts/access/levels";
 import { listLibrary, type LibraryRecord } from "@substrate/contracts/files/library";
+import { fileSize, fileType, libraryOrder } from "@substrate/contracts/files/presentation";
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -7,7 +8,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 
 import { FileNameDialog } from "./file-detail";
-import { fileIcon, fileLink, fileSize, fileType } from "./file-presentation";
+import { fileIcon, fileLink } from "./file-presentation";
 import { FilesGrid } from "./files-grid";
 import { uploadAttachment } from "@/api/files/attachments";
 import { FileDropZone } from "@/components/attachments/file-drop-zone";
@@ -124,11 +125,7 @@ export function FilesWorkspace({
   const upload = (files: File[]) => {
     if (canEdit && !uploading) uploads.mutate(files);
   };
-  const items = [...(list.data?.items ?? [])].sort(
-    (a, b) =>
-      Number(b.entityType === "file_folder") - Number(a.entityType === "file_folder") ||
-      a.name.localeCompare(b.name),
-  );
+  const items = libraryOrder(list.data?.items ?? []);
   const layout = usePreference(preferences.filesLayout);
   const hasNextPage = !!list.data?.nextCursor;
   const turnPage = (index: number) => {

@@ -1,4 +1,5 @@
 import { taskStatusLabels, taskStatusValues, type TaskPriority } from "@substrate/contracts/tasks";
+import { taskPriorityOrder } from "@substrate/contracts/tasks/task-list";
 
 import { TaskPriorityIcon } from "./task-priority-icon";
 import { TaskStatusIcon } from "./task-status-icon";
@@ -10,14 +11,6 @@ export const taskPriorityLabels: Record<TaskPriority, string> = {
   high: "High",
   urgent: "Urgent",
 };
-
-export const taskPriorityOrder: readonly TaskPriority[] = [
-  "urgent",
-  "high",
-  "medium",
-  "low",
-  "none",
-];
 
 export const taskStatusOptions = taskStatusValues.map((value) => ({
   value,

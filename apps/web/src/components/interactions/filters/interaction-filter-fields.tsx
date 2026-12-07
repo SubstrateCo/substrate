@@ -1,9 +1,9 @@
+import type { InteractionFilterId } from "@substrate/contracts/context/interaction-filters";
 import { interactionKinds } from "@substrate/contracts/context/interactions";
 
 import { useQuery } from "@tanstack/react-query";
 
 import { interactionOrigins, interactionTypes } from "../interaction-types";
-import type { InteractionFilterId } from "./interaction-filters";
 import type { OptionFilterField } from "@/components/filters";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";

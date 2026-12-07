@@ -1,3 +1,15 @@
+import {
+  interactionFiltersFrom,
+  interactionFilterValue,
+  type InteractionDays,
+  type InteractionFilters,
+  type InteractionLoggedBy,
+  type InteractionOrigin,
+  type InteractionScope,
+  sameSourceCalendars,
+  type SourceCalendarFilter,
+  sourceCalendarsOf,
+} from "@substrate/contracts/context/interaction-filters";
 import type {
   InteractionKind,
   InteractionTimeline as TimelineInput,
@@ -14,19 +26,7 @@ import {
   typeField,
   useSourceCalendarField,
 } from "../filters/interaction-filter-fields";
-import {
-  interactionFiltersFrom,
-  interactionFilterValue,
-  type InteractionDays,
-  type InteractionFilters,
-  type InteractionLoggedBy,
-  type InteractionOrigin,
-  type InteractionScope,
-  sameSourceCalendars,
-  type SourceCalendarFilter,
-  sourceCalendarsOf,
-  useInteractionSearch,
-} from "../filters/interaction-filters";
+import { useInteractionSearch } from "../filters/interaction-filters";
 import { OwnInteractionsNotice } from "../interaction-link";
 import { InteractionTimelineRow } from "./interaction-timeline-row";
 import { ContentNotice } from "@/components/feedback/content-notice";
