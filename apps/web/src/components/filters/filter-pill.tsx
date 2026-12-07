@@ -1,7 +1,13 @@
 import { Fragment, useState } from "react";
 
 import { FieldEditor } from "./editors/field-editor";
-import { clauseLabel, fieldOperators, operatorLabel, summarizeClause } from "./filter-value";
+import {
+  clauseLabel,
+  fieldOperators,
+  operatorLabel,
+  showsOperator,
+  summarizeClause,
+} from "./filter-value";
 import type { FilterClause, FilterField } from "./types";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import {
@@ -34,6 +40,7 @@ export function FilterPill({
   const count = clause.values.length;
   const operator = operatorLabel(clause.operator, count);
   const summary = summarizeClause(field, clause);
+  const withOperator = showsOperator(field, clause);
   return (
     <div
       role="group"
@@ -80,9 +87,11 @@ export function FilterPill({
           </DropdownMenuContent>
         </DropdownMenu>
       ) : (
-        <span className="flex shrink-0 items-center px-2 text-muted-foreground">{operator}</span>
+        withOperator && (
+          <span className="flex shrink-0 items-center px-2 text-muted-foreground">{operator}</span>
+        )
       )}
-      <Separator orientation="vertical" />
+      {withOperator && <Separator orientation="vertical" />}
       <Popover open={editing} onOpenChange={setEditing}>
         <PopoverTrigger asChild>
           <Pressable
