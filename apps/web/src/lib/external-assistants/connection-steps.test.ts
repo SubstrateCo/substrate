@@ -27,11 +27,20 @@ const muse = (connection: KeyConnection, verifiedAt: string | null = null) => ({
     lastSeenAt: null,
     signalUrl: "missing" as const,
     webhook: null,
+    eventSubscriptions: none,
     ...connection,
   },
 });
 
-const dots = (connectedAt: string | null, verifiedAt: string | null = null) => ({
+const none = { active: 0, refreshBefore: null };
+const renewsBefore = "2026-12-02T10:00:00.000Z";
+const subscribed = { active: 1, refreshBefore: renewsBefore };
+
+const dots = (
+  connectedAt: string | null,
+  verifiedAt: string | null = null,
+  eventSubscriptions: { active: number; refreshBefore: string | null } = subscribed,
+) => ({
   provider: "openai_dots" as const,
   verifiedAt,
   connection: {
@@ -42,6 +51,7 @@ const dots = (connectedAt: string | null, verifiedAt: string | null = null) => (
     lastSeenAt: null,
     signalUrl: "missing" as const,
     webhook: null,
+    eventSubscriptions,
   },
 });
 
@@ -135,14 +145,28 @@ test("a webhook provider's receiving step counts only once its webhook accepted 
   ).toBe("pending");
 });
 
-test("a provider without a wake channel has no receiving step", () => {
-  expect(connectionSteps(dots(seen)).map((step) => step.key)).toEqual(["allowed", "reply"]);
+test("an assistant that subscribes to events has receiving done while a subscription is live", () => {
+  const live = connectionSteps(dots(seen, replied));
+  expect(live.find((step) => step.key === "receiving")).toMatchObject({
+    state: "done",
+    detail: "The assistant subscribed to new work and hears about it as soon as it arrives.",
+  });
+  const lapsed = connectionSteps(dots(seen, replied, none));
+  expect(states(lapsed)).toEqual([
+    ["allowed", "done"],
+    ["receiving", "pending"],
+    ["reply", "before"],
+  ]);
+  expect(lapsed[1]!.detail).toBe(
+    "The assistant subscribes to new work by itself. Until it does, it checks on its own schedule.",
+  );
 });
 
 test("a sign-in assistant starts with the allowed connection and names its app's next step", () => {
-  const steps = connectionSteps(dots(null));
+  const steps = connectionSteps(dots(null, null, none));
   expect(states(steps)).toEqual([
     ["allowed", "pending"],
+    ["receiving", "pending"],
     ["reply", "pending"],
   ]);
   expect(steps[0]).toMatchObject({
@@ -154,11 +178,13 @@ test("a sign-in assistant starts with the allowed connection and names its app's
 test("a sign-in assistant that was disconnected keeps its earlier reply as done before", () => {
   expect(states(connectionSteps(dots(null, replied)))).toEqual([
     ["allowed", "pending"],
+    ["receiving", "before"],
     ["reply", "before"],
   ]);
   const connected = connectionSteps(dots(seen, replied));
   expect(connected.map((step) => [step.key, step.state, step.at])).toEqual([
     ["allowed", "done", seen],
+    ["receiving", "done", null],
     ["reply", "done", replied],
   ]);
   expect(setupComplete(connected)).toBe(true);

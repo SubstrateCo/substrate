@@ -26,6 +26,11 @@ import { deleteExternalAssistantDirectMessages } from "../../messaging/conversat
 import { endSignalUrl, signalUrlStatusOf } from "../receiving/receiving";
 import { cancelAssistantRequests } from "../requests/requests";
 import { deleteWakeChannels, webhookStatus, webhookSummaryOf } from "../wake/channels";
+import {
+  endEventSubscriptions,
+  eventSubscriptionStatus,
+  eventSubscriptionsOf,
+} from "../wake/subscriptions";
 import { authenticateLiveExternalAssistant } from "./live-identity";
 import { externalOAuthConnection, removeExternalOAuthConnection } from "./oauth-connection";
 import { and, count, eq, gt, isNull, ne, or, sql } from "drizzle-orm";
@@ -81,6 +86,7 @@ function configuration(
   credential: LiveKey,
   signalUrlStatus: SignalUrlStatus,
   webhook: string | null,
+  eventSubscriptions: string | null,
 ): ExternalAssistantConfiguration {
   return {
     id: row.id,
@@ -100,6 +106,7 @@ function configuration(
       lastSeenAt: row.lastSeenAt?.toISOString() ?? null,
       signalUrl: signalUrlStatus,
       webhook: webhookStatus(webhook),
+      eventSubscriptions: eventSubscriptionStatus(eventSubscriptions),
     },
   };
 }
@@ -141,6 +148,7 @@ export function createExternalAssistantRepository(
         // In the same statement as the list: one index probe per assistant.
         signalUrl: signalUrlStatusOf(externalAssistants.id),
         webhook: webhookSummaryOf(externalAssistants.id),
+        eventSubscriptions: eventSubscriptionsOf(externalAssistants.id),
       })
       .from(externalAssistants)
       .leftJoin(apikey, eq(apikey.id, externalAssistants.apiKeyId))
@@ -149,7 +157,13 @@ export function createExternalAssistantRepository(
   async function read(tx: DatabaseExecutor, id: string) {
     const [row] = await select(tx, own(id));
     if (!row) throw new AccessDeniedError();
-    return configuration(row.assistant, row.credential, row.signalUrl, row.webhook);
+    return configuration(
+      row.assistant,
+      row.credential,
+      row.signalUrl,
+      row.webhook,
+      row.eventSubscriptions,
+    );
   }
   return {
     async list(): Promise<ExternalAssistantConfiguration[]> {
@@ -162,7 +176,13 @@ export function createExternalAssistantRepository(
         ),
       ).orderBy(externalAssistants.createdAt, externalAssistants.id);
       return rows.map((row) =>
-        configuration(row.assistant, row.credential, row.signalUrl, row.webhook),
+        configuration(
+          row.assistant,
+          row.credential,
+          row.signalUrl,
+          row.webhook,
+          row.eventSubscriptions,
+        ),
       );
     },
     /** The assistant and its actor are created together, so every assistant has its actor. */
@@ -203,7 +223,7 @@ export function createExternalAssistantRepository(
           .returning();
         await createActor(tx, { organizationId, type: "agent", externalAssistantId: id });
         changed(tx, true);
-        return configuration(row!, null, "missing", null);
+        return configuration(row!, null, "missing", null, null);
       });
     },
     /** Changes only the supplied fields. */
@@ -227,8 +247,11 @@ export function createExternalAssistantRepository(
         .returning({ id: externalAssistants.id });
       if (!row) throw new AccessDeniedError();
       // A turned-off assistant's requests can no longer be approved or answered.
-      if (input.enabled === false)
+      if (input.enabled === false) {
         await cancelAssistantRequests(db, { assistantId: row.id, userId, organizationId });
+        // Its client subscribed with a credential that stops working now.
+        await endEventSubscriptions(db, row.id, "revoked");
+      }
       changed(
         db,
         values.name !== undefined ||
@@ -305,6 +328,8 @@ export function createExternalAssistantRepository(
         await deleteAssistantKeys(tx, userId, row.id, created.id);
         // The hook was set up with the old key; the assistant sets it up again with the new one.
         await endSignalUrl(tx, row.id, "credential_replaced");
+        // The old key's event subscriptions end with it; the client subscribes again with the new.
+        await endEventSubscriptions(tx, row.id, "revoked");
         changed(tx, false);
         return { key: created.key, keyPrefix: shownKeyPart(created.key) };
       });

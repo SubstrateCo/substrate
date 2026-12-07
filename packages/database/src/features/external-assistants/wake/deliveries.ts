@@ -56,12 +56,13 @@ export interface WakeToSend {
   url: string;
   secretCiphertext: string;
   assistantId: string;
-  item: { id: string; reason: InboxReason; sourceRef: InboxSourceRef };
+  item: { id: string; reason: InboxReason; sourceRef: InboxSourceRef; createdAt: Date };
 }
 
 /**
  * Checks a claimed wake at send time, in one read: the channel is live, the assistant is on and
- * not removed, and the item still waits unhandled. Null when the wake is no longer needed.
+ * not removed, and the item still waits unhandled. Null when the wake is no longer needed. An MCP
+ * event subscription past its granted lifetime is ended here, in a second statement only then.
  */
 export async function loadWake(
   db: DatabaseExecutor,
@@ -76,6 +77,8 @@ export async function loadWake(
       itemId: externalInboxItems.id,
       reason: externalInboxItems.reason,
       sourceRef: externalInboxItems.sourceRef,
+      createdAt: externalInboxItems.createdAt,
+      expired: sql<boolean>`coalesce(${externalWakeChannels.expiresAt} <= now(), false)`,
     })
     .from(externalWakeChannels)
     .innerJoin(
@@ -98,8 +101,17 @@ export async function loadWake(
       and(eq(externalWakeChannels.id, claimed.channelId), isNull(externalWakeChannels.endedAt)),
     );
   if (!row) return null;
-  const { itemId, reason, sourceRef, ...channel } = row;
-  return { ...channel, item: { id: itemId, reason, sourceRef } };
+  const { itemId, reason, sourceRef, createdAt, expired, ...channel } = row;
+  if (expired) {
+    await db
+      .update(externalWakeChannels)
+      .set({ endedAt: sql`now()`, endedReason: "expired" })
+      .where(
+        and(eq(externalWakeChannels.id, claimed.channelId), isNull(externalWakeChannels.endedAt)),
+      );
+    return null;
+  }
+  return { ...channel, item: { id: itemId, reason, sourceRef, createdAt } };
 }
 
 /**

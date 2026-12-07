@@ -1,0 +1,1 @@
+ALTER TABLE "external_wake_channels" ADD COLUMN "expires_at" timestamp with time zone;

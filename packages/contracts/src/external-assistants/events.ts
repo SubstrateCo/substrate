@@ -43,8 +43,12 @@ export type WakeDeliveryKind = (typeof wakeDeliveryKinds)[number];
 export const wakeDeliveryStatuses = ["sent", "refused", "gone", "failed", "rejected"] as const;
 export type WakeDeliveryStatus = (typeof wakeDeliveryStatuses)[number];
 
-/** Why the server stopped sending to a channel. gone: 410. refused: the key was refused 3 times. */
-export const wakeChannelEndedReasons = ["gone", "refused"] as const;
+/**
+ * Why the server stopped sending to a channel. gone: 410. refused: the key was refused 3 times.
+ * expired: an MCP event subscription was not renewed in time. revoked: the credential that
+ * subscribed was replaced or disconnected, or the assistant was turned off.
+ */
+export const wakeChannelEndedReasons = ["gone", "refused", "expired", "revoked"] as const;
 export type WakeChannelEndedReason = (typeof wakeChannelEndedReasons)[number];
 
 /** Why a signal URL answers 410 Gone. */
@@ -66,3 +70,13 @@ export function signalNextStep(reason: SignalEndedReason): string {
       return "Your owner removed this assistant. Stop checking this URL and stop calling the server.";
   }
 }
+
+/**
+ * MCP event subscriptions (`events/subscribe`): how many one assistant may hold, since its client
+ * may subscribe from several chats, and the lifetimes the server grants.
+ */
+export const eventSubscriptionLimits = {
+  perAssistant: 5,
+  minTtlMs: 5 * 60_000,
+  maxTtlMs: 24 * 60 * 60_000,
+} as const;

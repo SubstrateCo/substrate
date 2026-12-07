@@ -34,6 +34,16 @@ export const externalWebhookStatus = z.object({
 });
 export type ExternalWebhookStatus = z.output<typeof externalWebhookStatus>;
 
+/**
+ * The MCP event subscriptions the assistant's client made itself (`events/subscribe`). active:
+ * the live ones. refreshBefore: the soonest a live one ends unless the client renews it.
+ */
+export const externalEventSubscriptions = z.object({
+  active: z.number().int().nonnegative(),
+  refreshBefore: utcTimestamp.nullable(),
+});
+export type ExternalEventSubscriptions = z.output<typeof externalEventSubscriptions>;
+
 export const externalAssistantConfiguration = z.object({
   id,
   organizationId: z.string(),
@@ -57,6 +67,7 @@ export const externalAssistantConfiguration = z.object({
     signalUrl: z.enum(signalUrlStatuses),
     /** Null when the owner has set no webhook. */
     webhook: externalWebhookStatus.nullable(),
+    eventSubscriptions: externalEventSubscriptions,
   }),
 });
 export type ExternalAssistantConfiguration = z.output<typeof externalAssistantConfiguration>;

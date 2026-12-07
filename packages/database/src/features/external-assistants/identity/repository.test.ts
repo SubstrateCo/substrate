@@ -62,6 +62,7 @@ test("creating an assistant creates its active agent actor in the workspace", as
       lastSeenAt: null,
       signalUrl: "missing",
       webhook: null,
+      eventSubscriptions: { active: 0, refreshBefore: null },
     },
   });
   expect(await actorOf(created.id)).toEqual([

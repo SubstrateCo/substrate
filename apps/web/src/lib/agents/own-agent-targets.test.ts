@@ -18,6 +18,7 @@ const connection = (lastSeenAt: string | null) => ({
   lastSeenAt,
   signalUrl: "missing" as const,
   webhook: null,
+  eventSubscriptions: { active: 0, refreshBefore: null },
 });
 const assistant = (
   id: string,

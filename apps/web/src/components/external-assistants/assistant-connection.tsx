@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 
 import type { CardChange } from "./assistant-settings";
 import { ConnectionSteps } from "./connection-steps";
-import { InstantRepliesRow } from "./instant-replies-row";
+import { EventSubscriptionRow, InstantRepliesRow } from "./instant-replies-row";
 import { SetupPromptButton } from "./setup-prompt-button";
 import { SignInConnectionRow } from "./sign-in-connection-row";
 import { WithReason } from "./with-reason";
@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { useCopyText } from "@/hooks/use-copy-text";
 import { connectionCopy } from "@/lib/external-assistants/connection-copy";
 import { connectionSteps, setupComplete } from "@/lib/external-assistants/connection-steps";
+import { takesEvents } from "@/lib/external-assistants/event-subscriptions";
 import { shownKeyStart } from "@/lib/external-assistants/key";
 import { providerLabel } from "@/lib/external-assistants/providers";
 import { hasSetupPrompt } from "@/lib/external-assistants/setup-prompt";
@@ -180,8 +181,12 @@ export function AssistantConnection({
       />
     );
   // A state, not a setup step: it stays in view once setup folds away.
-  const instantReplies = takesWebhook(assistant.provider) && (
-    <InstantRepliesRow assistant={assistant} offReason={off ? offReason : undefined} />
+  const instantReplies = takesEvents(assistant.provider) ? (
+    <EventSubscriptionRow assistant={assistant} />
+  ) : (
+    takesWebhook(assistant.provider) && (
+      <InstantRepliesRow assistant={assistant} offReason={off ? offReason : undefined} />
+    )
   );
   const setupPrompt = promptReady(assistant) && (
     <SetupPromptRow assistant={assistant} mcpUrl={mcpUrl} off={off} />

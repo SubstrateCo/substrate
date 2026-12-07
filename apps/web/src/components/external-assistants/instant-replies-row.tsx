@@ -15,12 +15,39 @@ import { SettingsRow } from "@/components/layout/settings-section";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { eventSubscriptionSummary } from "@/lib/external-assistants/event-subscriptions";
 import { webhookSummary, webhookTestMessage } from "@/lib/external-assistants/webhook";
 import { useExternalWebhook } from "@/queries/external-assistants/mutations";
 import { Webhook } from "lucide-react";
 import { toast } from "sonner";
 
 type Dialog = "save" | "remove";
+
+/**
+ * Instant replies for a provider whose client subscribes to MCP events by itself: read-only, since
+ * the owner sets nothing. It says whether a subscription is live and when it must be renewed.
+ */
+export function EventSubscriptionRow({ assistant }: { assistant: ExternalAssistantConfiguration }) {
+  const summary = eventSubscriptionSummary(assistant.connection.eventSubscriptions);
+  return (
+    <SettingsRow
+      label="Instant replies"
+      description={
+        <span>
+          {summary.text}
+          {summary.renewsBefore && (
+            <>
+              {" "}
+              <Timestamp value={summary.renewsBefore} format="datetime" />
+            </>
+          )}
+        </span>
+      }
+      // Read-only: the assistant subscribes and renews by itself.
+      control={null}
+    />
+  );
+}
 
 /**
  * The owner's webhook for instant replies, for providers that take one. The owner pastes the

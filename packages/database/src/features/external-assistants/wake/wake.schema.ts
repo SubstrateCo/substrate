@@ -45,6 +45,11 @@ export const externalWakeChannels = pgTable(
     lastStatus: text("last_status").$type<WakeDeliveryStatus>(),
     /** Refusals in a row; a sent wake resets it. */
     refusals: integer("refusals").notNull().default(0),
+    /**
+     * MCP event subscriptions only: the end of the lifetime the server granted. The client renews
+     * it before then; past it, nothing is sent. Null for a webhook, which lasts until replaced.
+     */
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
   },
   (table) => [
     // The live channels of the assistants an inbox write reaches (one probe per new item, in the

@@ -18,6 +18,8 @@ export function queueWakesFor(items: SQL): SQL {
     FROM ${items} written_item
     JOIN ${externalWakeChannels} wake_channel
       ON wake_channel.assistant_id = written_item.assistant_id AND wake_channel.ended_at IS NULL
+      -- An MCP event subscription past its lifetime gets nothing more.
+      AND (wake_channel.expires_at IS NULL OR wake_channel.expires_at > now())
     ON CONFLICT (channel_id, item_id) DO NOTHING
     RETURNING 1 AS queued`;
 }

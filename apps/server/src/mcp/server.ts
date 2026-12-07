@@ -3,6 +3,7 @@ import {
   toolCallPolicy,
   type ToolDefinition,
 } from "@substrate/contracts/agent-tools/tools";
+import { externalProviderInfo } from "@substrate/contracts/external-assistants";
 import {
   externalInstructions,
   externalServerInfo,
@@ -20,6 +21,7 @@ import {
 
 import { createServiceResult, ServiceError } from "../shared/service-result";
 import { discoveryTools, searchOperations, toolSchemas } from "./discovery";
+import { serveEvents } from "./events";
 import type { ExternalMcpService } from "./service";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
@@ -178,6 +180,9 @@ export async function handleMcpRequest(
   // can never send. The handlers below serve memoised lists and keep error text in this file.
   const mcp = new McpServer(info, { instructions });
   mcp.server.registerCapabilities({ tools: {} });
+  // Only for a provider whose client subscribes to events by itself.
+  if (service.events && externalProviderInfo[assistant.provider].wake.includes("mcp_event"))
+    serveEvents(mcp, assistant, service.events);
   mcp.server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: toolList(externalToolCatalog((await readSetup()).enabledApps)),
   }));

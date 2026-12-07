@@ -10,3 +10,13 @@ export {
   type WakeOutcome,
   type WakeToSend,
 } from "./deliveries";
+export {
+  endEventSubscriptions,
+  eventSubscriptionSlot,
+  eventSubscriptionState,
+  eventSubscriptionStatus,
+  eventSubscriptionsOf,
+  subscribeEvents,
+  unsubscribeEvents,
+  type EventSubscriptionResult,
+} from "./subscriptions";

@@ -28,6 +28,7 @@ import { createRoutineScheduler } from "./v1/agent-work/routine-scheduler";
 import { createCalendarProviders } from "./v1/calendar/providers";
 import { createCalendarSync } from "./v1/calendar/sync";
 import { createExternalKeyIssuer } from "./v1/external-assistants/keys";
+import { createWakePoster } from "./v1/external-assistants/wake/challenge";
 import { createWakeDelivery } from "./v1/external-assistants/wake/delivery";
 import { createWakeSender } from "./v1/external-assistants/wake/sender";
 import { createSharpImageCodec } from "./v1/files/images/image";
@@ -127,6 +128,7 @@ const services = createServices({
   externalOAuth: createExternalOAuthGateway(auth, { apiURL: environment.apiURL }),
   secretBox,
   sendWake,
+  postWake: createWakePoster(),
   desktop: {
     desktopScheme: environment.desktopScheme,
     webURL: environment.webURL,

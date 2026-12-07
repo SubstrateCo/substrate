@@ -1,0 +1,200 @@
+import { eventSubscriptionLimits } from "@substrate/contracts/external-assistants";
+import { realtimeKeys } from "@substrate/contracts/realtime";
+
+import { externalAssistants } from "../../../schema";
+import { setupDatabase } from "../../../testing/database/database";
+import { disconnectExternalOAuth } from "../identity/oauth-connection";
+import { createExternalAssistantRepository } from "../identity/repository";
+import { assistantDm, externalAssistant } from "../inbox/test-support";
+import { claimWakes, finishWake, loadWake } from "./deliveries";
+import {
+  eventSubscriptionSlot,
+  eventSubscriptionState,
+  subscribeEvents,
+  unsubscribeEvents,
+} from "./subscriptions";
+import { channelOf, wakesOf } from "./test-support";
+import { externalWakeChannels } from "./wake.schema";
+import { expect, test } from "bun:test";
+import { and, eq, sql } from "drizzle-orm";
+
+const f = setupDatabase();
+
+/** Alice's ChatGPT assistant, whose client subscribes to MCP events by itself. */
+async function dotsAssistant() {
+  const assistant = await externalAssistant(f, "alice", "Dots");
+  await f.db
+    .update(externalAssistants)
+    .set({ provider: "openai_dots", oauthConnectedAt: new Date(Date.now() - 60_000) })
+    .where(eq(externalAssistants.id, assistant.id));
+  return assistant;
+}
+
+const inAnHour = () => new Date(Date.now() + 60 * 60_000);
+const hook = (n: number) => `https://chatgpt.example/hooks/${n}`;
+
+function subscribe(assistantId: string, url = hook(1), values: { expiresAt?: Date } = {}) {
+  return subscribeEvents(f.db, {
+    assistantId,
+    userId: "alice",
+    url,
+    secretCiphertext: `$ba$1$sealed-${url}`,
+    expiresAt: values.expiresAt ?? inAnHour(),
+  });
+}
+
+const subscriptionsOf = (assistantId: string) =>
+  f.db
+    .select()
+    .from(externalWakeChannels)
+    .where(
+      and(
+        eq(externalWakeChannels.assistantId, assistantId),
+        eq(externalWakeChannels.kind, "mcp_event"),
+      ),
+    );
+
+const expire = (channelId: string) =>
+  f.db
+    .update(externalWakeChannels)
+    .set({ expiresAt: sql`now() - interval '1 second'` })
+    .where(eq(externalWakeChannels.id, channelId));
+
+test("a renewal keeps the subscription's row, replaces its secret and moves its expiry", async () => {
+  const assistant = await dotsAssistant();
+  expect(await eventSubscriptionSlot(f.db, assistant.id, hook(1))).toBe("new");
+  const created = await subscribe(assistant.id);
+  expect(created).toMatchObject({
+    result: { refused: undefined },
+    hints: [{ audience: realtimeKeys.user("alice"), domain: "agents" }],
+  });
+  const [first] = await subscriptionsOf(assistant.id);
+  expect(await eventSubscriptionSlot(f.db, assistant.id, hook(1))).toBe("renewal");
+
+  const later = new Date(Date.now() + 2 * 60 * 60_000);
+  await subscribeEvents(f.db, {
+    assistantId: assistant.id,
+    userId: "alice",
+    url: hook(1),
+    secretCiphertext: "$ba$1$rotated",
+    expiresAt: later,
+  });
+  expect(await subscriptionsOf(assistant.id)).toEqual([
+    { ...first!, secretCiphertext: "$ba$1$rotated", expiresAt: later },
+  ]);
+});
+
+test("an assistant holds at most 5 live subscriptions; ended and expired ones make room", async () => {
+  const assistant = await dotsAssistant();
+  const max = eventSubscriptionLimits.perAssistant;
+  for (let n = 0; n < max; n++)
+    expect((await subscribe(assistant.id, hook(n))).result).toEqual({ refused: undefined });
+  expect(await eventSubscriptionSlot(f.db, assistant.id, hook(max))).toBe("full");
+  expect((await subscribe(assistant.id, hook(max))).result).toEqual({ refused: "limit" });
+  // A held subscription still renews at the limit.
+  expect(await eventSubscriptionSlot(f.db, assistant.id, hook(0))).toBe("renewal");
+  expect((await subscribe(assistant.id, hook(0))).result).toEqual({ refused: undefined });
+
+  const [oldest] = await subscriptionsOf(assistant.id);
+  await expire(oldest!.id);
+  expect((await subscribe(assistant.id, hook(max))).result).toEqual({ refused: undefined });
+  // The expired row was deleted by that subscribe: no loop collects them.
+  const urls = (await subscriptionsOf(assistant.id)).map((row) => row.url);
+  expect(urls).toHaveLength(max);
+  expect(urls).not.toContain(oldest!.url);
+});
+
+test("unsubscribe deletes the subscription and its waiting wakes, and again does nothing", async () => {
+  const assistant = await dotsAssistant();
+  await subscribe(assistant.id);
+  const dm = await assistantDm(f, assistant);
+  await f.messaging("alice").sendMessage(dm.id, "Are you there?");
+  expect(await wakesOf(f)).toHaveLength(1);
+
+  const removed = await unsubscribeEvents(f.db, {
+    assistantId: assistant.id,
+    userId: "alice",
+    url: hook(1),
+  });
+  expect(removed.hints).toHaveLength(1);
+  expect(await subscriptionsOf(assistant.id)).toEqual([]);
+  expect(await wakesOf(f)).toEqual([]);
+  const again = await unsubscribeEvents(f.db, {
+    assistantId: assistant.id,
+    userId: "alice",
+    url: hook(1),
+  });
+  expect(again).toMatchObject({ result: null, hints: [] });
+});
+
+test("a wake to an expired subscription is skipped and ends it; after expiry none is queued", async () => {
+  const assistant = await dotsAssistant();
+  await subscribe(assistant.id);
+  const [channel] = await subscriptionsOf(assistant.id);
+  const dm = await assistantDm(f, assistant);
+  await f.messaging("alice").sendMessage(dm.id, "First");
+  await expire(channel!.id);
+
+  const [claimed] = await claimWakes(f.db);
+  expect(await loadWake(f.db, claimed!)).toBeNull();
+  expect(await channelOf(f, channel!.id)).toMatchObject({ endedReason: "expired" });
+
+  await finishWake(f.db, claimed!, "skipped");
+  await f.messaging("alice").sendMessage(dm.id, "Second");
+  expect(await wakesOf(f)).toEqual([]);
+});
+
+test("410 ends a subscription; 413 drops only that wake", async () => {
+  const assistant = await dotsAssistant();
+  await subscribe(assistant.id);
+  const [channel] = await subscriptionsOf(assistant.id);
+  const dm = await assistantDm(f, assistant);
+
+  await f.messaging("alice").sendMessage(dm.id, "Too large for the receiver");
+  const [tooLarge] = await claimWakes(f.db);
+  // wakeOutcomeOf(413) is "rejected": the wake goes, the subscription stays.
+  await finishWake(f.db, tooLarge!, "rejected");
+  expect(await wakesOf(f)).toEqual([]);
+  expect(await channelOf(f, channel!.id)).toMatchObject({ endedAt: null, lastStatus: "rejected" });
+
+  await f.messaging("alice").sendMessage(dm.id, "Gone");
+  const [gone] = await claimWakes(f.db);
+  await finishWake(f.db, gone!, "gone");
+  expect(await channelOf(f, channel!.id)).toMatchObject({ endedReason: "gone" });
+});
+
+test("turning the assistant off or disconnecting it ends its subscriptions", async () => {
+  const assistants = createExternalAssistantRepository(f.db, "alice", f.orgA);
+  const off = await dotsAssistant();
+  await subscribe(off.id);
+  await assistants.update({ id: off.id, enabled: false });
+  expect(await subscriptionsOf(off.id)).toMatchObject([{ endedReason: "revoked" }]);
+
+  const disconnected = await dotsAssistant();
+  await subscribe(disconnected.id);
+  await disconnectExternalOAuth(f.db, {
+    userId: "alice",
+    organizationId: f.orgA,
+    assistantId: disconnected.id,
+  });
+  expect(await subscriptionsOf(disconnected.id)).toMatchObject([{ endedReason: "revoked" }]);
+  expect(await eventSubscriptionState(f.db, disconnected.id)).toEqual({
+    active: 0,
+    refreshBefore: null,
+  });
+});
+
+test("the settings and configure_receiving show the live count and the soonest expiry", async () => {
+  const assistant = await dotsAssistant();
+  const soonest = new Date(Date.now() + 10 * 60_000);
+  await subscribe(assistant.id, hook(1), { expiresAt: inAnHour() });
+  await subscribe(assistant.id, hook(2), { expiresAt: soonest });
+  await subscribe(assistant.id, hook(3));
+  const [expired] = (await subscriptionsOf(assistant.id)).filter((row) => row.url === hook(3));
+  await expire(expired!.id);
+
+  const expected = { active: 2, refreshBefore: soonest.toISOString() };
+  expect(await eventSubscriptionState(f.db, assistant.id)).toEqual(expected);
+  const [listed] = await createExternalAssistantRepository(f.db, "alice", f.orgA).list();
+  expect(listed!.connection.eventSubscriptions).toEqual(expected);
+});

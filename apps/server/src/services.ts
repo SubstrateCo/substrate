@@ -33,6 +33,7 @@ import { createCrmService } from "./v1/crm/service";
 import type { ExternalKeyIssuer } from "./v1/external-assistants/keys";
 import { createExternalAssistantOAuthService } from "./v1/external-assistants/oauth-service";
 import { createExternalAssistantService } from "./v1/external-assistants/service";
+import type { PostWake } from "./v1/external-assistants/wake/challenge";
 import type { SendWake } from "./v1/external-assistants/wake/sender";
 import { createExternalWebhookService } from "./v1/external-assistants/webhook-service";
 import { createAttachmentService } from "./v1/files/attachments";
@@ -75,6 +76,8 @@ export function createServices(deps: {
   secretBox: SecretBox;
   /** Sends assistant wakes to public HTTPS hosts only. */
   sendWake: SendWake;
+  /** POSTs and reads the answer: the challenge to a new MCP event callback. */
+  postWake: PostWake;
   desktop: DesktopConfig;
   calendar: CalendarServiceDependencies;
   googleLink: GoogleLinkTickets;
@@ -142,7 +145,11 @@ export function createServices(deps: {
     host: createHostService(deps),
     work: createWorkService(deps),
     mcp: createMcpService(deps),
-    externalMcp: createExternalMcpService({ ...deps, oauth: deps.externalOAuth }),
+    externalMcp: createExternalMcpService({
+      ...deps,
+      oauth: deps.externalOAuth,
+      events: { box: deps.secretBox, post: deps.postWake },
+    }),
     externalAssistantOAuth,
     externalWebhooks: createExternalWebhookService({
       publish: deps.publish,

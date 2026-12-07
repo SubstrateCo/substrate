@@ -53,11 +53,13 @@ test("each provider gets its own prompt", () => {
   expect(setupPromptFor("openai_dots", mcpUrl)).toBe(dotsSetupPrompt({ mcpUrl }));
 });
 
-test("the Dots prompt checks the overview, then polls the inbox, without a credential or a wake promise", () => {
+test("the Dots prompt monitors the wake event, keeps a scheduled check, and has no credential", () => {
   const prompt = dotsSetupPrompt({ mcpUrl });
   expect(prompt).toContain(mcpUrl);
   expect(prompt).toContain("Call get_overview");
+  expect(prompt).toContain("Monitor the assistant.wake event");
   expect(prompt).toContain("call get_inbox until nextCursor is null");
-  expect(prompt).toContain("New work waits until your next check.");
+  // Missed events are not sent again: the schedule is the fallback, not replaced.
+  expect(prompt).toContain("keep this check");
   expect(prompt).not.toMatch(/sbx_|key|configure_receiving/);
 });

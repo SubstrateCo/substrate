@@ -17,6 +17,7 @@ import type { ReceivingTools } from "../execution/direct";
 import type { ExternalAssistantIdentity } from "../identity/repository";
 import { externalInboxItems } from "../inbox/inbox.schema";
 import { webhookState } from "../wake/channels";
+import { eventSubscriptionState } from "../wake/subscriptions";
 import { externalSignalUrls } from "./receiving.schema";
 import {
   generateSignalToken,
@@ -114,12 +115,24 @@ export function externalReceivingTools(
       if (!input.signalUrl) {
         const current = await status(tx);
         const webhook = await webhookState(tx, assistant.assistantId);
+        const eventSubscriptions = await eventSubscriptionState(tx, assistant.assistantId);
+        // A live MCP event subscription wakes the assistant at once, as a webhook does.
+        if (eventSubscriptions.active > 0 && webhook !== "active" && current !== "active")
+          return {
+            signalUrl: null,
+            signalUrlStatus: current,
+            webhook,
+            eventSubscriptions,
+            pollAfterSeconds: backstopSeconds,
+            nextStep: `Your assistant.wake event subscription wakes you when work arrives: then read get_inbox. Renew it before refreshBefore. Also read get_inbox every ${backstopSeconds} seconds, because events missed during an interruption are not sent again.`,
+          };
         // A webhook the owner set wakes the assistant at once; it needs no signal URL then.
         if (webhook === "active" && current !== "active")
           return {
             signalUrl: null,
             signalUrlStatus: current,
             webhook,
+            eventSubscriptions,
             pollAfterSeconds: backstopSeconds,
             nextStep: `Your owner set a webhook that wakes you when work arrives. When it wakes you, read get_inbox. Also read get_inbox every ${backstopSeconds} seconds, in case a wake is missed.`,
           };
@@ -127,6 +140,7 @@ export function externalReceivingTools(
           signalUrl: null,
           signalUrlStatus: current,
           webhook,
+          eventSubscriptions,
           pollAfterSeconds: pollAfter(current),
           nextStep:
             webhook === "ended"
@@ -166,6 +180,7 @@ export function externalReceivingTools(
         signalUrl: `${base}${signalPath}/${token}`,
         signalUrlStatus: "active",
         webhook: await webhookState(tx, assistantId),
+        eventSubscriptions: await eventSubscriptionState(tx, assistantId),
         pollAfterSeconds: backstopSeconds,
         nextStep: `Save this URL now: it is not shown again. Set your hook to send GET to it every few seconds, with If-None-Match set to the last ETag it got. On 200, read get_inbox. Also read get_inbox every ${backstopSeconds} seconds, in case a signal is missed.`,
       };

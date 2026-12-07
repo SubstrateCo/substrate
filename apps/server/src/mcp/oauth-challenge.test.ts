@@ -13,6 +13,7 @@ const refusing = (refusal: "invalid_token" | "insufficient_scope"): ExternalMcpS
   resourceMetadataUrl: () => metadata,
   setup: () => Promise.reject(new Error("refused before setup")),
   execute: () => Promise.reject(new Error("refused before any tool")),
+  events: undefined,
 });
 
 const call = (service: ExternalMcpService) =>

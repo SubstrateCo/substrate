@@ -17,10 +17,13 @@ import type { Database } from "@substrate/database/trusted";
 
 import type { AccessTokenRefusal, ExternalOAuthGateway } from "../auth/external-oauth";
 import type { CommittedPublisher } from "../shared/committed";
+import type { SecretBox } from "../shared/secret-box";
 import type { ObjectStorage } from "../storage/types";
+import type { PostWake } from "../v1/external-assistants/wake/challenge";
 import { storageFileReader } from "../v1/files/agent-file-reader";
 import type { ImageCodec } from "../v1/files/images/codec";
 import { validateWorkspaceToolCall } from "../v1/mcp/validation";
+import { createEventSubscriptions } from "./event-subscriptions";
 import { externalFileStorage, storeExternalUpload } from "./files";
 
 /** The database side of the external assistants' MCP endpoint. */
@@ -31,6 +34,7 @@ export function createExternalMcpService({
   images,
   apiURL,
   oauth,
+  events,
 }: {
   db: Database;
   publish: CommittedPublisher;
@@ -40,6 +44,11 @@ export function createExternalMcpService({
   apiURL: string;
   /** Verifies OAuth access tokens. Without it, only keys authenticate. */
   oauth?: Pick<ExternalOAuthGateway, "verifyAccessToken">;
+  /**
+   * MCP event subscriptions: the box seals their secrets, and post sends the callback
+   * challenge. Without it, no assistant is offered events.
+   */
+  events?: { box: SecretBox; post: PostWake; isPublic?: (url: string) => Promise<boolean> };
 }) {
   // Read tools get file content as agent calls do. Uploads go to object storage, not here.
   const reader = storageFileReader(storage, images);
@@ -49,6 +58,8 @@ export function createExternalMcpService({
     if (assistant.firstContact) await publish(externalAssistantFirstContactHint(assistant.userId));
   }
   return {
+    /** The assistant's MCP event subscriptions (vents/subscribe). */
+    events: events && createEventSubscriptions({ db, publish, ...events }),
     /**
      * The assistant an OAuth access token names on the assistant's own URL: the token is checked
      * in memory against the provider's keys, with the assistant's MCP URL as its audience, then

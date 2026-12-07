@@ -22,8 +22,8 @@ export const externalProviderInfo: Record<
   muse: { label: "Muse", app: "Muse", join: "key", wake: ["signal_url"] },
   // Grok polls from a routine; a second routine with a webhook trigger answers at once.
   grok_bot: { label: "Grok Bot", app: "Grok", join: "key", wake: ["webhook"] },
-  // Dots polls get_inbox on its schedule. MCP events are planned.
-  openai_dots: { label: "OpenAI Dots", app: "ChatGPT", join: "oauth", wake: [] },
+  // ChatGPT subscribes to MCP events by itself; Dots also polls get_inbox on its schedule.
+  openai_dots: { label: "OpenAI Dots", app: "ChatGPT", join: "oauth", wake: ["mcp_event"] },
 };
 
 /** Whether the provider connects by OAuth sign-in instead of a key. */

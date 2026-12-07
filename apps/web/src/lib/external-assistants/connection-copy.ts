@@ -18,6 +18,19 @@ type KindCopy = {
   deleteConsequence: (app: string) => string;
 };
 
+/**
+ * The words for a provider whose client subscribes to MCP events by itself: the Instant replies
+ * row is read-only, since the owner sets nothing, and the receiving step follows the subscription.
+ */
+export const eventSubscriptionCopy = {
+  none: "Not subscribed — the assistant checks on its own schedule.",
+  /** Followed by the soonest time a subscription ends unless the assistant renews it. */
+  active: "Subscribed · renews before",
+  done: "The assistant subscribed to new work and hears about it as soon as it arrives.",
+  pending:
+    "The assistant subscribes to new work by itself. Until it does, it checks on its own schedule.",
+} as const;
+
 export const connectionCopy: Record<ExternalJoinKind, KindCopy> = {
   key: {
     credential: {

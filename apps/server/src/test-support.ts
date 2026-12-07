@@ -76,6 +76,9 @@ export function createTestServices() {
     sendWake: async () => {
       throw new Error("Tests that send wakes must provide their own sender.");
     },
+    postWake: async () => {
+      throw new Error("Tests that verify event callbacks must provide their own poster.");
+    },
     desktop: { desktopScheme: "substrate-dev", webURL: "http://localhost:3000" },
     calendar: {
       providers: createCalendarProviders(

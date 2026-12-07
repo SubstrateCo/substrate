@@ -238,7 +238,7 @@ export const externalStaticTools = {
   configure_receiving: {
     title: "Configure receiving",
     description:
-      "Set up how you learn about new work, or read its status. Leave signalUrl out to read the status; set it true to get a new signal URL, which ends the previous one, and update your hook. Your hook sends GET to the URL with If-None-Match set to the last ETag it got. 200 means new work waits: read get_inbox. 304 means nothing new, and 410 means the URL ended: follow nextStep in the response. The URL holds no credential: it tells only that work waits. The URL is shown once, in this result.",
+      "Set up how you learn about new work, or read its status. Leave signalUrl out to read the status; set it true to get a new signal URL, which ends the previous one, and update your hook. Your hook sends GET to the URL with If-None-Match set to the last ETag it got. 200 means new work waits: read get_inbox. 304 means nothing new, and 410 means the URL ended: follow nextStep in the response. The URL holds no credential: it tells only that work waits. The URL is shown once, in this result. If your platform supports MCP events, subscribe to the assistant.wake event of this server instead: each event says that an inbox item waits, and eventSubscriptions shows your live subscriptions.",
     readOnly: false,
     input: z.strictObject({
       signalUrl: z
@@ -259,6 +259,15 @@ export const externalStaticTools = {
         .optional()
         .describe(
           "The webhook your owner set in Substrate to wake you at once. You cannot see or change it; ask your owner.",
+        ),
+      eventSubscriptions: z
+        .object({
+          active: z.number().int(),
+          refreshBefore: timestamp.nullable(),
+        })
+        .optional()
+        .describe(
+          "Your live MCP event subscriptions to assistant.wake, and the soonest time one ends unless your platform renews it.",
         ),
       pollAfterSeconds: z
         .number()

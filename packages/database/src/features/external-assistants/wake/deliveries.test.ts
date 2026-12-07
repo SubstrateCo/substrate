@@ -41,7 +41,12 @@ test("a wake loads with its channel and item while all still need it", async () 
     url: "https://hooks.example.com/routine",
     secretCiphertext: "$ba$1$sealed",
     assistantId: assistant.id,
-    item: { id: item!.id, reason: "direct_message", sourceRef: item!.sourceRef },
+    item: {
+      id: item!.id,
+      reason: "direct_message",
+      sourceRef: item!.sourceRef,
+      createdAt: item!.createdAt,
+    },
   });
 });
 

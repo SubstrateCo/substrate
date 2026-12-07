@@ -3,7 +3,7 @@ import {
   type ExternalAssistantConfiguration,
 } from "@substrate/contracts/external-assistants";
 
-import { connectionCopy } from "./connection-copy";
+import { connectionCopy, eventSubscriptionCopy } from "./connection-copy";
 
 export type ConnectionStepKey = "key" | "allowed" | "contact" | "receiving" | "reply";
 
@@ -85,6 +85,19 @@ function facts(assistant: Assistant): Fact[] {
       done: "The assistant hears about new work as soon as it arrives.",
       pending:
         "Add the webhook under Instant replies so the assistant answers at once. Until then it checks every few minutes.",
+      before: "It was set up before.",
+    });
+  }
+  // The assistant subscribes by itself; the step is done while a subscription is live.
+  if (provider.wake.includes("mcp_event")) {
+    const live = connection.eventSubscriptions.active > 0;
+    list.push({
+      key: "receiving",
+      title: "Receiving set up",
+      happened: live,
+      at: null,
+      done: eventSubscriptionCopy.done,
+      pending: eventSubscriptionCopy.pending,
       before: "It was set up before.",
     });
   }

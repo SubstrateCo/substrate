@@ -9,6 +9,7 @@ const connection = (keyPrefix: string | null, lastSeenAt: string | null) => ({
   lastSeenAt,
   signalUrl: "missing" as const,
   webhook: null,
+  eventSubscriptions: { active: 0, refreshBefore: null },
 });
 
 const signIn = (connectedAt: string | null) => ({
@@ -19,6 +20,7 @@ const signIn = (connectedAt: string | null) => ({
   lastSeenAt: null,
   signalUrl: "missing" as const,
   webhook: null,
+  eventSubscriptions: { active: 0, refreshBefore: null },
 });
 
 test.each([

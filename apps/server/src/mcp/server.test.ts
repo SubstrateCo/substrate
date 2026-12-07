@@ -26,6 +26,7 @@ const service = (setup: ExternalAssistantSetup): ExternalMcpService => ({
   resourceMetadataUrl: () => "",
   setup: () => Promise.resolve(setup),
   execute: () => Promise.reject(new Error("initialize calls no tool")),
+  events: undefined,
 });
 
 const initializeResult = z.object({
