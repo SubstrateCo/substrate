@@ -601,7 +601,7 @@ pub fn sheet_body<'a>(ctx: &FFramesContext<'a, '_>, view: &SheetView) -> Svgr<'a
     let d = view.discussion.clamp(0.0, 1.0);
     let message = (d > 0.001).then(|| {
         let my = DISCUSSION_Y + shell::SECTION_H + 8.0;
-        let name_w = kit::tw(ctx, cast::AGENT_NAME, 14.0, SEMIBOLD);
+        let name_w = kit::tw(ctx, shell::acting().name, 14.0, SEMIBOLD);
         let (agent_tag, tag_w) = shell::tag(ctx, "Agent", 32.0 + name_w + 6.0, my + 2.0, Tone::Neutral);
         let body = format!("Moved to Won at {AMOUNT_AFTER} after {}'s update.", cast::SALES.first());
         let lines: Vec<Svgr> = kit::wrap(ctx, &body, 14.0, REGULAR, w - 32.0)
@@ -611,7 +611,7 @@ pub fn sheet_body<'a>(ctx: &FFramesContext<'a, '_>, view: &SheetView) -> Svgr<'a
             .collect();
         fframes::svgr!(<g opacity={d} transform={format!("translate(0 {})", (1.0 - d) * 10.0)}>
             {shell::agent_avatar(0.0, my, 24.0, None)}
-            {text(32.0, shell::baseline(my + 12.0, 14.0), 14.0, SEMIBOLD, shell::FOREGROUND, cast::AGENT_NAME.to_owned())}
+            {text(32.0, shell::baseline(my + 12.0, 14.0), 14.0, SEMIBOLD, shell::FOREGROUND, shell::acting().name.to_owned())}
             {agent_tag}
             {text(32.0 + name_w + 6.0 + tag_w + 6.0, shell::baseline(my + 12.0, 12.0), 12.0, REGULAR, shell::MUTED_FG, "Just now".to_owned())}
             {lines}

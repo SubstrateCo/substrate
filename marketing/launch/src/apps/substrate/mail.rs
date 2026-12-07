@@ -197,7 +197,7 @@ fn dale_address() -> String {
 }
 
 fn ask_label() -> String {
-    format!("Ask {}", cast::AGENT_NAME)
+    format!("Ask {}", shell::acting().name)
 }
 
 fn threads() -> Vec<Thread> {

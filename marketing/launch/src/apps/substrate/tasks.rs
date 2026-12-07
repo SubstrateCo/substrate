@@ -614,13 +614,13 @@ pub fn sheet_body<'a>(ctx: &FFramesContext<'a, '_>, view: &View) -> Svgr<'a> {
         parts.push(fframes::svgr!(<text x="0" y={shell::baseline(y + 10.0, 13.0)} font-size="13" font-weight={REGULAR} fill={shell::MUTED_FG} opacity={1.0 - d}>"No messages yet"</text>));
     }
     if d > 0.001 {
-        let name_w = kit::tw(ctx, cast::AGENT_NAME, 14.0, SEMIBOLD);
+        let name_w = kit::tw(ctx, shell::acting().name, 14.0, SEMIBOLD);
         let (agent_tag, tag_w) = shell::tag(ctx, "Agent", 0.0, 0.0, Tone::Neutral);
         let dy = (1.0 - d) * 8.0;
         let name_cy = y + 9.0;
         parts.push(fframes::svgr!(<g opacity={d} transform={format!("translate(0 {dy})")}>
             {shell::agent_avatar(0.0, y, 24.0, None)}
-            <text x="34" y={shell::baseline(name_cy, 14.0)} font-size="14" font-weight={SEMIBOLD} fill={shell::FOREGROUND}>{cast::AGENT_NAME}</text>
+            <text x="34" y={shell::baseline(name_cy, 14.0)} font-size="14" font-weight={SEMIBOLD} fill={shell::FOREGROUND}>{shell::acting().name}</text>
             <g transform={format!("translate({} {})", 34.0 + name_w + 6.0, name_cy - shell::TAG_H / 2.0)}>{agent_tag}</g>
             <text x={34.0 + name_w + 6.0 + tag_w + 6.0} y={shell::baseline(name_cy, 12.0)} font-size="12" font-weight={REGULAR} fill={shell::MUTED_FG}>"now"</text>
             <text x="34" y={shell::baseline(y + 30.0, 14.0)} font-size="14" font-weight={REGULAR} fill={shell::FOREGROUND}>"Opened the fix and moved this to In review."</text>

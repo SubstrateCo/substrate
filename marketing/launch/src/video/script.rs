@@ -30,6 +30,10 @@ pub enum Sound {
     Swish,
     /// A calm confirmation (Substrate).
     Bell,
+    /// A message arrived in Substrate: one soft tone, not the knock of the old chat.
+    Chime,
+    /// The ringing in the ears after the flashbang.
+    Ring,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -377,6 +381,8 @@ pub fn tracks(sounds: &[(f32, Sound)], calm: bool) -> Vec<AudioTrack<'static>> {
                     AudioTrack::new(file, Second(at)..Eof).offset(lead).gain_db(-22.0)
                 }
                 Sound::Bell => AudioTrack::new("bell.wav", Second(at)..Eof).gain_db(5.0).rate(0.8),
+                Sound::Ring => AudioTrack::new("ring.wav", Second(at)..Eof).gain_db(-13.0),
+                Sound::Chime => AudioTrack::new("bell.wav", Second(at)..Eof).offset(0.003).rate(1.12).gain_db(4.0),
             }
         })
         .collect()
