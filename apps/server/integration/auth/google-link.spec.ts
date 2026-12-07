@@ -34,6 +34,13 @@ test("link tickets need a verified session, a trusted origin and a known product
       rejected(
         await owner.request.post(tickets, { headers: { origin }, data: { product: "mail" } }),
       ),
+    async () =>
+      rejected(
+        await owner.request.post(tickets, {
+          headers: { origin },
+          data: { product: "calendar", target: "https://untrusted.example.test/" },
+        }),
+      ),
     async () => {
       const unknown = await start(anonymous, "A".repeat(43));
       expect(unknown.status()).toBe(400);
@@ -75,6 +82,27 @@ test("a ticket opens Google's consent screen once, in a browser without a Substr
   const replay = await start(anonymous, ticket);
   expect(replay.status()).toBe(400);
   expect(replay.headers()["location"]).toBeUndefined();
+});
+
+test("a mobile ticket opens Google's consent screen like a desktop ticket", async ({
+  actors: { owner },
+  request: anonymous,
+}) => {
+  const probe = await owner.request.post("/api/auth/link-social", {
+    headers: { origin },
+    data: { provider: "google", callbackURL: "/", disableRedirect: true },
+  });
+  test.skip(!probe.ok(), "The server under test has no Google client.");
+
+  const { ticket } = await result<{ ticket: string }>(
+    await owner.request.post(tickets, {
+      headers: { origin },
+      data: { product: "calendar", target: "mobile" },
+    }),
+  );
+  const started = await start(anonymous, ticket);
+  expect(started.status()).toBe(302);
+  expect(new URL(started.headers()["location"] ?? "").origin).toBe("https://accounts.google.com");
 });
 
 test("the Calendar connection accepts a product, not desktop client files, Gmail permissions or imported tokens", async ({

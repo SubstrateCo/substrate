@@ -16,6 +16,7 @@ async function fixture() {
   const db = { user: [], session: [], account: [], verification: [] };
   const auth = betterAuth({
     baseURL: apiURL,
+    trustedOrigins: ["substrate-mobile://"],
     secret: "google-link-test-secret-with-32-characters",
     database: memoryAdapter(db),
     emailAndPassword: { enabled: true },
@@ -62,6 +63,22 @@ test("a ticket starts one Google link as its session and sends the browser only 
   });
 
   expect(await tickets.start(ticket)).toBeNull();
+});
+
+test("a mobile ticket returns to the mobile app's calendar settings, not the desktop handoff", async () => {
+  const { context, session, tickets } = await fixture();
+  const { ticket } = await tickets.create(session, "calendar", "mobile");
+
+  const started = await tickets.start(ticket);
+  if (!started) throw new Error("The ticket did not start a link.");
+  const state = new URL(started.url).searchParams.get("state") ?? "";
+  const stored = await context.internalAdapter.findVerificationValue(
+    getAuthStateVerificationIdentifier(state),
+  );
+  expect(JSON.parse(stored?.value ?? "{}")).toMatchObject({
+    callbackURL: "substrate-mobile://calendar?section=settings&link=connected",
+    errorURL: "substrate-mobile://calendar?section=settings&link=failed",
+  });
 });
 
 test("tickets are stored as digests, not as the ticket or the session token", async () => {

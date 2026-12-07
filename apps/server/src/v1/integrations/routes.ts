@@ -17,11 +17,10 @@ export function createIntegrationRoutes(service: IntegrationService, scopes: Sco
         "/google/link-tickets",
         v("json", googleLinkTicketInput),
         scopes.identity(),
-        async (c) =>
-          respond(
-            c,
-            await service.createGoogleLinkTicket(c.var.scope, c.req.valid("json").product),
-          ),
+        async (c) => {
+          const { product, target } = c.req.valid("json");
+          return respond(c, await service.createGoogleLinkTicket(c.var.scope, product, target));
+        },
       )
       // A top-level browser navigation: no session cookie or Origin. The ticket is the credential.
       .get("/google/link/start", v("query", googleLinkStartQuery), async (c) => {

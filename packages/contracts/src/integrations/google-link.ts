@@ -2,7 +2,17 @@ import { googleProducts, type GoogleProduct } from "./google.ts";
 import { z } from "zod";
 
 export const googleProduct = z.enum(googleProducts);
-export const googleLinkTicketInput = z.strictObject({ product: googleProduct });
+
+/**
+ * Where a finished link returns: the desktop app through the API's handoff page, or the mobile app
+ * through its own scheme. A fixed set, never a URL, so a ticket cannot redirect anywhere else.
+ */
+export const googleLinkTargets = ["desktop", "mobile"] as const;
+export type GoogleLinkTarget = (typeof googleLinkTargets)[number];
+export const googleLinkTicketInput = z.strictObject({
+  product: googleProduct,
+  target: z.enum(googleLinkTargets).default("desktop"),
+});
 
 /** A single-use link ticket: 32 random bytes, base64url without padding. */
 export const googleLinkTicket = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
@@ -21,6 +31,24 @@ export type GoogleLinkOutcome = (typeof googleLinkOutcomes)[number];
  */
 export function googleLinkReturnPath(product: GoogleProduct, outcome: GoogleLinkOutcome) {
   return `${googleProductSettingsPath[product]}&link=${outcome}`;
+}
+
+/** The mobile app's scheme. The OAuth return opens the app on the product's settings. */
+export const mobileLinkScheme = "substrate-mobile://";
+
+/** The mobile app link a finished link opens, such as `substrate-mobile://calendar?…`. */
+export function googleLinkMobileReturnURL(product: GoogleProduct, outcome: GoogleLinkOutcome) {
+  return `${mobileLinkScheme}${googleLinkReturnPath(product, outcome).slice(1)}`;
+}
+
+/** The outcome a mobile return link carries, or undefined when the link is not one. */
+export function googleLinkMobileOutcome(
+  product: GoogleProduct,
+  value: string,
+): GoogleLinkOutcome | undefined {
+  return googleLinkOutcomes.find(
+    (outcome) => googleLinkMobileReturnURL(product, outcome) === value,
+  );
 }
 
 /** The public API page that turns a ticket into Google's consent screen in the system browser. */

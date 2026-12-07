@@ -1,5 +1,35 @@
-import { googleLinkStartURL, isGoogleConsentURL } from "./google-link.ts";
+import {
+  googleLinkMobileOutcome,
+  googleLinkMobileReturnURL,
+  googleLinkStartURL,
+  googleLinkTicketInput,
+  isGoogleConsentURL,
+} from "./google-link.ts";
 import { expect, test } from "bun:test";
+
+test("a ticket returns to the desktop unless it names the mobile app, and names no URL", () => {
+  expect(googleLinkTicketInput.parse({ product: "calendar" }).target).toBe("desktop");
+  expect(googleLinkTicketInput.parse({ product: "calendar", target: "mobile" }).target).toBe(
+    "mobile",
+  );
+  for (const target of ["https://evil.test", "substrate-mobile://evil", "web", ""])
+    expect(googleLinkTicketInput.safeParse({ product: "calendar", target }).success).toBe(false);
+});
+
+test("the mobile return opens calendar settings with the outcome, and only that link reads as one", () => {
+  expect(googleLinkMobileReturnURL("calendar", "connected")).toBe(
+    "substrate-mobile://calendar?section=settings&link=connected",
+  );
+  expect(
+    googleLinkMobileOutcome("calendar", "substrate-mobile://calendar?section=settings&link=failed"),
+  ).toBe("failed");
+  for (const value of [
+    "substrate-mobile://calendar?section=settings&link=other",
+    "substrate-mobile://evil?section=settings&link=connected",
+    "https://evil.test/calendar?section=settings&link=connected",
+  ])
+    expect(googleLinkMobileOutcome("calendar", value)).toBeUndefined();
+});
 
 const ticket = "A".repeat(43);
 
