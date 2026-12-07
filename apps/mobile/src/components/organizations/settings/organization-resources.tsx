@@ -77,7 +77,6 @@ export function OrganizationResourcesSettings() {
                 key={action}
                 variant="ghost"
                 size="icon"
-                className="size-10"
                 accessibilityLabel={`${resourceActionLabels[action]} ${row.name}`}
                 onPress={() => {
                   manage.reset();

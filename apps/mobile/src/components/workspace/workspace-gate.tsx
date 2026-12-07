@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { View } from "react-native";
 
 import { authClient } from "@/api/auth-client";
@@ -13,6 +13,7 @@ import { Text } from "@/components/ui/text";
 import { authDestination } from "@/features/auth/navigation";
 import { useOrganizations } from "@/features/organizations/use-workspace-selection";
 import { WorkspaceContext, type Workspace } from "@/features/workspace/context";
+import { asHref } from "@/features/workspace/routes";
 import { useAccountTimeZone } from "@/features/workspace/use-account-time-zone";
 import { useAppDataReset } from "@/features/workspace/use-app-data-reset";
 import { firstParam } from "@/lib/navigation";
@@ -52,6 +53,23 @@ export function WorkspaceGate({ children }: { children: ReactNode }) {
   const switchWorkspace = useMutation({
     mutationFn: (id: string) => auth.setActiveOrganization(id),
   });
+  // The gate replaces the workspace's navigator, and the link's parameters leave with it, so it
+  // keeps the linked workspace and where the link goes until the person answers.
+  const [linked, setLinked] = useState<{ workspaceId: string; href: string }>();
+  const [arrival, setArrival] = useState<string>();
+  const foreignWorkspace =
+    organizationId && linkedWorkspace !== organizationId ? linkedWorkspace : undefined;
+  if (foreignWorkspace && linked?.workspaceId !== foreignWorkspace)
+    setLinked({ workspaceId: foreignWorkspace, href: continuation ?? "/messages" });
+  // After the switch, the new workspace's navigator opens where the link goes.
+  if (linked && linked.workspaceId === organizationId) {
+    setLinked(undefined);
+    setArrival(linked.href);
+  }
+  const asking = !!linked && !!organizationId && linked.workspaceId !== organizationId;
+  useEffect(() => {
+    if (arrival) router.replace(asHref(arrival));
+  }, [arrival]);
 
   // Only the first check unmounts the workspace. A later revalidation keeps every tab's stack;
   // the auth provider covers the screen until private data is cleared for the new identity.
@@ -75,7 +93,7 @@ export function WorkspaceGate({ children }: { children: ReactNode }) {
     return <VerifyEmailScreen email={current.data.user.email} />;
   }
   if (!organizationId) return <WorkspaceSelection onOpened={() => router.replace("/messages")} />;
-  if (linkedWorkspace && linkedWorkspace !== organizationId) {
+  if (asking) {
     return (
       <View className="flex-1 justify-center gap-4 bg-background px-6">
         <Text className="text-xl font-semibold">Open another workspace?</Text>
@@ -87,11 +105,18 @@ export function WorkspaceGate({ children }: { children: ReactNode }) {
         )}
         <Button
           disabled={switchWorkspace.isPending}
-          onPress={() => switchWorkspace.mutate(linkedWorkspace)}
+          onPress={() => switchWorkspace.mutate(linked.workspaceId)}
         >
           <Text>{switchWorkspace.isPending ? "Switching." : "Switch workspace"}</Text>
         </Button>
-        <Button variant="ghost" onPress={() => router.replace("/messages")}>
+        <Button
+          variant="ghost"
+          disabled={switchWorkspace.isPending}
+          onPress={() => {
+            setLinked(undefined);
+            router.replace("/messages");
+          }}
+        >
           <Text>Stay here</Text>
         </Button>
       </View>

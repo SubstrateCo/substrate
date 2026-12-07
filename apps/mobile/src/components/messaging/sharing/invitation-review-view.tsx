@@ -4,9 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import type { SharingInvitation } from "@/features/messaging/types";
-import { SwitchField } from "@/features/records/ui/fields";
 import { MutationError } from "@/features/records/ui/states";
-import { Globe } from "lucide-react-native";
+import { Globe, RefreshCw } from "lucide-react-native";
 
 export type InvitationOutcome =
   | { kind: "pending" }
@@ -14,17 +13,16 @@ export type InvitationOutcome =
   | { kind: "approval-required" }
   | { kind: "accepted"; organizationId: string; conversationId: string | null; here: boolean };
 
+/** The web's connection invitation: who invites, your workspace, then Connect or Decline. */
 export function InvitationReviewView({
   invitation,
   organizations,
   organizationId,
-  confirmed,
   available,
   busy,
   error,
   outcome,
   onChooseOrganization,
-  onConfirmed,
   onAccept,
   onDecline,
   onOpen,
@@ -33,34 +31,41 @@ export function InvitationReviewView({
   invitation: SharingInvitation;
   organizations: { id: string; name: string }[];
   organizationId: string;
-  confirmed: boolean;
   available: boolean;
   busy: boolean;
   error: unknown;
   outcome: InvitationOutcome;
   onChooseOrganization: () => void;
-  onConfirmed: (value: boolean) => void;
   onAccept: () => void;
   onDecline: () => void;
   onOpen: () => void;
   onCheckApproval: () => void;
 }) {
   const workspace = organizations.find((org) => org.id === organizationId)?.name;
+  const respond = outcome.kind === "pending" && available;
   return (
-    <View className="gap-4">
-      <View className="flex-row gap-3 rounded-lg border border-border p-3">
-        <Icon as={Globe} className="mt-0.5 size-4 text-muted-foreground" />
-        <View className="flex-1 gap-1">
-          <Text className="text-sm">
-            <Text className="text-sm font-medium">{invitation.hostName}</Text> invited your
-            organization to connect.
-          </Text>
-          <Text className="text-xs text-muted-foreground">{`Invited email: ${invitation.email}`}</Text>
-          <Text className="text-xs text-muted-foreground">
-            An owner or admin must approve for your workspace. Other members can request approval.
-          </Text>
+    <View className="gap-5">
+      {respond ? (
+        <View className="flex-row items-start gap-3 rounded-lg border border-border p-3">
+          <View className="size-8 items-center justify-center rounded-lg bg-muted">
+            <Icon as={Globe} className="size-4 text-foreground" />
+          </View>
+          <View className="min-w-0 flex-1 gap-1">
+            <Text className="text-sm">
+              <Text className="text-sm font-medium">{invitation.hostName}</Text> invited your
+              organization to connect.
+            </Text>
+            <Text className="text-sm text-muted-foreground">{`Invited email: ${invitation.email}`}</Text>
+            <Text className="text-sm text-muted-foreground">
+              Once connected, either organization can share channels with the other. An owner or
+              admin of your workspace accepts. Other members can request their approval.
+            </Text>
+          </View>
         </View>
-      </View>
+      ) : null}
+      {outcome.kind === "pending" && !available ? (
+        <Text className="text-sm text-muted-foreground">{invitationCopy(false).description}</Text>
+      ) : null}
       {outcome.kind === "declined" ? (
         <Text className="text-sm" accessibilityRole="alert">
           Invitation declined. No access was granted.
@@ -69,10 +74,11 @@ export function InvitationReviewView({
       {outcome.kind === "approval-required" ? (
         <View className="gap-2">
           <Text className="text-sm" accessibilityRole="alert">
-            Approval requested. An owner or admin of your workspace must approve this connection. No
-            access has been granted yet.
+            Approval requested. An owner or admin of your workspace must approve this connection in
+            External collaboration settings. No access has been granted yet.
           </Text>
-          <Button variant="outline" onPress={onCheckApproval}>
+          <Button variant="outline" size="lg" onPress={onCheckApproval}>
+            <Icon as={RefreshCw} className="size-4 text-foreground" />
             <Text>Check approval</Text>
           </Button>
         </View>
@@ -80,23 +86,16 @@ export function InvitationReviewView({
       {outcome.kind === "accepted" ? (
         <View className="gap-2">
           <Text className="text-sm" accessibilityRole="alert">
-            {outcome.here
-              ? "Invitation accepted."
-              : "Invitation accepted in another workspace. Switch to it to open the conversation."}
+            Invitation accepted.
           </Text>
           {!outcome.here || outcome.conversationId ? (
-            <Button onPress={onOpen} disabled={busy}>
-              <Text>{outcome.here ? "Open conversation" : "Switch workspace"}</Text>
+            <Button size="lg" onPress={onOpen} disabled={busy}>
+              <Text>Continue setup</Text>
             </Button>
           ) : null}
         </View>
       ) : null}
-      {outcome.kind === "pending" && !available ? (
-        <Text className="text-sm text-muted-foreground">
-          This invitation has expired or was already answered.
-        </Text>
-      ) : null}
-      {outcome.kind === "pending" && available ? (
+      {respond ? (
         <>
           <View className="gap-1.5">
             <Text className="text-sm font-medium">Your workspace</Text>
@@ -107,23 +106,39 @@ export function InvitationReviewView({
               accessibilityLabel={`Your workspace: ${workspace ?? "not chosen"}`}
               className="justify-start"
             >
-              <Text>{workspace ?? "Choose your workspace"}</Text>
+              <Text className={workspace ? undefined : "text-muted-foreground"}>
+                {workspace ?? "Choose your workspace"}
+              </Text>
             </Button>
           </View>
-          <SwitchField
-            label="I understand that our organizations will be connected. Channels are shared separately."
-            checked={confirmed}
-            onChange={(value) => !busy && onConfirmed(value)}
-          />
           <MutationError error={error} />
-          <Button disabled={busy || !organizationId || !confirmed} onPress={onAccept}>
-            <Text>{busy ? "Working." : "Accept invitation"}</Text>
-          </Button>
-          <Button variant="outline" disabled={busy} onPress={onDecline}>
-            <Text>Decline invitation</Text>
-          </Button>
+          <View className="gap-2">
+            <Button size="lg" disabled={busy || !organizationId} onPress={onAccept}>
+              <Text>Connect organizations</Text>
+            </Button>
+            <Button variant="outline" size="lg" disabled={busy} onPress={onDecline}>
+              <Text>Decline invitation</Text>
+            </Button>
+          </View>
         </>
-      ) : null}
+      ) : (
+        <MutationError error={error} />
+      )}
     </View>
   );
+}
+
+/** The screen title and description, as the web shows them above the invitation. */
+export function invitationCopy(available: boolean) {
+  return available
+    ? {
+        title: "Connection invitation",
+        description:
+          "Connect from your own workspace. You won't become a member of the inviting workspace.",
+      }
+    : {
+        title: "This invitation isn't available",
+        description:
+          "It may have expired or been sent to another email. Sign in with the invited email, or ask the sender for a new invitation.",
+      };
 }

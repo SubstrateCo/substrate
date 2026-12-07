@@ -14,8 +14,8 @@ import {
 import { messagingKeys } from "../../keys";
 import { useMessagingScope } from "../../scope";
 import { useRefreshMessaging } from "../use-refresh-messaging";
+import { refreshWorkLinks } from "../../references/work-links";
 import { appendNewMessages, latestHistoryKey } from "./new-messages";
-import { queryKeys } from "@/queries/keys";
 
 export function useSendMessage(organizationId: string, conversationId: string, threadId?: string) {
   const scope = useMessagingScope(organizationId);
@@ -62,7 +62,7 @@ export function useMessageRowMutations(organizationId: string, messageId: string
     }),
     unlink: useMutation({
       mutationFn: (entityId: string) => detachWork({ organizationId, messageId, entityId }),
-      onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.workspace(scope) }),
+      onSuccess: (_result, entityId) => refreshWorkLinks(client, scope, [entityId]),
     }),
   };
 }

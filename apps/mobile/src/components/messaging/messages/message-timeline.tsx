@@ -14,13 +14,15 @@ import {
   useState,
   type ReactElement,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { ActivityIndicator, FlatList, View, type ViewToken } from "react-native";
 
-import { keyboardDismissProps } from "../shared/keyboard";
+import { interactiveDismissProps, KeyboardDismissArea } from "../shared/keyboard";
 import { MessageItem, type MessageNavigation, type SettleThread } from "./message-item";
 import { DayDivider, UnreadDivider } from "./message-row";
 import { MessageRun } from "./message-run";
+import { usePendingAgentReply } from "@/components/agent-work/conversation";
 import { useEnterMotion } from "@/components/motion";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -87,6 +89,7 @@ export function MessageTimeline({
   below,
   onVisibleMessages,
   onJumpToLatest,
+  showMessageRef,
 }: {
   organizationId: string;
   conversationId: string;
@@ -110,6 +113,8 @@ export function MessageTimeline({
   /** The messages on screen, for views that follow what the person sees. */
   onVisibleMessages?: (messageIds: readonly string[]) => void;
   onJumpToLatest?: () => void;
+  /** Set to a function that scrolls the list to a loaded message. */
+  showMessageRef?: RefObject<((messageId: string) => void) | null>;
 }) {
   const { query, pages, messages } = useMessageHistory(
     organizationId,
@@ -128,6 +133,10 @@ export function MessageTimeline({
   const [cachedAtMount] = useState(() => !!query.data);
   const fade = useEnterMotion("fade");
   const settleThread = useSettleThread(organizationId);
+  const pendingAgentReply = usePendingAgentReply();
+  const previous = new Map(
+    messages.slice(1).map((message, index) => [message.id, messages[index]!.id]),
+  );
   const settle: SettleThread = {
     pending: settleThread.isPending,
     toggle: (message) => {
@@ -140,8 +149,8 @@ export function MessageTimeline({
               errorText(
                 error,
                 message.settledAt
-                  ? "The thread couldn't be reopened. Try again."
-                  : "The thread couldn't be settled. Try again.",
+                  ? "The thread couldn’t be reopened. Try again."
+                  : "The thread couldn’t be settled. Try again.",
               ),
             ),
         },
@@ -185,6 +194,11 @@ export function MessageTimeline({
   useLayoutEffect(() => {
     report.current = onVisibleMessages;
     dividerIndex.current = divider;
+    if (!showMessageRef) return;
+    showMessageRef.current = (messageId) => {
+      const index = items.findIndex((item) => idsOf(item.entry).includes(messageId));
+      if (index >= 0) list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
+    };
   });
   // FlatList requires the same viewability handler for its whole life.
   const [viewability] = useState(() => ({
@@ -236,10 +250,12 @@ export function MessageTimeline({
 
   const skeleton = useDelayed(query.isPending, skeletonDelayMs);
   if (query.isPending)
-    return skeleton ? (
-      <LoadingRows label={threadId ? "Loading replies" : "Loading messages"} />
-    ) : (
-      <View className="flex-1" />
+    return (
+      <View className="flex-1">
+        {skeleton ? (
+          <LoadingRows label={threadId ? "Loading replies" : "Loading messages"} />
+        ) : null}
+      </View>
     );
   if (query.error && !messages.length && !header)
     return (
@@ -250,6 +266,7 @@ export function MessageTimeline({
       />
     );
 
+  // Agent work under a message sits between it and the next one, so the next one shows its author.
   const renderMessage = (message: Message, grouped: boolean) => (
     <MessageItem
       organizationId={organizationId}
@@ -258,7 +275,7 @@ export function MessageTimeline({
       context={contexts.byMessage.get(message.id)}
       contextLoading={contexts.loading}
       contextError={contexts.error}
-      grouped={grouped}
+      grouped={grouped && !pendingAgentReply(previous.get(message.id) ?? "")}
       highlighted={message.id === aroundMessageId}
       canPost={canPost}
       canMoveThread={canMoveThreads}
@@ -284,99 +301,101 @@ export function MessageTimeline({
   return (
     <View style={{ flex: 1 }}>
       <Animated.View style={{ flex: 1 }} entering={cachedAtMount ? undefined : fade}>
-        <FlatList
-          ref={list}
-          inverted
-          data={items}
-          keyExtractor={(item) => item.key}
-          {...keyboardDismissProps}
-          contentContainerClassName="pb-2"
-          initialNumToRender={Math.max(10, targetIndex + 4)}
-          maxToRenderPerBatch={8}
-          windowSize={11}
-          viewabilityConfig={viewability.viewabilityConfig}
-          onViewableItemsChanged={viewability.onViewableItemsChanged}
-          onScroll={({ nativeEvent }) => {
-            const next = nativeEvent.contentOffset.y > awayOffset;
-            if (next === away) return;
-            setAway(next);
-            if (next) setAwayFrom(latestId);
-          }}
-          scrollEventThrottle={64}
-          onEndReached={() =>
-            query.hasNextPage && !query.isFetchingNextPage && void query.fetchNextPage()
-          }
-          onEndReachedThreshold={1.5}
-          onScrollToIndexFailed={({ index, averageItemLength }) =>
-            list.current?.scrollToOffset({ offset: index * averageItemLength, animated: false })
-          }
-          renderItem={({ item }) => {
-            const { entry } = item;
-            const first = entry.kind === "message" ? entry.message : entry.rows[0]!.message;
-            return (
-              <View>
-                {item.dayDivider ? <DayDivider date={first.createdAt} /> : null}
-                {item.unreadDivider ? <UnreadDivider /> : null}
-                {entry.kind === "message" ? renderMessage(entry.message, entry.grouped) : null}
-                {entry.kind === "message" ? null : (
-                  <MessageRun
-                    title={runTitle(entry)}
-                    description={
-                      entry.kind === "settled-run"
-                        ? `Settled by ${settledByNames(entry.rows)}`
-                        : `Deleted by ${listNames(entry.authors.map((author) => author.authorName))}`
-                    }
-                    createdAt={first.createdAt}
-                    authors={entry.authors}
-                    unread={entry.rows.reduce(
-                      (total, { message }) => total + (unreadReplies?.get(message.id) ?? 0),
-                      0,
-                    )}
-                    open={openRuns.has(entry.id)}
-                    onOpenChange={(open) => toggleRun(entry.id, open)}
-                  >
-                    {entry.rows.map((row) => (
-                      <View key={row.message.id}>{renderMessage(row.message, row.grouped)}</View>
-                    ))}
-                  </MessageRun>
-                )}
-              </View>
-            );
-          }}
-          ListFooterComponent={
-            <View>
-              {query.isFetchingNextPage ? (
-                <View className="items-center py-3" accessibilityLabel="Loading older messages">
-                  <ActivityIndicator />
+        <KeyboardDismissArea>
+          <FlatList
+            ref={list}
+            inverted
+            data={items}
+            keyExtractor={(item) => item.key}
+            {...interactiveDismissProps}
+            contentContainerClassName="pb-2"
+            initialNumToRender={Math.max(10, targetIndex + 4)}
+            maxToRenderPerBatch={8}
+            windowSize={11}
+            viewabilityConfig={viewability.viewabilityConfig}
+            onViewableItemsChanged={viewability.onViewableItemsChanged}
+            onScroll={({ nativeEvent }) => {
+              const next = nativeEvent.contentOffset.y > awayOffset;
+              if (next === away) return;
+              setAway(next);
+              if (next) setAwayFrom(latestId);
+            }}
+            scrollEventThrottle={64}
+            onEndReached={() =>
+              query.hasNextPage && !query.isFetchingNextPage && void query.fetchNextPage()
+            }
+            onEndReachedThreshold={1.5}
+            onScrollToIndexFailed={({ index, averageItemLength }) =>
+              list.current?.scrollToOffset({ offset: index * averageItemLength, animated: false })
+            }
+            renderItem={({ item }) => {
+              const { entry } = item;
+              const first = entry.kind === "message" ? entry.message : entry.rows[0]!.message;
+              return (
+                <View>
+                  {item.dayDivider ? <DayDivider date={first.createdAt} /> : null}
+                  {item.unreadDivider ? <UnreadDivider /> : null}
+                  {entry.kind === "message" ? renderMessage(entry.message, entry.grouped) : null}
+                  {entry.kind === "message" ? null : (
+                    <MessageRun
+                      title={runTitle(entry)}
+                      description={
+                        entry.kind === "settled-run"
+                          ? `Settled by ${settledByNames(entry.rows)}`
+                          : `Deleted by ${listNames(entry.authors.map((author) => author.authorName))}`
+                      }
+                      createdAt={first.createdAt}
+                      authors={entry.authors}
+                      unread={entry.rows.reduce(
+                        (total, { message }) => total + (unreadReplies?.get(message.id) ?? 0),
+                        0,
+                      )}
+                      open={openRuns.has(entry.id)}
+                      onOpenChange={(open) => toggleRun(entry.id, open)}
+                    >
+                      {entry.rows.map((row) => (
+                        <View key={row.message.id}>{renderMessage(row.message, row.grouped)}</View>
+                      ))}
+                    </MessageRun>
+                  )}
                 </View>
-              ) : null}
-              {query.isFetchNextPageError ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="self-center"
-                  onPress={() => void query.fetchNextPage()}
-                >
-                  <Text>Load older messages</Text>
-                </Button>
-              ) : null}
-              {header}
-              {!query.hasNextPage && !messages.length && !header ? (
-                <EmptyState title={emptyTitle} description={emptyDescription} />
-              ) : null}
-            </View>
-          }
-          ListHeaderComponent={
-            query.error ? (
-              <ErrorState
-                compact
-                error={query.error}
-                noun="new messages"
-                onRetry={() => void query.refetch()}
-              />
-            ) : null
-          }
-        />
+              );
+            }}
+            ListFooterComponent={
+              <View>
+                {query.isFetchingNextPage ? (
+                  <View className="items-center py-3" accessibilityLabel="Loading older messages">
+                    <ActivityIndicator />
+                  </View>
+                ) : null}
+                {query.isFetchNextPageError ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="self-center"
+                    onPress={() => void query.fetchNextPage()}
+                  >
+                    <Text>Load older messages</Text>
+                  </Button>
+                ) : null}
+                {header}
+                {!query.hasNextPage && !messages.length && !header ? (
+                  <EmptyState title={emptyTitle} description={emptyDescription} />
+                ) : null}
+              </View>
+            }
+            ListHeaderComponent={
+              query.error ? (
+                <ErrorState
+                  compact
+                  error={query.error}
+                  noun="new messages"
+                  onRetry={() => void query.refetch()}
+                />
+              ) : null
+            }
+          />
+        </KeyboardDismissArea>
       </Animated.View>
       {anchored && onJumpToLatest ? (
         <FloatingAction icon={ArrowDown} label="Jump to latest" onPress={onJumpToLatest} />

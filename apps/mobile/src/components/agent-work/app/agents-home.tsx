@@ -45,7 +45,7 @@ function NavRow({
       className="min-h-12 flex-row items-center gap-3 px-4 active:bg-row-hover"
     >
       <Icon as={icon} className="size-5 text-muted-foreground" />
-      <Text className="flex-1 text-[15px]" numberOfLines={1}>
+      <Text className="flex-1 text-sm" numberOfLines={1}>
         {label}
       </Text>
       {trailing}
@@ -79,7 +79,7 @@ function AgentRow({
         {line ? <WorkIndicator tone={line.tone} label={line.label} /> : null}
       </View>
       <View className="min-w-0 flex-1">
-        <Text className="text-[15px] font-medium" numberOfLines={1}>
+        <Text className="text-sm font-medium" numberOfLines={1}>
           {agent.name}
         </Text>
         {subtitle ? (

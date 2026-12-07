@@ -101,22 +101,20 @@ export function PreferencesSettings() {
                 key={slot}
                 variant="outline"
                 size="icon"
-                className="size-11"
                 accessibilityLabel={`Replace ${name}`}
                 onPress={() => setReplacing(slot)}
               >
-                <Text className="text-lg">{emoji}</Text>
+                <Text className="text-lg leading-none">{emoji}</Text>
               </Button>
             ))}
             {emojis.join() !== defaultQuickReactions.join() ? (
               <Button
                 variant="ghost"
-                size="icon"
-                className="size-11"
+                size="icon-sm"
                 accessibilityLabel="Reset quick reactions"
                 onPress={() => setQuickReactions([...defaultQuickReactions])}
               >
-                <Icon as={RotateCcw} className="size-4 text-muted-foreground" />
+                <Icon as={RotateCcw} />
               </Button>
             ) : null}
           </View>

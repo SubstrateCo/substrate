@@ -39,7 +39,7 @@ export function useStopTurn(scope: QueryScope, turn?: AgentWorkTurnView) {
             const feedback = captureToast();
             haptic("destructive");
             stop.mutate(turn.id, {
-              onError: (error) => feedback.error(errorText(error, "We couldn't stop this work.")),
+              onError: (error) => feedback.error(errorText(error, "We couldn’t stop this work.")),
             });
           }
         : undefined,
@@ -115,7 +115,7 @@ function LiveTurnStatus({
         <Button
           variant="ghost"
           size="icon"
-          className="ml-auto size-8"
+          className="ml-auto"
           disabled={stopping}
           accessibilityLabel="Stop run"
           onPress={onStop}

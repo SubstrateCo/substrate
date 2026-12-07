@@ -10,6 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { agentStatusOptions } from "./queries";
+import { useRealtimeLive } from "@/features/presence/use-presence";
 import type { QueryScope } from "@/queries/keys";
 import { needsYouOptions } from "@/queries/workspace/options";
 
@@ -19,7 +20,10 @@ import { needsYouOptions } from "@/queries/workspace/options";
  */
 export function useNeedsYou(scope: QueryScope, { statusEnabled = true } = {}) {
   const needsYou = useQuery(needsYouOptions(scope));
-  const statuses = useQuery({ ...agentStatusOptions(scope), enabled: statusEnabled });
+  const statuses = useQuery({
+    ...agentStatusOptions(scope, useRealtimeLive()),
+    enabled: statusEnabled,
+  });
   const [held, setHeld] = useState<readonly AgentStatusView[]>([]);
   const next = needsYouAgentsShown(held, needsYou.data, statuses);
   if (next.held !== held) setHeld(next.held);

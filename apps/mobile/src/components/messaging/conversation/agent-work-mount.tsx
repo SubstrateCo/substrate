@@ -24,7 +24,11 @@ export type AgentWorkMountProps = {
   conversation: Conversation;
   /** Set on a thread screen: the thread's root message. */
   threadId?: string;
+  /** The messages the timeline has loaded; work anchors to the newest of them. */
+  messageIds: ReadonlySet<string>;
   visibleMessages: VisibleMessages;
+  /** Scrolls the timeline to a message. */
+  onShowMessage?: (messageId: string) => void;
   children: (slots: AgentWorkSlots) => ReactNode;
 };
 

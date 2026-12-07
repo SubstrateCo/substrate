@@ -64,7 +64,6 @@ export function AuthNavButton({
     <Button
       variant="ghost"
       size="sm"
-      className="min-h-9 px-2.5"
       disabled={disabled}
       accessibilityLabel={accessibilityLabel}
       onPress={onPress}

@@ -1,7 +1,13 @@
 import { useState } from "react";
+import { View } from "react-native";
 
-import { InvitationReviewView, type InvitationOutcome } from "./invitation-review-view";
+import {
+  invitationCopy,
+  InvitationReviewView,
+  type InvitationOutcome,
+} from "./invitation-review-view";
 import { authClient } from "@/api/auth-client";
+import { Text } from "@/components/ui/text";
 import {
   useSharingDecision,
   useSharingInvitation,
@@ -13,17 +19,19 @@ export function InvitationReview({
   organizationId,
   invitationId,
   onOpenConversation,
+  intro = false,
 }: {
   organizationId: string;
   invitationId: string;
   onOpenConversation: (conversationId: string) => void;
+  /** Shows the web screen's title and description above the invitation. */
+  intro?: boolean;
 }) {
   const invitation = useSharingInvitation(organizationId, invitationId);
   const organizations = authClient.useListOrganizations();
   const { accept, decline } = useSharingDecision(organizationId, invitationId);
   const [chosen, setChosen] = useState<string>();
   const [choosing, setChoosing] = useState(false);
-  const [confirmed, setConfirmed] = useState(false);
   const [openedAt] = useState(Date.now);
   const [switching, setSwitching] = useState<{ pending: boolean; error?: unknown }>({
     pending: false,
@@ -80,19 +88,26 @@ export function InvitationReview({
     });
   };
 
+  const copy = invitationCopy(available || outcome.kind !== "pending");
   return (
     <>
+      {intro ? (
+        <View className="gap-1.5">
+          <Text className="text-xl font-semibold" accessibilityRole="header">
+            {copy.title}
+          </Text>
+          <Text className="text-sm text-muted-foreground">{copy.description}</Text>
+        </View>
+      ) : null}
       <InvitationReviewView
         invitation={data}
         organizations={organizations.data ?? []}
         organizationId={target}
-        confirmed={confirmed}
         available={available}
         busy={accept.isPending || decline.isPending || switching.pending}
         error={accept.error ?? decline.error ?? switching.error ?? organizations.error}
         outcome={outcome}
         onChooseOrganization={() => setChoosing(true)}
-        onConfirmed={setConfirmed}
         onAccept={() => accept.mutate(target)}
         onDecline={() => decline.mutate()}
         onOpen={() => void open()}

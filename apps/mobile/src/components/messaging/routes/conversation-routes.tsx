@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ConversationList } from "../conversation-list/conversation-list";
 import { MessagingScreen } from "../conversation/messaging-screen";
 import { ThreadScreen } from "../thread/thread-screen";
+import { ConversationAgentWorkMount } from "@/components/agent-work/conversation";
 import { WorkspaceScreen } from "@/components/workspace/screen";
 import { SourceMessageActionSheet } from "@/components/workspace/source-message-action";
 import type { MessageSource } from "@/features/messaging/types";
@@ -71,6 +72,7 @@ export function ConversationRoute() {
         onOpenConversation={navigation.openTarget}
         onOpenMessage={openMessage}
         onCreateFromMessage={source.open}
+        agentWork={ConversationAgentWorkMount}
       />
       {source.sheet}
     </WorkspaceScreen>
@@ -95,6 +97,7 @@ export function ThreadRoute() {
         onOpenConversation={navigation.openTarget}
         onOpenMessage={openMessage}
         onCreateFromMessage={source.open}
+        agentWork={ConversationAgentWorkMount}
       />
       {source.sheet}
     </>

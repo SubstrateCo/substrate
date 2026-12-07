@@ -50,7 +50,7 @@ export function MembersSection({
             <PresenceDot state={presence[member.actorId] ?? "unknown"} compact />
           </View>
         )}
-        <Text className="shrink text-[15px] font-normal" numberOfLines={1}>
+        <Text className="shrink text-sm" numberOfLines={1}>
           {member.userId === viewerId ? `${member.name} (you)` : member.name}
         </Text>
         {member.type === "agent" ? (

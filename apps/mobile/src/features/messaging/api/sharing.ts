@@ -24,3 +24,11 @@ export const acceptSharingInvitation = (json: { invitationId: string; organizati
   readResult(sharing.accept.$post({ json }));
 export const declineSharingInvitation = (json: { invitationId: string }) =>
   readResult(sharing.decline.$post({ json }));
+export const listSharedConversations = (query: { organizationId: string }, signal?: AbortSignal) =>
+  readResult(sharing.conversations.$get({ query }, init(signal)));
+export const inviteConnection = (json: { organizationId: string; email: string }) =>
+  readResult(api.connections.invite.$post({ json }));
+export const revokeConnection = (json: { organizationId: string; invitationId: string }) =>
+  readResult(api.connections.revoke.$post({ json }));
+export const disconnectConnection = (json: { organizationId: string; connectionId: string }) =>
+  readResult(api.connections.disconnect.$post({ json }));

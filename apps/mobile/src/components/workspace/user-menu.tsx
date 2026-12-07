@@ -44,15 +44,9 @@ function MenuRow({
   disabled?: boolean;
 }) {
   return (
-    <Button
-      variant="ghost"
-      pressScale={false}
-      disabled={disabled}
-      className="min-h-12 justify-start gap-3 px-3"
-      onPress={onPress}
-    >
-      <Icon as={icon} className="size-4 text-muted-foreground" />
-      <Text className="font-normal">{label}</Text>
+    <Button variant="ghost" disabled={disabled} className="w-full justify-start" onPress={onPress}>
+      <Icon as={icon} className="text-muted-foreground" />
+      <Text>{label}</Text>
     </Button>
   );
 }
@@ -145,7 +139,7 @@ export function UserMenuPage({
             pressScale={false}
             accessibilityLabel={`Availability, ${availabilityLabels[choice]}`}
             disabled={update.isPending}
-            className="min-h-12 flex-row items-center gap-2 rounded-md px-2 active:bg-row-hover"
+            className="min-h-11 flex-row items-center gap-2 rounded-md px-2 active:bg-row-hover"
             onPress={onAvailability}
           >
             <Text className="flex-1 text-sm">{availabilityLabels[choice]}</Text>
@@ -157,7 +151,7 @@ export function UserMenuPage({
           </Pressable>
         ) : (
           <Text role="status" className="px-2 py-3 text-sm text-muted-foreground">
-            {preferencesError ? "Availability unavailable" : "Loading availability."}
+            {preferencesError ? "Availability unavailable" : "Loading availability…"}
           </Text>
         )}
         <FormMessage error={update.error} errorDescription="Could not save availability." />
@@ -208,9 +202,8 @@ export function AvailabilityPage({
         <Button
           key={value}
           variant="ghost"
-          pressScale={false}
           accessibilityState={{ selected: value === choice }}
-          className="min-h-12 justify-start gap-3 px-3"
+          className="w-full justify-start"
           onPress={() => {
             haptic("selection");
             onChosen();
@@ -218,7 +211,7 @@ export function AvailabilityPage({
           }}
         >
           <Text className="flex-1 font-normal">{availabilityLabels[value]}</Text>
-          {value === choice ? <Icon as={Check} className="size-4 text-primary" /> : null}
+          {value === choice ? <Icon as={Check} className="text-foreground" /> : null}
         </Button>
       ))}
     </View>

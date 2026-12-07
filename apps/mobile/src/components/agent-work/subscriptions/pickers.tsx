@@ -96,7 +96,7 @@ export function SubscriptionConversationPicker({
   );
   let placeholder = "Choose a channel or group";
   if (conversations.isPending) placeholder = "Loading conversations…";
-  else if (conversations.error) placeholder = "Couldn't load conversations";
+  else if (conversations.error) placeholder = "Couldn’t load conversations";
   else if (!choices.length) placeholder = "No channels or groups";
   return (
     <SelectField

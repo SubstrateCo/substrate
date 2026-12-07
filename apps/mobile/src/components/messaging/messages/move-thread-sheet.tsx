@@ -35,8 +35,8 @@ export function MoveThreadSheet({
   const channels = threadDestinations(conversations.data ?? [], conversationId);
   const destination = channels.find((channel) => channel.id === destinationId);
   let empty = "No other channel";
-  if (conversations.isPending) empty = "Loading channels.";
-  else if (conversations.error) empty = "Couldn't load channels";
+  if (conversations.isPending) empty = "Loading channels…";
+  else if (conversations.error) empty = "Couldn’t load channels";
   return (
     <FormSheet
       title="Move thread to another channel"
@@ -79,10 +79,10 @@ export function MoveThreadSheet({
                   haptic("selection");
                   setDestinationId(channel.id);
                 }}
-                className="min-h-12 justify-start gap-3 rounded-none border-b border-border px-1"
+                className="min-h-11 justify-start gap-3 rounded-none border-b border-border px-1"
               >
                 <Icon as={Hash} className="size-4 text-muted-foreground" />
-                <Text className="flex-1 text-[15px] font-normal" numberOfLines={1}>
+                <Text className="flex-1 text-sm" numberOfLines={1}>
                   {conversationLabel(channel)}
                 </Text>
                 {selected ? <Icon as={Check} className="size-4 text-primary" /> : null}

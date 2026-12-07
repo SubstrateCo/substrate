@@ -89,13 +89,12 @@ function InviteForm({
       <View className="gap-2">
         <Text className="text-sm font-medium">Role</Text>
         <Button
-          variant="outline"
-          className="min-h-11 justify-between"
+          variant="field"
           accessibilityLabel={`Role, ${roleOption.label}`}
           onPress={() => setChoosingRole(true)}
         >
-          <Text className="font-normal">{roleOption.label}</Text>
-          <Icon as={ChevronDown} className="size-4 text-muted-foreground" />
+          <Text>{roleOption.label}</Text>
+          <Icon as={ChevronDown} className="text-muted-foreground" />
         </Button>
         <Text className="text-sm text-muted-foreground">{roleOption.description}</Text>
       </View>
@@ -236,7 +235,6 @@ export function OrganizationInvitationsSettings() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="size-10"
                       accessibilityLabel={`Copy invite link for ${invitation.email}`}
                       disabled={link.isPending}
                       onPress={() => copyLink(invitation)}
@@ -247,7 +245,6 @@ export function OrganizationInvitationsSettings() {
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="size-10"
                     accessibilityLabel={`Resend invitation to ${invitation.email}`}
                     disabled={busy}
                     onPress={() => send(invitation.email, invitation.role, true)}
@@ -257,7 +254,6 @@ export function OrganizationInvitationsSettings() {
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="size-10"
                     accessibilityLabel={`Cancel invitation to ${invitation.email}`}
                     disabled={busy}
                     onPress={() => setConfirming(invitation)}

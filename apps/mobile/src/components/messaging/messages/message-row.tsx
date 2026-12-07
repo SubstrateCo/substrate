@@ -1,12 +1,20 @@
+import type { WorkMood } from "@substrate/contracts/agent-work/presentation/status";
+
 import type { ReactNode } from "react";
-import { Platform, View } from "react-native";
+import { View } from "react-native";
 
 import { AgentFace } from "../shared/agent-face";
 import { PersonAvatar } from "../shared/person-avatar";
-import { MessagePressable, useScreenReaderEnabled } from "@/components/gestures/message-pressable";
+import {
+  MessageAgentBadge,
+  MessageAgentStatus,
+  useMessageAgentMood,
+} from "@/components/agent-work/conversation";
+import { MessagePressable } from "@/components/gestures/message-pressable";
 import { useArrivedLive, useEnterMotion } from "@/components/motion";
 import { Button } from "@/components/ui/button";
 import { CountBadge } from "@/components/ui/count-badge";
+import { Pressable } from "@/components/ui/pressable";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { countLabel, dayLabel, messageTime } from "@/features/messaging/format";
@@ -47,18 +55,35 @@ export function UnreadDivider() {
 export function MessageAvatar({
   message,
   presence,
+  mood,
 }: {
   message: Pick<Message, "authorType" | "authorName" | "authorAvatar" | "authorImage">;
   presence?: ReactNode;
+  mood?: WorkMood;
 }) {
+  // The web message author's `ActorAvatar size="lg"`.
   return (
     <View>
       {message.authorType === "agent" ? (
-        <AgentFace name={message.authorName} code={message.authorAvatar} />
+        <AgentFace name={message.authorName} code={message.authorAvatar} mood={mood} size="lg" />
       ) : (
-        <PersonAvatar name={message.authorName} image={message.authorImage} />
+        <PersonAvatar name={message.authorName} image={message.authorImage} size="lg" />
       )}
       {presence}
+    </View>
+  );
+}
+
+/**
+ * A message's author avatar with the agent's work mood and work dot. Reading them here, not in the
+ * row, keeps agent work changes from rendering whole message rows again.
+ */
+function AuthorAvatar({ message, presence }: { message: Message; presence?: ReactNode }) {
+  const mood = useMessageAgentMood(message.id);
+  return (
+    <View className="relative">
+      <MessageAvatar message={message} presence={presence} mood={mood ?? undefined} />
+      <MessageAgentBadge messageId={message.id} />
     </View>
   );
 }
@@ -90,12 +115,12 @@ export function MessageRow({
   onThreadPreload?: () => void;
 }) {
   const deleted = !!message.deletedAt;
-  const screenReader = useScreenReaderEnabled();
-  const showMore = !!onActions && (Platform.OS === "web" || screenReader);
+  // The web phone layout shows this button on every message, beside the long press.
+  const showMore = !!onActions;
   // An agent's reply that arrives while the person watches fades in, as on the web.
   const arrived = useArrivedLive(message.createdAt) && message.authorType === "agent";
   const entering = useEnterMotion("fade");
-  const avatar = <MessageAvatar message={message} presence={presence} />;
+  const avatar = <AuthorAvatar message={message} presence={presence} />;
   const replies = countLabel(message.replyCount, "reply", "replies");
   return (
     <Animated.View entering={arrived ? entering : undefined}>
@@ -104,29 +129,30 @@ export function MessageRow({
         testID={`message-${message.id}`}
         className={cn(
           "flex-row gap-3 px-4",
-          grouped ? "py-0.5" : "pb-0.5 pt-3",
-          highlighted && "bg-primary/10",
+          grouped ? "py-0.5" : "pb-0.5 pt-2",
+          showMore && "pr-12",
+          highlighted && "bg-row-selected",
         )}
       >
-        <View className="w-8">
+        {highlighted ? <View className="absolute inset-y-0 left-0 w-0.5 bg-primary" /> : null}
+        <View className="w-9 flex-row justify-end">
           {!grouped && onAuthor ? (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-8 rounded-full p-0"
+            <Pressable
+              className="mt-0.5"
               onPress={onAuthor}
+              accessibilityRole="button"
               accessibilityLabel={`Profile of ${message.authorName}`}
               hitSlop={8}
             >
               {avatar}
-            </Button>
+            </Pressable>
           ) : null}
-          {!grouped && !onAuthor ? avatar : null}
+          {!grouped && !onAuthor ? <View className="mt-0.5">{avatar}</View> : null}
         </View>
         <View className="min-w-0 flex-1">
           {!grouped ? (
-            <View className="flex-row items-baseline gap-2">
-              <Text className="shrink text-[15px] font-semibold" numberOfLines={1}>
+            <View className="flex-row flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <Text className="shrink text-sm font-semibold" numberOfLines={1}>
                 {message.authorName}
               </Text>
               <Text className="text-xs text-muted-foreground">
@@ -137,27 +163,29 @@ export function MessageRow({
                   <Text className="text-xs text-muted-foreground">External</Text>
                 </View>
               ) : null}
+              {message.authorType === "agent" ? (
+                <View className="min-w-0 flex-1 flex-row self-center">
+                  <MessageAgentStatus messageId={message.id} />
+                </View>
+              ) : null}
             </View>
           ) : null}
           {deleted ? (
-            <Text className="text-[15px] italic text-muted-foreground">
-              This message was deleted.
-            </Text>
+            <Text className="text-sm italic text-muted-foreground">Message deleted</Text>
           ) : (
             children
           )}
           {onThread && message.replyCount > 0 ? (
             <Button
-              variant="ghost"
-              accessibilityRole="button"
+              variant="link"
+              size="xs"
+              className="mt-1 self-start"
               accessibilityLabel={unreadReplies ? `${replies}, ${unreadReplies} new` : replies}
               onPress={onThread}
               onPressIn={onThreadPreload}
-              className="min-h-11 flex-row items-center gap-1.5 self-start px-0 py-0"
-              hitSlop={4}
             >
-              <Icon as={MessageSquare} className="size-4 text-primary" />
-              <Text className="text-sm font-medium tabular-nums text-primary">{replies}</Text>
+              <Icon as={MessageSquare} />
+              <Text className="tabular-nums">{replies}</Text>
               {unreadReplies > 0 ? (
                 <CountBadge
                   label={`${unreadReplies > 99 ? "99+" : unreadReplies} new`}
@@ -169,21 +197,17 @@ export function MessageRow({
           ) : null}
         </View>
         {showMore ? (
-          <Button
-            variant="outline"
-            size="icon"
-            className={cn(
-              "absolute right-3 top-1 size-8 rounded-md",
-              Platform.select({
-                web: "opacity-0 focus-visible:opacity-100 group-hover/message:opacity-100",
-              }),
-            )}
-            hitSlop={8}
-            onPress={onActions}
-            accessibilityLabel="Open message actions"
-          >
-            <Icon as={Ellipsis} className="size-4 text-muted-foreground" />
-          </Button>
+          <View className="absolute right-1 top-0">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-11"
+              onPress={onActions}
+              accessibilityLabel="Open message actions"
+            >
+              <Icon as={Ellipsis} />
+            </Button>
+          </View>
         ) : null}
       </MessagePressable>
     </Animated.View>

@@ -55,22 +55,25 @@ export function MobileLifecycle({
       clearPrivateQueries(queryClient);
       resetPrivateState();
     }
+    /** Whether this session still belongs to the account and workspace the app shows. */
+    async function sessionHolds(current: number) {
+      const response = await authClient.getSession({ query: { disableCookieCache: true } });
+      if (!isCurrent(current)) return false;
+      const sameAccount = response.data?.user.emailVerified && response.data.user.id === userId;
+      const sameWorkspace = (response.data?.session.activeOrganizationId ?? null) === organizationId;
+      if (response.error || !sameAccount || !sameWorkspace) {
+        clear();
+        await revalidate();
+        return false;
+      }
+      authClient.hydrateSession(response.data);
+      return isCurrent(current);
+    }
     async function connect() {
       const current = ++generation;
       await realtime.disconnect();
       try {
-        const response = await authClient.getSession({ query: { disableCookieCache: true } });
-        if (!isCurrent(current)) return;
-        const sameAccount = response.data?.user.emailVerified && response.data.user.id === userId;
-        const sameWorkspace =
-          (response.data?.session.activeOrganizationId ?? null) === organizationId;
-        if (response.error || !sameAccount || !sameWorkspace) {
-          clear();
-          await revalidate();
-          return;
-        }
-        authClient.hydrateSession(response.data);
-        if (!isCurrent(current)) return;
+        if (!(await sessionHolds(current))) return;
         focusManager.setFocused(true);
         await realtime.connect({ organizationId });
       } catch {
@@ -91,9 +94,15 @@ export function MobileLifecycle({
         void realtime.disconnect();
         void revalidate().catch(() => {});
       } else if (event.type === "ready") {
-        void cache.recheck();
+        // Once synced, hints keep the cache current and agent work stops its fallback poll.
+        void cache.recheck().then(
+          () => presenceHub.synced(),
+          () => {},
+        );
       } else if (event.type === "change" && event.domain === "session") {
-        void connect();
+        // Any of the account's sessions changed, often another device signing in. As on the web,
+        // only check this session again; the socket stays, and the server ends it if revoked.
+        void sessionHolds(generation).catch(() => {});
       } else if (event.type === "change" && event.domain === "access") {
         void cache.recheck();
         void revalidate().catch(() => {});
@@ -111,11 +120,16 @@ export function MobileLifecycle({
         void realtime.disconnect();
       }
     });
+    let wasOnline = true;
     const networkSubscription = addNetworkStateListener((state) => {
       const online = state.isConnected === true && state.isInternetReachable !== false;
       onlineManager.setOnline(online);
-      if (online && active) void connect();
-      else {
+      // Android reports every link change while online; only a return from offline reconnects.
+      const returned = online && !wasOnline;
+      wasOnline = online;
+      if (online) {
+        if (returned && active) void connect();
+      } else {
         generation++;
         void realtime.disconnect();
       }

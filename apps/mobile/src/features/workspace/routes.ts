@@ -20,8 +20,8 @@ export const organizationSettingsSections = [
   "sharing",
 ] as const;
 export const contactsSections = ["people", "companies"] as const;
-export const crmSections = ["deals", "pipeline", "reports", "settings"] as const;
-export const interactionsSections = ["timeline", "activity", "people", "companies"] as const;
+export const crmSections = ["deals", "settings"] as const;
+export const interactionsSections = ["dashboard", "timeline", "people", "companies"] as const;
 
 /** Appends the defined parameters. Callers pass identifiers or known values only. */
 /**
@@ -42,6 +42,11 @@ function withQuery(path: string, params: Record<string, string | undefined> = {}
 export function appHref(route: WorkspaceRoute, params?: Record<string, string | undefined>) {
   if (route === settingsApp.route) return withQuery("/settings/user", params);
   return withQuery(`/${route}`, params);
+}
+
+/** A contact's or company's interaction profile, with its Activity record and Relationship map. */
+export function interactionProfileHref(type: "person" | "company", id: string, tab?: "map") {
+  return withQuery(`/interactions/profile/${type}/${id}`, { tab });
 }
 
 export function conversationHref(conversationId: string, messageId?: string) {
@@ -116,7 +121,14 @@ const routeRules: RouteRule[] = [
   { path: /^\/contacts$/, params: { section: contactsSections } },
   { path: /^\/crm$/, params: { section: crmSections } },
   { path: /^\/interactions$/, params: { section: interactionsSections } },
-  { path: /^\/calendar$/, params: { eventId: "id", section: ["calendar", "settings"] } },
+  {
+    path: new RegExp(`^/interactions/profile/(?:person|company)/${id}$`),
+    params: { tab: ["activity", "map"] },
+  },
+  {
+    path: /^\/calendar$/,
+    params: { eventId: "id", section: ["calendar", "settings"], link: ["connected", "failed"] },
+  },
   { path: /^\/tables$/, params: { tableId: "id", rowId: "id", viewId: "id" } },
   { path: /^\/interfaces$/, params: { interfaceId: "id" } },
   { path: /^\/files$/, params: { folderId: "id", fileId: "id" } },

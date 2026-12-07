@@ -3,6 +3,7 @@ import type { messageListInput, messageTargetInput } from "@substrate/contracts/
 import { useState } from "react";
 import { ActivityIndicator, Image, Platform, View } from "react-native";
 
+import { ZoomableImage } from "./zoomable-image";
 import { NavigationSurface } from "@/components/gestures/navigation-surface";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -71,7 +72,7 @@ function ImageAttachment({
                 >
                   <Icon as={X} className="size-5 text-foreground" />
                 </Button>
-                <Text className="flex-1 text-[15px] font-medium" numberOfLines={1}>
+                <Text className="flex-1 text-sm font-medium" numberOfLines={1}>
                   {attachment.filename}
                 </Text>
                 <Button
@@ -99,12 +100,7 @@ function ImageAttachment({
                   )}
                 </Text>
               ) : null}
-              <Image
-                source={{ uri: preview.uri }}
-                className="flex-1"
-                resizeMode="contain"
-                accessibilityLabel={attachment.filename}
-              />
+              <ZoomableImage uri={preview.uri ?? ""} label={attachment.filename} />
             </View>
           )}
         </NavigationSurface>

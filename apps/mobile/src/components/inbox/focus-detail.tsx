@@ -9,6 +9,9 @@ import type { ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 
 import { attentionReasons, invitationLabels, invitationSubject } from "./focus-labels";
+import { AttentionEntryBody } from "@/components/agent-work/attention/attention-entry-body";
+import { AgentWorkEnvProvider } from "@/components/agent-work/env";
+import { KeyboardAvoidingView, keyboardDismissProps } from "@/components/messaging/shared/keyboard";
 import { useEnterMotion } from "@/components/motion";
 import { AnimatedView } from "@/components/motion/animated-view";
 import { Button } from "@/components/ui/button";
@@ -16,6 +19,7 @@ import { haptic } from "@/components/ui/haptics";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { ScreenHeader, WorkspaceScreen } from "@/components/workspace/screen";
+import { useAgentWorkEnv } from "@/features/agent-work/use-agent-work-env";
 import { useFocus, type FocusItem } from "@/features/inbox/focus";
 import { errorText, formatDate, formatDateTime } from "@/features/records/format";
 import { useTasksWrite } from "@/features/records/queries";
@@ -48,19 +52,25 @@ function DetailFrame({
         onBack={() => navigation.back("/inbox")}
         backLabel="Back to inbox"
       />
-      <ScrollView className="flex-1" contentContainerClassName="gap-6 px-4 py-6">
-        <AnimatedView entering={rise}>
-          <View className="gap-6">
-            <View className="gap-2">
-              <Text className="text-xl font-semibold" accessibilityRole="header">
-                {title}
-              </Text>
-              {context ? <Text className="text-xs text-muted-foreground">{context}</Text> : null}
+      <KeyboardAvoidingView className="flex-1">
+        <ScrollView
+          className="flex-1"
+          contentContainerClassName="gap-6 px-4 py-6"
+          {...keyboardDismissProps}
+        >
+          <AnimatedView entering={rise}>
+            <View className="gap-6">
+              <View className="gap-2">
+                <Text className="text-xl font-semibold" accessibilityRole="header">
+                  {title}
+                </Text>
+                {context ? <Text className="text-xs text-muted-foreground">{context}</Text> : null}
+              </View>
+              {children}
             </View>
-            {children}
-          </View>
-        </AnimatedView>
-      </ScrollView>
+          </AnimatedView>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </WorkspaceScreen>
   );
 }
@@ -84,14 +94,10 @@ function LinkButton({
 
 const open = (path: string) => router.push(asHref(path));
 
-/** What the agent is waiting for, in the words the Focus row uses. */
-function decisionBody(entry: AttentionEntry) {
-  if (entry.kind === "request" || entry.kind === "turn") return entry.subject;
-  return "Open the agent's work to review what stopped and choose how to continue.";
-}
-
+/** A question, approval or recovery: the owner answers or approves it here, as on the web. */
 function DecisionDetail({ entry }: { entry: AttentionEntry }) {
   const navigation = useWorkspaceNavigation();
+  const env = useAgentWorkEnv();
   const agent = attentionAgent(entry);
   const place = entry.kind === "request" ? entry.request.place : undefined;
   const question = entry.group === "Questions";
@@ -101,7 +107,9 @@ function DecisionDetail({ entry }: { entry: AttentionEntry }) {
       title={question ? `${agent.name} needs your answer` : entry.subject}
       context={question ? undefined : agent.name}
     >
-      <Text className="text-sm text-muted-foreground">{decisionBody(entry)}</Text>
+      <AgentWorkEnvProvider value={env}>
+        <AttentionEntryBody key={entry.id} entry={entry} />
+      </AgentWorkEnvProvider>
       <View className="flex-row flex-wrap gap-2">
         {place?.access === "visible" ? (
           <LinkButton
@@ -169,7 +177,7 @@ function WorkDetail({
                     feedback.error(
                       errorText(
                         error instanceof Error ? error : null,
-                        "Couldn't complete the task.",
+                        "Couldn’t complete the task.",
                       ),
                     ),
                 },

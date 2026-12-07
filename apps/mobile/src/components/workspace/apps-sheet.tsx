@@ -68,11 +68,9 @@ function AppTile({
   return (
     <View className="w-1/3 p-1">
       <Button
-        variant="ghost"
-        className={cn(
-          "h-auto min-h-16 flex-col gap-1 rounded-md border border-transparent px-1 py-2",
-          current && "border-accent-foreground/15 bg-accent active:bg-accent",
-        )}
+        variant="rail"
+        size="selection"
+        className="min-w-0 flex-col gap-1"
         onPress={onPress}
         accessibilityLabel={badgeLabel(label, badge)}
         accessibilityState={{ selected: current }}
@@ -162,15 +160,15 @@ export function AppsSheet({
         {parent ? (
           <Button
             variant="ghost"
-            size="icon"
-            className="-ml-3 size-11"
+            size="icon-sm"
+            className="-ml-1.5"
             accessibilityLabel={`Back to ${pageTitles[parent]}`}
             onPress={() => setPage(parent)}
           >
-            <Icon as={ArrowLeft} className="size-5 text-foreground" />
+            <Icon as={ArrowLeft} />
           </Button>
         ) : null}
-        <Text className="text-base font-semibold" role="heading">
+        <Text className="text-base font-medium" role="heading">
           {pageTitles[page]}
         </Text>
       </View>
@@ -241,11 +239,12 @@ export function AppsSheet({
             >
               <Button
                 variant="ghost"
-                className="min-h-12 justify-start gap-2 px-3"
+                size="selection"
+                className="justify-start"
                 onPress={open(settingsApp.route)}
                 testID="apps-settings"
               >
-                <Icon as={appIcons.settings} className="size-4 text-foreground" />
+                <Icon as={appIcons.settings} />
                 <Text>{settingsApp.label}</Text>
               </Button>
             </View>

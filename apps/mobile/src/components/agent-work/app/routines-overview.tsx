@@ -28,6 +28,7 @@ import { Text } from "@/components/ui/text";
 import { routineOverviewOptions, routinesOptions } from "@/features/agent-work/queries";
 import { useNow } from "@/features/agent-work/use-now";
 import { useAgentCatalog } from "@/features/agents/queries";
+import { useRealtimeLive } from "@/features/presence/use-presence";
 import { SearchBar } from "@/features/records/ui/layout";
 import { ActionSheet, PickerSheet } from "@/features/records/ui/sheet";
 import { EmptyState, ErrorState, LoadingRows } from "@/features/records/ui/states";
@@ -53,14 +54,9 @@ function FilterChip({
   onPress: () => void;
 }) {
   return (
-    <Button
-      variant={active ? "secondary" : "outline"}
-      size="sm"
-      className="min-h-9 rounded-full px-3"
-      onPress={onPress}
-    >
+    <Button variant={active ? "accent" : "outline"} size="sm" onPress={onPress}>
       <Text numberOfLines={1}>{label}</Text>
-      <Icon as={ChevronDown} className="size-3.5 text-muted-foreground" />
+      <Icon as={ChevronDown} className="text-muted-foreground" />
     </Button>
   );
 }
@@ -92,6 +88,7 @@ export function RoutinesOverview({
       scope,
       selectedAgents.map((agent) => agent.id),
       since,
+      useRealtimeLive(),
     ),
   );
   const schedules = useQueries({
@@ -145,7 +142,6 @@ export function RoutinesOverview({
           <Button
             variant="ghost"
             size="icon"
-            className="size-10"
             accessibilityLabel="Previous page"
             disabled={activity.isFetching || index === 0}
             onPress={() => setPageIndex(index - 1)}
@@ -155,7 +151,6 @@ export function RoutinesOverview({
           <Button
             variant="ghost"
             size="icon"
-            className="size-10"
             accessibilityLabel="Next page"
             disabled={activity.isFetching || !canNext}
             onPress={() => {
@@ -337,7 +332,7 @@ export function RoutinesOverview({
               onPress={() => setPicking("date")}
             />
             {filtered ? (
-              <Button variant="ghost" size="sm" className="min-h-9" onPress={clearFilters}>
+              <Button variant="ghost" size="sm" onPress={clearFilters}>
                 <Text>Clear filters</Text>
               </Button>
             ) : null}

@@ -21,6 +21,7 @@ import { messagingPreferences, usePreference } from "@/features/messaging/prefer
 import { useConversationManagement } from "@/features/messaging/queries/conversations/use-conversation-management";
 import { useConversation } from "@/features/messaging/queries/conversations/use-conversations";
 import {
+  useMessageHistory,
   useMessageLocation,
   usePrefetchHistory,
   useMessageTarget,
@@ -149,6 +150,9 @@ function OpenConversation({
   const [latestFor, setLatestFor] = useState<string>();
   const linkedAnchor = linked && !linked.message.threadId ? linked.message.id : undefined;
   const anchor = linkedAnchor !== latestFor ? linkedAnchor : undefined;
+  // The timeline reads the same history; agent work anchors to the messages it has loaded.
+  const history = useMessageHistory(organizationId, conversation.id, undefined, anchor);
+  const showMessage = useRef<((messageId: string) => void) | null>(null);
 
   const openProfile = (actorId: string) => {
     if (onOpenProfile) onOpenProfile({ organizationId, conversationId: conversation.id, actorId });
@@ -175,13 +179,15 @@ function OpenConversation({
         }
         onOpenSubject={subjectTarget ? () => onOpenRecord(subjectTarget) : undefined}
       />
-      <ReconnectingNotice />
       <KeyboardAvoidingView className="flex-1">
+        <ReconnectingNotice edge="top" />
         <AgentWork
           mount={agentWork}
           organizationId={organizationId}
           conversation={conversation}
+          messageIds={new Set(history.messages.map((message) => message.id))}
           visibleMessages={visible}
+          onShowMessage={(messageId) => showMessage.current?.(messageId)}
         >
           {(slots) => (
             <>
@@ -223,6 +229,7 @@ function OpenConversation({
                 onVisibleMessages={agentWork ? (ids) => visible.set(ids) : undefined}
                 emptyTitle={emptyTitleFor(conversation)}
                 onJumpToLatest={() => setLatestFor(linkedAnchor)}
+                showMessageRef={showMessage}
               />
               {slots.aboveComposer}
               {!subject && canJoin(conversation) ? (

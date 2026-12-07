@@ -8,8 +8,8 @@ import { NameSetting } from "./name-setting";
 import { PictureSettings } from "./picture-settings";
 import { SettingsBlock, SettingsPage } from "./settings-page";
 import { authClient } from "@/api/auth-client";
+import { Tag } from "@/components/agent-work/work-ui";
 import { FormMessage } from "@/components/layout/form-message";
-import { Icon } from "@/components/ui/icon";
 import { SettingsRow, SettingsSection } from "@/components/ui/settings-list";
 import { Switch } from "@/components/ui/switch";
 import { Text } from "@/components/ui/text";
@@ -20,7 +20,6 @@ import {
   useUpdatePresencePreferences,
 } from "@/features/settings/presence-preferences";
 import { useWorkspace } from "@/features/workspace/context";
-import { cn } from "@/lib/utils";
 import { BadgeCheck, TriangleAlert } from "lucide-react-native";
 
 function useUpdateProfileName() {
@@ -30,25 +29,6 @@ function useUpdateProfileName() {
       await refreshSessionUser();
     },
   });
-}
-
-function VerifiedTag({ verified }: { verified: boolean }) {
-  return (
-    <View
-      className={cn(
-        "flex-row items-center gap-1 rounded-md px-1.5 py-0.5",
-        verified ? "bg-success/10" : "bg-warning/10",
-      )}
-    >
-      <Icon
-        as={verified ? BadgeCheck : TriangleAlert}
-        className={cn("size-3", verified ? "text-success" : "text-warning-text")}
-      />
-      <Text className={cn("text-xs font-medium", verified ? "text-success" : "text-warning-text")}>
-        {verified ? "Verified" : "Not verified"}
-      </Text>
-    </View>
-  );
 }
 
 /** Presence sharing in this workspace, as the web `PresenceSettings`. */
@@ -90,7 +70,7 @@ function PresenceSettings() {
         </View>
       ) : (
         <Text role="status" className="text-sm text-muted-foreground">
-          {preferences.isError ? "Presence settings unavailable." : "Loading presence."}
+          {preferences.isError ? "Presence settings unavailable." : "Loading presence…"}
         </Text>
       )}
       <FormMessage error={update.error} errorDescription="Could not save presence settings." />
@@ -151,7 +131,11 @@ export function ProfileSettings() {
           >
             <View className="flex-row flex-wrap items-center gap-x-4 gap-y-2">
               <Text className="shrink text-sm font-medium">{user.email}</Text>
-              <VerifiedTag verified={user.emailVerified} />
+              {user.emailVerified ? (
+                <Tag tone="success" icon={BadgeCheck} label="Verified" />
+              ) : (
+                <Tag tone="warning" icon={TriangleAlert} label="Not verified" />
+              )}
             </View>
           </SettingsBlock>
         ) : null}

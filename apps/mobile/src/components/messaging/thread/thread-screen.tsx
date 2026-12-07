@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { View } from "react-native";
 
 import { Composer } from "../composer/composer";
@@ -11,6 +11,7 @@ import { ProfileSheet } from "../conversation/profile-sheet";
 import { MessageItem, type MessageNavigation } from "../messages/message-item";
 import { MessageTimeline } from "../messages/message-timeline";
 import { KeyboardAvoidingView } from "../shared/keyboard";
+import { ReconnectingNotice } from "@/components/presence/reconnecting-notice";
 import { Button } from "@/components/ui/button";
 import { haptic } from "@/components/ui/haptics";
 import { Icon } from "@/components/ui/icon";
@@ -20,6 +21,7 @@ import { countLabel } from "@/features/messaging/format";
 import { useConversation } from "@/features/messaging/queries/conversations/use-conversations";
 import {
   useMessageContexts,
+  useMessageHistory,
   useThreadRoot,
 } from "@/features/messaging/queries/messages/use-messages";
 import {
@@ -75,6 +77,9 @@ export function ThreadScreen({
   // Opening the thread clears its own reply badge in the conversation behind it.
   useOpeningUnread(organizationId, conversationId, threadId);
   const visible = useVisibleMessages();
+  // The timeline reads the same replies; agent work anchors to the root and the loaded replies.
+  const replies = useMessageHistory(organizationId, conversationId, threadId);
+  const showMessage = useRef<((messageId: string) => void) | null>(null);
   useViewing(conversationId, threadId);
   const [profile, setProfile] = useState<string>();
   const openProfile = (actorId: string) => {
@@ -107,7 +112,7 @@ export function ThreadScreen({
           <Icon as={ArrowLeft} className="size-5 text-foreground" />
         </Button>
         <View className="min-w-0 flex-1">
-          <Text className="text-[15px] font-semibold" accessibilityRole="header">
+          <Text className="text-sm font-semibold" accessibilityRole="header">
             Thread
           </Text>
           {conversation ? (
@@ -125,6 +130,7 @@ export function ThreadScreen({
         ) : null}
       </View>
       <KeyboardAvoidingView className="flex-1">
+        <ReconnectingNotice edge="top" />
         {root.isPending ? <LoadingRows rows={3} label="Loading thread" /> : null}
         {root.error && !root.data ? (
           <ErrorState error={root.error} noun="this thread" onRetry={() => void root.refetch()} />
@@ -135,7 +141,9 @@ export function ThreadScreen({
             organizationId={organizationId}
             conversation={conversation}
             threadId={threadId}
+            messageIds={new Set([threadId, ...replies.messages.map((message) => message.id)])}
             visibleMessages={visible}
+            onShowMessage={(messageId) => showMessage.current?.(messageId)}
           >
             {(slots) => (
               <>
@@ -156,6 +164,7 @@ export function ThreadScreen({
                       : undefined
                   }
                   onVisibleMessages={agentWork ? (ids) => visible.set(ids) : undefined}
+                  showMessageRef={showMessage}
                   header={
                     <View>
                       <View className="border-b border-border pb-2">
@@ -242,7 +251,7 @@ function FollowThread({
         const feedback = captureToast();
         follow.mutate(!following, {
           onError: (error) =>
-            feedback.error(errorText(error, "Couldn't change following. Try again.")),
+            feedback.error(errorText(error, "Couldn’t change following. Try again.")),
         });
       }}
     >

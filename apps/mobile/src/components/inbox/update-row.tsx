@@ -11,7 +11,7 @@ import { timing, useArrivedLive, useReduceMotion } from "@/components/motion";
 import { AnimatedView } from "@/components/motion/animated-view";
 import { MotionRow } from "@/components/motion/list-motion";
 import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import { CountBadge } from "@/components/ui/count-badge";
 import { Icon } from "@/components/ui/icon";
 import { Pressable } from "@/components/ui/pressable";
@@ -103,8 +103,9 @@ export function UpdateRow({
                 {summary.place ? (
                   <>
                     {" "}
-                    <PlaceIcon item={item} />{" "}
-                    <Text className="text-sm font-medium text-foreground">{place}</Text>
+                    <PlaceIcon item={item} />
+                    {/* A no-break space keeps the icon on the line of the name. */}
+                    <Text className="text-sm font-medium text-foreground">{` ${place}`}</Text>
                   </>
                 ) : null}
                 {unread > 1 ? (
@@ -134,24 +135,27 @@ export function UpdateRow({
           </Pressable>
           <Button
             variant="ghost"
-            size="icon"
-            className="size-11"
+            size="icon-sm"
             disabled={pending}
             accessibilityLabel={read ? "Mark as unread" : "Mark as read"}
             onPress={toggle}
           >
-            <Icon as={read ? Mail : Check} className="size-4 text-foreground" />
+            <Icon as={read ? Mail : Check} />
           </Button>
         </View>
       </SwipeableRow>
       {count > 1 ? (
         <Collapsible open={expanded} onOpenChange={setExpanded} className="pl-[62px] pr-3">
-          <CollapsibleTrigger className="min-h-9 flex-row items-center gap-1.5 self-start rounded-md active:bg-row-hover">
+          <Button
+            variant="disclosure"
+            size="xs"
+            className="-ml-2 self-start"
+            accessibilityState={{ expanded }}
+            onPress={() => setExpanded(!expanded)}
+          >
             <ChevronIcon open={expanded} />
-            <Text className="text-xs text-muted-foreground">
-              {expanded ? "Hide updates" : `Show all ${count} updates`}
-            </Text>
-          </CollapsibleTrigger>
+            <Text>{expanded ? "Hide updates" : `Show all ${count} updates`}</Text>
+          </Button>
           <CollapsibleContent>
             <GroupEvents
               scope={scope}
@@ -175,7 +179,7 @@ function ChevronIcon({ open }: { open: boolean }) {
   const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get() * 90}deg` }] }));
   return (
     <AnimatedView style={style}>
-      <Icon as={ChevronRight} className="size-3.5 text-muted-foreground" />
+      <Icon as={ChevronRight} />
     </AnimatedView>
   );
 }

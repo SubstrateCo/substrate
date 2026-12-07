@@ -1,3 +1,5 @@
+import { googleLinkMobileOutcome } from "@substrate/contracts/integrations/google-link";
+
 import type { RecordTarget } from "./navigation";
 import { authRouteFromUrl } from "@/features/auth/navigation";
 import type { WorkspaceRoute } from "@/features/workspace/apps";
@@ -8,6 +10,7 @@ import {
   recordHref,
   unresolvedRecordHref,
   workspaceRoute,
+  interactionProfileHref,
 } from "@/features/workspace/routes";
 
 const identifier = /^[a-zA-Z0-9_-]{1,200}$/;
@@ -37,10 +40,22 @@ function webApp(segment: string): WorkspaceRoute | undefined {
   return Object.hasOwn(webApps, segment) ? webApps[segment as keyof typeof webApps] : undefined;
 }
 
-/** The web's Interactions dashboard is the mobile Activity view; other sections keep their name. */
+/** An Interactions section the mobile app shows under the web's name. */
 function interactionSection(section: string) {
-  const view = section === "dashboard" ? "activity" : section;
-  return interactionsSections.find((item) => item === view);
+  return interactionsSections.find((item) => item === section);
+}
+
+/** A web interactions profile ("person" or "company") opens the mobile profile screen. */
+function profileHref(route: WorkspaceRoute, url: URL) {
+  if (route !== "interactions") return undefined;
+  const section = url.searchParams.get("section");
+  const profileId = field(url, "profileId");
+  if (!profileId || (section !== "person" && section !== "company")) return undefined;
+  return interactionProfileHref(
+    section,
+    profileId,
+    url.searchParams.get("tab") === "map" ? "map" : undefined,
+  );
 }
 
 /** A record that the page's own parameters name, such as a task in its project. */
@@ -59,12 +74,8 @@ function pageRecord(route: WorkspaceRoute, url: URL): RecordTarget | undefined {
       return { kind: section === "companies" ? "company" : "contact", id: recordId };
     case "crm":
       return recordId ? { kind: "deal", id: recordId } : undefined;
-    case "interactions": {
-      if (recordId) return { kind: "interaction", id: recordId };
-      const profileId = field(url, "profileId");
-      if (!profileId || (section !== "person" && section !== "company")) return undefined;
-      return { kind: section === "company" ? "company" : "contact", id: profileId };
-    }
+    case "interactions":
+      return recordId ? { kind: "interaction", id: recordId } : undefined;
     case "messages":
     case "agents":
     case "inbox":
@@ -161,6 +172,9 @@ export function mobileRouteFromUrl(value: string, trustedWebOrigin?: string): st
     const native = url.protocol === "substrate-mobile:";
     const trusted = trustedWebOrigin && url.origin === new URL(trustedWebOrigin).origin;
     if (!local && !native && !trusted) return null;
+    // A finished Google link returns without a workspace; it reopens Calendar settings.
+    const linkOutcome = native ? googleLinkMobileOutcome("calendar", value) : undefined;
+    if (linkOutcome) return `/calendar/settings?link=${linkOutcome}`;
     const path = native ? `/${url.hostname}${url.pathname}` : url.pathname;
     const account = accountRoute(path);
     if (account) return account;
@@ -171,7 +185,9 @@ export function mobileRouteFromUrl(value: string, trustedWebOrigin?: string): st
     if (!route || !workspaceId) return null;
     const record = pageRecord(route, url);
     const href =
-      overlayHref(route, url) ?? (record ? recordHref(route, record) : pageHref(route, url));
+      overlayHref(route, url) ??
+      profileHref(route, url) ??
+      (record ? recordHref(route, record) : pageHref(route, url));
     return workspaceRoute(withWorkspace(href, workspaceId)) ?? null;
   } catch {
     return null;

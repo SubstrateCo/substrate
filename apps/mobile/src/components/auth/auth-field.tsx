@@ -62,9 +62,9 @@ export function AuthField({
             pressScale={false}
             accessibilityLabel={visible ? "Hide password" : "Show password"}
             onPress={() => setVisible(!visible)}
-            className="absolute right-0 size-11 rounded-md"
+            className="absolute right-1.5"
           >
-            <Icon as={visible ? EyeOff : Eye} className="size-4 text-muted-foreground" />
+            <Icon as={visible ? EyeOff : Eye} className="text-muted-foreground" />
           </Button>
         ) : null}
       </View>

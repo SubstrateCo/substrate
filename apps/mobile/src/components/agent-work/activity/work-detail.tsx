@@ -84,13 +84,12 @@ function ScheduledWake({ item }: { item: AgentWorkItemView }) {
       <Button
         variant="outline"
         size="sm"
-        className="min-h-9"
         disabled={cancel.isPending}
         onPress={() => {
           const feedback = captureToast();
           cancel.mutate(item.id, {
             onError: (error) =>
-              feedback.error(errorText(error, "We couldn't cancel the wake. Try again.")),
+              feedback.error(errorText(error, "We couldn’t cancel the wake. Try again.")),
           });
         }}
       >
@@ -174,8 +173,7 @@ export function WorkDetailActions({
       {entry.kind === "turn" ? (
         <Button
           variant="ghost"
-          size="icon"
-          className="size-9"
+          size="icon-lg"
           accessibilityLabel="Transcript"
           onPress={() => onTranscript(entry.turn.id)}
         >
@@ -306,7 +304,7 @@ export function WorkDetail({
       ) : null}
       {queue ? (
         <Section
-          title={queue.waitReason === "uncertain" ? "Needs your decision" : "Why it's waiting"}
+          title={queue.waitReason === "uncertain" ? "Needs your decision" : "Why it’s waiting"}
         >
           <Text className="text-sm">{queueReasons[queue.waitReason]}</Text>
           {queue.waitReason === "desktop_offline" ? (

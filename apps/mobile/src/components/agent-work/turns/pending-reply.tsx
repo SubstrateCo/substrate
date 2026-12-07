@@ -5,7 +5,7 @@ import type { WorkMood, WorkTone } from "@substrate/contracts/agent-work/present
 import type { ReactNode } from "react";
 import { View } from "react-native";
 
-import { toneText, WorkIndicator } from "../work-ui";
+import { Tag, toneText, WorkIndicator } from "../work-ui";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { useArrivedLive, useEnterMotion } from "@/components/motion";
 import { Icon } from "@/components/ui/icon";
@@ -79,10 +79,10 @@ export function PendingReply({
         </View>
         <View className="min-w-0 flex-1">
           <View className="flex-row flex-wrap items-center gap-x-2">
-            <Text className="shrink text-[15px] font-semibold" numberOfLines={1}>
+            <Text className="shrink text-sm font-semibold" numberOfLines={1}>
               {name}
             </Text>
-            <Text className="text-xs text-muted-foreground">Agent</Text>
+            <Tag label="Agent" />
             {!shared ? (
               <View accessible accessibilityLabel="Only visible to you">
                 <Icon as={LockKeyhole} className="size-3 text-muted-foreground" />

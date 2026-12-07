@@ -4,6 +4,7 @@ import type { Query, QueryKey } from "@tanstack/react-query";
 
 import { queryKeys, type QueryScope } from "../keys";
 import { agentWorkKeys } from "@/features/agent-work/keys";
+import { meetingKeys } from "@/features/meetings/keys";
 import type { SearchInput } from "@/features/messaging/api/context";
 import { messagingKeys } from "@/features/messaging/keys";
 import type { MessagingConversationTarget } from "@/features/messaging/types";
@@ -140,7 +141,8 @@ function contextTargets(scope: QueryScope, event: RealtimeChange): RealtimeTarge
   return [
     { queryKey: [...all, "context"] },
     { queryKey: [...all, "target"] },
-    ...["crm", "contacts", "interactions"].map((domain) => ({
+    // A meeting's recorded interactions and its guests' contacts show in Calendar too.
+    ...["crm", "contacts", "interactions", "calendar"].map((domain) => ({
       queryKey: queryKeys.domain(scope, domain),
     })),
     relatedMessages(scope),
@@ -258,7 +260,8 @@ function domainTargets(
       ];
     case "profile":
       return scope
-        ? ["messaging", "people", "tasks", "crm"].map((domain) => ({
+        ? // Meetings show participants' and ring callers' names.
+          ["messaging", "people", "tasks", "crm", "meetings"].map((domain) => ({
             queryKey: queryKeys.domain(scope, domain),
           }))
         : [];
@@ -271,11 +274,31 @@ function domainTargets(
     case "records":
       // Mobile record views still use domain keys; reconcile safely until they share record keys.
       return scope ? [{ queryKey: queryKeys.workspace(scope) }] : [];
+    case "meetings":
+      return scope ? meetingTargets(scope, event) : [];
     case "presence-preferences":
     case "session":
     case "access":
     case "interfaces":
-    case "meetings":
       return [];
   }
+}
+
+/** A joined call session marks its snapshot read with `meetingParticipant`. */
+const observedInCall = (query: Query) =>
+  query.observers.some((observer) => !!observer.options.meta?.meetingParticipant);
+
+/**
+ * A hint without a conversation is about rings. A change inside a call is read again only by a
+ * session in it; views outside the call show only whether there is one.
+ */
+function meetingTargets(scope: QueryScope, event: RealtimeChange): RealtimeTarget[] {
+  if (!event.conversationId) return [{ queryKey: meetingKeys.rings(scope) }];
+  const queryKey = meetingKeys.meeting(scope, event.conversationId);
+  return event.scope === "call"
+    ? [
+        { queryKey, refetchType: "none" },
+        { queryKey, predicate: observedInCall },
+      ]
+    : [{ queryKey }];
 }

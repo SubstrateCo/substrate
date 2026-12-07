@@ -13,6 +13,7 @@ import { useState } from "react";
 import { inboxQueries } from "./queries";
 import type { FocusInvitation, FocusRoutine, FocusWork } from "./requests";
 import { agentStatusOptions } from "@/features/agent-work/queries";
+import { useRealtimeLive } from "@/features/presence/use-presence";
 import type { QueryScope } from "@/queries/keys";
 import { needsYouOptions } from "@/queries/workspace/options";
 
@@ -26,7 +27,7 @@ export type FocusItem =
 /** The Focus view's rows: decisions, routines, messages for you, due work and invitations. */
 export function useFocus(scope: QueryScope) {
   const needsYou = useQuery(needsYouOptions(scope));
-  const status = useQuery(agentStatusOptions(scope));
+  const status = useQuery(agentStatusOptions(scope, useRealtimeLive()));
   const focus = useQuery(inboxQueries.focus(scope));
   // While the status list is fetching, the agent rows of its last settled read stay, so an agent
   // does not show both a request and a "stopped work" row.

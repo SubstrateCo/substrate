@@ -40,7 +40,7 @@ export function ComposerView({
         >
           <Icon as={Paperclip} className="size-5 text-muted-foreground" />
         </Button>
-        <View className="min-w-0 flex-1 rounded-2xl border border-input bg-background">
+        <View className="min-w-0 flex-1 rounded-2xl border border-input bg-card">
           {input}
         </View>
         <Button

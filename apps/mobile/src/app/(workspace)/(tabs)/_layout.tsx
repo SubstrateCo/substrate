@@ -14,13 +14,14 @@ function renderTabBar(props: BottomTabBarProps) {
 }
 
 /**
- * The web workspace says when live updates drop, on every app. Chat shows the same notice in its
- * own screens, so the shell shows it everywhere else and never twice.
+ * The web workspace says when live updates drop, on every app. A conversation or thread shows
+ * the same notice over its messages, clear of its composer, so the shell never shows it twice.
  */
 function ShellReconnectingNotice() {
-  const route = routeFromSegments(useSegments());
+  const segments = useSegments();
   const insets = useSafeAreaInsets();
-  if (route === "messages") return null;
+  if (routeFromSegments(segments) === "messages" && segments.some((s) => s === "[conversationId]"))
+    return null;
   return (
     <View
       pointerEvents="none"

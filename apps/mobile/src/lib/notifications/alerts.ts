@@ -43,9 +43,13 @@ export function onNotificationResponse(
   });
 }
 
-/** The tap that opened the app from closed, if any. */
-export function lastResponse() {
-  const response = Notifications.getLastNotificationResponse();
+/**
+ * The tap that opened the app from closed, if any. On an Android cold start the synchronous
+ * getter returned nothing on the emulator while this one returned the tap, so it stays async.
+ */
+export async function lastResponse() {
+  // oxlint-disable-next-line typescript/no-deprecated -- The synchronous replacement misses the launch tap on Android cold start.
+  const response = await Notifications.getLastNotificationResponseAsync();
   if (!response || response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER)
     return null;
   return {

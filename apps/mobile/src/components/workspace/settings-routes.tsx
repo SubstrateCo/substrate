@@ -1,10 +1,10 @@
-import { AppPlaceholder } from "./app-placeholder";
 import { ScreenHeader, WorkspaceScreen } from "./screen";
 import { OrganizationAppsSettings } from "@/components/organizations/settings/organization-apps";
 import { OrganizationGeneralSettings } from "@/components/organizations/settings/organization-general";
 import { OrganizationInvitationsSettings } from "@/components/organizations/settings/organization-invitations";
 import { OrganizationMembersSettings } from "@/components/organizations/settings/organization-members";
 import { OrganizationResourcesSettings } from "@/components/organizations/settings/organization-resources";
+import { OrganizationSharingSettings } from "@/components/organizations/settings/organization-sharing";
 import { MediaSettings } from "@/components/settings/media-settings";
 import { NotificationSettings } from "@/components/settings/notifications";
 import { PreferencesSettings } from "@/components/settings/preferences-settings";
@@ -17,7 +17,6 @@ import { useWorkspace } from "@/features/workspace/context";
 import { useWorkspaceNavigation } from "@/features/workspace/use-workspace-navigation";
 import { firstParam } from "@/lib/navigation";
 import { Redirect, useLocalSearchParams } from "expo-router";
-import { Globe } from "lucide-react-native";
 
 /** Account settings, the start of the Settings stack. */
 export function UserSettingsRoute() {
@@ -76,15 +75,11 @@ export function OrganizationSettingsRoute() {
   );
 }
 
-function SharingPlaceholder() {
-  return <AppPlaceholder title="External collaboration" icon={Globe} back />;
-}
-
 const organizationSections = {
   members: OrganizationMembersSettings,
   invitations: OrganizationInvitationsSettings,
   conversations: OrganizationResourcesSettings,
-  sharing: SharingPlaceholder,
+  sharing: OrganizationSharingSettings,
 };
 
 export function OrganizationSettingsSectionRoute() {

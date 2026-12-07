@@ -3,12 +3,16 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   acceptSharingInvitation,
   declineSharingInvitation,
+  disconnectConnection,
   disconnectSharing,
   getSharingDetails,
   getSharingInvitation,
+  inviteConnection,
   listConnections,
+  listSharedConversations,
   listSharingInbox,
   removeSharing,
+  revokeConnection,
   shareOrganization,
 } from "../../api/sharing";
 import { messagingKeys } from "../../keys";
@@ -58,6 +62,36 @@ export function useConnections(organizationId: string) {
     queryKey: [...messagingKeys.all(scope), "connections"],
     queryFn: ({ signal }) => listConnections({ organizationId: scope.organizationId }, signal),
     retry: false,
+  });
+}
+
+/** The workspace's shared channels, for External collaboration settings. */
+export function useSharedConversations(organizationId: string) {
+  const scope = useMessagingScope(organizationId);
+  return useQuery({
+    queryKey: [...messagingKeys.all(scope), "shared-conversations"],
+    queryFn: ({ signal }) =>
+      listSharedConversations({ organizationId: scope.organizationId }, signal),
+    retry: false,
+  });
+}
+
+export type ConnectionAction =
+  | { kind: "invite"; email: string }
+  | { kind: "disconnect" | "revoke"; id: string };
+
+/** Invites, revokes or disconnects a partner organization. A disconnect ends what it shared. */
+export function useConnectionAction(organizationId: string) {
+  const scope = useMessagingScope(organizationId);
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (action: ConnectionAction): Promise<void> => {
+      if (action.kind === "invite") await inviteConnection({ organizationId, email: action.email });
+      else if (action.kind === "revoke")
+        await revokeConnection({ organizationId, invitationId: action.id });
+      else await disconnectConnection({ organizationId, connectionId: action.id });
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: messagingKeys.all(scope) }),
   });
 }
 

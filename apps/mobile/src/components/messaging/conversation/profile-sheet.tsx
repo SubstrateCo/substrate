@@ -42,10 +42,10 @@ export function ProfileSheet({
         <View className="gap-4">
           <View className="flex-row items-center gap-3">
             {data.type === "agent" ? (
-              <AgentFace name={data.name} code={data.avatar} size="lg" />
+              <AgentFace name={data.name} code={data.avatar} size="xl" />
             ) : (
               <View>
-                <PersonAvatar name={data.name} image={data.image} size="lg" />
+                <PersonAvatar name={data.name} image={data.image} size="xl" />
                 <PresenceDot state={presence[actorId] ?? "unknown"} />
               </View>
             )}

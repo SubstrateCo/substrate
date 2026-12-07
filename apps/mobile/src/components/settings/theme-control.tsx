@@ -27,7 +27,7 @@ export function ThemeControl({
     <View
       role="radiogroup"
       accessibilityLabel="Theme"
-      className={cn("flex-row rounded-lg bg-muted p-0.5", className)}
+      className={cn("flex-row gap-0.5 rounded-lg bg-muted p-0.5", className)}
     >
       {options.map((option) => {
         const selected = theme === option.value;
@@ -35,6 +35,7 @@ export function ThemeControl({
           <Button
             key={option.value}
             variant="ghost"
+            size="sm"
             role="radio"
             accessibilityLabel={option.label}
             accessibilityState={{ checked: selected }}
@@ -45,17 +46,20 @@ export function ThemeControl({
               setThemePreference(option.value);
             }}
             className={cn(
-              "min-h-9 gap-1.5 rounded-md",
-              iconOnly ? "w-11 px-0" : "flex-1 px-3",
-              selected && "bg-background shadow-sm active:bg-background",
+              "min-w-7",
+              !iconOnly && "flex-1",
+              selected &&
+                "bg-background shadow-sm active:bg-background dark:bg-foreground/[0.12] dark:active:bg-foreground/[0.12]",
             )}
           >
             <Icon
               as={option.icon}
-              className={cn("size-4", selected ? "text-foreground" : "text-muted-foreground")}
+              className={selected ? "text-foreground" : "text-muted-foreground"}
             />
             {iconOnly ? null : (
-              <Text className={selected ? "text-foreground" : "text-muted-foreground"}>
+              <Text
+                className={cn("text-xs", selected ? "text-foreground" : "text-muted-foreground")}
+              >
                 {option.label}
               </Text>
             )}

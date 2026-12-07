@@ -1,5 +1,3 @@
-import { findEmoji, normalizeQuickReactions } from "@substrate/contracts/messaging/quick-reactions";
-
 import { Fragment, useRef } from "react";
 import { View } from "react-native";
 
@@ -12,10 +10,8 @@ import { Button } from "@/components/ui/button";
 import { haptic } from "@/components/ui/haptics";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import { cn } from "@/lib/utils";
+import { useQuickReactions } from "@/features/preferences";
 import { SmilePlus, type LucideIcon } from "lucide-react-native";
-
-const quickReactions = normalizeQuickReactions([]).map((emoji) => findEmoji(emoji)!);
 
 export type MessageAction = {
   label: string;
@@ -45,6 +41,7 @@ export function MessageActionsSheet({
   onClose: () => void;
 }) {
   const sheet = useRef<BottomSheetHandle>(null);
+  const quickReactions = useQuickReactions();
   const run = (action: () => void) => {
     haptic("selection");
     sheet.current?.close(action);
@@ -64,24 +61,24 @@ export function MessageActionsSheet({
               <Button
                 key={emoji}
                 variant="ghost"
-                size="icon"
-                className={cn("size-11 rounded-full", selected && "bg-primary/10")}
+                size="icon-lg"
+                className="size-11"
                 accessibilityLabel={selected ? `Remove ${name} reaction` : `React with ${name}`}
                 accessibilityState={{ selected }}
                 onPress={() => run(() => onReact(emoji))}
               >
-                <Text className="text-2xl leading-8">{emoji}</Text>
+                <Text className="text-2xl leading-none">{emoji}</Text>
               </Button>
             );
           })}
           <Button
             variant="ghost"
-            size="icon"
-            className="size-11 rounded-full"
+            size="icon-lg"
+            className="size-11"
             accessibilityLabel="React to message"
             onPress={() => run(onMoreReactions)}
           >
-            <Icon as={SmilePlus} className="size-5 text-muted-foreground" />
+            <Icon as={SmilePlus} />
           </Button>
         </View>
       ) : null}
@@ -92,26 +89,13 @@ export function MessageActionsSheet({
             {group.map((action) => (
               <Button
                 key={action.label}
-                variant="ghost"
-                pressScale={false}
+                variant={action.destructive ? "destructive-ghost" : "property"}
+                size="selection"
+                className="w-full justify-start"
                 onPress={() => run(action.onPress)}
-                className="min-h-12 justify-start gap-3 px-3"
               >
-                <Icon
-                  as={action.icon}
-                  className={cn(
-                    "size-4",
-                    action.destructive ? "text-destructive" : "text-muted-foreground",
-                  )}
-                />
-                <Text
-                  className={cn(
-                    "text-[15px] font-normal",
-                    action.destructive && "text-destructive",
-                  )}
-                >
-                  {action.label}
-                </Text>
+                <Icon as={action.icon} />
+                <Text>{action.label}</Text>
               </Button>
             ))}
           </Fragment>

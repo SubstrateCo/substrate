@@ -11,7 +11,8 @@ import { CompactNotice } from "../message-card";
 import { useTurnLabel } from "../turns/turn-status";
 import { toneText, WorkIndicator } from "../work-ui";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
-import { MotionRow } from "@/components/motion";
+import { useEnterMotion, useListMotion } from "@/components/motion";
+import { AnimatedView } from "@/components/motion/animated-view";
 import {
   BottomSheet,
   BottomSheetHeader,
@@ -97,7 +98,6 @@ function NoticePill({
         <Button
           size="sm"
           variant="ghost"
-          className="min-h-9"
           accessibilityLabel={`Review ${line.agentName}'s decisions`}
           onPress={() => onReview(line)}
         >
@@ -118,7 +118,6 @@ function NoticePill({
         <Button
           size="sm"
           variant="ghost"
-          className="min-h-9"
           accessibilityLabel={`Show ${line.agentName}'s work`}
           onPress={line.show}
         >
@@ -200,7 +199,7 @@ function AttentionSheet({
     body = (
       <CompactNotice
         icon={ArrowUpRight}
-        title="We couldn't refresh your decisions"
+        title="We couldn’t refresh your decisions"
         description="Try again before responding."
         action={
           <Button variant="outline" size="sm" onPress={() => void needsYou.refetch()}>
@@ -290,7 +289,6 @@ function AttentionSheet({
               <Button
                 variant="ghost"
                 size="icon"
-                className="size-10"
                 accessibilityLabel="Previous"
                 disabled={index === 0}
                 onPress={() => setSelectedId(entries[index - 1]!.id)}
@@ -303,7 +301,6 @@ function AttentionSheet({
               <Button
                 variant="ghost"
                 size="icon"
-                className="size-10"
                 accessibilityLabel="Next"
                 disabled={index === entries.length - 1}
                 onPress={() => setSelectedId(entries[index + 1]!.id)}
@@ -330,14 +327,17 @@ export function ComposerNotice({
   attention: ComposerNoticeLine[];
 }) {
   const [selection, setSelection] = useState<ComposerNoticeLine | null>(null);
+  const { exiting } = useListMotion("drop");
+  const entering = useEnterMotion("rise");
   if (!lines.length && !attention.length && !selection) return null;
   return (
     <View accessibilityLabel="Agent status" accessibilityLiveRegion="polite" className="px-4">
       <AttentionStack lines={attention} onReview={(line) => setSelection({ ...line })} />
+      {/* No layout transition: the composer moves with the keyboard, and a glide would lag it. */}
       {lines.map((line) => (
-        <MotionRow key={line.key} exit="drop" enter="rise">
+        <AnimatedView key={line.key} entering={entering} exiting={exiting}>
           <NoticePill line={line} />
-        </MotionRow>
+        </AnimatedView>
       ))}
       {selection ? (
         <AttentionSheet selection={selection} onClose={() => setSelection(null)} />

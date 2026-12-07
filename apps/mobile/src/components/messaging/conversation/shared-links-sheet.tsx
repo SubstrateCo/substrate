@@ -100,7 +100,7 @@ export function SharedLinksSheet({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="min-h-9 px-2"
+                  className="px-2"
                   onPress={() => onMessage(item.messageId, item.threadId)}
                 >
                   <Text className="text-xs">

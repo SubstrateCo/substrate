@@ -41,7 +41,7 @@ export function useRoutineControls() {
         {
           onSuccess: () => feedback.success(`${routine.name} ${enabled ? "turned on" : "paused"}.`),
           onError: (error) =>
-            feedback.error(errorText(error, "We couldn't change this routine. Try again.")),
+            feedback.error(errorText(error, "We couldn’t change this routine. Try again.")),
         },
       );
     },

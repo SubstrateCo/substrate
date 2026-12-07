@@ -13,6 +13,18 @@ describe("incoming record links", () => {
     );
   });
 
+  test("Google's return to the app opens Calendar settings with the outcome, nothing else", () => {
+    expect(mobileRouteFromUrl("substrate-mobile://calendar?section=settings&link=connected")).toBe(
+      "/calendar/settings?link=connected",
+    );
+    expect(mobileRouteFromUrl("substrate-mobile://calendar?section=settings&link=failed")).toBe(
+      "/calendar/settings?link=failed",
+    );
+    // A web page or another outcome is not the return, and still needs its workspace.
+    expect(mobileRouteFromUrl(`${web}/calendar?section=settings&link=connected`, web)).toBeNull();
+    expect(mobileRouteFromUrl("substrate-mobile://calendar?section=settings&link=x")).toBeNull();
+  });
+
   test("a message link opens its conversation at the message", () => {
     expect(
       mobileRouteFromUrl("substrate-mobile://messages?workspaceId=o&conversationId=c&messageId=m"),
@@ -58,16 +70,16 @@ describe("incoming record links", () => {
 
   test("interaction sections and profiles open their mobile views", () => {
     expect(mobileRouteFromUrl("/interactions?workspaceId=o&section=dashboard")).toBe(
-      "/interactions?workspaceId=o&section=activity",
+      "/interactions?workspaceId=o&section=dashboard",
     );
     expect(mobileRouteFromUrl("/interactions?workspaceId=o&section=timeline")).toBe(
       "/interactions?workspaceId=o&section=timeline",
     );
     expect(mobileRouteFromUrl("/interactions?workspaceId=o&section=person&profileId=p")).toBe(
-      "/interactions/record/contact/p?workspaceId=o",
+      "/interactions/profile/person/p?workspaceId=o",
     );
     expect(mobileRouteFromUrl("/interactions?workspaceId=o&section=company&profileId=c")).toBe(
-      "/interactions/record/company/c?workspaceId=o",
+      "/interactions/profile/company/c?workspaceId=o",
     );
   });
 

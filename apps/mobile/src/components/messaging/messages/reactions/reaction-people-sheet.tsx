@@ -102,7 +102,7 @@ export function ReactionPeopleSheet({
             ) : (
               <PersonAvatar name={item.name} image={item.image} size="sm" />
             )}
-            <Text className="flex-1 text-[15px]" numberOfLines={1}>
+            <Text className="flex-1 text-sm" numberOfLines={1}>
               {item.self ? "You" : item.name}
             </Text>
             {item.type === "agent" ? (

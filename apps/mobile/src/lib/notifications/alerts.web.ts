@@ -16,7 +16,10 @@ export function onNotificationResponse(
   return none;
 }
 
-export function lastResponse(): { identifier: string; data: NotificationData } | null {
+export async function lastResponse(): Promise<{
+  identifier: string;
+  data: NotificationData;
+} | null> {
   return null;
 }
 

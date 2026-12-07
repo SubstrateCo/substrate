@@ -106,7 +106,6 @@ export function CreateWorkspaceForm({ onOpened }: { onOpened: () => void }) {
           <Button
             variant="link"
             size="sm"
-            className="min-h-9 px-1"
             accessibilityLabel="Edit workspace slug"
             onPress={() => setEditingSlug(true)}
           >

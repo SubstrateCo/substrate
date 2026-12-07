@@ -60,14 +60,9 @@ export function WorkspaceSelection({ onOpened }: { onOpened: () => void }) {
     <AuthFrame title="Choose a workspace" actions={<SignOutButton />}>
       <Collapsible open={showCreate} onOpenChange={setCreating}>
         {showCreate ? null : (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="-ml-2.5 min-h-9 self-start px-2.5"
-            onPress={() => setCreating(true)}
-          >
-            <Icon as={Plus} className="size-4 text-muted-foreground" />
-            <Text className="text-muted-foreground">Create a workspace</Text>
+          <Button variant="disclosure" className="-ml-2 self-start" onPress={() => setCreating(true)}>
+            <Icon as={Plus} />
+            <Text>Create a workspace</Text>
           </Button>
         )}
         <CollapsibleContent>
@@ -81,7 +76,7 @@ export function WorkspaceSelection({ onOpened }: { onOpened: () => void }) {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="-mr-2.5 min-h-9"
+                  className="-mr-2.5"
                   onPress={() => setCreating(false)}
                 >
                   <Text>Cancel</Text>
@@ -130,18 +125,16 @@ export function WorkspaceSelection({ onOpened }: { onOpened: () => void }) {
                 {invitation.expired ? null : (
                   <View className="flex-row justify-end gap-2">
                     <Button
-                      variant="ghost"
+                      variant="destructive-ghost"
                       size="sm"
-                      className="min-h-9"
                       disabled={decline.pendingId === invitation.id}
                       accessibilityLabel={`Decline invitation to ${name}`}
                       onPress={() => decline.request(invitation)}
                     >
-                      <Text className="text-destructive">Decline</Text>
+                      <Text>Decline</Text>
                     </Button>
                     <Button
                       size="sm"
-                      className="min-h-9"
                       accessibilityLabel={`Accept invitation to ${name}`}
                       onPress={() =>
                         router.push({

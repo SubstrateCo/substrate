@@ -27,6 +27,7 @@ import {
   turnOptions,
 } from "@/features/agent-work/queries";
 import { useConversations } from "@/features/messaging/queries/conversations/use-conversations";
+import { useRealtimeLive } from "@/features/presence/use-presence";
 import { isAccessError } from "@/features/records/format";
 import { EmptyState, ErrorState, LoadingRows } from "@/features/records/ui/states";
 import { cn } from "@/lib/utils";
@@ -179,7 +180,7 @@ export function useTranscriptTurn(turnId: string, conversationId?: string) {
     ...conversationWorkOptions(scope, conversationId ?? ""),
     enabled: !!conversationId,
   });
-  const statuses = useQuery(agentStatusOptions(scope));
+  const statuses = useQuery(agentStatusOptions(scope, useRealtimeLive()));
   const requests = (conversationId ? work.data?.requests : needsYou.data?.requests) ?? [];
   const status = statuses.data?.find((entry) => entry.userAgentId === found.data?.userAgentId);
   return { found, requests, status };

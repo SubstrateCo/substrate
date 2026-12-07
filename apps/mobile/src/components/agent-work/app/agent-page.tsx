@@ -16,6 +16,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { agentStatusOptions } from "@/features/agent-work/queries";
 import { useAgentCatalog } from "@/features/agents/queries";
 import { useConversations } from "@/features/messaging/queries/conversations/use-conversations";
+import { useRealtimeLive } from "@/features/presence/use-presence";
 import { EmptyState, ErrorState, LoadingRows } from "@/features/records/ui/states";
 import { Unlink } from "lucide-react-native";
 
@@ -54,7 +55,7 @@ export function AgentPage({
 }) {
   const { scope } = useAgentWorkEnv();
   const catalog = useAgentCatalog(scope);
-  const statuses = useQuery(agentStatusOptions(scope));
+  const statuses = useQuery(agentStatusOptions(scope, useRealtimeLive()));
   const conversations = useConversations(scope.organizationId);
   const agent = catalog.data?.agents.find((item) => item.id === agentId);
   const status = statuses.data?.find((entry) => entry.userAgentId === agentId);

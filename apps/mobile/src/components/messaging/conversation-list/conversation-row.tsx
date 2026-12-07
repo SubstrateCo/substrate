@@ -63,7 +63,7 @@ export function ConversationRow({
   else if (partner) leading = <PersonAvatar name={partner.name} image={partner.image} size="sm" />;
   return (
     <Button
-      variant="ghost"
+      variant="sidebar"
       accessibilityRole="button"
       accessibilityLabel={[name, count].filter(Boolean).join(", ")}
       accessibilityState={{ selected }}
@@ -81,22 +81,15 @@ export function ConversationRow({
       }
       delayLongPress={450}
       testID={`conversation-${conversation.id}`}
-      className={cn(
-        "min-h-12 flex-row items-center justify-start gap-3 rounded-md px-3 py-0",
-        selected && "bg-accent",
-      )}
+      className="my-0.5 w-full justify-start"
     >
-      <View className="w-6 items-center">
+      <View className="w-5 items-center">
         {leading}
         {presence ? <PresenceDot state={presence} compact /> : null}
       </View>
       <Text
         numberOfLines={1}
-        className={cn(
-          "shrink text-[15px]",
-          unread ? "font-semibold text-foreground" : "text-muted-foreground",
-          selected && "text-foreground",
-        )}
+        className={cn("shrink", unread && "font-semibold text-foreground")}
       >
         {name}
       </Text>

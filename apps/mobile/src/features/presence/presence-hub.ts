@@ -22,6 +22,8 @@ export function createPresenceHub() {
   let nextId = 0;
   let status: RealtimeStatus = "disconnected";
   let everConnected = false;
+  /** Whether the cache has synced since the socket last became ready, as the web's health. */
+  let fresh = false;
   let activity: PresenceActivity = "active";
   const listeners = new Set<Listener>();
   const notify = () => listeners.forEach((listener) => listener());
@@ -51,11 +53,17 @@ export function createPresenceHub() {
         if (event.type === "status") {
           status = event.status;
           if (event.status === "connected") everConnected = true;
+          // Hints may have been missed while the socket was down; only the next sync restores trust.
+          else fresh = false;
           notify();
         } else if (event.type === "presence" && event.organizationId === organizationId) {
           for (const [actorId, state] of event.entries) states.set(actorId, state);
           notify();
         } else if (event.type === "ready") {
+          if (fresh) {
+            fresh = false;
+            notify();
+          }
           // A new socket learns again what this device shows and does.
           void realtime?.setPresenceActivity?.({ activity });
           void realtime?.watchPresence?.({ actorIds: watched(), refresh: true });
@@ -71,6 +79,7 @@ export function createPresenceHub() {
         states.clear();
         status = "disconnected";
         everConnected = false;
+        fresh = false;
         notify();
       };
     },
@@ -102,6 +111,14 @@ export function createPresenceHub() {
     state: (actorId: string): PresenceState | "unknown" => states.get(actorId) ?? "unknown",
     /** A connection that worked and is now trying again: the moment to say Reconnecting. */
     reconnecting: () => everConnected && status === "connecting",
+    /** Whether hints keep the cache current: connected, and synced since the socket became ready. */
+    live: () => status === "connected" && fresh,
+    /** The cache finished its sync after the socket became ready. */
+    synced() {
+      if (status !== "connected" || fresh) return;
+      fresh = true;
+      notify();
+    },
     subscribe(listener: Listener) {
       listeners.add(listener);
       return () => {

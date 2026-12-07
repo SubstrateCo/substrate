@@ -28,14 +28,14 @@ function UncertainInput({ item }: { item: AgentUncertainItemView }) {
         onResend: () => {
           const feedback = captureToast();
           resend.mutate(item.id, {
-            onError: (error) => feedback.error(errorText(error, "We couldn't resend the message.")),
+            onError: (error) => feedback.error(errorText(error, "We couldn’t resend the message.")),
           });
         },
         onDiscard: () => {
           const feedback = captureToast();
           discard.mutate(item.id, {
             onError: (error) =>
-              feedback.error(errorText(error, "We couldn't discard the message.")),
+              feedback.error(errorText(error, "We couldn’t discard the message.")),
           });
         },
       }}

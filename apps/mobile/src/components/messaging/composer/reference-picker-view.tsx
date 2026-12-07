@@ -140,7 +140,7 @@ export function ReferencePickerView({
                 >
                   <Icon as={kindIcon(option.kind)} className="size-4 text-muted-foreground" />
                   <View className="min-w-0 flex-1">
-                    <Text className="text-[15px]" numberOfLines={1}>
+                    <Text className="text-sm" numberOfLines={1}>
                       {option.title}
                     </Text>
                     {detail ? (

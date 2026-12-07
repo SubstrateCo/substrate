@@ -1,6 +1,7 @@
 import { FormMessage } from "@/components/layout/form-message";
 import {
   AlertDialog,
+  AlertDialogBody,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -42,12 +43,16 @@ export function ConfirmDialog({
   return (
     <AlertDialog open onOpenChange={(open) => !open && !pending && onClose()}>
       <AlertDialogContent>
-        <AlertDialogHeader className="text-left">
+        <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           {description ? <AlertDialogDescription>{description}</AlertDialogDescription> : null}
         </AlertDialogHeader>
-        <FormMessage error={error} errorDescription={errorDescription} />
-        <AlertDialogFooter className="flex-row justify-end">
+        {error ? (
+          <AlertDialogBody>
+            <FormMessage error={error} errorDescription={errorDescription} />
+          </AlertDialogBody>
+        ) : null}
+        <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>
             <Text>{cancelLabel}</Text>
           </AlertDialogCancel>

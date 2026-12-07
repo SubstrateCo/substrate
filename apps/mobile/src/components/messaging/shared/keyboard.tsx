@@ -51,6 +51,15 @@ export const keyboardDismissProps = {
   keyboardShouldPersistTaps: "handled",
 } as const;
 
+/**
+ * For a scroll view inside `KeyboardDismissArea`. On Android the area moves the keyboard with the
+ * finger, so the scroll view must not also close it on the first drag.
+ */
+export const interactiveDismissProps = {
+  keyboardDismissMode: Platform.OS === "ios" ? "interactive" : "none",
+  keyboardShouldPersistTaps: "handled",
+} as const;
+
 export function KeyboardDismissArea({
   textInputNativeID,
   className,

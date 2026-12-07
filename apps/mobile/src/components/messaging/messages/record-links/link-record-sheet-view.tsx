@@ -20,7 +20,7 @@ import { Text } from "@/components/ui/text";
 import type { LinkableRecord } from "@/features/messaging/references/linkable-records";
 import { ErrorState } from "@/features/records/ui/states";
 import { cn } from "@/lib/utils";
-import { Check, Link2, Search } from "lucide-react-native";
+import { Check, Link2 } from "lucide-react-native";
 
 export function LinkRecordSheetView({
   kinds,
@@ -70,10 +70,10 @@ export function LinkRecordSheetView({
   else if (selection.length > 1) linkLabel = `Link ${selection.length} records`;
   return (
     <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
-      <DialogContent className="h-[88%] w-full gap-0 p-0">
+      <DialogContent className="h-[88%]">
         <KeyboardAvoidingView className="flex-1">
-          <DialogHeader className="border-b border-border px-5 pb-3 pt-5 text-left">
-            <DialogTitle className="pr-8 text-base">Link existing records</DialogTitle>
+          <DialogHeader className="border-b border-border">
+            <DialogTitle>Link existing records</DialogTitle>
             <DialogDescription>
               Records you can edit. Linking does not share the record or the message with anyone.
             </DialogDescription>
@@ -107,8 +107,7 @@ export function LinkRecordSheetView({
               </Button>
             ))}
           </ScrollView>
-          <View className="flex-row items-center gap-2 border-y border-border px-4 py-1.5">
-            <Icon as={Search} className="size-4 text-muted-foreground" />
+          <View className="border-y border-border px-4 py-2">
             <Input
               value={query}
               onChangeText={onQuery}
@@ -116,7 +115,6 @@ export function LinkRecordSheetView({
               autoCorrect={false}
               autoCapitalize="none"
               editable={!pending}
-              className="h-9 flex-1 border-0 bg-transparent px-0 shadow-none dark:bg-transparent"
               accessibilityLabel={`Search ${label} to link`}
             />
           </View>
@@ -131,15 +129,15 @@ export function LinkRecordSheetView({
               {selection.map((record) => (
                 <Button
                   key={record.id}
-                  variant="secondary"
-                  size="sm"
+                  variant="accent"
+                  size="chip"
                   disabled={pending}
                   onPress={() => toggle(record)}
                   accessibilityLabel={`Remove ${record.title} from selection`}
-                  className="max-w-60 rounded-full"
+                  className="max-w-60"
                 >
                   <Text numberOfLines={1}>{record.title}</Text>
-                  <Text className="text-muted-foreground">×</Text>
+                  <Text>×</Text>
                 </Button>
               ))}
             </ScrollView>
@@ -169,10 +167,10 @@ export function LinkRecordSheetView({
                   accessibilityState={{ checked: selected || linked, disabled: pending || linked }}
                   accessibilityLabel={`${item.title}${item.detail ? `, ${item.detail}` : ""}${linked ? ", already linked" : ""}`}
                   onPress={() => toggle(item)}
-                  className="h-auto min-h-12 justify-start gap-3 rounded-none border-b border-border px-5 py-2"
+                  className="h-auto min-h-11 justify-start gap-3 rounded-none px-4 py-1"
                 >
                   <View className="min-w-0 flex-1">
-                    <Text className="text-[15px] font-normal" numberOfLines={1}>
+                    <Text className="font-normal" numberOfLines={1}>
                       {item.title}
                     </Text>
                     {item.detail || linked ? (
@@ -195,7 +193,7 @@ export function LinkRecordSheetView({
               );
             }}
           />
-          <DialogFooter className="gap-2 border-t border-border px-5 py-3">
+          <DialogFooter>
             {linkError ? (
               <View accessibilityRole="alert" className="rounded-md bg-destructive/10 px-3 py-2">
                 <Text className="text-sm text-destructive">{linkError}</Text>
@@ -208,16 +206,15 @@ export function LinkRecordSheetView({
               >
                 {selection.length ? `${selection.length} selected` : "Select one or more records"}
               </Text>
-              <Button variant="outline" size="sm" onPress={onClose} disabled={pending}>
+              <Button variant="outline" onPress={onClose} disabled={pending}>
                 <Text>Cancel</Text>
               </Button>
               <Button
-                size="sm"
                 disabled={pending || !selection.length}
                 onPress={() => onLink(selection)}
                 accessibilityLabel={linkLabel}
               >
-                <Icon as={Link2} className="size-4 text-primary-foreground" />
+                <Icon as={Link2} />
                 <Text>{pending ? "Linking…" : linkLabel}</Text>
               </Button>
             </View>

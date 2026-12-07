@@ -32,7 +32,6 @@ import type { Conversation } from "@/features/messaging/types";
 import { errorText } from "@/features/records/format";
 import { PickerSheet } from "@/features/records/ui/sheet";
 import { captureToast } from "@/lib/toast";
-import { cn } from "@/lib/utils";
 import * as Clipboard from "expo-clipboard";
 import {
   Bell,
@@ -52,7 +51,7 @@ import {
 
 const muteChoices = ["off", "1h", "8h", "24h", "forever"] as const satisfies readonly MuteChoice[];
 const defaultLevel = "default";
-const settingError = "We couldn't change this setting. Try again.";
+const settingError = "We couldn’t change this setting. Try again.";
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 type Item = {
@@ -124,9 +123,9 @@ export function ConversationRowActions({
           closes: true,
           onPress: () => onMove(section.id),
         })),
-        { label: "New section.", icon: FolderPlus, closes: true, onPress: onCreateSection },
+        { label: "New section…", icon: FolderPlus, closes: true, onPress: onCreateSection },
       ]
-    : [{ label: "Move to new section.", icon: FolderPlus, closes: true, onPress: onCreateSection }];
+    : [{ label: "Move to new section…", icon: FolderPlus, closes: true, onPress: onCreateSection }];
   const row: Item[] = [
     ...(current
       ? [
@@ -286,25 +285,20 @@ export function ConversationRowActions({
 
 function MenuItem({ label, icon, onPress, destructive, selected, disabled }: Item) {
   return (
+    // The web phone sheet's action rows, as the message actions sheet.
     <Button
-      variant="ghost"
-      pressScale={false}
+      variant={destructive ? "destructive-ghost" : "property"}
+      size="selection"
+      className="w-full justify-start"
       disabled={disabled}
       accessibilityState={selected === undefined ? undefined : { selected }}
       onPress={onPress}
-      className="min-h-12 justify-start gap-3 px-3"
     >
-      <Icon
-        as={icon}
-        className={cn("size-4", destructive ? "text-destructive" : "text-muted-foreground")}
-      />
-      <Text
-        className={cn("flex-1 text-[15px] font-normal", destructive && "text-destructive")}
-        numberOfLines={1}
-      >
+      <Icon as={icon} />
+      <Text className="flex-1" numberOfLines={1}>
         {label}
       </Text>
-      {selected ? <Icon as={Check} className="size-4 text-primary" /> : null}
+      {selected ? <Icon as={Check} /> : null}
     </Button>
   );
 }

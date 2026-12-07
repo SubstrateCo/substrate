@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
+import { useRealtimeLive } from "@/features/presence/use-presence";
 import { AgentsScreen } from "@/components/agent-work/app/agents-screen";
 import {
   TranscriptStatus,
@@ -35,7 +36,7 @@ export default function TranscriptRoute() {
   const conversationId = firstParam(params.conversationId);
   const catalog = useAgentCatalog(scope);
   const turn = useQuery(turnOptions(scope, turnId)).data;
-  const statuses = useQuery(agentStatusOptions(scope)).data;
+  const statuses = useQuery(agentStatusOptions(scope, useRealtimeLive())).data;
   const owner = agentId ?? turn?.userAgentId;
   const name =
     catalog.data?.agents.find((agent) => agent.id === owner)?.name ??

@@ -1,7 +1,7 @@
 import { updateStatusOptions, updateTypeOptions } from "@substrate/contracts/notifications/inbox";
 
 import { useState } from "react";
-import { RefreshControl, ScrollView, View } from "react-native";
+import { ActivityIndicator, RefreshControl, ScrollView, View } from "react-native";
 
 import { UpdateRow } from "./update-row";
 import { Button } from "@/components/ui/button";
@@ -47,7 +47,7 @@ export function UpdateFilters({ feed, reads }: { feed: Feed; reads: Reads }) {
           disabled={reads.readAll.pending || !feed.hasUnread}
           onPress={reads.readAll.run}
         >
-          <Icon as={CheckCheck} className="size-4 text-foreground" />
+          <Icon as={CheckCheck} />
           <Text>Read all</Text>
         </Button>
       </View>
@@ -100,7 +100,7 @@ export function InboxUpdates({
     let title = "No updates yet";
     let description: string | undefined;
     if (feed.filtered) {
-      title = feed.unreadOnly ? "You're all caught up" : "No matching updates";
+      title = feed.unreadOnly ? "You’re all caught up" : "No matching updates";
       description = feed.unreadOnly
         ? "Nothing new to read. Pending actions stay in Focus."
         : "Try another filter to see more activity.";
@@ -152,11 +152,13 @@ export function InboxUpdates({
             size="sm"
             className="self-center"
             disabled={query.isFetchingNextPage}
+            accessibilityState={{ busy: query.isFetchingNextPage }}
             onPress={() => {
               if (!query.isFetching) void query.fetchNextPage();
             }}
           >
-            <Text>{query.isFetchingNextPage ? "Loading." : "Show older"}</Text>
+            {query.isFetchingNextPage ? <ActivityIndicator size="small" /> : null}
+            <Text>Show older</Text>
           </Button>
         ) : null}
       </View>

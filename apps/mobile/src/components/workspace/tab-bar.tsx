@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { useEffect, useRef, useState } from "react";
-import { Keyboard, Platform, View } from "react-native";
+import { useRef } from "react";
+import { Platform, View } from "react-native";
 
 import { appIcons } from "./app-icons";
 import { AppsSheet, type AppsSheetHandle } from "./apps-sheet";
@@ -30,24 +30,6 @@ import { router } from "expo-router";
 import type { BottomTabBarProps } from "expo-router/tabs";
 import { LayoutGrid, Search, type LucideIcon } from "lucide-react-native";
 
-function useKeyboardVisible() {
-  const [visible, setVisible] = useState(() => Keyboard.isVisible());
-  useEffect(() => {
-    const ios = Platform.OS === "ios";
-    const show = Keyboard.addListener(ios ? "keyboardWillShow" : "keyboardDidShow", () =>
-      setVisible(true),
-    );
-    const hide = Keyboard.addListener(ios ? "keyboardWillHide" : "keyboardDidHide", () =>
-      setVisible(false),
-    );
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
-  return visible;
-}
-
 function tapFeedback() {
   if (Platform.OS !== "web") void Haptics.selectionAsync().catch(() => {});
 }
@@ -69,12 +51,10 @@ function TabButton({
 }) {
   return (
     <Button
-      variant="ghost"
+      variant="rail"
+      size="selection"
       pressScale={false}
-      className={cn(
-        "h-auto min-h-12 min-w-0 flex-1 flex-col gap-1 rounded-md border border-transparent px-0 py-2",
-        selected && "border-accent-foreground/15 bg-accent active:bg-accent",
-      )}
+      className="min-w-0 flex-1 flex-col gap-1"
       onPress={onPress}
       accessibilityLabel={badgeLabel(label, badge)}
       role={selected === undefined ? "button" : "tab"}
@@ -111,7 +91,8 @@ function TabButton({
 /**
  * The phone navigation of the web layout: Chat, Agents, Tasks, Search, Inbox and Apps. Tapping a
  * tab reopens its stack where the person left it; tapping the current tab returns to its start.
- * It hides while the keyboard is up.
+ * The keyboard rises over it. Removing it as the keyboard opens would change the screen's height
+ * mid-animation and make a composer above the keyboard jump.
  */
 export function WorkspaceTabBar({ state, navigation, insets }: BottomTabBarProps) {
   const workspace = useWorkspace();
@@ -122,7 +103,6 @@ export function WorkspaceTabBar({ state, navigation, insets }: BottomTabBarProps
   // The sheets render in a portal outside the auth provider, so their auth actions start here.
   const switchWorkspace = useActivateWorkspace();
   const signOut = useSignOut();
-  const keyboardVisible = useKeyboardVisible();
   const sheet = useRef<AppsSheetHandle>(null);
   const focusedName = state.routes[state.index]?.name;
   const current: NavTab | undefined = isWorkspaceRoute(focusedName)
@@ -150,56 +130,56 @@ export function WorkspaceTabBar({ state, navigation, insets }: BottomTabBarProps
 
   return (
     <>
-      {keyboardVisible ? null : (
-        <View
-          className="flex-row border-t border-border bg-rail px-1 pt-1"
-          style={{ paddingBottom: Math.max(insets.bottom, 4) }}
-          role="tablist"
-          accessibilityLabel="Apps"
-        >
-          {primaryApps(apps.enabledApps).map((app) => (
-            <TabButton
-              key={app.id}
-              id={app.id}
-              label={app.id === "messages" ? "Chat" : app.label}
-              icon={appIcons[app.route]}
-              badge={appBadges[app.route]}
-              selected={current === app.route}
-              onPress={() => openTab(app.route)}
-            />
-          ))}
+      <View
+        className="flex-row items-center border-t border-border bg-rail"
+        style={{ paddingBottom: insets.bottom }}
+        role="tablist"
+        accessibilityLabel="Apps"
+      >
+        {primaryApps(apps.enabledApps).map((app) => (
           <TabButton
-            id="search"
-            label="Search"
-            icon={Search}
-            onPress={() => {
-              tapFeedback();
-              router.push({
-                pathname: "/search",
-                params: isWorkspaceRoute(focusedName) ? { from: focusedName } : {},
-              });
-            }}
+            key={app.id}
+            id={app.id}
+            label={app.id === "messages" ? "Chat" : app.label}
+            icon={appIcons[app.route]}
+            badge={appBadges[app.route]}
+            selected={current === app.route}
+            onPress={() => openTab(app.route)}
           />
-          <TabButton
-            id="inbox"
-            label={inboxApp.label}
-            icon={appIcons.inbox}
-            badge={badges.inbox}
-            selected={current === "inbox"}
-            onPress={() => openTab("inbox")}
-          />
-          <TabButton
-            id="apps"
-            label="Apps"
-            icon={LayoutGrid}
-            selected={current === "apps"}
-            onPress={() => {
-              tapFeedback();
-              sheet.current?.present();
-            }}
-          />
-        </View>
-      )}
+        ))}
+        {/* Tasks is optional: until the apps load, its place stays empty so no tab moves. */}
+        {apps.query.isPending ? <View className="flex-1" /> : null}
+        <TabButton
+          id="search"
+          label="Search"
+          icon={Search}
+          onPress={() => {
+            tapFeedback();
+            router.push({
+              pathname: "/search",
+              params: isWorkspaceRoute(focusedName) ? { from: focusedName } : {},
+            });
+          }}
+        />
+        <TabButton
+          id="inbox"
+          label={inboxApp.label}
+          icon={appIcons.inbox}
+          badge={badges.inbox}
+          selected={current === "inbox"}
+          onPress={() => openTab("inbox")}
+        />
+        <TabButton
+          id="apps"
+          label="Apps"
+          icon={LayoutGrid}
+          selected={current === "apps"}
+          onPress={() => {
+            tapFeedback();
+            sheet.current?.present();
+          }}
+        />
+      </View>
       <AppsSheet
         ref={sheet}
         workspace={workspace}

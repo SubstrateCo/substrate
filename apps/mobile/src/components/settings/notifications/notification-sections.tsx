@@ -45,7 +45,7 @@ const previewChoices: Choice<NotificationPreview>[] = [
 const previewDescriptions: Record<NotificationPreview, string> = {
   hidden: "Alerts show only what happened, such as “New message”. No names or text.",
   sender: "Alerts show who sent the message, but not the text.",
-  full: "Alerts show the message text. The text then stays in your system's notification history.",
+  full: "Alerts show the message text. The text then stays in your system’s notification history.",
 };
 const levelChoices: Choice<NotificationLevel>[] = notificationLevels.map((level) => ({
   value: level,
@@ -312,7 +312,7 @@ function TimeRow({
           label={label}
           value={minutesToDate(minutes)}
           disabled={disabled}
-          className="min-h-10 w-36"
+          className="w-36"
           onChange={(date) => {
             const next = date ? dateToMinutes(date) : minutes;
             if (next !== other && next !== minutes) onChange(next);

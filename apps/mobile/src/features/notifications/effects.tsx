@@ -79,10 +79,17 @@ export function NotificationEffects({
       if (route) router.push(asHref(route));
     };
     // A notification that opened the app from closed, then every later tap.
-    const launch = lastResponse();
-    if (launch) open(launch.identifier, launch.data);
+    let active = true;
+    void lastResponse()
+      .then((launch) => {
+        if (active && launch) open(launch.identifier, launch.data);
+      })
+      .catch(() => {});
     const tapped = onNotificationResponse(open);
-    return () => tapped.remove();
+    return () => {
+      active = false;
+      tapped.remove();
+    };
   }, [ready]);
 
   return organizationId ? <BadgeSync userId={userId} organizationId={organizationId} /> : null;

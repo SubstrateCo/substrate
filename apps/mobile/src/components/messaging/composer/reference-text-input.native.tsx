@@ -21,6 +21,13 @@ import {
   withMentionsSchema,
 } from "@apollohg/react-native-rich-text-editor";
 
+function createHandle(parts: ReferenceEditorProps["parts"]) {
+  return createNativeEditorDocumentHandle({
+    initialization: { type: "localJson", json: editorDocument(parts), selection: "end" },
+    schema: withMentionsSchema(defaultSchema),
+  });
+}
+
 export function ReferenceTextInput({
   parts,
   label,
@@ -32,12 +39,7 @@ export function ReferenceTextInput({
   onCaret,
 }: ReferenceEditorProps) {
   const { colors } = useTheme();
-  const [handle] = useState(() =>
-    createNativeEditorDocumentHandle({
-      initialization: { type: "localJson", json: editorDocument(parts), selection: "end" },
-      schema: withMentionsSchema(defaultSchema),
-    }),
-  );
+  const [handle, setHandle] = useState(() => createHandle(parts));
   const [revision, setRevision] = useState<string>();
   const editor = useRef<RichTextEditorRef>(null);
   const identity = useRef(draftIdentity(parts));
@@ -45,6 +47,14 @@ export function ReferenceTextInput({
   useEffect(() => () => handle.destroy(), [handle]);
 
   useLayoutEffect(() => {
+    // Fast Refresh and Strict Mode run the cleanup above and keep this state, so the handle can be
+    // destroyed while the editor stays: replace it before the screen paints.
+    if (handle.isDestroyed) {
+      identity.current = draftIdentity(parts);
+      // oxlint-disable-next-line react/set-state-in-effect -- The native editor destroyed its document; only a new handle can sync with it again.
+      setHandle(createHandle(parts));
+      return;
+    }
     const nextIdentity = draftIdentity(parts);
     const move = caretRequest && caretRequest.id > appliedCaret.current;
     if (nextIdentity === identity.current && !move) return;
@@ -85,7 +95,7 @@ export function ReferenceTextInput({
         style={{ minHeight: 44, maxHeight: 160 }}
         theme={{
           // The web composer's input insets its text 12pt from the sides and centres one line.
-          content: { paddingHorizontal: 12, paddingVertical: 11 },
+          content: { paddingHorizontal: 12, paddingVertical: 11, backgroundColor: colors.card },
           text: { color: colors.foreground, fontSize: 15 },
           placeholder: { color: colors["muted-foreground"] },
         }}

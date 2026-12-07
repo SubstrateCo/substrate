@@ -30,7 +30,7 @@ export function PanelSheet({
               <Icon as={X} className="size-5 text-foreground" />
             </Button>
             <Text
-              className="flex-1 text-center text-[15px] font-semibold"
+              className="flex-1 text-center text-sm font-semibold"
               numberOfLines={1}
               accessibilityRole="header"
             >

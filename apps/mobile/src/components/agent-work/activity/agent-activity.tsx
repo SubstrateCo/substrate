@@ -31,6 +31,7 @@ import type { WorkLink } from "@/features/agent-work/links";
 import { agentActivityOptions, turnOptions } from "@/features/agent-work/queries";
 import { useNow } from "@/features/agent-work/use-now";
 import { useConversations } from "@/features/messaging/queries/conversations/use-conversations";
+import { useRealtimeLive } from "@/features/presence/use-presence";
 import { isAccessError } from "@/features/records/format";
 import { EmptyState, ErrorState, LoadingRows } from "@/features/records/ui/states";
 import { needsYouOptions } from "@/queries/workspace/options";
@@ -78,7 +79,6 @@ function Pager({
       <Button
         variant="ghost"
         size="icon"
-        className="size-10"
         accessibilityLabel="Previous page"
         disabled={disabled || !canPrevious}
         onPress={() => onPageChange(pageIndex - 1)}
@@ -89,7 +89,6 @@ function Pager({
       <Button
         variant="ghost"
         size="icon"
-        className="size-10"
         accessibilityLabel="Next page"
         disabled={disabled || !canNext}
         onPress={() => onPageChange(pageIndex + 1)}
@@ -136,7 +135,7 @@ export function AgentActivity({
       away(() => openAgentSettings(id, settingsPage))(),
     openNeedsYou: (id?: string) => away(() => env.openNeedsYou(id))(),
   };
-  const activity = useInfiniteQuery(agentActivityOptions(scope, agentId));
+  const activity = useInfiniteQuery(agentActivityOptions(scope, agentId, useRealtimeLive()));
   const needsYou = useQuery(needsYouOptions(scope));
   const conversations = useConversations(scope.organizationId);
   const selectedTurn = useQuery({

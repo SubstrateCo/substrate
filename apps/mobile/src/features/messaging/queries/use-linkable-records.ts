@@ -6,10 +6,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { attachWork } from "../api/context";
 import { settleLinks, type LinkableRecord } from "../references/linkable-records";
+import { refreshWorkLinks } from "../references/work-links";
 import { useMessagingScope } from "../scope";
 import type { SearchResult } from "../types";
 import { useContextSearch, useMessagingApps } from "./use-reference-search";
-import { refreshRecords } from "@/features/records/invalidation";
 
 function detail(result: SearchResult) {
   return (
@@ -65,6 +65,13 @@ export function useLinkRecords(organizationId: string, messageId: string) {
       );
       return settleLinks(records, settled);
     },
-    onSuccess: ({ linked }) => (linked.length ? refreshRecords(client, scope) : undefined),
+    onSuccess: ({ linked }) =>
+      linked.length
+        ? refreshWorkLinks(
+            client,
+            scope,
+            linked.map((record) => record.id),
+          )
+        : undefined,
   });
 }

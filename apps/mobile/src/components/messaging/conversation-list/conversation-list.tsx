@@ -15,7 +15,6 @@ import { ManagedConversationsSheet } from "./managed-conversations-sheet";
 import { NewConversationSheet, type NewConversationChoice } from "./new-conversation-sheet";
 import { DeleteSectionSheet, SectionMenuSheet, SectionNameSheet } from "./sidebar-section-sheets";
 import { usePullRefresh } from "@/components/agent-work/pull-refresh";
-import { ReconnectingNotice } from "@/components/presence/reconnecting-notice";
 import { haptic } from "@/components/ui/haptics";
 import {
   browsableChannels,
@@ -157,17 +156,17 @@ export function ConversationList({
           action: {
             label: "Undo",
             onClick: () =>
-              void setHidden(false).catch(failed("We couldn't show this conversation again.")),
+              void setHidden(false).catch(failed("We couldn’t show this conversation again.")),
           },
         }),
-      failed("We couldn't hide this conversation. Try again."),
+      failed("We couldn’t hide this conversation. Try again."),
     );
   };
   const moveSection = (index: number, by: -1 | 1) => {
     const ids = ownSections.map((section) => section.id);
     [ids[index], ids[index + by]] = [ids[index + by]!, ids[index]!];
     sectionActions.reorder.mutate(ids, {
-      onError: failed("We couldn't reorder your sections. Try again."),
+      onError: failed("We couldn’t reorder your sections. Try again."),
     });
   };
   const closeSectionSheet = () => {
@@ -215,7 +214,6 @@ export function ConversationList({
         onInvitations={() => setPanel({ kind: "invitations" })}
         onClose={onClose}
       />
-      <ReconnectingNotice />
       {panel?.kind === "row" ? (
         <ConversationRowActions
           organizationId={organizationId}
@@ -226,7 +224,7 @@ export function ConversationList({
           onMove={(sectionId) =>
             sectionActions.move.mutate(
               { conversationId: panel.conversation.id, sectionId },
-              { onError: failed("We couldn't move this conversation. Try again.") },
+              { onError: failed("We couldn’t move this conversation. Try again.") },
             )
           }
           onCreateSection={() =>

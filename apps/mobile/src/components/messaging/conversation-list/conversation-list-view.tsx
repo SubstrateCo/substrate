@@ -6,8 +6,9 @@ import type { ReactElement, ReactNode } from "react";
 import { ScrollView, View, type RefreshControlProps } from "react-native";
 
 import { ConversationRow } from "./conversation-row";
-import { useListMotion, useEnterMotion } from "@/components/motion";
+import { useListMotion } from "@/components/motion";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import type { SidebarConversation } from "@/features/messaging/conversations/conversation-rules";
@@ -24,7 +25,7 @@ import {
   Settings,
   X,
 } from "lucide-react-native";
-import Animated, { FadeOut } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 
 const emptyLabels = {
   channel: "No channels yet",
@@ -80,29 +81,22 @@ function SectionTitle({
   onToggle: () => void;
 }) {
   return (
-    <View className="h-12 flex-row items-center gap-1 pl-1 pr-1 pt-3">
+    <View className="h-7 flex-row items-center justify-between gap-1 pl-2 pr-1">
       <Button
-        variant="ghost"
-        pressScale={false}
+        variant="disclosure"
+        size="xs"
         accessibilityState={{ expanded: !collapsed }}
         onPress={onToggle}
         accessibilityLabel={`${label}${collapsed && count ? `, ${countLabel(count, "conversation", "conversations")}` : ""}`}
-        className="min-h-9 min-w-0 flex-1 flex-row items-center justify-start gap-1 px-2 py-0"
+        className="-ml-2 max-w-full"
       >
-        <Text
-          className="shrink text-xs font-medium text-muted-foreground"
-          accessibilityRole="header"
-          numberOfLines={1}
-        >
+        <Text className="shrink" accessibilityRole="header" numberOfLines={1}>
           {label}
         </Text>
         {collapsed && count > 0 ? (
-          <Text className="text-xs tabular-nums text-muted-foreground">{count}</Text>
+          <Text className="font-normal tabular-nums">{count}</Text>
         ) : null}
-        <Icon
-          as={ChevronRight}
-          className={cn("size-3.5 text-muted-foreground", !collapsed && "rotate-90")}
-        />
+        <Icon as={ChevronRight} className={cn(!collapsed && "rotate-90")} />
       </Button>
       {actions}
     </View>
@@ -115,13 +109,17 @@ function Glide({ children }: { children: ReactNode }) {
   return <Animated.View layout={layout}>{children}</Animated.View>;
 }
 
-/** A section's rows, which fade in as it opens and out as it folds, as the web sidebar's do. */
-function SectionBody({ children }: { children: ReactNode }) {
-  const entering = useEnterMotion("fade");
+/**
+ * A section's rows, which open and fold with the web sidebar's `CollapsibleContent` motion. The
+ * rows stay clipped to the animating height, so they never draw over the next section.
+ */
+function SectionBody({ open, children }: { open: boolean; children: ReactNode }) {
   return (
-    <Animated.View entering={entering} exiting={FadeOut.duration(150)}>
-      <View className="gap-0.5">{children}</View>
-    </Animated.View>
+    <Collapsible open={open}>
+      <CollapsibleContent>
+        <View className="gap-0.5 pb-[18px] pt-0.5">{children}</View>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
@@ -136,15 +134,13 @@ function ShortcutRow({
 }) {
   return (
     <Button
-      variant="ghost"
+      variant="sidebar"
       accessibilityRole="button"
       onPress={onPress}
-      className="min-h-12 flex-row items-center justify-start gap-3 rounded-md px-3 py-0"
+      className="my-0.5 w-full justify-start"
     >
-      <View className="w-6 items-center">
-        <Icon as={icon} className="size-4 text-muted-foreground" />
-      </View>
-      <Text className="flex-1 text-[15px] text-muted-foreground">{label}</Text>
+      <Icon as={icon} />
+      <Text className="flex-1">{label}</Text>
     </Button>
   );
 }
@@ -192,46 +188,48 @@ export function ConversationListView({
   const empty = groups?.every((group) => !group.items.length);
   return (
     <View className="flex-1 bg-surface" testID="conversation-list">
-      <View className="h-12 flex-row items-center border-b border-border pl-4 pr-1">
-        <Text className="flex-1 text-base font-semibold" accessibilityRole="header">
+      <View className="h-12 flex-row items-center gap-2 border-b border-border px-4">
+        <Text className="flex-1 text-sm font-medium" accessibilityRole="header">
           Messages
         </Text>
-        {groups ? (
+        <View className="flex-row items-center gap-0.5">
+          {groups ? (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onPress={onNewSection}
+              accessibilityLabel="New section"
+            >
+              <Icon as={FolderPlus} />
+            </Button>
+          ) : null}
           <Button
             variant="ghost"
-            size="icon"
-            onPress={onNewSection}
-            accessibilityLabel="New section"
+            size="icon-sm"
+            onPress={onNew}
+            accessibilityLabel="New message"
+            testID="new-message"
           >
-            <Icon as={FolderPlus} className="size-5 text-foreground" />
+            <Icon as={MessageSquarePlus} />
           </Button>
-        ) : null}
-        <Button
-          variant="ghost"
-          size="icon"
-          onPress={onNew}
-          accessibilityLabel="New message"
-          testID="new-message"
-        >
-          <Icon as={MessageSquarePlus} className="size-5 text-foreground" />
-        </Button>
-        {onClose ? (
-          <Button
-            variant="ghost"
-            size="icon"
-            onPress={onClose}
-            accessibilityLabel="Close conversations"
-          >
-            <Icon as={X} className="size-5 text-foreground" />
-          </Button>
-        ) : null}
+          {onClose ? (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onPress={onClose}
+              accessibilityLabel="Close conversations"
+            >
+              <Icon as={X} />
+            </Button>
+          ) : null}
+        </View>
       </View>
       {loading ? <LoadingRows label="Loading conversations" /> : null}
       {error && !groups ? (
         <ErrorState error={error} noun="conversations" onRetry={onRetry} />
       ) : null}
       {groups ? (
-        <ScrollView contentContainerClassName="px-1 pb-8" refreshControl={refreshControl}>
+        <ScrollView contentContainerClassName="px-2 pb-8" refreshControl={refreshControl}>
           {error ? (
             <ErrorState compact error={error} noun="conversations" onRetry={onRetry} />
           ) : null}
@@ -243,13 +241,11 @@ export function ConversationListView({
                 collapsed={!!collapsed.recent}
                 onToggle={() => onToggle("recent", !collapsed.recent)}
               />
-              {collapsed.recent ? null : (
-                <SectionBody>
-                  {recent.map((conversation) => (
-                    <Row key={conversation.id} conversation={conversation} handlers={handlers} />
-                  ))}
-                </SectionBody>
-              )}
+              <SectionBody open={!collapsed.recent}>
+                {recent.map((conversation) => (
+                  <Row key={conversation.id} conversation={conversation} handlers={handlers} />
+                ))}
+              </SectionBody>
             </Glide>
           ) : null}
           {invitationCount > 0 ? (
@@ -290,12 +286,12 @@ export function ConversationListView({
                       section ? (
                         <Button
                           variant="ghost"
-                          size="icon"
+                          size="icon-xs"
                           className="size-9"
                           accessibilityLabel={`Options for ${section.name}`}
                           onPress={() => onSectionMenu(section, index)}
                         >
-                          <Icon as={Ellipsis} className="size-4 text-muted-foreground" />
+                          <Icon as={Ellipsis} className="size-3.5 text-muted-foreground" />
                         </Button>
                       ) : undefined
                     }
@@ -303,23 +299,19 @@ export function ConversationListView({
                   {pinned ? (
                     <Row conversation={pinned} filed={!!section} handlers={handlers} />
                   ) : null}
-                  {folded ? null : (
-                    <SectionBody>
-                      {group.items.map((conversation) => (
-                        <Row
-                          key={conversation.id}
-                          conversation={conversation}
-                          filed={!!section}
-                          handlers={handlers}
-                        />
-                      ))}
-                      {!group.items.length && emptyLabel ? (
-                        <Text className="px-3 py-2 text-sm text-muted-foreground">
-                          {emptyLabel}
-                        </Text>
-                      ) : null}
-                    </SectionBody>
-                  )}
+                  <SectionBody open={!folded}>
+                    {group.items.map((conversation) => (
+                      <Row
+                        key={conversation.id}
+                        conversation={conversation}
+                        filed={!!section}
+                        handlers={handlers}
+                      />
+                    ))}
+                    {!group.items.length && emptyLabel ? (
+                      <Text className="px-3 py-2 text-sm text-muted-foreground">{emptyLabel}</Text>
+                    ) : null}
+                  </SectionBody>
                 </View>
                 {group.builtIn === "channel" && browsableCount > 0 ? (
                   <ShortcutRow

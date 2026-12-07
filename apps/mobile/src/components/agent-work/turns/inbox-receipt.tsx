@@ -128,7 +128,7 @@ export function InboxReceipt({
         mood={queuedMood}
         tone={status.tone}
         status={<Text className="text-xs text-muted-foreground">{status.label}</Text>}
-        line="Hasn't started yet"
+        line="Hasn’t started yet"
       />
     );
   // Captured when the person acts, so a toast does not outlive a workspace switch.
@@ -146,16 +146,16 @@ export function InboxReceipt({
         status.uncertain
           ? {
               onResend: () =>
-                resend.mutate(item.id, { onError: toast("We couldn't resend the message.") }),
+                resend.mutate(item.id, { onError: toast("We couldn’t resend the message.") }),
               onDiscard: () =>
-                discard.mutate(item.id, { onError: toast("We couldn't discard the message.") }),
+                discard.mutate(item.id, { onError: toast("We couldn’t discard the message.") }),
             }
           : undefined
       }
       onSendNow={
         status.sendNow
           ? () =>
-              sendNow.mutate(item.id, { onError: toast("We couldn't send this now. Try again.") })
+              sendNow.mutate(item.id, { onError: toast("We couldn’t send this now. Try again.") })
           : undefined
       }
     />

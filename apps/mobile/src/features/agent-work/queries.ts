@@ -3,6 +3,7 @@ import {
   type AgentActivityView,
   type AgentStatusView,
 } from "@substrate/contracts/agent-work";
+import { agentWorkRefetch } from "@substrate/contracts/agent-work/presentation/refetch";
 import {
   loadRoutinePage,
   nextRoutineCursor,
@@ -19,18 +20,20 @@ import {
 
 import { agentWorkRequests } from "./api";
 import { agentWorkKeys } from "./keys";
-import { refreshWhenDue } from "./refetch";
 import type { QueryScope } from "@/queries/keys";
 
-/** Device online changes and request expiry hint or carry `refreshInMs`. */
-export const agentStatusOptions = (scope: QueryScope) =>
+/**
+ * Device online changes and request expiry hint or carry `refreshInMs`. While realtime is not
+ * `live` it polls, as on the web (`agentWorkRefetch`).
+ */
+export const agentStatusOptions = (scope: QueryScope, live: boolean) =>
   queryOptions({
     queryKey: agentWorkKeys.status(scope),
     queryFn: scope.userId
       ? ({ signal }) => agentWorkRequests.status({ organizationId: scope.organizationId }, signal)
       : skipToken,
     retry: false,
-    refetchInterval: refreshWhenDue((views: AgentStatusView[]) =>
+    refetchInterval: agentWorkRefetch(live, (views: AgentStatusView[]) =>
       earliestRefresh(views.map((view) => view.refreshInMs)),
     ),
   });
@@ -60,7 +63,7 @@ export const turnOptions = (scope: QueryScope, turnId: string) =>
   });
 
 /** Current work and history pages. Reads again when queued work becomes due. */
-export const agentActivityOptions = (scope: QueryScope, agentId: string) =>
+export const agentActivityOptions = (scope: QueryScope, agentId: string, live: boolean) =>
   infiniteQueryOptions({
     queryKey: agentWorkKeys.activity(scope, agentId),
     queryFn: ({ pageParam, signal }: { pageParam: string | undefined; signal: AbortSignal }) =>
@@ -72,7 +75,8 @@ export const agentActivityOptions = (scope: QueryScope, agentId: string) =>
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     enabled: !!scope.userId,
     retry: false,
-    refetchInterval: refreshWhenDue(
+    refetchInterval: agentWorkRefetch(
+      live,
       (data: InfiniteData<AgentActivityView>) => data.pages[0]?.refreshInMs ?? null,
     ),
   });
@@ -104,7 +108,8 @@ export const subscriptionsOptions = (scope: QueryScope, agentId: string) =>
 export const routineOverviewOptions = (
   scope: QueryScope,
   agentIds: readonly string[],
-  since?: string,
+  since: string | undefined,
+  live: boolean,
 ) =>
   infiniteQueryOptions({
     queryKey: agentWorkKeys.routineOverview(scope, agentIds, since),
@@ -125,7 +130,7 @@ export const routineOverviewOptions = (
     getNextPageParam: nextRoutineCursor,
     enabled: !!scope.userId && agentIds.length > 0,
     retry: false,
-    refetchInterval: refreshWhenDue((data: InfiniteData<RoutineActivityPage>) =>
+    refetchInterval: agentWorkRefetch(live, (data: InfiniteData<RoutineActivityPage>) =>
       earliestRefresh((data.pages[0] ?? []).map(({ activity }) => activity.refreshInMs)),
     ),
   });

@@ -18,7 +18,7 @@ import { useWorkspace } from "@/features/workspace/context";
 import { appHref, asHref } from "@/features/workspace/routes";
 import { useWorkspaceNavigation } from "@/features/workspace/use-workspace-navigation";
 import { attentionOptions } from "@/queries/workspace/options";
-import { router } from "expo-router";
+import { router, useIsFocused } from "expo-router";
 
 type Section = "focus" | "updates" | "assigned";
 
@@ -29,7 +29,9 @@ export function InboxScreen() {
   const navigation = useWorkspaceNavigation();
   const [section, setSection] = useState<Section>("focus");
   const focus = useFocus(scope);
-  const feed = useUpdatesFeed(scope, section === "updates");
+  // The feed reads while it shows: on the Updates tab, with the Inbox in front.
+  const focused = useIsFocused();
+  const feed = useUpdatesFeed(scope, section === "updates" && focused);
   const reads = useUpdateReads(scope);
   const shown = useShownGroups(scope);
   const messages = [...shown(focus.updates).values()];
@@ -48,7 +50,7 @@ export function InboxScreen() {
   return (
     <WorkspaceScreen testID="inbox-screen">
       <View className="h-12 flex-row items-center gap-4 border-b border-border pl-4">
-        <Text className="text-[17px] font-semibold" accessibilityRole="header">
+        <Text className="text-sm font-medium" accessibilityRole="header">
           Inbox
         </Text>
         <SegmentedControl<Section>

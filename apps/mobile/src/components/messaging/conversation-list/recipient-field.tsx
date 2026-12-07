@@ -101,7 +101,7 @@ export function RecipientField({
           onPress={() => add(typed)}
           className="min-h-12 flex-row items-center justify-start gap-3 rounded-md px-2 py-0 active:bg-accent"
         >
-          <Text className="flex-1 text-[15px]" numberOfLines={1}>{`Invite ${typed.email}`}</Text>
+          <Text className="flex-1 text-sm" numberOfLines={1}>{`Invite ${typed.email}`}</Text>
         </Button>
       ) : null}
       {suggestions.map((person) => (
@@ -116,7 +116,7 @@ export function RecipientField({
         >
           <PersonAvatar name={person.name} image={person.image} size="sm" />
           <View className="min-w-0 flex-1">
-            <Text className="text-[15px]" numberOfLines={1}>
+            <Text className="text-sm" numberOfLines={1}>
               {person.name}
             </Text>
             <Text className="text-xs text-muted-foreground" numberOfLines={1}>

@@ -103,13 +103,13 @@ export function OrganizationMembersSettings() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="-ml-2.5 min-h-9 gap-1 px-2.5"
+                  className="-ml-2.5 w-28 justify-between"
                   disabled={changing}
                   accessibilityLabel={`Role for ${member.name}, ${roleLabel(member.role)}`}
                   onPress={() => setChoosingRole(member)}
                 >
                   <Text className="font-normal">{roleLabel(member.role)}</Text>
-                  <Icon as={ChevronDown} className="size-4 text-muted-foreground" />
+                  <Icon as={ChevronDown} className="text-muted-foreground" />
                 </Button>
               ) : (
                 <Text className="text-sm text-muted-foreground">{roleLabel(member.role)}</Text>

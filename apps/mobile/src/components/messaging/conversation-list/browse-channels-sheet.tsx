@@ -40,7 +40,7 @@ export function BrowseChannelsSheet({
           <View className="min-h-14 flex-row items-center gap-3 border-b border-border px-4 py-2">
             <ConversationKindIcon conversation={item} />
             <View className="min-w-0 flex-1">
-              <Text className="text-[15px]" numberOfLines={1}>
+              <Text className="text-sm" numberOfLines={1}>
                 {conversationName(item)}
               </Text>
               <Text className="text-xs text-muted-foreground">

@@ -24,7 +24,7 @@ import { useWorkspace } from "@/features/workspace/context";
 import { openPushSettings } from "@/lib/notifications/push";
 import { captureToast } from "@/lib/toast";
 
-const settingError = () => captureToast().error("We couldn't change this setting. Try again.");
+const settingError = () => captureToast().error("We couldn’t change this setting. Try again.");
 
 /**
  * The account's notification settings, this device's push, and this workspace's alerts, as the web
@@ -81,7 +81,7 @@ export function NotificationSettings() {
         onChange={(enabled) =>
           setPush.mutate(enabled, {
             onError: () =>
-              captureToast().error("We couldn't change push notifications. Try again."),
+              captureToast().error("We couldn’t change push notifications. Try again."),
           })
         }
       />

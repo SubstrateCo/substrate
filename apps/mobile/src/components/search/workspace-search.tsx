@@ -267,15 +267,15 @@ export function WorkspaceSearch({
         {list}
       </ScrollView>
       <View
-        className="flex-row items-center gap-4 border-t border-border py-1 pl-4 pr-2"
-        style={{ paddingBottom: keyboardVisible ? 4 : Math.max(insets.bottom, 4) }}
+        className="flex-row items-center gap-4 border-t border-border px-3 pt-2"
+        style={{ paddingBottom: keyboardVisible ? 8 : Math.max(insets.bottom, 8) }}
       >
         <Text className="flex-1 text-xs text-muted-foreground" numberOfLines={1}>
           {loading
-            ? "Searching."
+            ? "Searching…"
             : `${items.length}${hasMore ? "+" : ""} ${items.length === 1 && !hasMore ? "result" : "results"}`}
         </Text>
-        <Button variant="ghost" className="min-h-12 px-3" onPress={onClose}>
+        <Button variant="ghost" size="selection" onPress={onClose}>
           <Text>Close</Text>
         </Button>
       </View>

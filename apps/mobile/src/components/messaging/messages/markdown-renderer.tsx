@@ -14,7 +14,8 @@ import { find } from "linkifyjs";
 import { Renderer, type RendererInterface } from "react-native-marked";
 
 const selectable = Platform.OS === "web";
-const bodyText = "text-[15px] leading-5 text-foreground";
+// The web `typeset-message`: text-sm at a 1.5 line height.
+const bodyText = "text-sm leading-[21px] text-foreground";
 
 export type MarkdownReferences = {
   references: Map<string, ResolvedReference>;
@@ -31,7 +32,7 @@ function ReferenceChip({ kind, id }: { kind: ReferenceKind; id: string }) {
   const reference = context?.references.get(referenceKey(kind, id));
   if (!reference)
     return (
-      <Text className="rounded bg-muted text-[15px] text-muted-foreground">
+      <Text className="rounded bg-muted text-sm text-muted-foreground">
         {context?.loading ? " Loading reference " : " Unavailable reference "}
       </Text>
     );
@@ -41,7 +42,7 @@ function ReferenceChip({ kind, id }: { kind: ReferenceKind; id: string }) {
       accessibilityRole={pressable ? "link" : undefined}
       onPress={pressable ? () => context?.onOpen(reference) : undefined}
       className={cn(
-        "rounded bg-accent text-[15px] font-medium text-accent-foreground",
+        "rounded bg-accent text-sm font-medium text-accent-foreground",
         pressable && "text-primary",
       )}
     >

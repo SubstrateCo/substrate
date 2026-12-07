@@ -45,7 +45,7 @@ export type EntrySource = { label: string; link?: WorkLink };
 export function useEntrySource(organizationId: string) {
   const conversations = useConversations(organizationId);
   return (entry: AttentionEntry): EntrySource => {
-    if (entry.kind === "agent") return { label: "Open this agent's work" };
+    if (entry.kind === "agent") return { label: "Open this agent’s work" };
     if (entry.kind === "request") {
       const place = entry.request.place;
       if (place.access === "hidden") return { label: hiddenConversation };
@@ -135,7 +135,7 @@ export function NeedsYou({
       <EmptyState
         icon={CheckCheck}
         title={filter === "all" ? "Nothing needs you" : "Nothing needs you from this agent"}
-        description="Pending questions, approvals, and recovery decisions appear here. Finished work stays in each agent's Work history."
+        description="Pending questions, approvals, and recovery decisions appear here. Finished work stays in each agent’s Work history."
       />
     );
   else body = <WorkList groups={groups} now={now} onSelect={onSelect} />;
@@ -149,7 +149,7 @@ export function NeedsYou({
           <Button
             variant="outline"
             size="sm"
-            className="min-h-9 max-w-56"
+            className="max-w-56"
             accessibilityLabel="Filter by agent"
             onPress={() => setChoosing(true)}
           >

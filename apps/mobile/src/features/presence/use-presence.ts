@@ -39,6 +39,14 @@ export function useReconnecting() {
   );
 }
 
+/** Whether realtime hints keep the cache current now; agent work polls while they do not. */
+export function useRealtimeLive() {
+  return useSyncExternalStore(
+    (listener) => presenceHub.subscribe(listener),
+    () => presenceHub.live(),
+  );
+}
+
 /**
  * Tells the server that this conversation or thread is open in front, while the screen shows it.
  * A read started with `viewing` keeps its lease alive through the connection, so messages that

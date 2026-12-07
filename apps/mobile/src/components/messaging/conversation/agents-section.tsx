@@ -47,7 +47,7 @@ export function AgentsSection({
             code={agents?.find((agent) => agent.id === option.agentId)?.avatar ?? null}
             size="sm"
           />
-          <Text className="flex-1 text-[15px]" numberOfLines={1}>
+          <Text className="flex-1 text-sm" numberOfLines={1}>
             {option.name}
           </Text>
           <Button

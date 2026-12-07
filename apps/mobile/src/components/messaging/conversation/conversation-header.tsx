@@ -89,7 +89,7 @@ export function ConversationHeader({
     >
       {leading}
       <View className="min-w-0 flex-1">
-        <Text className="text-[15px] font-semibold" numberOfLines={1}>
+        <Text className="text-sm font-semibold" numberOfLines={1}>
           {name}
         </Text>
         {subtitle ? (

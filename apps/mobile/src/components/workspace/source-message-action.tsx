@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { View } from "react-native";
 
 import { SourceTaskForm } from "@/components/tasks/source-task-form";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -78,7 +78,7 @@ export function SourceMessageActionSheet({
             Choose what this message is about. Its source will stay linked.
           </DialogDescription>
         </DialogHeader>
-        <View className="gap-2">
+        <DialogBody className="gap-2">
           <Button variant="outline" onPress={() => setCrmKind("contact")}>
             <Text>Contact</Text>
           </Button>
@@ -88,7 +88,7 @@ export function SourceMessageActionSheet({
           <Button variant="outline" onPress={() => setCrmKind("deal")}>
             <Text>Deal</Text>
           </Button>
-        </View>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

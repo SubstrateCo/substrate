@@ -113,10 +113,10 @@ export function SectionMenuSheet({
       title={section.name}
       onClose={onClose}
       actions={[
-        { label: "Rename section.", onPress: onRename },
+        { label: "Rename section…", onPress: onRename },
         { label: "Move section up", onPress: onMoveUp, disabled: first },
         { label: "Move section down", onPress: onMoveDown, disabled: last },
-        { label: "Delete section.", onPress: onDelete, destructive: true },
+        { label: "Delete section…", onPress: onDelete, destructive: true },
       ]}
     />
   );

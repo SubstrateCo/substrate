@@ -7,9 +7,10 @@ import Animated, { FadeOut } from "react-native-reanimated";
 
 /**
  * Says that live updates dropped and the app is reconnecting, as the web workspace does. It
- * floats over the top of the screen's content and leaves once the connection is back.
+ * floats over the edge of its parent, `top` or `bottom`, and leaves once the connection is back.
+ * Place it where it covers content, not controls: the web shows it at the bottom of the app.
  */
-export function ReconnectingNotice() {
+export function ReconnectingNotice({ edge = "bottom" }: { edge?: "top" | "bottom" }) {
   const reconnecting = useReconnecting();
   const entering = useEnterMotion("fade");
   if (!reconnecting) return null;
@@ -18,7 +19,14 @@ export function ReconnectingNotice() {
       entering={entering}
       exiting={FadeOut.duration(150)}
       pointerEvents="none"
-      style={{ position: "absolute", top: 8, left: 0, right: 0, alignItems: "center", zIndex: 10 }}
+      style={{
+        position: "absolute",
+        [edge]: 8,
+        left: 0,
+        right: 0,
+        alignItems: "center",
+        zIndex: 10,
+      }}
     >
       <View
         accessibilityRole="alert"

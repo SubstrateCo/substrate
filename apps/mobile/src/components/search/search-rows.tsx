@@ -169,14 +169,14 @@ export function ChannelResultRow({
       ) : (
         <Button
           variant="outline"
-          size="sm"
-          className="min-h-9 w-16 px-2"
+          size="xs"
+          className="w-14"
           accessibilityLabel={`Join ${item.title}`}
           accessibilityState={{ busy: joining }}
           disabled={joining}
           onPress={onJoin}
         >
-          {joining ? <ActivityIndicator size="small" /> : <Text className="text-xs">Join</Text>}
+          {joining ? <ActivityIndicator size="small" /> : <Text>Join</Text>}
         </Button>
       )}
     </Pressable>

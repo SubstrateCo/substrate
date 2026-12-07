@@ -197,7 +197,7 @@ export function Subscriptions({ agentId, name }: { agentId: string; name: string
       {
         onSuccess: () => feedback.success(`${nameOf(row)} ${paused ? "paused" : "turned on"}.`),
         onError: (error) =>
-          feedback.error(errorText(error, "We couldn't change this subscription. Try again.")),
+          feedback.error(errorText(error, "We couldn’t change this subscription. Try again.")),
       },
     );
   };

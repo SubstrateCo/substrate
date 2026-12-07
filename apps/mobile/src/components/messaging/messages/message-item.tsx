@@ -171,7 +171,7 @@ export function MessageItem({
       live &&
       isRoot &&
       canMoveThread && {
-        label: "Move to channel.",
+        label: "Move to channel…",
         icon: ArrowRightLeft,
         onPress: () => setPanel({ kind: "move" }),
       },
@@ -348,14 +348,8 @@ function SettledNotice({
       </Text>
       <Text className="text-xs text-muted-foreground">{messageTime(settledAt)}</Text>
       {onReopen ? (
-        <Button
-          variant="link"
-          className="min-h-8 px-0"
-          disabled={pending}
-          onPress={onReopen}
-          hitSlop={8}
-        >
-          <Text className="text-xs">Reopen</Text>
+        <Button variant="link" size="xs" disabled={pending} onPress={onReopen}>
+          <Text>Reopen</Text>
         </Button>
       ) : null}
     </View>

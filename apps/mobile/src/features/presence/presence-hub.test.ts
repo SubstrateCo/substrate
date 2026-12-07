@@ -59,6 +59,26 @@ test("Reconnecting shows only after a connection that worked starts again", () =
   expect(hub.reconnecting()).toBe(true);
 });
 
+test("hints are live only after the cache syncs on a connected socket, until it drops", () => {
+  const hub = createPresenceHub();
+  const socket = connection();
+  hub.attach(socket.api, "org");
+  socket.emit({ type: "status", status: "connected" });
+  expect(hub.live()).toBe(false);
+  hub.synced();
+  expect(hub.live()).toBe(true);
+  socket.emit({ type: "status", status: "connecting" });
+  expect(hub.live()).toBe(false);
+  // A sync that ends while the socket is down does not restore trust.
+  hub.synced();
+  expect(hub.live()).toBe(false);
+  socket.emit({ type: "status", status: "connected" });
+  socket.emit({ version: 1, type: "ready" });
+  expect(hub.live()).toBe(false);
+  hub.synced();
+  expect(hub.live()).toBe(true);
+});
+
 test("an open conversation is a view until its screen lets go", () => {
   const hub = createPresenceHub();
   const socket = connection();

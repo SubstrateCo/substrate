@@ -181,8 +181,8 @@ export function InboxFocus({
             title="Due & overdue"
             count={focus.work.length}
             action={
-              <Button variant="ghost" size="sm" className="min-h-8 px-2" onPress={onAllTasks}>
-                <Text className="text-xs">All tasks</Text>
+              <Button variant="ghost" size="xs" onPress={onAllTasks}>
+                <Text>All tasks</Text>
               </Button>
             }
           >

@@ -75,7 +75,7 @@ export function MessageRun({
         </View>
         <View className="min-w-0 flex-1">
           <View className="flex-row flex-wrap items-baseline gap-x-2">
-            <Text className="text-[15px] font-semibold">{title}</Text>
+            <Text className="text-sm font-semibold">{title}</Text>
             <Text className="text-xs text-muted-foreground">{messageTime(createdAt)}</Text>
           </View>
           <View className="min-w-0 flex-row items-center gap-2">
@@ -91,7 +91,7 @@ export function MessageRun({
             <Button
               variant="ghost"
               size="sm"
-              className="min-h-9 gap-1 px-2"
+              className="gap-1 px-2"
               accessibilityLabel={`${open ? "Hide" : "Show"} ${title}`}
               accessibilityState={{ expanded: open }}
               onPress={() => {

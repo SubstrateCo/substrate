@@ -6,15 +6,16 @@ import {
 } from "@substrate/contracts/messaging/quick-reactions";
 
 import { defineDevicePreference, useDevicePreference } from "./device-preference";
+import { messagingPreferences } from "@/features/messaging/preferences";
 import { z } from "zod";
 
 export type ConversationOpening = "unread" | "latest";
 
-/** Where a conversation opens: its first unread message or the latest. Device-only, as on the web. */
-export const conversationOpening = defineDevicePreference<ConversationOpening>(
-  "substrate:messaging:conversation-opening",
-  { schema: z.enum(["unread", "latest"]), fallback: "unread" },
-);
+/**
+ * Where a conversation opens: its first unread message or the latest. Device-only, as on the web.
+ * The conversation screen reads the same store, so a change applies to the next opening.
+ */
+const conversationOpening = messagingPreferences.conversationOpening;
 
 const quickReactionsPreference = defineDevicePreference("substrate:quick-reactions", {
   schema: z.array(z.string()),

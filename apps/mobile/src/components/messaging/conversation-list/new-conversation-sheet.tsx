@@ -55,7 +55,7 @@ function ChoiceRow({
     >
       <View className="w-6 items-center">{leading}</View>
       <View className="min-w-0 flex-1">
-        <Text numberOfLines={1} className="text-[15px]">
+        <Text numberOfLines={1} className="text-sm">
           {item.label}
         </Text>
         {item.detail ? (

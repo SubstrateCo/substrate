@@ -4,9 +4,9 @@ import {
   showsNotification,
 } from "@substrate/contracts/notifications/inbox";
 
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { inboxQueries } from "./queries";
 import { useReadAllNotifications, useSetNotificationRead } from "./reads";
@@ -39,7 +39,23 @@ export function useUpdatesFeed(scope: QueryScope, active: boolean) {
     status: { values: [status] },
     type: type === "all" ? undefined : { values: [type] },
   });
-  const feed = useInfiniteQuery({ ...inboxQueries.groups(scope, filter, kinds), enabled: active });
+  const options = inboxQueries.groups(scope, filter, kinds);
+  const feed = useInfiniteQuery({ ...options, enabled: active });
+  // A refetch reads every cached page again, one request each. As on the web, leaving the feed
+  // keeps only its first page; the tab stays mounted, so leaving is `active` turning off.
+  const client = useQueryClient();
+  const queryKey = options.queryKey;
+  useEffect(() => {
+    if (active) return;
+    const data = client.getQueryData(queryKey);
+    if (!data || data.pages.length < 2) return;
+    const { dataUpdatedAt } = client.getQueryState(queryKey) ?? {};
+    client.setQueryData(
+      queryKey,
+      { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) },
+      { updatedAt: dataUpdatedAt },
+    );
+  }, [active, client, queryKey]);
   const unread = useQuery(inboxQueries.unread(scope));
   const shown = useShownGroups(scope);
   const groups = shown((feed.data?.pages ?? []).flatMap((page) => page.items));
@@ -84,7 +100,7 @@ export function useUpdateReads(scope: QueryScope) {
                 {
                   onError: (error) =>
                     feedback.error(
-                      errorText(error instanceof Error ? error : null, "Couldn't undo. Try again."),
+                      errorText(error instanceof Error ? error : null, "Couldn’t undo. Try again."),
                     ),
                 },
               ),
@@ -95,7 +111,7 @@ export function useUpdateReads(scope: QueryScope) {
         feedback.error(
           errorText(
             error instanceof Error ? error : null,
-            "Couldn't update this notification. Try again.",
+            "Couldn’t update this notification. Try again.",
           ),
         ),
     });
@@ -114,7 +130,7 @@ export function useUpdateReads(scope: QueryScope) {
         readAll.mutate(null, {
           onError: (error) =>
             feedback.error(
-              errorText(error instanceof Error ? error : null, "Couldn't mark updates as read."),
+              errorText(error instanceof Error ? error : null, "Couldn’t mark updates as read."),
             ),
         });
       },
