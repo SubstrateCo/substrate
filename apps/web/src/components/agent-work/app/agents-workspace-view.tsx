@@ -16,6 +16,7 @@ import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { AgentMarketplace } from "@/components/agents/marketplace/marketplace";
 import { NewAgentDialog } from "@/components/agents/new-agent-dialog";
 import { AgentSettings } from "@/components/agents/settings/agent-settings";
+import { ExternalAssistants } from "@/components/external-assistants/external-assistants";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { toneFill } from "@/components/feedback/badges/tag-styles";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -52,6 +53,7 @@ import {
   Hand,
   Laptop,
   MessageCircle,
+  Plug,
   Plus,
   Repeat,
   Store,
@@ -146,7 +148,7 @@ export function AgentsWorkspace({
   messageId?: string;
   view: AgentView;
   settings?: AgentSettingsPage;
-  section?: "routines" | "needs-you" | "marketplace";
+  section?: "routines" | "needs-you" | "marketplace" | "assistants";
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const navigate = useNavigate({ from: "/agents" });
@@ -201,10 +203,12 @@ export function AgentsWorkspace({
   };
   const routinesSelected = section === "routines" && !agentId;
   const marketplaceSelected = section === "marketplace" && !agentId;
+  const assistantsSelected = section === "assistants" && !agentId;
   const needsYouSelected = section === "needs-you" || !!attentionId;
   const pendingCount = needsYouCount(needsYou.data, needingAgents);
   let content: ReactNode;
-  if (marketplaceSelected)
+  if (assistantsSelected) content = <ExternalAssistants key={organizationId} />;
+  else if (marketplaceSelected)
     content = (
       <AgentMarketplace
         key={organizationId}
@@ -347,7 +351,11 @@ export function AgentsWorkspace({
         id="agents"
         aria-label="Agents"
         mobileView={
-          agentId || routinesSelected || needsYouSelected || marketplaceSelected
+          agentId ||
+          routinesSelected ||
+          needsYouSelected ||
+          marketplaceSelected ||
+          assistantsSelected
             ? "content"
             : "sidebar"
         }
@@ -372,6 +380,7 @@ export function AgentsWorkspace({
                   !agentId &&
                   !routinesSelected &&
                   !marketplaceSelected &&
+                  !assistantsSelected &&
                   (desktop || needsYouSelected)
                     ? "page"
                     : undefined
@@ -408,6 +417,18 @@ export function AgentsWorkspace({
                 <Link {...agentLink(organizationId, undefined, { section: "marketplace" })}>
                   <Store aria-hidden="true" />
                   <span className="min-w-0 flex-1 truncate text-left">Marketplace</span>
+                </Link>
+              </Button>
+              <Button
+                asChild
+                variant="sidebar"
+                size={desktop ? "default" : "selection"}
+                aria-current={assistantsSelected ? "page" : undefined}
+                className="w-full justify-start"
+              >
+                <Link {...agentLink(organizationId, undefined, { section: "assistants" })}>
+                  <Plug aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate text-left">External assistants</span>
                 </Link>
               </Button>
             </nav>

@@ -72,6 +72,9 @@ export const queryKeys = {
     ] as const,
   skillSource: (userId: string, organizationId: string, agentId: string, source: string) =>
     [...queryKeys.agents(userId), organizationId, agentId, "skill-source", source] as const,
+  /** Under the agents key, so the owner's `agents` hints refresh it too. */
+  externalAssistants: (userId: string, organizationId: string) =>
+    [...queryKeys.agents(userId), organizationId, "external-assistants"] as const,
   // Account-wide alert settings. Workspace and conversation settings sit under it, so one
   // preference hint refreshes all of them.
   notificationPreferences: (userId: string) =>
