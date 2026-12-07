@@ -31,7 +31,7 @@ import { badgeCount } from "@/components/feedback/badges/badge-count";
 import { CountBadge } from "@/components/feedback/badges/count-badge";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
-import { emphasisVariants } from "@/components/layout/emphasis";
+import { rowTitleVariants } from "@/components/layout/row-state";
 import {
   PageSidebar,
   PageSidebarContent,
@@ -418,7 +418,7 @@ function SidebarItemContent({
   return (
     <>
       {icon}
-      <span className={cn("min-w-0 truncate", unread && emphasisVariants({ reason: "unread" }))}>
+      <span className={cn("min-w-0 truncate", unread && rowTitleVariants({ state: "unread" }))}>
         {title}
       </span>
       {children}
