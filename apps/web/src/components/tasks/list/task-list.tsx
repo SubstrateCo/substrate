@@ -65,6 +65,7 @@ function useTaskListSearch() {
   const filters: TaskFilters = {
     query: search.search ?? defaultTaskFilters.query,
     assignee: search.assignee ?? defaultTaskFilters.assignee,
+    labelIds: search.taskLabelIds ?? defaultTaskFilters.labelIds,
     scope: search.show ?? defaultTaskFilters.scope,
     sort: search.order ?? defaultTaskFilters.sort,
   };
@@ -76,6 +77,7 @@ function useTaskListSearch() {
       replace({
         search: next.query || undefined,
         assignee: next.assignee === defaultTaskFilters.assignee ? undefined : next.assignee,
+        taskLabelIds: next.labelIds.length ? [...next.labelIds] : undefined,
         show: next.scope === "all" ? undefined : next.scope,
         order: next.sort === "default" ? undefined : next.sort,
       }),
@@ -163,6 +165,7 @@ export function TaskList({
               filters={filters}
               onChange={onFiltersChange}
               assignees={assignees}
+              labels={detail.project.taskLabels}
               filtered={filtered}
               shown={tasks.length}
               total={liveTasks.length}
