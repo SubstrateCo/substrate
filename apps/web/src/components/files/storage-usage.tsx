@@ -6,12 +6,17 @@ import { Progress } from "@/components/ui/progress";
 import { cn } from "cn";
 import { CircleAlert, TriangleAlert } from "lucide-react";
 
-const frame = "flex h-8 shrink-0 items-center gap-1.5 rounded-md px-1";
+/** The line under the header on phones: no box, with the amounts as text. */
+const line = "flex h-8 shrink-0 items-center gap-1.5 rounded-md px-1 text-xs";
+/** Beside the header's `sm` buttons: their height, corners, border and text size. */
+const chip =
+  "flex h-7 shrink-0 items-center gap-2 rounded-md border border-control-border bg-card px-2.5 text-sm";
 
 /**
  * The workspace's pooled file storage: a small bar and its percent. The exact amounts are in the
- * tooltip and in the progress bar's value text; with `amounts` they are also shown, for touch
- * screens, which have no hover. `Progress` owns its colour, so a nearly full or full workspace
+ * tooltip and in the progress bar's value text. By default it is a chip the size of the header's
+ * buttons; with `amounts` it is a plain line that also shows the amounts, for touch screens, which
+ * have no hover. `Progress` owns its colour, so a nearly full or full workspace
  * shows in the percent and its warning or error icon. While the usage loads (`usage` undefined)
  * the indicator keeps its space empty, so the header does not move when it arrives.
  */
@@ -24,11 +29,12 @@ export function StorageUsageIndicator({
   amounts?: boolean;
   className?: string;
 }) {
+  const frame = amounts ? line : chip;
   if (!usage)
     return (
       <div aria-hidden="true" className={cn(frame, "invisible", className)}>
-        <span className="w-16" />
-        <span className="w-9 text-xs">0%</span>
+        <span className={amounts ? "w-16" : "w-20"} />
+        <span className={amounts ? "w-9" : "w-10"}>0%</span>
       </div>
     );
   const { bar, percent, level } = storageMeter(usage);
@@ -55,13 +61,13 @@ export function StorageUsageIndicator({
           value={bar}
           aria-label="Workspace storage"
           getValueLabel={() => `${percent}%, ${label}`}
-          className="w-16"
+          className={amounts ? "w-16" : "h-1.5 w-20"}
         />
         <span
           aria-hidden="true"
           className={cn(
-            "text-xs font-medium whitespace-nowrap tabular-nums",
-            !amounts && "w-9",
+            "font-medium whitespace-nowrap tabular-nums",
+            !amounts && "w-10 text-right",
             level === "normal" && "text-muted-foreground",
             level === "warning" && "text-warning-text",
             level === "full" && "text-destructive",

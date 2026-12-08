@@ -197,7 +197,7 @@ export function FilesWorkspace({
           actions={
             <>
               {showStorage && (
-                <StorageUsageIndicator usage={storage.data} className="max-sm:hidden" />
+                <StorageUsageIndicator usage={storage.data} className="max-lg:hidden" />
               )}
               {folderId && (
                 <IconAction
@@ -247,10 +247,10 @@ export function FilesWorkspace({
             event.target.value = "";
           }}
         />
-        {/* Phones wrap the header actions under the title and have no hover: the usage gets its
-            own line with the amounts, instead of crowding the actions. */}
+        {/* Below `lg` the chip would push the header actions under the title, and phones have no
+            hover: the usage gets its own line with the amounts, instead of crowding the actions. */}
         {showStorage && (
-          <StorageUsageIndicator usage={storage.data} amounts className="-ml-1 sm:hidden" />
+          <StorageUsageIndicator usage={storage.data} amounts className="-ml-1 lg:hidden" />
         )}
         <FormMessage error={uploads.error} />
         <FileDropZone
