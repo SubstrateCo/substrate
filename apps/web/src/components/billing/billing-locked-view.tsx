@@ -55,7 +55,7 @@ export function BillingLockedView({
       {status === "loading" && <SkeletonText width="16rem" />}
       {status === "ready" && deletionDueAt && (
         <p className="text-sm text-muted-foreground">
-          Without a subscription, the workspace and its data will be deleted on{" "}
+          Without a subscription, the workspace and its data are eligible for deletion from{" "}
           <Timestamp value={deletionDueAt} format="date" />.
         </p>
       )}
