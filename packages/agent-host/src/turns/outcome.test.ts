@@ -86,6 +86,7 @@ test("a created task is a record output and an updated task is none", () => {
     description: "",
     status: "not_started",
     priority: "none",
+    labels: [],
     assignee: null,
     dueDate: null,
     project: { id: ids.project, name: "Launch" },
