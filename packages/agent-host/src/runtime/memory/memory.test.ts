@@ -336,7 +336,7 @@ test("removed IDs arrive once", async () => {
   expect(f.turnCommand(third.turnId).input.text).not.toContain(`- [${added.createdIds[1]}]`);
 });
 
-test("unattended reflection needs three finished turns", async () => {
+test("unattended requests batch three finished work turns before reviewing", async () => {
   await f.runtime.start();
   for (let index = 0; index < 3; index++) {
     const session = f.control.session("subscription", crypto.randomUUID());
@@ -358,8 +358,14 @@ test("unattended reflection needs three finished turns", async () => {
     });
     await f.runtime.sync();
     await f.settle();
+    await f.store.events.append(
+      organizationId,
+      { turnId: turn.turn.id, attempt: 1 },
+      [{ kind: "request", data: { requestId: crypto.randomUUID(), kind: "question" } }],
+      f.now(),
+    );
     await f.emit(turn.turn.id, { type: "turn.completed", result: { status: "completed" } });
-    await f.advance(5 * 60_000);
+    await f.advance(15 * 60_000);
     await f.tick();
     expect(f.hostCalls("submitReflect")).toHaveLength(index < 2 ? 0 : 1);
   }

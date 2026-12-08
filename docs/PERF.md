@@ -3,6 +3,14 @@
 This file records each performance decision: what changed, why, and the numbers before and after.
 Add an entry here in the same change as any new performance work.
 
+## 2026-12-08: Memory reviews batch by evidence, with a maximum wait
+
+- The host classifies finished attempts from trusted interactive mode (owner messages, answers, approvals and assignments), structured record outputs, requests, errors, and turn results. It does not classify message text or call a model to classify. Owner evidence keeps the 5-minute idle window. Three work-bearing turns qualify after 15 idle minutes; ten background turns qualify after 30 idle minutes. Any finished unreviewed evidence qualifies after 2 hours once the agent is not busy, even if newer background work keeps arriving. Host check cadence and server admission remain unchanged.
+- Workflow: three quiet subscription checks, then 5 idle minutes. Keeper submissions **1 before → 0 after**; review transcript reads **1 before → 0 after**. The submission regression assertion failed on the old code. Measured by `packages/agent-host/src/runtime/memory/reflection-timing.test.ts`; that test also proves the maximum wait survives a restart, new work cannot postpone it, owner evidence brings accumulated background evidence, and silent record-producing turns still qualify.
+- The compact eligibility query remains one read in one transaction (**3 SQLite statements before → 3 after**, measured by `packages/client-storage/src/agent-work/turns/events.test.ts`). It now also probes unreviewed events in each finished attempt for structured work evidence. No transcript bodies are returned to decide eligibility; the extra event probes cost reads, not new statements. Scan work is not benchmarked.
+- Trade-off: background learning can arrive later. Record edits without a structured record output are not recognized as work-bearing by this hint and rely on owner evidence, the larger batch, or the maximum wait. The keeper still decides what deserves memory. Attempts of one turn count once toward batch size; partial transcript backlog continues promptly. Successful empty updates advance the cursor, failures do not, and the existing 30-minute failure backoff stays.
+- Rejected: keyword detection of preferences, an extra model call to classify, slowing every review equally, and permanently skipping quiet evidence. No schema migration or prompt change. Builds and evals were not run.
+
 ## 2026-12-08: Conversation subscriptions can watch one thread
 
 - Added an optional watched root message to conversation subscriptions, separate from the report destination. The message router filters unrelated roots and replies before admission, batching, counters, or rate-limit use. Whole-conversation subscriptions and their timing are unchanged.

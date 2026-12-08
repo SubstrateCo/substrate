@@ -26,7 +26,7 @@ async function subscriptionReview(f: Awaited<ReturnType<typeof runtimeFixture>>)
     await f.settle();
     await f.emit(turn.turn.id, { type: "turn.completed", result: { status: "completed" } });
   }
-  await f.advance(reflectionIdleMs);
+  await f.advance(2 * 60 * 60_000);
   await f.tick();
   return [...f.control.turns.values()].find((turn) => turn.session.kind === "memory")!;
 }
