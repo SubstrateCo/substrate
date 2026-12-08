@@ -7,9 +7,9 @@ import {
 import { recordTypes } from "@substrate/contracts/records";
 
 import { useQuery } from "@tanstack/react-query";
-import { Navigate, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { PaneState } from "../../feedback/states/pane-state";
 import { Composer } from "../composer/composer";
@@ -111,8 +111,21 @@ export function ConversationPane({
   const location = useQuery(
     messageLocationOptions(organizationId, target.error ? messageId : undefined),
   );
-  const relocated =
-    location.data && location.data.conversationId !== conversation.id ? location.data : undefined;
+  const relocatedConversationId =
+    target.error &&
+    !onNavigate &&
+    !location.isFetching &&
+    location.data?.conversationId !== conversation.id
+      ? location.data?.conversationId
+      : undefined;
+  // A redirect must not restart when query results or router state re-render the pane.
+  useEffect(() => {
+    if (relocatedConversationId && messageId)
+      void navigate({
+        ...messageLink(organizationId, relocatedConversationId, messageId),
+        replace: true,
+      });
+  }, [messageId, navigate, organizationId, relocatedConversationId]);
   const dialog = useStateDialog<
     { kind: "addMembers" } | { kind: "removeMember"; member: HeaderMember }
   >();
@@ -263,16 +276,13 @@ export function ConversationPane({
     emptyTitle = `Welcome to ${conversationLabel({ kind: "channel", private: conversation.private, name: title })}`;
   let messageContent: ReactNode;
   if (target.error)
-    messageContent =
-      relocated && messageId && !onNavigate ? (
-        <Navigate {...messageLink(organizationId, relocated.conversationId, messageId)} replace />
-      ) : (
-        <ErrorState
-          variant="compact"
-          title="Message unavailable"
-          onRetry={() => void target.refetch()}
-        />
-      );
+    messageContent = (
+      <ErrorState
+        variant="compact"
+        title="Message unavailable"
+        onRetry={() => void target.refetch()}
+      />
+    );
   else if (timeline.length === 0)
     messageContent = (
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto p-4 wrap-anywhere">
