@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 const cameraTrack = { id: "camera", participantId: "guest", kind: "video" as const };
 const audioTrack = { id: "audio", participantId: "guest", kind: "audio" as const };
 const receivedCamera = {
-  publication: { id: "camera", participantId: "guest", source: "camera" as const },
+  publication: { id: "camera", participantId: "guest", source: "camera" as const, enabled: true },
 };
 
 describe("participantConnection", () => {

@@ -5,13 +5,25 @@ import { Link, useNavigate } from "@tanstack/react-router";
 
 import { useMemo, useRef, useState } from "react";
 
+import {
+  matchesRowsFilter,
+  rowsFilterFromSearch,
+  rowsSearchFromFilter,
+  tableListFilterFields,
+} from "./list-filters";
 import { NameDialog } from "./name-dialog";
 import { RowDetailsContent } from "./row-details";
 import { TablePane } from "./table-pane";
 import { mutateTables, type listTables } from "@/api/tables/requests";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
+import { FilterBar } from "@/components/filters";
 import { BackLink, PageHeader } from "@/components/layout/page-header";
-import { PageContent, PageLayout, PageSection } from "@/components/layout/page-layout";
+import {
+  CollectionToolbar,
+  PageContent,
+  PageLayout,
+  PageSection,
+} from "@/components/layout/page-layout";
 import { PageSheet } from "@/components/layout/sheet/page-sheet";
 import { AppTable, createAppColumnHelper, tableLink as linkClass } from "@/components/table";
 import { Button } from "@/components/ui/button";
@@ -26,7 +38,7 @@ import {
   tableRowQueryOptions,
   tablesQueryOptions,
 } from "@/queries/tables/options";
-import { Plus, Table2 } from "lucide-react";
+import { Plus, Search, Table2 } from "lucide-react";
 
 type TableListRow = Pick<
   Awaited<ReturnType<typeof listTables>>[number],
@@ -61,31 +73,51 @@ function TableList({
   tables,
   loading,
   onCreate,
+  query,
+  rows,
 }: {
   tables: TableListRow[];
   loading: boolean;
   onCreate: () => void;
+  query: string;
+  rows?: string;
 }) {
   const { organizationId } = useWorkspaceScope();
   const columns = useMemo(() => listColumns(organizationId), [organizationId]);
+  const rowsFilter = rowsFilterFromSearch(rows);
+  const name = query.trim().toLocaleLowerCase();
+  const filtering = name !== "" || !!rowsFilter.rows;
+  const matches = tables.filter(
+    (table) =>
+      table.name.toLocaleLowerCase().includes(name) &&
+      matchesRowsFilter(table.rowCount, rowsFilter),
+  );
   return (
     <AppTable
       name="Tables"
       columns={columns}
-      data={tables}
+      data={matches}
       getRowId={(table) => table.entityId}
       loading={loading}
       loadingMessage="Loading tables"
-      empty={{
-        icon: Table2,
-        title: "No tables yet",
-        action: (
-          <Button onClick={onCreate}>
-            <Plus aria-hidden="true" />
-            New table
-          </Button>
-        ),
-      }}
+      empty={
+        filtering
+          ? {
+              icon: Search,
+              title: "No matching tables",
+              description: "Try a different name or row count.",
+            }
+          : {
+              icon: Table2,
+              title: "No tables yet",
+              action: (
+                <Button onClick={onCreate}>
+                  <Plus aria-hidden="true" />
+                  New table
+                </Button>
+              ),
+            }
+      }
     />
   );
 }
@@ -94,13 +126,26 @@ export function TablesWorkspace({
   tableId,
   rowId,
   viewId,
+  query,
+  rows,
 }: {
   tableId?: string;
   rowId?: string;
   viewId?: string;
+  query: string;
+  rows?: string;
 }) {
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate();
+  const navigateTables = useNavigate({ from: "/tables/" });
+  const updateList = (next: { search?: string; rows?: string }) => {
+    void navigateTables({
+      to: "/tables",
+      search: (previous) => ({ ...previous, ...next }),
+      replace: true,
+      resetScroll: false,
+    });
+  };
   const client = useQueryClient();
   const listing = !tableId && !rowId;
   const tables = useQuery({ ...tablesQueryOptions(organizationId), enabled: listing });
@@ -202,31 +247,57 @@ export function TablesWorkspace({
               }
             />
             <PageSection>
+              <CollectionToolbar
+                search={{
+                  label: "Search tables",
+                  value: query,
+                  onChange: (value) => updateList({ search: value || undefined }),
+                }}
+                filters={
+                  <FilterBar
+                    fields={tableListFilterFields}
+                    value={rowsFilterFromSearch(rows)}
+                    onValueChange={(value) => updateList({ rows: rowsSearchFromFilter(value) })}
+                  />
+                }
+              />
               <ResourceBoundary
                 state={listState}
                 name="tables"
-                loading={<TableList tables={[]} loading onCreate={openCreate} />}
+                loading={
+                  <TableList tables={[]} loading onCreate={openCreate} query={query} rows={rows} />
+                }
                 onRetry={() => void tables.refetch()}
               >
-                {(data) => <TableList tables={data} loading={false} onCreate={openCreate} />}
+                {(data) => (
+                  <TableList
+                    tables={data}
+                    loading={false}
+                    onCreate={openCreate}
+                    query={query}
+                    rows={rows}
+                  />
+                )}
               </ResourceBoundary>
             </PageSection>
           </>
         ) : (
-          <PageSection>
+          <>
             <div>
               <BackLink>
                 <Link {...tableLink(organizationId)}>All tables</Link>
               </BackLink>
             </div>
-            {rowId ? (
-              <ResourceBoundary state={rowState} name="row" onRetry={() => void row.refetch()}>
-                {() => table}
-              </ResourceBoundary>
-            ) : (
-              table
-            )}
-          </PageSection>
+            <PageSection>
+              {rowId ? (
+                <ResourceBoundary state={rowState} name="row" onRetry={() => void row.refetch()}>
+                  {() => table}
+                </ResourceBoundary>
+              ) : (
+                table
+              )}
+            </PageSection>
+          </>
         )}
         {rowId && rowState.data && detailState.data && (
           <PageSheet

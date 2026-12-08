@@ -22,8 +22,8 @@ import {
   type ChartColor,
   type ChartPoint,
 } from "./chart-data";
+import { chartTooltipContent, valueText } from "./chart-tooltip";
 import type { CatalogProps } from "./components";
-import { formatValue } from "./format";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { numberFormat } from "@/components/table/columns/number-format";
 import { formatShortDate, parseDateOnly } from "@/lib/format/date";
@@ -67,12 +67,6 @@ function tickText(value: number, format: ValueFormat, currency?: string) {
   if (format === "currency" && currency)
     return numberFormat(undefined, { style: "currency", currency, ...compact }).format(value);
   return numberFormat(undefined, compact).format(value);
-}
-
-/** A value in full. A whole amount of money shows no cents. */
-function valueText(value: number, format: ValueFormat, currency?: string) {
-  const decimals = format === "currency" && Number.isInteger(value) ? 0 : undefined;
-  return formatValue(value, format, { currency, decimals });
 }
 
 function categoryText(value: string) {
@@ -169,10 +163,12 @@ function seriesChart(props: ChartProps, points: ChartPoint[]) {
       use: tooltip,
       portal,
       sticky: false,
-      items: [
-        { channel: "x", text: (point) => categoryText(point.datum.x) },
-        { channel: "y", text: (point) => valueText(point.datum.value, format, currency) },
-      ],
+      content: (points, context) =>
+        chartTooltipContent(
+          props,
+          points,
+          points.findIndex((point) => point === context.primaryPoint),
+        ),
     },
   });
 }

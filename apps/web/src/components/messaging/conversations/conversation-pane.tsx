@@ -7,9 +7,9 @@ import {
 import { recordTypes } from "@substrate/contracts/records";
 
 import { useQuery } from "@tanstack/react-query";
-import { Navigate, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { PaneState } from "../../feedback/states/pane-state";
 import { Composer } from "../composer/composer";
@@ -38,6 +38,7 @@ import {
   AgentWorkNotice,
 } from "@/components/agent-work/conversation/agent-work-slot";
 import { ConversationAgentWork } from "@/components/agent-work/conversation/conversation-agent-work";
+import { AgentWorkHeader } from "@/components/agent-work/conversation/header-activity";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
@@ -67,7 +68,7 @@ import { messageLocationOptions, messageTargetOptions } from "@/queries/context/
 import { useConversationMembers } from "@/queries/messaging/conversations/conversations";
 import { useConversationManagement } from "@/queries/messaging/conversations/management";
 import { useConversationRead, useOpeningUnread } from "@/queries/messaging/unread/read-state";
-import { Globe, Hash, Link2, MessagesSquare, UserPlus, Users } from "lucide-react";
+import { Globe, Hash, Link2, UserPlus, Users } from "lucide-react";
 
 export function ConversationPane({
   conversation,
@@ -111,8 +112,21 @@ export function ConversationPane({
   const location = useQuery(
     messageLocationOptions(organizationId, target.error ? messageId : undefined),
   );
-  const relocated =
-    location.data && location.data.conversationId !== conversation.id ? location.data : undefined;
+  const relocatedConversationId =
+    target.error &&
+    !onNavigate &&
+    !location.isFetching &&
+    location.data?.conversationId !== conversation.id
+      ? location.data?.conversationId
+      : undefined;
+  // A redirect must not restart when query results or router state re-render the pane.
+  useEffect(() => {
+    if (relocatedConversationId && messageId)
+      void navigate({
+        ...messageLink(organizationId, relocatedConversationId, messageId),
+        replace: true,
+      });
+  }, [messageId, navigate, organizationId, relocatedConversationId]);
   const dialog = useStateDialog<
     { kind: "addMembers" } | { kind: "removeMember"; member: HeaderMember }
   >();
@@ -263,16 +277,13 @@ export function ConversationPane({
     emptyTitle = `Welcome to ${conversationLabel({ kind: "channel", private: conversation.private, name: title })}`;
   let messageContent: ReactNode;
   if (target.error)
-    messageContent =
-      relocated && messageId && !onNavigate ? (
-        <Navigate {...messageLink(organizationId, relocated.conversationId, messageId)} replace />
-      ) : (
-        <ErrorState
-          variant="compact"
-          title="Message unavailable"
-          onRetry={() => void target.refetch()}
-        />
-      );
+    messageContent = (
+      <ErrorState
+        variant="compact"
+        title="Message unavailable"
+        onRetry={() => void target.refetch()}
+      />
+    );
   else if (timeline.length === 0)
     messageContent = (
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto p-4 wrap-anywhere">
@@ -300,11 +311,6 @@ export function ConversationPane({
         }
         older={history.older}
         newer={history.newer}
-        beginning={
-          <div className="px-4 pb-4">
-            <ContentNotice variant="compact" icon={MessagesSquare} title={emptyTitle} />
-          </div>
-        }
         footer={<JumpToLatest {...history} />}
         onThread={(id) => navigateConversation({ messageId: id })}
       />
@@ -356,6 +362,7 @@ export function ConversationPane({
                     icon={<DiscussionSubjectIcon subject={subject} />}
                     actions={
                       <>
+                        <AgentWorkHeader threadId={null} />
                         {agentMembers.length > 0 && (
                           <MembersButton
                             members={agentMembers}

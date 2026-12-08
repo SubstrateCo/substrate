@@ -231,6 +231,9 @@ function provider(pages: Page[], tokenFailure?: Error) {
       if (tokenFailure) throw tokenFailure;
       return "token";
     },
+    refreshToken: async () => {
+      throw new GoogleReauthRequired();
+    },
     fetch: async (url, init) => {
       urls.push(new URL(url));
       authorization.push(new Headers(init.headers).get("authorization"));
@@ -267,6 +270,29 @@ const syncError = (pages: Page[], syncCursor: string | null = "cursor") =>
   providerError(provider(pages).adapter.syncEvents(account, { ...window, syncCursor }));
 
 describe("Google Calendar failures", () => {
+  test("a calendar sync recovers a rejected token for its own account without losing the cursor", async () => {
+    const recovered: (typeof account)[] = [];
+    const authorization: (string | null)[] = [];
+    const adapter = createGoogleCalendar({
+      accessToken: async () => "expired",
+      refreshToken: async (input) => {
+        recovered.push(input);
+        return "fresh";
+      },
+      fetch: async (_url, init) => {
+        authorization.push(new Headers(init.headers).get("authorization"));
+        return authorization.length === 1
+          ? Response.json({}, { status: 401 })
+          : Response.json({ items: [event("meeting")], nextSyncToken: "next-cursor" });
+      },
+    });
+    const synced = await adapter.syncEvents(account, { ...window, syncCursor: "cursor" });
+    expect(synced.nextCursor).toBe("next-cursor");
+    expect(synced.events.map((event) => event.providerEventId)).toEqual(["meeting"]);
+    expect(recovered).toEqual([account]);
+    expect(authorization).toEqual(["Bearer expired", "Bearer fresh"]);
+  });
+
   test("an expired sync token resets, and a grant without calendar access names the calendar", async () => {
     expect(await syncError([{ status: 410, body: { error: { code: 410 } } }])).toEqual({
       type: CalendarCursorExpired,

@@ -104,3 +104,22 @@ test("an update sends only what the owner changed", () => {
     }),
   ).toEqual({ includeAgents: true, instructions: "Post a summary." });
 });
+
+test("a thread filter survives other edits and can be cleared without changing event kinds", () => {
+  const root = "01a25724-fe2c-769f-b9c8-d97fee4609ed";
+  const current = subscription({
+    scope: "conversation",
+    scopeConversation: { id: "c1", kind: "channel", title: "launch" },
+    scopeThreadId: root,
+  });
+  const draft = subscriptionDraft(current);
+  expect(subscriptionChanges(current, draft)).toEqual({});
+  expect(subscriptionCreateFields(draft)).toMatchObject({ conversationId: "c1", threadId: root });
+  expect(subscriptionChanges(current, { ...draft, instructions: "Watch new evidence." })).toEqual({
+    instructions: "Watch new evidence.",
+  });
+  expect(subscriptionChanges(current, { ...draft, threadId: "" })).toEqual({ threadId: null });
+  expect(subscriptionDraftErrors({ ...draft, threadId: "not-an-id" }, current)).toHaveProperty(
+    "thread",
+  );
+});

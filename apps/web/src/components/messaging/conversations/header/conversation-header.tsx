@@ -5,6 +5,7 @@ import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { ConversationAvatar } from "../conversation-avatar";
 import { ConversationKindIcon } from "../conversation-kind-icon";
 import { conversationPresenceActor } from "../conversation-presence";
+import { AgentWorkHeader } from "@/components/agent-work/conversation/header-activity";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";
 import { PageHeader } from "@/components/layout/page-header";
@@ -311,6 +312,7 @@ export function ConversationHeader({
       }
       actions={
         <>
+          <AgentWorkHeader threadId={null} />
           {wide && organizations.length > 1 && (
             <ConversationOrganizations organizations={organizations} members={members} />
           )}

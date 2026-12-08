@@ -7,6 +7,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 
 import { FileNameDialog } from "./file-detail";
+import { fileFilterFields, fileFilterValue, fileKindFromFilterValue } from "./file-filters";
 import { fileIcon, fileLink, fileSize, fileType } from "./file-presentation";
 import { FilesGrid } from "./files-grid";
 import { StorageUsageIndicator } from "./storage-usage";
@@ -15,15 +16,15 @@ import { FileDropZone } from "@/components/attachments/file-drop-zone";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
+import { FilterBar } from "@/components/filters";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { RowAction } from "@/components/layout/actions/row-actions";
 import { PageHeader, BackLink } from "@/components/layout/page-header";
 import {
+  CollectionToolbar,
   PageLayout,
   PageContent,
   PageSection,
-  PageToolbar,
-  PageToolbarActions,
   PageSidebar,
   PageSidebarHeader,
   PageSidebarContent,
@@ -34,9 +35,7 @@ import { useCursorPages } from "@/components/table/pagination/use-cursor-pages";
 import { createAppColumnHelper } from "@/components/table/table";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { preferences, usePreference } from "@/lib/device-preferences";
 import {
@@ -69,6 +68,7 @@ const layouts = [
 ] as const;
 const empty = {
   title: "A place for your files",
+  description: "Upload files or create a folder to get started.",
   icon: Folder,
 };
 
@@ -260,28 +260,21 @@ export function FilesWorkspace({
           className="flex min-h-0 flex-1 flex-col"
         >
           <PageSection>
-            <PageToolbar>
-              <Input
-                type="search"
-                aria-label="Search files"
-                placeholder="Search files and folders"
-                className="w-80 max-w-full"
-                value={query}
-                onChange={(event) => filter({ search: event.target.value || undefined })}
-              />
-              <NativeSelect
-                aria-label="File type"
-                value={kind ?? "all"}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  filter({ fileKind: value === "file" || value === "folder" ? value : undefined });
-                }}
-              >
-                <NativeSelectOption value="all">All types</NativeSelectOption>
-                <NativeSelectOption value="folder">Folders</NativeSelectOption>
-                <NativeSelectOption value="file">Files</NativeSelectOption>
-              </NativeSelect>
-              <PageToolbarActions>
+            <CollectionToolbar
+              search={{
+                label: "Search files",
+                placeholder: "Search files and folders",
+                value: query,
+                onChange: (value) => filter({ search: value || undefined }),
+              }}
+              filters={
+                <FilterBar
+                  fields={fileFilterFields}
+                  value={fileFilterValue(kind)}
+                  onValueChange={(value) => filter({ fileKind: fileKindFromFilterValue(value) })}
+                />
+              }
+              actions={
                 <SegmentedControl
                   aria-label="File layout"
                   iconOnly
@@ -289,8 +282,8 @@ export function FilesWorkspace({
                   options={layouts}
                   onValueChange={preferences.filesLayout.write}
                 />
-              </PageToolbarActions>
-            </PageToolbar>
+              }
+            />
             {layout === "grid" ? (
               <FilesGrid
                 items={items}

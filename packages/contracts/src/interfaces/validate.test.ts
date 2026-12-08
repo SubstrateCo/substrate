@@ -74,6 +74,23 @@ return { calendars, events, event, tables, table, rows, row }`,
     expect(paths(value)).toEqual(["spec.elements.title.props.series"]);
   });
 
+  test("chart category labels are optional, bounded text", () => {
+    const value = definition();
+    value.spec.elements.title = {
+      type: "Chart",
+      props: { type: "bar", rows: [], x: "day", series: [{ key: "total" }] },
+      children: [],
+    };
+    expect(interfaceIssues(value)).toEqual([]);
+    const props = value.spec.elements.title.props;
+    props.xLabel = "Date";
+    expect(interfaceIssues(value)).toEqual([]);
+    for (const invalid of ["", 42, "a".repeat(201)]) {
+      props.xLabel = invalid;
+      expect(paths(value)).toEqual(["spec.elements.title.props.xLabel"]);
+    }
+  });
+
   test("an unknown component names the components that exist", () => {
     const value = definition();
     value.spec.elements.title = { ...value.spec.elements.title!, type: "Hero" };

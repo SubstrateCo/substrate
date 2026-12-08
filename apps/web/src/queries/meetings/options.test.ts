@@ -22,6 +22,7 @@ const activeMeeting: MeetingSnapshot = {
         displayName: "Host",
         isHost: true,
         receiveAudio: true,
+        sources: { microphone: true, camera: true, screen: false },
         receiveVideo: true,
         receiveScreen: true,
         publishKinds: [],

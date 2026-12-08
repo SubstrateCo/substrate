@@ -240,7 +240,7 @@ export async function eventAgentHops(
 }
 
 /** What a matched event is about: a record, or a channel or group conversation. */
-export type MatchedEvent = { activityId?: string; messageId?: string } & (
+type MatchedEvent = { activityId?: string; messageId?: string } & (
   | { entityId: string; conversationId?: undefined }
   | { conversationId: string; entityId?: undefined }
 );

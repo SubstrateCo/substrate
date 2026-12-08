@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from "react";
 
 import { OptionSelect } from "./option-select";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -16,12 +16,9 @@ export function SelectField<T extends string>({
   value,
   onChange,
   options,
-  placeholder,
-  description,
   errors = [],
   disabled,
   onBlur,
-  className,
 }: {
   label: string;
   /** Keeps the label for assistive tech only, when a row title beside the control shows it. */
@@ -29,22 +26,16 @@ export function SelectField<T extends string>({
   value: T;
   onChange: (value: T) => void;
   options: Option<NoInfer<T>>[];
-  placeholder?: string;
-  description?: ReactNode;
   errors?: ({ message?: string } | undefined)[];
   disabled?: boolean;
   onBlur?: () => void;
-  className?: string;
 }) {
   const id = useId();
   const invalid = errors.length > 0;
-  const hint = invalid ? undefined : description;
-  let describedBy: string | undefined;
-  if (invalid) describedBy = `${id}-error`;
-  else if (hint) describedBy = `${id}-description`;
+  const describedBy = invalid ? `${id}-error` : undefined;
   const known = options.some((option) => option.value === value);
   return (
-    <Field className={className ?? "min-w-0"} data-invalid={invalid}>
+    <Field className="min-w-0" data-invalid={invalid}>
       <FieldLabel htmlFor={id} className={hideLabel ? "sr-only" : undefined}>
         {label}
       </FieldLabel>
@@ -62,7 +53,7 @@ export function SelectField<T extends string>({
           onBlur,
           "aria-invalid": invalid,
           "aria-describedby": describedBy,
-          children: <SelectValue className="min-w-0" placeholder={placeholder} />,
+          children: <SelectValue className="min-w-0" />,
         }}
         content={{
           position: "popper",
@@ -72,7 +63,6 @@ export function SelectField<T extends string>({
         itemClassName="wrap-anywhere whitespace-normal"
       />
       {invalid && <FieldError id={`${id}-error`} errors={errors} />}
-      {hint && <FieldDescription id={`${id}-description`}>{hint}</FieldDescription>}
     </Field>
   );
 }

@@ -23,7 +23,6 @@ import { UserMinus } from "lucide-react";
 export function PersonRow({
   actor,
   meta,
-  you = false,
   presence,
   inCall = false,
   level,
@@ -32,7 +31,6 @@ export function PersonRow({
 }: {
   actor: ActorIdentity;
   meta?: ReactNode;
-  you?: boolean;
   presence?: PresenceState | "unknown";
   inCall?: boolean;
   level?: ReactNode;
@@ -50,7 +48,6 @@ export function PersonRow({
           <ItemTitle className="max-w-full min-w-0">
             <span className="truncate" title={actorLabel(actor)}>
               {name}
-              {you && <span className="font-normal text-muted-foreground"> (you)</span>}
             </span>
             {inCall && <CallMark />}
             <ActorKindTag actor={actor} size="sm" className="shrink-0" />

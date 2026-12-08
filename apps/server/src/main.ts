@@ -133,7 +133,10 @@ const services = createServices({
     providers: calendarProviders,
     triggerSync: () => calendarSync.trigger(),
   },
-  googleLink: createGoogleLinkTickets(auth, { apiURL: environment.apiURL }),
+  googleLink: createGoogleLinkTickets(auth, {
+    apiURL: environment.apiURL,
+    webURL: environment.webURL,
+  }),
   pushPublicKey: environment.push?.publicKey,
   skillCatalogURL: environment.skillCatalogURL,
   fetchLinkTitles: environment.fetchLinkTitles,

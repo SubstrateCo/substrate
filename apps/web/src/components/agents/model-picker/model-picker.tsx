@@ -4,8 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
 
-import type { StartUpdate } from "../install/harness-updater";
-import type { StartSignIn } from "../sign-in/harness-account";
 import { HarnessIcon } from "./harness-icon";
 import { defaultModelLabel, ModelList, sameModelLabel } from "./model-list";
 import { Button } from "@/components/ui/button";
@@ -25,8 +23,6 @@ export function ModelPicker({
   model,
   disabled,
   onChange,
-  onSignIn,
-  onUpdate,
   memory = false,
 }: {
   id?: string;
@@ -36,8 +32,6 @@ export function ModelPicker({
   disabled: boolean;
   memory?: boolean;
   onChange: (model: string | undefined) => void;
-  onSignIn?: StartSignIn;
-  onUpdate?: StartUpdate;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const [open, setOpen] = useState(false);
@@ -86,20 +80,6 @@ export function ModelPicker({
             onChange(next);
             setOpen(false);
           }}
-          onSignIn={
-            onSignIn &&
-            ((nextHarness, method) => {
-              setOpen(false);
-              onSignIn(nextHarness, method);
-            })
-          }
-          onUpdate={
-            onUpdate &&
-            ((nextHarness) => {
-              setOpen(false);
-              onUpdate(nextHarness);
-            })
-          }
         />
       </PopoverContent>
     </Popover>

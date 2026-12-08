@@ -1,3 +1,5 @@
+import type { AppId } from "@substrate/contracts/apps";
+
 import { Link, useLocation, type LinkProps } from "@tanstack/react-router";
 
 import { useRef, useState, type ReactNode } from "react";
@@ -10,6 +12,7 @@ import {
 } from "./apps/workspace-apps";
 import { useWorkspaceSearch } from "@/components/context/search/workspace-search-request";
 import { DesktopUpdateRail } from "@/components/desktop-updates/desktop-updates";
+import { Tag } from "@/components/feedback/badges/tag";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,6 +23,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { isExperimentalApp } from "@/components/workspace/apps/experimental-apps";
 import { cn } from "cn";
 import { LayoutGrid, Search, Settings } from "lucide-react";
 
@@ -35,6 +39,7 @@ function Destination({
   compact,
 }: {
   app: {
+    id?: AppId;
     label: string;
     to: NonNullable<LinkProps["to"]>;
     icon: App["icon"];
@@ -47,6 +52,8 @@ function Destination({
 }) {
   // Not a default parameter: a default read from another prop stops the React Compiler.
   const label = labelProp ?? app.label;
+  const experimental = app.id !== undefined && isExperimentalApp(app.id);
+  const accessibleLabel = experimental ? `${label} (Experimental)` : label;
   const Icon = app.icon;
   return (
     <Button variant="rail" size="selection" className="min-w-0 flex-1 flex-col text-center" asChild>
@@ -55,8 +62,10 @@ function Destination({
         search={search}
         activeOptions={{ includeSearch: false }}
         activeProps={{ "aria-current": "page" }}
-        aria-label={badge?.unread ? `${label}, ${badge.unreadLabel ?? "unread"}` : label}
-        title={label}
+        aria-label={
+          badge?.unread ? `${accessibleLabel}, ${badge.unreadLabel ?? "unread"}` : accessibleLabel
+        }
+        title={accessibleLabel}
         onClick={onSelect}
       >
         <span className="relative">
@@ -79,6 +88,7 @@ function Destination({
         >
           {label}
         </span>
+        {experimental && <Tag size="sm">Experimental</Tag>}
       </Link>
     </Button>
   );

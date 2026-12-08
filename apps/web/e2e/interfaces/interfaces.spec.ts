@@ -24,6 +24,58 @@ const tables = <T>(actor: Actor, data: Write<TablesWrite>) =>
 const interfaces = <T>(actor: Actor, data: Write<InterfacesWrite>) =>
   send<T>(actor, "interfaces/mutations", data);
 
+test("daily bar inspection does not expose internal x/y labels to pointer or keyboard users", async ({
+  account,
+  client,
+}) => {
+  await enable(account);
+  const created = await interfaces<{ entityId: string }>(account, {
+    action: "createInterface",
+    requestId: randomUUID(),
+    name: "Daily token usage",
+    definition: {
+      spec: {
+        root: "chart",
+        state: { rows: [] },
+        elements: {
+          chart: {
+            type: "Chart",
+            props: {
+              type: "bar",
+              rows: { $state: "/rows" },
+              x: "day",
+              xLabel: "Date",
+              series: [{ key: "total", label: "Token usage" }],
+            },
+          },
+        },
+      },
+      scripts: { load: 'return { rows: [{ day: "2026-12-03", total: 574957192 }] }' },
+    },
+  });
+  const user = await client(account);
+  await visit(user, undefined, "/interfaces", { interfaceId: created.entityId });
+  const chart = user.page.getByRole("img", { name: "bar chart of Token usage by day" });
+  await expect(chart).toBeVisible();
+  await chart.hover();
+  const tooltip = user.page.locator(".ts-chart-tooltip");
+  const checkTooltip = async () => {
+    await expect(tooltip).toBeVisible();
+    await expect(tooltip).toContainText("Date");
+    await expect(tooltip).toContainText("Dec 3, 2026");
+    await expect(tooltip).toContainText("Token usage");
+    await expect(tooltip).toContainText("574,957,192");
+    await expect(tooltip.getByText("x", { exact: true })).toHaveCount(0);
+    await expect(tooltip.getByText("y", { exact: true })).toHaveCount(0);
+  };
+  await checkTooltip();
+  await user.page.mouse.move(0, 0);
+  await expect(tooltip).not.toBeVisible();
+  await chart.focus();
+  await chart.press("Home");
+  await checkTooltip();
+});
+
 async function enable(actor: Actor) {
   const response = await actor.request.patch("/api/v1/organizations/apps", {
     data: {

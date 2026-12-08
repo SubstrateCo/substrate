@@ -123,6 +123,7 @@ function main() {
   });
   const appSession = () => session.fromPartition(sessionPartition);
   async function stopSession() {
+    if (meetingWindow && !meetingWindow.isDestroyed()) meetingWindow.destroy();
     attentionSession?.clear();
     await dictation?.cancel();
     await services?.shutdown();
@@ -541,7 +542,28 @@ function main() {
             ...(process.platform === "darwin" ? [{ role: "appMenu" as const }] : []),
             { role: "fileMenu" },
             { role: "editMenu" },
-            { role: "viewMenu" },
+            {
+              label: "View",
+              submenu: [
+                {
+                  label: "Reload Workspace",
+                  accelerator: "CmdOrCtrl+R",
+                  click: () => mainWindow?.webContents.reload(),
+                },
+                {
+                  label: "Force Reload Workspace",
+                  accelerator: "CmdOrCtrl+Shift+R",
+                  click: () => mainWindow?.webContents.reloadIgnoringCache(),
+                },
+                { role: "toggleDevTools" },
+                { type: "separator" },
+                { role: "resetZoom" },
+                { role: "zoomIn" },
+                { role: "zoomOut" },
+                { type: "separator" },
+                { role: "togglefullscreen" },
+              ],
+            },
             { role: "windowMenu" },
           ]),
         );

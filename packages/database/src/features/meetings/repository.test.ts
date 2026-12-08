@@ -40,6 +40,7 @@ async function joinedPair() {
   const bob = await meetings("bob").join(conversationId);
   const callId = alice.snapshot.call!.id;
   const aliceInput = {
+    sources: { microphone: false, camera: false, screen: false },
     organizationId: fixture.orgA,
     conversationId,
     callId,
@@ -792,6 +793,7 @@ test("snapshot revisions grow with every call change and never run ahead of the 
   expect(joined).toBeGreaterThan(alice.snapshot.call!.revision!);
   expect(joined).toBe(await version());
   const input = {
+    sources: { microphone: false, camera: false, screen: false },
     organizationId: fixture.orgA,
     conversationId,
     callId: alice.snapshot.call!.id,

@@ -30,6 +30,7 @@ import { appHotkeys } from "@/components/shortcuts/app-hotkeys";
 import { ShortcutKeys } from "@/components/shortcuts/shortcut-keys";
 import { ariaKeyShortcuts, useShortcut } from "@/components/shortcuts/use-shortcut";
 import { Button } from "@/components/ui/button";
+import { isExperimentalApp } from "@/components/workspace/apps/experimental-apps";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { UserMenu } from "@/components/workspace/user-menu";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -155,7 +156,12 @@ export function WorkspaceFrame({
               {switcher}
               <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto overscroll-contain md:contents">
                 {visibleApps.map(({ id, ...app }) => (
-                  <WorkspaceAppButton key={id} {...app} {...badges[id]} />
+                  <WorkspaceAppButton
+                    key={id}
+                    {...app}
+                    {...badges[id]}
+                    experimental={isExperimentalApp(id)}
+                  />
                 ))}
                 <div className="ml-auto flex shrink-0 items-center gap-2 md:mt-auto md:ml-0 md:flex-col md:gap-3">
                   <DesktopUpdateRail />
@@ -219,6 +225,7 @@ function WorkspaceAppButton({
   icon: Icon,
   to,
   shortcut,
+  experimental = false,
   unread = false,
   unreadLabel = "unread notifications",
   dotTone = "primary",
@@ -227,16 +234,18 @@ function WorkspaceAppButton({
   icon: LucideIcon;
   to: NonNullable<LinkProps["to"]>;
   shortcut: ShortcutId;
+  experimental?: boolean;
   unread?: boolean;
   unreadLabel?: string;
   dotTone?: "primary" | "warning";
 }) {
   const hotkey = useShortcut(shortcut);
+  const accessibleLabel = experimental ? `${label} (Experimental)` : label;
   return (
     <ActionTooltip
       label={
         <>
-          {label}
+          {accessibleLabel}
           {hotkey && <ShortcutKeys hotkey={hotkey} />}
         </>
       }
@@ -247,7 +256,7 @@ function WorkspaceAppButton({
           to={to}
           activeOptions={{ includeSearch: false }}
           activeProps={{ "aria-current": "page" }}
-          aria-label={unread ? `${label}, ${unreadLabel}` : label}
+          aria-label={unread ? `${accessibleLabel}, ${unreadLabel}` : accessibleLabel}
           aria-keyshortcuts={hotkey ? ariaKeyShortcuts(hotkey) : undefined}
         >
           <Icon className="size-5" />

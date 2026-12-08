@@ -1,0 +1,442 @@
+import { test, visit, type Client } from "../test-support/fixtures";
+import { injectLocalFault } from "./media-fault";
+import { installMediaProbe, installSyntheticScreen, readMediaDiagnostics } from "./media-probe";
+import {
+  enablePreview,
+  meetingChannel,
+  openMeetingWindow,
+  realMediaBrowserArgs,
+} from "./test-support";
+import { expect, type Page } from "@playwright/test";
+
+test.use({ channel: "chromium", launchOptions: { args: realMediaBrowserArgs } });
+
+async function join(
+  user: Client,
+  channelId: string,
+  host: boolean,
+  cameraOnly = false,
+  receiveOnly = false,
+) {
+  await user.page.context().grantPermissions(["camera", "microphone"]);
+  await installMediaProbe(user.page);
+  await installSyntheticScreen(user.page);
+  await visit(user, channelId);
+  const trigger = host
+    ? user.page.getByRole("button", { name: "Start call", exact: true })
+    : user.page
+        .getByRole("group", { name: "Conversation call", exact: true })
+        .getByRole("button", { name: "Join call", exact: true });
+  const meeting = await openMeetingWindow(user.page, trigger);
+  if (!receiveOnly) {
+    await enablePreview(meeting);
+    if (cameraOnly)
+      await meeting.getByRole("button", { name: "Mute microphone", exact: true }).click();
+  }
+  await meeting
+    .getByRole("button", { name: "Join meeting", exact: true })
+    .filter({ hasText: /^Join meeting$/ })
+    .click();
+  return meeting;
+}
+
+async function connected(page: Page) {
+  await expect
+    .poll(
+      async () =>
+        (await readMediaDiagnostics(page)).peers.some(
+          (peer) =>
+            peer.current.connectionState === "connected" &&
+            peer.current.inbound.some(
+              (track) => track.kind === "video" && (track.framesDecoded ?? 0) > 0,
+            ),
+        ),
+      { timeout: 45_000 },
+    )
+    .toBe(true);
+}
+
+async function captureTracks(page: Page) {
+  return page
+    .getByLabel("Your camera preview", { exact: true })
+    .evaluate((video: HTMLVideoElement) => {
+      const stream = video.srcObject;
+      if (!(stream instanceof MediaStream)) throw new Error("Missing camera stream.");
+      const w: Window & { __toggleCapture?: MediaStreamTrack[] } = window;
+      w.__toggleCapture = stream.getTracks();
+      return w.__toggleCapture.map((track) => track.id);
+    });
+}
+
+async function assertContinuous(
+  page: Page,
+  before: Awaited<ReturnType<typeof readMediaDiagnostics>>,
+) {
+  const after = await readMediaDiagnostics(page);
+  expect(
+    after.peers.map((peer) => peer.id),
+    "No replacement peer is created",
+  ).toEqual(before.peers.map((peer) => peer.id));
+  for (const peer of after.peers) {
+    const previous = before.peers.find((item) => item.id === peer.id)!;
+    if (previous.current.connectionState === "closed") continue;
+    expect(peer.current.connectionState).toBe("connected");
+    expect(
+      peer.events
+        .slice(previous.events.length)
+        .filter(
+          (event) =>
+            event.event === "connectionstatechange" && event.state.connectionState !== "connected",
+        ),
+      "No transport interruption occurs between samples",
+    ).toEqual([]);
+  }
+  expect(
+    after.api
+      .slice(before.api.length)
+      .filter(
+        (event) =>
+          event.phase === "request" &&
+          (event.path.endsWith("/sessions/new") || event.path.endsWith("/tracks/close")),
+      ),
+    "Toggles need neither a new session nor a track-close negotiation",
+  ).toEqual([]);
+  return after;
+}
+
+for (const cameraOnly of [false, true]) {
+  test(`muting the ${cameraOnly ? "camera" : "microphone"} transport anchor keeps the same connection beyond SFU expiry`, async ({
+    actors,
+    client,
+  }) => {
+    test.setTimeout(150_000);
+    const channel = await meetingChannel(actors.sender, [actors.member]);
+    const host = await join(await client(actors.sender), channel.id, true, cameraOnly);
+    const guest = await join(await client(actors.member), channel.id, false);
+    try {
+      await connected(host);
+      await connected(guest);
+      const captures = await captureTracks(host);
+      const before = await readMediaDiagnostics(host);
+      const guestBefore = await readMediaDiagnostics(guest);
+      if (!cameraOnly)
+        await host.getByRole("button", { name: "Mute microphone", exact: true }).click();
+      await host.getByRole("button", { name: "Turn camera off", exact: true }).click();
+      await expect
+        .poll(() =>
+          host.evaluate(() => {
+            const w: Window & { __toggleCapture?: MediaStreamTrack[] } = window;
+            return w.__toggleCapture?.every((track) => track.readyState === "ended");
+          }),
+        )
+        .toBe(true);
+      await expect(guest.getByLabel("Participant video", { exact: true })).toHaveCount(0);
+      await expect(guest.getByLabel("Microphone muted", { exact: true })).toHaveCount(1);
+      let previous = before;
+      for (let sample = 0; sample < 6; sample++) {
+        // Observe a full minute, checking every 10 s so cumulative totals cannot hide a 30 s gap.
+        await host.waitForTimeout(10_000);
+        const after = await assertContinuous(host, before);
+        for (const kind of cameraOnly ? ["video"] : ["audio", "video"]) {
+          const packets = (data: typeof after) =>
+            data.peers
+              .flatMap((peer) => peer.current.outbound)
+              .filter((track) => track.kind === kind)
+              .reduce((sum, track) => sum + (track.packetsSent ?? 0), 0);
+          expect(
+            packets(after) - packets(previous),
+            `${kind} fallback keeps sending in interval ${sample}`,
+          ).toBeGreaterThan(0);
+        }
+        const frames = (data: typeof after) =>
+          data.peers
+            .flatMap((peer) => peer.current.inbound)
+            .reduce((sum, track) => sum + (track.framesDecoded ?? 0), 0);
+        expect(
+          frames(after) - frames(previous),
+          "Unrelated incoming video continues",
+        ).toBeGreaterThan(0);
+        previous = after;
+      }
+      await assertContinuous(guest, guestBefore);
+      await host.getByRole("button", { name: "Turn camera on", exact: true }).click();
+      if (!cameraOnly)
+        await host.getByRole("button", { name: "Unmute microphone", exact: true }).click();
+      await expect(guest.getByLabel("Participant video", { exact: true })).toHaveCount(1);
+      await expect
+        .poll(() =>
+          guest
+            .getByLabel("Participant video", { exact: true })
+            .evaluate((video: HTMLVideoElement) => {
+              if (!video.videoWidth || !video.videoHeight) return false;
+              const canvas = document.createElement("canvas");
+              canvas.width = canvas.height = 16;
+              const context = canvas.getContext("2d")!;
+              context.drawImage(video, 0, 0, 16, 16);
+              return context
+                .getImageData(0, 0, 16, 16)
+                .data.some((value, index) => index % 4 !== 3 && value > 16);
+            }),
+        )
+        .toBe(true);
+      await expect
+        .poll(async () => {
+          const ids = await captureTracks(host);
+          return ids.every((id) => !captures.includes(id));
+        })
+        .toBe(true);
+      await assertContinuous(host, before);
+      await assertContinuous(guest, guestBefore);
+    } finally {
+      for (const [name, page] of [
+        ["host", host],
+        ["guest", guest],
+      ] as const)
+        await test.info().attach(`toggle-${name}`, {
+          body: JSON.stringify(await readMediaDiagnostics(page)),
+          contentType: "application/json",
+        });
+    }
+  });
+}
+
+test("a receive-first transport survives stopping the anchor camera and toggling local screen share", async ({
+  actors,
+  client,
+}) => {
+  test.setTimeout(90_000);
+  const channel = await meetingChannel(actors.sender, [actors.member]);
+  const host = await join(await client(actors.sender), channel.id, true, true);
+  const guest = await join(await client(actors.member), channel.id, false, false, true);
+  await connected(guest);
+  const before = await readMediaDiagnostics(guest);
+  await host.getByRole("button", { name: "Turn camera off", exact: true }).click();
+  await guest.getByRole("button", { name: "Share screen", exact: true }).click();
+  await expect(host.getByRole("button", { name: "Stop sharing", exact: true })).toHaveCount(0);
+  await expect(guest.getByRole("button", { name: "Stop sharing", exact: true })).toBeVisible();
+  await guest.getByRole("button", { name: "Stop sharing", exact: true }).click();
+  await guest.getByRole("button", { name: "Turn camera on", exact: true }).click();
+  await expect(host.getByLabel("Participant video", { exact: true })).toHaveCount(1);
+  await guest.waitForTimeout(18_000);
+  await assertContinuous(guest, before);
+});
+
+test("starting and stopping screen share does not reconnect an established audio-video call", async ({
+  actors,
+  client,
+}) => {
+  test.setTimeout(90_000);
+  const channel = await meetingChannel(actors.sender, [actors.member]);
+  const host = await join(await client(actors.sender), channel.id, true);
+  const guest = await join(await client(actors.member), channel.id, false);
+  await connected(host);
+  await connected(guest);
+  const before = await readMediaDiagnostics(host);
+  const guestBefore = await readMediaDiagnostics(guest);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await host.getByRole("button", { name: "Share screen", exact: true }).click();
+    await expect(
+      guest.getByText(`${actors.sender.name} is sharing`, { exact: true }),
+    ).toBeVisible();
+    await expect
+      .poll(() =>
+        guest
+          .locator("video")
+          .evaluateAll((videos: HTMLVideoElement[]) =>
+            videos.some(
+              (video) =>
+                video.videoWidth === 1280 && video.videoHeight === 720 && video.currentTime > 0,
+            ),
+          ),
+      )
+      .toBe(true);
+    await host.getByRole("button", { name: "Stop sharing", exact: true }).click();
+    await expect(guest.getByText(`${actors.sender.name} is sharing`, { exact: true })).toHaveCount(
+      0,
+    );
+  }
+  await host.waitForTimeout(18_000);
+  await assertContinuous(host, before);
+  await assertContinuous(guest, guestBefore);
+});
+
+test("a screen-only first publication survives stop and restart without replacing the shared peer", async ({
+  actors,
+  client,
+}) => {
+  test.setTimeout(90_000);
+  const channel = await meetingChannel(actors.sender, [actors.member]);
+  const host = await join(await client(actors.sender), channel.id, true, false, true);
+  const guest = await join(await client(actors.member), channel.id, false, false, true);
+  await host.getByRole("button", { name: "Share screen", exact: true }).click();
+  await connected(guest);
+  await expect
+    .poll(async () =>
+      (await readMediaDiagnostics(host)).peers.some(
+        (peer) =>
+          peer.current.connectionState === "connected" &&
+          peer.current.outbound.some(
+            (track) => track.kind === "video" && (track.packetsSent ?? 0) > 0,
+          ),
+      ),
+    )
+    .toBe(true);
+  const before = await readMediaDiagnostics(host);
+  const guestBefore = await readMediaDiagnostics(guest);
+  await host.getByRole("button", { name: "Stop sharing", exact: true }).click();
+  await host.waitForTimeout(18_000);
+  await assertContinuous(host, before);
+  await assertContinuous(guest, guestBefore);
+  await host.getByRole("button", { name: "Share screen", exact: true }).click();
+  await expect(guest.getByText(`${actors.sender.name} is sharing`, { exact: true })).toBeVisible();
+  await assertContinuous(host, before);
+  await assertContinuous(guest, guestBefore);
+});
+
+test("starting a local share while the first received screen owns the transport does not disconnect it", async ({
+  actors,
+  client,
+}) => {
+  test.setTimeout(90_000);
+  const channel = await meetingChannel(actors.sender, [actors.member]);
+  const host = await join(await client(actors.sender), channel.id, true, false, true);
+  const guest = await join(await client(actors.member), channel.id, false, false, true);
+  await host.getByRole("button", { name: "Share screen", exact: true }).click();
+  await connected(guest);
+  const before = await readMediaDiagnostics(guest);
+  // Local sharing withdraws the existing screen reception. That reception is the BUNDLE tag.
+  await guest.getByRole("button", { name: "Share screen", exact: true }).click();
+  await expect(guest.getByRole("button", { name: "Stop sharing", exact: true })).toBeVisible();
+  await host.getByRole("button", { name: "Stop sharing", exact: true }).click();
+  await expect(host.getByText(`${actors.member.name} is sharing`, { exact: true })).toBeVisible();
+  await expect
+    .poll(() =>
+      host
+        .locator("video")
+        .evaluateAll((videos: HTMLVideoElement[]) =>
+          videos.some(
+            (video) =>
+              video.videoWidth === 1280 && video.videoHeight === 720 && video.currentTime > 0,
+          ),
+        ),
+    )
+    .toBe(true);
+  await guest.waitForTimeout(18_000);
+  await assertContinuous(guest, before);
+});
+
+test("muting while the first publication answer is delayed cannot deadlock capture replacement", async ({
+  actors,
+  client,
+}) => {
+  test.setTimeout(90_000);
+  const channel = await meetingChannel(actors.sender, [actors.member]);
+  const host = await join(await client(actors.sender), channel.id, true);
+  await captureTracks(host);
+  const paused = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let held = false;
+  await host.route("**/partytracks/sessions/*/tracks/new?*", async (route) => {
+    if (held) return route.continue();
+    held = true;
+    // Delay a real backend response; do not substitute SDP or mock a media connection.
+    const response = await route.fetch();
+    paused.resolve();
+    await release.promise;
+    await route.fulfill({ response });
+  });
+  const guest = await join(await client(actors.member), channel.id, false);
+  try {
+    await paused.promise;
+    await host.getByRole("button", { name: "Mute microphone", exact: true }).click();
+    await host.getByRole("button", { name: "Turn camera off", exact: true }).click();
+    release.resolve();
+    await connected(host);
+    await expect
+      .poll(async () => {
+        const data = await readMediaDiagnostics(host);
+        return data.peers.some((peer) =>
+          ["audio", "video"].every((kind) =>
+            peer.current.outbound.some(
+              (track) => track.kind === kind && (track.packetsSent ?? 0) > 0,
+            ),
+          ),
+        );
+      })
+      .toBe(true);
+    await expect
+      .poll(() =>
+        host.evaluate(() => {
+          const w: Window & { __toggleCapture?: MediaStreamTrack[] } = window;
+          return w.__toggleCapture?.every((track) => track.readyState === "ended");
+        }),
+      )
+      .toBe(true);
+    const data = await readMediaDiagnostics(host);
+    expect(data.peers).toHaveLength(1);
+    expect(
+      data.api.filter((event) => event.phase === "request" && event.path.endsWith("/tracks/close")),
+    ).toEqual([]);
+    await expect(guest.getByLabel("Participant video", { exact: true })).toHaveCount(0);
+  } finally {
+    release.resolve();
+    await host.unroute("**/partytracks/sessions/*/tracks/new?*");
+  }
+});
+
+test("recovery while both sources are off never reopens capture and can later resume real media", async ({
+  actors,
+  client,
+}) => {
+  test.setTimeout(90_000);
+  const channel = await meetingChannel(actors.sender, [actors.member]);
+  const host = await join(await client(actors.sender), channel.id, true);
+  const guest = await join(await client(actors.member), channel.id, false);
+  await connected(host);
+  await connected(guest);
+  await host.evaluate(() => {
+    const w: Window & { __toggleAcquisitions?: number } = window;
+    w.__toggleAcquisitions = 0;
+    const acquire = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = (constraints) => {
+      w.__toggleAcquisitions = (w.__toggleAcquisitions ?? 0) + 1;
+      return acquire(constraints);
+    };
+  });
+  await host.getByRole("button", { name: "Mute microphone", exact: true }).click();
+  await host.getByRole("button", { name: "Turn camera off", exact: true }).click();
+  const peer = (await readMediaDiagnostics(host)).peers.find(
+    (item) => item.current.connectionState === "connected",
+  )!;
+  await injectLocalFault(host, peer.id, "close");
+  await expect
+    .poll(
+      async () =>
+        (await readMediaDiagnostics(host)).peers.some(
+          (item) =>
+            item.id !== peer.id &&
+            item.current.connectionState === "connected" &&
+            item.current.outbound.some(
+              (track) => track.kind === "video" && (track.packetsSent ?? 0) > 0,
+            ) &&
+            item.current.inbound.some(
+              (track) => track.kind === "video" && (track.framesDecoded ?? 0) > 0,
+            ),
+        ),
+      { timeout: 60_000 },
+    )
+    .toBe(true);
+  expect(
+    await host.evaluate(() => {
+      const w: Window & { __toggleAcquisitions?: number } = window;
+      return w.__toggleAcquisitions;
+    }),
+  ).toBe(0);
+  await expect(host.getByLabel("Your camera preview", { exact: true })).toHaveCount(0);
+  await expect(guest.getByLabel("Participant video", { exact: true })).toHaveCount(0);
+  const recovered = await readMediaDiagnostics(host);
+  await host.getByRole("button", { name: "Turn camera on", exact: true }).click();
+  await host.getByRole("button", { name: "Unmute microphone", exact: true }).click();
+  await expect(guest.getByLabel("Participant video", { exact: true })).toHaveCount(1);
+  await assertContinuous(host, recovered);
+});

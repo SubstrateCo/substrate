@@ -26,6 +26,7 @@
 - Fix `design/*` and `shadcn/*` lint errors and warnings in files you touch. Diagnostics name the component or helper to use; some also point to a `DESIGN.md` section.
 - Do not nest cards. A card inside a card, or inside a sheet, dialog, or panel that already frames it, adds borders without adding grouping. Inside a framed surface, lay out lists and groups flat: a title and description, then rows split by dividers, with spacing doing the grouping.
 - Style with shared components and the tokens in `src/components/styles.css`, so pages do not drift apart. Do not add CSS files, and rarely change the shared styles. Write CSS only when nothing else works, such as making an external library match our styles.
+- Use the shared Linear-style `FilterBar` from `src/components/filters` for collection and list filters. Do not substitute plain selects, dropdowns, or segmented controls for filters. Segmented controls can still switch views or modes.
 - If a warning is wrong for a case, explain it in `// oxlint-disable-next-line <rule> -- <reason>`. Do not weaken a rule or a primitive to silence it.
 
 ## Tests

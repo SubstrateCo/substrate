@@ -18,6 +18,11 @@ function source(result: () => Promise<{ accessToken?: string; scopes: string[] }
             calls.push(input);
             return result();
           },
+          refreshToken: async (input: { body: { accountId: string; userId: string } }) => {
+            calls.push(input);
+            const tokens = await result();
+            return { accessToken: tokens.accessToken ?? "", scope: tokens.scopes.join(",") };
+          },
         },
       },
       userId: "user-1",
@@ -49,15 +54,23 @@ test("a grant without the product's scopes names the missing product", async () 
   expect(error).toMatchObject({ product: "calendar", errorCode: "calendar_scope_missing" });
 });
 
-test("a missing account, failed refresh, or empty token requires reauthorization", async () => {
-  for (const code of ["ACCOUNT_NOT_FOUND", "FAILED_TO_GET_ACCESS_TOKEN"]) {
-    const failed = source(async () => {
-      throw APIError.from("BAD_REQUEST", { code, message: "Failed" });
-    });
-    expect(await rejection(googleAccessToken(failed.request))).toBeInstanceOf(GoogleReauthRequired);
-  }
+test("a missing account or empty token requires reauthorization", async () => {
+  const failed = source(async () => {
+    throw APIError.from("BAD_REQUEST", { code: "ACCOUNT_NOT_FOUND", message: "Failed" });
+  });
+  expect(await rejection(googleAccessToken(failed.request))).toBeInstanceOf(GoogleReauthRequired);
   const empty = source(async () => ({ scopes: [calendarScope] }));
   expect(await rejection(googleAccessToken(empty.request))).toBeInstanceOf(GoogleReauthRequired);
+});
+
+test("an unclassified refresh failure remains retryable instead of asking for reconnect", async () => {
+  const failed = source(async () => {
+    throw APIError.from("BAD_REQUEST", {
+      code: "FAILED_TO_GET_ACCESS_TOKEN",
+      message: "Failed",
+    });
+  });
+  expect(await rejection(googleAccessToken(failed.request))).toBeInstanceOf(GoogleUnavailable);
 });
 
 test("an unconfigured provider or other failure is unavailable without leaking details", async () => {

@@ -22,6 +22,7 @@ test("Google is offered only when configured, with identity scopes, offline acce
       prompt: "consent",
       disableSignUp: true,
       disableImplicitSignUp: true,
+      refreshAccessToken: expect.any(Function),
     },
   });
 });

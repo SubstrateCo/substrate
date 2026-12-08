@@ -35,3 +35,34 @@ test("metadata transport pins the checked address, sends no credentials, and bou
     );
   }
 });
+
+test("metadata transport reads JSON but rejects malformed and oversized metadata", async () => {
+  const server = createServer((request, response) => {
+    response.writeHead(200, { "content-type": "application/json; charset=utf-8" });
+    if (request.url === "/valid") response.end(JSON.stringify({ title: "Video title" }));
+    else if (request.url === "/oversized")
+      response.end(JSON.stringify({ title: "x".repeat(512 * 1024) }));
+    else response.end("{invalid");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    // oxlint-disable-next-line deslop/no-runtime-typeof -- Node returns a path for pipe servers and AddressInfo for this TCP listener.
+    if (!address || typeof address === "string") throw new Error("Missing test port");
+    for (const path of ["/valid", "/invalid", "/oversized"]) {
+      const result = await requestPage(
+        {
+          url: new URL(`http://does-not-resolve.invalid:${address.port}${path}`),
+          address: { address: "127.0.0.1", family: 4 },
+        },
+        AbortSignal.timeout(2000),
+      );
+      expect(result.json).toEqual(path === "/valid" ? { title: "Video title" } : undefined);
+      expect(result.html).toBeUndefined();
+    }
+  } finally {
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
+  }
+});

@@ -1,7 +1,7 @@
 import { needsYouItems, sessionKeys } from "@substrate/contracts/agent-work";
 
 import { measureDatabaseWork } from "../../../measurement";
-import { actors, agentRequests, agentSessions, userAgents } from "../../../schema";
+import { actors, agentRequests, agentSessions, agentTurns, userAgents } from "../../../schema";
 import { ownedAgent } from "../../../testing/agent-work/agents";
 import {
   attentionScenario,
@@ -69,6 +69,11 @@ test("the Needs you list reads its work without deriving agent status", async ()
 
 test("needsYouKeys returns exactly the keys of the Needs you list", async () => {
   const { fixture, agent, agentB, ops, listed } = await attentionScenario(f);
+  // This turn must fall out of the newest 100 when the reset turn is added, regardless of UUIDs.
+  await f.db
+    .update(agentTurns)
+    .set({ createdAt: new Date(Date.now() - 60_000) })
+    .where(eq(agentTurns.id, listed[0]!.id));
   const { alice, call, propose } = fixture;
   const root = await alice.sendMessage(fixture.dm.id, "Please help");
 

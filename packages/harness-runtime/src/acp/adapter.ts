@@ -116,6 +116,8 @@ class AcpAdapter {
   readonly client = new AcpClient((update) => this.update(update));
   private turnState: LiveTurn | undefined;
   private compacting = false;
+  private readonly compactions = new Set<string>();
+  private contextUsage: Usage | undefined;
   private closed = false;
   private tools: { server: AcpToolServer; registration: AcpMcpRegistration } | undefined;
   private disconnecting: Promise<void> | undefined;
@@ -142,12 +144,17 @@ class AcpAdapter {
   }
 
   private update(update: AcpOutput) {
-    if (update.type === "usage" && this.turnState)
-      this.turnState.usage = {
-        ...this.turnState.usage,
-        contextUsed: update.used,
-        contextWindow: update.size,
-      };
+    if (this.closed) return;
+    if (update.type === "usage") {
+      this.contextUsage = { contextUsed: update.used, contextWindow: update.size };
+      if (this.turnState) this.turnState.usage = this.contextUsage;
+    }
+    // ACP CompactionUpdate: v1 types.gen.d.ts:3907; v2:5199. IDs can overlap.
+    if (update.type === "compaction") {
+      if (update.status === "in_progress") this.compactions.add(update.compactionId);
+      else if (["completed", "failed", "cancelled"].includes(update.status))
+        this.compactions.delete(update.compactionId);
+    }
     this.transcript.update(update);
   }
 
@@ -271,12 +278,13 @@ class AcpAdapter {
 
   private async turn(input: TurnInput, options: TurnOptions): Promise<TurnResult> {
     if (this.closed) throw new HarnessError("disconnected", "The ACP agent connection ended.");
-    if (this.turnState || this.compacting)
+    if (this.turnState || this.compacting || this.compactions.size)
       throw new HarnessError("turn-active", "A turn is already running.");
     const turn: LiveTurn = {
       mode: options.mode,
       consumed: [...input.inputIds],
       interrupted: false,
+      usage: this.contextUsage,
     };
     this.turnState = turn;
     try {
@@ -332,7 +340,7 @@ class AcpAdapter {
   private async compact() {
     if (!this.client.commands.has("compact"))
       throw new HarnessError("compact-unsupported", "This agent lists no compact command.");
-    if (this.turnState || this.compacting)
+    if (this.turnState || this.compacting || this.compactions.size)
       throw new HarnessError("turn-active", "Compact between turns.");
     this.compacting = true;
     try {

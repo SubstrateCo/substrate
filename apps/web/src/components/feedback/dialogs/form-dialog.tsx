@@ -32,7 +32,6 @@ export function FormDialog({
   disabled = false,
   errorDescription,
   status,
-  formId,
   onKeyDown,
   nativeValidation = false,
 }: {
@@ -49,7 +48,6 @@ export function FormDialog({
   size?: "default" | "lg";
   disabled?: boolean;
   status?: string | null;
-  formId?: string;
   onKeyDown?: KeyboardEventHandler<HTMLFormElement>;
   nativeValidation?: boolean;
 }) {
@@ -63,7 +61,6 @@ export function FormDialog({
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
         <form
-          id={formId}
           onKeyDown={onKeyDown}
           {...(nativeValidation
             ? { onInvalidCapture: validation.onInvalid, onInput: validation.onInput }

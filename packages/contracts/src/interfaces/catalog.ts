@@ -138,11 +138,12 @@ export const interfaceCatalog = {
   },
   Chart: {
     description:
-      'A chart of row objects. x names the category or date field; series is [{ key, label?, color? }], one numeric field each. bar compares categories, line and area show a trend over time, donut shows parts of a whole (first series only; small slices merge into "Other"). stack applies to bar and area: "stacked" (default) adds series up, "percent" shows shares, "grouped" puts them side by side. Colours are assigned in order; set color only to keep a meaning fixed. Sort rows in the script: time oldest first.',
+      'A chart of row objects. x names the category or date field; optional xLabel names it in tooltips (default: Date for ISO dates, otherwise a readable field name). series is [{ key, label?, color? }], one numeric field each; label names the series in tooltips. bar compares categories, line and area show a trend over time, donut shows parts of a whole (first series only; small slices merge into "Other"). stack applies to bar and area: "stacked" (default) adds series up, "percent" shows shares, "grouped" puts them side by side. Colours are assigned in order; set color only to keep a meaning fixed. Sort rows in the script: time oldest first.',
     props: z.strictObject({
       type: z.enum(["bar", "line", "area", "donut"]),
       rows: dataRows,
       x: fieldKey,
+      xLabel: label.optional(),
       series: z
         .array(
           z.strictObject({ key: fieldKey, label: label.optional(), color: chartColor.optional() }),

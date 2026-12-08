@@ -171,6 +171,8 @@ export const messageTargetOptions = (
 export const messageLocationOptions = (organizationId: string, messageId: string | undefined) =>
   queryOptions({
     queryKey: queryKeys.messageLocation(organizationId, messageId ?? ""),
+    // Locations receive no realtime hints; resolve again after another old-channel lookup fails.
+    staleTime: 0,
     queryFn: messageId
       ? ({ signal }) => getMessageLocation({ data: { organizationId, messageId }, signal })
       : skipToken,

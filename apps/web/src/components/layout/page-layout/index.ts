@@ -1,4 +1,5 @@
 export { PageAside } from "./page-aside";
+export { CollectionToolbar } from "./collection-toolbar";
 export { MobileBackButton } from "./mobile-back-button";
 export { PageContent } from "./page-content";
 export { PageBody, PageSection, PageToolbar, PageToolbarActions } from "./page-body";

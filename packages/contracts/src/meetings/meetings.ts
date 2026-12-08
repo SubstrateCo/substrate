@@ -17,7 +17,14 @@ export const meetingSessionInput = meetingParticipantInput.extend({ direction: m
 export const meetingConnectionInput = meetingSessionInput.extend({ connectionId: z.uuid() });
 export const meetingTrackKind = z.enum(["audio", "video", "screen"]);
 export type MeetingTrackKind = z.infer<typeof meetingTrackKind>;
+export const meetingSourceState = z.object({
+  microphone: z.boolean(),
+  camera: z.boolean(),
+  screen: z.boolean(),
+});
+export type MeetingSourceState = z.infer<typeof meetingSourceState>;
 export const meetingHeartbeatInput = meetingParticipantInput.extend({
+  sources: meetingSourceState,
   /** Receiver is ready before it asks anyone to publish. */
   receiveAudio: z.boolean(),
   receiveVideo: z.boolean(),
@@ -92,6 +99,7 @@ export type MeetingParticipant = {
   receiveVideo: boolean;
   receiveScreen: boolean;
   publishKinds: MeetingTrackKind[];
+  sources: MeetingSourceState;
 };
 type MeetingTrack = {
   id: string;

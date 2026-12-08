@@ -68,6 +68,9 @@ export function createTestServices() {
             getAccessToken: async () => {
               throw new Error("Tests that reach provider tokens must provide their own fake.");
             },
+            refreshToken: async () => {
+              throw new Error("Tests that reach provider tokens must provide their own fake.");
+            },
           },
         },
       ),

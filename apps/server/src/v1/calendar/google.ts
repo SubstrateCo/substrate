@@ -214,12 +214,19 @@ async function mapped<T>(call: () => Promise<T>) {
 
 export function createGoogleCalendar(deps: {
   accessToken: (account: CalendarAccountRef) => Promise<string>;
+  refreshToken: (account: CalendarAccountRef) => Promise<string>;
   fetch?: GoogleFetch;
   sleep?: (ms: number) => Promise<void>;
 }): CalendarProviderAdapter {
   async function client(account: CalendarAccountRef): Promise<GoogleClient> {
     const token = await deps.accessToken(account);
-    return createGoogleClient({ token, product: "calendar", fetch: deps.fetch, sleep: deps.sleep });
+    return createGoogleClient({
+      token,
+      product: "calendar",
+      refreshToken: () => deps.refreshToken(account),
+      fetch: deps.fetch,
+      sleep: deps.sleep,
+    });
   }
   const url = (path: string, query: URLSearchParams) => `${api}${path}?${query}`;
 

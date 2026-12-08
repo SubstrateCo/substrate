@@ -220,7 +220,7 @@ describe("organization storage quota", () => {
 
 test("the migration starts each counter at the bytes of the organization's files", async () => {
   const migration = readFileSync(
-    new URL("../../../migrations/0048_organization_billing.sql", import.meta.url),
+    new URL("../../../migrations/0050_organization_billing.sql", import.meta.url),
     "utf8",
   );
   const backfill = migration

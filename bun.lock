@@ -22,7 +22,7 @@
     },
     "apps/desktop": {
       "name": "@substrate/desktop",
-      "version": "0.1.46",
+      "version": "0.1.49",
       "dependencies": {
         "@better-auth/core": "1.7.18",
         "@better-auth/electron": "catalog:auth",
@@ -374,6 +374,9 @@
         "oxlint": "catalog:tooling",
       },
     },
+  },
+  "patchedDependencies": {
+    "partytracks@0.0.56": "patches/partytracks@0.0.56.patch",
   },
   "catalog": {
     "hono": "^4.10.0",

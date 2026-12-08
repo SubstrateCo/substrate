@@ -50,7 +50,7 @@ export function createMeetingMediaSignaling(
       if (!result.ok) throw new Error("Could not discard the media session.");
     },
     setReceiverDemand: createReceiverDemandWriter(async (readLatest) => {
-      const { receivers: demand, sending } = readLatest();
+      const { receivers: demand, sending, sources } = readLatest();
       const snapshot = await heartbeatMeeting({
         data: {
           ...participant,
@@ -62,6 +62,7 @@ export function createMeetingMediaSignaling(
             kind: sourceKinds[item.source],
           })),
           sending,
+          sources,
         },
         signal: AbortSignal.timeout(15_000),
       });

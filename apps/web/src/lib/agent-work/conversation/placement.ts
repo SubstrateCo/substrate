@@ -1,6 +1,7 @@
 import type {
   AgentRequestView,
   AgentWorkItemView,
+  AgentWorkSessionView,
   AgentWorkTurnView,
 } from "@substrate/contracts/agent-work";
 
@@ -80,6 +81,19 @@ export function turnConversation(
   const place = resumed && turnConversation(resumed, turns, visited);
   if (place) return place;
   return newest(turn.sourceMessages)?.conversationId;
+}
+
+/** Headers follow the work's actual thread, even when it answers the thread's root message. */
+export function turnWorkThread(
+  turn: AgentWorkTurnView,
+  conversationId: string,
+  session: Pick<AgentWorkSessionView, "origin" | "destination"> | undefined,
+  anchor: string | undefined,
+) {
+  const place =
+    session?.origin?.conversationId === conversationId ? session.origin : session?.destination;
+  const output = turn.outputs.find((entry) => entry.kind === "message" && entry.id === anchor);
+  return output?.kind === "message" ? output.threadId : (place?.threadId ?? null);
 }
 
 export function turnPlacements(

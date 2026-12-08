@@ -96,8 +96,6 @@ type AppTableEmpty = {
 
 type AppTableProps<TData extends RowData> = {
   name: string;
-  layout?: "default" | "ledger";
-  pageSummary?: string;
   /**
    * Columns take `meta.width`, and long text truncates. Use `fit` for content-sized columns
    * and `fill` for the remaining space; otherwise the table layout is fixed.
@@ -125,7 +123,6 @@ type AppTableProps<TData extends RowData> = {
     width?: AppColumnMeta["width"];
     pinned?: boolean;
   };
-  selectedRowId?: string | null;
   onRowClick?: (row: TData) => void;
   renderMobileRow?: (row: TData) => ReactNode;
   mobileSkeleton?: ReactNode;
@@ -136,8 +133,6 @@ const defaultErrorTitle = "Couldn’t load results";
 
 export function AppTable<TData extends RowData>({
   name,
-  layout = "default",
-  pageSummary,
   columns,
   data,
   getRowId,
@@ -150,7 +145,6 @@ export function AppTable<TData extends RowData>({
   errorTitle = defaultErrorTitle,
   empty,
   rowActions,
-  selectedRowId,
   onRowClick,
   renderMobileRow,
   mobileSkeleton,
@@ -170,8 +164,7 @@ export function AppTable<TData extends RowData>({
       <div
         ref={container}
         className={cn(
-          "@container min-w-0",
-          layout === "ledger" ? "flex min-h-0 flex-col gap-2" : "space-y-3",
+          "@container min-w-0 space-y-3",
           paginated &&
             (parts.framed || parts.pager) &&
             "flex min-h-64 flex-1 flex-col gap-3 space-y-0",
@@ -214,11 +207,9 @@ export function AppTable<TData extends RowData>({
               <AppTableFrame
                 table={table}
                 name={name}
-                layout={layout}
                 loading={loading}
                 initialLoading={parts.initialLoading}
                 desktopOnly={!!parts.renderMobileRow && narrow === undefined}
-                selectedRowId={selectedRowId}
                 onRowClick={onRowClick}
               />
             )
@@ -226,7 +217,7 @@ export function AppTable<TData extends RowData>({
             <AppTableNotice error={error} errorTitle={errorTitle} onRetry={onRetry} empty={empty} />
           )}
         </div>
-        {parts.pager && <Pager {...parts.pager} summary={pageSummary} />}
+        {parts.pager && <Pager {...parts.pager} />}
       </div>
     </table.AppTable>
   );
@@ -347,34 +338,23 @@ function usePagedTable<TData extends RowData>({
 function AppTableFrame<TData extends RowData>({
   table,
   name,
-  layout,
   loading,
   initialLoading,
   desktopOnly,
-  selectedRowId,
   onRowClick,
 }: {
   table: AppTableInstance<TData>;
   name: string;
-  layout: NonNullable<AppTableProps<TData>["layout"]>;
   loading: boolean;
   initialLoading: boolean;
   desktopOnly: boolean;
-  selectedRowId?: string | null;
   onRowClick?: (row: TData) => void;
 }) {
   return (
-    <div
-      className={cn(
-        "min-w-0 rounded-xl border",
-        layout === "ledger" && "flex min-h-0 overflow-hidden rounded-lg bg-card",
-        desktopOnly && "hidden @min-[40rem]:block",
-      )}
-    >
+    <div className={cn("min-w-0 rounded-xl border", desktopOnly && "hidden @min-[40rem]:block")}>
       <Table
         aria-label={name}
         aria-busy={loading}
-        layout={layout}
         className={cn(
           "min-w-xl",
           table.getAllLeafColumns().some((column) => column.columnDef.meta?.width === "fit")
@@ -387,7 +367,7 @@ function AppTableFrame<TData extends RowData>({
           {initialLoading ? (
             <SkeletonRows table={table} />
           ) : (
-            <AppTableRows table={table} selectedRowId={selectedRowId} onRowClick={onRowClick} />
+            <AppTableRows table={table} onRowClick={onRowClick} />
           )}
         </TableBody>
       </Table>
@@ -397,11 +377,9 @@ function AppTableFrame<TData extends RowData>({
 
 function AppTableRows<TData extends RowData>({
   table,
-  selectedRowId,
   onRowClick,
 }: {
   table: AppTableInstance<TData>;
-  selectedRowId?: string | null;
   onRowClick?: (row: TData) => void;
 }) {
   return table
@@ -413,7 +391,6 @@ function AppTableRows<TData extends RowData>({
         row={row}
         record={row.original}
         columns={table.options.columns}
-        selected={row.id === selectedRowId}
         onRowClick={onRowClick}
       />
     ));
@@ -426,14 +403,13 @@ type AppTableRowProps<TData extends RowData> = {
   record: TData;
   /** The column definitions, whose cell renderers decide what a row shows. */
   columns: unknown;
-  selected: boolean;
   onRowClick?: (row: TData) => void;
 };
 
 /**
  * One table row. The row model rebuilds every row object on each data change, so the row is kept
- * when its record, the columns, its selection and the click handler are equal: a patched record or a
- * selection change renders one or two rows, not every cell of the page. Cells that read context
+ * when its record, the columns and the click handler are equal: a patched record renders one row,
+ * not every cell of the page. Cells that read context
  * still update through it.
  */
 // SAFETY: memo() drops the generic parameter; the wrapped component takes exactly these props.
@@ -442,13 +418,11 @@ const AppTableRow = memo(
     table,
     row,
     record,
-    selected,
     onRowClick,
   }: AppTableRowProps<TData>) {
     return (
       <TableRow
         className={cn("group/row", onRowClick && "cursor-pointer")}
-        data-state={selected ? "selected" : undefined}
         onClick={onRowClick && (() => onRowClick(record))}
       >
         {[
@@ -466,7 +440,6 @@ const AppTableRow = memo(
   (before, after) =>
     before.record === after.record &&
     before.columns === after.columns &&
-    before.selected === after.selected &&
     before.onRowClick === after.onRowClick,
 ) as <TData extends RowData>(props: AppTableRowProps<TData>) => ReactNode;
 

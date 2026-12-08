@@ -19,9 +19,11 @@ import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
-import { SegmentedControl } from "@/components/forms/segmented-control";
+import { FilterBar } from "@/components/filters";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
+import { PageToolbar, PageToolbarActions } from "@/components/layout/page-layout";
 import { SettingsList } from "@/components/layout/settings-section";
+import { Pager } from "@/components/table/pagination/table-pagination";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -36,17 +38,17 @@ import { Switch } from "@/components/ui/switch";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
 import {
-  groupRoutines,
   needsApproval,
   routineEnded,
   type RoutineFilter,
   type RoutineGroup,
 } from "@/lib/agent-work/routines/groups";
+import { routinePage } from "@/lib/agent-work/routines/page";
 import { formatDateTime, formatTimeZone, formatZonedDateTime } from "@/lib/format/date";
 import { listPhase } from "@/lib/resource-state";
 import { useRoutineActions } from "@/queries/agent-work/mutations";
 import { routinesOptions } from "@/queries/agent-work/server";
-import { CalendarClock, Hand, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { CalendarClock, Hand, Pencil, Plus, Repeat, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 const groupTitles: Record<RoutineGroup, string> = {
@@ -58,7 +60,6 @@ const groupTitles: Record<RoutineGroup, string> = {
 };
 
 const filterOptions = [
-  { value: "all", label: "All" },
   { value: "needsYou", label: "Needs you" },
   { value: "active", label: "Active" },
   { value: "paused", label: "Paused" },
@@ -97,8 +98,13 @@ function RoutineRow({
     return (
       <RoutineRowLayout
         routine={routine}
-        icon={<Hand aria-hidden="true" className="text-warning" />}
-        tag={<Tag tone="warning">Needs your approval</Tag>}
+        icon={<CalendarClock aria-hidden="true" className="text-muted-foreground" />}
+        tag={
+          <span className="flex items-center gap-2 text-xs text-warning-text">
+            <Hand aria-hidden className="size-3.5 shrink-0" />
+            Approval required before this routine can run
+          </span>
+        }
         detail={detail}
         control={
           <PendingButton
@@ -164,32 +170,36 @@ function RoutineRowLayout({
       <li>
         <ItemMedia variant="icon">{icon}</ItemMedia>
         <ItemContent className="min-w-0">
-          <ItemTitle className="max-w-full">
-            <span className="truncate">{routine.name}</span>
-            {tag}
-          </ItemTitle>
-          <div className="flex flex-wrap gap-x-4 gap-y-1">
-            <ActionTooltip
-              label={formatTimeZone(routine.timezone, routine.nextFireAt ?? undefined)}
-            >
-              <ItemDescription tabIndex={0}>{describeSchedule(routine.cron)}</ItemDescription>
-            </ActionTooltip>
-            {next}
-            {routine.expiresAt && (
-              <ItemDescription title={formatZonedDateTime(routine.expiresAt, routine.timezone)}>
-                {ended ? "Deadline" : "Ends"}{" "}
-                {formatZonedDateTime(routine.expiresAt, routine.timezone)}
-              </ItemDescription>
-            )}
-            {routine.maxRuns !== null && (
-              <ItemDescription>
-                {routine.runsStarted} of {routine.maxRuns} runs started
-              </ItemDescription>
-            )}
+          <div className="grid min-w-0 gap-2 @3xl/routines:grid-cols-3 @3xl/routines:gap-6">
+            <div className="min-w-0 space-y-1 @3xl/routines:col-span-2">
+              <ItemTitle className="max-w-full">
+                <span className="truncate">{routine.name}</span>
+              </ItemTitle>
+              {detail}
+              {tag && <div className="pt-1">{tag}</div>}
+            </div>
+            <div className="min-w-0 space-y-1">
+              <ActionTooltip
+                label={formatTimeZone(routine.timezone, routine.nextFireAt ?? undefined)}
+              >
+                <ItemDescription tabIndex={0}>{describeSchedule(routine.cron)}</ItemDescription>
+              </ActionTooltip>
+              {next}
+              {routine.expiresAt && (
+                <ItemDescription title={formatZonedDateTime(routine.expiresAt, routine.timezone)}>
+                  {ended ? "Deadline" : "Ends"}{" "}
+                  {formatZonedDateTime(routine.expiresAt, routine.timezone)}
+                </ItemDescription>
+              )}
+              {routine.maxRuns !== null && (
+                <ItemDescription>
+                  {routine.runsStarted} of {routine.maxRuns} runs started
+                </ItemDescription>
+              )}
+            </div>
           </div>
-          {detail}
         </ItemContent>
-        <ItemActions className="self-start">
+        <ItemActions className="self-start @3xl/routines:w-44 @3xl/routines:justify-end">
           <RowActions label={`Actions for ${routine.name}`}>
             <RowAction label={`Edit ${routine.name}`} onClick={() => onEdit(routine.id)}>
               <Pencil />
@@ -236,29 +246,53 @@ function RoutineList({
 } & RoutineRowActions) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<RoutineFilter>("all");
-  const groups = groupRoutines(routines, { now, query, filter });
+  const [pageIndex, setPageIndex] = useState(0);
+  const page = routinePage(routines, { now, query, filter, pageIndex });
+  const groups = page.groups;
   return (
-    <div className="grid min-w-0 gap-4">
+    <div className="@container/routines grid min-w-0 gap-4">
       {routines.length > 0 && (
-        <div className="grid min-w-0 gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <Input
-              type="search"
-              aria-label="Search routines"
-              placeholder={`Search ${routines.length} routines`}
-              className="min-w-0 flex-1 sm:w-72 sm:flex-none"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-            <NewRoutineButton onAdd={onAdd} />
-          </div>
-          <SegmentedControl
-            aria-label="Show routines"
-            value={filter}
-            options={filterOptions}
-            onValueChange={setFilter}
+        <PageToolbar>
+          <Input
+            type="search"
+            aria-label="Search routines"
+            placeholder={`Search ${routines.length} routines`}
+            className="min-w-0 flex-1 sm:w-72 sm:flex-none"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setPageIndex(0);
+            }}
           />
-        </div>
+          <FilterBar
+            aria-label="Routine filters"
+            value={filter === "all" ? {} : { status: { operator: "is", values: [filter] } }}
+            fields={[
+              {
+                id: "status",
+                label: "Status",
+                icon: Repeat,
+                kind: "option",
+                operators: ["is"],
+                options: [...filterOptions],
+              },
+            ]}
+            onValueChange={(value) => {
+              setFilter(
+                filterOptions.find((option) => option.value === value.status?.values[0])?.value ??
+                  "all",
+              );
+              setPageIndex(0);
+            }}
+            onClear={() => {
+              setFilter("all");
+              setPageIndex(0);
+            }}
+          />
+          <PageToolbarActions>
+            <NewRoutineButton onAdd={onAdd} />
+          </PageToolbarActions>
+        </PageToolbar>
       )}
       <ListBody
         phase={listPhase({ items: routines, loading, error })}
@@ -307,6 +341,17 @@ function RoutineList({
           )
         }
       </ListBody>
+      {!loading && !error && page.pageCount > 1 && (
+        <Pager
+          name="Routines"
+          summary={`${page.start + 1}–${page.end} of ${page.total} routines`}
+          pageIndex={page.pageIndex}
+          pageCount={page.pageCount}
+          canPrevious={page.pageIndex > 0}
+          canNext={page.pageIndex + 1 < page.pageCount}
+          onPageChange={setPageIndex}
+        />
+      )}
     </div>
   );
 }

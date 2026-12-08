@@ -1,0 +1,6 @@
+DROP INDEX "agent_subscriptions_conversation_unique";--> statement-breakpoint
+ALTER TABLE "agent_subscriptions" ADD COLUMN "scope_thread_id" uuid;--> statement-breakpoint
+ALTER TABLE "agent_subscriptions" ADD CONSTRAINT "agent_subscriptions_scope_thread_fk" FOREIGN KEY ("scope_conversation_id","scope_thread_id") REFERENCES "public"."messaging_messages"("conversation_id","id") ON DELETE cascade ON UPDATE cascade;--> statement-breakpoint
+CREATE UNIQUE INDEX "agent_subscriptions_thread_unique" ON "agent_subscriptions" USING btree ("user_agent_id","scope_conversation_id","scope_thread_id") WHERE "agent_subscriptions"."scope_thread_id" IS NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "agent_subscriptions_conversation_unique" ON "agent_subscriptions" USING btree ("user_agent_id","scope_conversation_id") WHERE "agent_subscriptions"."scope_conversation_id" IS NOT NULL AND "agent_subscriptions"."scope_thread_id" IS NULL;--> statement-breakpoint
+ALTER TABLE "agent_subscriptions" ADD CONSTRAINT "agent_subscriptions_thread_check" CHECK ("agent_subscriptions"."scope_thread_id" IS NULL OR "agent_subscriptions"."scope_conversation_id" IS NOT NULL);

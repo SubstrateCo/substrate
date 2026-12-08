@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 
 import type { ProjectDetail } from "../types";
 import {
@@ -15,7 +15,7 @@ import { ActorAvatar } from "@/components/people/actor-avatar";
 import { actorFilterOptions } from "@/components/people/actor-filter-options";
 import { Input } from "@/components/ui/input";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { ListTodo, Search, UserRound } from "lucide-react";
+import { ListTodo, Search, Tag, UserRound } from "lucide-react";
 
 const sortOptions: SortOption<TaskSort>[] = [
   { value: "default", label: "Task ID" },
@@ -27,6 +27,7 @@ const sortOptions: SortOption<TaskSort>[] = [
 function taskFilterFields(
   assignees: ProjectDetail["actors"],
   assignee: TaskFilters["assignee"],
+  labels: ProjectDetail["project"]["taskLabels"],
 ): FilterField<TaskFilterFieldId>[] {
   const former =
     assignee !== "any" &&
@@ -42,6 +43,29 @@ function taskFilterFields(
         { value: "active", label: "Active" },
         { value: "blocked", label: "Blocked" },
       ],
+    },
+    {
+      id: "labels",
+      label: "Labels",
+      icon: Tag,
+      kind: "option",
+      multiple: true,
+      pluralLabel: "labels",
+      emptyLabel: "Create labels in project settings",
+      options: labels.map((label) => {
+        const style: CSSProperties & { "--label-color": string } = { "--label-color": label.color };
+        return {
+          value: label.id,
+          label: label.name,
+          icon: (
+            <span
+              aria-hidden="true"
+              className="size-2 shrink-0 rounded-full bg-(--label-color)"
+              style={style}
+            />
+          ),
+        };
+      }),
     },
     {
       id: "assignee",
@@ -61,6 +85,7 @@ export function TaskListToolbar({
   filters,
   onChange,
   assignees,
+  labels,
   filtered,
   shown,
   total,
@@ -69,6 +94,7 @@ export function TaskListToolbar({
   filters: TaskFilters;
   onChange: (filters: TaskFilters) => void;
   assignees: ProjectDetail["actors"];
+  labels: ProjectDetail["project"]["taskLabels"];
   filtered: boolean;
   shown: number;
   total: number;
@@ -103,7 +129,7 @@ export function TaskListToolbar({
       )}
       <div className="flex-1 py-0.5 @3xl:min-w-0 @3xl:flex-auto">
         <FilterBar
-          fields={taskFilterFields(assignees, filters.assignee)}
+          fields={taskFilterFields(assignees, filters.assignee, labels)}
           value={taskFilterValue(filters)}
           onValueChange={(value) => onChange(withTaskFilterValue(filters, value))}
           clearable={shown > 0}

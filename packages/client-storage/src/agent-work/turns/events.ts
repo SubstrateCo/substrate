@@ -2,7 +2,8 @@ import type { TurnEventData, TurnEventKind, TurnEventView } from "@substrate/con
 
 import type { RunTransaction } from "../../database.ts";
 import { turnEvents, turnRuns } from "../../schema/index.ts";
-import { and, asc, eq, gt, inArray, lte, max, sql } from "drizzle-orm";
+import { and, asc, eq, exists, gt, inArray, lte, max, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 
 export type NewTurnEvent = {
   [K in TurnEventKind]: { kind: K; data: TurnEventData[K]; itemId?: string | null };
@@ -102,7 +103,7 @@ export function eventRepository(run: RunTransaction) {
     /**
      * The agent's turn_finished events after an exclusive cursor through an inclusive cursor, in
      * append order, each with its attempt's opening envelope tag: what the memory review check
-     * reads, without the other events' data or the envelopes' bodies.
+     * reads, with a structured work-evidence flag but without transcript text or envelope bodies.
      */
     finishedForAgent: (
       organizationId: string,
@@ -110,6 +111,7 @@ export function eventRepository(run: RunTransaction) {
       input: { after: string; through: string },
     ) =>
       run(async (tx) => {
+        const evidence = alias(turnEvents, "reflection_evidence");
         const rows = await tx
           .select({
             turnId: turnEvents.turnId,
@@ -117,6 +119,27 @@ export function eventRepository(run: RunTransaction) {
             data: turnEvents.data,
             createdAt: turnEvents.createdAt,
             opening: sql<string>`substr(${turnRuns.envelope}, 1, instr(${turnRuns.envelope}, '>'))`,
+            work: exists(
+              tx
+                .select({ turnId: evidence.turnId })
+                .from(evidence)
+                .where(
+                  and(
+                    eq(evidence.organizationId, turnEvents.organizationId),
+                    eq(evidence.turnId, turnEvents.turnId),
+                    eq(evidence.attempt, turnEvents.attempt),
+                    lte(evidence.seq, turnEvents.seq),
+                    sql`${evidence}.rowid > ${cursorPosition(input.after)}`,
+                    or(
+                      inArray(evidence.kind, ["request", "error"]),
+                      and(
+                        eq(evidence.kind, "output"),
+                        sql`json_extract(${evidence.data}, '$.kind') IN ('record', 'request')`,
+                      ),
+                    ),
+                  ),
+                ),
+            ).mapWith(Boolean),
           })
           .from(turnEvents)
           .innerJoin(turnRuns, eventRun)
@@ -130,11 +153,11 @@ export function eventRepository(run: RunTransaction) {
           )
           .orderBy(asc(position))
           .all();
-        return rows.map(({ data, ...row }) => ({
-          ...row,
+        return rows.map(({ data, ...row }) => {
           // SAFETY: the query returns only turn_finished rows, which append writes with this shape.
-          status: (data as TurnEventData["turn_finished"]).status,
-        }));
+          const end = data as TurnEventData["turn_finished"];
+          return { ...row, status: end.status, outcome: end.outcome };
+        });
       }),
     /**
      * Appends events to an attempt with the next sequence numbers of the turn, so that the

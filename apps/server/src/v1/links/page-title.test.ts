@@ -108,3 +108,80 @@ test("the overall deadline includes DNS and cannot cause a later HTTP request", 
   expect(await pending).toBeNull();
   expect(requested).toBe(false);
 });
+
+test("loads YouTube video titles through oEmbed instead of the watch page", async () => {
+  for (const href of [
+    "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30",
+    "https://youtu.be/dQw4w9WgXcQ?si=shared",
+    "https://m.youtube.com/watch?v=dQw4w9WgXcQ",
+    "https://youtube.com/shorts/dQw4w9WgXcQ",
+    "https://www.youtube.com/live/dQw4w9WgXcQ",
+    "https://www.youtube.com/embed/dQw4w9WgXcQ",
+  ]) {
+    const requested: string[] = [];
+    const title = await readPublicPageTitle(href, {
+      resolve: async () => [{ address: "8.8.8.8", family: 4 }],
+      request: async (target) => {
+        requested.push(target.url.href);
+        return target.url.pathname === "/oembed"
+          ? { status: 200, json: { title: "  Video\u202e title  ", html: "<iframe></iframe>" } }
+          : { status: 200, html: "<title>YouTube</title>" };
+      },
+    });
+    expect(title).toBe("Video title");
+    expect(requested).toEqual([
+      "https://www.youtube.com/oembed?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DdQw4w9WgXcQ&format=json",
+    ]);
+  }
+});
+
+test("keeps non-video and lookalike YouTube URLs on the normal HTML path", async () => {
+  for (const href of [
+    "https://www.youtube.com/@channel",
+    "https://www.youtube.com/playlist?list=PL123",
+    "https://www.youtube.com/watch?v=invalid",
+    "https://youtube.com.example.org/watch?v=dQw4w9WgXcQ",
+  ]) {
+    const requested: string[] = [];
+    expect(
+      await readPublicPageTitle(href, {
+        resolve: async () => [{ address: "8.8.8.8", family: 4 }],
+        request: async (target) => {
+          requested.push(target.url.href);
+          return { status: 200, html: "<title>Page title</title>" };
+        },
+      }),
+    ).toBe("Page title");
+    expect(requested).toEqual([href]);
+  }
+});
+
+test("YouTube metadata rejects missing titles, unavailable videos, and private addresses", async () => {
+  const href = "https://youtu.be/dQw4w9WgXcQ";
+  for (const reply of [
+    { status: 200, json: { title: 42 } },
+    { status: 200, json: null },
+    { status: 200, json: { title: "" } },
+    { status: 404, json: { title: "Unavailable" } },
+  ]) {
+    expect(
+      await readPublicPageTitle(href, {
+        resolve: async () => [{ address: "8.8.8.8", family: 4 }],
+        request: async () => reply,
+      }),
+    ).toBeNull();
+  }
+  const requested: string[] = [];
+  expect(
+    await readPublicPageTitle(href, {
+      resolve: async (host) => [
+        { address: host === "www.youtube.com" ? "10.0.0.1" : "8.8.8.8", family: 4 },
+      ],
+      request: async (target) => {
+        requested.push(target.url.href);
+        return { status: 200, json: { title: "Must not load" } };
+      },
+    }),
+  ).toBeNull();
+  expect(requested).toEqual([]);
+});

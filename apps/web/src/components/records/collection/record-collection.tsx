@@ -14,10 +14,9 @@ import { SegmentedControl } from "@/components/forms/segmented-control";
 import { MobileSectionActions } from "@/components/layout/mobile-section-nav";
 import { PageHeader } from "@/components/layout/page-header";
 import {
+  CollectionToolbar,
   PageBody,
   PageSection,
-  PageToolbar,
-  PageToolbarActions,
   useMobileSectionActions,
 } from "@/components/layout/page-layout";
 import {
@@ -28,7 +27,6 @@ import {
 import { useCursorPages, type AppTablePagination } from "@/components/table";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
-import { Input } from "@/components/ui/input";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -251,31 +249,30 @@ export function RecordCollection({
         <RecordCollectionHeader kind={kind} actions={actions} />
       )}
       <PageSection>
-        <PageToolbar>
-          <Input
-            type="search"
-            aria-label={`Search ${kind}`}
-            placeholder={`Search ${kind}`}
-            className="min-w-0 flex-1 basis-32 sm:w-72 sm:flex-none sm:basis-auto"
-            value={search}
-            maxLength={200}
-            onChange={(event) => {
-              onFiltersChange({ search: event.target.value || undefined });
+        <CollectionToolbar
+          search={{
+            label: `Search ${kind}`,
+            placeholder: `Search ${kind}`,
+            value: search,
+            onChange: (value) => {
+              onFiltersChange({ search: value || undefined });
               pages.reset();
-            }}
-          />
-          <FilterBar
-            fields={recordFilterFields}
-            value={recordFilterValue(archived)}
-            onValueChange={(value) => {
-              const next = archivedFromFilterValue(value);
-              if (next === archived) return;
-              onFiltersChange({ archived: next || undefined });
-              pages.reset();
-            }}
-          />
-          {renderPipeline && kind === "deals" && (
-            <PageToolbarActions>
+            },
+          }}
+          filters={
+            <FilterBar
+              fields={recordFilterFields}
+              value={recordFilterValue(archived)}
+              onValueChange={(value) => {
+                const next = archivedFromFilterValue(value);
+                if (next === archived) return;
+                onFiltersChange({ archived: next || undefined });
+                pages.reset();
+              }}
+            />
+          }
+          actions={
+            renderPipeline && kind === "deals" ? (
               <SegmentedControl
                 aria-label="Deal view"
                 value={view}
@@ -287,9 +284,9 @@ export function RecordCollection({
                   { value: "list", label: "List" },
                 ]}
               />
-            </PageToolbarActions>
-          )}
-        </PageToolbar>
+            ) : undefined
+          }
+        />
         <CrmResourceBoundary
           noun={kind}
           state={resourceState({

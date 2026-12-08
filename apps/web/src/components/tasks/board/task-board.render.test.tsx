@@ -12,7 +12,7 @@ const { useDraggable } = dnd;
 await mock.module("@dnd-kit/core", () => ({
   ...dnd,
   useDraggable: (args: Parameters<typeof useDraggable>[0]) => {
-    cards.hit(String(args.id));
+    cards.hit(String(args.data?.taskId ?? args.id));
     return useDraggable(args);
   },
 }));

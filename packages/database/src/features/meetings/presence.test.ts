@@ -30,7 +30,13 @@ test("an endpoint's start and end tell presence about its person, and a heartbea
     callId: joined.result.snapshot.call!.id,
     participantId: joined.result.participantId,
   };
-  const beat = { receiveAudio: false, receiveVideo: false, receiveScreen: false, demands: [] };
+  const beat = {
+    sources: { microphone: false, camera: false, screen: false },
+    receiveAudio: false,
+    receiveVideo: false,
+    receiveScreen: false,
+    demands: [],
+  };
   expect(presenceHints(await alice.meetings.heartbeat({ ...a, ...beat }))).toEqual([]);
   const bobJoined = await bob.meetings.join(conversationId, undefined, undefined, a.callId);
   expect(presenceHints(bobJoined)).toEqual([["user", "bob"]]);

@@ -18,7 +18,7 @@ const DUB = 0.6;
 const pulse = (s: number) => bump(s, LUB_AT, PULSE_WIDTH) + DUB * bump(s, DUB_AT, PULSE_WIDTH);
 
 /** Beats every `period` seconds from `t` = 0. With `skip`, every `skip`-th beat is missed. */
-export function heartbeat(t: number, period: number, skip = 0): number {
+function heartbeat(t: number, period: number, skip = 0): number {
   const n = Math.floor(t / period);
   const missed = (k: number) => skip > 0 && k % skip === skip - 1;
   return (

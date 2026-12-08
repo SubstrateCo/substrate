@@ -13,6 +13,7 @@ function participant(id: string): MeetingParticipant {
     displayName: id,
     isHost: false,
     receiveAudio: true,
+    sources: { microphone: true, camera: true, screen: false },
     receiveVideo: true,
     receiveScreen: true,
     publishKinds: [],

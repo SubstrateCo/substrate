@@ -4,8 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
 
-import type { StartUpdate } from "../install/harness-updater";
-import { PickerSignIn, type StartSignIn } from "../sign-in/harness-account";
+import { PickerSignIn } from "../sign-in/harness-account";
 import { ModelCatalogStatus } from "./harness-availability";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import {
@@ -83,8 +82,6 @@ export function ModelList({
   inline = false,
   label = "Models",
   onSelect,
-  onSignIn,
-  onUpdate,
 }: {
   agentId?: string;
   harness: HarnessKind;
@@ -95,8 +92,6 @@ export function ModelList({
   inline?: boolean;
   label?: string;
   onSelect: (model: string | undefined) => void;
-  onSignIn?: StartSignIn;
-  onUpdate?: StartUpdate;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const [search, setSearch] = useState("");
@@ -141,13 +136,7 @@ export function ModelList({
         inline ? "overflow-hidden rounded-lg border" : "flex-1",
       )}
     >
-      {state.kind === "sign-in" && (
-        <PickerSignIn
-          label={name}
-          methods={state.methods}
-          onSignIn={onSignIn && ((method) => onSignIn(harness, method))}
-        />
-      )}
+      {state.kind === "sign-in" && <PickerSignIn label={name} />}
       {state.kind !== "sign-in" && state.kind !== "unavailable" && (
         <Command className="min-h-0 flex-1" defaultValue={model ?? defaultValue} label={label}>
           <div className="p-2">
@@ -206,7 +195,6 @@ export function ModelList({
           label={name}
           inspection={status.data?.find((entry) => entry.harness === harness)}
           onRetry={refresh}
-          onUpdate={onUpdate && (() => onUpdate(harness))}
         />
         <PendingButton
           type="button"

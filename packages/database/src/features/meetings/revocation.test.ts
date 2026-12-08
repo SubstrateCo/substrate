@@ -37,12 +37,14 @@ async function joinedPublisher(
   const { result: owner } = await host.meetings.join(conversationId);
   const { result: participant } = await publisher.meetings.join(conversationId);
   const input = {
+    sources: { microphone: false, camera: false, screen: false },
     organizationId,
     conversationId,
     callId: owner.snapshot.call!.id,
     participantId: participant.participantId,
   };
   await host.meetings.heartbeat({
+    sources: { microphone: false, camera: false, screen: false },
     organizationId: fixture.orgA,
     conversationId,
     callId: input.callId,
@@ -160,6 +162,7 @@ test("composed channel removal serializes with a competing heartbeat and commits
     (participant) => participant.actorId === fixture.alice,
   )!;
   const heartbeat = {
+    sources: { microphone: false, camera: false, screen: false },
     organizationId: fixture.orgA,
     conversationId,
     callId: publisher.callId,

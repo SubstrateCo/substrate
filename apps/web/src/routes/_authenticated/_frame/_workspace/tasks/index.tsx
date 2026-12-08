@@ -15,6 +15,7 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/tasks/")
     layout: z.enum(["list", "board"]).optional(),
     search: z.string().max(200).optional(),
     assignee: z.string().max(100).optional(),
+    taskLabelIds: z.array(z.string().max(100)).max(100).optional(),
     show: z.enum(["active", "blocked"]).optional(),
     order: z.enum(["priority", "dueDate", "title"]).optional(),
   }),
