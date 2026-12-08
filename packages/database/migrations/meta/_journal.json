@@ -334,64 +334,8 @@
     {
       "idx": 47,
       "version": "7",
-      "when": 1796663914054,
-      "tag": "0047_typical_morlocks",
-      "breakpoints": true
-    },
-    {
-      "idx": 48,
-      "version": "7",
-      "when": 1796664624408,
-      "tag": "0048_real_green_goblin",
-      "breakpoints": true
-    },
-    {
-      "idx": 49,
-      "version": "7",
-      "when": 1796666567454,
-      "tag": "0049_black_callisto",
-      "breakpoints": true
-    },
-    {
-      "idx": 50,
-      "version": "7",
-      "when": 1796667625428,
-      "tag": "0050_bumpy_crystal",
-      "breakpoints": true
-    },
-    {
-      "idx": 51,
-      "version": "7",
-      "when": 1796670249446,
-      "tag": "0051_aberrant_randall",
-      "breakpoints": true
-    },
-    {
-      "idx": 52,
-      "version": "7",
-      "when": 1796672715734,
-      "tag": "0052_steady_gwen_stacy",
-      "breakpoints": true
-    },
-    {
-      "idx": 53,
-      "version": "7",
-      "when": 1796678298105,
-      "tag": "0053_clammy_purifiers",
-      "breakpoints": true
-    },
-    {
-      "idx": 54,
-      "version": "7",
-      "when": 1796679133189,
-      "tag": "0054_spotty_kate_bishop",
-      "breakpoints": true
-    },
-    {
-      "idx": 55,
-      "version": "7",
-      "when": 1796680126957,
-      "tag": "0055_open_skreet",
+      "when": 1796688090363,
+      "tag": "0047_external_assistants",
       "breakpoints": true
     }
   ]
