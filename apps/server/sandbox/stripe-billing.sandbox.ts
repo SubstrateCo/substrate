@@ -30,15 +30,19 @@ import {
   unmarkComplimentary,
 } from "@substrate/database/trusted";
 
-import { member, organizationBilling, user } from "../../../../../packages/database/src/schema";
-import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
-import { createStripeBilling } from "../../integrations/stripe/client";
-import type { StripeBilling } from "../../integrations/stripe/types";
-import type { CommittedPublisher } from "../../shared/committed";
-import { scopeFixture } from "../../test-support";
-import { createBillingService } from "./service";
-import { createStripeBillingWork } from "./stripe-billing";
-import { createStripeWebhookRoutes } from "./webhook-routes";
+import { member, organizationBilling, user } from "../../../packages/database/src/schema";
+import { setupDatabase } from "../../../packages/database/src/testing/database/database";
+import {
+  requireStripeSandboxEnvironment,
+  stripeSandboxAccountId,
+} from "../scripts/stripe-sandbox-guard";
+import { createStripeBilling } from "../src/integrations/stripe/client";
+import type { StripeBilling } from "../src/integrations/stripe/types";
+import type { CommittedPublisher } from "../src/shared/committed";
+import { scopeFixture } from "../src/test-support";
+import { createBillingService } from "../src/v1/billing/service";
+import { createStripeBillingWork } from "../src/v1/billing/stripe-billing";
+import { createStripeWebhookRoutes } from "../src/v1/billing/webhook-routes";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
@@ -49,24 +53,11 @@ import { join } from "node:path";
 import Stripe from "stripe";
 import { z } from "zod";
 
-const enabled = process.env.STRIPE_SANDBOX_E2E === "1";
+const secretKey = requireStripeSandboxEnvironment(process.env);
 const manual = process.env.STRIPE_SANDBOX_CHECKOUT === "manual";
 const checkoutFile =
   process.env.STRIPE_SANDBOX_CHECKOUT_FILE ??
   join(tmpdir(), "substrate-stripe-sandbox-checkout.txt");
-// The placeholder only lets a skipped run collect the suite; it never reaches Stripe.
-const secretKey = enabled ? (process.env.STRIPE_SECRET_KEY ?? "") : "sk_test_skipped";
-if (enabled && !/^(sk|rk)_test_\w+$/.test(secretKey))
-  throw new Error("The Stripe sandbox spec runs only with a test-mode key (sk_test_ or rk_test_).");
-if (enabled) {
-  const database = URL.parse(process.env.TEST_DATABASE_URL ?? "");
-  const localDatabase =
-    database?.port === "5433" && ["localhost", "127.0.0.1"].includes(database.hostname);
-  if (!localDatabase || database.pathname !== "/substrate_stripe_sandbox_test")
-    throw new Error(
-      "The Stripe sandbox spec requires substrate_stripe_sandbox_test on local PG5433.",
-    );
-}
 
 const minute = 60_000;
 const hour = 60 * minute;
@@ -121,7 +112,7 @@ interface Delivery {
   status: number;
 }
 
-describe.skipIf(!enabled)("Stripe sandbox", () => {
+describe("Stripe sandbox", () => {
   const f = setupDatabase();
   const seatPriceId = process.env.STRIPE_SEAT_PRICE_ID ?? "";
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET ?? "";
@@ -187,7 +178,7 @@ describe.skipIf(!enabled)("Stripe sandbox", () => {
 
   beforeAll(async () => {
     const account = await stripe.accounts.retrieve(null);
-    if (account.id !== "acct_1UjrIXPMNXVIy2gM")
+    if (account.id !== stripeSandboxAccountId)
       throw new Error("The Stripe sandbox spec refuses any other account.");
     const price = await stripe.prices.retrieve(seatPriceId);
     if (price.livemode) throw new Error("The Stripe sandbox spec refuses a live price.");

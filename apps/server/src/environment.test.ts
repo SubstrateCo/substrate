@@ -1,3 +1,4 @@
+import { offlineBillingEnvironment } from "../scripts/offline-billing";
 import { parseServerEnvironment } from "./environment";
 import { describe, expect, test } from "bun:test";
 
@@ -25,6 +26,21 @@ const production = {
 };
 
 describe("server environment", () => {
+  test("HTTP and e2e test servers cannot enable Stripe from inherited credentials", () => {
+    const inherited = {
+      NODE_ENV: "test",
+      STRIPE_SECRET_KEY: "sk_test_inherited",
+      STRIPE_WEBHOOK_SECRET: "whsec_inherited",
+      STRIPE_SEAT_PRICE_ID: "price_inherited",
+      STRIPE_SANDBOX_E2E: "1",
+      SUBSTRATE_DELETE_LOCKED_ORGANIZATIONS: "1",
+    };
+    const env = { ...inherited, ...offlineBillingEnvironment };
+    const config = parse(env);
+    expect(config.stripe).toBeUndefined();
+    expect(config.deleteLockedOrganizations).toBe(false);
+    expect(env.STRIPE_SANDBOX_E2E).toBe("0");
+  });
   test("meetings require credential pairs and production forbids an alternate SFU endpoint", () => {
     expect(parse({}).meetingSfu).toBeUndefined();
     expect(() => parse({ CLOUDFLARE_SFU_APP_ID: "app" })).toThrow("CLOUDFLARE_SFU_APP_SECRET");

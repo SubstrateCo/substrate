@@ -11,7 +11,7 @@
     "typecheck": "bun check",
     "test": "bun --env-file=../../.env scripts/test.ts",
     "test:integration": "playwright test",
-    "test:stripe-sandbox": "STRIPE_SANDBOX_E2E=1 bun --env-file=../../.env test --timeout 30000 --preload ../../packages/database/src/testing/database/preload.ts src/v1/billing/stripe-sandbox.test.ts",
+    "test:stripe-sandbox": "STRIPE_SANDBOX_E2E=1 bun --env-file=../../.env sandbox/run.ts",
     "email:preview": "bun scripts/preview-mail.ts"
   },
   "dependencies": {
