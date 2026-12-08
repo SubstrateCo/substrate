@@ -29,9 +29,15 @@ import {
   type AttentionEntry,
   type AttentionGroup,
 } from "@/lib/agent-work/attention/inbox";
+import { conversationPlace } from "@/lib/agent-work/attention/place";
 import { proposalRecordIds } from "@/lib/agent-work/requests/proposal-target";
 import { requestCannotRun } from "@/lib/agent-work/requests/requests";
-import { agentLink, assistantLink, messageLink } from "@/lib/navigation/record-links";
+import {
+  agentLink,
+  assistantLink,
+  messageLink,
+  type RecordLink,
+} from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { useNeedsYouAgents } from "@/queries/agent-work/needs-you";
 import { agentStatusOptions, needsYouOptions } from "@/queries/agent-work/server";
@@ -47,6 +53,9 @@ import {
   MessageCircle,
   RotateCcw,
 } from "lucide-react";
+
+/** Where an entry comes from. The row shows `label`; a link shows `text`. */
+type EntrySource = { label: string; text?: string; link?: RecordLink };
 
 const placeLinkClass = "flex w-fit items-center gap-2 text-sm text-primary hover:underline";
 
@@ -117,19 +126,16 @@ export function NeedsYou({
     assistantOf(entry)?.avatar ??
     agentAvatars.find((candidate) => candidate.id === agentId)?.avatar ??
     null;
-  const source = (entry: AttentionEntry) => {
-    if (entry.kind === "agent") return { label: "Open this agent’s work", link: undefined };
+  const source = (entry: AttentionEntry): EntrySource => {
+    if (entry.kind === "agent") return { label: "Open this agent’s work" };
     if (entry.kind === "request") {
       const place = entry.request.place;
-      if (place.access === "hidden") return { label: hiddenConversation, link: undefined };
+      if (place.access === "hidden") return { label: hiddenConversation };
       // An assistant's request without an item names no conversation; an agent's is a routine's.
       if (place.access === "none")
-        return {
-          label: assistantOf(entry) ? "No conversation" : "Not from a message",
-          link: undefined,
-        };
+        return { label: assistantOf(entry) ? "No conversation" : "Not from a message" };
       return {
-        label: place.conversationName,
+        ...conversationPlace(place.conversationKind, place.conversationName),
         link: messageLink(organizationId, place.conversationId, place.anchorMessageId ?? undefined),
       };
     }
@@ -137,9 +143,9 @@ export function NeedsYou({
     const conversation = resourceState(conversations).data?.find(
       (conversation) => conversation.id === place?.conversationId,
     );
-    if (!place || !conversation) return { label: hiddenConversation, link: undefined };
+    if (!place || !conversation) return { label: hiddenConversation };
     return {
-      label: conversationName(conversation),
+      ...conversationPlace(conversation.kind, conversationName(conversation)),
       link: messageLink(organizationId, place.conversationId, place.threadId ?? undefined),
     };
   };
@@ -235,7 +241,7 @@ export function NeedsYou({
             <RecordSection title="From">
               {place.link ? (
                 <Link {...place.link} className={placeLinkClass}>
-                  In {place.label}
+                  {place.text ?? place.label}
                   <ArrowUpRight aria-hidden="true" className="size-3.5" />
                 </Link>
               ) : (

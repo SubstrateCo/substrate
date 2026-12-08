@@ -12,7 +12,7 @@ test("agent avatar changes accept only stored avatar codes", async () => {
     },
   });
   const changes: unknown[] = [];
-  deps.services.agents.setAgentAvatar = async (_scope, input) => {
+  deps.services.agents.updateAgent = async (_scope, input) => {
     changes.push(input);
     return {
       success: true,
@@ -20,7 +20,7 @@ test("agent avatar changes accept only stored avatar codes", async () => {
         kind: "harness",
         id: input.id,
         organizationId: scope.organizationId!,
-        avatar: input.avatar,
+        avatar: input.avatar ?? "131005",
         name: "Helper",
         instructions: "",
         harness: "claude",
@@ -34,7 +34,7 @@ test("agent avatar changes accept only stored avatar codes", async () => {
   const app = createApp(deps);
   const id = crypto.randomUUID();
   const change = (avatar: string | { body: string }) =>
-    app.request("/api/v1/agents/actors/avatar", {
+    app.request("/api/v1/agents/actors/update", {
       method: "POST",
       headers: { "Content-Type": "application/json", Origin: "http://localhost:3000" },
       body: JSON.stringify({ id, avatar }),

@@ -3,7 +3,6 @@ import {
   saveAgentInput,
   deleteAgentInput,
   listAgentsInput,
-  setAgentAvatarInput,
   updateAgentInput,
 } from "@substrate/contracts/agents";
 import { searchSkillsInput } from "@substrate/contracts/agents/skill-catalog";
@@ -44,9 +43,6 @@ export function createAgentsRoutes(
     )
     .post("/actors/delete", v("json", deleteAgentInput), scopes.user(), async (c) =>
       respond(c, await services.deleteAgent(c.var.scope, c.req.valid("json"))),
-    )
-    .post("/actors/avatar", v("json", setAgentAvatarInput), scopes.user(), async (c) =>
-      respond(c, await services.setAgentAvatar(c.var.scope, c.req.valid("json"))),
     )
     .post("/actors/triggers", v("json", saveAgentTriggersInput), scopes.user(), async (c) =>
       respond(c, await services.saveAgentTriggers(c.var.scope, c.req.valid("json"))),

@@ -35,9 +35,8 @@ import {
   agentSettingsPages,
   type AgentSettingsPage,
 } from "@/lib/agent-work/agent-sections";
-import { savedAgentInput } from "@/lib/agents/saved-agent";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
-import { useAgentMutations } from "@/queries/agents/mutations";
+import { useAgentMutations, useUpdateAgent } from "@/queries/agents/mutations";
 import {
   BellRing,
   Brain,
@@ -136,7 +135,8 @@ function AgentGeneralSettings({
   onDeleted: () => void;
 }) {
   const { userId } = useWorkspaceScope();
-  const { save, remove } = useAgentMutations(userId);
+  const { remove } = useAgentMutations(userId);
+  const save = useUpdateAgent(userId);
   const pending = save.isPending || remove.isPending;
   return (
     <div className="grid min-w-0 gap-6">
@@ -178,17 +178,17 @@ function AgentGeneralSettings({
 /** The optional Substrate apps the agent uses. It always keeps the core tools. */
 function AgentApps({ agent }: { agent: AgentConfigurationView }) {
   const { userId } = useWorkspaceScope();
-  const { save } = useAgentMutations(userId);
+  const save = useUpdateAgent(userId);
   const shown = save.isPending && save.variables.id === agent.id ? save.variables : agent;
   return (
     <AppToggles
       description="Each app adds its skill and tools. It can always reply, message and search."
-      disabledApps={shown.disabledApps ?? []}
+      disabledApps={shown.disabledApps ?? agent.disabledApps}
       pending={save.isPending}
       error={save.variables?.id === agent.id ? save.error : null}
       onChange={(disabledApps) => {
         save.reset();
-        save.mutate(savedAgentInput(agent, { disabledApps }));
+        save.mutate({ id: agent.id, disabledApps });
       }}
     />
   );

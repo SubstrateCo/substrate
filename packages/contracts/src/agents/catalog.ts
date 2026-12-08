@@ -2,10 +2,13 @@ import {
   externalAssistantConfiguration,
   externalLabel,
 } from "../external-assistants/configuration.ts";
+import { harnessKinds } from "../harness-runtime/kinds.ts";
 import { agentAvatarCode } from "./avatar.ts";
 import {
   agentDisabledApps,
   agentInstructions,
+  agentMaxConcurrentTurns,
+  agentModel,
   agentName,
   agentRunSettings,
   harnessAgentConfiguration,
@@ -58,8 +61,10 @@ export function harnessCatalog({
 }
 
 /**
- * Changes only the supplied fields of an agent of either kind. `label`, the account label, is an
- * external agent's only; a null label removes it.
+ * Changes only the supplied fields of an agent of either kind: the one write of every agent's
+ * settings. The fields after `avatar` are one kind's own: `label`, the account label, is an
+ * external agent's, and a null label removes it; the runtime fields are a harness agent's, and a
+ * null model goes back to its harness's default.
  */
 export const updateAgentInput = z.strictObject({
   id: z.uuid(),
@@ -69,6 +74,13 @@ export const updateAgentInput = z.strictObject({
   disabledApps: agentDisabledApps.optional(),
   avatar: agentAvatarCode.optional(),
   label: externalLabel.nullable().optional(),
+  harness: z.enum(harnessKinds).optional(),
+  model: agentModel.nullable().optional(),
+  memoryModel: agentModel.nullable().optional(),
+  maxConcurrentTurns: agentMaxConcurrentTurns.optional(),
+  substrateGuide: z.boolean().optional(),
 });
 export type UpdateAgentInput = z.input<typeof updateAgentInput>;
+/** The avatar picker's change: a new look, through the same update. */
+export type AgentAvatarChange = Required<Pick<UpdateAgentInput, "id" | "avatar">>;
 export type UpdateAgentValues = z.output<typeof updateAgentInput>;

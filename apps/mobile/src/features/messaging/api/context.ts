@@ -1,4 +1,4 @@
-import type { SetAgentAvatarInput } from "@substrate/contracts/agents";
+import type { AgentAvatarChange } from "@substrate/contracts/agents";
 import { readResult } from "@substrate/contracts/http-result";
 
 import type { Json } from "./conversations";
@@ -31,5 +31,6 @@ export const getOrganizationPeople = (query: { organizationId: string }, signal?
   readResult(api.organizations.people.$get({ query }, init(signal)));
 export const listAgents = (signal?: AbortSignal) =>
   readResult(api.agents.list.$post({ json: {} }, init(signal)));
-export const setAgentAvatar = (json: SetAgentAvatarInput) =>
-  readResult(api.agents.actors.avatar.$post({ json }));
+/** A new look, through the one write of every agent's settings. */
+export const setAgentAvatar = (json: AgentAvatarChange) =>
+  readResult(api.agents.actors.update.$post({ json }));

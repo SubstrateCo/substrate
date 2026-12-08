@@ -20,12 +20,12 @@ test("agent reads and avatar changes use the resolved owner repository without a
   const id = crypto.randomUUID();
   const avatar = "131005";
   const configuration = { ...input, kind: "harness" as const, id, organizationId: "org-a", avatar };
-  const setAvatar = mock(async () => ({ result: configuration, hints: [] }));
+  const updateAgent = mock(async () => ({ result: configuration, hints: [] }));
   const catalog = { agents: [], organizations: [], runSettings: [] };
   const list = mock(async () => catalog);
   scope.owner = {
     ...scope.owner,
-    agents: { ...scope.owner.agents, list, setAvatar },
+    agents: { ...scope.owner.agents, list, updateAgent },
   };
   const service = createAgentService({
     publish: async (committed) => committed.result,
@@ -37,11 +37,11 @@ test("agent reads and avatar changes use the resolved owner repository without a
     data: { ...catalog, serverUrl: "https://api.example.test" },
   });
   expect(list).toHaveBeenCalledWith({ allOrganizations: true });
-  expect(await service.setAgentAvatar(scope, { id, avatar })).toEqual({
+  expect(await service.updateAgent(scope, { id, avatar })).toEqual({
     success: true,
     data: configuration,
   });
-  expect(setAvatar).toHaveBeenCalledWith(id, avatar);
+  expect(updateAgent).toHaveBeenCalledWith({ id, avatar });
 });
 
 test("committed writes publish their hints and failed writes never publish", async () => {

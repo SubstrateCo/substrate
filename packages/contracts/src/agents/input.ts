@@ -21,14 +21,17 @@ export const agentDisabledApps = z
   .array(z.enum(agentOptionalAppIds))
   .max(agentOptionalAppIds.length)
   .refine((apps) => new Set(apps).size === apps.length, "Apps must be unique.");
+/** A harness agent's model or memory model; without one, its harness's default. */
+export const agentModel = z.string().trim().min(1).max(500);
+export const agentMaxConcurrentTurns = z.number().int().min(1).max(3);
+/** A new harness agent. `updateAgentInput` changes an agent of either kind. */
 export const saveAgentInput = z.strictObject({
-  id: id.optional(),
   name: agentName,
   instructions: agentInstructions,
   harness: z.enum(harnessKinds),
-  model: z.string().trim().min(1).max(500).optional(),
-  memoryModel: z.string().trim().min(1).max(500).optional(),
-  maxConcurrentTurns: z.number().int().min(1).max(3).default(3),
+  model: agentModel.optional(),
+  memoryModel: agentModel.optional(),
+  maxConcurrentTurns: agentMaxConcurrentTurns.default(3),
   enabled: z.boolean(),
   /** Apps whose Substrate skill and tools the agent does not get, even when they are enabled. */
   disabledApps: agentDisabledApps.default([]),

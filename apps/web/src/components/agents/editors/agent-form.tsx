@@ -1,4 +1,8 @@
-import type { AgentConfiguration, SaveAgentInput } from "@substrate/contracts/agents";
+import type {
+  AgentConfiguration,
+  SaveAgentInput,
+  UpdateAgentInput,
+} from "@substrate/contracts/agents";
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
@@ -88,7 +92,7 @@ export function AgentForm({
 }: {
   agent: AgentConfiguration;
   pending: boolean;
-  onSave: (input: SaveAgentInput, options: { onSuccess: () => void }) => void;
+  onSave: (input: UpdateAgentInput, options: { onSuccess: () => void }) => void;
   error?: Error | null;
   onResetError?: () => void;
 }) {
@@ -97,7 +101,6 @@ export function AgentForm({
     : undefined;
   const formId = useId();
   const defaultValues: SaveAgentInput = {
-    id: agent.id,
     name: agent.name,
     instructions: agent.instructions,
     harness: agent.harness,
@@ -114,9 +117,22 @@ export function AgentForm({
     validators: { onDynamic: agentFields },
     onSubmit: ({ value }) => {
       if (pending) return;
-      // Run settings and apps save on their own pages, so the form keeps their saved values.
-      const input = { ...value, enabled: agent.enabled, disabledApps: agent.disabledApps };
-      onSave(agentFields.parse(input), { onSuccess: () => form.reset(input) });
+      // Run settings and apps save on their own pages, so the form sends only its own fields.
+      const fields = agentFields.parse(value);
+      onSave(
+        {
+          id: agent.id,
+          name: fields.name,
+          instructions: fields.instructions,
+          harness: fields.harness,
+          // Without a model, the harness's default.
+          model: fields.model ?? null,
+          memoryModel: fields.memoryModel ?? null,
+          maxConcurrentTurns: fields.maxConcurrentTurns,
+          substrateGuide: fields.substrateGuide,
+        },
+        { onSuccess: () => form.reset(value) },
+      );
     },
   });
   return (

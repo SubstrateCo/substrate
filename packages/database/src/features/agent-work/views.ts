@@ -3,6 +3,7 @@ import type {
   AgentVisibleRequestView,
   ProposalOutcome,
 } from "@substrate/contracts/agent-work";
+import type { ConversationKind } from "@substrate/contracts/messaging/input";
 
 import { entities } from "../../core/entities/schema";
 import type { agentRequests } from "./requests/requests.schema";
@@ -36,10 +37,12 @@ export function toRequestView(row: {
   request: typeof agentRequests.$inferSelect;
   agent: Agent;
   conversationName: string | null;
+  conversationKind: ConversationKind | null;
   targetVisible: boolean;
   deletedRecordIds: string[];
 }): AgentRequestView {
-  const { request, agent, conversationName: name, targetVisible, deletedRecordIds } = row;
+  const { request, agent, conversationName: name, conversationKind: kind } = row;
+  const { targetVisible, deletedRecordIds } = row;
   const common = {
     id: request.id,
     userAgentId: request.userAgentId,
@@ -52,14 +55,16 @@ export function toRequestView(row: {
     resolvedAt: iso(request.resolvedAt),
     expiresAt: iso(request.expiresAt),
   };
-  if (request.conversationId && name === null) return { ...common, place: { access: "hidden" } };
+  if (request.conversationId && (name === null || kind === null))
+    return { ...common, place: { access: "hidden" } };
   let place: AgentVisibleRequestView["place"] = { access: "none" };
-  if (request.conversationId && name !== null)
+  if (request.conversationId && name !== null && kind !== null)
     place = {
       access: "visible",
       conversationId: request.conversationId,
       threadId: request.threadId,
       conversationName: name,
+      conversationKind: kind,
       anchorMessageId: request.anchorMessageId,
     };
   return {

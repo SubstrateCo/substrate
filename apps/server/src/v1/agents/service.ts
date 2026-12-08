@@ -2,7 +2,6 @@ import type {
   saveAgentTriggersInput,
   saveAgentInput,
   deleteAgentInput,
-  setAgentAvatarInput,
   AgentCatalog,
   ListAgentsInput,
   UpdateAgentValues,
@@ -49,11 +48,6 @@ export function createAgentService({
     },
     saveAgent(this: void, scope: UserScope, input: z.output<typeof saveAgentInput>) {
       return serviceResult(async () => publish(await scope.owner.agents.saveAgent(input)));
-    },
-    setAgentAvatar(this: void, scope: UserScope, input: z.output<typeof setAgentAvatarInput>) {
-      return serviceResult(async () =>
-        publish(await scope.owner.agents.setAvatar(input.id, input.avatar)),
-      );
     },
     deleteAgent(this: void, scope: UserScope, input: z.output<typeof deleteAgentInput>) {
       return serviceResult(async () => publish(await scope.owner.agents.deleteAgent(input.id)));

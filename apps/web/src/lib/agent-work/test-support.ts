@@ -84,6 +84,7 @@ export function request(fields: Partial<AgentVisibleRequestView> = {}): AgentVis
       conversationId,
       threadId: null,
       conversationName: "Researcher",
+      conversationKind: "agent_dm",
       anchorMessageId: "reply",
     },
     payload: { type: "proposal", summary: "Post the update" },
@@ -196,6 +197,7 @@ export const assistantPlace = {
   conversationId,
   threadId: "root",
   conversationName: "Research Muse",
+  conversationKind: "agent_dm",
   anchorMessageId: "reply",
 } as const satisfies AgentVisibleRequestView["place"];
 
@@ -225,6 +227,7 @@ export function assistantRequest(
       conversationId,
       threadId: "root",
       conversationName: "Research Muse",
+      conversationKind: "agent_dm",
       anchorMessageId: "reply",
     },
     payload: {

@@ -40,6 +40,7 @@ test("a request in a visible place shows its place, payload and proposal", () =>
       request,
       agent,
       conversationName: "General",
+      conversationKind: "channel",
       targetVisible: true,
       deletedRecordIds: [],
     }),
@@ -50,6 +51,7 @@ test("a request in a visible place shows its place, payload and proposal", () =>
       conversationId: "conversation",
       threadId: "root",
       conversationName: "General",
+      conversationKind: "channel",
       anchorMessageId: "anchor",
     },
     payload: request.payload,
@@ -63,6 +65,7 @@ test("a request in a hidden place is a placeholder without IDs, text or proposal
     request,
     agent,
     conversationName: null,
+    conversationKind: null,
     targetVisible: true,
     deletedRecordIds: [],
   });
@@ -78,6 +81,7 @@ test("a proposal whose target the owner cannot open is left out, and placeless r
     request: placeless,
     agent,
     conversationName: null,
+    conversationKind: null,
     targetVisible: false,
     deletedRecordIds: [],
   });

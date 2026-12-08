@@ -8,7 +8,6 @@ import {
   type AgentView,
   type UpdateAgentValues,
   type SaveAgentValues,
-  type AgentAvatarCode,
   type AgentKind,
   type ListAgentsInput,
 } from "@substrate/contracts/agents";
@@ -295,9 +294,9 @@ export function createAgentRepository(
         })),
       };
     },
+    /** A new harness agent of the active workspace. `updateAgent` changes it later. */
     async saveAgent(input: SaveAgentValues): Promise<AgentConfiguration> {
-      const { id } = input;
-      const values = {
+      const row = await createAgent({
         name: input.name,
         instructions: input.instructions,
         harness: input.harness,
@@ -307,17 +306,9 @@ export function createAgentRepository(
         enabled: input.enabled,
         disabledApps: input.disabledApps,
         substrateGuide: input.substrateGuide,
-      };
-      // Members see the agent's name and whether it is on (its picture changes only through
-      // setAvatar); the update's RETURNING old.* tells whether a save changed them.
-      let shown = true;
-      let row: typeof userAgents.$inferSelect;
-      if (id) ({ row, shown } = await writeOwnAgent(db, harnessOwner, id, values));
-      else row = await createAgent(values);
-      if (!row.enabled) await endAgentTurns(db, row.id);
-      // An enabled agent's routines may be due already.
-      else effectsFor(db).routinesChanged();
-      await changed(db, shown);
+      });
+      if (row.enabled) effectsFor(db).routinesChanged();
+      await changed(db);
       return configuration(row);
     },
     /**
@@ -358,16 +349,10 @@ export function createAgentRepository(
     createExternal(input: CreateExternalAssistantValues): Promise<AgentView> {
       return createExternalAssistantRepository(db, userId, activeOrganization()).create(input);
     },
-    /** A new look for an agent of either kind. */
-    async setAvatar(id: string, avatar: AgentAvatarCode): Promise<AgentView> {
-      await writeOwnAgent(db, anyOwner, id, { avatarCode: avatar });
-      await changed();
-      return read(db, id);
-    },
     /**
-     * Changes only the supplied fields of an agent of either kind. An external agent's account
-     * label and the end of its event subscriptions are its connection's side. Turning an agent off
-     * keeps its requests.
+     * Changes only the supplied fields of an agent of either kind: every settings change, both
+     * kinds' shared fields and each kind's own. An external agent's account label and the end of
+     * its event subscriptions are its connection's side. Turning an agent off keeps its requests.
      */
     async updateAgent(input: UpdateAgentValues): Promise<AgentView> {
       const values: Partial<typeof userAgents.$inferInsert> = {};
@@ -380,13 +365,32 @@ export function createAgentRepository(
           throw new ValidationError("Choose a look from the avatar picker.");
         values.avatarCode = input.avatar;
       }
-      const current = await read(db, input.id);
-      if (input.label !== undefined && current.kind !== "external")
-        throw new ValidationError("Only an external agent has an account label.");
+      const harnessValues: Partial<typeof userAgents.$inferInsert> = {};
+      if (input.harness !== undefined) harnessValues.harness = input.harness;
+      if (input.model !== undefined) harnessValues.model = input.model;
+      if (input.memoryModel !== undefined) harnessValues.memoryModel = input.memoryModel;
+      if (input.maxConcurrentTurns !== undefined)
+        harnessValues.maxConcurrentTurns = input.maxConcurrentTurns;
+      if (input.substrateGuide !== undefined) harnessValues.substrateGuide = input.substrateGuide;
+      const forHarness = Object.keys(harnessValues).length > 0;
+      const forExternal = input.label !== undefined;
+      if (forHarness && forExternal)
+        throw new ValidationError("An agent has either a runtime or an account label.");
+      // A kind's own fields are written only to an agent of that kind.
+      let owner = anyOwner;
+      if (forHarness) owner = harnessOwner;
+      if (forExternal) owner = { userId, kind: "external" };
+      const write = { ...values, ...harnessValues };
       let shown = false;
-      if (Object.keys(values).length)
-        ({ shown } = await writeOwnAgent(db, anyOwner, input.id, values));
-      if (current.kind === "external") await updateExternalConnection(db, input.id, input);
+      let kind: AgentKind;
+      if (Object.keys(write).length) {
+        const written = await writeOwnAgent(db, owner, input.id, write);
+        ({ shown } = written);
+        kind = written.row.kind;
+      } else kind = (await read(db, input.id)).kind;
+      if (forExternal && kind !== "external")
+        throw new ValidationError("Only an external agent has an account label.");
+      if (kind === "external") await updateExternalConnection(db, input.id, input);
       else if (input.enabled === false) await endAgentTurns(db, input.id);
       else if (input.enabled) effectsFor(db).routinesChanged();
       await changed(db, shown);

@@ -2,6 +2,7 @@ import type { TurnPlace } from "../../agent-tools/turn-context.ts";
 import type { AgentAvatarCode } from "../../agents/avatar.ts";
 import type { ExternalProvider } from "../../external-assistants/providers.ts";
 import { agentRequestResponse, type AgentRequestResponse } from "../../harness-runtime/requests.ts";
+import type { ConversationKind } from "../../messaging/input.ts";
 import type { InboxSource, TurnAttentionReason } from "../sessions/turns.ts";
 import type { AgentStatusView } from "../status.ts";
 import type { ProposalAction, ProposalOutcome } from "./proposals.ts";
@@ -23,6 +24,8 @@ type AgentRequestPlace =
       conversationId: string;
       threadId: string | null;
       conversationName: string;
+      /** A direct message's name is the other side's: the UI calls it "Direct message". */
+      conversationKind: ConversationKind;
       /** The message the card renders under. */
       anchorMessageId: string | null;
     }

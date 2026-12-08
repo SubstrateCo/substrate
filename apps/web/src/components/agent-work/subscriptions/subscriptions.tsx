@@ -12,14 +12,13 @@ import { SubscriptionEditor } from "./subscription-editor";
 import { entityKinds } from "@/components/context/entity-kinds";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
-import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { SettingsList } from "@/components/layout/settings-section";
+import { SettingsCard, SettingsList, SettingsSection } from "@/components/layout/settings-section";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
 import { Button } from "@/components/ui/button";
 import {
@@ -45,7 +44,6 @@ import {
   describeSubscriptionFigures,
   groupSubscriptions,
   subscriptionCreatorLabel,
-  subscriptionStatusLabel,
   subscriptionTarget,
   subscriptionTargetText,
   type SubscriptionGroup,
@@ -165,7 +163,6 @@ function SubscriptionRow({
         <ItemContent className="min-w-0">
           <ItemTitle className="max-w-full">
             <SubscriptionTargetName organizationId={organizationId} target={target} />
-            {paused && <Tag>{subscriptionStatusLabel(subscription)}</Tag>}
           </ItemTitle>
           {subscription.instructions && (
             <p className="text-sm wrap-anywhere whitespace-pre-wrap">{subscription.instructions}</p>
@@ -227,17 +224,21 @@ function SubscriptionRow({
 }
 
 /**
- * The owner's view of the record changes an agent listens to. Agent settings show it only to the
- * owner. `setup` offers to ask the agent to set up its own, in a turn: an external agent has none.
+ * The owner's view of the record changes an agent of either kind listens to. Agent settings show it
+ * only to the owner. `setup` offers to ask the agent to set up its own, in a turn: an external agent
+ * has none, and sets up its own when asked in a message. With a `title`, it is one section of a
+ * longer page, and its actions sit in the section's header.
  */
 export function Subscriptions({
   agentId,
   name,
   setup: offerSetup = true,
+  title,
 }: {
   agentId: string;
   name: string;
   setup?: boolean;
+  title?: string;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const subscriptions = useQuery(subscriptionsOptions(userId, organizationId, agentId));
@@ -272,94 +273,104 @@ export function Subscriptions({
     if (Object.keys(changes).length === 0) return close();
     actions.update.mutate({ subscriptionId: editing.id, changes }, { onSuccess: onSaved("saved") });
   };
-  return (
-    <div ref={region} tabIndex={-1} className="outline-none">
-      <div className="grid min-w-0 gap-6">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" size="sm" onClick={() => editor.open("new")}>
-            <Plus aria-hidden="true" />
-            New subscription
-          </Button>
-          {offerSetup && (
-            <PendingButton
-              type="button"
-              size="sm"
-              variant="outline"
-              pending={actions.review.isPending}
-              onClick={() => setup.open(true)}
-            >
-              Set up subscriptions
-            </PendingButton>
-          )}
+  const sectionActions = (
+    <>
+      <Button type="button" size="sm" variant="outline" onClick={() => editor.open("new")}>
+        <Plus aria-hidden="true" />
+        New subscription
+      </Button>
+      {offerSetup && (
+        <PendingButton
+          type="button"
+          size="sm"
+          variant="outline"
+          pending={actions.review.isPending}
+          onClick={() => setup.open(true)}
+        >
+          Set up subscriptions
+        </PendingButton>
+      )}
+    </>
+  );
+  const list = (
+    <ListBody
+      phase={listPhase({ items, loading: subscriptions.isPending, error: subscriptions.error })}
+      loading={
+        <div role="status" aria-label="Loading subscriptions">
+          <SettingsList hidden>
+            <WorkRowLoading />
+            <WorkRowLoading />
+          </SettingsList>
         </div>
-        <ListBody
-          phase={listPhase({ items, loading: subscriptions.isPending, error: subscriptions.error })}
-          loading={
-            <div role="status" aria-label="Loading subscriptions">
-              <SettingsList hidden>
-                <WorkRowLoading />
-                <WorkRowLoading />
+      }
+      error={<ErrorState variant="compact" title="Couldn’t load subscriptions" onRetry={onRetry} />}
+      empty={
+        <SettingsCard>
+          <ContentNotice
+            variant="compact"
+            icon={BellRing}
+            title="No subscriptions yet"
+            description={`A subscription tells ${name} when records change, so it can keep you posted or act in the background. Add one, or ask ${name} to set up its own.`}
+          />
+        </SettingsCard>
+      }
+    >
+      {() => (
+        <div className="grid min-w-0 gap-6" role="list" aria-label="Subscriptions">
+          {groupSubscriptions(items).map(({ group, subscriptions: rows }) => (
+            <div role="listitem" key={group}>
+              <SettingsList
+                title={`${groupTitles[group]} (${rows.length})`}
+                label={groupTitles[group]}
+              >
+                {rows.map((subscription) => (
+                  <SubscriptionRow
+                    key={subscription.id}
+                    subscription={subscription}
+                    agentName={name}
+                    organizationId={organizationId}
+                    onEdit={(subscriptionId) => editor.open(subscriptionId)}
+                    onDelete={(row) => deletion.open(row)}
+                    togglingId={
+                      toggles.update.isPending ? toggles.update.variables.subscriptionId : undefined
+                    }
+                    onPausedChange={(row, paused) =>
+                      toggles.update.mutate(
+                        { subscriptionId: row.id, changes: { paused } },
+                        {
+                          onSuccess: () =>
+                            toast.success(`${nameOf(row)} ${paused ? "paused" : "turned on"}.`),
+                          onError: (error) =>
+                            toast.error(
+                              actionErrorMessage(
+                                error,
+                                "We couldn’t change this subscription. Try again.",
+                              ),
+                            ),
+                        },
+                      )
+                    }
+                  />
+                ))}
               </SettingsList>
             </div>
-          }
-          error={
-            <ErrorState variant="compact" title="Couldn’t load subscriptions" onRetry={onRetry} />
-          }
-          empty={
-            <ContentNotice
-              variant="compact"
-              icon={BellRing}
-              title="No subscriptions yet"
-              description={`A subscription tells ${name} when records change, so it can keep you posted or act in the background. Add one, or ask ${name} to set up its own.`}
-            />
-          }
-        >
-          {() => (
-            <div className="grid min-w-0 gap-6" role="list" aria-label="Subscriptions">
-              {groupSubscriptions(items).map(({ group, subscriptions: rows }) => (
-                <div role="listitem" key={group}>
-                  <SettingsList
-                    title={`${groupTitles[group]} (${rows.length})`}
-                    label={groupTitles[group]}
-                  >
-                    {rows.map((subscription) => (
-                      <SubscriptionRow
-                        key={subscription.id}
-                        subscription={subscription}
-                        agentName={name}
-                        organizationId={organizationId}
-                        onEdit={(subscriptionId) => editor.open(subscriptionId)}
-                        onDelete={(row) => deletion.open(row)}
-                        togglingId={
-                          toggles.update.isPending
-                            ? toggles.update.variables.subscriptionId
-                            : undefined
-                        }
-                        onPausedChange={(row, paused) =>
-                          toggles.update.mutate(
-                            { subscriptionId: row.id, changes: { paused } },
-                            {
-                              onSuccess: () =>
-                                toast.success(`${nameOf(row)} ${paused ? "paused" : "turned on"}.`),
-                              onError: (error) =>
-                                toast.error(
-                                  actionErrorMessage(
-                                    error,
-                                    "We couldn’t change this subscription. Try again.",
-                                  ),
-                                ),
-                            },
-                          )
-                        }
-                      />
-                    ))}
-                  </SettingsList>
-                </div>
-              ))}
-            </div>
-          )}
-        </ListBody>
-      </div>
+          ))}
+        </div>
+      )}
+    </ListBody>
+  );
+  return (
+    <div ref={region} tabIndex={-1} className="outline-none">
+      {title ? (
+        <SettingsSection title={title} actions={sectionActions}>
+          {list}
+        </SettingsSection>
+      ) : (
+        <div className="grid min-w-0 gap-6">
+          <div className="flex flex-wrap items-center gap-2">{sectionActions}</div>
+          {list}
+        </div>
+      )}
       {editingId && (editing || editingId === "new") && (
         <SubscriptionEditor
           key={editingId}

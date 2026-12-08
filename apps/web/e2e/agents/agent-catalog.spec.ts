@@ -108,14 +108,8 @@ test("the agent catalog stays usable while it loads, fails, recovers or is forbi
       await page.route(catalogPath, (route) =>
         failing ? failCatalog(route, status) : route.continue(),
       );
-      const changed = await account.request.post("/api/v1/agents/actors/save", {
-        data: {
-          id: agent.id,
-          name: agent.name,
-          instructions: `Updated for catalog refresh ${status}`,
-          harness: "opencode",
-          enabled: true,
-        },
+      const changed = await account.request.post("/api/v1/agents/actors/update", {
+        data: { id: agent.id, instructions: `Updated for catalog refresh ${status}` },
       });
       expect(changed.ok()).toBe(true);
       const feedback =

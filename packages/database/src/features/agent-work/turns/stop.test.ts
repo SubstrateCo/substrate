@@ -1,6 +1,6 @@
 import { sessionKeys } from "@substrate/contracts/agent-work";
 
-import { agentRoutines, userAgents } from "../../../schema";
+import { agentRoutines } from "../../../schema";
 import { hostWork } from "../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../testing/agent-work/host";
 import { setupDatabase } from "../../../testing/database/database";
@@ -26,21 +26,8 @@ async function claimedTurn(shared = false) {
   const start = () => host.start(claimed!.turn.id, { attempt: 1, droppedItemIds: [] });
   const agents = <T>(work: (repository: ReturnType<typeof createAgentRepository>) => Promise<T>) =>
     x.run((tx) => work(createAgentRepository(tx, "alice")));
-  const disable = async () => {
-    const [row] = await f.db.select().from(userAgents).where(eq(userAgents.id, x.agent.agentId));
-    await agents((repository) =>
-      repository.saveAgent({
-        id: row!.id,
-        name: row!.name,
-        instructions: row!.instructions,
-        harness: "claude",
-        enabled: false,
-        disabledApps: row!.disabledApps,
-        substrateGuide: row!.substrateGuide,
-        maxConcurrentTurns: row!.maxConcurrentTurns,
-      }),
-    );
-  };
+  const disable = () =>
+    agents((repository) => repository.updateAgent({ id: x.agent.agentId, enabled: false }));
   return { ...x, destination, claimed: claimed!, start, agents, disable };
 }
 

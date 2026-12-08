@@ -183,7 +183,7 @@ for (const command of ["disable", "delete"] as const) {
       agent.kind === "harness" && agent.id === x.agent.agentId ? [agent] : [],
     );
     if (!definition) throw new Error("The agent is not listed.");
-    if (command === "disable") await agents.saveAgent({ ...definition, enabled: false });
+    if (command === "disable") await agents.updateAgent({ id: definition.id, enabled: false });
     else await agents.deleteAgent(definition.id);
     expect(await x.turnRow(claimed!.turn.id)).toMatchObject({
       status: "stopping",

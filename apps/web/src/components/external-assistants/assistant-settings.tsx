@@ -172,9 +172,12 @@ export function AssistantSettings({
         }}
       />
       {/* The agents' own subscription settings: its events reach its inbox, so it runs no setup turn. */}
-      <SettingsSection title="Subscriptions">
-        <Subscriptions agentId={assistant.id} name={assistant.name} setup={false} />
-      </SettingsSection>
+      <Subscriptions
+        agentId={assistant.id}
+        name={assistant.name}
+        setup={false}
+        title="Subscriptions"
+      />
       {/* Secondary for an assistant, so it comes last before the danger zone. */}
       <SettingsSection title="Appearance">
         <AvatarPicker

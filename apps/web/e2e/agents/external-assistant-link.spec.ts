@@ -78,3 +78,44 @@ test("one agents list fills both sidebar groups, and each kind's settings show o
   for (const connectionSetting of ["Connection", "Setup steps", "Account label (optional)"])
     await expect(settings.getByText(connectionSetting, { exact: true })).toHaveCount(0);
 });
+
+test("renaming either kind saves through the same agents route", async ({ account, client }) => {
+  const agent = await createAgent(account);
+  const assistant = await createAssistant(account.request);
+  const user = await client(account);
+  const savedThrough = async (save: () => Promise<void>) => {
+    const request = user.page.waitForRequest(
+      (request) =>
+        request.method() === "POST" &&
+        new URL(request.url()).pathname.startsWith("/api/v1/agents/actors/"),
+    );
+    await save();
+    return new URL((await request).url()).pathname;
+  };
+
+  await visit(user, undefined, "/agents", { agentId: agent.id, settings: "overview" });
+  const settings = user.page.getByRole("region", { name: "Agent settings", exact: true });
+  const agentRoute = await savedThrough(async () => {
+    await settings.getByRole("textbox", { name: "Agent name" }).fill(`${agent.name} renamed`);
+    await settings.getByRole("button", { name: "Save", exact: true }).click();
+  });
+  await expect(
+    sidebar(user.page).getByRole("link", { name: `${agent.name} renamed` }),
+  ).toBeVisible();
+
+  await visit(user, undefined, "/agents", { assistantId: assistant.id });
+  const external = user.page.getByRole("region", { name: "External assistant", exact: true });
+  const assistantRoute = await savedThrough(async () => {
+    await external
+      .getByRole("textbox", { name: "Name", exact: true })
+      .fill(`${assistant.name} renamed`);
+    await external.getByRole("button", { name: "Save", exact: true }).click();
+  });
+  await expect(
+    user.page.getByRole("heading", { level: 1, name: new RegExp(`${assistant.name} renamed`) }),
+  ).toBeVisible();
+
+  // One write for the fields every agent has, whatever its kind.
+  expect(assistantRoute).toBe(agentRoute);
+  expect(agentRoute).toBe("/api/v1/agents/actors/update");
+});

@@ -1,4 +1,4 @@
-import type { AgentCatalog, AgentView, SetAgentAvatarInput } from "@substrate/contracts/agents";
+import type { AgentAvatarChange, AgentCatalog, AgentView } from "@substrate/contracts/agents";
 
 import {
   partialMatchKey,
@@ -14,7 +14,6 @@ import {
   saveAgent,
   updateAgent,
   saveAgentTriggers,
-  setAgentAvatar,
   setAgentHomeDevice,
 } from "@/api/agents/requests";
 import type { SearchInput } from "@/queries/context/search";
@@ -129,7 +128,7 @@ export function useAgentRunSettingsMutations(userId: string, agentId: string) {
   return { home, triggers };
 }
 
-function withAgentAvatar(catalog: AgentCatalog | undefined, { id, avatar }: SetAgentAvatarInput) {
+function withAgentAvatar(catalog: AgentCatalog | undefined, { id, avatar }: AgentAvatarChange) {
   if (!catalog) return catalog;
   return {
     ...catalog,
@@ -141,8 +140,9 @@ export function agentAvatarMutationOptions(client: QueryClient, userId: string) 
   const key = queryKeys.agents(userId);
   return {
     scope: { id: `agent-avatar:${userId}` },
-    mutationFn: setAgentAvatar,
-    onMutate: async (input: SetAgentAvatarInput) => {
+    // The avatar picker's change: the same write as every other setting, shown before it lands.
+    mutationFn: (input: AgentAvatarChange) => updateAgent(input),
+    onMutate: async (input: AgentAvatarChange) => {
       await client.cancelQueries({ queryKey: key });
       const previous = client.getQueryData<AgentCatalog>(key);
       client.setQueryData<AgentCatalog>(key, (catalog) => withAgentAvatar(catalog, input));
@@ -150,7 +150,7 @@ export function agentAvatarMutationOptions(client: QueryClient, userId: string) 
     },
     onError: (
       _error: Error,
-      _input: SetAgentAvatarInput,
+      _input: AgentAvatarChange,
       context: { previous?: AgentCatalog } | undefined,
     ) => {
       if (context?.previous) client.setQueryData(key, context.previous);

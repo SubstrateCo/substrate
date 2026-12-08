@@ -27,13 +27,6 @@ export const eventGroupLabels: Record<EventGroup, string> = {
   comments: "Comments",
 };
 
-export function subscriptionStatusLabel(
-  subscription: Pick<SubscriptionView, "status" | "pauseReason">,
-) {
-  if (subscription.status === "active") return "Active";
-  return subscription.pauseReason === "quiet" ? "Paused · quiet" : "Paused";
-}
-
 export function subscriptionCreatorLabel(createdBy: SubscriptionCreator, agentName: string) {
   if (createdBy === "owner") return "Added by you";
   if (createdBy === "agent") return `Added by ${agentName}`;

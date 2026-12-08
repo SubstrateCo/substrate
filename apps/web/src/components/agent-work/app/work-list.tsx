@@ -25,7 +25,10 @@ export type WorkListRow = {
   subject: string;
   status: WorkStatus;
   context: string;
-  /** Who the row is from, before the context: their name, which truncates first, and a tag. */
+  /**
+   * Who the row is from, before the context: their name and a tag. The name truncates last: the
+   * context drops to its own line first, then truncates there.
+   */
   byline?: { name: string; tag: ReactNode };
   createdAt: string;
   selected: boolean;
@@ -71,27 +74,23 @@ function WorkRow({
             <span className="line-clamp-2 text-sm text-muted-foreground">{row.summary}</span>
           )}
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-            {(row.byline || row.context) && (
-              <span className="flex max-w-full min-w-0 items-center gap-1.5">
-                {row.byline && (
-                  <>
-                    <span
-                      className="max-w-1/2 min-w-0 truncate font-medium text-foreground"
-                      title={row.byline.name}
-                    >
-                      {row.byline.name}
-                    </span>
-                    <span className="shrink-0">{row.byline.tag}</span>
-                  </>
-                )}
-                {row.context && (
-                  <span className="min-w-0 truncate" title={row.context}>
-                    {row.context}
-                  </span>
-                )}
+            {row.byline && (
+              <span data-slot="byline" className="flex max-w-full min-w-0 items-center gap-1.5">
+                <span
+                  className="min-w-0 truncate font-medium text-foreground"
+                  title={row.byline.name}
+                >
+                  {row.byline.name}
+                </span>
+                <span className="shrink-0">{row.byline.tag}</span>
               </span>
             )}
-            <Timestamp value={row.createdAt} className="shrink-0" />
+            {row.context && (
+              <span className="max-w-full min-w-0 truncate" title={row.context}>
+                {row.context}
+              </span>
+            )}
+            <Timestamp value={row.createdAt} className="shrink-0 whitespace-nowrap" />
             {row.result && (
               <Link
                 {...row.result.link}

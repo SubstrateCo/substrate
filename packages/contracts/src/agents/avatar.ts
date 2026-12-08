@@ -10,7 +10,3 @@ import { z } from "zod";
  */
 export const agentAvatarCode = z.string().refine(isAvatarCode, "Not an avatar code.");
 export type AgentAvatarCode = z.infer<typeof agentAvatarCode>;
-
-/** The owner's new look for an agent, built with `withAvatarChoices`. */
-export const setAgentAvatarInput = z.strictObject({ id: z.uuid(), avatar: agentAvatarCode });
-export type SetAgentAvatarInput = z.input<typeof setAgentAvatarInput>;

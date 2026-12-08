@@ -2,7 +2,7 @@ import { sessionKeys } from "@substrate/contracts/agent-work";
 
 import { userAgentActor } from "../../../core/actors/provisioning/provisioning";
 import { RepositoryContext } from "../../../core/repository-context";
-import { AccessDeniedError } from "../../../errors";
+import { AccessDeniedError, ValidationError } from "../../../errors";
 import {
   agentSessions,
   agentTurns,
@@ -118,20 +118,18 @@ test("the agents' list covers both kinds; harness settings, status and owner wor
   );
   // The list is one for both kinds; its run settings are a harness agent's.
   expect((await agents.list()).runSettings.map((row) => row.agentId)).toEqual([agent.agentId]);
+  // A kind's own fields change only an agent of that kind.
+  const names = (await agents.list()).agents.map((row) => row.name);
   for (const write of [
-    () =>
-      agents.saveAgent({
-        id: assistant.id,
-        name: "Muse",
-        instructions: "",
-        harness: "claude",
-        enabled: true,
-        disabledApps: [],
-        substrateGuide: true,
-        maxConcurrentTurns: 3,
-      }),
+    () => agents.updateAgent({ id: assistant.id, name: "Muse", harness: "claude" }),
+    () => agents.updateAgent({ id: assistant.id, model: null }),
+    () => agents.updateAgent({ id: agent.agentId, name: "Atlas", label: "Work" }),
   ])
     expect(await rejection(write())).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(agents.updateAgent({ id: agent.agentId, label: "Work" }))).toBeInstanceOf(
+    ValidationError,
+  );
+  expect((await agents.list()).agents.map((row) => row.name)).toEqual(names);
   expect((await statusViews(f.db, owner())).map((view) => view.userAgentId)).toEqual([
     agent.agentId,
   ]);

@@ -60,6 +60,7 @@ export async function requestViews(
       conversationName: sql<
         string | null
       >`case when ${messagingConversations.id} is null then null else ${conversationDisplayName(db, identity)} end`,
+      conversationKind: messagingConversations.kind,
       targetVisible: sql<boolean>`NOT EXISTS (SELECT 1 FROM ${targets} AS target(id) WHERE NOT target.id IN (SELECT ${visible.id}::text FROM ${visible}))`,
       deletedRecordIds: deletedTargets(agentRequests.targetBasis, agentRequests.organizationId),
     })

@@ -86,7 +86,9 @@ test("Needs you groups cross-agent decisions, preserves selection, and resolves 
   await questions.getByRole("button", { name: /Who should receive the launch update/ }).click();
   const details = inbox.getByRole("region", { name: "Decision details", exact: true });
   await expect(details.getByRole("img", { name: "ChiefBot", exact: true })).toBeVisible();
-  await expect(details.getByRole("link", { name: "In ChiefBot", exact: true })).toBeVisible();
+  // A direct message is named by its kind: its own name is the agent's, shown beside it.
+  await expect(details.getByRole("link", { name: "Direct message", exact: true })).toBeVisible();
+  await expect(details.getByRole("link", { name: "In ChiefBot" })).toHaveCount(0);
   expect(new URL(user.page.url()).searchParams.get("attentionId")).toMatch(/^request:/);
   await user.page.reload();
   await expect(

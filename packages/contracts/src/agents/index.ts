@@ -35,11 +35,7 @@ export {
   type AgentCatalog,
   type AgentView,
   type UpdateAgentInput,
+  type AgentAvatarChange,
   type UpdateAgentValues,
 } from "./catalog.ts";
-export {
-  agentAvatarCode,
-  setAgentAvatarInput,
-  type AgentAvatarCode,
-  type SetAgentAvatarInput,
-} from "./avatar.ts";
+export { agentAvatarCode, type AgentAvatarCode } from "./avatar.ts";
