@@ -180,7 +180,7 @@ test("without a trial, Checkout is managed too and collects a card", async () =>
   expect(params?.subscription_data).not.toHaveProperty("trial_end");
 });
 
-test("a new Checkout expires the customer's open ones first, so two cannot both start a subscription", async () => {
+test("a sequential Checkout attempt expires the customer's open ones before creating its session", async () => {
   const { stripe, listed, expired, created } = recordedCheckout(["cs_open_1", "cs_open_2"]);
   await stripe.checkout({ ...checkoutInput, trialEnd: null });
   expect(listed.mock.calls[0]?.[0]).toMatchObject({ customer: "cus_1", status: "open" });

@@ -156,6 +156,11 @@ describe.skipIf(!enabled)("Stripe sandbox", () => {
   let service: ReturnType<typeof createBillingService>;
 
   beforeAll(async () => {
+    const account = await stripe.accounts.retrieve(null);
+    if (account.id !== "acct_1UjrIXPMNXVIy2gM")
+      throw new Error("The Stripe sandbox spec refuses any other account.");
+    const price = await stripe.prices.retrieve(seatPriceId);
+    if (price.livemode) throw new Error("The Stripe sandbox spec refuses a live price.");
     // Our webhook route and billing service, served as the API serves them.
     const app = new Hono().route(
       "/api/webhooks/stripe",
@@ -531,16 +536,16 @@ describe.skipIf(!enabled)("Stripe sandbox", () => {
         state: "locked",
         deletionDueAt: new Date(paused.trialEndsAt!.getTime() + 7 * day),
       });
-      // A paused trial goes to the portal; resumed as the portal resumes it.
-      expect((await w.open()).kind).toBe("portal");
-      await w.useCard("pm_card_visa");
-      await stripe.subscriptions.resume(subscriptionId, {
-        billing_cycle_anchor: { type: "now" },
-        payment_behavior: "resume_on_payment_success",
-      });
-      const resumed = await w.synced(
-        "the resumed subscription, paid",
+      // Prove the hosted portal itself resumes the same managed subscription, not an API stand-in.
+      const portal = await w.open();
+      expect(portal.kind).toBe("portal");
+      writeFileSync(checkoutFile, portal.url);
+      console.info(`Resume the paused subscription in the Stripe portal in ${checkoutFile}`);
+      const resumed = await eventually(
+        "the portal to resume the subscription, paid",
+        row,
         (b) => b.subscriptionStatus === "active" && b.everPaid,
+        20 * minute,
       );
       expect(resumed.stripeSubscriptionId).toBe(subscriptionId);
       expect((await stripe.subscriptions.retrieve(subscriptionId)).managed_payments).toEqual({

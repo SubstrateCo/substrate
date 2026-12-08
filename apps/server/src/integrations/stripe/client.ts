@@ -180,7 +180,7 @@ export function createStripeBilling(
       return invoices.data.some((invoice) => invoice.amount_paid > 0);
     },
     async checkout(input) {
-      // Two open sessions could both complete into two subscriptions; only the newest stays open.
+      // Sequential setup attempts expire earlier sessions. Concurrent attempts are not serialized.
       const open = await attempt("checkout.sessions.list", () =>
         stripe.checkout.sessions.list({ customer: input.customerId, status: "open", limit: 100 }),
       );
