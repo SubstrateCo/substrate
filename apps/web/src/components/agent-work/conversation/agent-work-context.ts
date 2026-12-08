@@ -29,6 +29,9 @@ export type AgentWorkRenderer = {
 
 /** A store, not the renderer, so each message slot subscribes to its own message's work. */
 export const AgentWorkContext = createContext<AgentWorkStore | null>(null);
+export const AgentWorkHeaderContext = createContext<
+  ((threadId: string | null) => ReactNode) | null
+>(null);
 
 const noSubscription = () => () => {};
 

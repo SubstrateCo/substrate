@@ -15,6 +15,7 @@ import {
   AgentWorkNotice,
   AgentWorkSlot,
 } from "@/components/agent-work/conversation/agent-work-slot";
+import { AgentWorkHeader } from "@/components/agent-work/conversation/header-activity";
 import { ConversationTurnTranscript } from "@/components/agent-work/transcript/turn-transcript";
 import {
   pageMessageContext,
@@ -78,7 +79,7 @@ export function ThreadPane({
       <div className="border-b pb-2">
         <MessageItem threadRoot message={root} canPost={canPost} context={rootContext} />
       </div>
-      {/* Agents reply in the thread, so their work waits where the reply will appear. */}
+      {/* Keep owner decisions beside the message they answer. */}
       <AgentWorkSlot messageId={root.id} fromAgent={root.authorType === "agent"} />
     </>
   );
@@ -236,6 +237,7 @@ function ThreadAside({
         }
         actions={
           <>
+            {activeThreadId && <AgentWorkHeader threadId={activeThreadId} />}
             {thread &&
               conversation.joined &&
               ["channel", "dm", "group"].includes(conversation.kind) && (

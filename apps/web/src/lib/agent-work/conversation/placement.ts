@@ -7,7 +7,6 @@ import type {
 
 import { isOpenRequest } from "../requests/requests";
 import { waits } from "../status";
-import { indicatorThread } from "./indicator-placement";
 
 const newest = <T extends { createdAt: string }>(values: readonly T[]) =>
   values.reduce<T | undefined>(
@@ -84,7 +83,8 @@ export function turnConversation(
   return newest(turn.sourceMessages)?.conversationId;
 }
 
-export function turnIndicatorThread(
+/** Headers follow the work's actual thread, even when it answers the thread's root message. */
+export function turnWorkThread(
   turn: AgentWorkTurnView,
   conversationId: string,
   session: Pick<AgentWorkSessionView, "origin" | "destination"> | undefined,
@@ -93,10 +93,7 @@ export function turnIndicatorThread(
   const place =
     session?.origin?.conversationId === conversationId ? session.origin : session?.destination;
   const output = turn.outputs.find((entry) => entry.kind === "message" && entry.id === anchor);
-  return indicatorThread(
-    output?.kind === "message" ? output.threadId : (place?.threadId ?? null),
-    anchor,
-  );
+  return output?.kind === "message" ? output.threadId : (place?.threadId ?? null);
 }
 
 export function turnPlacements(

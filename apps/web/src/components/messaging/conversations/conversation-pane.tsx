@@ -38,6 +38,7 @@ import {
   AgentWorkNotice,
 } from "@/components/agent-work/conversation/agent-work-slot";
 import { ConversationAgentWork } from "@/components/agent-work/conversation/conversation-agent-work";
+import { AgentWorkHeader } from "@/components/agent-work/conversation/header-activity";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
@@ -361,6 +362,7 @@ export function ConversationPane({
                     icon={<DiscussionSubjectIcon subject={subject} />}
                     actions={
                       <>
+                        <AgentWorkHeader threadId={null} />
                         {agentMembers.length > 0 && (
                           <MembersButton
                             members={agentMembers}

@@ -10,12 +10,16 @@ import { useQuery } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { RequestCard } from "../requests/request-card";
-import { PresenceReply } from "../turns/pending-reply";
-import { InboxReceipt, TurnLabel, TurnStatus, TurnWork } from "../turns/turn-work";
+import { InboxReceipt, TurnStatus, TurnWork } from "../turns/turn-work";
 import { WorkIndicator } from "../work-ui";
-import { AgentWorkContext, type AgentWorkRenderer } from "./agent-work-context";
+import {
+  AgentWorkContext,
+  AgentWorkHeaderContext,
+  type AgentWorkRenderer,
+} from "./agent-work-context";
 import { createAgentWorkStore } from "./agent-work-store";
 import { ComposerNotice, type ComposerNoticeLine } from "./composer-notice";
+import { HeaderActivity, type HeaderAgentActivity } from "./header-activity";
 import {
   createPaneVisibility,
   useVisibleTurns,
@@ -29,19 +33,14 @@ import { attentionEntries } from "@/lib/agent-work/attention/inbox";
 import { attentionNoticeLabel, attentionNotices } from "@/lib/agent-work/attention/notices";
 import { noticeLines } from "@/lib/agent-work/conversation/composer-notice";
 import { conversationAgents } from "@/lib/agent-work/conversation/conversation-agents";
-import { indicatorPlacement } from "@/lib/agent-work/conversation/indicator-placement";
 import {
   itemPlacements,
   queuedReplyItems,
   requestPlacements,
-  turnIndicatorThread,
+  turnWorkThread,
   turnPlacements,
 } from "@/lib/agent-work/conversation/placement";
-import {
-  presencePlacements,
-  presenceStatus,
-  presenceThread,
-} from "@/lib/agent-work/conversation/presence";
+import { presenceStatus } from "@/lib/agent-work/conversation/presence";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
 import {
   agentStatus,
@@ -62,19 +61,16 @@ import {
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { useRealtimeLive } from "@/queries/realtime/health";
 
-/** Reads which turns are in view, so scrolling re-renders only the notice. */
-function VisibleTurns({
-  turns,
+/** Keeps offscreen owner decisions in the composer notice. */
+function VisibleAttention({
   attention,
   children,
 }: {
-  turns: TurnVisibility;
   attention: TurnVisibility;
-  children: (visible: ReadonlySet<string>, attentionVisible: ReadonlySet<string>) => ReactNode;
+  children: (attentionVisible: ReadonlySet<string>) => ReactNode;
 }) {
-  const { visibleIds: visible } = useVisibleTurns(turns);
   const { visibleIds } = useVisibleTurns(attention);
-  return children(visible, visibleIds);
+  return children(visibleIds);
 }
 
 const lastControl = (element: Element) =>
@@ -216,6 +212,137 @@ export function ConversationAgentWork({
     agents.find((agent) => agent.agentId === agentId)?.name ?? "Agent";
   const avatarOf = (agentId: string) =>
     catalog?.agents.find((agent) => agent.id === agentId)?.avatar ?? null;
+  const paneLines = (threadId: string | null) =>
+    noticeLines({
+      conversationId: conversation.id,
+      threadId,
+      agents,
+      turns,
+      threadOf: (turn) =>
+        turnWorkThread(
+          turn,
+          conversation.id,
+          sessions.get(turn.sessionId),
+          allAnchors.get(turn.id),
+        ),
+      statuses: statusByAgent,
+    });
+  const ownerOf = (member: (typeof conversation.members)[number] | undefined) => {
+    const owner = conversation.members.find(
+      (candidate) => candidate.type === "human" && candidate.userId === member?.ownerUserId,
+    );
+    return owner ? `Owned by ${owner.name}` : undefined;
+  };
+  const queuedItemIds = queuedReplyItems(items);
+  const header = (threadId: string | null) => {
+    const own = paneLines(threadId).flatMap((line): HeaderAgentActivity[] => {
+      if (line.kind === "no_desktop") return [];
+      const agentId = line.agent.agentId;
+      const member = conversation.members.find((entry) => entry.agentId === agentId);
+      if (line.kind === "turn") {
+        const request = (requests.data ?? []).find(
+          (entry) => entry.turnId === line.turn.id && isOpenRequest(entry),
+        );
+        return [
+          {
+            id: agentId,
+            name: line.agent.name,
+            avatar: avatarOf(agentId),
+            owner: ownerOf(member) ?? "Your agent",
+            mood: turnMood(line.turn, request),
+            status: (
+              <TurnStatus turn={line.turn} openRequest={request} onTranscript={onTranscript} />
+            ),
+          },
+        ];
+      }
+      if (
+        line.status.state !== "working" ||
+        line.status.liveConversationId !== conversation.id ||
+        (line.status.liveThreadId ?? null) !== threadId
+      )
+        return [];
+      const status = agentStatus(line.status);
+      return [
+        {
+          id: agentId,
+          name: line.agent.name,
+          avatar: avatarOf(agentId),
+          owner: ownerOf(member) ?? "Your agent",
+          mood: "working",
+          status: <span className="px-1 text-xs text-muted-foreground">{status.label}</span>,
+        },
+      ];
+    });
+    const shared = presence
+      .filter((entry) => entry.threadId === threadId)
+      .map((entry): HeaderAgentActivity => {
+        const status = presenceStatus(entry);
+        return {
+          id: entry.agent.actorId,
+          name: entry.agent.name,
+          avatar: entry.agent.avatar,
+          owner: ownerOf(
+            conversation.members.find((member) => member.actorId === entry.agent.actorId),
+          ),
+          mood: status.mood,
+          status: <span className="px-1 text-xs text-primary">{status.label}</span>,
+        };
+      });
+    const queued = items.flatMap((item): HeaderAgentActivity[] => {
+      const ref = item.sourceRef;
+      if (ref?.source !== "owner_message" || ref.conversationId !== conversation.id) return [];
+      if ((ref.threadId ?? null) !== threadId || !queuedItemIds.has(item.id)) return [];
+      const agentId = sessions.get(item.sessionId)?.userAgentId;
+      if (!agentId) return [];
+      return [
+        {
+          id: agentId,
+          name: name(agentId),
+          avatar: avatarOf(agentId),
+          owner:
+            ownerOf(conversation.members.find((member) => member.agentId === agentId)) ??
+            "Your agent",
+          mood: "waiting",
+          status: (
+            <InboxReceipt
+              item={item}
+              context={{
+                agentName: name(agentId),
+                ahead: queueAhead(
+                  item,
+                  items.filter((entry) => sessions.get(entry.sessionId)?.userAgentId === agentId),
+                ),
+                busy: statusByAgent?.get(agentId)?.state === "working",
+                device: statusByAgent?.get(agentId)?.device,
+              }}
+            />
+          ),
+        },
+      ];
+    });
+    const entries = new Map([...own, ...shared].map((entry) => [entry.id, entry]));
+    for (const entry of queued) {
+      const current = entries.get(entry.id);
+      entries.set(
+        entry.id,
+        current
+          ? {
+              ...current,
+              status: (
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                  {current.status}
+                  {entry.status}
+                </div>
+              ),
+            }
+          : entry,
+      );
+    }
+    return entries.size ? (
+      <HeaderActivity agents={[...entries.values()]} thread={threadId !== null} />
+    ) : null;
+  };
   function forMessages(
     messageIds?: ReadonlySet<string>,
     threadId?: string | null,
@@ -239,29 +366,19 @@ export function ConversationAgentWork({
       requests.data ?? [],
       agentOf,
     );
-    const queuedReplies = queuedReplyItems(items);
-    const { anchored: presenceAt, unanchored: presenceElsewhere } = presencePlacements(
-      presence,
-      messageIds,
-      threadId,
-    );
     const replyTurn = (messageId: string) =>
       outputs.has(messageId) ? placements.get(messageId)?.at(-1) : undefined;
     const pendingReply = (messageId: string) =>
-      !!placements.get(messageId)?.length ||
-      presenceAt.has(messageId) ||
-      (waitingItems.get(messageId) ?? []).some((item) => queuedReplies.has(item.id));
+      !!cards.get(messageId)?.length ||
+      !!placements.get(messageId)?.some((turn) => turn.status === "needs_attention") ||
+      (waitingItems.get(messageId) ?? []).some((item) => item.status === "uncertain");
 
     const notice = (threadId: string | null) => (
-      <VisibleTurns turns={turnVisibility} attention={attentionVisibility}>
-        {(visible, attentionVisible) => noticeFor(threadId, visible, attentionVisible)}
-      </VisibleTurns>
+      <VisibleAttention attention={attentionVisibility}>
+        {(attentionVisible) => noticeFor(threadId, attentionVisible)}
+      </VisibleAttention>
     );
-    const noticeFor = (
-      threadId: string | null,
-      visible: ReadonlySet<string>,
-      attentionVisible: ReadonlySet<string>,
-    ) => {
+    const noticeFor = (threadId: string | null, attentionVisible: ReadonlySet<string>) => {
       const attention = attentionNotices(
         attentionEntries(needsYou, needingAgents).filter((entry) => {
           if (threadId === null) return true;
@@ -282,85 +399,24 @@ export function ConversationAgentWork({
           attentionIds: entries.map((entry) => entry.id),
         };
       });
-      const lines = noticeLines({
-        conversationId: conversation.id,
-        threadId,
-        agents,
-        turns,
-        threadOf: (turn) =>
-          turnIndicatorThread(
-            turn,
-            conversation.id,
-            sessions.get(turn.sessionId),
-            allAnchors.get(turn.id),
-          ),
-        statuses: statusByAgent,
-      })
-        .filter(
-          (line) =>
-            line.kind !== "turn" ||
-            (indicatorPlacement(
-              anchors.get(line.turn.id),
-              messageIds,
-              visible.has(line.turn.id),
-            ) === "notice" &&
-              line.turn.status !== "needs_attention" &&
-              !openRequest(line.turn.id)),
-        )
+      const lines = paneLines(threadId)
+        .filter((line) => line.kind === "no_desktop")
         .map((line): ComposerNoticeLine => {
           const { agentId, name: agentName } = line.agent;
           const avatar = avatarOf(agentId);
-          if (line.kind === "turn") {
-            const request = openRequest(line.turn.id);
-            return {
-              key: agentId,
-              turnId: line.turn.id,
-              agentName,
-              avatar,
-              tone: turnTone(line.turn, request),
-              mood: turnMood(line.turn, request),
-              label: <TurnLabel turn={line.turn} openRequest={request} />,
-              status: (
-                <TurnStatus turn={line.turn} openRequest={request} onTranscript={onTranscript} />
-              ),
-            };
-          }
-          if (line.kind === "no_desktop")
-            return {
-              key: agentId,
-              agentName,
-              avatar,
-              tone: "idle",
-              label: noDesktopLabel,
-              link: {
-                link: agentLink(organizationId, agentId, { settings: "running" }),
-                label: "Choose a desktop",
-              },
-            };
-          const status = agentStatus(line.status);
           return {
             key: agentId,
             agentName,
             avatar,
-            ...status,
-            mood: status.tone === "working" ? "working" : null,
+            tone: "idle",
+            label: noDesktopLabel,
+            link: {
+              link: agentLink(organizationId, agentId, { settings: "running" }),
+              label: "Choose a desktop",
+            },
           };
         });
-      // Other people's agents whose anchor this pane does not list.
-      const present = presenceElsewhere
-        .filter((entry) => presenceThread(entry) === threadId)
-        .map((entry): ComposerNoticeLine => {
-          const { tone, mood, label } = presenceStatus(entry);
-          return {
-            key: `presence:${entry.agent.actorId}:${entry.anchorMessageId ?? ""}`,
-            agentName: entry.agent.name,
-            avatar: entry.agent.avatar,
-            tone,
-            mood,
-            label,
-          };
-        });
-      return <ComposerNotice lines={[...lines, ...present]} attention={attention} />;
+      return <ComposerNotice lines={lines} attention={attention} />;
     };
 
     return {
@@ -370,24 +426,20 @@ export function ConversationAgentWork({
         const requestCards = cards.get(message.id) ?? [];
         // Under the owner's message, only a message the owner must resend or discard shows.
         const waiting = (waitingItems.get(message.id) ?? []).filter(
-          (item) => queuedReplies.has(item.id) || item.status === "uncertain",
+          (item) => item.status === "uncertain",
         );
-        const present = presenceAt.get(message.id) ?? [];
-        const empty = [placed, requestCards, waiting, present].every((list) => !list.length);
+        const empty = [placed, requestCards, waiting].every((list) => !list.length);
         if (empty) return null;
         return (
           <>
             {waiting.map((item) => {
-              const asReply = queuedReplies.has(item.id);
               const agentId = agentOf(item);
               const sameAgent = itemsByAgent.get(agentId) ?? [];
               const status = statusByAgent?.get(agentId);
               return (
-                <div key={item.id} className={asReply ? undefined : "pr-4 pl-16"}>
+                <div key={item.id} className="pr-4 pl-16">
                   <InboxReceipt
                     item={item}
-                    agentId={agentId}
-                    asReply={asReply}
                     context={{
                       agentName: name(agentId),
                       ahead: queueAhead(item, sameAgent),
@@ -404,11 +456,7 @@ export function ConversationAgentWork({
                   key={turn.id}
                   turn={turn}
                   agentName={name(turn.userAgentId)}
-                  underReply={message.fromAgent}
-                  openRequest={openRequest(turn.id)}
                   uncertainItemIds={uncertainItemsForTurn(turn, uncertainIds)}
-                  onTranscript={onTranscript}
-                  onVisibilityChange={onVisibilityChange}
                 />
               );
               return turn.status === "needs_attention" ? (
@@ -423,9 +471,6 @@ export function ConversationAgentWork({
                 body
               );
             })}
-            {present.map((entry) => (
-              <PresenceReply key={`p${entry.agent.actorId}`} presence={entry} />
-            ))}
             {requestCards.map((request) => (
               <div key={request.id} className="pr-4 pl-16">
                 <AttentionTarget
@@ -462,7 +507,7 @@ export function ConversationAgentWork({
         return turn ? turnMood(turn, openRequest(turn.id)) : null;
       },
       pendingReply,
-      pendingKey: [...new Set([...placements.keys(), ...waitingItems.keys(), ...presenceAt.keys()])]
+      pendingKey: [...new Set([...placements.keys(), ...waitingItems.keys(), ...cards.keys()])]
         .filter(pendingReply)
         .sort()
         .join("\n"),
@@ -483,7 +528,6 @@ export function ConversationAgentWork({
               const status = statusByAgent?.get(agentId);
               return [
                 item,
-                queuedReplies.has(item.id),
                 name(agentId),
                 queueAhead(item, itemsByAgent.get(agentId) ?? []),
                 status?.state,
@@ -497,7 +541,6 @@ export function ConversationAgentWork({
               uncertainItemsForTurn(entry, uncertainIds)?.join(" "),
             ]),
             ...(cards.get(messageId) ?? []),
-            ...(presenceAt.get(messageId) ?? []),
           ],
         };
       },
@@ -507,5 +550,9 @@ export function ConversationAgentWork({
   const value = narrowable(forMessages);
   const [store] = useState(() => createAgentWorkStore(value));
   useLayoutEffect(() => store.set(value), [store, value]);
-  return <AgentWorkContext.Provider value={store}>{children}</AgentWorkContext.Provider>;
+  return (
+    <AgentWorkHeaderContext.Provider value={header}>
+      <AgentWorkContext.Provider value={store}>{children}</AgentWorkContext.Provider>
+    </AgentWorkHeaderContext.Provider>
+  );
 }
