@@ -213,7 +213,9 @@ export async function approveProposalInTransaction(
           agent,
           { ...actor, userName },
           { id: claimed.id, action: parsed.data, targetBasis: claimed.targetBasis },
-          turnId ? { kind: "proposal", id: claimed.id, turnId } : { kind: "external" },
+          turnId
+            ? { kind: "proposal", id: claimed.id, turnId }
+            : { kind: "external", userAgentId: claimed.userAgentId },
         );
       });
       outcome = { status: "executed", receipt: result.receipt, result: result.output };

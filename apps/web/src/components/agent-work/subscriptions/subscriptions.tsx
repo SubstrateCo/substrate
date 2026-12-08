@@ -180,7 +180,10 @@ function SubscriptionRow({
             <ItemDescription>
               {subscriptionCreatorLabel(subscription.createdBy, agentName)}
             </ItemDescription>
-            {describeSubscriptionFigures(subscription.figures).map((figure) => (
+            {describeSubscriptionFigures(
+              subscription.figures,
+              subscription.destination !== null,
+            ).map((figure) => (
               <ItemDescription key={figure}>{figure}</ItemDescription>
             ))}
             {subscription.lastFiredAt && (
@@ -223,8 +226,19 @@ function SubscriptionRow({
   );
 }
 
-/** The owner's view of the record changes an agent listens to. Agent settings show it only to the owner. */
-export function Subscriptions({ agentId, name }: { agentId: string; name: string }) {
+/**
+ * The owner's view of the record changes an agent listens to. Agent settings show it only to the
+ * owner. `setup` offers to ask the agent to set up its own, in a turn: an external agent has none.
+ */
+export function Subscriptions({
+  agentId,
+  name,
+  setup: offerSetup = true,
+}: {
+  agentId: string;
+  name: string;
+  setup?: boolean;
+}) {
   const { userId, organizationId } = useWorkspaceScope();
   const subscriptions = useQuery(subscriptionsOptions(userId, organizationId, agentId));
   const actions = useSubscriptionActions(userId, organizationId);
@@ -266,15 +280,17 @@ export function Subscriptions({ agentId, name }: { agentId: string; name: string
             <Plus aria-hidden="true" />
             New subscription
           </Button>
-          <PendingButton
-            type="button"
-            size="sm"
-            variant="outline"
-            pending={actions.review.isPending}
-            onClick={() => setup.open(true)}
-          >
-            Set up subscriptions
-          </PendingButton>
+          {offerSetup && (
+            <PendingButton
+              type="button"
+              size="sm"
+              variant="outline"
+              pending={actions.review.isPending}
+              onClick={() => setup.open(true)}
+            >
+              Set up subscriptions
+            </PendingButton>
+          )}
         </div>
         <ListBody
           phase={listPhase({ items, loading: subscriptions.isPending, error: subscriptions.error })}

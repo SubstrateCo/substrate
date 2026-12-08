@@ -10,6 +10,7 @@ import { AssistantConnection, offReason } from "./assistant-connection";
 import { AssistantDetailsForm } from "./assistant-details-form";
 import { AssistantStatusTag } from "./assistant-status";
 import { WithReason } from "./with-reason";
+import { Subscriptions } from "@/components/agent-work/subscriptions/subscriptions";
 import { ProviderMark } from "@/components/agents/provider-mark/provider-mark";
 import { AvatarPicker } from "@/components/agents/settings/agent-appearance";
 import { AppToggles } from "@/components/agents/settings/app-toggles";
@@ -73,8 +74,9 @@ export function AssistantSettingsLoading() {
 }
 
 /**
- * An external assistant's settings: how it connects, its details, its look and its apps. It has
- * no model, home desktop, routines, memory, skills or MCP connections; its provider runs it.
+ * An external assistant's settings: how it connects, its details, its apps, its subscriptions and
+ * its look. It has no model, home desktop, routines, memory, skills or MCP connections; its
+ * provider runs it.
  */
 export function AssistantSettings({
   assistant,
@@ -168,6 +170,10 @@ export function AssistantSettings({
           apps.save(next);
         }}
       />
+      {/* The agents' own subscription settings: its events reach its inbox, so it runs no setup turn. */}
+      <SettingsSection title="Subscriptions">
+        <Subscriptions agentId={assistant.id} name={assistant.name} setup={false} />
+      </SettingsSection>
       {/* Secondary for an assistant, so it comes last before the danger zone. */}
       <SettingsSection title="Appearance">
         <AvatarPicker

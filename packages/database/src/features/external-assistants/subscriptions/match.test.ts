@@ -3,11 +3,12 @@ import { subscriptionLimits } from "@substrate/contracts/agent-work";
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import {
+  agentSubscriptions,
   agentWorkItems,
   entityGrants,
   externalInboxItems,
-  externalSubscriptions,
 } from "../../../schema";
+import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { subscriptionFixture } from "../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
@@ -61,11 +62,9 @@ test("an internal agent's change reaches the assistant only when included, withi
   expect(await a.items()).toEqual([]);
   const unheard = await eventsBy(f, x.task.entityId, [x.agent.actorId]);
 
-  // Only the owner includes other agents' changes; no tool sets it.
-  await f.db
-    .update(externalSubscriptions)
-    .set({ includeAgents: true })
-    .where(eq(externalSubscriptions.id, subscription.subscriptionId));
+  // Only the owner includes other agents' changes, through the agents' owner settings.
+  const owner = await ownerAgentWork(f.db, { userId: "alice", organizationId: f.orgA });
+  await owner.updateSubscription(subscription.subscriptionId, { includeAgents: true });
   await f.forActor(x.agent.actorId).tasks.update(x.task.entityId, { title: "Again" });
   const included = (await eventsBy(f, x.task.entityId, [x.agent.actorId])).filter(
     (id) => !unheard.includes(id),
@@ -199,15 +198,19 @@ test("a channel message makes a subscription item; the owner's mention makes onl
 
 test("an assistant holds at most 50 subscriptions", async () => {
   const x = await subscribedAssistant(f);
-  await f.db.insert(externalSubscriptions).values(
+  await f.db.insert(agentSubscriptions).values(
     Array.from({ length: subscriptionLimits.perAgent }, () => ({
       organizationId: f.orgA,
-      assistantId: x.assistant.id,
+      userAgentId: x.assistant.id,
+      agentActorEntityId: x.assistant.actorId,
+      ownerUserId: "alice",
       scope: "type" as const,
       entityTypes: ["task" as const],
       groups: ["content" as const],
       status: "active" as const,
+      createdBy: "agent" as const,
       instructions: "Filler.",
+      itemSequence: 0,
     })),
   );
   const error = await rejection(x.subscribe({ scope: "record", recordId: x.task.entityId }));

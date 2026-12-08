@@ -1,6 +1,6 @@
 import type { ExternalToolOutput } from "@substrate/contracts/external-assistants/tools";
 
-import { entityActivity, externalInboxItems, externalSubscriptions } from "../../../schema";
+import { agentSubscriptions, entityActivity, externalInboxItems } from "../../../schema";
 import type { setupDatabase } from "../../../testing/database/database";
 import { executeExternalTool, type ExternalToolArguments } from "../execution/execution";
 import { externalAssistant } from "../inbox/test-support";
@@ -54,8 +54,8 @@ export async function subscribedAssistant(f: Fixture) {
   const reload = async (subscriptionId: string) => {
     const [row] = await f.db
       .select()
-      .from(externalSubscriptions)
-      .where(eq(externalSubscriptions.id, subscriptionId));
+      .from(agentSubscriptions)
+      .where(eq(agentSubscriptions.id, subscriptionId));
     return row!;
   };
   const shareWithBob = () =>

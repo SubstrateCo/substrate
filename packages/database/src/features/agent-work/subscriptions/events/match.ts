@@ -5,6 +5,7 @@ import {
   type ActivityField,
   type EventGroup,
 } from "@substrate/contracts/activity";
+import { subscriptionLimits } from "@substrate/contracts/agent-work";
 import type { RealtimeHint } from "@substrate/contracts/realtime";
 import type { EntityType } from "@substrate/contracts/records";
 
@@ -12,7 +13,10 @@ import { actors } from "../../../../core/actors/schema";
 import { entities } from "../../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { entityActivity } from "../../../activity/schema";
-import { externalConversationSubscribed } from "../../../external-assistants/subscriptions/probes";
+import {
+  deliverSubscriptionEventsToInbox,
+  type InboxSubscriptionMatch,
+} from "../../../external-assistants/inbox/subscription-items";
 import { messagingConversations } from "../../../messaging/schema";
 import { admit, type SubscriptionTrigger } from "../../admission/admission";
 import { ownerDirectMessage } from "../../admission/facts";
@@ -21,7 +25,7 @@ import { agentWorkItems } from "../../queue/work-items.schema";
 import { conversationPairKey, pairKey, readablePairs, visibleConversationPairs } from "../access";
 import { ensureResponsibleSubscription, type SubscriptionRow } from "../subscriptions";
 import { agentSubscriptions } from "../subscriptions.schema";
-import { and, eq, getTableColumns, getTableName, inArray, or, sql } from "drizzle-orm";
+import { and, eq, getTableName, inArray, or, sql } from "drizzle-orm";
 
 /** The record an event is about, with what decides which subscriptions cover it. */
 export type EventTarget = {
@@ -120,24 +124,16 @@ export function groupMatches(
 export function conversationSubscribed() {
   // Drizzle leaves column references unqualified in a one-table select; see subscriptionColumns.
   const id = sql.raw(`"${getTableName(messagingConversations)}"."id"`);
-  // An external assistant's subscription also needs the message routed.
-  return sql<boolean>`(EXISTS (
+  return sql<boolean>`EXISTS (
     SELECT 1 FROM ${agentSubscriptions} sub
     WHERE sub.scope_conversation_id = ${id} AND sub.status = 'active'
-  ) OR ${externalConversationSubscribed(id)})`;
+  )`;
 }
 
-/**
- * Active subscriptions to the conversation. One indexed query, run only when one exists. Each row
- * also says whether an external assistant subscribes, so that the agents' read decides whether
- * the external one runs.
- */
+/** Active subscriptions to the conversation. One indexed query, run only when one exists. */
 export function conversationCandidates(db: DatabaseExecutor, conversationId: string) {
   return db
-    .select({
-      ...getTableColumns(agentSubscriptions),
-      externalSubscribed: externalConversationSubscribed(conversationId),
-    })
+    .select()
     .from(agentSubscriptions)
     .where(
       and(
@@ -261,8 +257,11 @@ export type SubscriptionMatch = {
 };
 
 /**
- * Admits each match whose events the agent's owner can read now: the record, or the
- * conversation. Counts matched events, or skipped events when admission refused the batch.
+ * Delivers each match whose events the agent's owner can read now: the record, or the
+ * conversation. The one branch point per match is how events reach the agent: a harness agent's
+ * are admitted as a subscription trigger, an external agent's are written to its inbox. Counts
+ * matched events, or skipped events when admission refused the batch or the events came past the
+ * hop limit, which an inbox applies here as admission applies it to triggers.
  */
 export async function admitSubscriptionMatches(
   db: DatabaseExecutor,
@@ -299,6 +298,8 @@ export async function admitSubscriptionMatches(
     ),
   );
   const triggers: { trigger: SubscriptionTrigger; count: number }[] = [];
+  const inbox: InboxSubscriptionMatch[] = [];
+  const skipped: { id: string; count: number }[] = [];
   for (const { subscription, events } of matches) {
     const actorEntityId = subscription.agentActorEntityId;
     const visible = events.filter((event) =>
@@ -309,6 +310,18 @@ export async function admitSubscriptionMatches(
         : readable.has(pairKey({ actorEntityId, entityId: event.entityId })),
     );
     if (!visible.length) continue;
+    // Without a destination, an external agent's: its events reach its inbox (deliversToInbox).
+    if (subscription.destinationConversationId === null) {
+      if (agentHops > subscriptionLimits.agentHops)
+        skipped.push({ id: subscription.id, count: visible.length });
+      else
+        inbox.push({
+          subscription: { ...subscription, itemSequence: subscription.itemSequence ?? 0 },
+          activityIds: visible.flatMap((event) => event.activityId ?? []),
+          messageIds: visible.flatMap((event) => event.messageId ?? []),
+        });
+      continue;
+    }
     triggers.push({
       count: visible.length,
       trigger: {
@@ -326,6 +339,12 @@ export async function admitSubscriptionMatches(
       },
     });
   }
+  await deliverSubscriptionEventsToInbox(db, inbox);
+  for (const { id, count } of skipped)
+    await db
+      .update(agentSubscriptions)
+      .set({ eventsSkipped: sql`${agentSubscriptions.eventsSkipped} + ${count}` })
+      .where(eq(agentSubscriptions.id, id));
   if (!triggers.length) return [];
   const { items, hints } = await admit(
     db,

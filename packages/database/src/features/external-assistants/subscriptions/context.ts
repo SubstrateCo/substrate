@@ -9,13 +9,19 @@ import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, AppDisabledError } from "../../../errors";
 import { entityActivity } from "../../activity/schema";
 import { scopeLine } from "../../agent-work/subscriptions/events/delivery";
+import { agentSubscriptions } from "../../agent-work/subscriptions/subscriptions.schema";
 import { messageFiles } from "../../mcp/files";
 import { iso } from "../../mcp/formatting";
 import { authorSelection } from "../../mcp/messaging/authors";
 import { visibleConversationIds } from "../../messaging/access";
 import { messagingMessages } from "../../messaging/schema";
-import type { SubscribingAssistant } from "./subscriptions";
-import { externalSubscriptions } from "./subscriptions.schema";
+import type { ExternalAssistantIdentity } from "../identity/repository";
+
+/** The assistant whose subscription items these are, acting with its owner's access. */
+type SubscribingAssistant = Pick<
+  ExternalAssistantIdentity,
+  "assistantId" | "userId" | "organizationId" | "actorEntityId"
+>;
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
 type ItemContext = Omit<ExternalToolOutput<"get_item_context">, "item">;
@@ -140,11 +146,11 @@ export async function subscriptionItemContext(
   if (!source.subscriptionId) return { ...none, instructions: gone };
   const [subscription] = await ctx.db
     .select()
-    .from(externalSubscriptions)
+    .from(agentSubscriptions)
     .where(
       and(
-        eq(externalSubscriptions.id, source.subscriptionId),
-        eq(externalSubscriptions.assistantId, assistant.assistantId),
+        eq(agentSubscriptions.id, source.subscriptionId),
+        eq(agentSubscriptions.userAgentId, assistant.assistantId),
       ),
     );
   if (!subscription) return { ...none, instructions: gone };

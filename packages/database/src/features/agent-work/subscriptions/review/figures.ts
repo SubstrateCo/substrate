@@ -4,17 +4,21 @@ import type { DatabaseExecutor } from "../../../../core/executor";
 import { agentSessions } from "../../queue/sessions.schema";
 import { agentRequests } from "../../requests/requests.schema";
 import { agentTurns } from "../../turns/turns.schema";
-import type { SubscriptionRow } from "../subscriptions";
+import { deliversToInbox, type SubscriptionRow } from "../subscriptions";
 import { and, eq, gte, inArray, sql, type SQL } from "drizzle-orm";
 
-type Counted = Pick<SubscriptionRow, "id" | "userAgentId" | "eventsMatched" | "eventsSkipped">;
+type Counted = Pick<
+  SubscriptionRow,
+  "id" | "userAgentId" | "eventsMatched" | "eventsSkipped" | "destinationConversationId"
+>;
 
 const counted = (condition: SQL) =>
   sql<number>`count(*) filter (where ${condition})`.mapWith(Number);
 
 /**
  * What each subscription's turns and proposals did since `since`, derived from the turns and
- * requests of its session. The event counts are the stored totals.
+ * requests of its session. The event counts are the stored totals. An external agent's
+ * subscription has no session, so its figures are its event counts and cost no read.
  */
 export async function subscriptionFigures(
   db: DatabaseExecutor,
@@ -35,10 +39,11 @@ export async function subscriptionFigures(
       },
     ]),
   );
-  if (!rows.length) return figures;
-  const agents = [...new Set(rows.map((row) => row.userAgentId))];
-  const keys = rows.map((row) => sessionKeys.subscription(row.id));
-  const byKey = new Map(rows.map((row) => [sessionKeys.subscription(row.id), row.id]));
+  const sessions = rows.filter((row) => !deliversToInbox(row));
+  if (!sessions.length) return figures;
+  const agents = [...new Set(sessions.map((row) => row.userAgentId))];
+  const keys = sessions.map((row) => sessionKeys.subscription(row.id));
+  const byKey = new Map(sessions.map((row) => [sessionKeys.subscription(row.id), row.id]));
   const turns = await db
     .select({
       key: agentSessions.key,

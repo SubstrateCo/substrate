@@ -118,11 +118,14 @@ const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1
 const count = (value: number, one: string, many: string) =>
   `${value.toLocaleString("en-US")} ${value === 1 ? one : many}`;
 
-/** What a subscription did: events it heard, and turns it ran in the last 30 days. */
-export function describeSubscriptionFigures(figures: SubscriptionFigures) {
+/**
+ * What a subscription did: events it heard, and turns it ran in the last 30 days. `runs` false:
+ * an external agent's, whose events reach its inbox and run nothing here.
+ */
+export function describeSubscriptionFigures(figures: SubscriptionFigures, runs = true) {
   return [
     count(figures.eventsMatched, "event", "events"),
-    `${count(figures.turns, "run", "runs")} in 30 days`,
+    ...(runs ? [`${count(figures.turns, "run", "runs")} in 30 days`] : []),
     ...(figures.eventsSkipped
       ? [`${count(figures.eventsSkipped, "event", "events")} skipped`]
       : []),

@@ -80,22 +80,6 @@ const decidedRequest = z.object({
   answer: z.string().nullable().describe("Your owner's answer to your question."),
 });
 
-const agentSubscription = agentWorkTools.update_subscription.output;
-
-/** A subscription as the agent tools show it, without the figures and fields of agent turns. */
-const subscription = agentSubscription
-  .omit({ figures: true, lastFiredAt: true, createdBy: true })
-  .extend({
-    pauseReason: agentSubscription.shape.pauseReason.describe(
-      "agent: you paused it. owner: only your owner can resume it.",
-    ),
-    eventsMatched: z
-      .number()
-      .int()
-      .nonnegative()
-      .describe("Events that reached your inbox since you subscribed."),
-  });
-
 /** The direct tools of an external assistant, without get_skill, whose text needs skill names. */
 export const externalStaticTools = {
   get_overview: {
@@ -273,11 +257,7 @@ export const externalStaticTools = {
     readOnly: false,
     idempotent: true,
     input: agentWorkTools.subscribe.input,
-    output: subscription.extend({
-      created: z
-        .boolean()
-        .describe("false: you already had this subscription. It is returned unchanged."),
-    }),
+    output: agentWorkTools.subscribe.output,
   },
   update_subscription: {
     title: "Update subscription",
@@ -286,7 +266,7 @@ export const externalStaticTools = {
     readOnly: false,
     idempotent: true,
     input: agentWorkTools.update_subscription.input,
-    output: subscription,
+    output: agentWorkTools.update_subscription.output,
   },
   unsubscribe: {
     title: "Unsubscribe",
@@ -304,7 +284,7 @@ export const externalStaticTools = {
       "List your subscriptions, newest first. Check it before you subscribe, and when your owner asks what you watch.",
     readOnly: true,
     input: agentWorkTools.list_subscriptions.input,
-    output: page(subscription),
+    output: agentWorkTools.list_subscriptions.output,
   },
   ...externalFileTools,
 } as const satisfies Record<string, ToolDefinition>;

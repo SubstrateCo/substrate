@@ -33,6 +33,7 @@ import type { SessionIdentity } from "../../../core/session/identity";
 import { workspaceContext } from "../../../core/session/workspace";
 import { AppDisabledError, ValidationError } from "../../../errors";
 import { proposalInput } from "../../agent-work/requests/proposals";
+import { mcpSubscriptionTools } from "../../mcp/agent-work/subscriptions";
 import {
   claimToolCall,
   pendingReceipt,
@@ -48,7 +49,6 @@ import type { ExternalAssistantIdentity } from "../identity/repository";
 import { requireOwnerItem } from "../inbox/owner-item";
 import { externalInboxTools } from "../inbox/tools";
 import { proposeExternalCall } from "../requests/requests";
-import { externalSubscriptionTools, requireSubscribeReplay } from "../subscriptions/tools";
 import { overview, pollingOnly, skill, type ReceivingTools } from "./direct";
 import { z } from "zod";
 
@@ -94,6 +94,14 @@ interface ExternalRun {
 
 /** The direct tools' schemas. get_skill's schemas do not depend on the skill names. */
 const directTools: Record<string, ToolDefinition> = externalToolsFor([]);
+
+/** Direct tools that run the registry tool of the same name, with the same input and output. */
+const registryTools: ReadonlySet<string> = new Set<ServerToolName>([
+  "subscribe",
+  "update_subscription",
+  "unsubscribe",
+  "list_subscriptions",
+]);
 
 /** Why an external assistant cannot run a server tool that the external policy denies. */
 export function deniedToolMessage(name: string) {
@@ -163,7 +171,14 @@ function directHandlers(run: ExternalRun, ctx: RepositoryContext): DirectHandler
   const { receiving } = run.options;
   return {
     ...externalInboxTools(ctx, run.assistant),
-    ...externalSubscriptionTools(ctx, run.assistant),
+    // The agents' own subscription tools: the assistant's kind makes its events inbox items.
+    ...mcpSubscriptionTools(ctx, {
+      organizationId: run.assistant.organizationId,
+      userAgentId: run.assistant.assistantId,
+      agentActorEntityId: run.identity.actorEntityId,
+      ownerUserId: run.assistant.userId,
+      kind: "external",
+    }),
     ...externalFileTools(ctx, run.identity, run.assistant, run.options.files),
     get_overview: async () =>
       overview(
@@ -194,13 +209,15 @@ async function runDirectTool(run: ExternalRun, name: ExternalToolName, raw: Exte
       const handler = directHandlers(run, ctx)[name] as (value: typeof input) => Promise<object>;
       return handler(input);
     },
-    replay: async (result, _stored, ctx) => {
-      if (name === "subscribe")
-        return requireSubscribeReplay(
-          ctx,
-          run.assistant,
-          externalStaticTools.subscribe.input.parse(input),
-        );
+    replay: async (result, stored, ctx) => {
+      if (registryTools.has(name))
+        // SAFETY: a registry tool's input and output are the registry's, parsed above and by `once`.
+        return requireToolReplay(run.tx, ctx, run.identity, run.identity.actorEntityId, {
+          tool: name as ServerToolName,
+          input: input as McpInput<ServerToolName>,
+          stored,
+          result: result as McpOutput<ServerToolName>,
+        });
       if (name === "complete_upload")
         return requireOwnUpload(
           run.tx,
@@ -258,7 +275,7 @@ async function runServerTool(
         ctx,
         run.identity,
         run.agent,
-        { kind: "external", ownerItemId },
+        { kind: "external", userAgentId: run.assistant.assistantId, ownerItemId },
         run.options.reader,
       );
       // SAFETY: the handler for `tool` takes McpInput of `tool`.

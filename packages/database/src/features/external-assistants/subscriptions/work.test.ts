@@ -4,18 +4,21 @@ import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { recordActivities } from "../../activity/activity";
 import { createMessagingService } from "../../messaging/service";
+import { joinConversation } from "../inbox/test-support";
 import { subscribedAssistant } from "./test-support";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
 
-/** Statements of their own that read external subscriptions. The probes are parts of others. */
+/** Statements of their own that read subscriptions. The probes are parts of others. */
 const candidateReads = (queries: string[]) =>
-  queries.filter((query) => query.includes('from "external_subscriptions"'));
+  queries.filter(
+    (query) => query.startsWith("select") && query.includes('from "agent_subscriptions"'),
+  );
 const itemWrites = (queries: string[]) =>
   queries.filter((query) => query.includes('"external_inbox_items"'));
 
-test("an activity write costs nothing more without an external subscription, and two statements with a match", async () => {
+test("an activity write costs nothing more without a subscription, and the agents' four statements with an assistant's match", async () => {
   const x = await subscribedAssistant(f);
   const watched = await x.alice.tasks.create({
     projectEntityId: x.project.entityId,
@@ -32,22 +35,23 @@ test("an activity write costs nothing more without an external subscription, and
   };
   const before = await write(x.task.entityId);
   await x.subscribe({ scope: "record", recordId: watched.entityId });
-  // The insert's probe finds no external subscription on this record: no statement is added.
+  // The insert's probe finds no subscription on this record: no statement is added.
   const unwatched = await write(x.task.entityId);
   expect(unwatched.length).toBe(before.length);
   expect(candidateReads(unwatched)).toEqual([]);
   expect(itemWrites(unwatched)).toEqual([]);
-  // A match reads the candidates once and writes once; a second change joins the open item.
+  // A match costs what an agent's does up to the branch: the candidates, the writer and the
+  // owner's readability. Then one item write; a second change joins the open item.
   for (const round of [1, 2]) {
     const matched = await write(watched.entityId);
-    expect(matched.length).toBe(before.length + 2);
+    expect(matched.length).toBe(before.length + 4);
     expect(candidateReads(matched)).toHaveLength(1);
     expect(itemWrites(matched)).toHaveLength(1);
     expect((await x.items()).map((item) => item.sourceRef.activityIds?.length)).toEqual([round]);
   }
 });
 
-test("a channel message costs nothing more without an external subscription, three statements with one", async () => {
+test("a channel message costs nothing more without a subscription, three statements with an assistant's", async () => {
   const x = await subscribedAssistant(f);
   const channel = (name: string) =>
     f.messaging("alice").createConversation({ kind: "channel", name, emails: ["bob@example.com"] });
@@ -65,7 +69,7 @@ test("a channel message costs nothing more without an external subscription, thr
   const unheard = await send(quiet.id);
   expect(candidateReads(unheard)).toEqual([]);
   expect(itemWrites(unheard)).toEqual([]);
-  // The agents' candidate read, which finds none; the assistants' read; the item write.
+  // The candidate read, the owner's visibility of the conversation, the item write.
   const heard = await send(watched.id);
   expect(heard.length).toBe(unheard.length + 3);
   expect(candidateReads(heard)).toHaveLength(1);
@@ -73,16 +77,19 @@ test("a channel message costs nothing more without an external subscription, thr
   expect(await x.items()).toHaveLength(1);
 });
 
-test("an agent's conversation subscription reads no external subscription", async () => {
+test("an agent and an assistant on the same conversation share one candidate read", async () => {
   const x = await conversationSubscriptionFixture(f);
   await x.subscribeTo();
+  const a = await subscribedAssistant(f);
+  await joinConversation(f, x.channel.id, a.assistant);
+  await a.subscribe({ scope: "conversation", conversationId: x.channel.id });
   const recorded = recordQueries();
   await createMessagingService(recorded.db, {
     userId: "bob",
     organizationId: f.orgA,
   }).sendMessage(x.channel.id, "Hello");
-  // The agents' read carries the external probe as a column.
-  expect(candidateReads(recorded.queries)).toEqual([]);
-  expect(itemWrites(recorded.queries)).toEqual([]);
+  expect(candidateReads(recorded.queries)).toHaveLength(1);
+  expect(itemWrites(recorded.queries)).toHaveLength(1);
   expect(await x.items()).toHaveLength(1);
+  expect(await a.items()).toHaveLength(1);
 });

@@ -225,38 +225,13 @@ CREATE TABLE "external_wake_deliveries" (
 	CONSTRAINT "external_wake_deliveries_channel_item_unique" UNIQUE("channel_id","item_id")
 );
 --> statement-breakpoint
-CREATE TABLE "external_subscriptions" (
-	"id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL,
-	"organization_id" text NOT NULL,
-	"assistant_id" uuid NOT NULL,
-	"scope" text NOT NULL,
-	"scope_entity_id" uuid,
-	"scope_conversation_id" uuid,
-	"entity_types" jsonb DEFAULT '[]'::jsonb NOT NULL,
-	"groups" jsonb NOT NULL,
-	"changed_fields" jsonb DEFAULT '[]'::jsonb NOT NULL,
-	"include_agents" boolean DEFAULT false NOT NULL,
-	"status" text NOT NULL,
-	"pause_reason" text,
-	"instructions" text NOT NULL,
-	"events_matched" integer DEFAULT 0 NOT NULL,
-	"last_event_at" timestamp with time zone,
-	"item_sequence" integer DEFAULT 0 NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "external_subscriptions_target_check" CHECK (("external_subscriptions"."scope" IN ('record', 'container')) = ("external_subscriptions"."scope_entity_id" IS NOT NULL)
-        AND ("external_subscriptions"."scope" = 'conversation') = ("external_subscriptions"."scope_conversation_id" IS NOT NULL)
-        AND ("external_subscriptions"."scope" = 'type') = (jsonb_array_length("external_subscriptions"."entity_types") > 0)),
-	CONSTRAINT "external_subscriptions_groups_check" CHECK (jsonb_array_length("external_subscriptions"."groups") > 0),
-	CONSTRAINT "external_subscriptions_pause_check" CHECK (("external_subscriptions"."status" = 'paused') = ("external_subscriptions"."pause_reason" IS NOT NULL)),
-	CONSTRAINT "external_subscriptions_counts_check" CHECK ("external_subscriptions"."events_matched" >= 0 AND "external_subscriptions"."item_sequence" >= 0)
-);
---> statement-breakpoint
 ALTER TABLE "user_agents" ALTER COLUMN "harness" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "agent_subscriptions" ALTER COLUMN "destination_conversation_id" DROP NOT NULL;--> statement-breakpoint
 ALTER TABLE "agent_requests" ALTER COLUMN "session_key" DROP NOT NULL;--> statement-breakpoint
 ALTER TABLE "agent_requests" ALTER COLUMN "turn_id" DROP NOT NULL;--> statement-breakpoint
 ALTER TABLE "user_agents" ADD COLUMN "kind" text DEFAULT 'harness' NOT NULL;--> statement-breakpoint
 ALTER TABLE "user_agents" ADD COLUMN "provider" text;--> statement-breakpoint
+ALTER TABLE "agent_subscriptions" ADD COLUMN "item_sequence" integer;--> statement-breakpoint
 ALTER TABLE "agent_requests" ADD COLUMN "source_item_id" uuid;--> statement-breakpoint
 ALTER TABLE "oauth_access_token" ADD CONSTRAINT "oauth_access_token_client_id_oauth_client_client_id_fk" FOREIGN KEY ("client_id") REFERENCES "public"."oauth_client"("client_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "oauth_access_token" ADD CONSTRAINT "oauth_access_token_session_id_session_id_fk" FOREIGN KEY ("session_id") REFERENCES "public"."session"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
@@ -278,11 +253,6 @@ ALTER TABLE "external_signal_urls" ADD CONSTRAINT "external_signal_urls_assistan
 ALTER TABLE "external_wake_channels" ADD CONSTRAINT "external_wake_channels_assistant_id_user_agents_id_fk" FOREIGN KEY ("assistant_id") REFERENCES "public"."user_agents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "external_wake_deliveries" ADD CONSTRAINT "external_wake_deliveries_channel_id_external_wake_channels_id_fk" FOREIGN KEY ("channel_id") REFERENCES "public"."external_wake_channels"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "external_wake_deliveries" ADD CONSTRAINT "external_wake_deliveries_item_id_external_inbox_items_id_fk" FOREIGN KEY ("item_id") REFERENCES "public"."external_inbox_items"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "external_subscriptions" ADD CONSTRAINT "external_subscriptions_organization_id_organization_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organization"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "external_subscriptions" ADD CONSTRAINT "external_subscriptions_assistant_id_user_agents_id_fk" FOREIGN KEY ("assistant_id") REFERENCES "public"."user_agents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "external_subscriptions" ADD CONSTRAINT "external_subscriptions_actor_fk" FOREIGN KEY ("organization_id","assistant_id") REFERENCES "public"."actors"("organization_id","user_agent_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "external_subscriptions" ADD CONSTRAINT "external_subscriptions_scope_entity_fk" FOREIGN KEY ("organization_id","scope_entity_id") REFERENCES "public"."entities"("organization_id","entity_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "external_subscriptions" ADD CONSTRAINT "external_subscriptions_scope_conversation_fk" FOREIGN KEY ("organization_id","scope_conversation_id") REFERENCES "public"."messaging_conversations"("organization_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "apikey_reference_idx" ON "apikey" USING btree ("reference_id");--> statement-breakpoint
 CREATE INDEX "oauth_access_token_refresh_idx" ON "oauth_access_token" USING btree ("refresh_id");--> statement-breakpoint
 CREATE INDEX "oauth_access_token_session_idx" ON "oauth_access_token" USING btree ("session_id");--> statement-breakpoint
@@ -295,17 +265,17 @@ CREATE INDEX "external_signal_urls_assistant_idx" ON "external_signal_urls" USIN
 CREATE INDEX "external_wake_channels_assistant_idx" ON "external_wake_channels" USING btree ("assistant_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "external_wake_channels_webhook_unique" ON "external_wake_channels" USING btree ("assistant_id") WHERE "external_wake_channels"."kind" = 'webhook';--> statement-breakpoint
 CREATE INDEX "external_wake_deliveries_due_idx" ON "external_wake_deliveries" USING btree ("due_at");--> statement-breakpoint
-CREATE UNIQUE INDEX "external_subscriptions_target_unique" ON "external_subscriptions" USING btree ("assistant_id","scope","scope_entity_id") WHERE "external_subscriptions"."scope_entity_id" IS NOT NULL;--> statement-breakpoint
-CREATE UNIQUE INDEX "external_subscriptions_conversation_unique" ON "external_subscriptions" USING btree ("assistant_id","scope_conversation_id") WHERE "external_subscriptions"."scope_conversation_id" IS NOT NULL;--> statement-breakpoint
-CREATE INDEX "external_subscriptions_scope_conversation_idx" ON "external_subscriptions" USING btree ("scope_conversation_id") WHERE "external_subscriptions"."scope_conversation_id" IS NOT NULL;--> statement-breakpoint
-CREATE INDEX "external_subscriptions_scope_entity_idx" ON "external_subscriptions" USING btree ("organization_id","scope_entity_id") WHERE "external_subscriptions"."scope_entity_id" IS NOT NULL;--> statement-breakpoint
-CREATE INDEX "external_subscriptions_type_idx" ON "external_subscriptions" USING btree ("organization_id") WHERE "external_subscriptions"."scope" = 'type';--> statement-breakpoint
-CREATE INDEX "external_subscriptions_assistant_idx" ON "external_subscriptions" USING btree ("assistant_id","created_at");--> statement-breakpoint
 ALTER TABLE "agent_requests" ADD CONSTRAINT "agent_requests_source_item_fk" FOREIGN KEY ("source_item_id","user_agent_id") REFERENCES "public"."external_inbox_items"("id","assistant_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "user_agents" ADD CONSTRAINT "user_agents_kind_check" CHECK (("user_agents"."kind" = 'harness') = ("user_agents"."harness" IS NOT NULL)
         AND ("user_agents"."kind" = 'external') = ("user_agents"."provider" IS NOT NULL)
         AND ("user_agents"."kind" = 'harness' OR ("user_agents"."home_device_id" IS NULL
           AND "user_agents"."model" IS NULL AND "user_agents"."memory_model" IS NULL)));--> statement-breakpoint
+ALTER TABLE "agent_subscriptions" ADD CONSTRAINT "agent_subscriptions_delivery_check" CHECK (("agent_subscriptions"."destination_conversation_id" IS NULL) = ("agent_subscriptions"."item_sequence" IS NOT NULL)
+        AND ("agent_subscriptions"."destination_conversation_id" IS NOT NULL OR "agent_subscriptions"."destination_thread_id" IS NULL)
+        AND ("agent_subscriptions"."item_sequence" IS NULL OR ("agent_subscriptions"."item_sequence" >= 0
+          AND "agent_subscriptions"."scope" <> 'responsible'
+          AND "agent_subscriptions"."last_fired_at" IS NULL
+          AND "agent_subscriptions"."burst_full_at" IS NULL)));--> statement-breakpoint
 ALTER TABLE "agent_requests" ADD CONSTRAINT "agent_request_origin_check" CHECK (("agent_requests"."turn_id" IS NULL) = ("agent_requests"."session_key" IS NULL)
         AND ("agent_requests"."turn_id" IS NULL OR "agent_requests"."source_item_id" IS NULL)
         AND ("agent_requests"."turn_id" IS NOT NULL OR ("agent_requests"."mode" = 'async' AND "agent_requests"."native_request_id" IS NULL)));

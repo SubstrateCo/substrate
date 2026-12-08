@@ -21,8 +21,7 @@ import { AccessDeniedError, ValidationError } from "../../errors";
 import { admitResponsibleChanges, responsibleColumns } from "../agent-work/admission/record-events";
 import { matchActivities, subscriptionColumns } from "../agent-work/subscriptions/events/match";
 import { crmActorView, joinCrmActorPerson } from "../crm/activity/actor-views";
-import { deliverActivitiesToSubscriptions } from "../external-assistants/subscriptions/match";
-import { externalSubscriptionColumns } from "../external-assistants/subscriptions/probes";
+import { responsibleDeliveries } from "../external-assistants/inbox/delivery";
 import { visibleConversations } from "../messaging/access";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
 import { workChangeHints, workHint } from "../realtime/routing";
@@ -160,7 +159,6 @@ export async function recordActivities(
       )`,
       ...responsibleColumns(entityActivity),
       ...subscriptionColumns(entityActivity),
-      ...externalSubscriptionColumns(entityActivity),
     });
   // A change that makes an agent responsible for a record can wake that agent.
   const woken = await admitResponsibleChanges(ctx, written);
@@ -170,25 +168,21 @@ export async function recordActivities(
     ctx.scope.organizationId,
     ctx.scope.actorEntityId,
     written,
-    new Set(
-      woken.flatMap((item) =>
+    new Set([
+      ...woken.flatMap((item) =>
         item.sourceRef.source === "record_event"
           ? [`${item.userAgentId}:${item.sourceRef.activityId}`]
           : [],
       ),
-    ),
+      // An external agent made responsible got the event as a record_responsible item.
+      ...responsibleDeliveries(ctx.scope.organizationId, written).map(
+        (delivery) => `${delivery.assistantId}:${delivery.sourceRef.activityIds?.[0]}`,
+      ),
+    ]),
     undefined,
     ctx.scope.turnId,
   );
   for (const hint of subscribed) ctx.effects.hint(hint);
-  // External assistants subscribed to these records get the change in their inbox.
-  await deliverActivitiesToSubscriptions(
-    ctx.db,
-    ctx.scope.organizationId,
-    ctx.scope.actorEntityId,
-    written,
-    ctx.scope.turnId,
-  );
   for (const row of rows) {
     const named = aspects(row.entityId) ?? ["detail", "activity"];
     // No aspects: the caller hints this record itself.

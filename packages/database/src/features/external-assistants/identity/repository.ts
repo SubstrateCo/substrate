@@ -24,6 +24,7 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import { member } from "../../../core/organizations/schema";
 import { AccessDeniedError, ValidationError, violatedConstraint } from "../../../errors";
 import { cancelAgentRequests } from "../../agent-work/requests/decisions";
+import { deleteAgentSubscriptions } from "../../agent-work/subscriptions/subscriptions";
 import { agentChanged, writeOwnAgent, type AgentOwner } from "../../agents/repository";
 import { deleteAgentDirectMessages } from "../../messaging/conversations/direct-messages/agent-dms";
 import { endSignalUrl, signalUrlStatusOf } from "../receiving/receiving";
@@ -277,6 +278,8 @@ export function createExternalAssistantRepository(
         await deleteWakeChannels(tx, row.id);
         await deleteAgentDirectMessages(tx, userId, row.id);
         await cancelAgentRequests(tx, { userAgentId: row.id, userId, organizationId });
+        // As a deleted agent's: its subscriptions go; the items they made stay.
+        await deleteAgentSubscriptions(tx, row.id);
         await changed(tx, true);
         return null;
       });

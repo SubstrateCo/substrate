@@ -8,7 +8,7 @@ import {
 import type { DatabaseExecutor } from "../../../core/executor";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentTurns } from "../turns/turns.schema";
-import type { SubscriptionRow } from "./subscriptions";
+import { deliversToInbox, type SubscriptionRow } from "./subscriptions";
 import { and, eq, exists, inArray, isNull, sql } from "drizzle-orm";
 
 type NextRun = SubscriptionView["nextRun"];
@@ -26,14 +26,15 @@ function waitingFor(
 
 /**
  * The queued run of each subscription: when it may start and what it waits for. One statement,
- * and none when no subscription has matched an event yet.
+ * and none when no subscription that runs turns has matched an event yet: an external agent's
+ * events reach its inbox, so it has no run.
  */
 export async function subscriptionNextRuns(
   db: DatabaseExecutor,
   rows: SubscriptionRow[],
   now: Date,
 ): Promise<Map<string, NextRun>> {
-  const heard = rows.filter((row) => row.lastEventAt);
+  const heard = rows.filter((row) => row.lastEventAt && !deliversToInbox(row));
   if (!heard.length) return new Map<string, NextRun>();
   const subscriptionId = sql<string>`${agentWorkItems.sourceRef}->>'subscriptionId'`;
   const pending = await db

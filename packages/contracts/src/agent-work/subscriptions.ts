@@ -132,7 +132,8 @@ export interface SubscriptionView {
   pauseReason: SubscriptionPauseReason | null;
   createdBy: SubscriptionCreator;
   instructions: string;
-  destination: TurnPlace;
+  /** Where its turns post. Null: an external agent's, whose events reach its inbox. */
+  destination: TurnPlace | null;
   /** Last 30 days, except the event counts, which are totals. */
   figures: SubscriptionFigures;
   lastEventAt: string | null;
