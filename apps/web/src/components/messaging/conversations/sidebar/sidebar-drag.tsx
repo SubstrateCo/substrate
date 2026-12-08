@@ -64,7 +64,7 @@ const rowsFirst: CollisionDetection = (args) => {
 function edgeOf(active: Active, over: Over | null): RowEdge | null {
   const rowId = targetOf(over)?.rowId;
   const dragged = active.rect.current.translated;
-  const overOtherRow = !!rowId && rowId !== active.id;
+  const overOtherRow = !!rowId && rowId !== active.data.current?.conversationId;
   if (!over || !dragged || !overOtherRow) return null;
   const middle = (rect: { top: number; height: number }) => rect.top + rect.height / 2;
   return { conversationId: rowId, edge: middle(dragged) < middle(over.rect) ? "before" : "after" };
@@ -94,7 +94,7 @@ export function SidebarDrag({
     <DndContext
       sensors={sensors}
       collisionDetection={rowsFirst}
-      onDragStart={({ active }) => setActiveId(String(active.id))}
+      onDragStart={({ active }) => setActiveId(String(active.data.current?.conversationId))}
       onDragMove={({ active, over }) => {
         const next = edgeOf(active, over);
         setEdge((current) =>
@@ -108,10 +108,11 @@ export function SidebarDrag({
         end();
         const target = targetOf(over);
         if (!target) return;
+        const conversationId = String(active.data.current?.conversationId);
         const { sectionId, label, rowId } = target;
-        if (!rowId) return onDrop(String(active.id), { sectionId, label });
+        if (!rowId) return onDrop(conversationId, { sectionId, label });
         const row = edgeOf(active, over);
-        if (row) onDrop(String(active.id), { sectionId, label, row });
+        if (row) onDrop(conversationId, { sectionId, label, row });
       }}
       accessibility={{
         screenReaderInstructions: { draggable: instructions },

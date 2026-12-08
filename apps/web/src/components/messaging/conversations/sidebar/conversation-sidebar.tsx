@@ -50,7 +50,6 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { agentStatus } from "@/lib/agent-work/status";
 import { preferences, usePreference } from "@/lib/device-preferences";
 import type { Conversation } from "@/lib/messaging/conversations";
-import { recentOutOfView } from "@/lib/messaging/recent-conversations";
 import type { ResourceStatus } from "@/lib/resource-state";
 import { agentStatusOptions } from "@/queries/agent-work/server";
 import { useRealtimeLive } from "@/queries/realtime/health";
@@ -177,7 +176,7 @@ function moveBetweenConversations(event: KeyboardEvent<HTMLDivElement>) {
 
 export function ConversationSidebar({
   conversations,
-  recentConversations,
+  recentConversations: recent,
   state,
   renderSectionActions,
   loading = false,
@@ -195,8 +194,6 @@ export function ConversationSidebar({
   const recentCollapsed = collapsedSections.recent === true;
   const showList = state !== "unavailable" && state !== "error";
   const groups = sidebarGroups(conversations, links.organizer.sections);
-  // Only what the sections below hide, so no row shows twice.
-  const recent = recentOutOfView(recentConversations, groups, collapsedSections, links.selectedId);
   const customCount = links.organizer.sections.length;
   const sectionIds = links.organizer.sections.map((section) => section.id);
   const moveSection = (index: number, by: -1 | 1) => {
@@ -278,6 +275,10 @@ export function ConversationSidebar({
                         <ConversationSidebarItem
                           key={conversation.id}
                           conversation={conversation}
+                          filed={links.organizer.sections.some(
+                            (section) => section.id === conversation.sidebarSectionId,
+                          )}
+                          recent
                           sectionLabel="Recent conversations"
                           {...rowLinks(links, conversation)}
                         />
@@ -456,6 +457,7 @@ const ConversationSidebarItem = memo(function ConversationSidebarItem({
   conversationLink,
   organizer,
   filed = false,
+  recent = false,
   sectionLabel,
   moveUpAfter,
   moveDownAfter,
@@ -463,6 +465,7 @@ const ConversationSidebarItem = memo(function ConversationSidebarItem({
   conversation: Conversation;
   selected: boolean;
   filed?: boolean;
+  recent?: boolean;
   /** The label of the section that shows the row, which a drag announces. */
   sectionLabel: string;
   /** The row that Move up puts it after, or null for first. Undefined when it is first. */
@@ -471,7 +474,7 @@ const ConversationSidebarItem = memo(function ConversationSidebarItem({
   moveDownAfter?: string;
 }) {
   const sectionId = filed ? (conversation.sidebarSectionId ?? null) : null;
-  const drag = useConversationDrag(conversation.id, sectionId, sectionLabel);
+  const drag = useConversationDrag(conversation.id, sectionId, sectionLabel, recent);
   const place = (after: string | null | undefined) =>
     after === undefined ? undefined : () => organizer.onPlace(conversation.id, sectionId, after);
   return (
@@ -524,7 +527,7 @@ const ConversationSidebarItem = memo(function ConversationSidebarItem({
           <div className="absolute inset-y-0 right-1 flex items-center opacity-0 transition-opacity duration-150 group-focus-within/row:opacity-100 group-hover/row:opacity-100 has-aria-expanded:opacity-100 motion-reduce:transition-none max-md:static max-md:shrink-0 max-md:opacity-100 any-pointer-coarse:opacity-100">
             {menuButton}
           </div>
-          <RowDropEdge conversationId={conversation.id} />
+          {!recent && <RowDropEdge conversationId={conversation.id} />}
         </div>
       )}
     />
