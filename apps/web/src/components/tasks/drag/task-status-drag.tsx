@@ -63,12 +63,17 @@ export function TaskStatusDrag({
       collisionDetection={pointerWithin}
       // The list adds empty status groups once a drag starts, which moves the other groups.
       measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
-      onDragStart={({ active: dragged }) => setActiveId(String(dragged.id))}
+      onDragStart={({ active: dragged }) =>
+        setActiveId(String(dragged.data.current?.taskId ?? dragged.id))
+      }
       onDragCancel={() => setActiveId(null)}
       onDragEnd={({ active: dragged, over }) => {
         setActiveId(null);
-        const task = tasks.find((candidate) => candidate.entityId === dragged.id);
-        const status = taskStatusValues.find((candidate) => candidate === over?.id);
+        const taskId = dragged.data.current?.taskId ?? dragged.id;
+        const task = tasks.find((candidate) => candidate.entityId === taskId);
+        const status = taskStatusValues.find(
+          (candidate) => candidate === (over?.data.current?.status ?? over?.id),
+        );
         if (statusPending) return;
         if (task && status && task.status !== status) onStatusChange?.(task.entityId, status);
       }}
@@ -77,7 +82,9 @@ export function TaskStatusDrag({
         announcements: {
           onDragStart: () => `Picked up ${active?.title ?? "task"}.`,
           onDragOver: ({ over }) => {
-            const status = taskStatusValues.find((candidate) => candidate === over?.id);
+            const status = taskStatusValues.find(
+              (candidate) => candidate === (over?.data.current?.status ?? over?.id),
+            );
             return status ? `Over ${taskStatusLabels[status]}.` : "Outside a status.";
           },
           onDragEnd: ({ over }) => (over ? "Task dropped." : "Move canceled."),
