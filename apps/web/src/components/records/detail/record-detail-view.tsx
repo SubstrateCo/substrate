@@ -73,7 +73,6 @@ export function RecordDetailView({
     <>
       <RecordDetailLayout
         tools={{
-          link: directoryLink(organizationId, kind, entityId),
           edit: canArchive ? { onEdit, disabled: !canEdit } : undefined,
           menu: (
             <RecordActionsMenu

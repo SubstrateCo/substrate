@@ -39,7 +39,7 @@ import {
 } from "@/components/ui/item";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { plainTextDescription } from "@/lib/calendar/description";
-import { eventDate, eventSpan, eventTitle, eventWhenLabel } from "@/lib/calendar/events/days";
+import { eventSpan, eventTitle, eventWhenLabel } from "@/lib/calendar/events/days";
 import {
   attendeeRoleLabel,
   meetingOutcomeSummary,
@@ -47,7 +47,7 @@ import {
   sortAttendees,
 } from "@/lib/calendar/labels";
 import { formatTimeZone, localTimeZone } from "@/lib/format/date";
-import { calendarLink, calendarSettingsLink, contactLink } from "@/lib/navigation/record-links";
+import { calendarSettingsLink, contactLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { calendarEventOptions } from "@/queries/calendar/options";
 import { useRecordSectionsPending } from "@/queries/records/detail-readiness";
@@ -139,7 +139,6 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
   return (
     <RecordDetailLayout
       tools={{
-        link: calendarLink(organizationId, event.entityId, eventDate(event)),
         open: event.htmlLink && (
           <ActionTooltip label={`Open in ${providerLabels[event.provider]} Calendar`}>
             <Button variant="ghost" size="icon-sm" asChild>

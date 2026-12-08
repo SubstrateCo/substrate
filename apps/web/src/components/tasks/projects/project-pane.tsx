@@ -6,7 +6,6 @@ import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { WorkDiscussions } from "../../context/discussions/work-discussions";
-import { CopyLink } from "../../context/links/copy-link";
 import { archivedByName, useProjectRestore } from "../archive/archive-actions";
 import { ArchivedNotice } from "../archive/archived-notice";
 import { ArchivedTaskList } from "../archive/archived-task-list";
@@ -35,7 +34,6 @@ import { Heading } from "@/components/ui/heading";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { workLink } from "@/lib/navigation/record-links";
 import type { ResourceStatus } from "@/lib/resource-state";
 import { useProject } from "@/queries/tasks/use-project";
 import { useProjectTask } from "@/queries/tasks/use-project-task";
@@ -125,18 +123,11 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                   <ProjectPaneHeader
                     project={detail.project}
                     actions={
-                      <>
-                        <CopyLink
-                          grouped
-                          label="Copy project link"
-                          link={workLink(organizationId, projectEntityId)}
-                        />
-                        <DownloadMenu
-                          label="Download project"
-                          scope="Project details and all tasks"
-                          urls={{ csv: exportUrl("csv"), json: exportUrl("json") }}
-                        />
-                      </>
+                      <DownloadMenu
+                        label="Download project"
+                        scope="Project details and all tasks"
+                        urls={{ csv: exportUrl("csv"), json: exportUrl("json") }}
+                      />
                     }
                     share={<ProjectSharing projectEntityId={projectEntityId} compact={mobile} />}
                     newTaskButton={newTaskButton}

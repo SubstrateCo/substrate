@@ -101,9 +101,6 @@ test("a view-only task discussion cannot send, and revocation clears its open me
   await expect(
     member.page.getByRole("menuitem", { name: "Link records", exact: true }),
   ).toHaveCount(0);
-  await expect(
-    member.page.getByRole("menuitem", { name: "Copy message link", exact: true }),
-  ).toBeVisible();
   await member.page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await member.page.getByRole("menuitem", { name: "Copy message", exact: true }).click();
   await expect.poll(() => member.page.evaluate(() => navigator.clipboard.readText())).toBe(body);

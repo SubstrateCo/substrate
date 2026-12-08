@@ -35,7 +35,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Image } from "@/components/ui/image";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { filesLink, recordLink } from "@/lib/navigation/record-links";
+import { filesLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import {
   filePreviewOptions,
@@ -100,7 +100,6 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
         name={record.name}
         archived={false}
         tools={{
-          link: recordLink(organizationId, record),
           edit: canEdit ? { onEdit: () => open("rename"), disabled: false } : undefined,
           menu: owner ? (
             <FileActionsMenu

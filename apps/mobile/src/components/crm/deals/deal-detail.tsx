@@ -18,7 +18,6 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { formatDate, formatMoney, outcomeLabels, outcomeTones } from "@/features/records/format";
 import { recordQueries, useCrmWrite, useRecordScope } from "@/features/records/queries";
-import { recordLinkActions } from "@/features/records/record-links/record-tools";
 import type { OnOpenConversation, OnOpenRecord } from "@/features/records/types";
 import { DetailHeader } from "@/features/records/ui/layout";
 import { Chip, DetailSection, Property, Row } from "@/features/records/ui/rows";
@@ -80,7 +79,6 @@ export function DealDetailView({
         onEdit={editable ? () => setEditing(true) : undefined}
         trailing={<Chip label={outcomeLabels[deal.outcome]} tone={outcomeTones[deal.outcome]} />}
         actions={[
-          ...recordLinkActions(organizationId, { kind: "deal", id: dealId }),
           ...(editable && stages.data
             ? [{ label: "Move stage or close", onPress: () => setMoving(true) }]
             : []),

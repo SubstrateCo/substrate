@@ -211,15 +211,6 @@ test("Expo web preview: contextual record links persist, navigate, and can be re
   })}`;
   await page.goto(location);
   const account = page.getByTestId("company-detail");
-  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.getByRole("button", { name: "More Company actions", exact: true }).click();
-  await page.getByRole("button", { name: "Copy record link", exact: true }).click();
-  await expect(page.getByText("Link copied", { exact: true })).toBeVisible();
-  await captureScreenshot(page, info, "crm-record-link-copied");
-  const copied = new URL(await page.evaluate(() => navigator.clipboard.readText()));
-  expect(copied.searchParams.get("workspaceId")).toBe(workspace.organizationId);
-  expect(copied.searchParams.get("recordId")).toBe(workspace.companyId);
-  expect(copied.searchParams.has("token")).toBe(false);
   await account.getByRole("button", { name: "Link record", exact: true }).click();
   await page.getByLabel("Search records", { exact: true }).fill("Mobile launch");
   await page.getByRole("button", { name: /^Record:/ }).click();

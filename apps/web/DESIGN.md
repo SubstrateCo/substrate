@@ -69,7 +69,7 @@ flowchart LR
 ### Record sheets
 
 - Use `PageSheet` (`layout/page-sheet.tsx`) for temporary record details, and `PageAside` for persistent split panes, including threads. `recordLink`, `ContactLink`, and `InteractionLink` open `?record=<entityId>` over the current app; existing app-specific deep links still work, and each detail checks its own access. Features own queries, access, URL selection, and unsaved-change guards. Sheets have no footer.
-- **Header tools**, in order: the primary edit (`Pencil`), Copy link, open elsewhere (`ArrowUpRight`), one `Ellipsis` "More actions" menu, then Close. The header title names the kind or location; the record name is the body's `Heading variant="record"`.
+- **Header tools**, in order: the primary edit (`Pencil`), copy the record's content (`CopyButton`, such as "Copy task"), open elsewhere (`ArrowUpRight`), one `Ellipsis` "More actions" menu, then Close. Do not offer to copy links to pages in the app; copy what the person needs instead. The header title names the kind or location; the record name is the body's `Heading variant="record"`.
 - **Body order**: the name, the summary, properties, structural sections (subtasks, contacts, accounts, methods), work (follow-ups, attachments), context (interactions, meetings, discussions), and Activity last.
 - **Sections** use `RecordSection`. Its one action is `RecordSectionAction` (`Plus` to create, add, or link); Attachments uses `AttachFilesButton iconOnly`; a choice is a `SegmentedControl` there.
 - **Properties** use `PropertyList` + `Property`, with no card or border. Editable values are `Button variant="property"` or `SelectTrigger variant="ghost"`; unset values are `NotSet`.

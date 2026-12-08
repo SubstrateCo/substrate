@@ -232,7 +232,6 @@ test("source links stay hidden until explicitly referenced, and row details link
   await expect(
     sheet.getByRole("heading", { name: "Source-backed row", exact: true }),
   ).toBeVisible();
-  await expect(sheet.getByRole("button", { name: "Copy link", exact: true })).toBeVisible();
   await expect(sheet.getByRole("region", { name: "Activity", exact: true })).toBeVisible();
   await expect(
     sheet.getByText("Track this launch review in the table.", { exact: true }),
@@ -291,7 +290,6 @@ test("tables and rows keep stale data after a failed refresh, but hide it after 
     await expect(
       sheet.getByRole("heading", { name: "Review onboarding", exact: true }),
     ).toHaveCount(0);
-    await expect(sheet.getByRole("button", { name: "Copy link", exact: true })).toHaveCount(0);
     await user.page.unroute("**/api/v1/tables/row?*");
   });
 

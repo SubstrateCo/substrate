@@ -7,7 +7,6 @@ import { Link } from "@tanstack/react-router";
 
 import { createContext, useContext, useId, useState, type ReactNode } from "react";
 
-import { CopyLink } from "../../context/links/copy-link";
 import { TaskContext } from "../../context/references/task-context";
 import { archivedByName, useTaskArchive } from "../archive/archive-actions";
 import { ArchivedNotice } from "../archive/archived-notice";
@@ -27,6 +26,7 @@ import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { RecordDiscussion } from "@/components/context/discussions/record-discussion";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { CopyButton } from "@/components/feedback/actions/copy-button";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useFocusAfterRender } from "@/components/feedback/dialogs/use-focus-after-render";
@@ -56,7 +56,7 @@ import { Button } from "@/components/ui/button";
 import { Item, ItemContent, ItemMedia } from "@/components/ui/item";
 import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { messageLink, workLink } from "@/lib/navigation/record-links";
+import { messageLink } from "@/lib/navigation/record-links";
 import { hiddenTask, isArchivedTask, isClosedTask } from "@/lib/tasks/task-status";
 import { useReadRecordNotifications } from "@/queries/context/notifications/mutations";
 import { taskSourceAttachmentsOptions } from "@/queries/files/attachments";
@@ -261,10 +261,17 @@ export function TaskDetail({
                     </Button>
                   </ActionTooltip>
                 )}
-                <CopyLink
+                <CopyButton
+                  size="icon-sm"
                   grouped
-                  label="Copy task link"
-                  link={workLink(organizationId, detail.project.entityId, task.entityId)}
+                  label="Copy task"
+                  onCopy={() =>
+                    navigator.clipboard.writeText(
+                      description ? `# ${task.title}\n\n${description}` : task.title,
+                    )
+                  }
+                  successMessage="Task copied"
+                  errorMessage="Couldn’t copy task"
                 />
                 {canArchive && (
                   <TaskActions
@@ -289,7 +296,11 @@ export function TaskDetail({
                 {taskRead.isError ? (
                   <ContentNotice variant="inline" title="Couldn't load the description" />
                 ) : (
-                  <RecordDescription description={description} onAdd={startEditing} />
+                  <RecordDescription
+                    description={description}
+                    onAdd={startEditing}
+                    copyable={false}
+                  />
                 )}
               </RecordTitle>
             )

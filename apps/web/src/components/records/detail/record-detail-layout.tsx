@@ -1,6 +1,5 @@
 import { useRef, type ReactNode, type RefObject } from "react";
 
-import { CopyLink } from "@/components/context/links/copy-link";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Tag } from "@/components/feedback/badges/tag";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
@@ -18,7 +17,6 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Heading } from "@/components/ui/heading";
-import type { RecordLink } from "@/lib/navigation/record-links";
 import { Pencil } from "lucide-react";
 
 export function RecordDetailLoading({ label }: { label: string }) {
@@ -58,7 +56,6 @@ export type RecordTool = {
 };
 
 type RecordHeaderTools = {
-  link?: RecordLink;
   edit?: { onEdit: () => void; disabled: boolean };
   open?: ReactNode;
   menu?: ReactNode;
@@ -120,7 +117,6 @@ function RecordSheetLayout({
                   <Pencil aria-hidden="true" />
                 </IconAction>
               )}
-              {tools.link && <CopyLink link={tools.link} grouped />}
               {tools.open}
               {tools.menu}
             </>
@@ -159,7 +155,6 @@ function RecordPageLayout({
         actions={
           tools && (
             <>
-              {tools.link && <CopyLink link={tools.link} grouped />}
               {tools.open}
               {tools.edit && (
                 <Button

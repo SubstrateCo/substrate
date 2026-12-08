@@ -25,7 +25,6 @@ import {
   useInteractionWrite,
   useRecordScope,
 } from "@/features/records/queries";
-import { recordLinkActions } from "@/features/records/record-links/record-tools";
 import type { OnOpenConversation, OnOpenRecord } from "@/features/records/types";
 import { DetailHeader } from "@/features/records/ui/layout";
 import { DetailSection, Property, Row } from "@/features/records/ui/rows";
@@ -113,7 +112,6 @@ export function ContactDetailView({
         onClose={onClose}
         onEdit={editable ? () => setEditing(true) : undefined}
         actions={[
-          ...recordLinkActions(organizationId, { kind: "contact", id: contactId }),
           ...(editable
             ? [
                 { label: "Log interaction", onPress: () => setLogging(true) },

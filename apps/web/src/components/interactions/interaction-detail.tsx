@@ -33,7 +33,6 @@ import { Timestamp } from "@/components/time/timestamp";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { interactionLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { useInteractionSources } from "@/queries/calendar/interaction-sources";
 import { interactionRecordOptions } from "@/queries/context/interactions";
@@ -96,7 +95,6 @@ export function InteractionDetail({
         }
         archived={false}
         tools={{
-          link: interactionLink(organizationId, entityId),
           edit: canEdit ? { onEdit: () => open("edit"), disabled: false } : undefined,
           menu: interaction.canDelete && (
             <DropdownMenu>
