@@ -40,11 +40,18 @@ function paymentFlow(status: SubscriptionStatus | null): BillingSessionView["kin
 const checkoutTrialLeadMs = 49 * 60 * 60_000;
 
 /**
- * The trial a new subscription gets: the rest of the row's trial (billing setup, no card asked),
- * or none once too little is left or it is over (Checkout collects a card and charges now).
+ * The trial a new subscription gets. The first one (billing setup) trials for the rest of the row's
+ * trial and asks for no card. A later one, after a subscription ended, gets none, and neither does
+ * one with too little or none of the trial left: Checkout collects a card and charges now.
  */
-function checkoutTrialEnd(trialEndsAt: Date | null, now: Date) {
-  return trialEndsAt && trialEndsAt.getTime() - now.getTime() >= checkoutTrialLeadMs
+function checkoutTrialEnd(
+  row: { trialEndsAt: Date | null; subscriptionStatus: SubscriptionStatus | null },
+  now: Date,
+) {
+  const { trialEndsAt } = row;
+  return row.subscriptionStatus === null &&
+    trialEndsAt &&
+    trialEndsAt.getTime() - now.getTime() >= checkoutTrialLeadMs
     ? trialEndsAt
     : null;
 }
@@ -115,7 +122,7 @@ export function createBillingService(deps: {
           customerId,
           organizationId: scope.organizationId,
           seats: await billedSeats(deps.db, scope.organizationId),
-          trialEnd: checkoutTrialEnd(row.trialEndsAt, new Date()),
+          trialEnd: checkoutTrialEnd(row, new Date()),
           returnURL,
         });
         return { kind, url };

@@ -553,7 +553,8 @@ describe.skipIf(!enabled)("Stripe sandbox", () => {
       const marked = await row();
       expect(marked.subscriptionStatus).toBe("canceled");
       expect(billingAccess(marked, w.now()).state).toBe("complimentary");
-      await unmarkComplimentary(f.db, f.orgA);
+      // At the clock's time: Stripe measures a Checkout trial end from the customer's test clock.
+      await unmarkComplimentary(f.db, f.orgA, w.now());
       const unmarked = await row();
       expect(unmarked).toMatchObject({ stripeSubscriptionId: null, subscriptionStatus: null });
       expect(billingNotice(unmarked, new Date())).toMatchObject({

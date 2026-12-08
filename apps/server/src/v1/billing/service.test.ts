@@ -432,3 +432,17 @@ test("billing setup opened twice leaves one Checkout that can complete, and then
   });
   expect(s.stripe.subscriptions.size).toBe(1);
 });
+
+test("after a canceled subscription, Checkout collects a card even while the row's trial still runs", async () => {
+  const s = await provisioned();
+  const { trialEndsAt } = (await readOrganizationBilling(f.db, f.orgA))!;
+  expect(trialEndsAt!.getTime() - Date.now()).toBeGreaterThan(10 * day);
+  s.stripe.update(s.subscriptionId, { status: "canceled", endedAt: new Date() });
+  await s.deliver("customer.subscription.deleted");
+  expect(await s.service.openSession(await scope("alice"))).toMatchObject({
+    success: true,
+    data: { kind: "checkout" },
+  });
+  // A trial is the first subscription's: a new one after a cancellation is paid at once.
+  expect(s.stripe.callsOf("checkout").at(-1)?.input.trialEnd).toBeNull();
+});
