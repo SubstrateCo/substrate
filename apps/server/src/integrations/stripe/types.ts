@@ -32,6 +32,9 @@ export class StripeSignatureError extends Error {
   }
 }
 
+/** The existing Checkout or its payment is changing; retry after Stripe finishes. */
+export class StripeCheckoutPendingError extends Error {}
+
 /**
  * The Stripe calls billing makes. The SDK adapter (`client.ts`) implements it; tests use a fake.
  * Calls that create objects take an idempotency key, so a retry returns the same object.
@@ -52,8 +55,8 @@ export interface StripeBilling {
   /**
    * A Checkout Session URL that starts a new seat subscription, managed by Stripe as merchant of
    * record. With `trialEnd`, it asks for no card and the subscription trials until then and pauses
-   * if no card was added; without, it collects a card and charges now. The customer's earlier open
-   * sessions expire first, so at most one can still complete.
+   * if no card was added; without, it collects a card and charges now. Reuses an applicable open
+   * session. A successor is idempotent against the previous Stripe session's durable ID.
    */
   checkout(input: {
     customerId: string;
@@ -61,6 +64,8 @@ export interface StripeBilling {
     seats: number;
     trialEnd: Date | null;
     returnURL: string;
+    /** Recover this subscription's original Checkout; never create another while it is incomplete. */
+    incompleteSubscriptionId?: string;
   }): Promise<string>;
   /** A customer portal session URL. */
   portal(input: { customerId: string; returnURL: string }): Promise<string>;

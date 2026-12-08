@@ -132,8 +132,8 @@ export async function markComplimentary(
 
 /**
  * Operator action: the organization stops being complimentary and starts a fresh 14-day trial
- * from `now`. A complimentary organization has had no trial worth keeping. A subscription that has
- * ended is forgotten, so that billing setup (the owner's Checkout) starts a new one.
+ * from `now`. A complimentary organization has had no trial worth keeping. An ended subscription's
+ * status is detached; its ID stays as the explicit boundary that prevents sync resurrecting it.
  */
 export async function unmarkComplimentary(
   db: DatabaseExecutor,
@@ -147,7 +147,6 @@ export async function unmarkComplimentary(
       complimentaryUntil: null,
       complimentaryNote: null,
       trialEndsAt: trialEnd(now),
-      stripeSubscriptionId: sql`CASE WHEN ${organizationBilling.subscriptionStatus} IN ('canceled', 'incomplete_expired') THEN NULL ELSE ${organizationBilling.stripeSubscriptionId} END`,
       subscriptionStatus: sql`CASE WHEN ${organizationBilling.subscriptionStatus} IN ('canceled', 'incomplete_expired') THEN NULL ELSE ${organizationBilling.subscriptionStatus} END`,
       updatedAt: now,
     })

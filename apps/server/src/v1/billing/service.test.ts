@@ -13,6 +13,7 @@ import { organizationBilling } from "../../../../../packages/database/src/schema
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import { scopeFixture } from "../../test-support";
 import { createBillingService } from "./service";
+import { createStripeBillingWork } from "./stripe-billing";
 import { signedEvent, stripeBillingFixture, type EventObject } from "./test-support";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -425,7 +426,7 @@ test("billing setup opened twice leaves one Checkout that can complete, and then
       success: true,
       data: { kind: "checkout" },
     });
-  expect([...s.stripe.sessions.values()].map(({ status }) => status)).toEqual(["expired", "open"]);
+  expect([...s.stripe.sessions.values()].map(({ status }) => status)).toEqual(["open"]);
   await complete(s);
   expect(() => s.stripe.completeCheckout("any")).toThrow("No open Checkout session");
   expect(await s.service.openSession(await scope("alice"))).toMatchObject({
@@ -455,14 +456,97 @@ test("after un-marking, billing setup trials again although Stripe still lists t
   const [due] = await stripeBillingWork(f.db, new Date(), { limit: 10 });
   await s.work.provision(due!);
   expect((await readOrganizationBilling(f.db, f.orgA))!.subscriptionStatus).toBe("canceled");
-  // The fresh trial starts after the old subscription ended.
-  await unmarkComplimentary(f.db, f.orgA, new Date(Date.now() + 1000));
+  // No artificial delay: the explicit reset must survive the old subscription being listed.
+  await unmarkComplimentary(f.db, f.orgA);
   expect(await s.service.openSession(await scope("alice"))).toMatchObject({
     success: true,
     data: { kind: "checkout" },
   });
-  // Its sync wrote the canceled subscription back; the trial is still the fresh one's.
+  // Its sync must not resurrect the canceled subscription's status.
   const row = (await readOrganizationBilling(f.db, f.orgA))!;
-  expect(row.subscriptionStatus).toBe("canceled");
+  expect(row.subscriptionStatus).toBeNull();
   expect(s.stripe.callsOf("checkout").at(-1)?.input.trialEnd).toEqual(row.trialEndsAt);
+});
+
+test("two server instances opening setup concurrently share one usable Checkout", async () => {
+  const s = await trialing();
+  const otherWork = createStripeBillingWork({
+    db: f.db,
+    publish: s.publish,
+    stripe: s.stripe.client,
+  });
+  const other = createBillingService({
+    db: f.db,
+    apiURL,
+    stripe: { client: s.stripe.client, work: otherWork },
+  });
+  const owner = await scope("alice");
+  const results = await Promise.all([s.service.openSession(owner), other.openSession(owner)]);
+  const urls = results.map((result) => {
+    if (!result.success) throw new Error(result.error.code);
+    return result.data.url;
+  });
+  expect(new Set(urls).size).toBe(1);
+  expect(s.stripe.sessions.size).toBe(1);
+  expect([...s.stripe.sessions.values()].map(({ status }) => status)).toEqual(["open"]);
+});
+
+test("complimentary removal in the cancellation's exact second starts a genuinely new managed trial", async () => {
+  const s = await provisioned();
+  await markComplimentary(f.db, f.orgA, { until: null, note: null });
+  const [due] = await stripeBillingWork(f.db, new Date(), { limit: 10 });
+  await s.work.provision(due!);
+  const ended = (await readOrganizationBilling(f.db, f.orgA))!.subscriptionEndedAt!;
+  // Use the actual cancellation timestamp, with no artificial delay or different trial date.
+  await unmarkComplimentary(f.db, f.orgA, ended);
+  const opened = await s.service.openSession(await scope("alice"));
+  expect(opened).toMatchObject({ success: true, data: { kind: "checkout" } });
+  const fresh = await complete(s);
+  expect(fresh.id).not.toBe(s.subscriptionId);
+  expect(fresh).toMatchObject({ managed: true, status: "trialing" });
+  expect(fresh.trialEnd).toEqual(new Date(Math.floor((ended.getTime() + 14 * day) / 1000) * 1000));
+});
+
+test("an incomplete subscription without a recoverable Checkout cannot start a second subscription", async () => {
+  const s = await provisioned();
+  s.stripe.update(s.subscriptionId, { status: "incomplete" });
+  await s.deliver("customer.subscription.updated");
+  const sessions = s.stripe.sessions.size;
+  expect(await s.service.openSession(await scope("alice"))).toMatchObject({
+    success: false,
+    error: { code: "CONFLICT" },
+  });
+  expect(s.stripe.sessions.size).toBe(sessions);
+});
+
+test("delayed Checkout success syncs payment after an unpaid completion without granting early access", async () => {
+  const s = await provisioned();
+  await f.db
+    .update(organizationBilling)
+    .set({ trialEndsAt: new Date(Date.now() - day) })
+    .where(eq(organizationBilling.organizationId, f.orgA));
+  s.stripe.update(s.subscriptionId, { status: "incomplete", trialEnd: null });
+  const pending = await s.deliver("checkout.session.completed", {
+    object: "checkout.session",
+    payment_status: "unpaid",
+  });
+  expect(state(pending).open).toBe(false);
+  const failed = await signedEvent("checkout.session.async_payment_failed", {
+    object: "checkout.session",
+    customer: s.customerId,
+    payment_status: "unpaid",
+  });
+  expect(await s.service.webhook(failed.payload, failed.signature)).toMatchObject({
+    success: true,
+    data: { synced: true },
+  });
+  expect(state((await readOrganizationBilling(f.db, f.orgA))!).open).toBe(false);
+  s.stripe.update(s.subscriptionId, { status: "active" });
+  s.stripe.payInvoice(s.customerId, 1600);
+  const paid = await s.deliver("checkout.session.async_payment_succeeded", {
+    object: "checkout.session",
+    payment_status: "paid",
+  });
+  expect(paid).toMatchObject({ subscriptionStatus: "active", everPaid: true });
+  expect(state(paid).open).toBe(true);
 });

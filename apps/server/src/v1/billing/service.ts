@@ -1,6 +1,5 @@
 import {
   billingReturnPath,
-  billingTrialDays,
   type BillingSessionView,
   type SubscriptionStatus,
 } from "@substrate/contracts/billing";
@@ -9,6 +8,7 @@ import { billedSeats, readOrganizationBilling, type Database } from "@substrate/
 
 import {
   StripeSignatureError,
+  StripeCheckoutPendingError,
   type StripeBilling,
   type StripeBillingEvent,
 } from "../../integrations/stripe/types";
@@ -41,25 +41,24 @@ function paymentFlow(status: SubscriptionStatus | null): BillingSessionView["kin
 const checkoutTrialLeadMs = 49 * 60 * 60_000;
 
 /**
- * The trial a new subscription gets. The first subscription of the row's trial (billing setup)
- * trials for the rest of it and asks for no card. One after a subscription that ended during or
- * after this trial gets none, and neither does one with too little or none of the trial left:
- * Checkout collects a card and charges now. Un-marking a complimentary organization starts a
- * fresh trial after its old subscription ended, so its setup trials again.
+ * A row without a subscription status offers the rest of its trial, including after the explicit
+ * complimentary reset. A canceled subscription gets no new trial. Neither does a row with too
+ * little trial time left: Checkout then collects a card and charges now.
  */
 function checkoutTrialEnd(
-  row: { trialEndsAt: Date | null; subscriptionEndedAt: Date | null },
+  row: { trialEndsAt: Date | null; subscriptionStatus: SubscriptionStatus | null },
   now: Date,
 ) {
-  const { trialEndsAt, subscriptionEndedAt } = row;
+  const { trialEndsAt } = row;
   if (!trialEndsAt || trialEndsAt.getTime() - now.getTime() < checkoutTrialLeadMs) return null;
-  const trialStart = trialEndsAt.getTime() - billingTrialDays * 24 * 60 * 60_000;
-  return subscriptionEndedAt && subscriptionEndedAt.getTime() >= trialStart ? null : trialEndsAt;
+  return row.subscriptionStatus === null ? trialEndsAt : null;
 }
 
 /** The events that can change an organization's billing. Each one re-reads the customer. */
 const billingEvents = new Set([
   "checkout.session.completed",
+  "checkout.session.async_payment_succeeded",
+  "checkout.session.async_payment_failed",
   "customer.subscription.created",
   "customer.subscription.updated",
   "customer.subscription.deleted",
@@ -119,13 +118,26 @@ export function createBillingService(deps: {
             url: await client.portal({ customerId: row.stripeCustomerId!, returnURL }),
           };
         const customerId = await work.ensureCustomer(scope.organizationId, row.stripeCustomerId);
-        const url = await client.checkout({
-          customerId,
-          organizationId: scope.organizationId,
-          seats: await billedSeats(deps.db, scope.organizationId),
-          trialEnd: checkoutTrialEnd(row, new Date()),
-          returnURL,
-        });
+        let url: string;
+        try {
+          url = await client.checkout({
+            customerId,
+            organizationId: scope.organizationId,
+            seats: await billedSeats(deps.db, scope.organizationId),
+            trialEnd: checkoutTrialEnd(row, new Date()),
+            returnURL,
+            ...(row.subscriptionStatus === "incomplete" && {
+              incompleteSubscriptionId: row.stripeSubscriptionId!,
+            }),
+          });
+        } catch (error) {
+          if (!(error instanceof StripeCheckoutPendingError)) throw error;
+          await work.syncCustomer(customerId);
+          const refreshed = await readOrganizationBilling(deps.db, scope.organizationId);
+          if (refreshed && paymentFlow(refreshed.subscriptionStatus) === "portal")
+            return { kind: "portal", url: await client.portal({ customerId, returnURL }) };
+          throw new ServiceError("CONFLICT", "Billing setup is changing. Please try again.");
+        }
         return { kind, url };
       });
     },

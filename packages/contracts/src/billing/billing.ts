@@ -8,7 +8,7 @@ export const billingTrialDays = 14;
 export const billingLockDays = { neverPaid: 7, paid: 30 } as const;
 export const billingNoteMaxLength = 500;
 
-/** Stripe's subscription statuses, stored as Stripe reports them. */
+/** Stripe's statuses; an unsettled first asynchronous payment is kept incomplete for access. */
 export const subscriptionStatuses = [
   "incomplete",
   "incomplete_expired",
@@ -120,7 +120,8 @@ export interface BillingNotice {
   trialEndsAt: string | null;
   /**
    * Whether the organization has a Stripe subscription that can continue: billing setup is done.
-   * Until then the owner is offered billing setup (Checkout); after, the customer portal.
+   * Until then the owner is offered billing setup. A live subscription uses the portal, except
+   * an incomplete first payment, which must finish in its original Checkout.
    */
   billingSetUp: boolean;
   /** The server's clock, so clients count days without trusting their own clock. */

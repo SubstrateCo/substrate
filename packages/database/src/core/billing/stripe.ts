@@ -5,7 +5,20 @@ import type { DatabaseExecutor } from "../executor";
 import { member, organization } from "../organizations/schema";
 import { billingChanged } from "./repository";
 import { organizationBilling } from "./schema";
-import { and, asc, eq, inArray, isNotNull, isNull, lte, notInArray, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  notInArray,
+  or,
+  sql,
+  type SQL,
+  type SQLWrapper,
+} from "drizzle-orm";
 
 /**
  * Statuses whose seat quantity can change. An `incomplete` subscription accepts only metadata
@@ -45,10 +58,8 @@ export async function stripeBillingWork(
   now: Date,
   options: { limit: number; skip?: string[] },
 ) {
-  const live = or(
-    isNull(organizationBilling.subscriptionStatus),
-    notInArray(organizationBilling.subscriptionStatus, endedSubscriptionStatuses),
-  );
+  // Null with a retained ID is the detached boundary of a fresh complimentary reset, not live.
+  const live = notInArray(organizationBilling.subscriptionStatus, endedSubscriptionStatuses);
   const missedBefore = new Date(now.getTime() - missedWebhookGraceMs);
   const rows = await db
     .select({
@@ -183,23 +194,45 @@ export async function storeStripeSubscription(
 ) {
   const { subscription: s } = input;
   const ended = s?.endedAt?.toISOString() ?? null;
+  // Fence stale subscription facts at the write, without discarding proof of an earlier payment.
+  const detached = sql`${organizationBilling.subscriptionStatus} IS NULL AND ${organizationBilling.stripeSubscriptionId} IS NOT DISTINCT FROM ${s?.subscriptionId ?? null}::text`;
+  const unlessDetached = (column: SQLWrapper, value: SQL) =>
+    sql`CASE WHEN ${detached} THEN ${column} ELSE ${value} END`;
   const values = s
     ? {
-        stripeSubscriptionId: s.subscriptionId,
-        subscriptionStatus: s.status,
-        currentPeriodEnd: s.currentPeriodEnd,
-        cancelAtPeriodEnd: s.cancelAtPeriodEnd,
-        stripeSeats: s.seats,
-        subscriptionEndedAt: sql`GREATEST(${organizationBilling.subscriptionEndedAt}, ${ended}::timestamptz)`,
-        trialEndsAt: sql`COALESCE(${s.trialEndsAt?.toISOString() ?? null}::timestamptz, ${organizationBilling.trialEndsAt})`,
+        stripeSubscriptionId: unlessDetached(
+          organizationBilling.stripeSubscriptionId,
+          sql`${s.subscriptionId}::text`,
+        ),
+        subscriptionStatus: unlessDetached(
+          organizationBilling.subscriptionStatus,
+          sql`${s.status}::text`,
+        ),
+        currentPeriodEnd: unlessDetached(
+          organizationBilling.currentPeriodEnd,
+          sql`${s.currentPeriodEnd?.toISOString() ?? null}::timestamptz`,
+        ),
+        cancelAtPeriodEnd: unlessDetached(
+          organizationBilling.cancelAtPeriodEnd,
+          sql`${s.cancelAtPeriodEnd}::boolean`,
+        ),
+        stripeSeats: unlessDetached(organizationBilling.stripeSeats, sql`${s.seats}::integer`),
+        subscriptionEndedAt: unlessDetached(
+          organizationBilling.subscriptionEndedAt,
+          sql`GREATEST(${organizationBilling.subscriptionEndedAt}, ${ended}::timestamptz)`,
+        ),
+        trialEndsAt: unlessDetached(
+          organizationBilling.trialEndsAt,
+          sql`COALESCE(${s.trialEndsAt?.toISOString() ?? null}::timestamptz, ${organizationBilling.trialEndsAt})`,
+        ),
       }
     : {};
   const columns = s
     ? sql`(${organizationBilling.stripeSubscriptionId}, ${organizationBilling.subscriptionStatus}, ${organizationBilling.currentPeriodEnd}, ${organizationBilling.cancelAtPeriodEnd}, ${organizationBilling.stripeSeats}, ${organizationBilling.subscriptionEndedAt}, ${organizationBilling.trialEndsAt}, ${organizationBilling.everPaid})
         IS DISTINCT FROM
-        (${s.subscriptionId}::text, ${s.status}::text, ${s.currentPeriodEnd?.toISOString() ?? null}::timestamptz, ${s.cancelAtPeriodEnd}::boolean, ${s.seats}::integer,
-         GREATEST(${organizationBilling.subscriptionEndedAt}, ${ended}::timestamptz),
-         COALESCE(${s.trialEndsAt?.toISOString() ?? null}::timestamptz, ${organizationBilling.trialEndsAt}),
+        (${values.stripeSubscriptionId}, ${values.subscriptionStatus}, ${values.currentPeriodEnd}, ${values.cancelAtPeriodEnd}, ${values.stripeSeats},
+         ${values.subscriptionEndedAt},
+         ${values.trialEndsAt},
          ${organizationBilling.everPaid} OR ${input.everPaid}::boolean)`
     : sql`${organizationBilling.everPaid} IS DISTINCT FROM (${organizationBilling.everPaid} OR ${input.everPaid}::boolean)`;
   const rows = await db

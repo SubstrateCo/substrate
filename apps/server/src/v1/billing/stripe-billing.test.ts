@@ -156,7 +156,7 @@ test("unmarking starts a fresh trial on the row, and billing setup then gives it
   await clock.settle();
   await stop();
   const trial = await row();
-  expect(trial).toMatchObject({ stripeSubscriptionId: null, subscriptionStatus: null });
+  expect(trial).toMatchObject({ stripeSubscriptionId: subscriptionId, subscriptionStatus: null });
   expect(Math.abs(trial.trialEndsAt!.getTime() - (Date.now() + 14 * day))).toBeLessThan(5 * minute);
   // The new trial waits for the owner's setup: no subscription and no Checkout of its own yet.
   expect([...stripe.subscriptions.values()].map(({ status }) => status)).toEqual(["canceled"]);

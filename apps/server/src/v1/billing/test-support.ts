@@ -3,6 +3,7 @@ import type { Database } from "@substrate/database/trusted";
 
 import { createStripeBilling } from "../../integrations/stripe/client";
 import type { StripeBilling, StripeSeatSubscription } from "../../integrations/stripe/types";
+import { StripeCheckoutPendingError } from "../../integrations/stripe/types";
 import type { CommittedPublisher } from "../../shared/committed";
 import { createStripeBillingWork } from "./stripe-billing";
 import Stripe from "stripe";
@@ -17,6 +18,7 @@ export interface EventObject {
   object: string;
   id?: string;
   customer?: string | null;
+  payment_status?: string;
 }
 
 /** A subscription in the fake, with what Stripe reports of Managed Payments. */
@@ -137,12 +139,26 @@ function fakeStripe() {
     },
     async checkout(input) {
       call({ method: "checkout", input });
-      for (const session of sessions.values())
-        if (session.customerId === input.customerId && session.status === "open")
-          session.status = "expired";
-      const sessionId = id("cs");
-      sessions.set(sessionId, { ...input, status: "open" });
-      return `https://checkout.stripe.com/c/pay/${sessionId}`;
+      const latest = [...sessions.entries()]
+        .filter(([, session]) => session.customerId === input.customerId)
+        .at(-1);
+      if (input.incompleteSubscriptionId) throw new StripeCheckoutPendingError();
+      if (latest?.[1].status === "open") {
+        const previous = latest[1];
+        if (
+          previous.seats === input.seats &&
+          previous.trialEnd?.getTime() === input.trialEnd?.getTime()
+        )
+          return `https://checkout.stripe.com/c/pay/${latest[0]}`;
+        previous.status = "expired";
+      }
+      // Yield after the read, so separate services can race on the same generation.
+      await Promise.resolve();
+      return once(`checkout-${input.customerId}-${latest?.[0] ?? "first"}`, () => {
+        const sessionId = id("cs");
+        sessions.set(sessionId, { ...input, status: "open" });
+        return `https://checkout.stripe.com/c/pay/${sessionId}`;
+      });
     },
     async portal(input) {
       call({ method: "portal", input });

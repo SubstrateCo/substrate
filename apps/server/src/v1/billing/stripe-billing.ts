@@ -97,7 +97,15 @@ export function createStripeBillingWork(deps: {
     let everPaid = row.everPaid;
     let written: string | null = null;
     for (let read = 0; read < convergeReads; read++) {
-      const current = currentSubscription(await stripe.subscriptions(customerId));
+      const candidates = await stripe.subscriptions(customerId);
+      // Un-marking complimentary clears the ended subscription's status, but keeps its ID as
+      // the explicit reset boundary. Ignore that old subscription even in the exact same second.
+      const current = currentSubscription(
+        candidates.filter(
+          (subscription) =>
+            !(row.subscriptionStatus === null && row.stripeSubscriptionId === subscription.id),
+        ),
+      );
       everPaid ||= await stripe.hasPaidInvoice(customerId);
       const subscription = current && subscriptionFacts(current);
       const facts = JSON.stringify([subscription, everPaid]);

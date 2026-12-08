@@ -94,7 +94,7 @@ test("a subscription's end only moves later, ever-paid never goes back, and the 
   expect((await store(canceled, true)).hints).toEqual([]);
 });
 
-test("unmarking forgets an ended subscription so billing setup starts a new one, and keeps a live one", async () => {
+test("unmarking detaches an ended status but keeps its ID as the reset boundary, and keeps a live one", async () => {
   await f.db.insert(organizationBilling).values([
     {
       organizationId: f.orgA,
@@ -113,7 +113,7 @@ test("unmarking forgets an ended subscription so billing setup starts a new one,
   ]);
   expect((await unmarkComplimentary(f.db, f.orgA, now)).result).toMatchObject({
     stripeCustomerId: "cus_a",
-    stripeSubscriptionId: null,
+    stripeSubscriptionId: "sub_a",
     subscriptionStatus: null,
     trialEndsAt: at(14),
   });
@@ -121,4 +121,38 @@ test("unmarking forgets an ended subscription so billing setup starts a new one,
     stripeSubscriptionId: "sub_b",
     subscriptionStatus: "active",
   });
+});
+
+test("a pre-reset sync cannot restore the detached subscription, even with stale trialing facts", async () => {
+  await f.db.insert(organizationBilling).values({
+    organizationId: f.orgA,
+    complimentary: true,
+    stripeCustomerId: "cus_reset",
+    stripeSubscriptionId: "sub_old",
+    subscriptionStatus: "canceled",
+    subscriptionEndedAt: now,
+  });
+  await unmarkComplimentary(f.db, f.orgA, now);
+  for (const status of ["canceled", "trialing"] as const) {
+    await storeStripeSubscription(f.db, {
+      customerId: "cus_reset",
+      subscription: facts({ subscriptionId: "sub_old", status, trialEndsAt: at(1) }),
+      everPaid: status === "canceled",
+    });
+    const [row] = await f.db
+      .select()
+      .from(organizationBilling)
+      .where(eq(organizationBilling.organizationId, f.orgA));
+    expect(row).toMatchObject({ subscriptionStatus: null, trialEndsAt: at(14), everPaid: true });
+  }
+  await storeStripeSubscription(f.db, {
+    customerId: "cus_reset",
+    subscription: facts({ subscriptionId: "sub_new", status: "trialing", trialEndsAt: at(14) }),
+    everPaid: false,
+  });
+  const [row] = await f.db
+    .select()
+    .from(organizationBilling)
+    .where(eq(organizationBilling.organizationId, f.orgA));
+  expect(row).toMatchObject({ stripeSubscriptionId: "sub_new", subscriptionStatus: "trialing" });
 });

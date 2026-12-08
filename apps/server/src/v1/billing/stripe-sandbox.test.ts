@@ -67,6 +67,9 @@ const caseTimeoutMs = 15 * minute;
 const manualCaseTimeoutMs = 45 * minute;
 const seconds = (date: Date) => Math.floor(date.getTime() / 1000);
 const fromSeconds = (value: number) => new Date(value * 1000);
+/** Assertions must never dump a Checkout URL or client secret on failure. */
+const sessionFacts = ({ url: _url, client_secret: _secret, ...session }: Stripe.Checkout.Session) =>
+  session;
 
 /** Waits until `read` gives a value that `done` accepts; Stripe and its webhooks take seconds. */
 async function eventually<T>(
@@ -113,8 +116,26 @@ describe.skipIf(!enabled)("Stripe sandbox", () => {
   const f = setupDatabase();
   const seatPriceId = process.env.STRIPE_SEAT_PRICE_ID ?? "";
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET ?? "";
-  const stripe = new Stripe(secretKey, { maxNetworkRetries: 2 });
-  const client = createStripeBilling({ secretKey, webhookSecret, seatPriceId });
+  const stripe = new Stripe(secretKey, {
+    apiVersion: "2026-11-18.endive",
+    maxNetworkRetries: 2,
+    timeout: 20_000,
+  });
+  // Tag the adapter's resources too, without adding test-only metadata to production billing.
+  const createSession = stripe.checkout.sessions.create.bind(stripe.checkout.sessions);
+  stripe.checkout.sessions.create = (params, options) =>
+    createSession(
+      {
+        ...params,
+        metadata: { ...params?.metadata, substrate_test: "1" },
+        subscription_data: {
+          ...params?.subscription_data,
+          metadata: { ...params?.subscription_data?.metadata, substrate_test: "1" },
+        },
+      },
+      options,
+    );
+  const client = createStripeBilling({ secretKey, webhookSecret, seatPriceId }, stripe);
   const publish: CommittedPublisher = async (committed) => committed.result;
 
   // Counts the subscription reads of each webhook sync, to check the re-read limit.
@@ -193,12 +214,35 @@ describe.skipIf(!enabled)("Stripe sandbox", () => {
     });
     // The CLI forwards the account's events, signed with STRIPE_WEBHOOK_SECRET. Its output holds
     // that secret, so it is read only to see that the listener is ready, and never printed.
-    listener = Bun.spawn(["stripe", "listen", "--forward-to", `${apiURL}/api/webhooks/stripe`], {
-      env: { ...process.env, STRIPE_API_KEY: secretKey },
-      stdin: "ignore",
-      stdout: "ignore",
-      stderr: "pipe",
-    });
+    listener = Bun.spawn(
+      [
+        "stripe",
+        "listen",
+        "--events",
+        [
+          "checkout.session.completed",
+          "checkout.session.expired",
+          "checkout.session.async_payment_succeeded",
+          "checkout.session.async_payment_failed",
+          "customer.subscription.created",
+          "customer.subscription.updated",
+          "customer.subscription.deleted",
+          "customer.subscription.paused",
+          "customer.subscription.resumed",
+          "customer.subscription.trial_will_end",
+          "invoice.paid",
+          "invoice.payment_failed",
+        ].join(","),
+        "--forward-to",
+        `${apiURL}/api/webhooks/stripe`,
+      ],
+      {
+        env: { ...process.env, STRIPE_API_KEY: secretKey },
+        stdin: "ignore",
+        stdout: "ignore",
+        stderr: "pipe",
+      },
+    );
     const reader = listener.stderr.getReader();
     let output = "";
     const ready = (async () => {
@@ -310,7 +354,10 @@ describe.skipIf(!enabled)("Stripe sandbox", () => {
         console.info(`Complete the Stripe Checkout whose URL is in ${checkoutFile}`);
         const done = await eventually(
           "a person to complete Checkout",
-          () => stripe.checkout.sessions.retrieve(session.id),
+          async () => {
+            const { status, subscription } = await stripe.checkout.sessions.retrieve(session.id);
+            return { status, subscription };
+          },
           (current) => current.status === "complete",
           20 * minute,
         );
@@ -343,12 +390,13 @@ describe.skipIf(!enabled)("Stripe sandbox", () => {
   const handoff = () => desktopHandoffURL(billingReturnPath, apiURL);
 
   test(
-    "billing setup is a managed Checkout that asks for no card, for the members, and a second opening expires the first",
+    "concurrent owner setup requests share one managed no-card Checkout, and retries reuse it",
     async () => {
       const w = await workspace("setup session");
-      const first = await w.open();
+      const [first, concurrent] = await Promise.all([w.open(), w.open()]);
+      expect(concurrent.session.id).toBe(first.session.id);
       expect(first.kind).toBe("checkout");
-      expect(first.session).toMatchObject({
+      expect(sessionFacts(first.session)).toMatchObject({
         mode: "subscription",
         status: "open",
         managed_payments: { enabled: true },
@@ -362,10 +410,15 @@ describe.skipIf(!enabled)("Stripe sandbox", () => {
       });
       const lines = await stripe.checkout.sessions.listLineItems(first.session.id);
       expect(lines.data.map((line) => [line.price?.id, line.quantity])).toEqual([[seatPriceId, 2]]);
-      // Opened again before it was completed: only the newest can still make a subscription.
+      // Opening setup again must not invalidate a usable link issued to another request.
       const second = await w.open();
-      expect(second.session.id).not.toBe(first.session.id);
-      expect((await stripe.checkout.sessions.retrieve(first.session.id)).status).toBe("expired");
+      expect(second.session.id).toBe(first.session.id);
+      expect((await stripe.checkout.sessions.retrieve(first.session.id)).status).toBe("open");
+      expect((await w.sessions()).length).toBe(1);
+      // An actually expired attempt advances to a new, durable Stripe generation.
+      await stripe.checkout.sessions.expire(first.session.id);
+      const replacement = await w.open();
+      expect(replacement.session.id).not.toBe(first.session.id);
       // Nothing changed in our row or in Stripe until the owner completes it.
       expect(await row()).toMatchObject({ stripeSubscriptionId: null, subscriptionStatus: null });
       expect(await w.subscriptions()).toEqual([]);
@@ -388,7 +441,7 @@ describe.skipIf(!enabled)("Stripe sandbox", () => {
           .where(eq(organizationBilling.organizationId, f.orgA));
       // 50 hours left: Stripe accepts our trial end, so the setup still asks for no card.
       await setTrialEnd(new Date(Date.now() + 50 * hour));
-      expect((await w.open()).session).toMatchObject({
+      expect(sessionFacts((await w.open()).session)).toMatchObject({
         payment_method_collection: "if_required",
         amount_total: 0,
       });
@@ -396,7 +449,7 @@ describe.skipIf(!enabled)("Stripe sandbox", () => {
         await setTrialEnd(new Date(Date.now() + left));
         const { kind, session } = await w.open();
         expect(kind).toBe("checkout");
-        expect(session).toMatchObject({
+        expect(sessionFacts(session)).toMatchObject({
           managed_payments: { enabled: true },
           payment_method_collection: "always",
           amount_subtotal: 1600,
@@ -497,7 +550,7 @@ describe.skipIf(!enabled)("Stripe sandbox", () => {
       // I: a canceled subscription cannot resume: card Checkout makes a new managed one.
       const again = await w.open();
       expect(again.kind).toBe("checkout");
-      expect(again.session).toMatchObject({
+      expect(sessionFacts(again.session)).toMatchObject({
         payment_method_collection: "always",
         managed_payments: { enabled: true },
       });
@@ -558,18 +611,28 @@ describe.skipIf(!enabled)("Stripe sandbox", () => {
       const marked = await row();
       expect(marked.subscriptionStatus).toBe("canceled");
       expect(billingAccess(marked, w.now()).state).toBe("complimentary");
-      // At the clock's time, as Stripe measures a Checkout trial end from the customer's test
-      // clock, and a minute after the cancellation, as an operator un-marks later.
-      await unmarkComplimentary(f.db, f.orgA, new Date(w.now().getTime() + minute));
+      // Exactly the cancellation's real Stripe timestamp, not a delayed test fixture.
+      await unmarkComplimentary(f.db, f.orgA, marked.subscriptionEndedAt!);
       const unmarked = await row();
-      expect(unmarked).toMatchObject({ stripeSubscriptionId: null, subscriptionStatus: null });
+      expect(unmarked).toMatchObject({
+        stripeSubscriptionId: subscriptionId,
+        subscriptionStatus: null,
+      });
       expect(billingNotice(unmarked, new Date())).toMatchObject({
         state: "trial",
         billingSetUp: false,
       });
-      expect((await w.open()).session).toMatchObject({
+      const freshSetup = await w.open();
+      expect(sessionFacts(freshSetup.session)).toMatchObject({
         payment_method_collection: "if_required",
         amount_total: 0,
+      });
+      const freshId = await w.complete(freshSetup.session);
+      expect(freshId).not.toBe(subscriptionId);
+      expect(await stripe.subscriptions.retrieve(freshId)).toMatchObject({
+        status: "trialing",
+        trial_end: seconds(unmarked.trialEndsAt!),
+        managed_payments: { enabled: true },
       });
     },
     manualCaseTimeoutMs,
@@ -642,7 +705,7 @@ describe.skipIf(!enabled)("Stripe sandbox", () => {
       });
       expect(await w.subscriptions()).toEqual([]);
       const subscribe = await w.open();
-      expect(subscribe.session).toMatchObject({
+      expect(sessionFacts(subscribe.session)).toMatchObject({
         payment_method_collection: "always",
         managed_payments: { enabled: true },
       });
