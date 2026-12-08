@@ -54,7 +54,7 @@ export function TaskBoard({
       statusPending={statusPending}
       onStatusChange={onStatusChange}
       renderOverlay={(task) => (
-        <BoardCard overlay>
+        <BoardCard overlay size="sm">
           <span className="truncate font-medium">{task.title}</span>
         </BoardCard>
       )}
@@ -62,13 +62,16 @@ export function TaskBoard({
       <section
         aria-label="Task board"
         aria-busy={statusPending}
-        className="flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-auto p-6"
+        className="@container/task-board flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-auto p-6"
       >
         {taskSwimlanes(tasks, swimlane, labels, actors).map((lane) => (
           <section
             key={lane.id}
             aria-label={lane.name}
-            className={cn("flex min-w-max flex-col gap-3", swimlane === "none" && "min-h-0 flex-1")}
+            className={cn(
+              "flex min-w-max flex-col gap-3 @2xl/task-board:min-w-0",
+              swimlane === "none" && "min-h-0 flex-1",
+            )}
           >
             {swimlane !== "none" && (
               <header className="flex items-center gap-2">
@@ -153,6 +156,7 @@ function TaskBoardColumn({
   return (
     <BoardColumn
       ref={setNodeRef}
+      className="@2xl/task-board:min-w-0"
       label={label}
       listLabel={`${label} tasks`}
       count={count}
@@ -189,11 +193,30 @@ function TaskBoardCard({
   return (
     <BoardCard
       ref={setNodeRef}
+      size="sm"
       selected={selected}
       className={cn(isDragging && "opacity-40")}
       {...listeners}
     >
-      <div className="flex min-w-0 items-start gap-2">
+      <ActionTooltip label={task.title}>
+        <Pressable
+          aria-label={`Open ${task.title}`}
+          aria-current={selected || undefined}
+          onClick={onSelect}
+          focus="stretched"
+          className="line-clamp-2 min-w-0 text-left font-medium wrap-break-word"
+        >
+          {task.title}
+        </Pressable>
+      </ActionTooltip>
+      {task.parentTaskEntityId && (
+        <p className="flex items-center gap-1 text-xs text-muted-foreground">
+          <CornerDownRight aria-hidden="true" className="size-3 shrink-0" />
+          <span className="sr-only">Subtask of </span>
+          <span className="truncate">{parentTitle ?? hiddenTaskInline}</span>
+        </p>
+      )}
+      <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
         <span className="relative z-10 shrink-0">
           <TaskStatusMenu
             status={task.status}
@@ -202,40 +225,34 @@ function TaskBoardCard({
             disabled={statusPending}
           />
         </span>
-        <ActionTooltip label={task.title}>
-          <Pressable
-            aria-label={`Open ${task.title}`}
-            aria-current={selected || undefined}
-            onClick={onSelect}
-            focus="stretched"
-            className="min-w-0 flex-1 truncate py-0.5 text-left font-medium"
-          >
-            {task.title}
-          </Pressable>
-        </ActionTooltip>
-      </div>
-      {task.parentTaskEntityId && (
-        <p className="flex items-center gap-1 text-xs text-muted-foreground">
-          <CornerDownRight aria-hidden="true" className="size-3 shrink-0" />
-          <span className="sr-only">Subtask of </span>
-          <span className="truncate">{parentTitle ?? hiddenTaskInline}</span>
-        </p>
-      )}
-      {!!selectedLabels.length && <CompactTaskLabels labels={selectedLabels} onOpen={onSelect} />}
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <ActionTooltip label={taskPriorityLabels[task.priority]}>
-          <span className="relative z-10 flex items-center">
-            <TaskPriorityIcon priority={task.priority} />
-            <span className="sr-only">{taskPriorityLabels[task.priority]}</span>
-          </span>
-        </ActionTooltip>
-        {task.dueDate && <DueDate value={task.dueDate} />}
+        {task.priority !== "none" && (
+          <ActionTooltip label={taskPriorityLabels[task.priority]}>
+            <span className="relative z-10 flex items-center">
+              <TaskPriorityIcon priority={task.priority} />
+              <span className="sr-only">{taskPriorityLabels[task.priority]}</span>
+            </span>
+          </ActionTooltip>
+        )}
         {blocked && <TaskBlockedCue />}
-        <span className="flex-1" />
-        <span className="relative z-10 flex">
-          <TaskAssigneeAvatar assignee={assignee} assigned={Boolean(task.assigneeActorEntityId)} />
+        <span className="min-w-0 flex-1">
+          {!!selectedLabels.length && (
+            <CompactTaskLabels labels={selectedLabels} onOpen={onSelect} />
+          )}
         </span>
+        {task.assigneeActorEntityId && (
+          <span className="relative z-10 flex shrink-0">
+            <TaskAssigneeAvatar
+              assignee={assignee}
+              assigned={Boolean(task.assigneeActorEntityId)}
+            />
+          </span>
+        )}
       </div>
+      {task.dueDate && (
+        <span className="text-xs text-muted-foreground">
+          <DueDate value={task.dueDate} />
+        </span>
+      )}
     </BoardCard>
   );
 }

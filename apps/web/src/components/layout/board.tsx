@@ -29,6 +29,7 @@ export function BoardColumn({
   listLabel,
   empty,
   isOver = false,
+  className,
   children,
 }: {
   ref?: Ref<HTMLElement>;
@@ -40,6 +41,7 @@ export function BoardColumn({
   listLabel: string;
   empty?: string;
   isOver?: boolean;
+  className?: string;
   children?: ReactNode;
 }) {
   const labelId = useId();
@@ -50,6 +52,7 @@ export function BoardColumn({
       className={cn(
         "flex min-h-0 min-w-64 flex-1 flex-col gap-3 rounded-lg bg-inset p-3",
         isOver && "bg-row-highlight ring-2 ring-ring/50",
+        className,
       )}
     >
       <header className="flex h-6 shrink-0 items-center gap-2">
@@ -81,6 +84,7 @@ export function BoardColumn({
 
 export function BoardCard({
   ref,
+  size = "default",
   selected = false,
   overlay = false,
   className,
@@ -88,13 +92,15 @@ export function BoardCard({
   ...props
 }: Omit<ComponentProps<"li">, "ref"> & {
   ref?: Ref<HTMLLIElement>;
+  size?: "default" | "sm";
   selected?: boolean;
   overlay?: boolean;
   className?: string;
   children: ReactNode;
 }) {
   const classes = cn(
-    "relative flex min-w-0 shrink-0 flex-col gap-2 rounded-lg border bg-surface p-3 text-sm shadow-surface transition-colors",
+    "relative flex min-w-0 shrink-0 flex-col rounded-lg border bg-surface text-sm shadow-surface transition-colors",
+    size === "sm" ? "gap-1.5 p-2" : "gap-2 p-3",
     overlay && "shadow-raised",
     rowStateVariants({ selected, hover: !overlay }),
     className,
