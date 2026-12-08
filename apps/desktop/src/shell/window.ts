@@ -90,6 +90,8 @@ export function createShellWindow(options: {
     if (allowsMeetingWindow(url, frameName, window.webContents.getURL(), options.rendererURL))
       return {
         action: "allow",
+        // A workspace reload deletes its render view, but must not end the call.
+        outlivesOpener: true,
         overrideBrowserWindowOptions: {
           title: "Meeting — Substrate",
           icon: options.icon,
@@ -121,6 +123,15 @@ export function createShellWindow(options: {
     });
     child.webContents.on("will-redirect", (event) => event.preventDefault());
     child.webContents.on("will-attach-webview", (event) => event.preventDefault());
+    // Reloading this renderer drops its media; the View menu reloads only the workspace.
+    child.webContents.on("before-input-event", (event, input) => {
+      if (
+        input.type === "keyDown" &&
+        (input.key === "F5" ||
+          ((input.control || input.meta) && !input.alt && input.key.toLowerCase() === "r"))
+      )
+        event.preventDefault();
+    });
     child.webContents.setWindowOpenHandler(({ url }) => {
       openExternal(url);
       return { action: "deny" };
@@ -129,18 +140,8 @@ export function createShellWindow(options: {
     const close = () => {
       if (!child.isDestroyed()) child.destroy();
     };
-    const navigated = (
-      _event: Electron.Event,
-      _url: string,
-      isInPlace: boolean,
-      isMainFrame: boolean,
-    ) => {
-      if (!isInPlace && isMainFrame) close();
-    };
-    window.webContents.on("did-start-navigation", navigated);
     window.once("closed", close);
     child.once("closed", () => {
-      window.webContents.removeListener("did-start-navigation", navigated);
       window.removeListener("closed", close);
       options.onMeetingWindow(undefined);
     });
