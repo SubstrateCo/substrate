@@ -1,8 +1,8 @@
 import type {
   AgentAttentionTurnView,
   AgentNeedsYou,
+  AgentRequestView,
   AgentStatusView,
-  OwnerRequestView,
   AgentUncertainItemView,
 } from "@substrate/contracts/agent-work";
 import {
@@ -19,13 +19,13 @@ export type AttentionGroup = "Questions" | "Approvals" | "Recovery";
 type EntryBase = { id: string; subject: string; group: AttentionGroup; createdAt: string };
 export type AttentionEntry = EntryBase &
   (
-    | { kind: "request"; request: OwnerRequestView }
+    | { kind: "request"; request: AgentRequestView }
     | { kind: "turn"; turn: AgentAttentionTurnView; uncertainItemIds: string[] }
     | { kind: "item"; item: AgentUncertainItemView }
     | { kind: "agent"; status: AgentStatusView }
   );
 
-function requestSubject(request: OwnerRequestView) {
+function requestSubject(request: AgentRequestView) {
   const payload = request.payload;
   if (!payload) return hiddenConversation;
   if (payload.type === "proposal") return workSubject(payload.summary);
@@ -39,9 +39,9 @@ export function attentionEntries(
   data: AgentNeedsYou | undefined,
   statuses: readonly AgentStatusView[] | undefined,
 ): AttentionEntry[] {
-  const { requests, assistantRequests, turns, items, agents } = needsYouItems(data, statuses);
+  const { requests, turns, items, agents } = needsYouItems(data, statuses);
   const entries: AttentionEntry[] = [
-    ...[...requests, ...assistantRequests].map((request): AttentionEntry => ({
+    ...requests.map((request): AttentionEntry => ({
       id: `request:${request.id}`,
       kind: "request",
       subject: requestSubject(request),
@@ -84,14 +84,7 @@ export function attentionEntries(
 }
 
 export function attentionAgent(entry: AttentionEntry) {
-  if (entry.kind === "request") {
-    const { request } = entry;
-    // An assistant's ID opens its own page from the agent link.
-    return {
-      id: "source" in request ? request.assistantId : request.userAgentId,
-      ...request.agent,
-    };
-  }
+  if (entry.kind === "request") return { id: entry.request.userAgentId, ...entry.request.agent };
   if (entry.kind === "turn") return { id: entry.turn.userAgentId, ...entry.turn.agent };
   if (entry.kind === "item") return { id: entry.item.userAgentId, ...entry.item.agent };
   return { id: entry.status.userAgentId, ...entry.status.agent };

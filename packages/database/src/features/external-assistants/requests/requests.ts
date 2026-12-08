@@ -2,7 +2,6 @@ import type { ServerToolName } from "@substrate/contracts/agent-tools/tools";
 import {
   askRequestPayload,
   proposalActionHash,
-  requestMachine,
   type agentAsk,
   type ProposalAction,
 } from "@substrate/contracts/agent-work";
@@ -14,16 +13,23 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { ValidationError } from "../../../errors";
-import { inStates } from "../../agent-work/machine-sql";
+import type { Place } from "../../agent-work/place";
+import { createAsyncRequest } from "../../agent-work/requests/async-requests";
 import { checkProposalAccess } from "../../agent-work/requests/proposals";
+import { answerableBy } from "../../agent-work/requests/request-views";
+import { agentRequests } from "../../agent-work/requests/requests.schema";
 import { proposalSummary } from "../../mcp/execution/proposals";
 import type { ExternalAssistantIdentity } from "../identity/repository";
 import { externalInboxItems } from "../inbox/inbox.schema";
-import { externalRequests } from "./requests.schema";
-import { and, count, eq, gt, sql } from "drizzle-orm";
+import { and, count, eq } from "drizzle-orm";
 import type { z } from "zod";
 
-type Assistant = Pick<ExternalAssistantIdentity, "assistantId" | "userId" | "organizationId">;
+type Assistant = Pick<
+  ExternalAssistantIdentity,
+  "assistantId" | "userId" | "organizationId" | "actorEntityId"
+>;
+
+const none: Place = { conversationId: null, threadId: null, anchorMessageId: null };
 
 const expiry = () => new Date(Date.now() + externalRequestLimits.ttlMs);
 
@@ -36,31 +42,39 @@ export function hintOwner(db: DatabaseExecutor, owner: { userId: string; organiz
   });
 }
 
+/** The agent request columns of an external agent: its row, its owner and its actor. */
+const requester = (assistant: Assistant) => ({
+  organizationId: assistant.organizationId,
+  userAgentId: assistant.assistantId,
+  ownerUserId: assistant.userId,
+  agentActorEntityId: assistant.actorEntityId,
+});
+
 /**
- * Stores a call that waits for the owner, after the checks an agent's proposal gets: the tool may
- * wait, its apps are on, and the assistant can reach every target now. Records the state of what
- * it names, so approval runs it only while that is unchanged. Statements: 1 for the pending count,
- * the access checks of the call, and 1 insert.
+ * Stores a call that waits for the owner as an agent's proposal. Its origin is the inbox item the
+ * call works on, when it names one, as an agent's is its turn; without one (work the assistant's
+ * platform scheduled, as an agent's background turn) it has no place and shows only in Needs you.
+ * The checks are an agent proposal's (`checkProposalAccess`). An assistant may keep at most
+ * `pendingProposals` waiting: the server cannot pace an assistant as it paces turns. Statements:
+ * 1 item read with an item, 1 pending count, the access checks of the call, and the create path's.
  */
 export async function proposeExternalCall(
   ctx: RepositoryContext,
   identity: Required<SessionIdentity>,
   assistant: Assistant,
   action: { tool: ServerToolName; input: ProposalAction["input"] },
-  /** The inbox item the call works on: the request shows in its thread. */
-  itemId?: string,
+  itemId: string | undefined,
 ) {
   const { db } = ctx;
-  const place = itemId ? await itemPlace(db, assistant, itemId) : {};
+  const place = itemId ? await itemPlace(db, assistant, itemId) : none;
   const [held] = await db
     .select({ count: count() })
-    .from(externalRequests)
+    .from(agentRequests)
     .where(
       and(
-        eq(externalRequests.assistantId, assistant.assistantId),
-        eq(externalRequests.status, "pending"),
-        eq(externalRequests.kind, "proposal"),
-        gt(externalRequests.expiresAt, sql`now()`),
+        eq(agentRequests.userAgentId, assistant.assistantId),
+        eq(agentRequests.kind, "proposal"),
+        answerableBy("approve"),
       ),
     );
   if ((held?.count ?? 0) >= externalRequestLimits.pendingProposals)
@@ -68,23 +82,21 @@ export async function proposeExternalCall(
       `${externalRequestLimits.pendingProposals} of your calls already wait for your owner. Tell your owner they wait in Needs you, and propose more after they decide.`,
     );
   const targetBasis = await checkProposalAccess(ctx, identity, action);
-  const [created] = await db
-    .insert(externalRequests)
-    .values({
-      organizationId: assistant.organizationId,
-      assistantId: assistant.assistantId,
-      ownerUserId: assistant.userId,
+  const id = await createAsyncRequest(db, {
+    ...requester(assistant),
+    origin: { itemId: itemId || null },
+    place,
+    expiresAt: expiry(),
+    request: {
       kind: "proposal",
-      payload: { type: "proposal", summary: proposalSummary(action) },
-      proposedAction: action,
+      summary: proposalSummary(action),
+      action,
       actionHash: await proposalActionHash(action),
       targetBasis,
-      ...place,
-      expiresAt: expiry(),
-    })
-    .returning({ id: externalRequests.id });
+    },
+  });
   hintOwner(db, assistant);
-  return created!.id;
+  return id;
 }
 
 /**
@@ -94,7 +106,7 @@ export async function proposeExternalCall(
  */
 async function itemPlace(db: DatabaseExecutor, assistant: Assistant, itemId: string) {
   const [item] = await db
-    .select({ id: externalInboxItems.id, source: externalInboxItems.sourceRef })
+    .select({ source: externalInboxItems.sourceRef })
     .from(externalInboxItems)
     .where(
       and(
@@ -107,64 +119,28 @@ async function itemPlace(db: DatabaseExecutor, assistant: Assistant, itemId: str
       `Item ${itemId} is not in your inbox. Pass the ID of the item you work on, from get_inbox.`,
     );
   const { messageId, conversationId, threadId } = item.source;
-  if (!messageId || !conversationId) return { sourceItemId: item.id };
-  return {
-    sourceItemId: item.id,
-    conversationId,
-    threadId: threadId ?? messageId,
-    anchorMessageId: messageId,
-  };
+  if (!messageId || !conversationId) return none;
+  return { conversationId, threadId: threadId ?? messageId, anchorMessageId: messageId };
 }
 
 /**
  * One question for the owner under the assistant's reply, which the owner answers in the thread
- * or in Needs you. 1 insert.
+ * or in Needs you: an agent's question, whose origin is the item it answers. 1 insert.
  */
 export async function askOwner(
   ctx: RepositoryContext,
   assistant: Assistant,
   ask: z.output<typeof agentAsk>,
-  place: {
-    conversationId: string;
-    /** Null under a top-level message: the message itself anchors the question. */
-    threadId: string | null;
-    anchorMessageId: string;
-    sourceItemId: string | null;
-  },
+  place: Place & { conversationId: string; anchorMessageId: string },
+  itemId: string,
 ) {
-  const [created] = await ctx.db
-    .insert(externalRequests)
-    .values({
-      organizationId: assistant.organizationId,
-      assistantId: assistant.assistantId,
-      ownerUserId: assistant.userId,
-      kind: "question",
-      payload: askRequestPayload(ask),
-      ...place,
-      expiresAt: expiry(),
-    })
-    .returning({ id: externalRequests.id });
+  const id = await createAsyncRequest(ctx.db, {
+    ...requester(assistant),
+    origin: { itemId },
+    place,
+    expiresAt: expiry(),
+    request: { kind: "question", payload: askRequestPayload(ask) },
+  });
   hintOwner(ctx.db, assistant);
-  return created!.id;
-}
-
-/**
- * Cancels every open request of an assistant that was turned off or removed: none can be
- * approved or answered after that. The request machine's cancel event, as one guarded update.
- */
-export async function cancelAssistantRequests(
-  db: DatabaseExecutor,
-  assistant: { assistantId: string; userId: string; organizationId: string },
-) {
-  const cancelled = await db
-    .update(externalRequests)
-    .set({ status: requestMachine.events.cancel.to })
-    .where(
-      and(
-        eq(externalRequests.assistantId, assistant.assistantId),
-        inStates(externalRequests.status, requestMachine.from("cancel")),
-      ),
-    )
-    .returning({ id: externalRequests.id });
-  if (cancelled.length) hintOwner(db, assistant);
+  return id;
 }

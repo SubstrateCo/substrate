@@ -3,7 +3,7 @@ import type { InboxSourceRef } from "@substrate/contracts/external-assistants";
 import type { ExternalToolOutput } from "@substrate/contracts/external-assistants/tools";
 
 import type { DatabaseExecutor } from "../../../core/executor";
-import { externalRequests } from "./requests.schema";
+import { agentRequests } from "../../agent-work/requests/requests.schema";
 import { and, eq } from "drizzle-orm";
 
 type DecidedRequest = NonNullable<ExternalToolOutput<"get_item_context">["request"]>;
@@ -11,7 +11,7 @@ type DecidedRequest = NonNullable<ExternalToolOutput<"get_item_context">["reques
 const gone = "This request no longer exists. Mark the item handled with acknowledge_item.";
 
 /** The owner's answer to a question, as text. */
-function answerText(response: (typeof externalRequests.$inferSelect)["response"]) {
+function answerText(response: (typeof agentRequests.$inferSelect)["response"]) {
   if (response?.type !== "questions") return null;
   const answers = Object.values(response.answers).flat();
   return answers.length ? answers.join(", ") : null;
@@ -29,10 +29,8 @@ export async function decidedRequestContext(
   if (!source.requestId) return { instructions: gone };
   const [row] = await db
     .select()
-    .from(externalRequests)
-    .where(
-      and(eq(externalRequests.id, source.requestId), eq(externalRequests.assistantId, assistantId)),
-    );
+    .from(agentRequests)
+    .where(and(eq(agentRequests.id, source.requestId), eq(agentRequests.userAgentId, assistantId)));
   if (!row) return { instructions: gone };
   const payload = row.payload;
   let summary = payload.type === "proposal" ? payload.summary : payload.title;

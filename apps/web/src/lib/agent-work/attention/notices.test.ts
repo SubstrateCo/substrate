@@ -41,8 +41,7 @@ test("a question in a thread and a proposal on screen that can only be dismissed
   });
   const entries = attentionEntries(
     {
-      requests: [],
-      assistantRequests: [assistantRequest(), deletedTarget],
+      requests: [assistantRequest(), deletedTarget],
       turns: [],
       items: [],
       refreshInMs: null,
@@ -67,7 +66,11 @@ test("another decision by the same agent stays discoverable and agents are count
       requests: [
         request(),
         request({ id: "second" }),
-        request({ id: "third", userAgentId: "other", agent: { actorId: "other", name: "Nova" } }),
+        request({
+          id: "third",
+          userAgentId: "other",
+          agent: { actorId: "other", name: "Nova", avatar: "100000", provider: null },
+        }),
       ],
       turns: [],
       items: [],
@@ -86,8 +89,9 @@ describe("conversation attention", () => {
   const elsewhere = { ...assistantPlace, threadId: null, conversationId: "other" };
   const entries = attentionEntries(
     {
-      requests: [request(), request({ id: "other-request", place: elsewhere })],
-      assistantRequests: [
+      requests: [
+        request(),
+        request({ id: "other-request", place: elsewhere }),
         assistantRequest(),
         assistantRequest({ id: "other-question", place: { ...elsewhere, threadId: "root" } }),
       ],

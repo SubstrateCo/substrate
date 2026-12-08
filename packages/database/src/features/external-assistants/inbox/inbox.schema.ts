@@ -37,6 +37,8 @@ export const externalInboxItems = pgTable(
   (table) => [
     // It also serves the assistant foreign key when an assistant is deleted.
     unique("external_inbox_items_dedupe_unique").on(table.assistantId, table.dedupeKey),
+    // An agent's request names its item with the agent: the item must be that agent's.
+    unique("external_inbox_items_assistant_item_unique").on(table.id, table.assistantId),
     // The inbox list (by state, paged by ID) and the newest item of an assistant.
     index("external_inbox_items_assistant_idx").on(table.assistantId, table.id),
   ],

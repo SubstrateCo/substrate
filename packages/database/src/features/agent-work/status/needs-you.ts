@@ -9,8 +9,6 @@ import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
-import { externalRequests } from "../../external-assistants/requests/requests.schema";
-import { externalNeedsYou, openExternalRequest } from "../../external-assistants/requests/views";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { answerableBy, requestViews } from "../requests/request-views";
@@ -102,20 +100,9 @@ export function needsYouKeys(ownerUserId: string, organizationIds: string[]) {
         ${position(agentWorkItems)} AS position
       FROM ${agentWorkItems}
       WHERE ${owned(agentWorkItems)} AND ${agentWorkItems.status} = 'uncertain'
-    ), assistant_requests AS (
-      -- The owner's assistants' open requests, the Needs you list's assistantRequests.
-      SELECT ${externalRequests.organizationId} AS organization_id, ${externalRequests.id} AS id,
-        row_number() OVER (PARTITION BY ${externalRequests.organizationId}
-          ORDER BY ${externalRequests.createdAt} DESC, ${externalRequests.id} DESC) AS position
-      FROM ${externalRequests}
-      WHERE ${externalRequests.ownerUserId} = ${ownerUserId}
-        AND ${externalRequests.organizationId} = ANY(${organizations}) AND ${openExternalRequest}
     ), listed AS (
       SELECT organization_id, 'request:' || id::text AS key, user_agent_id
       FROM requests WHERE position <= ${listLimit}
-      UNION ALL
-      SELECT organization_id, 'request:' || id::text, NULL
-      FROM assistant_requests WHERE position <= ${listLimit}
       UNION ALL
       SELECT organization_id, 'turn:' || id::text, user_agent_id
       FROM turns WHERE position <= ${listLimit}
@@ -150,15 +137,12 @@ export function needsYouKeys(ownerUserId: string, organizationIds: string[]) {
 export async function queryNeedsYou(
   db: DatabaseExecutor,
   identity: SessionIdentity,
-  /** Whether the owner has an external assistant here, from the workspace read. Only then are its requests read. */
-  { externalAssistants = false }: { externalAssistants?: boolean } = {},
 ): Promise<AgentNeedsYou> {
   const now = Date.now();
-  const [requests, turns, items, assistantRequests] = await Promise.all([
+  const [requests, turns, items] = await Promise.all([
     requestViews(db, identity, answerableBy("answer")),
     attentionTurns(db, identity),
     uncertainItems(db, identity),
-    externalAssistants ? externalNeedsYou(db, identity) : [],
   ]);
   const visible = await visibleAmong(
     db,
@@ -170,7 +154,6 @@ export async function queryNeedsYou(
   );
   return {
     requests,
-    assistantRequests,
     turns: turns.map(({ turn, session, agent }): AgentAttentionTurnView => ({
       id: turn.id,
       userAgentId: turn.userAgentId,
@@ -193,7 +176,7 @@ export async function queryNeedsYou(
     // A request leaves the list when it expires. Agents come from the status list, which carries
     // its own refresh time.
     refreshInMs: earliestRefresh(
-      [...requests, ...assistantRequests].map((request) =>
+      requests.map((request) =>
         request.expiresAt ? Math.max(0, Date.parse(request.expiresAt) - now) : null,
       ),
     ),

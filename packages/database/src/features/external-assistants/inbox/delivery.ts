@@ -10,6 +10,7 @@ import type { SessionIdentity } from "../../../core/session/identity";
 import { messageReferences } from "../../../core/text/references";
 import type { MessageTrigger } from "../../agent-work/admission/admission";
 import { wakeKind } from "../../agent-work/admission/wake-kind";
+import type { agentRequests } from "../../agent-work/requests/requests.schema";
 import { liveAgentMember, visibleConversations } from "../../messaging/access";
 import {
   messagingConversations,
@@ -257,6 +258,35 @@ export async function deliverMessageToExternal(
   });
   await insertItems(db, deliveries);
   return new Set(deliveries.map((delivery) => delivery.assistantId));
+}
+
+/**
+ * The result of an external agent's request, decided by its owner, as an `answer` or
+ * `approval_result` inbox item with the request's thread when it has one. Through the inbox's own
+ * insert, which also queues the agent's wake. A harness agent's result is admitted instead.
+ */
+export async function deliverRequestResultToInbox(
+  db: DatabaseExecutor,
+  request: Pick<
+    typeof agentRequests.$inferSelect,
+    "id" | "organizationId" | "userAgentId" | "conversationId" | "threadId" | "anchorMessageId"
+  >,
+  reason: "answer" | "approval_result",
+) {
+  const sourceRef: InboxSourceRef = { requestId: request.id };
+  if (request.conversationId) sourceRef.conversationId = request.conversationId;
+  if (request.threadId) sourceRef.threadId = request.threadId;
+  if (request.anchorMessageId) sourceRef.messageId = request.anchorMessageId;
+  await insertItems(db, [
+    {
+      type: "deliver",
+      organizationId: request.organizationId,
+      assistantId: request.userAgentId,
+      reason,
+      sourceRef,
+      dedupeKey: `request:${request.id}`,
+    },
+  ]);
 }
 
 export type RecordedEvent = {

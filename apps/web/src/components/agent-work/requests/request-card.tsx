@@ -1,4 +1,4 @@
-import type { AgentRequestPayload, OwnerRequestView } from "@substrate/contracts/agent-work";
+import type { AgentRequestPayload, AgentRequestView } from "@substrate/contracts/agent-work";
 import { hiddenConversation } from "@substrate/contracts/agent-work";
 import type { RecordLabel } from "@substrate/contracts/context/input";
 import { ApiError } from "@substrate/contracts/http-result";
@@ -82,7 +82,7 @@ const labelBatch = 50;
 
 function useProposalTarget(
   organizationId: string,
-  request: OwnerRequestView,
+  request: AgentRequestView,
   { enabled = true }: { enabled?: boolean } = {},
 ): ProposalTarget | null {
   const action = enabled ? request.proposal?.action : undefined;
@@ -139,7 +139,7 @@ function RequestResult({
   request,
   link,
 }: {
-  request: OwnerRequestView;
+  request: AgentRequestView;
   link?: { link: RecordLink; label: string };
 }) {
   const { payload } = request;
@@ -320,10 +320,10 @@ function ApprovalRequest({
   );
 }
 
-/** An external assistant's request names its provider beside its name; an agent's names none. */
-function ProviderTag({ request }: { request: OwnerRequestView }) {
-  if (!("source" in request)) return null;
+/** An external agent's request names its provider beside its name; a harness agent's names none. */
+function ProviderTag({ request }: { request: AgentRequestView }) {
   const { name, provider } = request.agent;
+  if (!provider) return null;
   return <ActorKindTag actor={actorIdentity({ type: "agent", name, provider })} size="sm" />;
 }
 
@@ -331,7 +331,7 @@ export function RequestCard({
   request,
   inline = false,
 }: {
-  request: OwnerRequestView;
+  request: AgentRequestView;
   inline?: boolean;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
@@ -351,8 +351,6 @@ export function RequestCard({
     ? failure(attempt.error, failures[attempt.variables.kind])
     : undefined;
   const requestId = request.id;
-  // An assistant's request is decided on the assistants' routes.
-  const source = "source" in request ? request.source : undefined;
   const deadline = requestDeadline(request);
   // Inline in Needs you, the header names the assistant with its provider.
   const kindTag = inline ? undefined : <ProviderTag request={request} />;
@@ -407,7 +405,6 @@ export function RequestCard({
               pending={pending?.kind === "approve"}
               onClick={() =>
                 attempt.mutate({
-                  source,
                   kind: "approve",
                   requestId,
                   action: request.proposal?.action ?? null,
@@ -423,7 +420,7 @@ export function RequestCard({
             variant="outline"
             disabled={busy}
             pending={pending?.kind === "decline"}
-            onClick={() => attempt.mutate({ source, kind: "decline", requestId })}
+            onClick={() => attempt.mutate({ kind: "decline", requestId })}
           >
             {deleted ? "Dismiss" : "Decline"}
           </PendingButton>
@@ -448,7 +445,6 @@ export function RequestCard({
             pendingOptionId={pending?.kind === "option" ? pending.optionId : undefined}
             onRespond={(optionId) =>
               attempt.mutate({
-                source,
                 kind: "respond",
                 requestId,
                 response: { type: "approval", optionId },
@@ -460,9 +456,7 @@ export function RequestCard({
             key={request.id}
             payload={payload}
             pending={busy}
-            onSubmit={(response) =>
-              attempt.mutate({ source, kind: "respond", requestId, response })
-            }
+            onSubmit={(response) => attempt.mutate({ kind: "respond", requestId, response })}
           />
         )}
         <RequestError message={error} />

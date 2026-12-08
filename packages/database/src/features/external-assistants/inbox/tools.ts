@@ -254,7 +254,8 @@ export function externalInboxTools(ctx: RepositoryContext, assistant: ExternalAs
       if (row) checkRevision(row, input.expectedRevision);
       // What an agent's background turn may not do (publishingTools.reply): ask the owner, or
       // share files with the destination's readers. A post with to stays open to every item.
-      if (input.ask) checkOwnerItem(row, "reply with ask");
+      // The question's origin is that item, as an agent's is its turn.
+      const askingItemId = input.ask ? checkOwnerItem(row, "reply with ask") : null;
       if (input.attachments?.length) checkOwnerItem(row, "reply with attachments");
       const target = await replyTarget(input, row);
       const message = await sendMessageAs(
@@ -315,14 +316,20 @@ export function externalInboxTools(ctx: RepositoryContext, assistant: ExternalAs
           effectsFor(db).hint({ audience: realtimeKeys.user(assistant.userId), domain: "agents" });
       }
       // One question for the owner, shown under this reply. The answer comes as an answer item.
-      const questionId = input.ask
-        ? await askOwner(ctx, assistant, input.ask, {
-            conversationId: message.conversationId,
-            threadId: message.threadId,
-            anchorMessageId: message.id,
-            sourceItemId: row?.id ?? null,
-          })
-        : null;
+      const questionId =
+        input.ask && askingItemId
+          ? await askOwner(
+              ctx,
+              assistant,
+              input.ask,
+              {
+                conversationId: message.conversationId,
+                threadId: message.threadId,
+                anchorMessageId: message.id,
+              },
+              askingItemId,
+            )
+          : null;
       return {
         messageId: message.id,
         conversationId: message.conversationId,

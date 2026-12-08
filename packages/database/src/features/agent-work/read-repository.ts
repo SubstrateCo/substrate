@@ -12,12 +12,6 @@ import type {
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import {
-  approveExternalProposal,
-  declineExternalProposal,
-  respondToExternalRequest,
-} from "../external-assistants/requests/decisions";
-import { externalConversationRequests } from "../external-assistants/requests/views";
-import {
   cancelWakeItem,
   discardItem,
   dismissTurn,
@@ -65,8 +59,6 @@ import { statusViews } from "./status/status";
 export function createAgentWorkReadRepository(
   context: RepositoryContext,
   identity: SessionIdentity,
-  /** Whether the owner has an external assistant here: only then are its requests read. */
-  { externalAssistants = false }: { externalAssistants?: boolean } = {},
 ) {
   const { db } = context;
   const turnCommand =
@@ -88,22 +80,12 @@ export function createAgentWorkReadRepository(
   return {
     listConversationRequests: (conversationId: string) =>
       queryConversationRequests(db, identity, conversationId),
-    /** The owner's assistants' requests in the conversation; no read without an assistant. */
-    listConversationAssistantRequests: async (conversationId: string) =>
-      externalAssistants ? externalConversationRequests(db, identity, conversationId) : [],
-    listNeedsYou: () => queryNeedsYou(db, identity, { externalAssistants }),
+    listNeedsYou: () => queryNeedsYou(db, identity),
     listStatus: () => statusViews(db, identity),
     agentActivity: (userAgentId: string, cursor?: string, filters: AgentActivityFilters = {}) =>
       agentActivity(context, identity, userAgentId, cursor, filters),
-    async conversationWork(conversationId: string) {
-      const work = await conversationWork(context, identity, conversationId);
-      // After its access check: the owner's assistants' requests in the same threads.
-      if (!externalAssistants) return work;
-      return {
-        ...work,
-        assistantRequests: await externalConversationRequests(db, identity, conversationId),
-      };
-    },
+    conversationWork: (conversationId: string) =>
+      conversationWork(context, identity, conversationId),
     turn: (turnId: string) => ownerTurn(context, identity, turnId),
     async listRoutines(userAgentId: string) {
       await requireOwnedAgent(db, identity, userAgentId);
@@ -113,12 +95,6 @@ export function createAgentWorkReadRepository(
       respondToRequestInTransaction(db, identity, requestId, response),
     approveProposal: (requestId: string) => approveProposalInTransaction(db, identity, requestId),
     declineProposal: (requestId: string) => declineProposalInTransaction(db, identity, requestId),
-    respondToAssistantRequest: (requestId: string, response: AgentRequestResponse) =>
-      respondToExternalRequest(db, identity, requestId, response),
-    approveAssistantProposal: (requestId: string) =>
-      approveExternalProposal(db, identity, requestId),
-    declineAssistantProposal: (requestId: string) =>
-      declineExternalProposal(db, identity, requestId),
     stopTurn: turnCommand(stopTurn),
     retryTurn: turnCommand((tx, scope, id) => retryTurn(tx, scope, id)),
     dismissTurn: turnCommand((tx, scope, id) => dismissTurn(tx, scope, id)),

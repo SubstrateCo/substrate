@@ -106,8 +106,9 @@ function messageWorkLookups(
   agentOf: (item: AgentWorkItemView) => string,
 ) {
   const openRequests = new Map<string, AgentRequestView>();
+  // An external agent's request has no turn: it shows under its own message instead.
   for (const request of requests)
-    if (isOpenRequest(request) && !openRequests.has(request.turnId))
+    if (isOpenRequest(request) && request.turnId && !openRequests.has(request.turnId))
       openRequests.set(request.turnId, request);
   const outputs = new Set(
     turns.flatMap((turn) =>
@@ -225,12 +226,7 @@ export function ConversationAgentWork({
       threadId,
     );
     const waitingItems = itemPlacements(items, turns, conversation.id);
-    // The owner's assistants' questions show under the replies that asked them, as agents' do.
-    const cards = requestPlacements(
-      [...(requests.data ?? []), ...(work.data?.assistantRequests ?? [])],
-      anchors,
-      conversation.id,
-    );
+    const cards = requestPlacements(requests.data ?? [], anchors, conversation.id);
     const agentOf = (item: AgentWorkItemView) => sessions.get(item.sessionId)?.userAgentId ?? "";
     const { openRequest, outputs, itemsByAgent, uncertainIds } = messageWorkLookups(
       turns,

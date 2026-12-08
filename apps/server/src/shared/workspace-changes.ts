@@ -25,14 +25,6 @@ export function changesWorkspace(
 ) {
   let changed = false;
   for (const hint of hints) {
-    // The cached workspace says whether its person owns an external assistant, which decides
-    // whether owner views read assistant requests. Every change to a person's assistants sends
-    // them an agents hint, so it forgets their cached workspaces; the next request reads them
-    // again. Agents hints come from settings changes, not from work, so this stays rare.
-    if (hint.domain === "agents" && hint.audience?.[0] === "user") {
-      forget?.({ userId: hint.audience[1] });
-      continue;
-    }
     if (!changesIdentity(hint)) continue;
     changed = true;
     const audience = hint.audience;

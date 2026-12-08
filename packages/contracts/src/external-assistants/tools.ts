@@ -11,6 +11,7 @@ import {
   type ToolDefinition,
 } from "../agent-tools/tools/shared.ts";
 import { proposalOutcome } from "../agent-work/requests/proposals.ts";
+import { agentRequestKinds, agentRequestStatuses } from "../agent-work/requests/requests.ts";
 import { appIds } from "../apps/index.ts";
 import { entityTypes } from "../records/registry.ts";
 import { signalUrlStatuses } from "./configuration.ts";
@@ -18,7 +19,6 @@ import { adaptText, ownerItemRule, type TextChange } from "./descriptions.ts";
 import { externalFileTools } from "./file-tools.ts";
 import { inboxItem } from "./inbox.ts";
 import { externalProviders } from "./providers.ts";
-import { externalRequestKinds, externalRequestStatuses } from "./requests.ts";
 import { z } from "zod";
 
 const signalUrlStatus = z.enum(signalUrlStatuses);
@@ -67,8 +67,8 @@ const subscriptionEvent = z.object({
 /** A request the owner decided, as an approval_result or answer item reports it. */
 const decidedRequest = z.object({
   id,
-  kind: z.enum(externalRequestKinds),
-  status: z.enum(externalRequestStatuses),
+  kind: z.enum(agentRequestKinds),
+  status: z.enum(agentRequestStatuses),
   summary: z.string().describe("The call you proposed, or the question you asked."),
   tool: z.string().nullable().describe("The operation you proposed; null for a question."),
   decision: z.enum(["approved", "declined", "answered"]),

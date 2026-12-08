@@ -227,9 +227,7 @@ class WorkspaceRepositories extends ActorRepositories {
     this.focus = createFocusRepository(context, identity, resolved.admin);
     this.notificationPreferences = notificationPreferencesRepository(context, identity);
     this.files = createAttachmentRepository(context);
-    this.agentWork = createAgentWorkReadRepository(context, identity, {
-      externalAssistants: resolved.externalAssistants,
-    });
+    this.agentWork = createAgentWorkReadRepository(context, identity);
     this.organizations = organizationRepository(context, identity);
     const connections = connectionRepository(context.db, identity);
     this.connections = {
@@ -408,7 +406,6 @@ function standalone(
     connections: domain("connections", ["list"]),
     agentWork: domain("agentWork", [
       "listConversationRequests",
-      "listConversationAssistantRequests",
       "listNeedsYou",
       "listStatus",
       "agentActivity",

@@ -19,13 +19,14 @@ import { externalAssistants } from "../../../core/actors/external-assistants.sch
 import { createActor } from "../../../core/actors/provisioning/provisioning";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import { apikey } from "../../../core/authentication/api-keys.schema";
-import { effectsFor, type Committed } from "../../../core/effects";
+import type { Committed } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { member } from "../../../core/organizations/schema";
 import { AccessDeniedError, ValidationError, violatedConstraint } from "../../../errors";
+import { cancelAgentRequests } from "../../agent-work/requests/decisions";
+import { agentChanged, writeOwnAgent, type AgentOwner } from "../../agents/repository";
 import { deleteAgentDirectMessages } from "../../messaging/conversations/direct-messages/agent-dms";
 import { endSignalUrl, signalUrlStatusOf } from "../receiving/receiving";
-import { cancelAssistantRequests } from "../requests/requests";
 import { deleteWakeChannels, webhookStatus, webhookSummaryOf } from "../wake/channels";
 import {
   endEventSubscriptions,
@@ -139,17 +140,9 @@ export function createExternalAssistantRepository(
       eq(externalAssistants.userAgentId, id),
       exists(db.select({ id: userAgents.id }).from(userAgents).where(own(id))),
     );
-  /**
-   * `shown` is true when members see the change: the assistant's name, look or whether it is on.
-   */
-  function changed(tx: DatabaseExecutor, shown: boolean) {
-    effectsFor(tx).hint({ audience: realtimeKeys.user(userId), domain: "agents" });
-    if (shown)
-      effectsFor(tx).hint({
-        audience: realtimeKeys.organization(organizationId),
-        domain: "profile",
-      });
-  }
+  /** The agents' own change hint: members see the name, look and whether it is on. */
+  const changed = (tx: DatabaseExecutor, shown: boolean) => agentChanged(tx, userId, shown);
+  const owner: AgentOwner = { userId, kind: "external", organizationId };
   function select(tx: DatabaseExecutor, where: ReturnType<typeof own>) {
     return tx
       .select({
@@ -228,7 +221,7 @@ export function createExternalAssistantRepository(
           .values({ userAgentId: id, label: input.label ?? null })
           .returning();
         await createActor(tx, { organizationId, type: "agent", userAgentId: id });
-        changed(tx, true);
+        await changed(tx, true);
         return configuration(row!, connection!, null, "missing", null, null);
       });
     },
@@ -245,32 +238,26 @@ export function createExternalAssistantRepository(
         values.avatarCode = input.avatar;
       }
       if (!Object.keys(values).length && input.label === undefined) return read(db, input.id);
-      const [row] = Object.keys(values).length
-        ? await db
-            .update(userAgents)
-            .set(values)
-            .where(own(input.id))
-            .returning({ id: userAgents.id })
-        : await db.select({ id: userAgents.id }).from(userAgents).where(own(input.id));
-      if (!row) throw new AccessDeniedError();
-      if (input.label !== undefined)
-        await db
+      // The fields every agent has go through the agents' one write; the label is connection data.
+      let shown = false;
+      if (Object.keys(values).length)
+        ({ shown } = await writeOwnAgent(db, owner, input.id, values));
+      if (input.label !== undefined) {
+        const [connection] = await db
           .update(externalAssistants)
           .set({ label: input.label })
-          .where(eq(externalAssistants.userAgentId, row.id));
+          .where(ownConnection(input.id))
+          .returning({ id: externalAssistants.userAgentId });
+        if (!connection) throw new AccessDeniedError();
+      }
       // A turned-off assistant's requests can no longer be approved or answered.
       if (input.enabled === false) {
-        await cancelAssistantRequests(db, { assistantId: row.id, userId, organizationId });
+        await cancelAgentRequests(db, { userAgentId: input.id, userId, organizationId });
         // Its client subscribed with a credential that stops working now.
-        await endEventSubscriptions(db, row.id, "revoked");
+        await endEventSubscriptions(db, input.id, "revoked");
       }
-      changed(
-        db,
-        values.name !== undefined ||
-          values.enabled !== undefined ||
-          values.avatarCode !== undefined,
-      );
-      return read(db, row.id);
+      await changed(db, shown);
+      return read(db, input.id);
     },
     /**
      * Removes the assistant and ends its key. Its actor stays, so the messages it wrote keep
@@ -278,12 +265,10 @@ export function createExternalAssistantRepository(
      */
     async remove(id: string): Promise<null> {
       return db.transaction(async (tx) => {
-        const [row] = await tx
-          .update(userAgents)
-          .set({ deletedAt: new Date(), enabled: false })
-          .where(own(id))
-          .returning({ id: userAgents.id });
-        if (!row) throw new AccessDeniedError();
+        const { row } = await writeOwnAgent(tx, owner, id, {
+          deletedAt: new Date(),
+          enabled: false,
+        });
         // Deleting the key row also clears `api_key_id` (ON DELETE SET NULL).
         await deleteAssistantKeys(tx, userId, row.id);
         await removeExternalOAuthConnection(tx, userId, row.id);
@@ -291,8 +276,8 @@ export function createExternalAssistantRepository(
         // The owner's webhook key goes with the assistant: nothing sends to it again.
         await deleteWakeChannels(tx, row.id);
         await deleteAgentDirectMessages(tx, userId, row.id);
-        await cancelAssistantRequests(tx, { assistantId: row.id, userId, organizationId });
-        changed(tx, true);
+        await cancelAgentRequests(tx, { userAgentId: row.id, userId, organizationId });
+        await changed(tx, true);
         return null;
       });
     },
@@ -339,7 +324,7 @@ export function createExternalAssistantRepository(
         await endSignalUrl(tx, row.id, "credential_replaced");
         // The old key's event subscriptions end with it; the client subscribes again with the new.
         await endEventSubscriptions(tx, row.id, "revoked");
-        changed(tx, false);
+        await changed(tx, false);
         return { key: created.key, keyPrefix: shownKeyPart(created.key) };
       });
     },

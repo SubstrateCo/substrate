@@ -166,8 +166,9 @@ export async function requestAnswersForDevice(
       ),
     )
     .orderBy(asc(agentRequests.resolvedAt), asc(agentRequests.id));
-  return rows.flatMap(({ response, nativeRequestId, ...row }) =>
-    response && nativeRequestId ? [{ ...row, nativeRequestId, response }] : [],
+  // A blocking request has a native callback, so it comes from a turn (agent_request_origin_check).
+  return rows.flatMap(({ response, nativeRequestId, turnId, ...row }) =>
+    response && nativeRequestId && turnId ? [{ ...row, turnId, nativeRequestId, response }] : [],
   );
 }
 

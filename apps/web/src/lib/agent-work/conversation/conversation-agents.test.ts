@@ -8,7 +8,12 @@ test("an agent that left the conversation still shows its owner's work here", ()
   const agents = conversationAgents({
     ...empty,
     turns: [turn({ userAgentId: "left" })],
-    requests: [request({ userAgentId: "asked", agent: { actorId: "x", name: "Asker" } })],
+    requests: [
+      request({
+        userAgentId: "asked",
+        agent: { actorId: "x", name: "Asker", avatar: "100000", provider: null },
+      }),
+    ],
     statuses: [
       status({ userAgentId: "left", agent: { actorId: "y", name: "Leaver" } }),
       status({ userAgentId: "live", liveConversationId: conversationId }),

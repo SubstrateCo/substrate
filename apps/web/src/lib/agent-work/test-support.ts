@@ -9,7 +9,6 @@ import {
   type AgentWorkTurnView,
   type SubscriptionView,
 } from "@substrate/contracts/agent-work";
-import type { ExternalVisibleRequestView } from "@substrate/contracts/external-assistants";
 
 export const conversationId = "conversation";
 
@@ -74,7 +73,7 @@ export function request(fields: Partial<AgentVisibleRequestView> = {}): AgentVis
   return {
     id: "request",
     userAgentId: "agent",
-    agent: { actorId: "actor", name: "Researcher" },
+    agent: { actorId: "actor", name: "Researcher", avatar: "100000", provider: null },
     sessionKey: sessionKeys.dm(conversationId),
     turnId: "turn",
     kind: "question",
@@ -198,16 +197,20 @@ export const assistantPlace = {
   threadId: "root",
   conversationName: "Research Muse",
   anchorMessageId: "reply",
-} as const satisfies ExternalVisibleRequestView["place"];
+} as const satisfies AgentVisibleRequestView["place"];
 
-/** An external assistant's question under its reply in the thread of `root`. */
+/**
+ * An external agent's question under its reply in the thread of `root`: an agent request from an
+ * inbox item, so without a turn or session.
+ */
 export function assistantRequest(
-  fields: Partial<ExternalVisibleRequestView> = {},
-): ExternalVisibleRequestView {
+  fields: Partial<AgentVisibleRequestView> = {},
+): AgentVisibleRequestView {
   return {
-    source: "assistant",
     id: "assistant-request",
-    assistantId: "assistant",
+    userAgentId: "assistant",
+    turnId: null,
+    sessionKey: null,
     agent: {
       actorId: "assistant-actor",
       name: "Research Muse",

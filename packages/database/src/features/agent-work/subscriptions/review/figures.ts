@@ -83,7 +83,8 @@ export async function subscriptionFigures(
     )
     .groupBy(agentRequests.sessionKey);
   for (const row of proposals) {
-    const entry = figures.get(byKey.get(row.key)!);
+    // Selected by session key: each row has one.
+    const entry = row.key ? figures.get(byKey.get(row.key)!) : undefined;
     if (entry) {
       entry.proposalsApproved = row.proposalsApproved;
       entry.proposalsDeclined = row.proposalsDeclined;

@@ -1,33 +1,10 @@
-import type { RequestProposalView } from "../agent-work/requests/request-views.ts";
-import type { AgentRequestPayload, AgentRequestStatus } from "../agent-work/requests/requests.ts";
-import type { AgentAvatarCode } from "../agents/avatar.ts";
 import { executeInput } from "../harness-runtime/mcp/discovery.ts";
-import type { AgentRequestResponse } from "../harness-runtime/requests.ts";
-import type { ExternalProvider } from "./providers.ts";
 import { z } from "zod";
 
-/**
- * What an external assistant asks of its owner: a call that waits for approval, or one question
- * under its reply. Both are answered later, in the app; the result reaches the assistant as an
- * inbox item.
+/*
+ * An external agent's questions and proposals are agent requests (`agent_requests`), whose origin
+ * is an inbox item instead of a turn. Their result reaches the agent as an inbox item.
  */
-export const externalRequestKinds = ["proposal", "question"] as const;
-export type ExternalRequestKind = (typeof externalRequestKinds)[number];
-
-/**
- * The request machine's states that an asynchronous request reaches. An assistant has no native
- * callback, so the blocking states (delivered, orphaned, undelivered) never apply.
- */
-export const externalRequestStatuses = [
-  "pending",
-  "resolved",
-  "executing",
-  "executed",
-  "failed",
-  "cancelled",
-  "expired",
-] as const satisfies readonly AgentRequestStatus[];
-export type ExternalRequestStatus = (typeof externalRequestStatuses)[number];
 
 const day = 86_400_000;
 
@@ -76,49 +53,3 @@ export const approvalPendingResult = z.object({
   message: z.string(),
 });
 export type ApprovalPendingResult = z.output<typeof approvalPendingResult>;
-
-/** Where a request is shown, as its owner can see it now; the agent requests' rule. */
-type ExternalRequestPlace =
-  | {
-      access: "visible";
-      conversationId: string;
-      threadId: string | null;
-      conversationName: string;
-      /** The assistant's message the card renders under. */
-      anchorMessageId: string | null;
-    }
-  | { access: "hidden" }
-  | { access: "none" };
-
-interface ExternalRequestViewBase {
-  /** Tells an assistant's request from an agent's in a mixed list. */
-  source: "assistant";
-  id: string;
-  assistantId: string;
-  agent: { actorId: string; name: string; avatar: AgentAvatarCode; provider: ExternalProvider };
-  kind: ExternalRequestKind;
-  /** Always async: the assistant does not wait for the answer. */
-  mode: "async";
-  status: ExternalRequestStatus;
-  createdAt: string;
-  resolvedAt: string | null;
-  expiresAt: string | null;
-}
-
-export interface ExternalVisibleRequestView extends ExternalRequestViewBase {
-  place: Exclude<ExternalRequestPlace, { access: "hidden" }>;
-  payload: AgentRequestPayload;
-  response: AgentRequestResponse | null;
-  /** Proposals only. Null when a conversation the action names is hidden from the owner. */
-  proposal: RequestProposalView | null;
-}
-
-/** A request whose conversation the owner cannot open: no payload, response or proposal. */
-export interface ExternalHiddenRequestView extends ExternalRequestViewBase {
-  place: { access: "hidden" };
-  payload?: never;
-  response?: never;
-  proposal?: never;
-}
-
-export type ExternalRequestView = ExternalVisibleRequestView | ExternalHiddenRequestView;

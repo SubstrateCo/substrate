@@ -1,4 +1,4 @@
-import type { AgentRequestView, OwnerRequestView } from "@substrate/contracts/agent-work";
+import type { AgentRequestView } from "@substrate/contracts/agent-work";
 
 /**
  * How a request ended, for its result: a short status in one of a few tones, and the reason or
@@ -27,11 +27,11 @@ const outcome = (
  * A proposal that can no longer run: a record it names was deleted, so the owner can only dismiss
  * it. It still needs the owner, under the wording of work to look at rather than to approve.
  */
-export function requestCannotRun(request: OwnerRequestView) {
+export function requestCannotRun(request: AgentRequestView) {
   return isOpenRequest(request) && !!request.proposal?.deletedRecordIds.length;
 }
 
-export function requestOutcome(request: OwnerRequestView): RequestOutcome {
+export function requestOutcome(request: AgentRequestView): RequestOutcome {
   const result = request.proposal?.outcome;
   if (result?.status === "declined")
     return result.reason === "target_deleted"
@@ -69,7 +69,7 @@ export function requestOutcome(request: OwnerRequestView): RequestOutcome {
 }
 
 /** The owner's answer, as the result's second line. */
-function requestAnswer(request: OwnerRequestView) {
+function requestAnswer(request: AgentRequestView) {
   const response = request.response;
   const payload = request.payload;
   if (payload?.type === "approval" && response?.type === "approval") {

@@ -1,4 +1,5 @@
 import { requestMachine, type AgentRequestView } from "@substrate/contracts/agent-work";
+import type { AgentAvatarCode } from "@substrate/contracts/agents";
 
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
@@ -50,7 +51,12 @@ export async function requestViews(
     .with(visible)
     .select({
       request: agentRequests,
-      agent: { actorId: actors.entityId, name: userAgents.name },
+      agent: {
+        actorId: actors.entityId,
+        name: userAgents.name,
+        avatar: sql<AgentAvatarCode>`${userAgents.avatarCode}`,
+        provider: userAgents.provider,
+      },
       conversationName: sql<
         string | null
       >`case when ${messagingConversations.id} is null then null else ${conversationDisplayName(db, identity)} end`,

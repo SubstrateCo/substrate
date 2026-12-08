@@ -19,6 +19,7 @@ import { dmTurn, threadTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
+import { createAsyncRequest } from "./async-requests";
 import { approveProposalInTransaction, declineProposalInTransaction } from "./decisions";
 import { expect, spyOn, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
@@ -41,6 +42,24 @@ const wakesFor = (requestId: string) =>
     .from(agentWorkItems)
     .innerJoin(agentSessions, eq(agentSessions.id, agentWorkItems.sessionId))
     .where(sql`${agentWorkItems.sourceRef}->>'requestId' = ${requestId}`);
+
+test("a harness agent's request without a turn is refused: only an external agent asks without one", async () => {
+  const { agent, owner } = await agentWorkFixture(f);
+  const refused = await rejection(
+    createAsyncRequest(f.db, {
+      organizationId: owner.organizationId,
+      userAgentId: agent.agentId,
+      ownerUserId: owner.userId,
+      agentActorEntityId: agent.actorId,
+      origin: { itemId: null },
+      place: { conversationId: null, threadId: null, anchorMessageId: null },
+      request: { kind: "question", payload: approval },
+    }),
+  );
+  expect(refused).toBeInstanceOf(ValidationError);
+  expect(refused.message).toContain("needs the turn");
+  expect(await f.db.select().from(agentRequests)).toEqual([]);
+});
 
 async function blocking() {
   const fixture = await agentWorkFixture(f);

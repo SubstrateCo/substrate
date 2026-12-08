@@ -97,14 +97,7 @@ export {
   approvalPendingResult,
   externalApprovalDescription,
   externalExecuteInput,
-  externalRequestKinds,
   externalRequestLimits,
-  externalRequestStatuses,
   type ApprovalPendingResult,
-  type ExternalHiddenRequestView,
-  type ExternalRequestKind,
-  type ExternalRequestStatus,
-  type ExternalRequestView,
-  type ExternalVisibleRequestView,
 } from "./requests.ts";
 export { externalServerTool, externalToolSchemas, ownerItemRule } from "./descriptions.ts";

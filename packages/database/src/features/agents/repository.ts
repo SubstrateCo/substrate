@@ -6,6 +6,7 @@ import {
   type AgentConfiguration,
   type SaveAgentValues,
   type AgentAvatarCode,
+  type AgentKind,
   type ListAgentsInput,
 } from "@substrate/contracts/agents";
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
@@ -47,6 +48,61 @@ function configuration(row: typeof userAgents.$inferSelect): AgentConfiguration 
   return result;
 }
 
+/** Whose agent a write may change: the owner's, of one kind, and with `organizationId` there only. */
+export interface AgentOwner {
+  userId: string;
+  kind: AgentKind;
+  organizationId?: string;
+}
+
+const ownedBy = (owner: AgentOwner, id: string) =>
+  and(
+    eq(userAgents.id, id),
+    eq(userAgents.userId, owner.userId),
+    eq(userAgents.kind, owner.kind),
+    owner.organizationId ? eq(userAgents.organizationId, owner.organizationId) : undefined,
+    isNull(userAgents.deletedAt),
+  );
+
+/**
+ * The one write of an owner's agent, of either kind: each kind's settings write only their own
+ * fields through it. `shown` says whether members see the change: the agent's name, look or whether
+ * it is on, read from the update's RETURNING old.*.
+ */
+export async function writeOwnAgent(
+  db: DatabaseExecutor,
+  owner: AgentOwner,
+  id: string,
+  values: Partial<typeof userAgents.$inferInsert>,
+) {
+  const [updated] = await db
+    .update(userAgents)
+    .set(values)
+    .where(ownedBy(owner, id))
+    .returning({
+      ...getTableColumns(userAgents),
+      previousName: sql<string>`old.name`,
+      previousEnabled: sql<boolean>`old.enabled`,
+      previousAvatar: sql<string>`old.avatar_code`,
+    });
+  if (!updated) throw new AccessDeniedError();
+  const { previousName, previousEnabled, previousAvatar, ...row } = updated;
+  const shown =
+    previousName !== row.name ||
+    previousEnabled !== row.enabled ||
+    previousAvatar !== row.avatarCode;
+  return { row, shown };
+}
+
+/**
+ * Tells the owner's clients that one of their agents changed, and the members who show the agent
+ * when `shown`; run settings and connections are the owner's alone.
+ */
+export async function agentChanged(db: DatabaseExecutor, userId: string, shown: boolean) {
+  if (!shown) return effectsFor(db).hint({ audience: realtimeKeys.user(userId), domain: "agents" });
+  for (const hint of await agentRefreshHints(db, userId)) effectsFor(db).hint(hint);
+}
+
 /**
  * `installationId` names the calling desktop, when the request came from one.
  * `organizationId` is the session's active organization: lists default to it, and new agents
@@ -75,11 +131,8 @@ export function createAgentRepository(
    * `shown` is false when the change is seen only by the owner (home device, triggers): other
    * members show the agent's name and picture, not its run settings.
    */
-  async function changed(tx = db, shown = true) {
-    if (!shown)
-      return effectsFor(tx).hint({ audience: realtimeKeys.user(userId), domain: "agents" });
-    for (const hint of await agentRefreshHints(tx, userId)) effectsFor(tx).hint(hint);
-  }
+  const changed = (tx = db, shown = true) => agentChanged(tx, userId, shown);
+  const harnessOwner: AgentOwner = { userId, kind: "harness" };
   async function currentDevice() {
     return installationId ? findDevice(db, userId, installationId) : null;
   }
@@ -92,12 +145,7 @@ export function createAgentRepository(
       harnessAgent,
     );
   async function updateOwnAgent(id: string, values: Partial<typeof userAgents.$inferInsert>) {
-    const [row] = await db
-      .update(userAgents)
-      .set(values)
-      .where(ownAgent(id))
-      .returning({ id: userAgents.id });
-    if (!row) throw new AccessDeniedError();
+    await writeOwnAgent(db, harnessOwner, id, values);
     await changed(db, false);
     return null;
   }
@@ -196,22 +244,8 @@ export function createAgentRepository(
       // setAvatar); the update's RETURNING old.* tells whether a save changed them.
       let shown = true;
       let row: typeof userAgents.$inferSelect | undefined;
-      if (id) {
-        const [updated] = await db
-          .update(userAgents)
-          .set(values)
-          .where(ownAgent(id))
-          .returning({
-            ...getTableColumns(userAgents),
-            previousName: sql<string>`old.name`,
-            previousEnabled: sql<boolean>`old.enabled`,
-          });
-        if (updated) {
-          const { previousName, previousEnabled, ...current } = updated;
-          shown = previousName !== current.name || previousEnabled !== current.enabled;
-          row = current;
-        }
-      } else [row] = await createAgent(values);
+      if (id) ({ row, shown } = await writeOwnAgent(db, harnessOwner, id, values));
+      else [row] = await createAgent(values);
       if (!row) throw new AccessDeniedError();
       if (!row.enabled) await endAgentTurns(db, row.id);
       // An enabled agent's routines may be due already.
@@ -251,12 +285,7 @@ export function createAgentRepository(
       });
     },
     async setAvatar(id: string, avatar: AgentAvatarCode): Promise<AgentConfiguration> {
-      const [row] = await db
-        .update(userAgents)
-        .set({ avatarCode: avatar })
-        .where(ownAgent(id))
-        .returning();
-      if (!row) throw new AccessDeniedError();
+      const { row } = await writeOwnAgent(db, harnessOwner, id, { avatarCode: avatar });
       await changed();
       return configuration(row);
     },

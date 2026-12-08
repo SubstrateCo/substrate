@@ -42,8 +42,7 @@ export function publishingTools(
     userAgentId: agent.userAgentId,
     ownerUserId: identity.userId,
     agentActorEntityId: agent.entityId,
-    sessionKey: turn.sessionKey,
-    turnId: turn.turnId,
+    origin: { turnId: turn.turnId, sessionKey: turn.sessionKey },
   };
   /**
    * A background turn whose place has no thread, such as a routine run: its first reply is a new

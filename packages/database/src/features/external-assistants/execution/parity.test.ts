@@ -226,7 +226,7 @@ test("list_notifications reads the owner's feed, as for an agent", async () => {
 });
 
 test("move_messages waits for the owner: approval runs it once, a decline runs nothing", async () => {
-  const assistant = await externalAssistant(f);
+  const { assistant, itemId } = await ownerItem();
   const alice = f.messaging("alice");
   const channel = await alice.createConversation({ kind: "channel", name: "ops" });
   await joinConversation(f, channel.id, assistant);
@@ -241,23 +241,21 @@ test("move_messages waits for the owner: approval runs it once, a decline runs n
         .where(eq(messagingMessages.id, id))
     )[0]!.threadId;
   const propose = (messageId: string) =>
-    call<ApprovalPendingResult>(assistant, "move_messages", {
-      requestId: requestId(),
-      messageIds: [messageId],
-      to: "thread",
-      threadId: root.id,
-    });
+    call<ApprovalPendingResult>(
+      assistant,
+      "move_messages",
+      { requestId: requestId(), messageIds: [messageId], to: "thread", threadId: root.id },
+      itemId,
+    );
   const approved = await propose(first.id);
   expect(approved.status).toBe("approval_pending");
   expect(await threadOf(first.id)).toBeNull();
   const work = await ownerAgentWork(f.db, owner());
-  expect((await work.approveAssistantProposal(approved.requestId)).result.status).toBe("executed");
+  expect((await work.approveProposal(approved.requestId)).result.status).toBe("executed");
   expect(await threadOf(first.id)).toBe(root.id);
-  expect(await rejection(work.approveAssistantProposal(approved.requestId))).toBeInstanceOf(
-    ConflictError,
-  );
+  expect(await rejection(work.approveProposal(approved.requestId))).toBeInstanceOf(ConflictError);
 
   const declined = await propose(second.id);
-  await work.declineAssistantProposal(declined.requestId);
+  await work.declineProposal(declined.requestId);
   expect(await threadOf(second.id)).toBeNull();
 });

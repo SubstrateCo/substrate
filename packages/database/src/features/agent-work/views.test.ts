@@ -4,7 +4,7 @@ import type { agentRequests } from "./requests/requests.schema";
 import { toRequestView } from "./views";
 import { expect, test } from "bun:test";
 
-const agent = { actorId: "actor", name: "Research" };
+const agent = { actorId: "actor", name: "Research", avatar: "100000", provider: null };
 const created = new Date("2026-01-01T00:00:00Z");
 const request: typeof agentRequests.$inferSelect = {
   id: "request",
@@ -14,6 +14,7 @@ const request: typeof agentRequests.$inferSelect = {
   agentActorEntityId: "actor",
   sessionKey: sessionKeys.thread("root"),
   turnId: "turn",
+  sourceItemId: null,
   kind: "proposal",
   mode: "async",
   nativeRequestId: null,

@@ -4,7 +4,6 @@ import { ValidationError } from "../../../errors";
 import { measureDatabaseWork } from "../../../measurement";
 import { createRepositories } from "../../../repositories";
 import { setupDatabase } from "../../../testing/database/database";
-import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { executeExternalTool, type ExternalToolArguments } from "../execution/execution";
 import { asAssistant, assistantDm, externalAssistant, inboxOf } from "../inbox/test-support";
@@ -54,7 +53,7 @@ test("the owner's conversation work lists the assistant's question under its rep
     ask: { question: "Archive the follow-ups too?" },
   });
   const work = await conversationWork(x.dm.id);
-  expect(work.assistantRequests).toEqual([
+  expect(work.requests).toEqual([
     expect.objectContaining({
       id: asked.questionId,
       place: expect.objectContaining({ access: "visible", anchorMessageId: asked.messageId }),
@@ -65,7 +64,7 @@ test("the owner's conversation work lists the assistant's question under its rep
 test("a call that names its item waits in that item's thread, under the owner's message", async () => {
   const x = await workingOnItem();
   const pending = await x.execute(x.deletion, x.item.id);
-  const [view] = (await conversationWork(x.dm.id)).assistantRequests ?? [];
+  const [view] = (await conversationWork(x.dm.id)).requests;
   expect(view).toMatchObject({
     id: pending.requestId,
     kind: "proposal",
@@ -79,9 +78,9 @@ test("a call that names its item waits in that item's thread, under the owner's 
   // Without the item, the request has no thread: Needs you lists it with no conversation.
   const unplaced = await x.execute(x.deletion);
   const work = await (await createRepositories(f.db).forSession(owner())).agentWork.listNeedsYou();
-  expect(
-    work.assistantRequests?.find((request) => request.id === unplaced.requestId),
-  ).toMatchObject({ place: { access: "none" } });
+  expect(work.requests.find((request) => request.id === unplaced.requestId)).toMatchObject({
+    place: { access: "none" },
+  });
   // An item of another assistant anchors nothing.
   const other = await workingOnItem();
   expect(await rejection(x.execute(x.deletion, other.item.id))).toBeInstanceOf(ValidationError);
@@ -95,32 +94,26 @@ test("a proposal names the records deleted after it was proposed, and only those
     x.item.id,
   );
   const proposal = async () =>
-    (await conversationWork(x.dm.id)).assistantRequests?.find(
-      (request) => request.id === pending.requestId,
-    )?.proposal;
+    (await conversationWork(x.dm.id)).requests.find((request) => request.id === pending.requestId)
+      ?.proposal;
   expect(await proposal()).toMatchObject({ deletedRecordIds: [] });
   await x.alice.tasks.delete(x.task.entityId, x.project.entityId);
   // The owner could open the task when it was proposed: the card says it was deleted.
   expect(await proposal()).toMatchObject({ deletedRecordIds: [x.task.entityId] });
 });
 
-test("the conversation work reads assistant requests in one statement, only for an owner with an assistant", async () => {
+test("the conversation work reads agents' and assistants' requests in the agents' statements", async () => {
   await f.verifyEmails();
   const statements = async (conversationId: string) => {
-    const recorded = recordQueries();
-    const repositories = await createRepositories(recorded.db).forSession(owner());
-    recorded.queries.length = 0;
-    const measured = await measureDatabaseWork(() =>
-      repositories.agentWork.conversationWork(conversationId),
-    );
-    return {
-      statements: measured.statements,
-      reads: recorded.queries.filter((query) => query.includes('from "external_requests"')).length,
-    };
+    const repositories = await createRepositories(f.db).forSession(owner());
+    return (
+      await measureDatabaseWork(() => repositories.agentWork.conversationWork(conversationId))
+    ).statements;
   };
   const channel = await f.messaging("alice").createConversation({ kind: "channel", name: "plan" });
   const without = await statements(channel.id);
-  expect(without).toEqual({ statements: 4, reads: 0 });
   await externalAssistant(f);
-  expect(await statements(channel.id)).toEqual({ statements: 5, reads: 1 });
+  // An owner with an assistant costs no more statements: one requests table.
+  expect(await statements(channel.id)).toBe(without);
+  expect(without).toBe(4);
 });

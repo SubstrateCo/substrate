@@ -39,8 +39,7 @@ export async function proposeToolCall(
     userAgentId: agent.userAgentId,
     ownerUserId: identity.userId,
     agentActorEntityId: agent.entityId,
-    sessionKey: turn.sessionKey,
-    turnId: turn.turnId,
+    origin: { turnId: turn.turnId, sessionKey: turn.sessionKey },
     place: {
       conversationId: place?.conversationId ?? null,
       threadId: place?.threadId ?? null,

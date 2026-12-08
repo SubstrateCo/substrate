@@ -111,7 +111,8 @@ export function NeedsYou({
   };
   /** An external assistant's request carries the assistant's look and provider. */
   const assistantOf = (entry: AttentionEntry) =>
-    entry.kind === "request" && "source" in entry.request ? entry.request.agent : undefined;
+    // An external agent's request has no turn; its agent names its provider and look.
+    entry.kind === "request" && entry.request.turnId === null ? entry.request.agent : undefined;
   const avatarOf = (entry: AttentionEntry, agentId: string) =>
     assistantOf(entry)?.avatar ??
     agentAvatars.find((candidate) => candidate.id === agentId)?.avatar ??
@@ -184,8 +185,7 @@ export function NeedsYou({
     const place = source(selected);
     let turnId: string | undefined;
     // An assistant has no turns: its request opens the assistant.
-    if (selected.kind === "request" && !("source" in selected.request))
-      turnId = selected.request.turnId;
+    if (selected.kind === "request") turnId = selected.request.turnId ?? undefined;
     if (selected.kind === "turn") turnId = selected.turn.id;
     if (selected.kind === "item") turnId = selected.item.turnId ?? undefined;
     const assistant = assistantOf(selected);

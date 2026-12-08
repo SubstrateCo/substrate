@@ -1,5 +1,7 @@
-import type { AgentConversationWorkView } from "@substrate/contracts/agent-work";
-import type { ExternalVisibleRequestView } from "@substrate/contracts/external-assistants";
+import type {
+  AgentConversationWorkView,
+  AgentVisibleRequestView,
+} from "@substrate/contracts/agent-work";
 
 import { queryOptions } from "@tanstack/react-query";
 
@@ -12,14 +14,14 @@ import { act, render } from "@testing-library/react";
 import { expect, mock, test } from "bun:test";
 
 /** The owner's conversation work, as the server's conversation-work read returns it. */
-let assistantRequests: ExternalVisibleRequestView[] = [];
+let assistantRequests: AgentVisibleRequestView[] = [];
 const work = (): AgentConversationWorkView => ({
   conversationId,
   sessions: [],
   turns: [],
   items: [],
-  requests: [],
-  assistantRequests,
+  // Agents' and assistants' requests are one list.
+  requests: assistantRequests,
   presence: [],
 });
 
@@ -41,8 +43,7 @@ await mock.module("@/queries/agent-work/server", () => ({
     queryOptions({
       queryKey: ["needs-you"],
       queryFn: async () => ({
-        requests: [],
-        assistantRequests,
+        requests: assistantRequests,
         turns: [],
         items: [],
         refreshInMs: null,

@@ -1,7 +1,7 @@
 import type {
+  AgentRequestView,
   AgentWorkItemView,
   AgentWorkTurnView,
-  OwnerRequestView,
 } from "@substrate/contracts/agent-work";
 
 import { isOpenRequest } from "../requests/requests";
@@ -124,20 +124,20 @@ export function queuedReplyItems(items: readonly AgentWorkItemView[]) {
 }
 
 export function requestPlacements(
-  requests: readonly OwnerRequestView[],
+  requests: readonly AgentRequestView[],
   turnAnchors: ReadonlyMap<string, string>,
   conversationId: string,
 ) {
-  const cards = new Map<string, OwnerRequestView[]>();
+  const cards = new Map<string, AgentRequestView[]>();
   for (const request of requests) {
     const { place } = request;
-    // An agent's closed request leaves no result here: its turn shows what ran, and the Agents
-    // app keeps the history. An assistant has no turns, so its decided request stays as its result.
-    if (!isOpenRequest(request) && !("source" in request)) continue;
+    // A harness agent's closed request leaves no result here: its turn shows what ran, and the
+    // Agents app keeps the history. An external agent has no turns, so its decided request stays
+    // as its result, under the message that asked.
+    if (!isOpenRequest(request) && request.turnId !== null) continue;
     if (place.access !== "visible" || place.conversationId !== conversationId) continue;
-    // An assistant's request has no turn: it shows under the message that asked.
-    const turnAnchor = "source" in request ? undefined : turnAnchors.get(request.turnId);
-    const anchor = place.anchorMessageId ?? turnAnchor;
+    const anchor =
+      place.anchorMessageId ?? (request.turnId ? turnAnchors.get(request.turnId) : undefined);
     if (anchor) add(cards, anchor, request);
   }
   return cards;

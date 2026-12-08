@@ -1,5 +1,6 @@
 import type { TurnPlace } from "../../agent-tools/turn-context.ts";
-import type { ExternalRequestView } from "../../external-assistants/requests.ts";
+import type { AgentAvatarCode } from "../../agents/avatar.ts";
+import type { ExternalProvider } from "../../external-assistants/providers.ts";
 import { agentRequestResponse, type AgentRequestResponse } from "../../harness-runtime/requests.ts";
 import type { InboxSource, TurnAttentionReason } from "../sessions/turns.ts";
 import type { AgentStatusView } from "../status.ts";
@@ -31,8 +32,10 @@ type AgentRequestPlace =
 interface AgentRequestViewBase {
   id: string;
   userAgentId: string;
-  agent: AgentStatusView["agent"];
-  turnId: string;
+  /** provider: the external agent's provider, shown beside its name; null for a harness agent. */
+  agent: AgentStatusView["agent"] & { avatar: AgentAvatarCode; provider: ExternalProvider | null };
+  /** The turn that asked. Null for an external agent's request, which comes from an inbox item. */
+  turnId: string | null;
   kind: AgentRequestKind;
   mode: AgentRequestMode;
   status: AgentRequestStatus;
@@ -56,7 +59,8 @@ export interface RequestProposalView {
 /** A request in a conversation the owner can open, or in no conversation. */
 export interface AgentVisibleRequestView extends AgentRequestViewBase {
   place: Exclude<AgentRequestPlace, { access: "hidden" }>;
-  sessionKey: string;
+  /** The asking turn's session. Null for an external agent's request. */
+  sessionKey: string | null;
   payload: AgentRequestPayload;
   response: AgentRequestResponse | null;
   /**
@@ -80,9 +84,6 @@ export interface AgentHiddenRequestView extends AgentRequestViewBase {
 
 /** A request as its owner may see it now. */
 export type AgentRequestView = AgentVisibleRequestView | AgentHiddenRequestView;
-
-/** A request of the owner's agent or external assistant; `source` marks an assistant's. */
-export type OwnerRequestView = AgentRequestView | ExternalRequestView;
 
 /**
  * Where a turn or item belongs, as the owner can see it now: the session's place, or null when
@@ -119,11 +120,6 @@ export interface AgentUncertainItemView {
  */
 export interface AgentNeedsYou {
   requests: AgentRequestView[];
-  /**
-   * Open requests of the owner's external assistants. The server always sends it, empty for an
-   * owner without an assistant.
-   */
-  assistantRequests?: ExternalRequestView[];
   turns: AgentAttentionTurnView[];
   items: AgentUncertainItemView[];
   /** In how many milliseconds, from the response, the list changes by time alone. */
