@@ -3,6 +3,14 @@
 This file records each performance decision: what changed, why, and the numbers before and after.
 Add an entry here in the same change as any new performance work.
 
+## 2026-12-08: ACP owns native context compaction
+
+- Removed the host's 70% context threshold, its `/compact` invocation and automatic rotation on a compact error, and its 200-turn fallback when usage is absent. Native harnesses decide how to manage their context. Owner resets, workspace/app boundaries, required policy rotations, and their handoff behavior are unchanged. The explicit compact command remains available only when ACP advertises it; this is not an automatic-compaction capability.
+- Workflow: a completed turn reports 95/100 context tokens. With an advertised compact command, host compact requests **1 before → 0 after**. Without that command, epoch submissions **1 before → 0 after**. A session at 200 turns without usage also changes from **1 epoch submission → 0**. Measured by `packages/agent-host/src/runtime/lifecycle.test.ts`; the new budget assertions failed on the old code and verify that the next turn keeps the native session.
+- ACP v1/v2 compaction IDs, statuses and error details now reach canonical events. Lifecycle notes are recorded even between turns. Each in-progress compaction holds its session from claims until ACP completes, fails or cancels that ID; overlapping IDs remain held until all end. Session close clears holds. Tests cover turn/session event ordering so a terminal update cannot overtake a start still being persisted.
+- The adapter keeps the latest ACP context usage across turns, including session-scoped updates, without writing a row per update. No new poll, timer, model request, database table, or fallback summary. Trade-off: a harness that cannot manage its context must report its failure; Substrate no longer guesses from missing usage or command support and discards its context preemptively. Native failures keep the existing needs-attention/recovery path.
+- Rejected: a universal replacement threshold, inventing an auto-compaction capability from slash-command support, or rotating on any compaction failure. This change measures removed host work, not the native harness's token cost or compaction quality. No builds or evals run.
+
 ## 2026-12-08: Memory reviews batch by evidence, with a maximum wait
 
 - The host classifies finished attempts from trusted interactive mode (owner messages, answers, approvals and assignments), structured record outputs, requests, errors, and turn results. It does not classify message text or call a model to classify. Owner evidence keeps the 5-minute idle window. Three work-bearing turns qualify after 15 idle minutes; ten background turns qualify after 30 idle minutes. Any finished unreviewed evidence qualifies after 2 hours once the agent is not busy, even if newer background work keeps arriving. Host check cadence and server admission remain unchanged.

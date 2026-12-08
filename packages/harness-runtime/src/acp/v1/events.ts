@@ -59,7 +59,12 @@ export function updateV1(update: SessionUpdate): AcpUpdate | undefined {
     case "usage_update":
       return { type: "usage", used: update.used, size: update.size };
     case "compaction_update":
-      return { type: "compaction", status: update.status };
+      return {
+        type: "compaction",
+        compactionId: update.compactionId,
+        status: update.status,
+        error: update.error,
+      };
     case "available_commands_update":
       return { type: "commands", names: update.availableCommands.map((command) => command.name) };
     case "config_option_update":

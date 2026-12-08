@@ -50,10 +50,8 @@ export class AcpTranscript {
         return;
       }
       case "compaction":
-        if (update.status === "completed") {
-          this.flush();
-          this.context.emit({ type: "compaction" }, this.scope());
-        }
+        this.flush();
+        this.context.emit(update, this.scope());
         return;
       case "notice":
         this.flush();
