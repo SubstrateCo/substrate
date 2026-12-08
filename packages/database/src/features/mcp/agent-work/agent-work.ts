@@ -103,6 +103,7 @@ function subscriptionResult(view: SubscriptionView): McpOutput<"update_subscript
     pauseReason: view.pauseReason,
     createdBy: view.createdBy,
     instructions: view.instructions,
+    destination: view.destination,
     figures: view.figures,
     lastEventAt: view.lastEventAt,
     lastFiredAt: view.lastFiredAt,
@@ -196,7 +197,7 @@ export function mcpAgentWorkTools(
           groups: input.events,
           changedFields: input.changedFields,
           instructions: input.instructions,
-          destination: asked,
+          destination: input.destination ?? asked,
         },
         "agent",
       );

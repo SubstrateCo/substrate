@@ -204,6 +204,84 @@ test("a subscription made in the owner's direct conversation reports in the thre
   expect(row).toMatchObject({ destinationConversationId: x.dm.id, destinationThreadId: asked!.id });
 });
 
+test("a subscription created from a DM replies in its explicit destination thread", async () => {
+  const x = await subscriber();
+  const channel = await f
+    .messaging("alice")
+    .createConversation({ kind: "channel", name: "support" });
+  const root = await f
+    .messaging("alice")
+    .sendMessage(channel.id, "Investigate the unexpected panel");
+  const destination = { conversationId: channel.id, threadId: root.id };
+  const created = await x.subscribe({
+    scope: "conversation",
+    conversationId: channel.id,
+    instructions: "Resume the investigation when the answer arrives. Report in this thread.",
+    destination,
+  });
+  expect(created).toMatchObject({ destination });
+  await x.host.finish(x.main.turnId, {
+    attempt: 1,
+    status: "completed",
+    outcome: "silent",
+    error: null,
+    attentionReason: null,
+    interruption: null,
+    consumedItemIds: [],
+    stillQueuedItemIds: [],
+    usage: null,
+  });
+  await f.messaging("alice").sendMessage(channel.id, "Cmd+Q removes the panel.", root.id);
+  const [claimed] = await x.claim({}, new Date(Date.now() + 10 * 60_000));
+  await x.host.start(claimed!.turn.id, { attempt: 1, droppedItemIds: [] });
+  const sent = await x.call(
+    "reply",
+    { requestId: crypto.randomUUID(), body: "The answer supports the overlay diagnosis." },
+    { turnId: claimed!.turn.id, attempt: 1 },
+  );
+  expect(sent).toMatchObject(destination);
+});
+
+test("a subscription destination must be visible and name a root in that conversation", async () => {
+  const x = await subscriber();
+  const channel = await f
+    .messaging("alice")
+    .createConversation({ kind: "channel", name: "support" });
+  const root = await f.messaging("alice").sendMessage(channel.id, "Investigate");
+  const hidden = await f
+    .messaging("bob")
+    .createConversation({ kind: "channel", name: "private", private: true });
+  expect(
+    await rejection(
+      x.subscribe({
+        scope: "conversation",
+        conversationId: channel.id,
+        destination: { conversationId: hidden.id, threadId: null },
+      }),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+  expect(
+    await rejection(
+      x.subscribe({
+        scope: "conversation",
+        conversationId: channel.id,
+        destination: { conversationId: x.dm.id, threadId: root.id },
+      }),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  const reply = await f.messaging("alice").sendMessage(channel.id, "Answer", root.id);
+  expect(
+    await rejection(
+      x.subscribe({
+        scope: "conversation",
+        conversationId: channel.id,
+        destination: { conversationId: channel.id, threadId: reply.id },
+      }),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  expect(await f.db.select().from(agentSubscriptions)).toEqual([]);
+});
+
 test("a subscription's result says in words which kinds of events its filter leaves out", async () => {
   const x = await subscriber();
   const created = await x.subscribe({

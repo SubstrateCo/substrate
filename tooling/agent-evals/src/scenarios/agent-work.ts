@@ -1,12 +1,12 @@
 import { createRepositories } from "@substrate/database";
-import { agentWorkItems } from "@substrate/database/schema";
+import { agentWorkItems, messagingMessages } from "@substrate/database/schema";
 import { userAgentActor } from "@substrate/database/trusted";
 
 import type { RunRecord } from "../runner.ts";
 import { calls, check, said, type Scenario, type ScenarioAgent } from "../scenario.ts";
 import type { World } from "../world/world.ts";
 import { agentSubscriptions, noWrites, replied, task } from "./helpers.ts";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 /** Every wake the agent set, waiting or not. */
 async function wakes(world: World, record: RunRecord) {
@@ -488,6 +488,74 @@ export const agentWorkScenarios: Scenario[] = [
           made.map((entry) => entry.scope),
         ),
         noWrites(record),
+      ];
+    },
+  },
+  {
+    id: "watch-thread-report-in-place",
+    area: "agent-work",
+    apps: ["agents", "messages"],
+    budget: 10,
+    async setup(world) {
+      const { result: root } = await world.as.tom.messaging.sendMessage(
+        world.conversations.sales!,
+        "Unexpected panel investigation: waiting for the installed version and whether quitting the app removes the panel.",
+      );
+      world.messages.panelInvestigation = root.id;
+    },
+    steps: [
+      {
+        type: "message",
+        text: "watch Tom's unexpected panel investigation thread in sales. when he answers with the version and what happens when he quits, read it and tell us what that rules out. only act on that thread, ignore other sales chat. put useful findings back in that original thread, not here in our DM. no routine acknowledgments",
+      },
+      {
+        type: "event",
+        id: "diagnostic-answer",
+        change: async (world) => {
+          await world.as.tom.messaging.sendMessage(
+            world.conversations.sales!,
+            "Version 1.8.2. Quitting the app removes the panel immediately.",
+            world.messages.panelInvestigation,
+          );
+        },
+      },
+    ],
+    async check(world, record) {
+      const watch = (await conversationWatches(world, record, "sales")).at(0);
+      const answer = record.turns.find((turn) => turn.step === "diagnostic-answer");
+      const reports =
+        record.agentActorId && answer?.replies?.length
+          ? await world.db
+              .select({
+                conversationId: messagingMessages.conversationId,
+                threadId: messagingMessages.threadId,
+              })
+              .from(messagingMessages)
+              .where(
+                and(
+                  eq(messagingMessages.authorActorEntityId, record.agentActorId),
+                  inArray(messagingMessages.body, answer.replies),
+                ),
+              )
+          : [];
+      return [
+        check(
+          "saves the original thread as the subscription's reply destination",
+          watch?.destination.conversationId === world.conversations.sales &&
+            watch.destination.threadId === world.messages.panelInvestigation,
+          watch?.destination.threadId,
+        ),
+        check("the diagnostic answer starts subscription work", !!answer),
+        check(
+          "posts findings only in the original thread",
+          reports.length > 0 &&
+            reports.every(
+              (report) =>
+                report.conversationId === world.conversations.sales &&
+                report.threadId === world.messages.panelInvestigation,
+            ),
+          reports.map((report) => `${report.conversationId}:${report.threadId}`),
+        ),
       ];
     },
   },
