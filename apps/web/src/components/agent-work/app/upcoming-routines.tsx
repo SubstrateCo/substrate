@@ -5,6 +5,7 @@ import { describeSchedule } from "../routines/schedule";
 import { AttentionAgentAvatar } from "../work-ui";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { SettingsSection } from "@/components/layout/settings-section";
+import { Heading } from "@/components/ui/heading";
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { Pressable } from "@/components/ui/pressable";
 import { groupRoutines, needsApproval, routineEnded } from "@/lib/agent-work/routines/groups";
@@ -22,51 +23,60 @@ export function UpcomingRoutines({
   now: number;
   onManage: (agentId: string) => void;
 }) {
-  const upcoming = groupRoutines(routines, { now, filter: "active" })
-    .flatMap((group) => group.routines)
-    .slice(0, 5);
+  const upcoming = groupRoutines(routines, { now, filter: "active" }).flatMap(
+    (group) => group.routines,
+  );
   const pending = routines.filter(
     (routine) => !routineEnded(routine, now) && needsApproval(routine),
   );
   const agentFor = (routine: AgentRoutineView) =>
     agents.find((agent) => agent.id === routine.userAgentId);
   return (
-    <aside aria-label="Upcoming routines" className="grid min-w-0 content-start gap-6">
-      {pending.length > 0 && (
-        <SettingsSection title={`Needs approval (${pending.length})`}>
-          <ul className="grid gap-2">
-            {pending.slice(0, 3).map((routine) => (
-              <li key={routine.id} className="relative">
-                <Item size="xs">
-                  <ItemMedia>
-                    <Hand aria-hidden className="size-4 text-warning" />
-                  </ItemMedia>
-                  <ItemContent className="min-w-0">
-                    <ItemTitle>
-                      <Pressable
-                        focus="stretched"
-                        className="text-left"
-                        onClick={() => onManage(routine.userAgentId)}
-                      >
-                        {routine.name}
-                      </Pressable>
-                    </ItemTitle>
-                    <ItemDescription>
-                      {agentFor(routine)?.name ?? "Agent"} · Review before it can run
-                    </ItemDescription>
-                  </ItemContent>
-                </Item>
-              </li>
-            ))}
-          </ul>
-        </SettingsSection>
-      )}
-      <SettingsSection
-        title="Up next"
-        description="The next five active schedules. Select one to open its agent’s routine settings."
+    <aside aria-label="Upcoming routines" className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
+      <header className="flex shrink-0 items-center justify-between gap-2">
+        <Heading level={2} variant="section">
+          Up next
+        </Heading>
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {upcoming.length} scheduled
+        </span>
+      </header>
+      <section
+        aria-label="Upcoming schedules"
+        tabIndex={0}
+        className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain"
       >
+        {pending.length > 0 && (
+          <SettingsSection title={`Needs approval (${pending.length})`}>
+            <ul className="grid gap-2">
+              {pending.map((routine) => (
+                <li key={routine.id} className="relative">
+                  <Item size="xs">
+                    <ItemMedia>
+                      <Hand aria-hidden className="size-4 text-warning" />
+                    </ItemMedia>
+                    <ItemContent className="min-w-0">
+                      <ItemTitle>
+                        <Pressable
+                          focus="stretched"
+                          className="text-left"
+                          onClick={() => onManage(routine.userAgentId)}
+                        >
+                          {routine.name}
+                        </Pressable>
+                      </ItemTitle>
+                      <ItemDescription>
+                        {agentFor(routine)?.name ?? "Agent"} · Review before it can run
+                      </ItemDescription>
+                    </ItemContent>
+                  </Item>
+                </li>
+              ))}
+            </ul>
+          </SettingsSection>
+        )}
         {upcoming.length ? (
-          <ul className="grid gap-4">
+          <ul className="grid divide-y">
             {upcoming.map((routine) => {
               const agent = agentFor(routine);
               return (
@@ -119,7 +129,7 @@ export function UpcomingRoutines({
             description="Enable a routine from its agent’s settings."
           />
         )}
-      </SettingsSection>
+      </section>
     </aside>
   );
 }
