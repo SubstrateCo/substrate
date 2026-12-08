@@ -11,6 +11,31 @@ const item = (id: string, price: string, quantity: number) => ({
   current_period_end: 1_800_000_000,
 });
 
+test("portal sessions select Substrate's configuration instead of the shared account default", async () => {
+  const sdk = new Stripe("sk_test_offline");
+  // SAFETY: the adapter reads only the returned URL.
+  const create = spyOn(sdk.billingPortal.sessions, "create").mockResolvedValue({
+    url: "https://billing.stripe.com/p/session/offline",
+  } as Stripe.Response<Stripe.BillingPortal.Session>);
+  const stripe = createStripeBilling(
+    {
+      secretKey: "sk_test_offline",
+      webhookSecret: "whsec_offline",
+      seatPriceId: "price_seat",
+      portalConfigurationId: "bpc_substrate",
+    },
+    sdk,
+  );
+  expect(
+    await stripe.portal({ customerId: "cus_substrate", returnURL: "https://api.example.test" }),
+  ).toBe("https://billing.stripe.com/p/session/offline");
+  expect(create).toHaveBeenCalledWith({
+    customer: "cus_substrate",
+    return_url: "https://api.example.test",
+    configuration: "bpc_substrate",
+  });
+});
+
 function subscription(
   items: ReturnType<typeof item>[],
   change: Partial<Stripe.Subscription> = {},

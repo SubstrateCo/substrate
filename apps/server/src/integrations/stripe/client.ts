@@ -27,6 +27,7 @@ export interface StripeConfig {
   webhookSecret: string;
   /** The licensed per-member monthly price of the seat item. */
   seatPriceId: string;
+  portalConfigurationId?: string;
 }
 
 const seconds = (date: Date) => Math.floor(date.getTime() / 1000);
@@ -294,6 +295,7 @@ export function createStripeBilling(
         stripe.billingPortal.sessions.create({
           customer: input.customerId,
           return_url: input.returnURL,
+          ...(config.portalConfigurationId && { configuration: config.portalConfigurationId }),
         }),
       );
       return session.url;

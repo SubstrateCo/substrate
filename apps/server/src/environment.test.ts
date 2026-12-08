@@ -23,6 +23,7 @@ const production = {
   STRIPE_SECRET_KEY: "sk_live_example",
   STRIPE_WEBHOOK_SECRET: "whsec_example",
   STRIPE_SEAT_PRICE_ID: "price_example",
+  STRIPE_PORTAL_CONFIGURATION_ID: "bpc_substrate",
 };
 
 describe("server environment", () => {
@@ -297,6 +298,16 @@ describe("server environment", () => {
       expect(line).toContain("STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_SEAT_PRICE_ID");
     expect(() => parse({ ...stripe, STRIPE_SECRET_KEY: "pk_test_example" })).toThrow(
       "STRIPE_SECRET_KEY",
+    );
+  });
+
+  test("production requires a dedicated Stripe portal and passes it to the adapter", () => {
+    expect(() => parse({ ...production, STRIPE_PORTAL_CONFIGURATION_ID: "" })).toThrow(
+      "STRIPE_PORTAL_CONFIGURATION_ID: Required in production",
+    );
+    expect(parse(production).stripe?.portalConfigurationId).toBe("bpc_substrate");
+    expect(() => parse({ ...production, STRIPE_PORTAL_CONFIGURATION_ID: "price_wrong" })).toThrow(
+      "STRIPE_PORTAL_CONFIGURATION_ID",
     );
   });
 

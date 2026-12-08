@@ -66,6 +66,7 @@ export default defineRailway(() => {
       STRIPE_SECRET_KEY: preserve(),
       STRIPE_WEBHOOK_SECRET: preserve(),
       STRIPE_SEAT_PRICE_ID: preserve(),
+      STRIPE_PORTAL_CONFIGURATION_ID: preserve(),
       SUBSTRATE_WINDOWS_DOWNLOAD_URL:
         "https://github.com/SubstrateCo/substrate/releases/latest/download/Substrate-Setup.exe",
       SUBSTRATE_MAC_DOWNLOAD_URL:

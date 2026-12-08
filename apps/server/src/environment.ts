@@ -154,6 +154,10 @@ const variables = z
       .string()
       .regex(/^price_\w+$/, "Use the seat price's ID (price_…).")
       .optional(),
+    STRIPE_PORTAL_CONFIGURATION_ID: z
+      .string()
+      .regex(/^bpc_\w+$/, "Use Substrate's dedicated portal configuration ID (bpc_…).")
+      .optional(),
     // Kill switch: "1" mails owners of locked workspaces and deletes those whose lock ran out.
     // Off by default; set it to "0" to stop every deletion and its mails at once.
     SUBSTRATE_DELETE_LOCKED_ORGANIZATIONS: z
@@ -164,6 +168,13 @@ const variables = z
   .superRefine((env, ctx) => {
     const stripe = ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_SEAT_PRICE_ID"] as const;
     const stripeRequired = env.NODE_ENV === "production";
+    if (stripeRequired && !env.STRIPE_PORTAL_CONFIGURATION_ID)
+      ctx.addIssue({
+        code: "custom",
+        path: ["STRIPE_PORTAL_CONFIGURATION_ID"],
+        message:
+          "Required in production. Use Substrate's dedicated portal, not the account default.",
+      });
     if (stripeRequired || stripe.some((key) => env[key]))
       for (const key of stripe.filter((key) => !env[key]))
         ctx.addIssue({
@@ -298,6 +309,9 @@ const variables = z
               secretKey: env.STRIPE_SECRET_KEY,
               webhookSecret: env.STRIPE_WEBHOOK_SECRET,
               seatPriceId: env.STRIPE_SEAT_PRICE_ID,
+              ...(env.STRIPE_PORTAL_CONFIGURATION_ID && {
+                portalConfigurationId: env.STRIPE_PORTAL_CONFIGURATION_ID,
+              }),
             }
           : undefined,
       deleteLockedOrganizations: env.SUBSTRATE_DELETE_LOCKED_ORGANIZATIONS,
