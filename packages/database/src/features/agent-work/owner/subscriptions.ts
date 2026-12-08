@@ -121,6 +121,7 @@ export async function subscriptionViews(
       scopeConversation: row.scopeConversationId
         ? (conversationOf.get(row.scopeConversationId) ?? null)
         : null,
+      scopeThreadId: row.scopeThreadId,
       entityTypes: row.entityTypes,
       groups: row.groups,
       changedFields: row.changedFields,
@@ -196,6 +197,7 @@ export async function ownerCreateSubscription(
       recordId: input.recordId,
       recordTypes: input.recordTypes,
       conversationId: input.conversationId,
+      threadId: input.threadId,
       groups: input.events,
       changedFields: input.changedFields,
       includeAgents: input.includeAgents,
@@ -223,6 +225,7 @@ export async function ownerUpdateSubscription(
       instructions: changes.instructions,
       paused: changes.paused,
       includeAgents: changes.includeAgents,
+      threadId: changes.threadId,
     } satisfies SubscriptionChanges,
     "owner",
   );

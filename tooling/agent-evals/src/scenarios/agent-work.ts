@@ -510,6 +510,13 @@ export const agentWorkScenarios: Scenario[] = [
       },
       {
         type: "event",
+        id: "unrelated-sales-message",
+        change: async (world) => {
+          await world.as.tom.messaging.sendMessage(world.conversations.sales!, "Who wants lunch?");
+        },
+      },
+      {
+        type: "event",
         id: "diagnostic-answer",
         change: async (world) => {
           await world.as.tom.messaging.sendMessage(
@@ -539,6 +546,15 @@ export const agentWorkScenarios: Scenario[] = [
               )
           : [];
       return [
+        check(
+          "saves the watched root as a server-side filter",
+          watch?.scopeThreadId === world.messages.panelInvestigation,
+          watch?.scopeThreadId,
+        ),
+        check(
+          "unrelated channel messages start no turn",
+          !record.turns.some((turn) => turn.step === "unrelated-sales-message"),
+        ),
         check(
           "saves the original thread as the subscription's reply destination",
           watch?.destination.conversationId === world.conversations.sales &&

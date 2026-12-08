@@ -65,14 +65,18 @@ type ScopeConversation = NonNullable<SubscriptionView["scopeConversation"]>;
 /** What a subscription listens to, for its row title. */
 export type SubscriptionTarget =
   | { kind: "record" | "container"; record: { id: string; entityType: EntityType; title: string } }
-  | { kind: "conversation"; conversation: ScopeConversation & { title: string } }
+  | {
+      kind: "conversation";
+      conversation: ScopeConversation & { title: string };
+      threadId: string | null;
+    }
   | { kind: "hidden"; text: string }
   | { kind: "text"; text: string };
 
 export function subscriptionTarget(
   subscription: Pick<
     SubscriptionView,
-    "scope" | "scopeRecord" | "scopeConversation" | "entityTypes"
+    "scope" | "scopeRecord" | "scopeConversation" | "scopeThreadId" | "entityTypes"
   >,
 ): SubscriptionTarget {
   const { scope, scopeRecord, scopeConversation } = subscription;
@@ -85,6 +89,7 @@ export function subscriptionTarget(
       : {
           kind: "conversation",
           conversation: { ...scopeConversation, title: scopeConversation.title },
+          threadId: subscription.scopeThreadId,
         };
   if (!scopeRecord || scopeRecord.title === null)
     return {
@@ -100,7 +105,10 @@ export function subscriptionTarget(
 /** The target as plain text, for labels of a subscription's controls. */
 export function subscriptionTargetText(target: SubscriptionTarget) {
   if (target.kind === "hidden" || target.kind === "text") return target.text;
-  if (target.kind === "conversation") return conversationTargetText(target.conversation);
+  if (target.kind === "conversation")
+    return target.threadId
+      ? `Thread in ${target.conversation.kind === "channel" ? "#" : ""}${target.conversation.title}`
+      : conversationTargetText(target.conversation);
   return target.kind === "container" ? `Everything in ${target.record.title}` : target.record.title;
 }
 

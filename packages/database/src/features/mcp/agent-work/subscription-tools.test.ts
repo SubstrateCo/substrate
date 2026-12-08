@@ -117,6 +117,49 @@ test("an agent cannot watch a direct conversation or include other agents' messa
   expect(await f.db.select().from(agentSubscriptions)).toEqual([]);
 });
 
+test("an agent creates, lists and changes a watched thread separately from its report destination", async () => {
+  const x = await subscriber();
+  const channel = await f
+    .messaging("alice")
+    .createConversation({ kind: "channel", name: "support" });
+  const root = await f.messaging("alice").sendMessage(channel.id, "Report");
+  const report = await f.messaging("alice").sendMessage(channel.id, "Report findings here");
+  const destination = { conversationId: channel.id, threadId: report.id };
+  const created = await x.subscribe({
+    scope: "conversation",
+    conversationId: channel.id,
+    threadId: root.id,
+    destination,
+  });
+  expect(created).toMatchObject({ threadId: root.id, destination, created: true });
+  const listed = await x.call("list_subscriptions", {}, x.main);
+  expect(listed.items).toEqual([expect.objectContaining({ threadId: root.id, destination })]);
+  const updated = await x.call(
+    "update_subscription",
+    {
+      requestId: crypto.randomUUID(),
+      subscriptionId: created.subscriptionId,
+      instructions: "Only report new evidence.",
+    },
+    x.main,
+  );
+  expect(updated).toMatchObject({ threadId: root.id, destination });
+  const cleared = await x.call(
+    "update_subscription",
+    {
+      requestId: crypto.randomUUID(),
+      subscriptionId: created.subscriptionId,
+      threadId: null,
+    },
+    x.main,
+  );
+  expect(cleared).toMatchObject({
+    threadId: null,
+    destination,
+    instructions: "Only report new evidence.",
+  });
+});
+
 test("update_subscription changes only the supplied fields", async () => {
   const x = await subscriber();
   const created = await x.subscribe({

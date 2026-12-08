@@ -10,7 +10,7 @@ const id = z.uuid();
 /**
  * record: one record. container: a record's access container and everything in it. type: every
  * record of the listed types. responsible: the records the agent is responsible for; the system
- * keeps one per agent. conversation: every message in one channel or group.
+ * keeps one per agent. conversation: messages in one channel or group, optionally one thread.
  */
 export const subscriptionScopes = [
   "record",
@@ -123,6 +123,8 @@ export interface SubscriptionView {
   scopeRecord: { id: string; entityType: EntityType; title: string | null } | null;
   /** The channel or group of a conversation scope. Title null: the owner can't open it now. */
   scopeConversation: { id: string; kind: "channel" | "group"; title: string | null } | null;
+  /** The watched root message. Null: every message in the conversation. Not the destination. */
+  scopeThreadId: string | null;
   /** The record types of a type scope; empty otherwise. */
   entityTypes: EntityType[];
   groups: EventGroup[];
@@ -150,6 +152,7 @@ const scopeTarget = {
   recordTypes: recordTypes.optional(),
   /** The channel or group of a conversation scope. */
   conversationId: id.optional(),
+  threadId: id.optional(),
 };
 
 function checkTarget(
@@ -158,6 +161,7 @@ function checkTarget(
     recordId?: string;
     recordTypes?: EntityType[];
     conversationId?: string;
+    threadId?: string;
     events?: EventGroup[];
     changedFields?: ActivityField[];
   },
@@ -186,7 +190,13 @@ function checkTarget(
         ? "Name the channel or group."
         : "Leave conversationId out for this scope.",
     });
-  // A conversation subscription hears every message; it has no event filter.
+  if (!conversation && value.threadId !== undefined)
+    context.addIssue({
+      code: "custom",
+      path: ["threadId"],
+      message: "Leave threadId out for this scope.",
+    });
+  // A conversation subscription has no record-event filter.
   for (const field of ["events", "changedFields"] as const)
     if (conversation && value[field] !== undefined)
       context.addIssue({
@@ -220,6 +230,7 @@ export const ownerUpdateSubscriptionInput = z.strictObject({
       instructions,
       paused: z.boolean(),
       includeAgents: z.boolean(),
+      threadId: id.nullable(),
     })
     .partial()
     .refine((value) => Object.keys(value).length > 0, "Supply at least one change"),

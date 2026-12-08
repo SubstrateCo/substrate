@@ -82,7 +82,7 @@ function SubscriptionTargetName({
   if (target.kind === "conversation")
     return (
       <Link
-        {...messageLink(organizationId, target.conversation.id)}
+        {...messageLink(organizationId, target.conversation.id, target.threadId ?? undefined)}
         className="truncate text-primary hover:underline"
       >
         {subscriptionTargetText(target)}

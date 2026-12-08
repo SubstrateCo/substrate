@@ -86,7 +86,10 @@ async function admitConversationMessage(
   const matches = (await conversationCandidates(db, message.conversationId))
     .filter(
       (subscription) =>
-        writerHeard(subscription, writer) && !addressedAgents.has(subscription.userAgentId),
+        writerHeard(subscription, writer) &&
+        !addressedAgents.has(subscription.userAgentId) &&
+        (subscription.scopeThreadId === null ||
+          subscription.scopeThreadId === (message.threadId ?? message.id)),
     )
     .map((subscription) => ({
       subscription,

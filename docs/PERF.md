@@ -3,6 +3,13 @@
 This file records each performance decision: what changed, why, and the numbers before and after.
 Add an entry here in the same change as any new performance work.
 
+## 2026-12-08: Conversation subscriptions can watch one thread
+
+- Added an optional watched root message to conversation subscriptions, separate from the report destination. The message router filters unrelated roots and replies before admission, batching, counters, or rate-limit use. Whole-conversation subscriptions and their timing are unchanged.
+- Workflow: one active subscription intended for one report thread; post one unrelated root and one reply under that unrelated root. Queued subscription items: **1 before → 0 after**; matched events: **2 before → 0 after**. Measured by `packages/database/src/features/agent-work/subscriptions/events/thread.test.ts`; the queue assertion failed on the old code. Replaying the watched root and posting a matching reply still queues one batch containing both IDs.
+- Trade-off: validating a watched root adds one read when creating or changing its filter; each message still uses the existing conversation-candidate read, with no extra matching query. The latter is derived from code. A composite foreign key removes the subscription when its watched root is hard-deleted, so deletion cannot widen it to the whole channel.
+- Rejected: a new event kind, a model turn to reject unrelated threads, and a global slower cadence. This is a scope filter on existing message events, not a new trigger or timing policy.
+
 ## 2026-12-07: Record panels fold Activity and leave out empty sections
 
 Task, contact, company, deal, interaction, and calendar event panels now leave out empty sections and fold Activity until the person opens it (`components/records/panel`). The person's choices are saved per panel type in `substrate:records:panel-sections`. Tests: `apps/web/src/lib/records/panel-sections.test.ts` covers the saved choices; no request-budget test covers the reads below yet, because the E2E suite needs a build.
