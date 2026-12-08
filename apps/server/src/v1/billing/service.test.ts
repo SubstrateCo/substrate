@@ -89,7 +89,7 @@ test("each Stripe subscription status gives the organization its access state", 
 
   // The owner adds a card in the portal; the same subscription resumes and is paid.
   s.stripe.update(s.subscriptionId, { status: "active" });
-  s.stripe.payInvoice(s.customerId, 1400);
+  s.stripe.payInvoice(s.customerId, 1600);
   const active = await s.deliver("invoice.paid", { object: "invoice" });
   expect(state(active).state).toBe("active");
   expect(active.everPaid).toBe(true);
@@ -124,7 +124,7 @@ test("duplicate and out-of-order events leave the row as Stripe has it, and hint
     trialEnd: null,
     created: new Date(Date.now() + 1000),
   });
-  s.stripe.payInvoice(s.customerId, 1400);
+  s.stripe.payInvoice(s.customerId, 1600);
   const before = s.hints.length;
   const events = [
     "checkout.session.completed",
@@ -158,7 +158,7 @@ test.each([
       .update(organizationBilling)
       .set({ trialEndsAt: trialEnded })
       .where(eq(organizationBilling.organizationId, f.orgA));
-    s.stripe.payInvoice(s.customerId, older === "active" ? 1400 : 0);
+    s.stripe.payInvoice(s.customerId, older === "active" ? 1600 : 0);
     s.stripe.update(s.subscriptionId, { status: older, trialEnd: trialEnded });
     await s.deliver("customer.subscription.updated");
     // The first handler reads the older state, and its answer is slow.

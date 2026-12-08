@@ -62,7 +62,7 @@ export default defineRailway(() => {
       VAPID_PRIVATE_KEY: preserve(),
       VAPID_SUBJECT: "https://substrateco.xyz",
       // Stripe billing: the live secret key, the signing secret of the endpoint
-      // https://api.substrateco.xyz/api/webhooks/stripe, and the seat price (USD 7 per member).
+      // https://api.substrateco.xyz/api/webhooks/stripe, and the seat price (USD 8 per member).
       STRIPE_SECRET_KEY: preserve(),
       STRIPE_WEBHOOK_SECRET: preserve(),
       STRIPE_SEAT_PRICE_ID: preserve(),

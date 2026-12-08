@@ -388,7 +388,7 @@ describe.skipIf(!enabled)("Stripe sandbox", () => {
       const { stripeSubscriptionId, trialEndsAt } = await row();
       const card = await w.useCard("pm_card_visa");
 
-      // E: the trial converts at its end and the first invoice (2 seats x 7.00) is paid.
+      // E: the trial converts at its end and the first invoice (2 seats x 8.00) is paid.
       await w.advance(new Date(trialEndsAt!.getTime() + 2 * 60 * minute));
       const converted = await w.synced(
         "the converted subscription, paid",
@@ -398,7 +398,7 @@ describe.skipIf(!enabled)("Stripe sandbox", () => {
       const invoices = await stripe.invoices.list({ customer: w.customerId, limit: 10 });
       expect(
         invoices.data.filter((invoice) => invoice.status === "paid" && invoice.amount_paid > 0),
-      ).toMatchObject([{ amount_paid: 1400, billing_reason: "subscription_cycle" }]);
+      ).toMatchObject([{ amount_paid: 1600, billing_reason: "subscription_cycle" }]);
       const firstPeriodEnd = converted.currentPeriodEnd!;
       expect(firstPeriodEnd.getTime()).toBeGreaterThan(trialEndsAt!.getTime() + 27 * day);
 
