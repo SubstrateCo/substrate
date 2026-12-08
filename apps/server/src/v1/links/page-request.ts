@@ -2,7 +2,7 @@ import type { PublicTarget } from "./public-url";
 import * as http from "node:http";
 import * as https from "node:https";
 
-export type PageReply = { status: number; location?: string; html?: string };
+export type PageReply = { status: number; location?: string; html?: string; json?: unknown };
 
 /** Connect to the checked address; keep the original host for HTTP and TLS verification. */
 export function requestPage(target: PublicTarget, signal: AbortSignal): Promise<PageReply> {
@@ -21,7 +21,7 @@ export function requestPage(target: PublicTarget, signal: AbortSignal): Promise<
           callback(null, target.address.address, target.address.family);
         },
         headers: {
-          accept: "text/html, application/xhtml+xml",
+          accept: "text/html, application/xhtml+xml, application/json",
           "accept-encoding": "identity",
           "user-agent": "Substrate-LinkPreview/1.0",
           range: `bytes=0-${limit - 1}`,
@@ -34,16 +34,26 @@ export function requestPage(target: PublicTarget, signal: AbortSignal): Promise<
         const html = /^(?:text\/html|application\/xhtml\+xml)(?:;|$)/i.test(
           response.headers["content-type"] ?? "",
         );
+        const json = /^application\/json(?:;|$)/i.test(response.headers["content-type"] ?? "");
         const uncompressed = ["", "identity"].includes(response.headers["content-encoding"] ?? "");
-        if (!successful || !html || !uncompressed) {
+        if (!successful || (!html && !json) || !uncompressed) {
           resolve({ status, location });
           response.destroy();
           return;
         }
         const chunks: Buffer[] = [];
         let length = 0;
-        const finish = () =>
-          resolve({ status, html: Buffer.concat(chunks, length).toString("utf8") });
+        const finish = () => {
+          const body = Buffer.concat(chunks, length).toString("utf8");
+          if (html) resolve({ status, html: body });
+          else {
+            try {
+              resolve({ status, json: JSON.parse(body) });
+            } catch {
+              resolve({ status });
+            }
+          }
+        };
         response.on("data", (chunk: Buffer) => {
           const part = chunk.subarray(0, limit - length);
           chunks.push(part);
