@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { ManageBillingCard } from "@/components/billing/manage-billing-card";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import { SettingsCard, SettingsDetail } from "@/components/layout/settings-section";
@@ -69,7 +68,6 @@ export function OrganizationGeneral({ organizationId }: { organizationId: string
           />
         </div>
       </SettingsCard>
-      <ManageBillingCard organizationId={organizationId} />
     </SettingsPanel>
   );
 }
