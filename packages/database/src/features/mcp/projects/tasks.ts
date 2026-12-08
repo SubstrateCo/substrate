@@ -49,6 +49,7 @@ export function mcpTaskQueries(ctx: RepositoryContext, identity: SessionIdentity
         id: project.entityId,
         name: project.name,
         description: project.description,
+        taskLabels: project.taskLabels,
         archived: !!project.archivedAt,
         yourLevel: level,
         members: members.map((member) => ({
@@ -80,11 +81,12 @@ export function mcpTaskQueries(ctx: RepositoryContext, identity: SessionIdentity
       const page = rows.slice(0, input.limit);
       const last = rows.length > input.limit ? page.at(-1) : undefined;
       return {
-        items: page.map(({ task, assignee, projectName, updatedAt, archivedAt }) => ({
+        items: page.map(({ task, assignee, projectName, updatedAt, archivedAt, labels }) => ({
           id: task.entityId,
           title: task.title,
           status: task.status,
           priority: task.priority,
+          labels,
           assignee,
           dueDate: task.dueDate,
           archived: !!archivedAt,
@@ -108,6 +110,7 @@ export function mcpTaskQueries(ctx: RepositoryContext, identity: SessionIdentity
         description: task.description,
         status: task.status,
         priority: task.priority,
+        labels: detail!.labels,
         assignee: detail!.assignee,
         dueDate: task.dueDate,
         project: { id: task.projectEntityId, name: detail!.projectName },

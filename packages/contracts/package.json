@@ -62,6 +62,7 @@
     "./interfaces/runtime": "./src/interfaces/runtime.ts",
     "./interfaces/validate": "./src/interfaces/validate.ts",
     "./tasks/input": "./src/tasks/input.ts",
+    "./tasks/labels": "./src/tasks/labels.ts",
     "./tasks/forms": "./src/tasks/forms.ts",
     "./messaging/forms": "./src/messaging/forms.ts",
     "./crm/forms": "./src/crm/forms.ts",

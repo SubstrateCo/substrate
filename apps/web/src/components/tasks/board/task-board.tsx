@@ -3,6 +3,7 @@ import { taskStatusLabels, taskStatusValues, type TaskStatus } from "@substrate/
 import { memo, type ReactNode } from "react";
 
 import { TaskStatusDrag } from "../drag/task-status-drag";
+import { CompactTaskLabels } from "../labels/compact-task-labels";
 import {
   TaskAssigneeAvatar,
   TaskBlockedCue,
@@ -32,7 +33,7 @@ export function TaskBoard({
   statusPending,
 }: {
   tasks: Task[];
-  cues: (task: Task) => Pick<TaskItemProps, "assignee" | "parentTitle" | "blocked">;
+  cues: (task: Task) => Pick<TaskItemProps, "assignee" | "parentTitle" | "blocked" | "labels">;
   selectedId: string | null;
   onSelect: (id: string) => void;
   onCreate?: (status?: TaskStatus) => void;
@@ -144,7 +145,9 @@ function TaskBoardCard({
   onSelect,
   onStatusChange,
   statusPending = false,
+  labels = [],
 }: TaskItemProps) {
+  const selectedLabels = labels.filter((label) => task.labelIds?.includes(label.id));
   // A task drags to a new status only when its status can change and no change is pending.
   const { setNodeRef, listeners, isDragging } = useDraggable({
     id: task.entityId,
@@ -185,6 +188,7 @@ function TaskBoardCard({
           <span className="truncate">{parentTitle ?? hiddenTaskInline}</span>
         </p>
       )}
+      {!!selectedLabels.length && <CompactTaskLabels labels={selectedLabels} onOpen={onSelect} />}
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <ActionTooltip label={taskPriorityLabels[task.priority]}>
           <span className="relative z-10 flex items-center">

@@ -13,6 +13,111 @@ import { ZodError } from "zod";
 
 const f = setupDatabase();
 
+test("MCP project label operations and task selections return resolved labels and replay IDs", async () => {
+  const { call } = await tools();
+  const input = {
+    requestId: crypto.randomUUID(),
+    name: "Labels",
+    taskLabels: [{ name: "Bug", color: "#ef4444" }],
+  };
+  const project = await call("create_project", input);
+  expect(await call("create_project", input)).toEqual(project);
+  const bug = project.taskLabels[0]!;
+  const task = await call("create_task", {
+    requestId: crypto.randomUUID(),
+    projectId: project.id,
+    title: "Fix it",
+    labelIds: [bug.id],
+  });
+  expect(task.labels).toEqual([bug]);
+  const updated = await call("update_project", {
+    requestId: crypto.randomUUID(),
+    projectId: project.id,
+    changes: {
+      taskLabelChanges: {
+        update: [{ id: bug.id, name: "Defect" }],
+        add: [{ name: "Frontend", color: "#000000" }],
+      },
+    },
+  });
+  expect(updated.taskLabels).toHaveLength(2);
+  expect(updated.taskLabels[0]).toEqual({ ...bug, name: "Defect" });
+  expect((await call("list_tasks", { projectId: project.id })).items[0]!.labels).toEqual([
+    { ...bug, name: "Defect" },
+  ]);
+  const frontend = updated.taskLabels[1]!;
+  expect(
+    (
+      await call("update_task", {
+        requestId: crypto.randomUUID(),
+        taskId: task.id,
+        changes: { labelIds: [frontend.id] },
+      })
+    ).labels,
+  ).toEqual([frontend]);
+  expect(
+    (
+      await call("update_task", {
+        requestId: crypto.randomUUID(),
+        taskId: task.id,
+        changes: { description: "Keep labels" },
+      })
+    ).labels,
+  ).toEqual([frontend]);
+  await call("update_project", {
+    requestId: crypto.randomUUID(),
+    projectId: project.id,
+    changes: { taskLabelChanges: { remove: [frontend.id] } },
+  });
+  expect(detail("task", await call("get_record", { recordId: task.id })).labels).toEqual([]);
+});
+
+test("MCP move accepts destination labels and rolls back a move with invalid labels", async () => {
+  const { call } = await tools();
+  const r = f.forActor(f.alice);
+  const from = await r.projects.create({
+    name: "From",
+    taskLabels: [{ name: "Bug", color: "#ef4444" }],
+  });
+  const to = await r.projects.create({
+    name: "To",
+    taskLabels: [{ name: "Review", color: "#000000" }],
+  });
+  const root = await r.tasks.create({
+    projectEntityId: from.entityId,
+    title: "Root",
+    labelIds: [from.taskLabels[0]!.id],
+  });
+  const child = await r.tasks.create({
+    projectEntityId: from.entityId,
+    title: "Child",
+    parentTaskEntityId: root.entityId,
+    labelIds: root.labelIds,
+  });
+  expect(
+    await rejection(
+      call("update_task", {
+        requestId: crypto.randomUUID(),
+        taskId: root.entityId,
+        changes: { projectId: to.entityId, title: "Must roll back", labelIds: root.labelIds },
+      }),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  expect(await r.tasks.get(root.entityId)).toMatchObject({
+    title: "Root",
+    projectEntityId: from.entityId,
+    labelIds: root.labelIds,
+  });
+  expect((await r.tasks.get(child.entityId)).projectEntityId).toBe(from.entityId);
+  const moved = await call("update_task", {
+    requestId: crypto.randomUUID(),
+    taskId: root.entityId,
+    changes: { projectId: to.entityId, labelIds: [to.taskLabels[0]!.id] },
+  });
+  expect(moved.labels).toEqual(to.taskLabels);
+  expect((await r.tasks.get(child.entityId)).labelIds).toEqual([]);
+});
+
 async function tools() {
   const fixture = await mcpFixture(f);
   const turn = dmTurn(fixture.dm.id);

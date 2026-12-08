@@ -5,6 +5,7 @@ import {
   projectIcon,
 } from "@substrate/contracts/files/pictures";
 import type { TaskStatus } from "@substrate/contracts/tasks";
+import type { ProjectLabel, TaskLabelChanges } from "@substrate/contracts/tasks/labels";
 import { compactProjectLink } from "@substrate/contracts/tasks/links";
 
 import {
@@ -39,6 +40,7 @@ import { firstTaskExportPage } from "../tasks/queries/export-query";
 import { taskHeader, taskHeaderOn, type TaskRow } from "../tasks/record";
 import { tasks } from "../tasks/tasks.schema";
 import { requireUnarchived } from "./archive";
+import { changeTaskLabels, initialTaskLabels } from "./labels";
 import { deleteArchivedProject, setProjectArchived } from "./lifecycle";
 import { queryProjects } from "./queries";
 import { projectHeader, projectHeaderOn, projectRecord } from "./record";
@@ -70,6 +72,7 @@ export type ProjectTaskItem = Pick<
   | "assigneeActorEntityId"
   | "dueDate"
 > & {
+  labelIds?: string[];
   discussionConversationId?: string;
   archivedAt?: string;
   archivedByActorEntityId?: string;
@@ -224,6 +227,7 @@ export function projectRepository(context: RepositoryContext) {
     assigneeActorEntityId: taskHeader.responsibleActorEntityId,
     dueDate: tasks.dueDate,
   })}) || jsonb_strip_nulls(jsonb_build_object(${jsonObject({
+    labelIds: sql`case when cardinality(${tasks.labelIds}) > 0 then ${tasks.labelIds} end`,
     discussionConversationId: messagingConversations.id,
     archivedAt: taskHeader.archivedAt,
     archivedByActorEntityId: taskHeader.archivedByActorEntityId,
@@ -522,8 +526,13 @@ export function projectRepository(context: RepositoryContext) {
         nextCursor: last ? `${last.cursor}|${last.item.entityId}` : null,
       };
     },
-    async create(input: { name: string; description?: string }) {
+    async create(input: {
+      name: string;
+      description?: string;
+      taskLabels?: Omit<ProjectLabel, "id">[];
+    }) {
       const name = requiredText(input.name, 200);
+      const taskLabels = initialTaskLabels(input.taskLabels);
       return context.transaction(async (ctx) => {
         const tx = ctx.db;
         const entity = await ctx.createEntity("project", { title: name });
@@ -533,6 +542,7 @@ export function projectRepository(context: RepositoryContext) {
             entityId: entity.entityId,
             organizationId: scope.organizationId,
             description: input.description ?? "",
+            taskLabels,
           })
           .returning();
         await recordActivity(ctx, { entityId: entity.entityId, action: "created" }, entity);
@@ -544,8 +554,17 @@ export function projectRepository(context: RepositoryContext) {
     async list(archived: RecordArchiveFilter = "active") {
       return queryProjects(context, {}, archived);
     },
-    async update(entityId: string, input: { name: string; description: string }) {
+    async update(
+      entityId: string,
+      input: { name: string; description: string; taskLabelChanges?: TaskLabelChanges },
+    ) {
       const name = requiredText(input.name, 200);
+      if (input.taskLabelChanges)
+        return context.transaction(async (ctx) => {
+          await changeTaskLabels(ctx, entityId, input.taskLabelChanges!);
+          await projectRepository(ctx).update(entityId, { name, description: input.description });
+          return readProject(ctx, entityId);
+        });
       // Saving the same name and description writes nothing and tells nobody.
       const differs = or(
         sql`${projects.description} IS DISTINCT FROM ${input.description}`,

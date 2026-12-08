@@ -1,6 +1,7 @@
 import type { PermissionLevel } from "@substrate/contracts/access/levels";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import type { taskFields } from "@substrate/contracts/tasks/input";
+import type { ProjectLabel } from "@substrate/contracts/tasks/labels";
 import type { TaskLinkView } from "@substrate/contracts/tasks/links";
 import type { ProjectGrant } from "@substrate/contracts/tasks/project-access";
 
@@ -23,6 +24,7 @@ export interface Project {
   entityId: string;
   name: string;
   description: string;
+  taskLabels: ProjectLabel[];
   image?: string | null;
   archivedAt?: string | null;
   archivedByActorEntityId?: string | null;
@@ -30,7 +32,8 @@ export interface Project {
 }
 export type TaskDraft = z.output<typeof taskFields>;
 /** A project's task item. Its description loads with the task's own read. */
-export interface Task extends Omit<TaskDraft, "description"> {
+export interface Task extends Omit<TaskDraft, "description" | "labelIds"> {
+  labelIds?: string[];
   entityId: string;
   projectEntityId: string;
   parentTaskEntityId: string | null;

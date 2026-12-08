@@ -17,6 +17,7 @@ export const tasks = pgTable(
     status: text("status", { enum: taskStatusValues }).default("not_started").notNull(),
     priority: text("priority").$type<TaskPriority>().default("none").notNull(),
     dueDate: date("due_date"),
+    labelIds: uuid("label_ids").array().default([]).notNull(),
   },
   (table) => [
     foreignKey({

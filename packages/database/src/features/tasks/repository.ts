@@ -15,6 +15,7 @@ import { insertRecordAttachments } from "../files/metadata";
 import { publishFiles } from "../files/publication";
 import { notifyRecordUpdate, readAssignmentAlerts } from "../notifications/effects";
 import { archivedProjectMessage, inArchivedProject, requireUnarchived } from "../projects/archive";
+import { requireTaskLabels } from "../projects/labels";
 import { archivedTaskMessage, claimProjectChange } from "./access";
 import type { CreateTaskInput, TaskFields } from "./contracts";
 import { ensureTaskDiscussion } from "./discussion";
@@ -35,6 +36,7 @@ async function validate(
   currentAssigneeActorEntityId: string | null = null,
 ) {
   if (input.title !== undefined) requiredText(input.title, 300);
+  if (input.labelIds !== undefined) await requireTaskLabels(ctx, projectEntityId, input.labelIds);
   if (input.priority !== undefined && !taskPriorityValues.includes(input.priority))
     throw new ValidationError("Invalid priority.");
   if (
@@ -91,6 +93,7 @@ export async function createTaskInProject(
       status: input.status ?? "not_started",
       priority: input.priority ?? "none",
       dueDate: input.dueDate,
+      labelIds: input.labelIds,
     })
     .returning();
   const task: TaskRow | undefined = row && { ...row, title, assigneeActorEntityId };
@@ -186,6 +189,7 @@ export function taskRepository(context: RepositoryContext) {
             status: input.status,
             priority: input.priority,
             dueDate: input.dueDate,
+            labelIds: input.labelIds,
             // Keeps the update valid when only header fields change.
             projectEntityId: task.projectEntityId,
           })

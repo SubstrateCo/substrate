@@ -11,6 +11,7 @@ import { TaskContext } from "../../context/references/task-context";
 import { archivedByName, useTaskArchive } from "../archive/archive-actions";
 import { ArchivedNotice } from "../archive/archived-notice";
 import { TaskEditForm } from "../editor/task-form";
+import { TaskLabelPicker } from "../labels/task-label-picker";
 import { TaskLinks } from "../links/task-links";
 import { ProjectIcon } from "../projects/project-icon";
 import { taskPriorityOptions, taskStatusOptions } from "../task-cues/task-options";
@@ -363,6 +364,14 @@ export function TaskDetail({
                   onChange={canEdit ? (dueDate) => updateTask({ dueDate }) : undefined}
                 />
               </Property>
+              <Property label="Labels">
+                <TaskLabelPicker
+                  labels={detail.project.taskLabels}
+                  value={task.labelIds}
+                  disabled={update.isPending}
+                  onChange={canEdit ? (labelIds) => updateTask({ labelIds }) : undefined}
+                />
+              </Property>
             </PropertyList>
           }
         >
@@ -471,15 +480,13 @@ function SelectProperty<T extends string>({
   onChange?: (value: T) => void;
 }) {
   const selected = options.find((option) => option.value === value);
-  if (!onChange)
-    return selected ? (
-      <span className="flex items-center gap-2">
-        {selected.icon}
-        {selected.label}
-      </span>
-    ) : (
-      <NotSet />
-    );
+  const content = selected && (
+    <span className="flex min-w-0 items-center gap-2">
+      <span className="flex size-5 shrink-0 items-center justify-center">{selected.icon}</span>
+      <span className="truncate">{selected.label}</span>
+    </span>
+  );
+  if (!onChange) return content ?? <NotSet />;
   return (
     <OptionSelect
       value={value}
@@ -492,6 +499,7 @@ function SelectProperty<T extends string>({
         size: "sm",
         "aria-label": label,
         className: "-ml-2.5 max-w-full min-w-0",
+        children: content,
       }}
       content={{ position: "popper", align: "start", className: "min-w-44" }}
     />

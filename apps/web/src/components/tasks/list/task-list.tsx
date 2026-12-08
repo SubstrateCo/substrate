@@ -40,6 +40,7 @@ import { Archive, ChevronRight, Columns3, ListTodo, Plus, SearchX } from "lucide
 import { toast } from "sonner";
 
 type TaskCues = (task: Task) => {
+  labels: ProjectDetail["project"]["taskLabels"];
   assignee: ProjectDetail["actors"][number] | undefined;
   parentTitle: string | undefined;
   blocked: boolean;
@@ -128,6 +129,7 @@ export function TaskList({
   const blocked = blockedTaskIds(detail.links, detail.tasks);
   const tasks = filterTasks(liveTasks, filters, blocked);
   const cues: TaskCues = (task) => ({
+    labels: detail.project.taskLabels,
     assignee: task.assigneeActorEntityId ? actorsById.get(task.assigneeActorEntityId) : undefined,
     parentTitle: task.parentTaskEntityId ? parentTitles.get(task.parentTaskEntityId) : undefined,
     blocked: blocked.has(task.entityId),

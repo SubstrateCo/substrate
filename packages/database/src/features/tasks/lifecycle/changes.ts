@@ -22,5 +22,11 @@ export function taskChanges(task: TaskRow, input: Partial<TaskFields>) {
     changes.push("priority_changed");
   if (input.dueDate !== undefined && input.dueDate !== task.dueDate)
     changes.push("due_date_changed");
+  if (
+    input.labelIds !== undefined &&
+    (input.labelIds.length !== task.labelIds.length ||
+      input.labelIds.some((id) => !task.labelIds.includes(id)))
+  )
+    changes.push("labels_changed");
   return changes;
 }

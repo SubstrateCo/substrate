@@ -12,6 +12,7 @@ import { ArchivedTaskList } from "../archive/archived-task-list";
 import { TaskDetail, TaskSheet } from "../detail/task-detail";
 import { OpenedTaskState } from "../detail/task-record-sheet";
 import { TaskCreateForm } from "../editor/task-form";
+import { ProjectLabelSettings } from "../labels/project-label-settings";
 import { TaskList } from "../list/task-list";
 import { isProjectTab, projectTabs, type ProjectDetail, type ProjectTab } from "../types";
 import { ProjectArchive, ProjectDelete, ProjectForm } from "./editor/project-settings";
@@ -201,6 +202,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
               <PageBody width="reading">
                 <SettingsContent>
                   {capabilities.canEdit && <ProjectForm project={detail.project} />}
+                  {capabilities.canEdit && <ProjectLabelSettings project={detail.project} />}
                   {capabilities.canArchive &&
                     (detail.project.archivedAt ? (
                       <ProjectDelete project={detail.project} />
