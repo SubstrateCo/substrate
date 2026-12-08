@@ -49,6 +49,9 @@ export const messageAttachmentUrl = (data: z.input<typeof messageAttachmentReque
 export const messageAttachmentPreviewUrl = (data: z.input<typeof messageAttachmentRequest>) =>
   api.files.attachments.messages.preview.$path({ query: data });
 
+export const getStorageUsage = (organizationId: string, signal?: AbortSignal) =>
+  readResult(api.files.storage.$get({ query: { organizationId } }, { init: { signal } }));
+
 export async function uploadAttachment(
   file: File,
   signal: AbortSignal,

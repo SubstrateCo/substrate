@@ -3,6 +3,8 @@ import type { RealtimeAudience } from "@substrate/contracts/realtime";
 import { activeActorCondition } from "../../core/actors/access";
 import { actors } from "../../core/actors/schema";
 import { user } from "../../core/authentication/schema";
+import { billingFactColumns, billingFacts, billingOpen } from "../../core/billing/access";
+import { organizationBilling } from "../../core/billing/schema";
 import { entities } from "../../core/entities/schema";
 import type { DatabaseExecutor } from "../../core/executor";
 import { entityReaders } from "../../core/permissions/visibility";
@@ -60,6 +62,7 @@ export async function resolveReceivers(
         ).map((viewer) => viewer.id)
       : [],
   );
+  const now = new Date();
   const actorIds = new Map(
     workspaces.length
       ? (
@@ -68,6 +71,7 @@ export async function resolveReceivers(
               id: actors.entityId,
               organizationId: actors.organizationId,
               userId: actors.userId,
+              billing: billingFactColumns,
             })
             .from(actors)
             .innerJoin(
@@ -78,6 +82,10 @@ export async function resolveReceivers(
               ),
             )
             .innerJoin(user, and(eq(user.id, actors.userId), eq(user.emailVerified, true)))
+            .leftJoin(
+              organizationBilling,
+              eq(organizationBilling.organizationId, actors.organizationId),
+            )
             .where(
               and(
                 or(
@@ -93,7 +101,10 @@ export async function resolveReceivers(
                 activeActorCondition(),
               ),
             )
-        ).map((actor) => [JSON.stringify([actor.organizationId, actor.userId]), actor.id])
+        )
+          // A locked workspace receives no workspace hints; its account connection stays.
+          .filter((actor) => billingOpen(billingFacts(actor.billing), now))
+          .map((actor) => [JSON.stringify([actor.organizationId, actor.userId]), actor.id])
       : [],
   );
   return identities.map(({ userId, organizationId }) => {

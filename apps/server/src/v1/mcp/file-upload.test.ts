@@ -1,10 +1,12 @@
 import type { TurnContext } from "@substrate/contracts/agent-tools";
 import { mcpTools, type ServerToolName } from "@substrate/contracts/agent-tools/tools";
 import { turnMachine } from "@substrate/contracts/agent-work";
+import { STORAGE_BYTES_PER_MEMBER } from "@substrate/contracts/files/input";
 import type { JsonObject } from "@substrate/contracts/harness-runtime";
 
 import {
   agentTurns,
+  organizationStorage,
   storageCandidates,
   storedFiles,
 } from "../../../../../packages/database/src/schema";
@@ -219,6 +221,66 @@ test("a turn cancelled during storage I/O cannot commit an upload", async () => 
   expect(await call("upload_file", uploadInput())).toMatchObject({ success: false });
   expect(await f.db.select().from(storedFiles)).toEqual([]);
   expect(storage.objects.size).toBe(1);
+  expect(
+    (await f.db.select().from(storageCandidates)).map((candidate) => candidate.objectKey),
+  ).toEqual([...storage.objects.keys()]);
+});
+
+const storageUsed = async () =>
+  (
+    await f.db
+      .select({ usedBytes: organizationStorage.usedBytes })
+      .from(organizationStorage)
+      .where(eq(organizationStorage.organizationId, f.orgA))
+  )[0]?.usedBytes ?? 0;
+const fillStorage = (usedBytes: number) =>
+  f.db
+    .insert(organizationStorage)
+    .values({ organizationId: f.orgA, usedBytes })
+    .onConflictDoUpdate({ target: organizationStorage.organizationId, set: { usedBytes } });
+// Two members in the fixture organization.
+const quota = 2 * STORAGE_BYTES_PER_MEMBER;
+
+test("an agent upload counts once toward the organization's storage, even when replayed", async () => {
+  const { call } = await fixture();
+  const input = uploadInput();
+  await call("upload_file", input);
+  await call("upload_file", input);
+  expect(await storageUsed()).toBe(Buffer.from("report").length);
+});
+
+test("an agent upload that does not fit is refused before storage with a readable error", async () => {
+  const { call, storage } = await fixture();
+  await fillStorage(quota - 5);
+  const refused = await call("upload_file", uploadInput());
+  expect(refused).toMatchObject({
+    success: false,
+    error: {
+      code: "STORAGE_QUOTA_EXCEEDED",
+      message: expect.stringContaining("does not fit in the workspace's 20 GB of file storage"),
+    },
+  });
+  expect(storage.objects.size).toBe(0);
+  expect(await f.db.select().from(storedFiles)).toEqual([]);
+  expect(await storageUsed()).toBe(quota - 5);
+});
+
+test("an agent upload that loses the race for the last bytes stores no file", async () => {
+  const { call, storage } = await fixture();
+  await fillStorage(quota - 6);
+  const put = storage.putImmutable.bind(storage);
+  storage.putImmutable = async (...args) => {
+    await put(...args);
+    // Another upload takes the room after the early check.
+    await fillStorage(quota - 5);
+  };
+  expect(await call("upload_file", uploadInput())).toMatchObject({
+    success: false,
+    error: { code: "STORAGE_QUOTA_EXCEEDED" },
+  });
+  expect(await f.db.select().from(storedFiles)).toEqual([]);
+  expect(await storageUsed()).toBe(quota - 5);
+  // The stored bytes stay a cleanup candidate.
   expect(
     (await f.db.select().from(storageCandidates)).map((candidate) => candidate.objectKey),
   ).toEqual([...storage.objects.keys()]);

@@ -77,6 +77,7 @@
         "apps/server/src/mail/**",
         "apps/server/src/storage/**",
         "apps/server/src/integrations/google/**",
+        "apps/server/src/integrations/stripe/**",
         "apps/server/src/infrastructure/database.ts",
         "apps/server/src/v1/realtime/hub.ts",
         "apps/server/src/v1/realtime/fanout/{publisher,subscription}.ts",
@@ -228,7 +229,7 @@
       "id": "S4",
       "tag": "vendor",
       "layer": "service",
-      "forbidImports": ["/^3p:(@aws-sdk\\/|nodemailer$|sharp$|ioredis$|redis$)/"],
+      "forbidImports": ["/^3p:(@aws-sdk\\/|nodemailer$|sharp$|ioredis$|redis$|stripe$)/"],
       "message": "service imports SDK {target} directly",
       "fix": "Inject an adapter interface from services.ts"
     },
@@ -366,6 +367,11 @@
       "rule": "R3",
       "files": ["apps/server/src/v1/realtime/routes.ts"],
       "reason": "The upgrade handshake reads Origin and Upgrade headers; it mounts before trustedOrigin middleware, which skips GET."
+    },
+    {
+      "rule": "R3",
+      "files": ["apps/server/src/v1/billing/webhook-routes.ts"],
+      "reason": "Stripe signs the exact raw body, so the webhook reads it as text and the service verifies the signature before anything parses it."
     },
     {
       "rule": "R4",

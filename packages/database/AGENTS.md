@@ -59,6 +59,13 @@ flowchart BT
 - Keep provider network calls outside database transactions. Commit imported records and their sync cursor in one repository transaction, using the current sync lease.
 - Cross-organization channels and messaging references require a dedicated sharing boundary that checks conversation and target-entity access. Never weaken organization-scoped grants, links, or foreign keys.
 
+## Organization purge
+
+- `purgeOrganization` in `src/features/organization-purge/` is the only way to delete an organization. It must remove every row and every stored object that belongs to the organization.
+- When you add a table, a column, or a stored object that holds organization data, decide in the same change how the purge removes it: a cascade from `organization` or from a purged parent, or an explicit step in the purge. A no-action or set-null foreign key that a purge must cross needs an explicit step.
+- Resources outside PostgreSQL (stored objects, provider sessions, external accounts) never cascade. Add their release to the purge, and keep object keys under the organization prefix where you can.
+- Add the new data to the purge fixture. The purge test must fail if rows or objects of a purged organization remain.
+
 ## Relationships and context
 
 Load the `database-table-design` skill before you add or change a table, relationship, entity type, or relation type. It has the decision steps and table templates. These rules always apply:

@@ -61,6 +61,11 @@ export default defineRailway(() => {
       VAPID_PUBLIC_KEY: preserve(),
       VAPID_PRIVATE_KEY: preserve(),
       VAPID_SUBJECT: "https://substrateco.xyz",
+      // Stripe billing: the live secret key, the signing secret of the endpoint
+      // https://api.substrateco.xyz/api/webhooks/stripe, and the seat price (USD 7 per member).
+      STRIPE_SECRET_KEY: preserve(),
+      STRIPE_WEBHOOK_SECRET: preserve(),
+      STRIPE_SEAT_PRICE_ID: preserve(),
       SUBSTRATE_WINDOWS_DOWNLOAD_URL:
         "https://github.com/SubstrateCo/substrate/releases/latest/download/Substrate-Setup.exe",
       SUBSTRATE_MAC_DOWNLOAD_URL:

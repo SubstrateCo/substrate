@@ -1,4 +1,5 @@
 import { createUploadInput, uploadIdParam } from "@substrate/contracts/files/input";
+import { workspaceInput } from "@substrate/contracts/workspace";
 
 import { respond, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
@@ -15,6 +16,10 @@ export function createFilesRoutes(service: FileService, scopes: Scopes) {
     .post("/uploads/:id/complete", v("param", uploadIdParam), scopes.user(), async (c) =>
       respond(c, await service.completeUpload(c.var.scope, c.req.valid("param").id)),
     )
+    .get("/storage", v("query", workspaceInput), scopes.workspace("query"), async (c) => {
+      const { userId, organizationId } = c.var.scope;
+      return respond(c, await service.usage({ userId, organizationId }));
+    })
     .delete("/:id", v("param", uploadIdParam), scopes.user(), async (c) =>
       respond(c, await service.deleteFile(c.var.scope, c.req.valid("param").id)),
     )

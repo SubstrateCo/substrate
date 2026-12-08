@@ -5,9 +5,13 @@ export const serviceErrorCodes = [
   "APP_DISABLED",
   /** The request names a workspace that is no longer the session's active one. */
   "WORKSPACE_CHANGED",
+  /** The workspace is locked until its owner pays. */
+  "BILLING_REQUIRED",
   "NOT_FOUND",
   "CONFLICT",
   "PAYLOAD_TOO_LARGE",
+  /** A new file would take the organization past its pooled storage quota. */
+  "STORAGE_QUOTA_EXCEEDED",
   "RATE_LIMITED",
   "INTERNAL_ERROR",
 ] as const;
@@ -21,9 +25,11 @@ const serviceErrorKinds = {
   FORBIDDEN: "access",
   APP_DISABLED: "access",
   WORKSPACE_CHANGED: "access",
+  BILLING_REQUIRED: "access",
   NOT_FOUND: "access",
   CONFLICT: "conflict",
   PAYLOAD_TOO_LARGE: "validation",
+  STORAGE_QUOTA_EXCEEDED: "conflict",
   RATE_LIMITED: "server",
   INTERNAL_ERROR: "server",
 } as const satisfies Record<ServiceErrorCode, ServiceErrorKind>;

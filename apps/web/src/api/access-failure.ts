@@ -17,6 +17,11 @@ export function isAccessFailure(error: Error | null | undefined): boolean {
   );
 }
 
+/** The workspace is locked until its owner pays: show the locked screen, not the workspace list. */
+export function isBillingRequired(error: Error | null | undefined): boolean {
+  return error instanceof ApiError && error.code === "BILLING_REQUIRED";
+}
+
 export function isInvitationUnavailable(error: Error | null | undefined): boolean {
   return error instanceof AuthError && isAuthInvitationUnavailable(error);
 }

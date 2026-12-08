@@ -1,7 +1,7 @@
 import { atLeast } from "@substrate/contracts/access/levels";
 import { listLibrary, type LibraryRecord } from "@substrate/contracts/files/library";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 
 import { useRef, useState } from "react";
@@ -9,6 +9,7 @@ import { useRef, useState } from "react";
 import { FileNameDialog } from "./file-detail";
 import { fileIcon, fileLink, fileSize, fileType } from "./file-presentation";
 import { FilesGrid } from "./files-grid";
+import { StorageUsageIndicator } from "./storage-usage";
 import { uploadAttachment } from "@/api/files/attachments";
 import { FileDropZone } from "@/components/attachments/file-drop-zone";
 import { IconAction } from "@/components/feedback/actions/icon-action";
@@ -41,6 +42,7 @@ import { preferences, usePreference } from "@/lib/device-preferences";
 import {
   fileLibraryOptions,
   fileRecordOptions,
+  fileStorageOptions,
   useFileLibraryMutations,
 } from "@/queries/files/library";
 import {
@@ -106,6 +108,10 @@ export function FilesWorkspace({
   const [creating, setCreating] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const mutations = useFileLibraryMutations(organizationId);
+  const storage = useQuery(fileStorageOptions(organizationId));
+  // Hidden quietly when the usage cannot be read; it holds its space while it loads.
+  const showStorage = !!storage.data || storage.isPending;
+  const queryClient = useQueryClient();
   const canEdit = !folderId || atLeast(folder.data?.level, "edit");
   const uploads = useMutation({
     mutationFn: async (files: File[]) => {
@@ -119,6 +125,9 @@ export function FilesWorkspace({
         });
       }
     },
+    // Some files may have been stored before one failed.
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: fileStorageOptions(organizationId).queryKey }),
   });
   const uploading = uploads.isPending;
   const upload = (files: File[]) => {
@@ -187,6 +196,9 @@ export function FilesWorkspace({
           title={title}
           actions={
             <>
+              {showStorage && (
+                <StorageUsageIndicator usage={storage.data} className="max-sm:hidden" />
+              )}
               {folderId && (
                 <IconAction
                   label="Folder details"
@@ -235,6 +247,11 @@ export function FilesWorkspace({
             event.target.value = "";
           }}
         />
+        {/* Phones wrap the header actions under the title and have no hover: the usage gets its
+            own line with the amounts, instead of crowding the actions. */}
+        {showStorage && (
+          <StorageUsageIndicator usage={storage.data} amounts className="-ml-1 sm:hidden" />
+        )}
         <FormMessage error={uploads.error} />
         <FileDropZone
           label="Files"

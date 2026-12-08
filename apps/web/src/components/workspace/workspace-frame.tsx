@@ -4,14 +4,15 @@ import type { ShortcutId } from "@substrate/contracts/desktop/shortcuts";
 
 import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, type LinkProps } from "@tanstack/react-router";
+import { Link, Navigate, useNavigate, type LinkProps } from "@tanstack/react-router";
 
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { ErrorState } from "../feedback/states/error-state";
 import { notificationsApp, workspaceApps, type WorkspaceAppId } from "./apps/workspace-apps";
 import { MobileWorkspaceNav, type AppBadge } from "./mobile-workspace-nav";
-import { isAccessFailure } from "@/api/access-failure";
+import { isAccessFailure, isBillingRequired } from "@/api/access-failure";
+import { WorkspaceBillingBanner } from "@/components/billing/workspace-billing-banner";
 import {
   WorkspaceSearchProvider,
   WorkspaceTools,
@@ -109,6 +110,8 @@ export function WorkspaceFrame({
       OS
     </Link>
   );
+  // The workspace locked while it was open: its next read of the workspace says so.
+  if (isBillingRequired(organization.error)) return <Navigate to="/billing-locked" replace />;
   const userMenu = (
     <UserMenu
       name={name}
@@ -166,6 +169,11 @@ export function WorkspaceFrame({
                 />
               )}
               {organizationId && <MeetingRingInbox organizationId={organizationId} />}
+              <WorkspaceBillingBanner
+                organizationId={organizationId}
+                notice={organization.data?.billing}
+                owner={organization.data?.role === "owner"}
+              />
               {organization.error && (
                 <FloatingNotice className="p-3">
                   <ErrorState

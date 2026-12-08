@@ -1,0 +1,176 @@
+import { subscriptionStatuses, type SubscriptionStatus } from "@substrate/contracts/billing";
+
+import {
+  StripeSignatureError,
+  type StripeBilling,
+  type StripeBillingEvent,
+  type StripeSeatSubscription,
+} from "./types";
+import Stripe from "stripe";
+import { z } from "zod";
+
+/**
+ * The Stripe API version this code was written against. The SDK's types follow its own version,
+ * so change both together: read Stripe's changelog for every version between them first.
+ */
+const stripeApiVersion = "2026-11-18.endive";
+
+export interface StripeConfig {
+  secretKey: string;
+  webhookSecret: string;
+  /** The licensed per-member monthly price of the seat item. */
+  seatPriceId: string;
+}
+
+const seconds = (date: Date) => Math.floor(date.getTime() / 1000);
+const fromSeconds = (value: number | null) => (value === null ? null : new Date(value * 1000));
+/** A Stripe reference: an ID, or the expanded object. */
+const reference = z.union([z.string(), z.object({ id: z.string() }).transform(({ id }) => id)]);
+/** What a billing event's object says about its customer. */
+const eventObject = z.object({
+  object: z.string(),
+  id: z.string().optional(),
+  customer: reference.nullish(),
+});
+
+function subscriptionStatus(status: string): SubscriptionStatus {
+  const known = subscriptionStatuses.find((value) => value === status);
+  if (!known) throw new Error(`Unknown Stripe subscription status: ${status}`);
+  return known;
+}
+
+/** Reads a Stripe subscription. Only the item with the seat price counts. */
+export function seatSubscription(
+  subscription: Stripe.Subscription,
+  seatPriceId: string,
+): StripeSeatSubscription {
+  const item = subscription.items.data.find((entry) => entry.price.id === seatPriceId);
+  return {
+    id: subscription.id,
+    customerId: reference.parse(subscription.customer),
+    status: subscriptionStatus(subscription.status),
+    created: new Date(subscription.created * 1000),
+    trialEnd: fromSeconds(subscription.trial_end),
+    endedAt: fromSeconds(subscription.ended_at),
+    // Flexible billing mode reports a scheduled end as `cancel_at`, classic as the flag.
+    cancelAtPeriodEnd: subscription.cancel_at_period_end || subscription.cancel_at !== null,
+    seatItem: item
+      ? {
+          id: item.id,
+          quantity: item.quantity ?? 0,
+          currentPeriodEnd: new Date(item.current_period_end * 1000),
+        }
+      : null,
+  };
+}
+
+/** The customer a billing event is about, from the object it carries; null when it names none. */
+function eventCustomer(event: Stripe.Event): string | null {
+  const parsed = eventObject.safeParse(event.data.object);
+  if (!parsed.success) return null;
+  if (parsed.data.object === "customer") return parsed.data.id ?? null;
+  return parsed.data.customer ?? null;
+}
+
+/** Billing's Stripe calls through the official SDK, pinned to `stripeApiVersion`. */
+export function createStripeBilling(config: StripeConfig, client?: Stripe): StripeBilling {
+  const stripe =
+    client ??
+    new Stripe(config.secretKey, {
+      apiVersion: stripeApiVersion,
+      maxNetworkRetries: 2,
+      timeout: 20_000,
+    });
+  const read = (subscription: Stripe.Subscription) =>
+    seatSubscription(subscription, config.seatPriceId);
+  const metadata = (organizationId: string) => ({ organization_id: organizationId });
+
+  return {
+    async createCustomer(input, idempotencyKey) {
+      const params: Stripe.CustomerCreateParams = {
+        name: input.name,
+        metadata: metadata(input.organizationId),
+      };
+      if (input.email) params.email = input.email;
+      const customer = await stripe.customers.create(params, { idempotencyKey });
+      return customer.id;
+    },
+    async subscriptions(customerId) {
+      const list = await stripe.subscriptions.list({
+        customer: customerId,
+        status: "all",
+        limit: 100,
+      });
+      return list.data.map(read);
+    },
+    async createTrialSubscription(input, idempotencyKey) {
+      const subscription = await stripe.subscriptions.create(
+        {
+          customer: input.customerId,
+          items: [{ price: config.seatPriceId, quantity: input.seats }],
+          trial_end: seconds(input.trialEnd),
+          trial_settings: { end_behavior: { missing_payment_method: "pause" } },
+          payment_settings: { save_default_payment_method: "on_subscription" },
+          metadata: metadata(input.organizationId),
+        },
+        { idempotencyKey },
+      );
+      return read(subscription);
+    },
+    async setSeats({ subscriptionId, seats }) {
+      const current = read(await stripe.subscriptions.retrieve(subscriptionId));
+      const subscription = await stripe.subscriptions.update(subscriptionId, {
+        items: [
+          current.seatItem
+            ? { id: current.seatItem.id, quantity: seats }
+            : { price: config.seatPriceId, quantity: seats },
+        ],
+        proration_behavior: "create_prorations",
+      });
+      return read(subscription);
+    },
+    async cancel(subscriptionId) {
+      return read(
+        await stripe.subscriptions.cancel(subscriptionId, { invoice_now: false, prorate: false }),
+      );
+    },
+    async hasPaidInvoice(customerId) {
+      const invoices = await stripe.invoices.list({
+        customer: customerId,
+        status: "paid",
+        limit: 100,
+      });
+      return invoices.data.some((invoice) => invoice.amount_paid > 0);
+    },
+    async checkout(input) {
+      const session = await stripe.checkout.sessions.create({
+        mode: "subscription",
+        customer: input.customerId,
+        client_reference_id: input.organizationId,
+        line_items: [{ price: config.seatPriceId, quantity: input.seats }],
+        subscription_data: { metadata: metadata(input.organizationId) },
+        metadata: metadata(input.organizationId),
+        success_url: input.returnURL,
+        cancel_url: input.returnURL,
+      });
+      if (!session.url) throw new Error("Stripe returned a Checkout Session without a URL.");
+      return session.url;
+    },
+    async portal(input) {
+      const session = await stripe.billingPortal.sessions.create({
+        customer: input.customerId,
+        return_url: input.returnURL,
+      });
+      return session.url;
+    },
+    async event(payload, signature): Promise<StripeBillingEvent> {
+      let event: Stripe.Event;
+      try {
+        event = await stripe.webhooks.constructEventAsync(payload, signature, config.webhookSecret);
+      } catch {
+        throw new StripeSignatureError();
+      }
+      return { id: event.id, type: event.type, customerId: eventCustomer(event) };
+    },
+  };
+}

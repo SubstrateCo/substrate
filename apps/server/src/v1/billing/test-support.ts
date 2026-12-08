@@ -1,0 +1,212 @@
+import type { SubscriptionStatus } from "@substrate/contracts/billing";
+import type { Database } from "@substrate/database/trusted";
+
+import { createStripeBilling } from "../../integrations/stripe/client";
+import type { StripeBilling, StripeSeatSubscription } from "../../integrations/stripe/types";
+import type { CommittedPublisher } from "../../shared/committed";
+import { createStripeBillingWork } from "./stripe-billing";
+import Stripe from "stripe";
+
+const webhookSecret = "whsec_billing_test";
+const day = 24 * 60 * 60_000;
+
+type Method = Exclude<keyof StripeBilling, "event">;
+type Call = { [M in Method]: { method: M; input: Parameters<StripeBilling[M]>[0] } }[Method];
+/** The object a test webhook event carries: what billing reads of it. */
+export interface EventObject {
+  object: string;
+  id?: string;
+  customer?: string | null;
+}
+
+/**
+ * An in-memory Stripe. Calls with the same idempotency key return the first call's object, as
+ * Stripe does. `fail(method)` makes the next call of that method throw. Webhook signatures are
+ * verified by the real adapter with `webhookSecret`, without network access.
+ */
+function fakeStripe() {
+  let next = 0;
+  const id = (prefix: string) => `${prefix}_${++next}`;
+  const customers = new Map<
+    string,
+    { organizationId: string; name: string; email: string | null }
+  >();
+  const subscriptions = new Map<string, StripeSeatSubscription>();
+  const paidInvoices = new Map<string, number[]>();
+  const keys = new Map<string, unknown>();
+  const failures = new Map<Method, number>();
+  const calls: Call[] = [];
+  const holds: { reached: () => void; released: Promise<void> }[] = [];
+  const verifier = createStripeBilling({
+    secretKey: "sk_test_offline",
+    webhookSecret,
+    seatPriceId: "price_seat",
+  });
+
+  function call(entry: Call) {
+    calls.push(entry);
+    const failing = failures.get(entry.method) ?? 0;
+    if (failing > 0) {
+      failures.set(entry.method, failing - 1);
+      throw new Error(`Stripe ${entry.method} failed.`);
+    }
+  }
+  function once<T>(key: string, create: () => T): T {
+    if (!keys.has(key)) keys.set(key, create());
+    // SAFETY: each key is used by one method, which stored a value of its own result type.
+    return keys.get(key) as T;
+  }
+  function update(subscriptionId: string, change: Partial<StripeSeatSubscription>) {
+    const current = subscriptions.get(subscriptionId);
+    if (!current) throw new Error(`No such subscription: ${subscriptionId}`);
+    const updated = { ...current, ...change };
+    subscriptions.set(subscriptionId, updated);
+    return structuredClone(updated);
+  }
+  function seatSubscription(input: {
+    customerId: string;
+    seats: number;
+    status: SubscriptionStatus;
+    trialEnd: Date | null;
+    created?: Date;
+  }): StripeSeatSubscription {
+    const created = input.created ?? new Date();
+    const subscription: StripeSeatSubscription = {
+      id: id("sub"),
+      customerId: input.customerId,
+      status: input.status,
+      created,
+      trialEnd: input.trialEnd,
+      endedAt: null,
+      cancelAtPeriodEnd: false,
+      seatItem: {
+        id: id("si"),
+        quantity: input.seats,
+        currentPeriodEnd: input.trialEnd ?? new Date(created.getTime() + 30 * day),
+      },
+    };
+    subscriptions.set(subscription.id, subscription);
+    return subscription;
+  }
+
+  const client: StripeBilling = {
+    async createCustomer(input, idempotencyKey) {
+      call({ method: "createCustomer", input });
+      return once(idempotencyKey, () => {
+        const customerId = id("cus");
+        customers.set(customerId, input);
+        return customerId;
+      });
+    },
+    async subscriptions(customerId) {
+      call({ method: "subscriptions", input: customerId });
+      const read = [...subscriptions.values()].flatMap((subscription) =>
+        subscription.customerId === customerId ? [structuredClone(subscription)] : [],
+      );
+      const held = holds.shift();
+      if (held) {
+        held.reached();
+        await held.released;
+      }
+      return read;
+    },
+    async createTrialSubscription(input, idempotencyKey) {
+      call({ method: "createTrialSubscription", input });
+      const created = once(idempotencyKey, () =>
+        seatSubscription({
+          customerId: input.customerId,
+          seats: input.seats,
+          status: "trialing",
+          // Stripe keeps whole seconds.
+          trialEnd: new Date(Math.floor(input.trialEnd.getTime() / 1000) * 1000),
+        }),
+      );
+      return structuredClone(created);
+    },
+    async setSeats(input) {
+      call({ method: "setSeats", input });
+      const current = subscriptions.get(input.subscriptionId)!;
+      return update(input.subscriptionId, {
+        seatItem: { ...current.seatItem!, quantity: input.seats },
+      });
+    },
+    async cancel(subscriptionId) {
+      call({ method: "cancel", input: subscriptionId });
+      return update(subscriptionId, { status: "canceled", endedAt: new Date() });
+    },
+    async hasPaidInvoice(customerId) {
+      call({ method: "hasPaidInvoice", input: customerId });
+      return (paidInvoices.get(customerId) ?? []).some((amount) => amount > 0);
+    },
+    async checkout(input) {
+      call({ method: "checkout", input });
+      return `https://checkout.stripe.com/c/pay/${id("cs")}`;
+    },
+    async portal(input) {
+      call({ method: "portal", input });
+      return `https://billing.stripe.com/p/session/${id("bps")}`;
+    },
+    event: (payload, signature) => verifier.event(payload, signature),
+  };
+
+  return {
+    client,
+    customers,
+    subscriptions,
+    calls,
+    callsOf: <M extends Method>(method: M) =>
+      calls.filter((entry): entry is Extract<Call, { method: M }> => entry.method === method),
+    fail(method: Method, times = 1) {
+      failures.set(method, times);
+    },
+    /**
+     * Holds the next subscription list after it has read Stripe's state and before it answers, as
+     * a slow response would. `reached` resolves once the read is taken; `release` answers it.
+     */
+    holdNextRead() {
+      const reached = Promise.withResolvers<void>();
+      const released = Promise.withResolvers<void>();
+      holds.push({ reached: reached.resolve, released: released.promise });
+      return { reached: reached.promise, release: released.resolve };
+    },
+    /** Changes a subscription as Stripe would on its own (trial end, payment, cancellation). */
+    update,
+    /** A subscription made outside provisioning, such as by Checkout. */
+    addSubscription: seatSubscription,
+    payInvoice(customerId: string, amount: number) {
+      paidInvoices.set(customerId, [...(paidInvoices.get(customerId) ?? []), amount]);
+    },
+  };
+}
+
+/** A webhook request body and its valid `Stripe-Signature` header. */
+export async function signedEvent(type: string, object: EventObject) {
+  const payload = JSON.stringify({
+    id: `evt_${crypto.randomUUID()}`,
+    object: "event",
+    type,
+    data: { object },
+  });
+  const signature = await new Stripe("sk_test_offline").webhooks.generateTestHeaderStringAsync({
+    payload,
+    secret: webhookSecret,
+  });
+  return { payload, signature };
+}
+
+/** Records every committed write's hints, as the server's publisher would publish them. */
+function recordingPublisher() {
+  const hints: unknown[] = [];
+  const publish: CommittedPublisher = async (committed) => {
+    hints.push(...committed.hints);
+    return committed.result;
+  };
+  return { publish, hints };
+}
+
+export function stripeBillingFixture(db: Database) {
+  const stripe = fakeStripe();
+  const { publish, hints } = recordingPublisher();
+  const work = createStripeBillingWork({ db, publish, stripe: stripe.client });
+  return { stripe, work, publish, hints };
+}

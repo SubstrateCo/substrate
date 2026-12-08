@@ -21,6 +21,7 @@ import { Route as PublicResetPasswordRouteImport } from './routes/_public/reset-
 import { Route as PublicVerifyEmailRouteImport } from './routes/_public/verify-email'
 import { Route as AuthenticatedFrameWorkspaceRouteRouteImport } from './routes/_authenticated/_frame/_workspace/route'
 import { Route as AuthenticatedFrameSettingsRouteRouteImport } from './routes/_authenticated/_frame/settings/route'
+import { Route as AuthenticatedStandaloneBillingLockedRouteImport } from './routes/_authenticated/_standalone/billing-locked'
 import { Route as AuthenticatedStandaloneOnboardingRouteImport } from './routes/_authenticated/_standalone/onboarding'
 import { Route as AuthenticatedStandaloneOrganizationsRouteImport } from './routes/_authenticated/_standalone/organizations'
 import { Route as PublicGuestLoginRouteImport } from './routes/_public/_guest/login'
@@ -109,6 +110,12 @@ const AuthenticatedFrameSettingsRouteRoute =
     id: '/settings',
     path: '/settings',
     getParentRoute: () => AuthenticatedFrameRouteRoute,
+  } as any)
+const AuthenticatedStandaloneBillingLockedRoute =
+  AuthenticatedStandaloneBillingLockedRouteImport.update({
+    id: '/billing-locked',
+    path: '/billing-locked',
+    getParentRoute: () => AuthenticatedStandaloneRouteRoute,
   } as any)
 const AuthenticatedStandaloneOnboardingRoute =
   AuthenticatedStandaloneOnboardingRouteImport.update({
@@ -302,6 +309,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof PublicResetPasswordRoute
   '/verify-email': typeof PublicVerifyEmailRoute
   '/settings': typeof AuthenticatedFrameSettingsRouteRouteWithChildren
+  '/billing-locked': typeof AuthenticatedStandaloneBillingLockedRoute
   '/onboarding': typeof AuthenticatedStandaloneOnboardingRoute
   '/organizations': typeof AuthenticatedStandaloneOrganizationsRoute
   '/login': typeof PublicGuestLoginRoute
@@ -341,6 +349,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof PublicResetPasswordRoute
   '/verify-email': typeof PublicVerifyEmailRoute
   '/settings': typeof AuthenticatedFrameSettingsRouteRouteWithChildren
+  '/billing-locked': typeof AuthenticatedStandaloneBillingLockedRoute
   '/onboarding': typeof AuthenticatedStandaloneOnboardingRoute
   '/organizations': typeof AuthenticatedStandaloneOrganizationsRoute
   '/login': typeof PublicGuestLoginRoute
@@ -386,6 +395,7 @@ export interface FileRoutesById {
   '/_public/': typeof PublicIndexRoute
   '/_authenticated/_frame/_workspace': typeof AuthenticatedFrameWorkspaceRouteRouteWithChildren
   '/_authenticated/_frame/settings': typeof AuthenticatedFrameSettingsRouteRouteWithChildren
+  '/_authenticated/_standalone/billing-locked': typeof AuthenticatedStandaloneBillingLockedRoute
   '/_authenticated/_standalone/onboarding': typeof AuthenticatedStandaloneOnboardingRoute
   '/_authenticated/_standalone/organizations': typeof AuthenticatedStandaloneOrganizationsRoute
   '/_public/_guest/login': typeof PublicGuestLoginRoute
@@ -427,6 +437,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/verify-email'
     | '/settings'
+    | '/billing-locked'
     | '/onboarding'
     | '/organizations'
     | '/login'
@@ -466,6 +477,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/verify-email'
     | '/settings'
+    | '/billing-locked'
     | '/onboarding'
     | '/organizations'
     | '/login'
@@ -510,6 +522,7 @@ export interface FileRouteTypes {
     | '/_public/'
     | '/_authenticated/_frame/_workspace'
     | '/_authenticated/_frame/settings'
+    | '/_authenticated/_standalone/billing-locked'
     | '/_authenticated/_standalone/onboarding'
     | '/_authenticated/_standalone/organizations'
     | '/_public/_guest/login'
@@ -633,6 +646,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/settings'
       preLoaderRoute: typeof AuthenticatedFrameSettingsRouteRouteImport
       parentRoute: typeof AuthenticatedFrameRouteRoute
+    }
+    '/_authenticated/_standalone/billing-locked': {
+      id: '/_authenticated/_standalone/billing-locked'
+      path: '/billing-locked'
+      fullPath: '/billing-locked'
+      preLoaderRoute: typeof AuthenticatedStandaloneBillingLockedRouteImport
+      parentRoute: typeof AuthenticatedStandaloneRouteRoute
     }
     '/_authenticated/_standalone/onboarding': {
       id: '/_authenticated/_standalone/onboarding'
@@ -981,6 +1001,7 @@ const AuthenticatedFrameRouteRouteWithChildren =
   )
 
 interface AuthenticatedStandaloneRouteRouteChildren {
+  AuthenticatedStandaloneBillingLockedRoute: typeof AuthenticatedStandaloneBillingLockedRoute
   AuthenticatedStandaloneOnboardingRoute: typeof AuthenticatedStandaloneOnboardingRoute
   AuthenticatedStandaloneOrganizationsRoute: typeof AuthenticatedStandaloneOrganizationsRoute
   AuthenticatedStandaloneAcceptInvitationInvitationIdRoute: typeof AuthenticatedStandaloneAcceptInvitationInvitationIdRoute
@@ -990,6 +1011,8 @@ interface AuthenticatedStandaloneRouteRouteChildren {
 
 const AuthenticatedStandaloneRouteRouteChildren: AuthenticatedStandaloneRouteRouteChildren =
   {
+    AuthenticatedStandaloneBillingLockedRoute:
+      AuthenticatedStandaloneBillingLockedRoute,
     AuthenticatedStandaloneOnboardingRoute:
       AuthenticatedStandaloneOnboardingRoute,
     AuthenticatedStandaloneOrganizationsRoute:

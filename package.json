@@ -45,6 +45,7 @@
     "db:generate": "bun run --filter @substrate/database db:generate",
     "db:migrate": "bun run --filter @substrate/database db:migrate",
     "db:seed": "bun --env-file=.env apps/server/scripts/seed-dev.ts",
+    "billing": "bun --env-file=.env apps/server/scripts/billing.ts",
     "evals": "bun --env-file=.env tooling/agent-evals/src/cli.ts",
     "evals:evolution": "bun --env-file=.env tooling/agent-evals/src/evolution/cli.ts",
     "evals:docker": "bun tooling/agent-evals/docker/run.ts",

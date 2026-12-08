@@ -74,6 +74,10 @@ export const crmDeals = pgTable(
     ),
     check("crm_deal_outcome", sql`(${t.outcome} = 'open') = (${t.closedAt} is null)`),
     index("crm_deals_stage_idx").on(t.organizationId, t.stageId),
+    // Deleting a company checks for its deals without reading the organization's other deals.
+    index("crm_deals_company_idx")
+      .on(t.organizationId, t.companyEntityId)
+      .where(sql`${t.companyEntityId} IS NOT NULL`),
   ],
 );
 export const crmDealContacts = pgTable(
@@ -94,5 +98,7 @@ export const crmDealContacts = pgTable(
       foreignColumns: [contacts.organizationId, contacts.entityId],
     }),
     primaryKey({ columns: [t.organizationId, t.dealEntityId, t.contactEntityId] }),
+    // Deleting a contact checks for its deal roles; the key above leads with the deal.
+    index("crm_deal_contacts_contact_idx").on(t.organizationId, t.contactEntityId),
   ],
 );

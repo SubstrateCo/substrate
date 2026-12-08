@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { redirect } from "@tanstack/react-router";
 
-import { isAccessFailure } from "@/api/access-failure";
+import { isAccessFailure, isBillingRequired } from "@/api/access-failure";
 import { queryKeys } from "@/queries/keys";
 import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
 
@@ -29,6 +29,8 @@ export async function requireActiveOrganization(
       queryClient.setQueryData(apps, organization.apps);
     return { organizationId, organization };
   } catch (error) {
+    if (error instanceof Error && isBillingRequired(error))
+      throw redirect({ to: "/billing-locked" });
     if (error instanceof Error && isAccessFailure(error)) throw redirect({ to: redirectTo });
     throw error;
   }

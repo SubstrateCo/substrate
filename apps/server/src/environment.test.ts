@@ -19,6 +19,9 @@ const production = {
   S3_BUCKET: "private",
   S3_ACCESS_KEY_ID: "key",
   S3_SECRET_ACCESS_KEY: "secret",
+  STRIPE_SECRET_KEY: "sk_live_example",
+  STRIPE_WEBHOOK_SECRET: "whsec_example",
+  STRIPE_SEAT_PRICE_ID: "price_example",
 };
 
 describe("server environment", () => {
@@ -241,6 +244,57 @@ describe("server environment", () => {
     );
     expect(() => parse({ ...vapid, VAPID_SUBJECT: "http://substrate.example" })).toThrow(
       "VAPID_SUBJECT",
+    );
+  });
+
+  test("Stripe is optional in development, required in production, and set as one group", () => {
+    const stripe = {
+      STRIPE_SECRET_KEY: "sk_test_example",
+      STRIPE_WEBHOOK_SECRET: "whsec_example",
+      STRIPE_SEAT_PRICE_ID: "price_example",
+    };
+    expect(parse({}).stripe).toBeUndefined();
+    expect(parse(stripe).stripe).toEqual({
+      secretKey: "sk_test_example",
+      webhookSecret: "whsec_example",
+      seatPriceId: "price_example",
+    });
+    for (const key of Object.keys(stripe))
+      expect(() => parse({ ...stripe, [key]: "" })).toThrow("together");
+    for (const key of Object.keys(stripe))
+      expect(() => parse({ ...production, [key]: "" })).toThrow(`${key}: Required in production`);
+    // A production start without Stripe names each missing variable once, with all three.
+    let error = "";
+    try {
+      parse({
+        ...production,
+        STRIPE_SECRET_KEY: "",
+        STRIPE_WEBHOOK_SECRET: "",
+        STRIPE_SEAT_PRICE_ID: "",
+      });
+    } catch (caught) {
+      error = String(caught);
+    }
+    const lines = error.split("\n").filter((line) => line.includes("STRIPE_"));
+    expect(lines.map((line) => line.trim().split(":")[0])).toEqual(Object.keys(stripe));
+    for (const line of lines)
+      expect(line).toContain("STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_SEAT_PRICE_ID");
+    expect(() => parse({ ...stripe, STRIPE_SECRET_KEY: "pk_test_example" })).toThrow(
+      "STRIPE_SECRET_KEY",
+    );
+  });
+
+  test("automatic deletion of locked workspaces is off unless explicitly turned on, also in production", () => {
+    expect(parse({}).deleteLockedOrganizations).toBe(false);
+    expect(parse(production).deleteLockedOrganizations).toBe(false);
+    expect(parse({ SUBSTRATE_DELETE_LOCKED_ORGANIZATIONS: "0" }).deleteLockedOrganizations).toBe(
+      false,
+    );
+    expect(parse({ SUBSTRATE_DELETE_LOCKED_ORGANIZATIONS: "1" }).deleteLockedOrganizations).toBe(
+      true,
+    );
+    expect(() => parse({ SUBSTRATE_DELETE_LOCKED_ORGANIZATIONS: "true" })).toThrow(
+      "SUBSTRATE_DELETE_LOCKED_ORGANIZATIONS",
     );
   });
 

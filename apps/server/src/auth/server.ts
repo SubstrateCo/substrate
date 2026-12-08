@@ -8,7 +8,7 @@ import {
 import { resumeRelinkedCalendars } from "@substrate/database/calendar";
 import { clearMembershipSharing } from "@substrate/database/messaging";
 import * as schema from "@substrate/database/schema";
-import { ensureHumanActor } from "@substrate/database/trusted";
+import { ensureHumanActor, ensureOrganizationBilling } from "@substrate/database/trusted";
 import { createStorageRepository } from "@substrate/database/trusted";
 import type { Database } from "@substrate/database/trusted";
 
@@ -16,6 +16,7 @@ import { environment } from "../environment";
 import type { MailService } from "../mail/service";
 import type { CommittedPublisher } from "../shared/committed";
 import { isTrustedOrigin } from "../shared/origin/check";
+import type { OrganizationPurgeService } from "../v1/organizations/purge-service";
 import {
   calendarSocialProviders,
   checkGoogleGrantForStorage,
@@ -54,6 +55,9 @@ export function createAuth(deps: {
   publish: CommittedPublisher;
   realtime: ReturnType<typeof createAuthPublisher>;
   calendarSync: { trigger: () => void };
+  /** Stripe provisioning runs after the billing row exists, outside the creation request. */
+  billing?: { organizationCreated: () => void };
+  organizationPurge: Pick<OrganizationPurgeService, "purge">;
 }) {
   const { db, mail, publish: publishCommitted } = deps;
   const {
@@ -245,6 +249,21 @@ export function createAuth(deps: {
                 message: "Upload a picture after creating your organization.",
               });
           },
+          // Every new organization starts a 14-day trial. The billing read creates a missing row
+          // the same way, so a failure here never locks the organization out.
+          afterCreateOrganization: async ({ organization }) => {
+            try {
+              await ensureOrganizationBilling(db, organization.id);
+            } catch (error) {
+              console.error(
+                "Organization billing setup failed",
+                error instanceof Error ? error.name : "Unknown error",
+              );
+            }
+            // Wakes the Stripe sync, which creates the customer and trial subscription and
+            // retries them when Stripe fails. It never fails the creation.
+            deps.billing?.organizationCreated();
+          },
           beforeUpdateOrganization: async ({ organization }) => {
             if (
               organization.logo !== undefined &&
@@ -267,6 +286,10 @@ export function createAuth(deps: {
           },
           afterUpdateMemberRole: publishMembershipChange,
           afterUpdateOrganization: publishOrganizationChange,
+          // The purge deletes every row and object; Better Auth's own delete then finds nothing.
+          beforeDeleteOrganization: async ({ organization }) => {
+            await deps.organizationPurge.purge(organization.id);
+          },
           afterDeleteOrganization: publishOrganizationDeletion,
           afterRejectInvitation: publishInvitationChange,
           afterCancelInvitation: publishInvitationChange,

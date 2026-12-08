@@ -15,6 +15,7 @@ import { createSessionApi } from "./auth/session-api";
 import { cacheSessions } from "./auth/session-cache";
 import { environment } from "./environment";
 import { createReadOnlyServerDatabase, createServerDatabase } from "./infrastructure/database";
+import { createStripeBilling } from "./integrations/stripe/client";
 import { createSmtpMail } from "./mail/service";
 import { createServices } from "./services";
 import { createCommittedPublisher } from "./shared/committed";
@@ -23,6 +24,10 @@ import { changesWorkspace } from "./shared/workspace-changes";
 import { createS3Storage } from "./storage/s3";
 import { createLeaseSweeper } from "./v1/agent-work/lease-sweeper";
 import { createRoutineScheduler } from "./v1/agent-work/routine-scheduler";
+import { createOrganizationDeletion } from "./v1/billing/deletion";
+import { createOrganizationDeletionLoop } from "./v1/billing/deletion-loop";
+import { createStripeBillingWork } from "./v1/billing/stripe-billing";
+import { createStripeBillingLoop } from "./v1/billing/stripe-loop";
 import { createCalendarProviders } from "./v1/calendar/providers";
 import { createCalendarSync } from "./v1/calendar/sync";
 import { createSharpImageCodec } from "./v1/files/images/image";
@@ -38,7 +43,7 @@ import { createRealtimeService } from "./v1/realtime/service";
 
 const { db, close: closeDatabase } = createServerDatabase();
 const { db: readOnlyDb, close: closeReadOnlyDatabase } = createReadOnlyServerDatabase();
-const { mail, close: closeMail } = createSmtpMail();
+const { mail, billingMail, close: closeMail } = createSmtpMail();
 const published = batchOutboxFinish((ids) => finishOutbox(db, ids));
 const refresh = createRedisPublisher({
   record: async (hints) => {
@@ -64,6 +69,7 @@ const publish = createCommittedPublisher({
     changesWorkspace(hints, forgetWorkspaces);
     meetingSweeper.changed(hints);
     leaseSweeper.changed(hints);
+    stripeBillingLoop?.changed(hints);
     return refresh.publish(hints, stored);
   },
   sharingMail: { trigger: () => sharingMail.trigger() },
@@ -73,6 +79,12 @@ const publish = createCommittedPublisher({
   },
   routines: { wake: () => routineScheduler.wake() },
 });
+const stripeClient = environment.stripe ? createStripeBilling(environment.stripe) : undefined;
+const stripe = stripeClient && {
+  client: stripeClient,
+  work: createStripeBillingWork({ db, publish, stripe: stripeClient }),
+};
+const stripeBillingLoop = stripe && createStripeBillingLoop({ db, work: stripe.work });
 const sharingMail = createSharingMail({ db, mail, publish });
 const routineScheduler = createRoutineScheduler({ db, publish });
 const leaseSweeper = createLeaseSweeper({ db, publish });
@@ -85,6 +97,10 @@ const auth = createAuth({
   publish,
   realtime: createAuthPublisher(db, publish),
   calendarSync: { trigger: () => calendarSync.trigger() },
+  billing: { organizationCreated: () => stripeBillingLoop?.wake() },
+  organizationPurge: {
+    purge: (organizationId) => services.organizationPurge.purge(organizationId),
+  },
 });
 const storage = createS3Storage();
 const calendarProviders = createCalendarProviders(environment.calendarProviders, auth);
@@ -96,6 +112,7 @@ const realtime = createRealtimeService({
     changesWorkspace(changes, forgetWorkspaces);
     meetingSweeper.changed(changes);
     leaseSweeper.changed(changes);
+    stripeBillingLoop?.changed(changes);
   },
 });
 // Only API scopes use this cache; realtime and Better Auth's own routes read sessions themselves.
@@ -121,6 +138,7 @@ const services = createServices({
   pushPublicKey: environment.push?.publicKey,
   skillCatalogURL: environment.skillCatalogURL,
   fetchLinkTitles: environment.fetchLinkTitles,
+  stripe,
   meetingSfu: environment.meetingSfu ? createCloudflareSfu(environment.meetingSfu) : undefined,
   meetingIce: createMeetingIce(
     environment.meetingTurn,
@@ -184,6 +202,21 @@ const stopMeetingSweeper = meetingSweeper.start();
 
 const stopRoutineScheduler = routineScheduler.start();
 
+const stopStripeBilling = stripeBillingLoop?.start() ?? (async () => {});
+
+// Without Stripe nobody can pay, so no locked workspace is ever deleted.
+const organizationDeletion =
+  stripe &&
+  createOrganizationDeletionLoop({
+    enabled: environment.deleteLockedOrganizations,
+    deletion: createOrganizationDeletion({
+      db,
+      purge: services.organizationPurge,
+      mail: billingMail,
+    }),
+  });
+const stopOrganizationDeletion = organizationDeletion?.start() ?? (async () => {});
+
 let reviewing = false;
 async function scheduleReviews() {
   if (reviewing) return;
@@ -210,6 +243,8 @@ function shutdown() {
   void stopLeaseSweeper();
   void stopMeetingSweeper();
   void stopRoutineScheduler();
+  void stopStripeBilling();
+  void stopOrganizationDeletion();
   clearInterval(reviewTimer);
   realtime.stop();
   void server

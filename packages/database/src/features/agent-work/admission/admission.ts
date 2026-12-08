@@ -18,6 +18,8 @@ import { isDirectConversation, type ConversationKind } from "@substrate/contract
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 import { recordTypes, type EntityType, type RecordType } from "@substrate/contracts/records";
 
+import { billingFactColumns, billingFacts, billingOpen } from "../../../core/billing/access";
+import { organizationBilling } from "../../../core/billing/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { homeDeviceOf } from "../device/home";
 import {
@@ -178,7 +180,11 @@ export type MessageFacts = {
   threadTurn: ThreadTurnFacts | null;
 };
 
-export type AdmissionInput =
+/**
+ * `locked`: the agent's workspace is locked until its owner pays, so it admits no work. `admit`
+ * always sets it.
+ */
+export type AdmissionInput = { locked?: boolean } & (
   | {
       type: "reflect";
       trigger: ReflectTrigger;
@@ -196,7 +202,8 @@ export type AdmissionInput =
       trigger: RecordTrigger;
       /** The agent now responsible for the record, and its DM with its owner. */
       facts: { agent: AdmissionAgent; place: TurnPlace | null };
-    };
+    }
+);
 
 type AdmissionDenial =
   | "own_message"
@@ -207,7 +214,8 @@ type AdmissionDenial =
   | "invalid_session"
   | "not_homed"
   | "not_active"
-  | "hop_limit";
+  | "hop_limit"
+  | "billing_required";
 
 export type AdmissionDecision =
   | { type: "deny"; reason: AdmissionDenial }
@@ -396,6 +404,8 @@ function existingSession(session: ExistingSession): EnsureSessionInput | null {
 }
 
 export function decideAdmission(input: AdmissionInput): AdmissionDecision {
+  // A locked workspace runs nothing: no owner message, answer, routine, wake or review.
+  if (input.locked) return { type: "deny", reason: "billing_required" };
   switch (input.type) {
     case "reflect": {
       const { trigger, facts } = input;
@@ -616,15 +626,36 @@ async function supersedeOlderTicks(db: DatabaseExecutor, item: ItemRow) {
   );
 }
 
+/** Whether a workspace is locked, read once per workspace and admission. */
+function lockedWorkspaces(db: DatabaseExecutor, now: Date) {
+  const known = new Map<string, Promise<boolean>>();
+  return (organizationId: string) => {
+    let locked = known.get(organizationId);
+    if (!locked) {
+      locked = db
+        .select(billingFactColumns)
+        .from(organizationBilling)
+        .where(eq(organizationBilling.organizationId, organizationId))
+        .then(([row]) => !billingOpen(billingFacts(row ?? null), now));
+      known.set(organizationId, locked);
+    }
+    return locked;
+  };
+}
+
 export async function admit(
   db: DatabaseExecutor,
   triggers: AdmissionTrigger[],
   now = new Date(),
 ): Promise<{ items: ItemRow[]; hints: RealtimeHint[] }> {
   const items: ItemRow[] = [];
+  const locked = lockedWorkspaces(db, now);
   for (const trigger of triggers)
     for (const { agent, input } of await inputsFor(db, trigger)) {
-      const decision = decideAdmission(input);
+      const decision = decideAdmission({
+        ...input,
+        locked: await locked(agent.organizationId),
+      });
       if (decision.type !== "admit") continue;
       const session = await ensureSession(db, agent, decision.session, now);
       const item = await enqueue(

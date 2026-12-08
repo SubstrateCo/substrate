@@ -64,6 +64,8 @@ export const meetingCalls = pgTable(
       columns: [t.hostOrganizationId, t.hostActorEntityId],
       foreignColumns: [actors.organizationId, actors.entityId],
     }),
+    // Deleting an actor checks for the calls it hosts; the organization purge finds them too.
+    index("meeting_call_host_idx").on(t.hostOrganizationId, t.hostActorEntityId),
     uniqueIndex("meeting_call_live_unique")
       .on(t.conversationId)
       .where(sql`${t.endedAt} IS NULL AND ${t.scopeThreadId} IS NULL`),
@@ -99,6 +101,9 @@ export const meetingEndpoints = pgTable(
       columns: [t.actorOrganizationId, t.actorEntityId],
       foreignColumns: [actors.organizationId, actors.entityId],
     }),
+    // Deleting an actor checks its endpoints, ended ones included; the organization purge finds
+    // its people's endpoints in other calls by the organization.
+    index("meeting_endpoint_actor_idx").on(t.actorOrganizationId, t.actorEntityId),
     uniqueIndex("meeting_endpoint_live_actor_unique")
       .on(t.callId, t.actorEntityId)
       .where(sql`${t.endedAt} IS NULL`),
@@ -204,5 +209,7 @@ export const meetingDemands = pgTable(
       foreignColumns: [meetingEndpoints.organizationId, meetingEndpoints.id],
     }),
     unique("meeting_demand_unique").on(t.receiverEndpointId, t.sourceEndpointId, t.kind),
+    // Deleting an endpoint checks the demands for its media; the key above leads with the receiver.
+    index("meeting_demand_source_idx").on(t.sourceEndpointId),
   ],
 );

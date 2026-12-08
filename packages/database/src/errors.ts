@@ -84,3 +84,11 @@ export class ConflictError extends Error {
     this.name = "ConflictError";
   }
 }
+
+/** A new file would take the organization past its pooled storage quota. */
+export class StorageQuotaExceededError extends Error {
+  constructor(public readonly quotaBytes: number) {
+    super("The workspace is out of file storage.");
+    this.name = "StorageQuotaExceededError";
+  }
+}

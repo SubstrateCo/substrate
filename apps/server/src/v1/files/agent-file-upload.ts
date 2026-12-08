@@ -26,8 +26,11 @@ export async function prepareAgentFileUpload(
     { id, purpose: "file", organizationId, ownerUserId: null },
     sha256,
   );
+  const repository = createStorageRepository(db);
+  // The tool's insert checks the quota exactly; this saves storing bytes that cannot fit.
+  await repository.requireStorage(organizationId, bytes.length);
   // Track storage before I/O; failed or cancelled writes use the existing orphan cleanup.
-  await createStorageRepository(db).addCandidate(objectKey);
+  await repository.addCandidate(objectKey);
   await storage.putImmutable(objectKey, bytes, input.contentType);
   return {
     id,
