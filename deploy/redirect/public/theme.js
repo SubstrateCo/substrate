@@ -21,7 +21,7 @@
     if (!button) return;
     button.setAttribute("aria-pressed", String(dark));
     button.title = dark ? "Switch to light mode" : "Switch to dark mode";
-    button.querySelector("use").setAttribute("href", `media/landing.svg#${dark ? "moon" : "sun"}`);
+    button.querySelector("use").setAttribute("href", `/media/landing.svg#${dark ? "moon" : "sun"}`);
 
     // Keep inline captures, direct links, and the open viewer on the same theme.
     for (const element of document.querySelectorAll(".product-shot use[href], a[data-zoom]")) {
@@ -130,6 +130,7 @@
 
   function enableScreenshotTour() {
     const tour = document.getElementById("desk");
+    if (!tour) return;
     const screens = [...tour.querySelectorAll(".screen-panel")];
     const agents = [...tour.querySelectorAll(".workflow")];
     const links = [...tour.querySelectorAll(".agent-link")];
@@ -233,6 +234,7 @@
 
   function enableFeatureTabs() {
     const reel = document.querySelector(".feature-reel");
+    if (!reel) return;
     const chooser = reel.querySelector("nav");
     const tabs = [...chooser.querySelectorAll("a")];
     const panels = tabs.map((tab) => document.getElementById(tab.hash.slice(1)));
@@ -297,6 +299,7 @@
 
   function enableThreadLoop() {
     const exchange = document.getElementById("thread-exchange");
+    if (!exchange) return;
     const dialog = document.querySelector(".lightbox");
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const phases = [
@@ -338,7 +341,7 @@
 
   function enableImageViewer() {
     const dialog = document.querySelector(".lightbox");
-    if (!("showModal" in dialog)) return;
+    if (!dialog || !("showModal" in dialog)) return;
     const image = dialog.querySelector(".product-shot");
     const use = image.querySelector("use");
     for (const link of document.querySelectorAll("a[data-zoom]")) {
