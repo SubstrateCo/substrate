@@ -14,14 +14,14 @@ test.use({
 
 type SoundProbeWindow = Window & { __meetingNativeAudio?: AudioContext[] };
 
-async function callMembers(page: Page, room: Locator, phase: string) {
+async function callAgain(page: Page, room: Locator, phase: string) {
   const [response] = await Promise.all([
     page.waitForResponse(
       (result) =>
         new URL(result.url()).pathname === "/api/v1/meetings/rings/create" &&
         result.request().method() === "POST",
     ),
-    room.getByRole("button", { name: "Call channel members", exact: true }).click(),
+    room.getByRole("button", { name: "Call again", exact: true }).click(),
   ]);
   const result: ServiceResult<MeetingRing> = await response.json();
   await test.info().attach(`ring-create-${phase}`, {
@@ -81,7 +81,8 @@ for (const theme of reviewThemes("light")) {
       name: "Meeting in Partner planning",
       exact: true,
     });
-    await callMembers(callerMeeting, room, "initial");
+    // Starting the call rings the recipient; the caller takes no second step.
+    await expect(room.getByText(`Calling ${actors.member.name}…`, { exact: true })).toBeVisible();
     const incoming = recipient.page.getByRole("region", {
       name: "Incoming meeting call",
       exact: true,
@@ -126,9 +127,8 @@ for (const theme of reviewThemes("light")) {
     });
     await incoming.getByRole("button", { name: "Decline", exact: true }).click();
     await expect(incoming).toHaveCount(0);
-    await expect(
-      room.getByRole("button", { name: "Call channel members", exact: true }),
-    ).toBeVisible();
+    await expect(room.getByText(`${actors.member.name} declined.`, { exact: true })).toBeVisible();
+    await expect(room.getByRole("button", { name: "Call again", exact: true })).toBeVisible();
 
     await visit(recipient, other.id);
     const recipientMeeting = await openMeetingWindow(
@@ -144,7 +144,7 @@ for (const theme of reviewThemes("light")) {
       exact: true,
     });
     await expect(otherRoom).toBeVisible();
-    await callMembers(callerMeeting, room, "busy");
+    await callAgain(callerMeeting, room, "busy");
     await expect(
       incoming.getByRole("button", { name: "Review and join", exact: true }),
     ).toBeDisabled();

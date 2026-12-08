@@ -52,7 +52,13 @@ export function createDesktopPresenceActivity({
   };
   for (const event of powerEvents) powerMonitor.on(event, listeners[event]);
   sample();
-  const timer = schedule(sample);
+  // Windows can deliver lock and suspend after unlock and resume. The flags they set then
+  // never clear, so each poll reads the lock state again; a poll that runs means the machine is awake.
+  const timer = schedule(() => {
+    suspended = false;
+    locked = powerMonitor.getSystemIdleState(600) === "locked";
+    sample();
+  });
   return () => {
     cancel(timer);
     for (const event of powerEvents) powerMonitor.removeListener(event, listeners[event]);

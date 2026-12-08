@@ -116,6 +116,16 @@ export const maxMcpConnections = 100;
 /** At most this many connections given to one agent. */
 export const maxHarnessMcpServers = 50;
 
+/**
+ * Where a connection's secrets may go: this desktop, or one web origin (scheme, host and port).
+ * Secrets stay with their scope. A save that moves a connection to another scope keeps only the
+ * secrets it sends again. undefined when the URL can't be parsed.
+ */
+export function mcpSecretScope(target: { transport: McpTransport; url?: string }) {
+  if (target.transport === "stdio") return "local";
+  return target.url && URL.canParse(target.url) ? new URL(target.url).origin : undefined;
+}
+
 /** The vault key of an OAuth client secret. Not a valid header or variable name. */
 export const oauthClientSecretKey = "oauth:client_secret";
 const secretValue = z

@@ -77,7 +77,7 @@ async function joinWithMedia(host: Client, guest: Client, channelId: string) {
     .getByRole("button", { name: "Join meeting", exact: true })
     .filter({ hasText: /^Join meeting$/ })
     .click();
-  await expect(hostMeeting.getByText("You’re the first one here", { exact: true })).toBeVisible();
+  await expect(hostMeeting.getByText("Waiting for someone to join", { exact: true })).toBeVisible();
   await visit(guest, channelId);
   const guestMeeting = await openMeetingWindow(
     guest.page,

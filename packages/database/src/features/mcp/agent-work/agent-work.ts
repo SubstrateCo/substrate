@@ -182,8 +182,8 @@ export function mcpAgentWorkTools(
       return { cancelled: true as const };
     },
     async subscribe(input: McpInput<"subscribe">): Promise<McpOutput<"subscribe">> {
-      // Agents reply only in threads: a subscription made in the owner's direct conversation
-      // reports in the thread where the owner asked, not at the conversation's top level.
+      // A subscription made in the owner's direct conversation reports in the thread where the
+      // owner asked: its reports continue that request.
       const asked = turn.sessionKind === "dm" && turn.origin?.threadId ? turn.origin : undefined;
       const { subscription, created } = await createSubscription(
         db,

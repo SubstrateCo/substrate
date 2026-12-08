@@ -13,6 +13,9 @@ import { numberFormat } from "@/components/table/columns/number-format";
 import { formatDateTime, formatDueDate } from "@/lib/format/date";
 import { z } from "zod";
 
+/** The text of an empty cell. The grid leaves such a cell blank; details and editors show it. */
+export const notSetText = "Not set";
+
 /** A reference's label. A record the reader cannot open shows its type, never its name. */
 export function referenceLabel(reference: RecordReference) {
   return reference.title ?? `${recordTypes[reference.entityType].label} you can't open`;
@@ -24,7 +27,7 @@ export function cellText(
   actors: TableActor[],
 ): string {
   if (column.type === "record")
-    return cellReferences(value).map(referenceLabel).join(", ") || "Not set";
+    return cellReferences(value).map(referenceLabel).join(", ") || notSetText;
   return storedCellText(column, writtenCellValue(value), actors);
 }
 
@@ -33,7 +36,7 @@ function storedCellText(
   value: CellValue | undefined,
   actors: TableActor[],
 ): string {
-  if (value === undefined) return "Not set";
+  if (value === undefined) return notSetText;
   switch (column.type) {
     case "number": {
       const parsed = z.number().safeParse(value);
@@ -52,11 +55,11 @@ function storedCellText(
               const actor = actors.find((actor) => actor.entityId === id);
               return actor?.name ?? "Unavailable assignee";
             })
-            .join(", ") || "Not set"
-        : "Not set";
+            .join(", ") || notSetText
+        : notSetText;
 
     case "select":
-      return column.options.find((option) => option.id === value)?.name ?? "Not set";
+      return column.options.find((option) => option.id === value)?.name ?? notSetText;
     case "multi_select":
       return Array.isArray(value)
         ? value
@@ -64,8 +67,8 @@ function storedCellText(
               (id) =>
                 column.options.find((option) => option.id === id)?.name ?? "Unavailable option",
             )
-            .join(", ") || "Not set"
-        : "Not set";
+            .join(", ") || notSetText
+        : notSetText;
     case "checkbox":
       return value === true ? "Checked" : "Unchecked";
     case "date":

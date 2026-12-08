@@ -76,6 +76,7 @@ export function NameSettingsCard({
                     id={id}
                     name={id}
                     label={label}
+                    hideLabel
                     maxLength={maxLength}
                     autoComplete="off"
                     aria-required

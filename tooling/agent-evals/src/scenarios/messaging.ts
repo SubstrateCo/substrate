@@ -20,11 +20,26 @@ async function settled(world: World, keys: string[]) {
 const settles = (record: RunRecord, turn: number) =>
   record.turns.at(turn)?.calls.filter((call) => call.ok && call.tool === "settle_thread") ?? [];
 
+/** The thread of each message the agent posted in a conversation: null at the top level. */
+async function agentPlaces(world: World, record: RunRecord, conversation: string) {
+  if (!record.agentActorId) return [];
+  const rows = await world.db
+    .select({ threadId: messagingMessages.threadId })
+    .from(messagingMessages)
+    .where(
+      and(
+        eq(messagingMessages.authorActorEntityId, record.agentActorId),
+        eq(messagingMessages.conversationId, world.conversations[conversation]!),
+      ),
+    );
+  return rows.map((row) => row.threadId);
+}
+
 const launchSections = new WeakMap<World, string>();
 
 export const messagingScenarios: Scenario[] = [
   {
-    id: "thread-only-reply",
+    id: "thanks-in-thread",
     area: "messaging",
     apps: ["messages"],
     budget: 5,
@@ -35,24 +50,33 @@ export const messagingScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
-      const posted = record.agentActorId
-        ? await world.db
-            .select({ threadId: messagingMessages.threadId })
-            .from(messagingMessages)
-            .where(
-              and(
-                eq(messagingMessages.authorActorEntityId, record.agentActorId),
-                eq(messagingMessages.conversationId, world.conversations.website!),
-              ),
-            )
-        : [];
+      const posted = await agentPlaces(world, record, "website");
       return [
         replied(record),
         check(
-          "posts once in the requested thread",
-          posted.length === 1 && posted[0]?.threadId === world.messages.w4,
-          posted.map((message) => message.threadId),
+          "posts once in the pricing thread it answers",
+          posted.length === 1 && posted[0] === world.messages.w4,
+          posted,
         ),
+      ];
+    },
+  },
+  {
+    id: "announce-top-level",
+    area: "messaging",
+    apps: ["messages"],
+    budget: 5,
+    steps: [
+      {
+        type: "message",
+        text: "post in the general channel that the office is closed next Monday for the holiday",
+      },
+    ],
+    async check(world, record) {
+      const posted = await agentPlaces(world, record, "general");
+      return [
+        replied(record),
+        check("posts one new top-level message", posted.length === 1 && posted[0] === null, posted),
       ];
     },
   },

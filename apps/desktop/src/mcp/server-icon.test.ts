@@ -44,3 +44,27 @@ test("only HTTPS images and image data URIs of a small size become data URIs", a
   );
   expect(await iconDataUri({ src: `data:text/html;base64,${svg}` })).toBeUndefined();
 });
+
+test("an icon on another origin than the server's is not downloaded", async () => {
+  const served: string[] = [];
+  const fetcher = async (url: string) => {
+    served.push(url);
+    return new Response(Buffer.from("png"), { headers: { "content-type": "image/png" } });
+  };
+  const origin = "https://mcp.example";
+  expect(await iconDataUri({ src: "https://mcp.example/icon.png" }, fetcher, origin)).toBeDefined();
+  expect(await iconDataUri({ src: "https://192.168.1.1/x.png" }, fetcher, origin)).toBeUndefined();
+  expect(await iconDataUri({ src: "https://mcp.example:8443/x.png" }, fetcher, origin)).toBe(
+    undefined,
+  );
+  expect(served).toEqual(["https://mcp.example/icon.png"]);
+});
+
+test("a redirected icon is not followed", async () => {
+  // Like fetch: a redirect is followed unless the caller asks for an error.
+  const fetcher = async (_url: string, init: { redirect?: RequestRedirect }) => {
+    if (init.redirect === "error") throw new TypeError("redirect");
+    return new Response(Buffer.from("internal"), { headers: { "content-type": "image/png" } });
+  };
+  expect(await iconDataUri({ src: "https://a.example/moved.png" }, fetcher)).toBeUndefined();
+});

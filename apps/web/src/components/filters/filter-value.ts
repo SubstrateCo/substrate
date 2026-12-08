@@ -118,7 +118,14 @@ export function summarizeClause(
   return { text: `${labels.length} ${noun}`, labels, icons };
 }
 
+/** A fixed "is" says nothing, so a pill shows its operator only when it can change or differs. */
+export function showsOperator(field: FilterField, clause: FilterClause) {
+  return fieldOperators(field).length > 1 || clause.operator !== "is";
+}
+
 export function clauseLabel(field: FilterField, clause: FilterClause, now?: Date | number) {
+  const summary = summarizeClause(field, clause, now).text;
+  if (!showsOperator(field, clause)) return `${field.label}: ${summary}`;
   const operator = operatorLabel(clause.operator, clause.values.length);
-  return `${field.label} ${operator} ${summarizeClause(field, clause, now).text}`;
+  return `${field.label} ${operator} ${summary}`;
 }

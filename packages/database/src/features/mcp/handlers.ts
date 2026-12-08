@@ -14,7 +14,7 @@ import { mcpContextQueries } from "./context";
 import { mcpCompanyTools } from "./crm/companies";
 import { mcpContactTools } from "./crm/contacts";
 import { mcpCrmTools } from "./crm/crm";
-import type { ServerTurn } from "./execution/turn";
+import { chosenThread, type ServerTurn } from "./execution/turn";
 import { mcpFileTools, messageFiles, type FileContentReader } from "./files";
 import { createChannel } from "./messaging/channels";
 import { editOwnMessage } from "./messaging/editing";
@@ -86,7 +86,7 @@ export function serverToolHandlers(
     if (run.kind !== "proposal" || !input.to || input.ask) throw new ValidationError(needsLiveTurn);
     const message = await writes.postMessage({
       conversationId: await replyConversation(ctx, input.to),
-      threadId: input.to.threadId,
+      threadId: chosenThread(input.to, input.topLevel ?? false) ?? undefined,
       body: input.body,
       requestId: run.id,
       originTurnId: run.turnId,

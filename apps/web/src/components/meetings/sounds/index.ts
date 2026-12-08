@@ -11,7 +11,7 @@ function supportsOutputRouting(context: AudioContext): context is AudioContext &
   return "setSinkId" in context && typeof context.setSinkId === "function";
 }
 
-// Each tuple is [frequency, offset, duration]. Incoming calls use a stronger envelope.
+// Each tuple is [frequency, offset, duration]. Rings use a sustained envelope at the ring volume.
 const patterns: Record<SoundPattern, readonly (readonly [number, number, number])[]> = {
   incoming: [
     [523.25, 0, 0.16],
@@ -19,9 +19,10 @@ const patterns: Record<SoundPattern, readonly (readonly [number, number, number]
     [523.25, 0.65, 0.16],
     [659.25, 0.85, 0.22],
   ],
+  // A ringback: a long two-tone burst each pulse, so the caller hears that the call is ringing.
   outgoing: [
-    [440, 0, 0.3],
-    [554.37, 0, 0.3],
+    [440, 0, 1.2],
+    [480, 0, 1.2],
   ],
   "participant-joined": [
     [523.25, 0, 0.1],
@@ -127,9 +128,12 @@ function createWebAudioOutput(): SoundOutput {
         oscillator.type = "sine";
         oscillator.frequency.value = frequency;
         gain.gain.setValueAtTime(0, start);
-        const peak = pattern === "incoming" ? 0.28 * (ringVolume / 100) : 0.045;
+        const ring = pattern === "incoming" || pattern === "outgoing";
+        let peak = 0.045;
+        if (pattern === "incoming") peak = 0.28 * (ringVolume / 100);
+        else if (pattern === "outgoing") peak = 0.12 * (ringVolume / 100);
         gain.gain.linearRampToValueAtTime(peak, start + 0.015);
-        if (pattern === "incoming") {
+        if (ring) {
           gain.gain.setValueAtTime(peak, start + duration * 0.65);
           gain.gain.linearRampToValueAtTime(0, start + duration);
         } else {

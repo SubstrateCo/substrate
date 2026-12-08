@@ -3,6 +3,47 @@
 This file records each performance decision: what changed, why, and the numbers before and after.
 Add an entry here in the same change as any new performance work.
 
+## 2026-12-07: Oxlint and Oxfmt stable updates
+
+- Updated Oxlint 1.96.0 → 1.97.0 and Oxfmt 0.81.0 → 0.82.0, verified against npm `latest` and the upstream stable GitHub releases. Only their catalog entries, locked packages, and native bindings changed.
+- **Measured benchmark:** five serial executions of each root script before and five after, on Windows x64, Intel i7-12700KF (20 logical processors), Bun 1.4.4, Node 22.21.1. A separate temporary workspace used the tracked source at `c22c41edece7ef00b8674a17dce7d64f604b796f`. The same source archive, including the original manifests, was extracted before every run; installed tool versions changed between phases. Fixes and formatting never changed the user's source.
+- Wall-clock seconds include process startup and the complete script (`lint` includes `tokens:check` and type-aware fixes). Dependency installation and source restoration are excluded. Scripts ran directly, without task-result caching; no separate warm-up or OS-cache flush was used. All 20 runs exited 0; design tokens matched, and format processed 3,661 files each run. This is a local timing sample, not an automated performance-budget test.
+
+| Root command     | Before runs (seconds)                                 | After runs (seconds)                                  | Before mean | After mean  | Runtime reduction |
+| ---------------- | ----------------------------------------------------- | ----------------------------------------------------- | ----------- | ----------- | ----------------- |
+| `bun run lint`   | 14.515947, 14.035626, 14.120848, 14.430768, 14.329510 | 14.750546, 14.326208, 15.056051, 13.844979, 13.693506 | 14.286540 s | 14.334258 s | −0.3340% (slower) |
+| `bun run format` | 1.092230, 1.040325, 1.028534, 1.004696, 0.990516      | 1.135225, 0.917535, 0.984080, 1.077458, 1.128406      | 1.031260 s  | 1.048541 s  | −1.6757% (slower) |
+
+- Reduction is `100 × (before mean − after mean) / before mean`, calculated from unrounded times. Neither command showed an improvement. Both differences are smaller than the observed run-to-run spread; this sample does not establish a persistent slowdown.
+- Trade-off: retain the requested current stable releases and their fixes despite slightly higher sample means. Rejected changing flags, rules, or source to improve the numbers: that would change the workload. No build, evals, or unrelated dependency updates were run.
+- Raw per-run timings, exit codes, and stdout/stderr are local under `C:\Users\mahar\AppData\Local\Temp\opencode\oxc-20261207-1400`.
+
+## 2026-12-07: People show when they are in a call
+
+A person in a meeting shows a call mark beside their name, apart from their active or away state. Their card says where the call is when the viewer may join it. "In a call" means a live endpoint in a live call, read from Postgres. Presence never touches the meeting heartbeat and keeps no lease: every endpoint starts in `join` and ends in `retireEndpoint`, and both send a server-only `presence-calls` hint through the outbox in the same transaction. Tests: `packages/database/src/features/meetings/presence.test.ts`, `packages/database/src/features/meetings/realtime.test.ts`, `apps/server/src/v1/presence/realtime.test.ts`, `apps/server/src/v1/presence/service.test.ts`.
+
+| Decision                                                        | Why                                                                        | Conditions                                         | Metric                        | Before | After                        | Evidence              |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------- | -------------------------------------------------- | ----------------------------- | ------ | ---------------------------- | --------------------- |
+| Endpoint start and end hint presence; a heartbeat does not      | The heartbeat renews an endpoint; it does not change who is in a call      | join, heartbeat, leave, sweep of an expired client | `presence-calls` hints        | —      | 1, 0, 1, 1                   | measured              |
+| The watch read says who is in a call, in its one statement      | A watch already reads each watched person                                  | a watch of N people                                | statements                    | 2      | 2 (one `EXISTS` column more) | derived               |
+| A call change reads once, and only on a node with watchers      | Other nodes have nobody to tell                                            | a hint on a node with no watcher / with watchers   | SQL queries                   | —      | 0 / 1                        | 0 measured; 1 derived |
+| `calls` is sent only when someone in the event is in a call     | Most events name nobody in a call                                          | an event for people not in a call                  | event fields                  | 4      | 4                            | measured              |
+| Where the call is, only when a card of a person in a call opens | Few cards open, and most people are in no call                             | a card of a person in no call / in a call          | requests                      | —      | 0 / 1                        | derived               |
+| No presence leases, timers or store writes for calls            | The outbox delivers each hint; the meeting sweep already ends dead clients | a person in a call                                 | presence store writes; timers | —      | 0; 0                         | derived               |
+
+Rejected:
+
+- **A call lease in the presence store, renewed by each meeting heartbeat (the first version of this change):** a store write every 5 s per person in a call, and a sweep wake for its 20 s expiry.
+- **The client reports its call over the presence socket:** a desktop bridge for the meeting window, and a client could claim a call it is not in.
+- **A third value in each entry (`[actorId, state, inCall]`):** a longer payload for every entry, for the same incompatibility with installed clients.
+- **Moving meeting liveness onto the realtime socket:** the heartbeat also carries receive flags, demand and sending tracks, so it would stay; a separate change if wanted.
+
+Trade-offs accepted:
+
+- **A crashed client:** it shows in a call until the meeting sweep ends its endpoint: the 20 s heartbeat lifetime plus up to 5 s of sweep.
+- **Every node reads the hint:** each node with watchers of the person runs one small query per call start or end.
+- **Hidden people:** `offline` mode and the sharing settings hide the call as they hide the state.
+
 ## How to read the numbers
 
 - **measured**: a test or `EXPLAIN (ANALYZE)` counts it. The test is the regression check.
@@ -788,6 +829,7 @@ Trade-offs accepted:
 - **Scoped meeting members:** a plain snapshot read is not under the call claim. A person who joins between the member read and the endpoint read is missing from that one snapshot; the join's own hint refreshes it.
 - **`call` scope:** a view outside the call keeps an old participant list until it next loads; it shows only whether a call exists. A call end in the same transaction as a leave sends both hints.
 - **Heartbeat:** a steady heartbeat no longer reconciles rings. Ring expiry stays with the meetings sweep and the inbox read.
+- **Start rings in channels:** starting any call now rings every eligible member, as the removed "Call channel members" button did; before, only DMs and groups rang at start. Pending ring targets are in the meeting member scope, so for the 30 s ring lifetime each call check in an M-member channel reads up to M member rows, not the call's people. The rows drop back to the call's people when the rings end, are answered or are stopped. The read budgets in `read-batching.test.ts` measure a call after its start rings end. Derived from code, not measured. Deferred: leaving ring targets out of the scope for snapshot and heartbeat checks. Ring checks rely on that scope to see their targets, so every path that reconciles rings would need its own member read; not worth it for a 30 s window until a large channel shows the cost.
 - **`callState`:** a check that names a closed track by ID must pass `closedTracks` (done for close, `resolveMids` and reserve close). A future path that does not would get access-denied for a closed track.
 - **Snapshot while live:** a view outside the call trusts "no call" until a hint, a resync or a 5-minute cache drop. A missed call-start hint while the socket stays live shows "Start call" instead of "Join call" until then.
 
@@ -1060,6 +1102,7 @@ Second round. No compatibility code was added; deploy the server, desktop, web a
 - New optional detail fields: `conversationId`, the interface `entityId`, and the reaction `actorId` and `emoji`.
 - Resume: a `cursor` on `ready`, each change and each heartbeat; the client reconnects with `?resume=<cursor>`; `ready.resumed` with `replay`. The server ignores an unknown cursor and sends a full `ready`.
 - `presence.watch` takes a `refresh` flag. Without it the server sends only the states the client lacks.
+- A `presence` event carries `calls` when someone in it is in a call. An installed client rejects such an event; no compatibility code was added, by decision.
 - The relay between the workspace window and a meeting window has `subscribe` and `unsubscribe` messages.
 - The relay's answer to a fresh subscription carries a replay (`coveredMs`, changes with `ageMs`) and `sentAt`.
 - New client message `{ type: "viewing", views: [{ conversationId, threadId? }] }`, at most 4 views (D23). **Deploy the server before clients that send it:** an older server closes a socket that sends an unknown message. Older clients keep the HTTP renewals, which the server still accepts.

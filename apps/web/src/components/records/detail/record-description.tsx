@@ -13,7 +13,7 @@ export function RecordDescription({
 }) {
   if (description)
     return (
-      <div className={cn(actionRow, "relative min-w-0 wrap-anywhere")}>
+      <div className={cn(actionRow, "relative min-w-0 wrap-anywhere any-pointer-coarse:pr-8")}>
         <MessageMarkdown body={description} />
         <RowActions
           label="Description actions"

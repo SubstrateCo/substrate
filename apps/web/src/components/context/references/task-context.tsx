@@ -16,7 +16,7 @@ const describeTaskActivity = (item: Activity) => taskPhrasing[item.action] ?? it
 export function TaskContext({ taskEntityId, visible }: { taskEntityId: string; visible: boolean }) {
   return (
     <>
-      <WorkDiscussions entityId={taskEntityId} visible={visible} />
+      <WorkDiscussions entityId={taskEntityId} visible={visible} omitOwnDiscussion />
       <RecordActivity
         entityId={taskEntityId}
         label="Task activity"

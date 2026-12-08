@@ -14,7 +14,10 @@ import { mediaFromSnapshot, meetingReceiverDemand } from "@/components/meetings/
 import { meetingMediaError } from "@/components/meetings/media/errors";
 import { createMeetingMediaSignaling } from "@/components/meetings/media/signaling";
 import type { CameraQuality } from "@/components/meetings/media/types";
-import { MeetingCallingMembers } from "@/components/meetings/ringing/meeting-ring-inbox";
+import {
+  MeetingAbsentMembers,
+  MeetingCallStatus,
+} from "@/components/meetings/ringing/meeting-outgoing-calls";
 import {
   MeetingRoomView,
   type MeetingControlsProps,
@@ -430,6 +433,16 @@ export function MeetingSession({
     onLeave: leave,
   };
   const moderationError = actions.end.error || actions.remove.error;
+  const outgoing =
+    callId && participantId
+      ? {
+          organizationId,
+          conversation,
+          callId,
+          participantId,
+          presentActorIds: call?.participants.map((participant) => participant.actorId) ?? [],
+        }
+      : undefined;
   let surface = (
     <MeetingPrejoin
       title={title}
@@ -458,7 +471,11 @@ export function MeetingSession({
             "This meeting is unavailable. Check your channel access.",
           ))
       }
-      onJoin={() => actions.join.mutate(undefined, { onSuccess: onJoined })}
+      onJoin={() => {
+        // Unlock call sounds in the click, so the ringback plays while you wait.
+        void sounds.activate();
+        actions.join.mutate(undefined, { onSuccess: onJoined });
+      }}
       onCancel={onClose}
     />
   );
@@ -472,19 +489,7 @@ export function MeetingSession({
         onVisibleParticipantsChange={onVisibleParticipantsChange}
         onStageVisibleChange={setStageVisible}
         screenShare={screenShare}
-        notice={
-          callId &&
-          participantId && (
-            <MeetingCallingMembers
-              organizationId={organizationId}
-              conversation={conversation}
-              callId={callId}
-              participantId={participantId}
-              sounds={sounds}
-              presentActorIds={call?.participants.map((participant) => participant.actorId) ?? []}
-            />
-          )
-        }
+        notice={outgoing && <MeetingCallStatus sounds={sounds} {...outgoing} />}
         connection={connection}
         error={error || media.error || controlWarning}
         controls={controls}
@@ -510,6 +515,7 @@ export function MeetingSession({
               moderationError &&
               actionErrorMessage(moderationError, "Couldn’t update this meeting.")
             }
+            absent={outgoing && <MeetingAbsentMembers sounds={sounds} {...outgoing} />}
             onRemove={(id) => {
               if (callId) actions.remove.mutate({ callId, participantId: id });
             }}

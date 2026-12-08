@@ -220,6 +220,14 @@ export function RecordCollection({
       };
   const needed = kind === "deals" ? [queries.pipeline, queries.settings] : [];
   const neededError = needed.find((query) => query.error)?.error ?? null;
+  // The unfiltered empty state shows its own create action, so the header leaves its copy out.
+  const loaded =
+    shown.state.status === "ready" &&
+    !shown.query.isPlaceholderData &&
+    needed.every((query) => query.data !== undefined && !query.error);
+  const shownCount = showPipeline ? boardState.data?.deals.length : records.rows.length;
+  const emptyStateCreates =
+    loaded && shownCount === 0 && !filtered && search === "" && pages.pageIndex === 0;
   const actions = (
     <RecordCollectionActions
       kind={kind}
@@ -227,6 +235,7 @@ export function RecordCollection({
       search={debounced.query}
       canCreate={records.canCreate}
       onCreate={startCreating}
+      showCreate={!emptyStateCreates}
     />
   );
   return (
@@ -328,20 +337,24 @@ function RecordCollectionActions({
   search,
   canCreate,
   onCreate,
+  showCreate,
 }: {
   kind: CrmKind;
   archived: boolean;
   search: string;
   canCreate: boolean;
   onCreate: () => void;
+  showCreate: boolean;
 }) {
   return (
     <>
       <CrmExport kind={kind} archived={archived ? "archived" : "active"} search={search} />
-      <Button size="sm" disabled={!canCreate} onClick={onCreate}>
-        <Plus aria-hidden />
-        New {singularLabels[kind]}
-      </Button>
+      {showCreate && (
+        <Button size="sm" disabled={!canCreate} onClick={onCreate}>
+          <Plus aria-hidden />
+          New {singularLabels[kind]}
+        </Button>
+      )}
     </>
   );
 }

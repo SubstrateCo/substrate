@@ -32,6 +32,8 @@ async function started(emails = ["bob@example.com"]) {
   const meetings = createMeetingRepository(f.db, identity);
   await meetings.enable(channel.id);
   const joined = await meetings.join(channel.id);
+  // Budgets here are for a call after its start rings end; pending rings widen the member scope.
+  await f.db.delete(meetingRings).where(eq(meetingRings.callId, joined.snapshot.call!.id));
   return {
     organizationId: f.orgA,
     conversationId: channel.id,

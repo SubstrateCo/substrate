@@ -85,47 +85,26 @@ function MeetingControls({
 }
 
 /**
- * A fixed-height row for call status, warnings and ringing. It is always present, so a status
- * change or a new warning never moves the stage below it. Long text truncates; the full text stays
- * in the accessible name and the tooltip.
+ * A fixed-height row for warnings and the call's waiting or calling status. It hides when it has
+ * nothing to show. Long text truncates; the full text stays in the accessible name and the tooltip.
  */
 function MeetingStatusRow({
-  participantCount,
   warning,
   action,
   children,
 }: {
-  participantCount: number;
   warning?: string | null;
   action?: ReactNode;
   children?: ReactNode;
 }) {
-  let status: ReactNode = null;
-  if (warning)
-    status = (
-      <p role="alert" title={warning} className="flex min-w-0 items-center gap-2 text-xs">
-        <CircleAlert aria-hidden="true" className="size-3.5 shrink-0 text-warning" />
-        <span className="truncate">{warning}</span>
-      </p>
-    );
-  else if (participantCount === 1)
-    status = (
-      <p role="status" className="flex min-w-0 items-baseline gap-2 text-xs">
-        <span className="shrink-0 font-medium">You’re the first one here</span>
-        <span className="truncate text-muted-foreground">
-          Other channel members can join this meeting. Chat stays in the channel.
-        </span>
-      </p>
-    );
-  else if (participantCount > 1)
-    status = (
-      <p role="status" className="truncate text-xs text-muted-foreground">
-        {participantCount} in meeting
-      </p>
-    );
   return (
-    <div className="flex h-11 shrink-0 items-center gap-3 border-b px-4">
-      <div className="min-w-0 flex-1">{status}</div>
+    <div className="flex h-11 shrink-0 items-center justify-end gap-3 border-b px-4 empty:hidden">
+      {warning && (
+        <p role="alert" title={warning} className="flex min-w-0 flex-1 items-center gap-2 text-xs">
+          <CircleAlert aria-hidden="true" className="size-3.5 shrink-0 text-warning" />
+          <span className="truncate">{warning}</span>
+        </p>
+      )}
       {action}
       {children}
     </div>
@@ -193,7 +172,6 @@ export function MeetingRoomView({
         }
       />
       <MeetingStatusRow
-        participantCount={participants.length}
         warning={
           error ||
           (connection === "error" ? "Meeting media connection lost. Reconnect to try again." : null)

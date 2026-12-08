@@ -164,8 +164,8 @@ export function saysTime(text: string, hour: number, minute = 0) {
 }
 
 /**
- * The bodies of every message the agent posted in a conversation, oldest first. Agents reply
- * only in threads and choose the root themselves, so this reads every thread.
+ * The bodies of every message the agent posted in a conversation, oldest first: at the top level
+ * and in every thread.
  */
 export async function agentMessages(world: World, record: RunRecord, conversation: string) {
   if (!record.agentActorId) return [];

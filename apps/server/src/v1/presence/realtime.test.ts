@@ -255,6 +255,59 @@ test("presence watches send only the states the client lacks, all of them on ref
   expect(s.events).toHaveLength(count);
 });
 
+test("a call reaches watchers even when the state stays the same, and a person hidden from them shows in none", async () => {
+  const s = await fixture();
+  const channel = await f.messaging("alice").createConversation({
+    kind: "channel",
+    name: "Calls",
+    private: true,
+    emails: ["bob@example.com"],
+  });
+  const bob = await f.forSession("bob");
+  const joined = (await bob.meetings.join(channel.id)).result;
+  await s.manager.message("alice", { type: "presence.watch", actorIds: [f.outsider, f.bob] });
+  const watched = s.events.at(-1);
+  if (watched?.type !== "presence") throw new Error("Expected a presence event");
+  expect(watched.calls).toEqual([f.bob]);
+  await bob.meetings.leave({
+    organizationId: f.orgA,
+    conversationId: channel.id,
+    callId: joined.snapshot.call!.id,
+    participantId: joined.participantId,
+  });
+  // Bob stays active: only whether he is in a call changed.
+  await s.manager.callsChanged("bob");
+  expect(s.events.at(-1)).toEqual({
+    version: 1,
+    type: "presence",
+    organizationId: f.orgA,
+    entries: [[f.bob, "active"]],
+  });
+  const count = s.events.length;
+  await s.manager.callsChanged("bob");
+  expect(s.events).toHaveLength(count);
+  await writePresencePreferences(
+    f.db,
+    { userId: "bob", organizationId: f.orgA },
+    { sharing: false },
+  );
+  await s.manager.receive({ type: "preferences", userId: "bob", organizationId: f.orgA });
+  expect(s.events.at(-1)).toMatchObject({ entries: [[f.bob, "offline"]] });
+  // Hidden from Alice, Bob shows in no call when he joins one.
+  const hidden = s.events.length;
+  await bob.meetings.join(channel.id);
+  await s.manager.callsChanged("bob");
+  expect(s.events).toHaveLength(hidden);
+});
+
+test("a call change reads nothing on a node where nobody watches the person", async () => {
+  const s = await fixture();
+  const { db, queries } = recordQueries();
+  const manager = createPresenceRealtime(db, s.store);
+  await manager.callsChanged("bob");
+  expect(queries).toHaveLength(0);
+});
+
 test("presence revocation clears cached partner state without requiring an actor transition", async () => {
   const s = await fixture();
   await s.manager.message("alice", { type: "presence.watch", actorIds: [f.outsider] });

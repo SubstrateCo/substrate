@@ -55,7 +55,7 @@ Call directly exposed tools as offered. For other operations, load a known opera
 
 Input reminders for core operations (not full schemas). Call directly exposed tools as offered; for other operations load the exact schema once before execute:
 
-- reply { requestId, body, ask?: { question, options?: [{ label }] }, to?: { conversationId?, recordId?, threadId? } }
+- reply { requestId, body, ask?: { question, options?: [{ label }] }, topLevel?, to?: { conversationId?, recordId?, threadId? } }
 - search { query, type?, match? }
 - get_record { recordId } and list_related { recordId, group? }
 - archive_record { requestId, recordId, archived }, delete_records { requestId, recordType, recordIds } and share_record { requestId, recordId, actorId, level }

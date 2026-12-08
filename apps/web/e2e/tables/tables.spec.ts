@@ -140,7 +140,8 @@ test("an owner deletes a table, and it leaves the list", async ({ account, clien
   const user = await client(account);
 
   await visit(user, undefined, "/tables", { tableId: deleted.table.entityId });
-  await user.page.getByRole("button", { name: "Delete table", exact: true }).click();
+  await user.page.getByRole("button", { name: "More actions", exact: true }).click();
+  await user.page.getByRole("menuitem", { name: "Delete table", exact: true }).click();
   const dialog = user.page.getByRole("dialog", { name: `Delete "${deleted.table.name}"?` });
   await dialog.getByRole("button", { name: "Delete table", exact: true }).click();
   await expect(user.page.getByRole("link", { name: kept.table.name, exact: true })).toBeVisible();

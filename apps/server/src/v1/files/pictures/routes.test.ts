@@ -3,7 +3,7 @@ import { failure, success } from "@substrate/contracts/result";
 import { createTestScopes } from "../../../test-support";
 import { createPictureRoutes } from "./routes";
 import type { PictureService } from "./service";
-import { expect, test } from "bun:test";
+import { expect, mock, test } from "bun:test";
 
 test("picture uploads accept multipart bytes and return the URL without saving a profile", async () => {
   const app = createPictureRoutes(
@@ -23,6 +23,30 @@ test("picture uploads accept multipart bytes and return the URL without saving a
     success: true,
     data: { url: "avatar:image/png:pixels" },
   });
+});
+
+test("anonymous picture uploads are rejected before the form is parsed", async () => {
+  const upload = mock<PictureService["upload"]>(async () => success({ url: "unused" }));
+  const app = createPictureRoutes(
+    {
+      upload,
+      content: async () => failure("NOT_FOUND", "Not found."),
+      bytes: async () => failure("NOT_FOUND", "Not found."),
+    },
+    createTestScopes({
+      api: { getSession: async () => null, getActiveMemberRole: async () => ({ role: "owner" }) },
+    }),
+  );
+  const response = await app.request("/avatar", {
+    method: "POST",
+    headers: { "content-type": "multipart/form-data; boundary=x" },
+    body: "not a form",
+  });
+  expect(await response.json()).toMatchObject({
+    success: false,
+    error: { code: "UNAUTHENTICATED" },
+  });
+  expect(upload).not.toHaveBeenCalled();
 });
 
 test("picture content redirects only after authorization and is not cached", async () => {

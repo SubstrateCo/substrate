@@ -6,7 +6,6 @@ import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { messageReferences } from "../../../core/text/references";
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { ownerDirectMessage } from "../../agent-work/admission/facts";
 import { agentSessions } from "../../agent-work/queue/sessions.schema";
 import { createAsyncRequest } from "../../agent-work/requests/async-requests";
 import { agentSubscriptions } from "../../agent-work/subscriptions/subscriptions.schema";
@@ -47,19 +46,12 @@ export function publishingTools(
     turnId: turn.turnId,
   };
   /**
-   * A background turn whose place has no thread, in the agent's own direct conversation with its
-   * owner: the reply starts a thread there, or joins the one this turn already started. Null for
-   * every other turn and place, where agents reply only in threads.
+   * A background turn whose place has no thread, such as a routine run: its first reply is a new
+   * top-level message, and its later replies go under that message. Null for every other turn.
    */
   async function threadStart() {
     const place = turnPlace(turn);
     if (turn.kind !== "unattended" || !place || place.threadId) return null;
-    const direct = await ownerDirectMessage(ctx.db, {
-      actorId: agent.entityId,
-      organizationId: identity.organizationId,
-      ownerUserId: identity.userId,
-    });
-    if (direct !== place.conversationId) return null;
     const [started] = await ctx.db
       .select({ id: messagingMessages.id })
       .from(messagingMessages)
@@ -75,29 +67,28 @@ export function publishingTools(
   }
 
   /**
-   * The thread a background turn started stays the place of its subscription or routine session,
-   * and of the subscription itself: later reports go under the first one. A turn of the direct
-   * conversation's own session, such as a wake or a review, starts a thread of its own each time.
+   * The thread a subscription's first report started stays the place of its session and of the
+   * subscription: later reports go under the first one. Every other background turn, such as a
+   * routine run, a wake or a review, starts a new top-level message each time.
    */
   async function keepThread(conversationId: string, threadId: string) {
     const kind = parseSessionKey(turn.sessionKey);
-    if (kind?.kind !== "subscription" && kind?.kind !== "routine") return;
+    if (kind?.kind !== "subscription") return;
     await ctx.db
       .update(agentSessions)
       .set({ destinationConversationId: conversationId, destinationThreadId: threadId })
       .where(eq(agentSessions.id, turn.sessionId));
-    if (kind.kind === "subscription")
-      await ctx.db
-        .update(agentSubscriptions)
-        .set({ destinationThreadId: threadId })
-        .where(
-          and(
-            eq(agentSubscriptions.id, kind.id),
-            eq(agentSubscriptions.userAgentId, agent.userAgentId),
-            eq(agentSubscriptions.destinationConversationId, conversationId),
-            isNull(agentSubscriptions.destinationThreadId),
-          ),
-        );
+    await ctx.db
+      .update(agentSubscriptions)
+      .set({ destinationThreadId: threadId })
+      .where(
+        and(
+          eq(agentSubscriptions.id, kind.id),
+          eq(agentSubscriptions.userAgentId, agent.userAgentId),
+          eq(agentSubscriptions.destinationConversationId, conversationId),
+          isNull(agentSubscriptions.destinationThreadId),
+        ),
+      );
   }
 
   return {
@@ -110,31 +101,29 @@ export function publishingTools(
         );
       if (!input.body.trim() && !input.attachments?.length)
         throw new ValidationError("Set body or include at least one attachment.");
-      const starts = input.to ? null : await threadStart();
-      const target = starts
-        ? { conversationId: starts.conversationId, threadId: starts.threadId ?? undefined }
-        : replyTarget(
-            turn,
-            input.to && {
-              conversationId: await replyConversation(ctx, input.to),
-              threadId: input.to.threadId,
-            },
-          );
-      const writes = agentWrites(ctx, identity, agent);
-      const post: Parameters<typeof writes.postMessage>[0] = {
-        conversationId: target.conversationId,
-        threadId: target.threadId,
-        body: input.body,
-        requestId: input.requestId,
-        originTurnId: turn.turnId,
-        attachmentSources: input.attachments,
-        // The tool call claimed the ledger row of this request ID in this transaction.
-        freshRequest: true,
-      };
-      if (starts && !starts.threadId) post.startsAgentThread = true;
+      const starts = input.to || input.topLevel ? null : await threadStart();
+      const target =
+        starts ??
+        replyTarget(
+          turn,
+          input.to && {
+            conversationId: await replyConversation(ctx, input.to),
+            threadId: input.to.threadId,
+          },
+          input.topLevel,
+        );
       let message;
       try {
-        message = await writes.postMessage(post);
+        message = await agentWrites(ctx, identity, agent).postMessage({
+          conversationId: target.conversationId,
+          threadId: target.threadId ?? undefined,
+          body: input.body,
+          requestId: input.requestId,
+          originTurnId: turn.turnId,
+          attachmentSources: input.attachments,
+          // The tool call claimed the ledger row of this request ID in this transaction.
+          freshRequest: true,
+        });
       } catch (error) {
         if (error instanceof AccessDeniedError && !input.to && messageReferences(input.body).length)
           throw Object.assign(new ValidationError(mentionRejected), { cause: error });

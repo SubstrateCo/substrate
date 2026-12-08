@@ -200,19 +200,34 @@ export async function requireTurnPlaces(
   if (turn.destination) await requirePlace(db, identity, turn.destination);
 }
 
+/**
+ * Where a reply posts: the turn's thread, or the thread reply.to names. It posts at the top level
+ * only when the agent sets topLevel.
+ */
 export function replyTarget(
   turn: ServerTurn,
   to: { conversationId: string; threadId?: string } | undefined,
-): TurnPlace & { threadId: string } {
-  const target = to
-    ? { conversationId: to.conversationId, threadId: to.threadId }
-    : turnPlace(turn);
-  if (!target) throw new ValidationError("This turn has no place to reply. Set to.");
-  if (!target.threadId)
+  topLevel = false,
+): TurnPlace {
+  if (to) return { conversationId: to.conversationId, threadId: chosenThread(to, topLevel) };
+  const place = turnPlace(turn);
+  if (!place) throw new ValidationError("This turn has no place to reply. Set to.");
+  if (topLevel) return { conversationId: place.conversationId, threadId: null };
+  if (!place.threadId)
     throw new ValidationError(
-      "Agents can only reply in threads, including in DMs. Set to.threadId to a root message in the destination conversation.",
+      "This turn has no thread to reply in. Set topLevel to post a new top-level message, or set to.",
     );
-  return { conversationId: target.conversationId, threadId: target.threadId };
+  return place;
+}
+
+/** The thread reply.to names, or null for a new top-level message with topLevel. */
+export function chosenThread(to: { threadId?: string }, topLevel: boolean) {
+  if (topLevel && to.threadId) throw new ValidationError("Set to.threadId or topLevel, not both.");
+  if (!topLevel && !to.threadId)
+    throw new ValidationError(
+      "Set to.threadId to a root message in the destination to reply in its thread, or set topLevel to post a new top-level message.",
+    );
+  return to.threadId ?? null;
 }
 
 export function turnPlace(turn: ServerTurn): TurnPlace | null {

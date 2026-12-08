@@ -139,7 +139,7 @@ test("task drafts and the inspector keep unsaved work, outside clicks close it, 
     await sender.page.getByRole("option", { name: "Scope", exact: true }).click();
     await sender.page.getByRole("option", { name: "Blocked", exact: true }).click();
     await expect(
-      sender.page.getByRole("group", { name: "Scope is Blocked", exact: true }),
+      sender.page.getByRole("group", { name: "Scope: Blocked", exact: true }),
     ).toBeVisible();
     await expect(
       sender.page.getByRole("button", { name: new RegExp(`^Not started: ${waiting}.*Blocked`) }),

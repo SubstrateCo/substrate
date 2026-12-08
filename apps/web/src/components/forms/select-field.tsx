@@ -12,6 +12,7 @@ type Option<T extends string> = { value: T; label: string; icon?: ReactNode };
 
 export function SelectField<T extends string>({
   label,
+  hideLabel = false,
   value,
   onChange,
   options,
@@ -23,6 +24,8 @@ export function SelectField<T extends string>({
   className,
 }: {
   label: string;
+  /** Keeps the label for assistive tech only, when a row title beside the control shows it. */
+  hideLabel?: boolean;
   value: T;
   onChange: (value: T) => void;
   options: Option<NoInfer<T>>[];
@@ -42,7 +45,9 @@ export function SelectField<T extends string>({
   const known = options.some((option) => option.value === value);
   return (
     <Field className={className ?? "min-w-0"} data-invalid={invalid}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <FieldLabel htmlFor={id} className={hideLabel ? "sr-only" : undefined}>
+        {label}
+      </FieldLabel>
       <OptionSelect
         value={known ? value || empty : ""}
         disabled={disabled}
@@ -72,10 +77,16 @@ export function SelectField<T extends string>({
   );
 }
 
-export function SelectFieldLoading({ label }: { label: string }) {
+export function SelectFieldLoading({
+  label,
+  hideLabel = false,
+}: {
+  label: string;
+  hideLabel?: boolean;
+}) {
   return (
     <Field aria-hidden>
-      <FieldLabel>{label}</FieldLabel>
+      <FieldLabel className={hideLabel ? "sr-only" : undefined}>{label}</FieldLabel>
       <Skeleton className="h-8 w-full" />
     </Field>
   );

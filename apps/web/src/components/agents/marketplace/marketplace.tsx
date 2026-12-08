@@ -109,15 +109,16 @@ export function AgentMarketplace({
                 <CardContent>
                   <div className="grid gap-4">
                     <p className="text-xs text-muted-foreground">
-                      {entry.skills.length} skills · {entry.routines.length} routine drafts
+                      {entry.skills.length} {entry.skills.length === 1 ? "skill" : "skills"} ·{" "}
+                      {entry.routines.length} routine{" "}
+                      {entry.routines.length === 1 ? "draft" : "drafts"}
                     </p>
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs text-muted-foreground">
-                        {entry.exa ? "Keyless Exa" : "No extra account"}
-                      </p>
+                      {entry.exa && <p className="text-xs text-muted-foreground">Keyless Exa</p>}
                       <Button
                         variant="outline"
                         size="sm"
+                        className="ml-auto"
                         aria-label={`View ${entry.name}`}
                         onClick={() => setSelectedId(entry.id)}
                       >
@@ -220,7 +221,9 @@ function MarketplaceDetail({
         </TabsContent>
         <TabsContent value="included">
           <div className="grid gap-6 pt-6">
-            <SettingsSection title={`${template.skills.length} included skills`}>
+            <SettingsSection
+              title={`${template.skills.length} included ${template.skills.length === 1 ? "skill" : "skills"}`}
+            >
               <ConfigurationList label="Included skills">
                 {template.skills.map((skill) => (
                   <CatalogRow key={skill.id} name={skill.name} detail={skill.description} />
@@ -228,7 +231,7 @@ function MarketplaceDetail({
               </ConfigurationList>
             </SettingsSection>
             <SettingsSection
-              title={`${template.routines.length} routine drafts · Off`}
+              title={`${template.routines.length} routine ${template.routines.length === 1 ? "draft" : "drafts"} · Off`}
               description="Adding or enabling an agent never schedules these. Use a draft with one of your agents, then review its sources, private destination and timezone before you save it."
             >
               <ConfigurationList label="Included routine drafts">

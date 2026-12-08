@@ -163,8 +163,17 @@ test("twelve participants, snapshot observers, ringing and atomic revocation com
         ),
       );
     expect(removed?.leftAt).toBeInstanceOf(Date);
+    // The start rang everyone; repeated rings to the one person still away reuse that ring.
     expect(
-      await db.select().from(meetingRings).where(eq(meetingRings.callId, callId)),
+      await db
+        .select()
+        .from(meetingRings)
+        .where(
+          and(
+            eq(meetingRings.callId, callId),
+            eq(meetingRings.targetActorEntityId, ringInput.targetActorId),
+          ),
+        ),
     ).toHaveLength(1);
     expect(
       await db
@@ -178,20 +187,24 @@ test("twelve participants, snapshot observers, ringing and atomic revocation com
         ),
     ).toHaveLength(1);
     const after = await db.select().from(realtimeOutbox);
-    expect(after).toHaveLength(before.length + 2);
+    // Only the removal commits hints: the start already rang this person, so no ring changed.
+    expect(after).toHaveLength(before.length + 1);
     const changes = after
       .filter((row) => !before.some((old) => old.id === row.id))
       .flatMap((row) => row.changes);
     expect(changes.filter((hint) => hint.domain === "meetings")).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({
-          audience: ["actor", f.orgA, added[11]!.entityId],
-          domain: "meetings",
-        }),
-        expect.objectContaining({ audience: ["actor", f.orgA, f.alice], domain: "meetings" }),
         expect.objectContaining({ audience: ["conversation", conversationId], domain: "meetings" }),
       ]),
     );
+    expect(
+      changes.some(
+        (hint) =>
+          hint.domain === "meetings" &&
+          hint.audience[0] === "actor" &&
+          hint.audience[2] === added[11]!.entityId,
+      ),
+    ).toBe(false);
   } finally {
     await connection.db.$client.end({ timeout: 5 });
   }

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
+import { CallMark } from "@/components/presence/call-mark";
 import {
   Item,
   ItemActions,
@@ -24,6 +25,7 @@ export function PersonRow({
   meta,
   you = false,
   presence,
+  inCall = false,
   level,
   remove,
   disabled = false,
@@ -32,6 +34,7 @@ export function PersonRow({
   meta?: ReactNode;
   you?: boolean;
   presence?: PresenceState | "unknown";
+  inCall?: boolean;
   level?: ReactNode;
   remove?: { label: string; icon?: ReactNode; onRemove: () => void };
   disabled?: boolean;
@@ -49,6 +52,7 @@ export function PersonRow({
               {name}
               {you && <span className="font-normal text-muted-foreground"> (you)</span>}
             </span>
+            {inCall && <CallMark />}
             <ActorKindTag actor={actor} size="sm" className="shrink-0" />
           </ItemTitle>
           {meta && (

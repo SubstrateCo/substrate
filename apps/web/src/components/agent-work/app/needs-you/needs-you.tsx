@@ -276,28 +276,32 @@ export function NeedsYou({
             title="Needs you"
             icon={<Hand aria-hidden="true" className="size-5" />}
           />
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
-            <p className="text-xs text-muted-foreground">
-              {count} pending {count === 1 ? "decision" : "decisions"} · Oldest first
-            </p>
-            {agents.length > 1 && (
-              <OptionSelect
-                value={filter}
-                onChange={(id) =>
-                  setSearch({
-                    agentFilter: id === "all" ? undefined : id,
-                    attentionId: undefined,
-                    section: "needs-you",
-                  })
-                }
-                options={[
-                  { value: "all", label: "All agents" },
-                  ...agents.map((agent) => ({ value: agent.id, label: agent.name })),
-                ]}
-                trigger={{ "aria-label": "Filter by agent", size: "sm", className: "max-w-56" }}
-              />
-            )}
-          </div>
+          {(count > 0 || agents.length > 1) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+              {count > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {count} pending {count === 1 ? "decision" : "decisions"} · Oldest first
+                </p>
+              )}
+              {agents.length > 1 && (
+                <OptionSelect
+                  value={filter}
+                  onChange={(id) =>
+                    setSearch({
+                      agentFilter: id === "all" ? undefined : id,
+                      attentionId: undefined,
+                      section: "needs-you",
+                    })
+                  }
+                  options={[
+                    { value: "all", label: "All agents" },
+                    ...agents.map((agent) => ({ value: agent.id, label: agent.name })),
+                  ]}
+                  trigger={{ "aria-label": "Filter by agent", size: "sm", className: "max-w-56" }}
+                />
+              )}
+            </div>
+          )}
         </>
       }
       list={

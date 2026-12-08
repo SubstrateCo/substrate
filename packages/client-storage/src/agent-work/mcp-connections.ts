@@ -105,13 +105,15 @@ export function mcpConnectionRepository(run: RunTransaction) {
       }),
     /**
      * Adds a connection or replaces the one with the same ID, and applies secret changes in the
-     * same transaction. Secrets the new settings no longer name are deleted.
+     * same transaction. Secrets the new settings no longer name are deleted. With replaceSecrets,
+     * every stored secret that secrets does not set is deleted too.
      */
     save: (
       organizationId: string,
       input: McpConnectionInput,
       now: number,
       secrets: SecretChanges = {},
+      replaceSecrets = false,
     ) =>
       run(async (tx) => {
         const connection = mcpConnectionSchema.parse(input);
@@ -154,7 +156,11 @@ export function mcpConnectionRepository(run: RunTransaction) {
           .from(mcpSecrets)
           .where(secretsWhere(organizationId, connection.id))
           .all();
-        const stale = stored.map((row) => row.name).filter((name) => !allowed.has(name));
+        const stale = stored
+          .map((row) => row.name)
+          .filter(
+            (name) => !allowed.has(name) || (replaceSecrets && !Object.hasOwn(secrets, name)),
+          );
         if (stale.length)
           await tx
             .delete(mcpSecrets)

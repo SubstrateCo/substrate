@@ -24,9 +24,9 @@ export function createPictureRoutes(service: PictureService, scopes: Scopes) {
         maxSize: 6 * 1024 * 1024,
         onError: (c) => respond(c, publicFailure("PAYLOAD_TOO_LARGE", "Use a picture up to 5 MB.")),
       }),
+      scopes.user(),
       v("param", pictureKindParam),
       v("form", pictureUploadInput),
-      scopes.user(),
       async (c) => {
         const { file, organizationId, projectEntityId } = c.req.valid("form");
         const bytes = new Uint8Array(await file.arrayBuffer());

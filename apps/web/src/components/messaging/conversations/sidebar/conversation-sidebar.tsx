@@ -31,15 +31,16 @@ import { badgeCount } from "@/components/feedback/badges/badge-count";
 import { CountBadge } from "@/components/feedback/badges/count-badge";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
-import { rowTitleVariants } from "@/components/layout/row-state";
 import {
   PageSidebar,
   PageSidebarContent,
   PageSidebarHeader,
   PageSidebarGroupTitle,
 } from "@/components/layout/page-layout";
+import { rowTitleVariants } from "@/components/layout/row-state";
 import { ActorAvatar } from "@/components/people/actor-avatar";
-import { useActorPresence } from "@/components/presence/use-presence";
+import { CallMark } from "@/components/presence/call-mark";
+import { useActorCalls, useActorPresence } from "@/components/presence/use-presence";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -49,6 +50,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { agentStatus } from "@/lib/agent-work/status";
 import { preferences, usePreference } from "@/lib/device-preferences";
 import type { Conversation } from "@/lib/messaging/conversations";
+import { recentOutOfView } from "@/lib/messaging/recent-conversations";
 import type { ResourceStatus } from "@/lib/resource-state";
 import { agentStatusOptions } from "@/queries/agent-work/server";
 import { useRealtimeLive } from "@/queries/realtime/health";
@@ -193,6 +195,8 @@ export function ConversationSidebar({
   const recentCollapsed = collapsedSections.recent === true;
   const showList = state !== "unavailable" && state !== "error";
   const groups = sidebarGroups(conversations, links.organizer.sections);
+  // Only what the sections below hide, so no row shows twice.
+  const recent = recentOutOfView(recentConversations, groups, collapsedSections, links.selectedId);
   const customCount = links.organizer.sections.length;
   const sectionIds = links.organizer.sections.map((section) => section.id);
   const moveSection = (index: number, by: -1 | 1) => {
@@ -242,7 +246,7 @@ export function ConversationSidebar({
           }}
         >
           <PageSidebarContent onKeyDown={moveBetweenConversations}>
-            {recentConversations.length > 0 && (
+            {recent.length > 0 && (
               <Collapsible
                 open={!recentCollapsed}
                 onOpenChange={(open) =>
@@ -257,7 +261,7 @@ export function ConversationSidebar({
                         <span>Recent conversations</span>
                         {recentCollapsed && (
                           <span className="font-normal tabular-nums">
-                            {recentConversations.length}
+                            {recent.length}
                             <span className="sr-only"> conversations</span>
                           </span>
                         )}
@@ -270,7 +274,7 @@ export function ConversationSidebar({
                   </PageSidebarGroupTitle>
                   <CollapsibleContent>
                     <div className="flex flex-col gap-0.5">
-                      {recentConversations.map((conversation) => (
+                      {recent.map((conversation) => (
                         <ConversationSidebarItem
                           key={conversation.id}
                           conversation={conversation}
@@ -327,7 +331,7 @@ function ConversationSection({
     <SectionDropZone id={`section:${group.key}`} target={group.target}>
       <Collapsible open={!collapsed} onOpenChange={(open) => setCollapsed(!open)} asChild>
         <section aria-label={label} className="group/section">
-          <div className="flex h-7 items-center justify-between gap-1 pr-1 pl-2">
+          <div className="flex h-7 items-center justify-between gap-1 pr-1 pl-2 max-md:pr-0">
             <Heading level={2} variant="inherit" className="min-w-0 flex-1">
               <CollapsibleTrigger asChild>
                 <Button type="button" variant="disclosure" size="xs" className="-ml-2 max-w-full">
@@ -562,6 +566,7 @@ function ConversationItemContent({
       title={conversationName(conversation)}
       unread={!!conversation.unreadCount}
     >
+      <ConversationCallMark conversation={conversation} viewerId={viewerId} />
       {conversation.partner && (conversation.kind !== "channel" || filed) && (
         <ActionTooltip label="Includes people from another organization">
           <span
@@ -580,6 +585,19 @@ function ConversationItemContent({
       </span>
     </SidebarItemContent>
   );
+}
+
+/** A direct message shows when its other person is in a call. The icon watches their presence. */
+function ConversationCallMark({
+  conversation,
+  viewerId,
+}: {
+  conversation: Conversation;
+  viewerId: string;
+}) {
+  const actorId = conversationPresenceActor(conversation.kind, conversation.members, viewerId);
+  const calls = useActorCalls(actorId ? [actorId] : []);
+  return actorId && calls[actorId] ? <CallMark /> : null;
 }
 
 function ConversationSidebarIcon({

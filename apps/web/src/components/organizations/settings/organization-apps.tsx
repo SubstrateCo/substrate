@@ -13,7 +13,6 @@ import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { SettingsPanel } from "@/components/layout/settings-page";
-import { SettingsSection } from "@/components/layout/settings-section";
 import {
   Item,
   ItemActions,
@@ -192,7 +191,10 @@ export function OrganizationApps({
   const { data } = state;
   const onRetry = () => void settings.refetch();
   return (
-    <SettingsPanel title="Apps" description="Workspace apps apply to everyone in this workspace.">
+    <SettingsPanel
+      title="Apps"
+      description="Owners and admins choose the apps everyone in this workspace uses."
+    >
       {state.status === "loading" && <LoadingState label="Loading apps" />}
       {state.status !== "loading" && data === undefined && (
         <ErrorState
@@ -202,59 +204,57 @@ export function OrganizationApps({
         />
       )}
       {data && (
-        <SettingsSection
-          title="Workspace apps"
-          description="Owners and admins manage these apps for everyone in this workspace."
+        <section
+          aria-label="Workspace apps"
+          className="min-w-0 divide-y rounded-xl border bg-card px-4 sm:px-6"
         >
-          <div className="min-w-0 divide-y rounded-xl border bg-card px-4 sm:px-6">
-            {orderedCatalog.map((entry) => {
-              const app =
-                entry.id === "contacts"
-                  ? contactsApp
-                  : workspaceApps.find((item) => item.id === entry.id)!;
-              const Icon = app.icon;
-              const controlId = `organization-app-${entry.id}`;
-              const mode = appCardMode({
-                entry,
-                canChange: canManage,
-                enabled: data.enabledApps.includes(entry.id),
-                pending,
-                onChange: (optionalApp, checked) => {
-                  organizationMutation.reset();
-                  if (!checked) setDisabling(optionalApp);
-                  else change(optionalApp, true);
-                },
-              });
-              return (
-                <section key={entry.id} aria-label={app.label} className="py-2">
-                  <Item>
-                    <ItemMedia>
-                      <div className="flex size-9 items-center justify-center rounded-lg bg-muted">
-                        <Icon className="size-5" aria-hidden />
-                      </div>
-                    </ItemMedia>
-                    <ItemContent className="min-w-0 basis-48">
-                      <ItemTitle>
-                        {mode.kind === "editable" ? (
-                          <Label htmlFor={controlId}>{app.label}</Label>
-                        ) : (
-                          app.label
-                        )}
-                      </ItemTitle>
-                      <p className="text-sm text-muted-foreground">{entry.description}</p>
-                    </ItemContent>
-                    <ItemActions className="ml-auto">
-                      <AppAgentSupportFooter app={app.label} support={entry.agentSupport} />
-                      <div className="flex w-20 justify-end">
-                        <AppControl id={controlId} mode={mode} />
-                      </div>
-                    </ItemActions>
-                  </Item>
-                </section>
-              );
-            })}
-          </div>
-        </SettingsSection>
+          {orderedCatalog.map((entry) => {
+            const app =
+              entry.id === "contacts"
+                ? contactsApp
+                : workspaceApps.find((item) => item.id === entry.id)!;
+            const Icon = app.icon;
+            const controlId = `organization-app-${entry.id}`;
+            const mode = appCardMode({
+              entry,
+              canChange: canManage,
+              enabled: data.enabledApps.includes(entry.id),
+              pending,
+              onChange: (optionalApp, checked) => {
+                organizationMutation.reset();
+                if (!checked) setDisabling(optionalApp);
+                else change(optionalApp, true);
+              },
+            });
+            return (
+              <section key={entry.id} aria-label={app.label} className="py-2">
+                <Item>
+                  <ItemMedia>
+                    <div className="flex size-9 items-center justify-center rounded-lg bg-muted">
+                      <Icon className="size-5" aria-hidden />
+                    </div>
+                  </ItemMedia>
+                  <ItemContent className="min-w-0 basis-48">
+                    <ItemTitle>
+                      {mode.kind === "editable" ? (
+                        <Label htmlFor={controlId}>{app.label}</Label>
+                      ) : (
+                        app.label
+                      )}
+                    </ItemTitle>
+                    <p className="text-sm text-muted-foreground">{entry.description}</p>
+                  </ItemContent>
+                  <ItemActions className="ml-auto">
+                    <AppAgentSupportFooter app={app.label} support={entry.agentSupport} />
+                    <div className="flex w-20 justify-end">
+                      <AppControl id={controlId} mode={mode} />
+                    </div>
+                  </ItemActions>
+                </Item>
+              </section>
+            );
+          })}
+        </section>
       )}
       {disabling && (
         <ConfirmDialog

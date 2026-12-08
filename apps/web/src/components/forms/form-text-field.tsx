@@ -24,19 +24,19 @@ export function FormTextField({
   field,
   id,
   label,
+  hideLabel = false,
   description,
   multiline = false,
-  hideLabel = false,
   fieldClassName,
   ...props
 }: ControlProps & {
   field: TextFieldApi;
   id: string;
   label: ReactNode;
+  /** Keeps the label for assistive tech only, when a row title beside the control shows it. */
+  hideLabel?: boolean;
   description?: ReactNode;
   multiline?: boolean;
-  /** The label names the field for screen readers only, as beside a `SettingsDetail` title. */
-  hideLabel?: boolean;
   fieldClassName?: string;
 }) {
   const invalid = !field.state.meta.isValid;
@@ -55,13 +55,9 @@ export function FormTextField({
   const onChange = (value: string) => changeField(field, value);
   return (
     <Field data-invalid={invalid} className={fieldClassName}>
-      {hideLabel ? (
-        <FieldLabel htmlFor={id} className="sr-only">
-          {label}
-        </FieldLabel>
-      ) : (
-        <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      )}
+      <FieldLabel htmlFor={id} className={hideLabel ? "sr-only" : undefined}>
+        {label}
+      </FieldLabel>
       {multiline ? (
         <Textarea {...control} onChange={(event) => onChange(event.target.value)} />
       ) : (

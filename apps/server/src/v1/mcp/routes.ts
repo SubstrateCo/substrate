@@ -15,6 +15,7 @@ export function createMcpRoutes(service: McpService, scopes: Scopes) {
       maxSize: 4 * Math.ceil(MAX_FILE_BYTES / 3) + 16 * 1024,
       onError: (c) => respond(c, publicFailure("PAYLOAD_TOO_LARGE", "Request body is too large.")),
     }),
+    scopes.authenticated(),
     v("json", mcpCall),
     scopes.member("json"),
     async (c) => {

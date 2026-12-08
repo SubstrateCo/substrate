@@ -106,6 +106,7 @@ test("presence socket validates untrusted payloads before the typed presence por
       receive: async () => {},
       reauthorize: async () => {},
       preferencesChanged: async () => {},
+      callsChanged: async () => {},
     },
   );
   const valid = f.connect("?organizationId=org&presence=1");

@@ -13,6 +13,7 @@ import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { Tag } from "@/components/feedback/badges/tag";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
+import { PersonCall } from "@/components/presence/person-call";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Pressable } from "@/components/ui/pressable";
@@ -210,7 +211,15 @@ function PersonHoverCardBody({
     );
   return (
     <div className="p-0.5">
-      <PersonCard state={state} name={name} profile={data} action={action} />
+      <PersonCard
+        state={state}
+        name={name}
+        profile={data}
+        call={
+          data?.type === "human" && <PersonCall organizationId={organizationId} actorId={actorId} />
+        }
+        action={action}
+      />
     </div>
   );
 }
@@ -340,11 +349,14 @@ function PersonCard({
   name,
   profile,
   action,
+  call,
 }: {
   state: "loading" | "unavailable" | "ready";
   name: string;
   profile?: PersonCardProfile;
   action?: ReactNode;
+  /** Where the person's call is, while they are in one. */
+  call?: ReactNode;
 }) {
   if (state === "loading")
     return (
@@ -406,6 +418,7 @@ function PersonCard({
         badge={badge}
         secondary={secondary}
       />
+      {call}
       {(profile.agent?.ownerName || assistant) && (
         <div className="space-y-1">
           {profile.agent?.ownerName && (
