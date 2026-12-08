@@ -117,10 +117,13 @@ export function GroupTitle({
 export function SettingsDetail({
   title,
   description,
+  descriptionId,
   children,
 }: {
   title: string;
+  /** Help for the row, under its title. A field points its `aria-describedby` at `descriptionId`. */
   description?: ReactNode;
+  descriptionId?: string;
   children: ReactNode;
 }) {
   const id = useId();
@@ -133,7 +136,11 @@ export function SettingsDetail({
         <Heading level={3} id={id}>
           {title}
         </Heading>
-        {description && <p className="text-sm text-muted-foreground">{description}</p>}
+        {description && (
+          <p id={descriptionId} className="text-sm text-muted-foreground">
+            {description}
+          </p>
+        )}
       </div>
       <div className="min-w-0 @2xl/content:col-span-2">{children}</div>
     </section>
@@ -167,6 +174,18 @@ export function SettingsRow({
       <ItemActions className="max-w-full min-w-0 flex-wrap">{control}</ItemActions>
       {children && <div className="grid min-w-0 basis-full gap-2">{children}</div>}
     </Item>
+  );
+}
+
+/**
+ * Rows inside a `SettingsCard`, split by dividers. The card owns the inset, so the rows line up
+ * with the card's title and with `SettingsDetail` content in the cards around them.
+ */
+export function SettingsRows({ children }: { children: ReactNode }) {
+  return (
+    <div className="min-w-0 divide-y *:data-[slot=item]:rounded-none *:data-[slot=item]:px-0 *:data-[slot=item]:not-last:border-b-border *:data-[slot=item]:first:pt-0 *:data-[slot=item]:last:pb-0">
+      {children}
+    </div>
   );
 }
 

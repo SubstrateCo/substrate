@@ -13,11 +13,11 @@ import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import {
   SettingsCard,
   SettingsRow,
+  SettingsRows,
   SettingsSection,
   SettingsToggle,
 } from "@/components/layout/settings-section";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { savedAgentInput } from "@/lib/agents/saved-agent";
 import { homeDeviceLabel, triggersInput } from "@/lib/agents/triggers";
 import { isDesktop } from "@/lib/desktop/auth";
 import { useAgentConfigurationMutations } from "@/queries/agents/configuration-mutations";
@@ -25,7 +25,7 @@ import {
   localAgentConfiguration,
   localConfigurationOptions,
 } from "@/queries/agents/local-configuration";
-import { useAgentMutations, useAgentRunSettingsMutations } from "@/queries/agents/mutations";
+import { useAgentRunSettingsMutations, useUpdateAgent } from "@/queries/agents/mutations";
 import { toast } from "sonner";
 
 /** A titled group of setting rows split by dividers. */
@@ -41,7 +41,7 @@ function RunSettingsGroup({
   return (
     <SettingsSection title={title} description={description}>
       <SettingsCard>
-        <div className="min-w-0 divide-y">{children}</div>
+        <SettingsRows>{children}</SettingsRows>
       </SettingsCard>
     </SettingsSection>
   );
@@ -67,7 +67,7 @@ export function AgentRunSettings({
 }) {
   const { userId } = useWorkspaceScope();
   const { home, triggers } = useAgentRunSettingsMutations(userId, settings.agentId);
-  const { save } = useAgentMutations(userId);
+  const save = useUpdateAgent(userId);
   const shownTriggers = triggers.isPending
     ? settings.triggers.map((trigger) => ({
         ...trigger,
@@ -85,11 +85,11 @@ export function AgentRunSettings({
           label="Enabled"
           description="When it’s off, it starts no new work."
           id="agent-enabled"
-          checked={save.isPending ? save.variables.enabled : agent.enabled}
+          checked={save.isPending ? (save.variables.enabled ?? agent.enabled) : agent.enabled}
           disabled={saving}
           onCheckedChange={(enabled) => {
             triggers.reset();
-            save.mutate(savedAgentInput(agent, { enabled }));
+            save.mutate({ id: agent.id, enabled });
           }}
         />
         <SettingsRow

@@ -29,6 +29,10 @@ const {
 export interface McpLeaseOptions {
   organizationId: string;
   agentId: string;
+  /** Names the agent in the server's title and instructions, when the provider supports it. */
+  agentName?: string;
+  /** Names the agent's workspace there too. */
+  organizationName?: string;
   sessionId: string;
   tools: readonly string[];
   folder: string;
@@ -316,8 +320,8 @@ export async function createStartupMcp<Binding>(
       return;
     }
     const { endpoint } = lease;
-    const { name, version, instructions } = endpoint.server;
-    const mcp = new McpServer({ name, version }, { instructions });
+    const { instructions, ...info } = endpoint.server;
+    const mcp = new McpServer(info, { instructions });
     for (const tool of endpoint.tools)
       mcp.registerTool(tool, endpoint.config(tool), (input: JsonObject) =>
         endpoint.call(tool, input),
@@ -356,7 +360,14 @@ export async function createStartupMcp<Binding>(
         expires: Date.now() + ttl,
         outputs: new Map<string, number>(),
         endpoint: {
-          server: provider.server,
+          server:
+            options.agentName && provider.serverFor
+              ? provider.serverFor({
+                  agentName: options.agentName,
+                  organizationId: options.organizationId,
+                  organizationName: options.organizationName,
+                })
+              : provider.server,
           tools: [...discovery.publicTools.keys()],
           config(name) {
             const tool = discovery.publicTools.get(name);

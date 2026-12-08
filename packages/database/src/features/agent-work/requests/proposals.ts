@@ -29,7 +29,7 @@ import { messageReferences } from "../../../core/text/references";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { folderSubtreeIds } from "../../files/library/folder-tree";
 import { requireProposalTargets } from "../../mcp/execution/targets";
-import { serverToolHandlers } from "../../mcp/handlers";
+import { serverToolHandlers, type ToolRun } from "../../mcp/handlers";
 import { requireMessage } from "../../messaging/access";
 import {
   checkMessageMove,
@@ -387,11 +387,17 @@ async function namedRecordType(ctx: RepositoryContext, tool: ServerToolName, inp
   return record?.entityType;
 }
 
+/**
+ * Runs an approved call once, after checking that its targets are as they were when it was
+ * proposed. `run` names who runs it: an agent's proposal, with the turn that proposed it, or an
+ * external assistant's, which has no turn.
+ */
 export async function runProposalAction(
   ctx: RepositoryContext,
   identity: SessionIdentity,
   agent: Agent,
-  proposal: { id: string; turnId: string; action: ProposalAction; targetBasis: unknown },
+  proposal: { id: string; action: ProposalAction; targetBasis: unknown },
+  run: Extract<ToolRun, { kind: "proposal" | "external" }>,
 ) {
   const { action } = proposal;
   const current = await checkProposalAccess(ctx, identity, action);
@@ -401,11 +407,7 @@ export async function runProposalAction(
   await bindTargets(ctx, proposed.data);
   const tool = proposableTool(action.tool);
   if (!tool) throw new ValidationError("This tool cannot wait for approval.");
-  const handlers = serverToolHandlers(ctx, identity, agent, {
-    kind: "proposal",
-    id: proposal.id,
-    turnId: proposal.turnId,
-  });
+  const handlers = serverToolHandlers(ctx, identity, agent, run);
   // SAFETY: parseInput parses with the registry entry for `tool`, the input this handler takes.
   const handler = handlers[tool] as (input: McpInput<ServerToolName>) => Promise<object>;
   const namedType = await namedRecordType(ctx, tool, action.input);

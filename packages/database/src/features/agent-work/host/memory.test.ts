@@ -179,8 +179,11 @@ for (const command of ["disable", "delete"] as const) {
     const [claimed] = await x.claim();
     await host.start(claimed!.turn.id, { attempt: 1, droppedItemIds: [] });
     const agents = createAgentRepository(f.db, "alice", undefined, f.orgA);
-    const definition = (await agents.list()).agents.find((agent) => agent.id === x.agent.agentId)!;
-    if (command === "disable") await agents.saveAgent({ ...definition, enabled: false });
+    const [definition] = (await agents.list()).agents.flatMap((agent) =>
+      agent.kind === "harness" && agent.id === x.agent.agentId ? [agent] : [],
+    );
+    if (!definition) throw new Error("The agent is not listed.");
+    if (command === "disable") await agents.updateAgent({ id: definition.id, enabled: false });
     else await agents.deleteAgent(definition.id);
     expect(await x.turnRow(claimed!.turn.id)).toMatchObject({
       status: "stopping",

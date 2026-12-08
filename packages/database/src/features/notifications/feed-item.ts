@@ -2,6 +2,7 @@ import type { ActivityAction } from "@substrate/contracts/activity";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import type { ContextTargetType } from "@substrate/contracts/context/input";
 import type { DealOutcome } from "@substrate/contracts/crm/input";
+import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import type { NotificationKind } from "@substrate/contracts/notifications/alerts";
 import { recordTypes } from "@substrate/contracts/records";
@@ -32,6 +33,8 @@ export interface FeedRow {
   actorImage: string | null;
   /** Set when the actor is an agent. */
   actorAvatar: AgentAvatarCode | null;
+  /** Set when the actor is an external assistant. */
+  actorProvider: ExternalProvider | null;
   /** Whether the recipient's settings allow an operating system alert now. */
   alert: boolean;
   /** The action of the change a record notice is about, when its activity event is known. */
@@ -67,6 +70,7 @@ export function toFeedItem(row: FeedRow) {
     actorName: row.actorName,
     actorImage: row.actorImage,
     actorAvatar: row.actorAvatar,
+    actorProvider: row.actorProvider,
     alert: row.alert,
   };
   if (row.entityId) {

@@ -1,4 +1,9 @@
-import type { PickedRecipient, PickerPerson } from "@substrate/contracts/people/picker";
+import { externalProviders } from "@substrate/contracts/external-assistants";
+import type {
+  PickedRecipient,
+  PickerAgent,
+  PickerPerson,
+} from "@substrate/contracts/people/picker";
 
 import type { ActorIdentity } from "@/lib/actors/identity";
 import { z } from "zod";
@@ -83,9 +88,31 @@ export function recipientKey(recipient: PickedRecipient) {
   return recipient.agent ? `agent:${recipient.agent.id}` : recipient.email;
 }
 
+/**
+ * The provider of a picked external assistant. Pickers pass `OwnAgentTarget`s, which carry it
+ * beyond the `PickerAgent` fields; an internal agent has none.
+ */
+function pickedProvider(agent: PickerAgent) {
+  const value = "provider" in agent ? agent.provider : null;
+  return externalProviders.find((provider) => provider === value) ?? null;
+}
+
+/**
+ * Whether a picked agent has not connected yet: an external assistant that is on but has not
+ * made its first contact. Pickers pass `OwnAgentTarget`s, which carry it; others never wait.
+ */
+export function pickedNotConnected(agent: PickerAgent) {
+  return "connected" in agent && agent.connected === false;
+}
+
 export function recipientActor(recipient: PickedRecipient): ActorIdentity | null {
   if (recipient.agent)
-    return { kind: "agent", name: recipient.agent.name, avatar: recipient.agent.avatar };
+    return {
+      kind: "agent",
+      name: recipient.agent.name,
+      avatar: recipient.agent.avatar,
+      provider: pickedProvider(recipient.agent),
+    };
   if (recipient.person)
     return { kind: "person", name: recipient.person.name, image: recipient.person.image ?? null };
   return null;

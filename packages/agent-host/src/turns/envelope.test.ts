@@ -262,6 +262,16 @@ test("an approval result says what the owner decided and what happened, as the s
   expect(
     body({ ...proposal, status: "resolved", outcome: { status: "declined" } })?.body,
   ).toEndWith("Outcome: declined. Nothing ran.");
+  // Dismissed because its record was deleted: the agent must not propose it again.
+  expect(
+    body({
+      ...proposal,
+      status: "resolved",
+      outcome: { status: "declined", reason: "target_deleted" },
+    })?.body,
+  ).toEndWith(
+    "Outcome: dismissed. Nothing ran. The record was deleted before your owner decided. Do not propose this again.",
+  );
   expect(
     body({ ...proposal, status: "failed", outcome: { status: "failed", error: "Gone." } })?.body,
   ).toEndWith("Outcome: approved, but it failed: Gone.");

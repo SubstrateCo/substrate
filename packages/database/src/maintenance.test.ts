@@ -2,7 +2,16 @@ import { session } from "./core/authentication/schema";
 import { rootEntityValues } from "./core/entities/identity";
 import { firstIdAt } from "./core/ids";
 import { pruneRecords } from "./maintenance";
-import { entities, idempotentRequests, notifications, pushSubscriptions } from "./schema";
+import {
+  entities,
+  idempotentRequests,
+  notifications,
+  oauthAccessToken,
+  oauthClient,
+  oauthClientAssertion,
+  oauthRefreshToken,
+  pushSubscriptions,
+} from "./schema";
 import { agentWorkFixture, ownerAgentWork } from "./testing/agent-work/agent-work";
 import { dmTurn } from "./testing/agent-work/turns";
 import { setupDatabase } from "./testing/database/database";
@@ -138,4 +147,51 @@ test("sessions expired over a day ago go in bounded batches with their push subs
     "recent",
   ]);
   expect(await f.db.select().from(pushSubscriptions)).toEqual([]);
+});
+
+test("OAuth tokens and assertions expired over a day ago are deleted with their access tokens; others stay", async () => {
+  const clientId = "https://client.example.com/oauth/client.json";
+  await f.db.insert(oauthClient).values({ id: "client", clientId, redirectUris: [] });
+  const refresh = (id: string, expiresAt: Date) => ({
+    id,
+    token: `hash-${id}`,
+    clientId,
+    userId: "alice",
+    scopes: ["mcp"],
+    expiresAt,
+  });
+  const inAnHour = new Date(Date.now() + 60 * 60_000);
+  const anHourAgo = new Date(Date.now() - 60 * 60_000);
+  await f.db
+    .insert(oauthRefreshToken)
+    .values([refresh("old", daysAgo(3)), refresh("recent", anHourAgo), refresh("live", inAnHour)]);
+  const access = (id: string, expiresAt: Date, refreshId: string | null) => ({
+    id,
+    token: `hash-${id}`,
+    clientId,
+    userId: "alice",
+    scopes: ["mcp"],
+    refreshId,
+    expiresAt,
+  });
+  await f.db
+    .insert(oauthAccessToken)
+    .values([
+      access("of-old-refresh", inAnHour, "old"),
+      access("expired", daysAgo(2), null),
+      access("current", inAnHour, "live"),
+    ]);
+  await f.db.insert(oauthClientAssertion).values([
+    { id: "used", expiresAt: daysAgo(2) },
+    { id: "pending", expiresAt: inAnHour },
+  ]);
+
+  expect(await pruneRecords(f.db)).toMatchObject({ expiredOAuthTokens: 3 });
+  const ids = async (table: typeof oauthRefreshToken | typeof oauthAccessToken) =>
+    (await f.db.select({ id: table.id }).from(table)).map(({ id }) => id).toSorted();
+  expect(await ids(oauthRefreshToken)).toEqual(["live", "recent"]);
+  expect(await ids(oauthAccessToken)).toEqual(["current"]);
+  expect(await f.db.select({ id: oauthClientAssertion.id }).from(oauthClientAssertion)).toEqual([
+    { id: "pending" },
+  ]);
 });

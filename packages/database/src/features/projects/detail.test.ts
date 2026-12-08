@@ -173,6 +173,7 @@ test("project detail preserves protected output in one SELECT statement", async 
       name: "Alice",
       image: null,
       avatar: null,
+      provider: null,
       type: "human",
       level: "owner",
     },

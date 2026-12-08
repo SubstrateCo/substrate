@@ -17,20 +17,31 @@ import { OptionSelect } from "@/components/forms/option-select";
 import { PageHeader } from "@/components/layout/page-header";
 import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
 import { RecordSection } from "@/components/layout/record-section";
+import { ActorKindTag } from "@/components/people/actor-avatar";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { actorIdentity } from "@/lib/actors/identity";
 import {
   attentionAgent,
   attentionEntries,
   type AttentionEntry,
   type AttentionGroup,
 } from "@/lib/agent-work/attention/inbox";
-import { agentLink, messageLink } from "@/lib/navigation/record-links";
+import { conversationPlace } from "@/lib/agent-work/attention/place";
+import { proposalRecordIds } from "@/lib/agent-work/requests/proposal-target";
+import { requestCannotRun } from "@/lib/agent-work/requests/requests";
+import {
+  agentLink,
+  assistantLink,
+  messageLink,
+  type RecordLink,
+} from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { useNeedsYouAgents } from "@/queries/agent-work/needs-you";
 import { agentStatusOptions, needsYouOptions } from "@/queries/agent-work/server";
+import { recordLabelsOptions } from "@/queries/context/links";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import {
@@ -42,6 +53,9 @@ import {
   MessageCircle,
   RotateCcw,
 } from "lucide-react";
+
+/** Where an entry comes from. The row shows `label`; a link shows `text`. */
+type EntrySource = { label: string; text?: string; link?: RecordLink };
 
 const placeLinkClass = "flex w-fit items-center gap-2 text-sm text-primary hover:underline";
 
@@ -74,6 +88,18 @@ export function NeedsYou({
     useQuery(agentStatusOptions(userId, organizationId, realtimeLive)),
   );
   const entries = attentionEntries(listed, needingAgents);
+  // A proposal's one named record, by title when the owner can open it, tells rows apart.
+  const targetOf = (entry: AttentionEntry) => {
+    const action = entry.kind === "request" ? entry.request.proposal?.action : undefined;
+    const ids = action ? proposalRecordIds(action) : [];
+    return ids.length === 1 ? ids[0] : undefined;
+  };
+  const labels = useQuery(
+    recordLabelsOptions(
+      organizationId,
+      entries.flatMap((entry) => targetOf(entry) ?? []),
+    ),
+  );
   const agents = [
     ...new Map(
       entries.map((entry) => {
@@ -87,14 +113,29 @@ export function NeedsYou({
     (entry) => filter === "all" || attentionAgent(entry).id === filter,
   );
   const selected = entries.find((entry) => entry.id === selectedId);
-  const source = (entry: AttentionEntry) => {
-    if (entry.kind === "agent") return { label: "Open this agent’s work", link: undefined };
+  const subjectOf = (entry: AttentionEntry) => {
+    const id = targetOf(entry);
+    const title = id && labels.data?.find((label) => label.id === id)?.title;
+    return title ? `${entry.subject}: ${title}` : entry.subject;
+  };
+  /** An external assistant's request carries the assistant's look and provider. */
+  const assistantOf = (entry: AttentionEntry) =>
+    // An external agent's request has no turn; its agent names its provider and look.
+    entry.kind === "request" && entry.request.turnId === null ? entry.request.agent : undefined;
+  const avatarOf = (entry: AttentionEntry, agentId: string) =>
+    assistantOf(entry)?.avatar ??
+    agentAvatars.find((candidate) => candidate.id === agentId)?.avatar ??
+    null;
+  const source = (entry: AttentionEntry): EntrySource => {
+    if (entry.kind === "agent") return { label: "Open this agent’s work" };
     if (entry.kind === "request") {
       const place = entry.request.place;
-      if (place.access === "hidden") return { label: hiddenConversation, link: undefined };
-      if (place.access === "none") return { label: "Not from a message", link: undefined };
+      if (place.access === "hidden") return { label: hiddenConversation };
+      // An assistant's request without an item names no conversation; an agent's is a routine's.
+      if (place.access === "none")
+        return { label: assistantOf(entry) ? "No conversation" : "Not from a message" };
       return {
-        label: place.conversationName,
+        ...conversationPlace(place.conversationKind, place.conversationName),
         link: messageLink(organizationId, place.conversationId, place.anchorMessageId ?? undefined),
       };
     }
@@ -102,9 +143,9 @@ export function NeedsYou({
     const conversation = resourceState(conversations).data?.find(
       (conversation) => conversation.id === place?.conversationId,
     );
-    if (!place || !conversation) return { label: hiddenConversation, link: undefined };
+    if (!place || !conversation) return { label: hiddenConversation };
     return {
-      label: conversationName(conversation),
+      ...conversationPlace(conversation.kind, conversationName(conversation)),
       link: messageLink(organizationId, place.conversationId, place.threadId ?? undefined),
     };
   };
@@ -118,24 +159,30 @@ export function NeedsYou({
     Approvals: "Approval needed",
     Recovery: "Decision needed",
   };
+  /** "Agent" for an agent, the provider for an assistant. */
+  const kindTagOf = (entry: AttentionEntry, name: string) => (
+    <ActorKindTag
+      actor={actorIdentity({ type: "agent", name, provider: assistantOf(entry)?.provider })}
+      size="sm"
+    />
+  );
+  /** A proposal that can no longer run asks the owner to look, as recovery work does. */
+  const labelGroup = (entry: AttentionEntry): AttentionGroup =>
+    entry.kind === "request" && requestCannotRun(entry.request) ? "Recovery" : entry.group;
   for (const entry of filtered) {
     const agent = attentionAgent(entry);
-    const place = source(entry).label;
+    // Every row names who it is from, of either kind, then where: the conversation or none.
     groups
       .find((group) => group.label === entry.group)!
       .rows.push({
         id: entry.id,
-        subject: entry.subject,
-        context: place === agent.name ? "" : place,
-        media: (
-          <AttentionAgentAvatar
-            avatar={agentAvatars.find((entry) => entry.id === agent.id)?.avatar ?? null}
-            name={agent.name}
-          />
-        ),
+        subject: subjectOf(entry),
+        byline: { name: agent.name, tag: kindTagOf(entry, agent.name) },
+        context: source(entry).label,
+        media: <AttentionAgentAvatar avatar={avatarOf(entry, agent.id)} name={agent.name} />,
         createdAt: entry.createdAt,
         selected: selected?.id === entry.id,
-        status: { tone: "attention", label: statusLabels[entry.group] },
+        status: { tone: "attention", label: statusLabels[labelGroup(entry)] },
       });
   }
   let detail: ReactNode;
@@ -143,9 +190,11 @@ export function NeedsYou({
     const agent = attentionAgent(selected);
     const place = source(selected);
     let turnId: string | undefined;
-    if (selected.kind === "request") turnId = selected.request.turnId;
+    // An assistant has no turns: its request opens the assistant.
+    if (selected.kind === "request") turnId = selected.request.turnId ?? undefined;
     if (selected.kind === "turn") turnId = selected.turn.id;
     if (selected.kind === "item") turnId = selected.item.turnId ?? undefined;
+    const assistant = assistantOf(selected);
     detail = (
       <section
         key={selected.id}
@@ -158,26 +207,32 @@ export function NeedsYou({
             Back to inbox
           </Button>
           <Button asChild variant="ghost" size="sm">
-            <Link {...agentLink(organizationId, agent.id, { view: "work", turnId })}>
-              Open agent
-              <ArrowRight aria-hidden="true" />
-            </Link>
+            {assistant ? (
+              <Link {...assistantLink(organizationId, agent.id)}>
+                Open assistant
+                <ArrowRight aria-hidden="true" />
+              </Link>
+            ) : (
+              <Link {...agentLink(organizationId, agent.id, { view: "work", turnId })}>
+                Open agent
+                <ArrowRight aria-hidden="true" />
+              </Link>
+            )}
           </Button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-6">
           <div className="mx-auto grid w-full max-w-3xl content-start gap-6">
             <header className="grid gap-2">
               <Heading level={2} variant="record">
-                {selected.subject}
+                {subjectOf(selected)}
               </Heading>
               <div className="flex flex-wrap items-center gap-2">
                 <WorkStatusTag
-                  status={{ tone: "attention", label: detailLabels[selected.group] }}
+                  status={{ tone: "attention", label: detailLabels[labelGroup(selected)] }}
                 />
-                <AttentionAgentAvatar
-                  avatar={agentAvatars.find((entry) => entry.id === agent.id)?.avatar ?? null}
-                  name={agent.name}
-                />
+                <AttentionAgentAvatar avatar={avatarOf(selected, agent.id)} name={agent.name} />
+                <span className="text-xs font-medium">{agent.name}</span>
+                {kindTagOf(selected, agent.name)}
                 <span className="text-xs text-muted-foreground">
                   Waiting <Timestamp value={selected.createdAt} />
                 </span>
@@ -186,7 +241,7 @@ export function NeedsYou({
             <RecordSection title="From">
               {place.link ? (
                 <Link {...place.link} className={placeLinkClass}>
-                  In {place.label}
+                  {place.text ?? place.label}
                   <ArrowUpRight aria-hidden="true" className="size-3.5" />
                 </Link>
               ) : (

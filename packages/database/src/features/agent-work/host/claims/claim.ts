@@ -9,7 +9,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { activeActorCondition } from "../../../../core/actors/access";
 import { actors } from "../../../../core/actors/schema";
-import { userAgents } from "../../../../core/actors/user-agents.schema";
+import { harnessAgent, userAgents } from "../../../../core/actors/user-agents.schema";
 import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
@@ -92,6 +92,8 @@ export function homelessWithWork(
     eq(userAgents.organizationId, identity.organizationId),
     isNull(userAgents.homeDeviceId),
     isNull(userAgents.deletedAt),
+    // An external agent has no home by its kind, and never gets work items.
+    harnessAgent,
     exists(
       db
         .select({ id: agentWorkItems.id })

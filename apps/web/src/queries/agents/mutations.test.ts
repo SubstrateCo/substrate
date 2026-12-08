@@ -8,6 +8,7 @@ import { queryKeys } from "@/queries/keys";
 import { expect, test } from "bun:test";
 
 const agent = (id: string, avatar: string): AgentConfiguration => ({
+  kind: "harness",
   id,
   organizationId: "org-1",
   name: id,
@@ -21,7 +22,9 @@ const agent = (id: string, avatar: string): AgentConfiguration => ({
 });
 const catalog = (): AgentCatalog => ({
   agents: [agent("a1", "100000"), agent("a2", "111111")],
+  organizations: [],
   runSettings: [],
+  serverUrl: "https://api.example.test",
 });
 
 test("avatar refresh keeps unrelated active queries quiet", async () => {

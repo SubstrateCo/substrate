@@ -363,6 +363,23 @@ test("a declined deletion runs nothing", async () => {
   );
 });
 
+test("a deletion whose task was deleted before the decision is dismissed with that reason", async () => {
+  const { pending, work } = await tools();
+  const alice = f.forActor(f.alice);
+  const project = await alice.projects.create({ name: "Work" });
+  const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Gone" });
+  const proposalId = await pending("delete_records", {
+    requestId: requestId(),
+    recordType: "task",
+    recordIds: [task.entityId],
+  });
+  await alice.tasks.delete(task.entityId, project.entityId);
+  // The agent learns why from the outcome, in the same decision.
+  expect((await work.declineProposal(proposalId)).result.outcome).toEqual({
+    status: "declined",
+    reason: "target_deleted",
+  });
+});
 test("a project is archived, restored, archived again and deleted on approval", async () => {
   const { call, pending, approve } = await tools();
   const project = await f.forActor(f.alice).projects.create({ name: "Work" });

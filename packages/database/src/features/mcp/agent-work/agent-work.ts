@@ -1,12 +1,9 @@
-import { eventGroupMeanings, eventGroups, type EventGroup } from "@substrate/contracts/activity";
 import type { McpInput, McpOutput } from "@substrate/contracts/agent-tools/tools";
-import type { SubscriptionView } from "@substrate/contracts/agent-work";
 import { routineApprovalPath } from "@substrate/contracts/agent-work";
 
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
-import { AccessDeniedError, ValidationError } from "../../../errors";
-import { subscriptionViews } from "../../agent-work/owner/subscriptions";
+import { ValidationError } from "../../../errors";
 import type { ItemRow } from "../../agent-work/queue/items";
 import { agentSessions } from "../../agent-work/queue/sessions.schema";
 import { cancelWake, pendingWakes, setWake } from "../../agent-work/queue/wakes";
@@ -20,18 +17,9 @@ import {
   updateRoutine,
   type RoutineRow,
 } from "../../agent-work/routines/routines";
-import {
-  createSubscription,
-  deleteSubscription,
-  requireSubscription,
-  updateSubscription,
-  type SubscriptionRow,
-} from "../../agent-work/subscriptions/subscriptions";
-import { agentSubscriptions } from "../../agent-work/subscriptions/subscriptions.schema";
 import type { ServerTurn } from "../execution/turn";
-import { newest, newestFirstPagination, olderThan, position } from "../pagination";
 import { listMyWork } from "./work-log";
-import { and, desc, eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 const iso = (value: Date | null) => value?.toISOString() ?? null;
 
@@ -73,42 +61,6 @@ function routineResult(row: RoutineRow): McpOutput<"create_routine"> {
   };
 }
 
-const unknownSubscription =
-  "You have no subscription with this ID. list_subscriptions shows your subscriptions.";
-
-function subscriptionResult(view: SubscriptionView): McpOutput<"update_subscription"> {
-  // A conversation subscription hears every message; it has no kinds of events.
-  const kinds: readonly EventGroup[] = view.scope === "conversation" ? [] : eventGroups;
-  return {
-    subscriptionId: view.id,
-    scope: view.scope,
-    record: view.scopeRecord && {
-      recordId: view.scopeRecord.id,
-      type: view.scopeRecord.entityType,
-      title: view.scopeRecord.title,
-    },
-    conversation: view.scopeConversation && {
-      conversationId: view.scopeConversation.id,
-      kind: view.scopeConversation.kind,
-      name: view.scopeConversation.title,
-    },
-    recordTypes: view.entityTypes,
-    events: view.groups.filter((group) => kinds.includes(group)),
-    notDelivered: kinds.flatMap((group) =>
-      view.groups.includes(group) ? [] : [`${group}: ${eventGroupMeanings[group]}`],
-    ),
-    changedFields: view.changedFields,
-    includeAgents: view.includeAgents,
-    paused: view.status === "paused",
-    pauseReason: view.pauseReason,
-    createdBy: view.createdBy,
-    instructions: view.instructions,
-    figures: view.figures,
-    lastEventAt: view.lastEventAt,
-    lastFiredAt: view.lastFiredAt,
-  };
-}
-
 export function mcpAgentWorkTools(
   ctx: RepositoryContext,
   identity: SessionIdentity,
@@ -121,19 +73,6 @@ export function mcpAgentWorkTools(
     return row!;
   }
   const ownRoutine = (routineId: string) => requireRoutine(db, owner, routineId, turn.userAgentId);
-  const agent = {
-    organizationId: owner.organizationId,
-    userAgentId: turn.userAgentId,
-    agentActorEntityId: ctx.scope.actorEntityId,
-    ownerUserId: owner.userId,
-  };
-  const ownSubscription = (subscriptionId: string) =>
-    requireSubscription(db, owner, subscriptionId, turn.userAgentId).catch((error: Error) => {
-      if (error instanceof AccessDeniedError) throw new ValidationError(unknownSubscription);
-      throw error;
-    });
-  const subscriptionResults = async (rows: SubscriptionRow[]) =>
-    (await subscriptionViews(ctx, rows)).map(subscriptionResult);
   return {
     listMyWork: (input: McpInput<"list_my_work">) =>
       listMyWork(ctx, identity, turn.userAgentId, input),
@@ -180,64 +119,6 @@ export function mcpAgentWorkTools(
           "No waiting wake has this ID. It ran or was cancelled. list_wakes shows the waiting ones.",
         );
       return { cancelled: true as const };
-    },
-    async subscribe(input: McpInput<"subscribe">): Promise<McpOutput<"subscribe">> {
-      // A subscription made in the owner's direct conversation reports in the thread where the
-      // owner asked: its reports continue that request.
-      const asked = turn.sessionKind === "dm" && turn.origin?.threadId ? turn.origin : undefined;
-      const { subscription, created } = await createSubscription(
-        db,
-        agent,
-        {
-          scope: input.scope,
-          recordId: input.recordId,
-          recordTypes: input.recordTypes,
-          conversationId: input.conversationId,
-          groups: input.events,
-          changedFields: input.changedFields,
-          instructions: input.instructions,
-          destination: asked,
-        },
-        "agent",
-      );
-      return { ...(await subscriptionResults([subscription]))[0]!, created };
-    },
-    async updateSubscription(input: McpInput<"update_subscription">) {
-      const { requestId: _, subscriptionId, events, ...rest } = input;
-      const changes = { ...rest, groups: events };
-      if (Object.values(changes).every((value) => value === undefined))
-        throw new ValidationError(
-          "Supply at least one of instructions, events, changedFields and paused.",
-        );
-      const updated = await updateSubscription(
-        db,
-        await ownSubscription(subscriptionId),
-        changes,
-        "agent",
-      );
-      return (await subscriptionResults([updated]))[0]!;
-    },
-    async unsubscribe(input: McpInput<"unsubscribe">) {
-      await deleteSubscription(db, await ownSubscription(input.subscriptionId));
-      return { deleted: true as const };
-    },
-    async listSubscriptions(input: McpInput<"list_subscriptions">) {
-      const p = newestFirstPagination(ctx.scope, "list_subscriptions", input);
-      const createdAt = newest(agentSubscriptions.createdAt);
-      const rows = await db
-        .select()
-        .from(agentSubscriptions)
-        .where(
-          and(
-            eq(agentSubscriptions.organizationId, owner.organizationId),
-            eq(agentSubscriptions.userAgentId, turn.userAgentId),
-            olderThan(p, createdAt, agentSubscriptions.id),
-          ),
-        )
-        .orderBy(desc(createdAt), desc(agentSubscriptions.id))
-        .limit(p.take);
-      const page = p.page(rows, (row) => position({ id: row.id, at: row.createdAt }));
-      return { ...page, items: await subscriptionResults(page.items) };
     },
   };
 }

@@ -64,9 +64,20 @@ const proposalReceipt = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("done"), tool: z.string() }),
 ]);
 
+/**
+ * Why the owner declined, when it was not their choice. target_deleted: a record the proposal
+ * named was deleted before the owner decided, so the owner could only dismiss it.
+ */
+export const proposalDeclineReason = z.enum(["target_deleted"]);
+export type ProposalDeclineReason = z.infer<typeof proposalDeclineReason>;
+
+/** What the proposer is told when a record its proposal named was deleted before the decision. */
+export const targetDeletedInstruction =
+  "The record was deleted before your owner decided. Do not propose this again.";
+
 /** What happened after the owner decided. */
 export const proposalOutcome = z.discriminatedUnion("status", [
-  z.strictObject({ status: z.literal("declined") }),
+  z.strictObject({ status: z.literal("declined"), reason: proposalDeclineReason.optional() }),
   z.strictObject({
     status: z.literal("executed"),
     receipt: proposalReceipt,

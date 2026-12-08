@@ -10,7 +10,7 @@ import type {
 } from "@substrate/contracts/agent-work";
 
 import { actors } from "../../../core/actors/schema";
-import { userAgents } from "../../../core/actors/user-agents.schema";
+import { harnessAgent, userAgents } from "../../../core/actors/user-agents.schema";
 import { deviceOnline } from "../../../core/devices/repository";
 import { desktopDevices } from "../../../core/devices/schema";
 import { entities } from "../../../core/entities/schema";
@@ -309,6 +309,8 @@ export async function requireOwnedAgent(
         eq(userAgents.userId, identity.userId),
         eq(userAgents.organizationId, identity.organizationId),
         isNull(userAgents.deletedAt),
+        // Agent work exists only for harness agents.
+        harnessAgent,
       ),
     );
   if (!agent) throw new AccessDeniedError();

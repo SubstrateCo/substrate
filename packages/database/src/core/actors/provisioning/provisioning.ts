@@ -1,3 +1,4 @@
+import type { AgentKind } from "@substrate/contracts/agents";
 import { newId } from "@substrate/contracts/ids";
 
 import { AccessDeniedError, ValidationError, violatedConstraint } from "../../../errors";
@@ -74,10 +75,13 @@ async function createOrReadHumanActor(
   }
 }
 
-/** The agent's actor, which `createAgent` creates with it. Only its owner, while a member, reads it. */
+/**
+ * The agent's actor, which `createAgent` creates with it. Only its owner, while a member, reads it.
+ * `kind` limits it to agents of that kind.
+ */
 export async function userAgentActor(
   db: DatabaseExecutor,
-  input: { organizationId: string; userId: string; userAgentId: string },
+  input: { organizationId: string; userId: string; userAgentId: string; kind?: AgentKind },
 ) {
   const [existing] = await db
     .select({ actor: actors })
@@ -90,6 +94,7 @@ export async function userAgentActor(
         eq(userAgents.userId, input.userId),
         eq(userAgents.enabled, true),
         isNull(userAgents.deletedAt),
+        input.kind ? eq(userAgents.kind, input.kind) : undefined,
       ),
     )
     .innerJoin(

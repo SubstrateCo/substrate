@@ -1,5 +1,5 @@
 import { actors } from "../../../core/actors/schema";
-import { userAgents } from "../../../core/actors/user-agents.schema";
+import { harnessAgent, userAgents } from "../../../core/actors/user-agents.schema";
 import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../core/session/device";
@@ -36,6 +36,7 @@ export async function submitReflect(
         eq(actors.organizationId, identity.organizationId),
         eq(userAgents.enabled, true),
         isNull(userAgents.deletedAt),
+        harnessAgent,
       ),
     );
   if (!agent) throw new AccessDeniedError();

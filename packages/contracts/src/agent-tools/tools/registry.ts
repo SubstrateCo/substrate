@@ -65,12 +65,65 @@ export type LocalToolName = keyof typeof localTools;
 export type McpInput<K extends McpToolName> = z.output<(typeof mcpTools)[K]["input"]>;
 export type McpOutput<K extends McpToolName> = z.output<(typeof mcpTools)[K]["output"]>;
 
-/** One execution policy for both transports. Interfaces deny calls that agents must propose. */
+/**
+ * Server tools that an external assistant calls as a direct tool of the same name, whose definition
+ * derives from this registry's (external-assistants/tools.ts) with inbox items in place of turns.
+ * Through execute they are denied, so that each has one entry point.
+ */
+export const externalDerivedTools = [
+  "reply",
+  "subscribe",
+  "update_subscription",
+  "unsubscribe",
+  "list_subscriptions",
+] as const satisfies readonly ServerToolName[];
+
+const platformSchedules =
+  "The assistant's own platform schedules its work: Substrate keeps no routines or wakes for it.";
+
+/**
+ * Server tools that an external assistant cannot call, with the reason. An assistant has an
+ * agent's access, so each reason is a control or a place the assistant lacks, or a tool it has
+ * instead. Local tools need the home device and are denied by their scope.
+ */
+export const externalDeniedTools = {
+  upload_file:
+    "Reads a file from the agent's local folder. An assistant has no folder: it uploads with create_upload and complete_upload.",
+  download_file:
+    "Saves a file into the agent's local folder. An assistant has no folder: get_file_url gives it a short-lived download URL.",
+  get_me: "get_overview returns the same identity, with the apps, guidance and receiving.",
+  list_my_work:
+    "Lists the agent's turns. An assistant has no turns: get_inbox with state all lists its handled items.",
+  list_routines: platformSchedules,
+  create_routine: platformSchedules,
+  update_routine: platformSchedules,
+  delete_routine: platformSchedules,
+  wake_me: platformSchedules,
+  list_wakes: platformSchedules,
+  cancel_wake: platformSchedules,
+} as const satisfies Partial<Record<ServerToolName, string>>;
+
+const externalUnavailable: ReadonlySet<string> = new Set([
+  ...externalDerivedTools,
+  ...Object.keys(externalDeniedTools),
+]);
+
+/**
+ * One execution policy for every transport. Interfaces deny calls that agents must propose.
+ * External assistants have an agent's access: a call that needs approval waits for the owner as an
+ * external request. A liveTurnOnly tool runs for an agent only in an interactive turn, and for an
+ * assistant only for an open inbox item that its owner's own action created; the external executor
+ * checks that item (requireOwnerItem), as decideToolCall checks the turn.
+ */
 export function toolCallPolicy(
   name: McpToolName,
-  caller: "agent" | "interface",
+  caller: "agent" | "interface" | "external",
 ): "allow" | "approval" | "deny" {
   const tool: ToolDefinition & { scope: ToolScope } = mcpTools[name];
+  if (caller === "external") {
+    if (tool.scope !== "server" || externalUnavailable.has(name)) return "deny";
+    return tool.approval === "owner" ? "approval" : "allow";
+  }
   if (
     caller === "interface" &&
     (tool.scope !== "server" || tool.agentOnly || tool.ownWork || tool.liveTurnOnly)
@@ -109,6 +162,19 @@ export function leaseTools(
     if (!toolApps(name).every((app) => appEnabled(enabledApps, app))) return false;
     return name !== "update_memory";
   });
+}
+
+/**
+ * Server tools an external assistant may call through execute, with their apps on: allowed ones,
+ * and ones that wait for the owner's approval.
+ */
+export function externalServerTools(enabledApps: readonly AppId[]): McpToolName[] {
+  // SAFETY: Object.keys reads the statically defined registry above.
+  return (Object.keys(mcpTools) as McpToolName[]).filter(
+    (name) =>
+      toolCallPolicy(name, "external") !== "deny" &&
+      toolApps(name).every((app) => appEnabled(enabledApps, app)),
+  );
 }
 
 export function toolApps(name: McpToolName): readonly AppId[] {

@@ -1,4 +1,7 @@
 export {
+  externalDeniedTools,
+  externalDerivedTools,
+  externalServerTools,
   toolApps,
   toolCallPolicy,
   localToolCall,

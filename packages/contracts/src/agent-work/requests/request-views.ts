@@ -1,5 +1,8 @@
 import type { TurnPlace } from "../../agent-tools/turn-context.ts";
+import type { AgentAvatarCode } from "../../agents/avatar.ts";
+import type { ExternalProvider } from "../../external-assistants/providers.ts";
 import { agentRequestResponse, type AgentRequestResponse } from "../../harness-runtime/requests.ts";
+import type { ConversationKind } from "../../messaging/input.ts";
 import type { InboxSource, TurnAttentionReason } from "../sessions/turns.ts";
 import type { AgentStatusView } from "../status.ts";
 import type { ProposalAction, ProposalOutcome } from "./proposals.ts";
@@ -21,6 +24,8 @@ type AgentRequestPlace =
       conversationId: string;
       threadId: string | null;
       conversationName: string;
+      /** A direct message's name is the other side's: the UI calls it "Direct message". */
+      conversationKind: ConversationKind;
       /** The message the card renders under. */
       anchorMessageId: string | null;
     }
@@ -30,8 +35,10 @@ type AgentRequestPlace =
 interface AgentRequestViewBase {
   id: string;
   userAgentId: string;
-  agent: AgentStatusView["agent"];
-  turnId: string;
+  /** provider: the external agent's provider, shown beside its name; null for a harness agent. */
+  agent: AgentStatusView["agent"] & { avatar: AgentAvatarCode; provider: ExternalProvider | null };
+  /** The turn that asked. Null for an external agent's request, which comes from an inbox item. */
+  turnId: string | null;
   kind: AgentRequestKind;
   mode: AgentRequestMode;
   status: AgentRequestStatus;
@@ -40,17 +47,30 @@ interface AgentRequestViewBase {
   expiresAt: string | null;
 }
 
+/**
+ * A proposal's action, as the owner sees it. deletedRecordIds: records the action names that were
+ * deleted after it was proposed. The proposal named only records its proposer could open, with
+ * its owner's access, so the owner learns only that a record they could open is gone.
+ */
+export interface RequestProposalView {
+  action: ProposalAction;
+  actionHash: string;
+  outcome: ProposalOutcome | null;
+  deletedRecordIds: string[];
+}
+
 /** A request in a conversation the owner can open, or in no conversation. */
 export interface AgentVisibleRequestView extends AgentRequestViewBase {
   place: Exclude<AgentRequestPlace, { access: "hidden" }>;
-  sessionKey: string;
+  /** The asking turn's session. Null for an external agent's request. */
+  sessionKey: string | null;
   payload: AgentRequestPayload;
   response: AgentRequestResponse | null;
   /**
    * Proposals only. Approval executes exactly this action. Null when the action's target
    * conversation is hidden.
    */
-  proposal: { action: ProposalAction; actionHash: string; outcome: ProposalOutcome | null } | null;
+  proposal: RequestProposalView | null;
 }
 
 /**

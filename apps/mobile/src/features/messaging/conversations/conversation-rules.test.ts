@@ -1,5 +1,5 @@
-import type { Conversation } from "../types";
-import { sidebarSections } from "./conversation-rules";
+import type { Conversation, ConversationMember } from "../types";
+import { conversationAgentOptions, sidebarSections } from "./conversation-rules";
 import { describe, expect, test } from "bun:test";
 
 function conversation(overrides: Partial<Conversation>): Conversation {
@@ -58,6 +58,22 @@ describe("conversation rules", () => {
       "second",
       "unordered",
       "filed",
+    ]);
+  });
+
+  test("an external assistant in the conversation keeps its provider; own agents have none", () => {
+    // SAFETY: tests set only the fields these rules read.
+    const member = (fields: Partial<ConversationMember>) => fields as ConversationMember;
+    const options = conversationAgentOptions(
+      [{ id: "scout", name: "Scout", enabled: true }],
+      [
+        member({ type: "agent", agentId: "scout", actorId: "a1", name: "Scout", provider: null }),
+        member({ type: "agent", agentId: "nova", actorId: "a2", name: "Nova", provider: "muse" }),
+      ],
+    );
+    expect(options.map(({ agentId, provider }) => [agentId, provider])).toEqual([
+      ["scout", null],
+      ["nova", "muse"],
     ]);
   });
 });

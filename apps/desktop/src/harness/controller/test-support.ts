@@ -33,6 +33,7 @@ const sessionRef = {
 };
 
 export const catalogAgent: AgentConfiguration = {
+  kind: "harness",
   id: "agent-1",
   name: "Agent",
   instructions: "",
@@ -110,6 +111,10 @@ export function fixture(
         success: true,
         data: {
           agents,
+          organizations: [...new Set(agents.map((agent) => agent.organizationId))].map((id) => ({
+            id,
+            name: `Workspace ${id}`,
+          })),
           runSettings: agents.map((agent) => ({
             agentId: agent.id,
             homeDevice: {
@@ -120,6 +125,7 @@ export function fixture(
             },
             triggers: [],
           })),
+          serverUrl: "https://api.example.test",
         },
       });
     },

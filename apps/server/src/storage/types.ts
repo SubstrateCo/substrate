@@ -2,6 +2,11 @@ export class ObjectNotFoundError extends Error {
   override name = "ObjectNotFoundError";
 }
 
+/** How long a signed upload URL accepts its PUT. */
+export const signedUploadSeconds = 600;
+/** How long a signed download URL works. */
+export const signedDownloadSeconds = 60;
+
 type DownloadDisposition = { kind: "inline" } | { kind: "attachment"; filename: string };
 
 export interface ObjectStorage {

@@ -1,13 +1,18 @@
 import { failure, publicFailure } from "@substrate/contracts/result";
+import { signalPath } from "@substrate/database/external-assistants";
 import { measureDatabaseWork } from "@substrate/database/trusted";
 
+import { authBasePath, createDiscoveryRoutes, createIssuerDiscoveryRoutes } from "./auth/discovery";
+import { createOAuthPageRoutes } from "./auth/oauth-pages";
 import type { Auth } from "./auth/server";
 import { createDesktopRoutes } from "./desktop/routes";
+import { createExternalMcpRoutes } from "./mcp/endpoint";
 import { createProductRoutes } from "./product-routes";
 import type { Services } from "./services";
 import { respond } from "./shared/http";
 import { trustedOrigin } from "./shared/origin/origin";
 import type { Scopes } from "./shared/scope/scope";
+import { createSignalRoutes } from "./signals/route";
 import type { createRealtimeRoutes } from "./v1/realtime/routes";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -57,6 +62,18 @@ export function createApp({
     c.header("Cache-Control", "no-store");
     return c.json({ status: "ok" });
   });
+  // External assistants authenticate with an API key, never a cookie, so their MCP endpoint is
+  // outside /api and its CORS, cookie and trusted-origin middleware. The renderer never calls it,
+  // so it stays out of AppType.
+  app.route("/mcp", createExternalMcpRoutes(services.externalMcp));
+  // OAuth discovery is public: registered before the /api middleware, so it gets `*` CORS without
+  // credentials and keeps its own short cache lifetime.
+  app.route("/.well-known", createDiscoveryRoutes(auth));
+  app.route(`${authBasePath}/.well-known`, createIssuerDiscoveryRoutes(auth));
+  // Where the OAuth provider sends the browser to sign in or consent; they forward to the web app.
+  app.route("/oauth", createOAuthPageRoutes());
+  // Signal URLs carry no credential and are checked by hooks, not browsers: also outside /api.
+  app.route(signalPath, createSignalRoutes(services.signals));
   return wired
     .use(
       "/api/*",

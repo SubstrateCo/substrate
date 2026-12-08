@@ -1,7 +1,9 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
+import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 import { managedPicture } from "@substrate/contracts/files/pictures";
 
 import { activeActorCondition } from "../../core/actors/access";
+import { externalAssistants } from "../../core/actors/external-assistants.schema";
 import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
@@ -37,6 +39,10 @@ interface MessagingProfile {
     harness: string | null;
     model: string | null;
     memoryModel: string | null;
+    /** An external agent's provider, for every viewer; null for a harness agent. */
+    provider: ExternalProvider | null;
+    /** The owner's own external agent, with its label; null otherwise. */
+    assistant: { id: string; label: string | null } | null;
   } | null;
 }
 
@@ -56,11 +62,15 @@ async function profileActor(db: DatabaseExecutor, scope: SessionIdentity, actorE
       role: personMember.role,
       definition: {
         ownerId: userAgents.userId,
+        id: userAgents.id,
         harness: userAgents.harness,
+        provider: userAgents.provider,
         model: userAgents.model,
         memoryModel: userAgents.memoryModel,
         avatarCode: userAgents.avatarCode,
       },
+      // The owner's own label of an external agent; read only for the owner.
+      assistantLabel: externalAssistants.label,
       ownerName: ownerUser.name,
     })
     .from(actors)
@@ -73,6 +83,7 @@ async function profileActor(db: DatabaseExecutor, scope: SessionIdentity, actorE
     )
     .leftJoin(personUser, eq(personUser.id, actors.userId))
     .leftJoin(userAgents, eq(userAgents.id, actors.userAgentId))
+    .leftJoin(externalAssistants, eq(externalAssistants.userAgentId, userAgents.id))
     .leftJoin(
       ownerMember,
       and(
@@ -189,7 +200,7 @@ export async function messagingProfile(
 ): Promise<MessagingProfile> {
   const found = await profileActor(tx, scope, actorEntityId);
   await requireProfileContext(tx, scope, conversationId, found);
-  const { actor, name, person, definition, ownerName } = found;
+  const { actor, name, person, definition, assistantLabel, ownerName } = found;
   const base = { id: actor.entityId, type: actor.type, name };
   const self = actor.entityId === viewerActorEntityId;
   if (actor.type === "human") {
@@ -226,6 +237,11 @@ export async function messagingProfile(
       harness: owned ? definition.harness : null,
       model: owned ? definition.model : null,
       memoryModel: owned ? definition.memoryModel : null,
+      provider: definition?.provider ?? null,
+      assistant:
+        owned && definition.id && definition.provider
+          ? { id: definition.id, label: assistantLabel }
+          : null,
     },
   };
 }

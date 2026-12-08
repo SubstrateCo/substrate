@@ -12,6 +12,7 @@ const ToneContext = createContext<Tone>("default");
 export function MessageCard({
   icon: Icon,
   title,
+  tag,
   meta,
   tone = "default",
   arriving = false,
@@ -19,6 +20,8 @@ export function MessageCard({
 }: {
   icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
   title: ReactNode;
+  /** Sits beside the title on its line, such as who wrote the card. The title truncates first. */
+  tag?: ReactNode;
   meta?: ReactNode;
   tone?: Tone;
   arriving?: boolean;
@@ -50,9 +53,18 @@ export function MessageCard({
             )}
           />
           <div className="flex min-w-0 flex-1 flex-col gap-1 @sm:flex-row @sm:items-center @sm:gap-2.5">
-            <Heading level={3} id={titleId} className="min-w-0 wrap-anywhere">
-              {title}
-            </Heading>
+            {tag ? (
+              <div className="flex min-w-0 items-center gap-2">
+                <Heading level={3} id={titleId} className="min-w-0 truncate">
+                  {title}
+                </Heading>
+                <span className="shrink-0">{tag}</span>
+              </div>
+            ) : (
+              <Heading level={3} id={titleId} className="min-w-0 wrap-anywhere">
+                {title}
+              </Heading>
+            )}
             {meta && (
               <span className="min-w-0 truncate text-xs text-muted-foreground tabular-nums">
                 {meta}

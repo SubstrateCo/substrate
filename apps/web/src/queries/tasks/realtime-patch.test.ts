@@ -55,6 +55,7 @@ function detail(tasks: ProjectTask[]): ProjectData {
         name: "Alice",
         image: null,
         avatar: null,
+        provider: null,
         type: "human",
         assignable: true,
         email: null,

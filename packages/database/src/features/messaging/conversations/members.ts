@@ -1,4 +1,4 @@
-import { joinedActorAvatar } from "../../../core/actors/avatar";
+import { joinedActorAvatar, joinedActorProvider } from "../../../core/actors/avatar";
 import {
   joinActorProfile,
   joinedActorName,
@@ -154,6 +154,7 @@ export async function activeMembers(
             name,
             image: joinedActorPicture(actors, visible ? sql`true` : undefined),
             avatar: joinedActorAvatar(),
+            provider: joinedActorProvider(),
             organizationId: messagingParticipants.organizationId,
           })
           .from(messagingParticipants)

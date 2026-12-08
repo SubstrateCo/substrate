@@ -146,7 +146,7 @@ test("an agent without a DM waits for Start conversation, and a disabled agent a
     await expect(enabled).not.toBeChecked();
     await Promise.all([
       user.page.waitForResponse(
-        (response) => response.url().endsWith("/actors/save") && response.ok(),
+        (response) => response.url().endsWith("/actors/update") && response.ok(),
       ),
       enabled.click(),
     ]);

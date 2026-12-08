@@ -1,0 +1,339 @@
+import {
+  externalAssistantLimits,
+  externalKeyPrefix,
+  externalKeyStartLength,
+  isExternalKey,
+  type CreateExternalAssistantValues,
+  type ExternalAssistantConfiguration,
+  type ExternalProvider,
+  type IssuedExternalKey,
+  type SignalUrlStatus,
+} from "@substrate/contracts/external-assistants";
+import { realtimeKeys } from "@substrate/contracts/realtime";
+
+import { externalAssistants } from "../../../core/actors/external-assistants.schema";
+import { userAgents } from "../../../core/actors/user-agents.schema";
+import { apikey } from "../../../core/authentication/api-keys.schema";
+import type { Committed } from "../../../core/effects";
+import type { DatabaseExecutor } from "../../../core/executor";
+import { AccessDeniedError, ValidationError, violatedConstraint } from "../../../errors";
+import { agentChanged, insertOwnAgent } from "../../agents/repository";
+import { endSignalUrl, signalUrlStatusOf } from "../receiving/receiving";
+import { deleteWakeChannels, webhookStatus, webhookSummaryOf } from "../wake/channels";
+import {
+  endEventSubscriptions,
+  eventSubscriptionStatus,
+  eventSubscriptionsOf,
+} from "../wake/subscriptions";
+import { authenticateLiveExternalAssistant } from "./live-identity";
+import { externalOAuthConnection, removeExternalOAuthConnection } from "./oauth-connection";
+import { and, count, eq, exists, gt, isNull, ne, or, sql } from "drizzle-orm";
+import type { PgSelectQueryBuilder } from "drizzle-orm/pg-core";
+import { createHash } from "node:crypto";
+
+type AgentRow = typeof userAgents.$inferSelect;
+type ConnectionRow = typeof externalAssistants.$inferSelect;
+type LiveKey = { start: string | null; createdAt: Date } | null;
+
+/**
+ * The hash the Better Auth API-key plugin stores in `apikey.key`: SHA-256 of the whole key, as
+ * unpadded base64url (its `defaultKeyHasher`). Authentication finds a key by it.
+ */
+export function hashExternalKey(key: string) {
+  return createHash("sha256").update(key).digest("base64url");
+}
+
+/** The part of a key the owner sees again: the letters after the prefix that `start` keeps. */
+const shownKeyPart = (start: string) =>
+  start.slice(externalKeyPrefix.length, externalKeyStartLength);
+
+/** A key the plugin created for an assistant, to bind to it. */
+export interface CreatedExternalKey {
+  /** The `apikey` row. */
+  id: string;
+  /** The whole key. It is returned to the owner once and never stored. */
+  key: string;
+}
+
+/**
+ * Deletes the owner's keys of one assistant, except `keep`. The plugin marks each with the
+ * assistant in its metadata, so this also deletes keys created for the assistant that a failed
+ * issue never bound.
+ */
+async function deleteAssistantKeys(
+  tx: DatabaseExecutor,
+  userId: string,
+  assistantId: string,
+  keep?: string,
+) {
+  await tx
+    .delete(apikey)
+    .where(
+      and(
+        eq(apikey.referenceId, userId),
+        sql`${apikey.metadata}::jsonb ->> 'assistantId' = ${assistantId}`,
+        keep === undefined ? undefined : ne(apikey.id, keep),
+      ),
+    );
+}
+
+/** An external agent's view: its agent row and its connection state, as `externalConnection` reads it. */
+export function externalAgentView(
+  row: AgentRow,
+  connection: ConnectionRow,
+  credential: LiveKey,
+  signalUrlStatus: SignalUrlStatus,
+  webhook: string | null,
+  eventSubscriptions: string | null,
+): ExternalAssistantConfiguration {
+  return {
+    kind: "external",
+    id: row.id,
+    organizationId: row.organizationId,
+    // A row of kind external always has a provider (user_agents_kind_check).
+    provider: row.provider!,
+    name: row.name,
+    label: connection.label,
+    instructions: row.instructions,
+    enabled: row.enabled,
+    disabledApps: row.disabledApps,
+    avatar: row.avatarCode,
+    verifiedAt: connection.verifiedAt?.toISOString() ?? null,
+    connection: {
+      ...externalOAuthConnection({ provider: row.provider!, ...connection }),
+      keyPrefix: credential?.start ? shownKeyPart(credential.start) : null,
+      keyCreatedAt: credential?.createdAt.toISOString() ?? null,
+      lastSeenAt: connection.lastSeenAt?.toISOString() ?? null,
+      signalUrl: signalUrlStatus,
+      webhook: webhookStatus(webhook),
+      eventSubscriptions: eventSubscriptionStatus(eventSubscriptions),
+    },
+  };
+}
+
+const liveKey = {
+  start: apikey.start,
+  createdAt: apikey.createdAt,
+};
+
+/**
+ * The connection columns of an agent row, for a select that joins them with `joinExternalConnection`:
+ * null for a harness agent. One index probe per external agent, in the same statement.
+ */
+export const externalConnectionColumns = {
+  connection: externalAssistants,
+  credential: liveKey,
+  signalUrl: signalUrlStatusOf(userAgents.id),
+  webhook: webhookSummaryOf(userAgents.id),
+  eventSubscriptions: eventSubscriptionsOf(userAgents.id),
+};
+
+/** Joins each agent row's connection and live key; a harness agent has none. */
+export function joinExternalConnection<T extends PgSelectQueryBuilder>(query: T) {
+  return query
+    .leftJoin(externalAssistants, eq(externalAssistants.userAgentId, userAgents.id))
+    .leftJoin(apikey, eq(apikey.id, externalAssistants.apiKeyId));
+}
+
+/**
+ * The connection side of a change to an external agent, after the agents' own write: its account
+ * label, and when it is turned off, the end of the MCP event subscriptions its credential made. As
+ * for an agent, a turned-off assistant keeps its requests: its owner can still decide them.
+ */
+export async function updateExternalConnection(
+  tx: DatabaseExecutor,
+  id: string,
+  change: { label?: string | null; enabled?: boolean },
+) {
+  if (change.label !== undefined)
+    await tx
+      .update(externalAssistants)
+      .set({ label: change.label })
+      .where(eq(externalAssistants.userAgentId, id));
+  // Its client subscribed with a credential that stops working now.
+  if (change.enabled === false) await endEventSubscriptions(tx, id, "revoked");
+}
+
+/**
+ * Ends a removed external agent's connection, after the agents' own removal: its key, OAuth
+ * connection, signal URL and wake channels.
+ */
+export async function endExternalConnection(
+  tx: DatabaseExecutor,
+  agent: { id: string; userId: string; organizationId: string },
+) {
+  // Deleting the key row also clears `api_key_id` (ON DELETE SET NULL).
+  await deleteAssistantKeys(tx, agent.userId, agent.id);
+  await removeExternalOAuthConnection(tx, agent.userId, agent.id);
+  await endSignalUrl(tx, agent.id, "assistant_removed");
+  // The owner's webhook key goes with the assistant: nothing sends to it again.
+  await deleteWakeChannels(tx, agent.id);
+}
+
+/** The owner's external agents in one organization: their `user_agents` rows and connections. */
+export function createExternalAssistantRepository(
+  db: DatabaseExecutor,
+  userId: string,
+  organizationId: string,
+) {
+  const owned = and(
+    eq(userAgents.kind, "external"),
+    eq(userAgents.userId, userId),
+    eq(userAgents.organizationId, organizationId),
+    isNull(userAgents.deletedAt),
+  );
+  const own = (id: string) => and(eq(userAgents.id, id), owned);
+  /** The connection of the owner's assistant `id`, for an update of connection state. */
+  const ownConnection = (id: string) =>
+    and(
+      eq(externalAssistants.userAgentId, id),
+      exists(db.select({ id: userAgents.id }).from(userAgents).where(own(id))),
+    );
+  /** The agents' own change hint: members see the name, look and whether it is on. */
+  const changed = (tx: DatabaseExecutor, shown: boolean) => agentChanged(tx, userId, shown);
+  return {
+    /** The agent of kind external, with its actor (`insertOwnAgent`) and its connection. */
+    async create(input: CreateExternalAssistantValues): Promise<ExternalAssistantConfiguration> {
+      return db.transaction(async (tx) => {
+        // The one limit of this kind: a harness agent has none.
+        const [existing] = await tx.select({ count: count() }).from(userAgents).where(owned);
+        if (existing!.count >= externalAssistantLimits.perUser)
+          throw new ValidationError(
+            `You can connect up to ${externalAssistantLimits.perUser} assistants in a workspace. Remove one first.`,
+          );
+        const row = await insertOwnAgent(
+          tx,
+          { userId, organizationId },
+          {
+            kind: "external",
+            provider: input.provider,
+            name: input.name,
+            instructions: input.instructions ?? "",
+          },
+        );
+        // The assistants' side adds only the connection.
+        const [connection] = await tx
+          .insert(externalAssistants)
+          .values({ userAgentId: row.id, label: input.label ?? null })
+          .returning();
+        await changed(tx, true);
+        return externalAgentView(row, connection!, null, "missing", null, null);
+      });
+    },
+    /** Refuses before the plugin creates a key for an assistant that is not the owner's. */
+    async requireKeyable(id: string): Promise<null> {
+      const [assistant] = await db.select({ id: userAgents.id }).from(userAgents).where(own(id));
+      if (!assistant) throw new AccessDeniedError();
+      return null;
+    },
+    /**
+     * Makes a key the plugin just created the assistant's one live key, and ends the old key.
+     *
+     * The plugin creates keys through its own connection, so a replacement takes two commits:
+     * 1. The plugin commits the new `apikey` row. It is valid for nothing yet: authentication
+     *    accepts only the key that `external_assistants.api_key_id` names.
+     * 2. This transaction points `api_key_id` at the new key, deletes the assistant's other keys
+     *    and ends its signal URL. The old key stops and the new one starts in the same commit.
+     * A crash or failure between 1 and 2 leaves an unbound row that authenticates nothing; the
+     * caller deletes it (`discardKey`), and the next replacement or removal deletes it anyway.
+     * Concurrent replacements: the later one deletes the earlier key; if that key was the one the
+     * later transaction binds, its foreign key fails and the caller is told to try again.
+     */
+    async bindKey(id: string, created: CreatedExternalKey): Promise<IssuedExternalKey> {
+      return db.transaction(async (tx) => {
+        let row;
+        try {
+          [row] = await tx
+            .update(externalAssistants)
+            // A new key is not seen yet: its first call announces it again.
+            .set({ apiKeyId: created.id, lastSeenAt: null })
+            .where(ownConnection(id))
+            .returning({ id: externalAssistants.userAgentId });
+        } catch (error) {
+          if (
+            error instanceof Error &&
+            violatedConstraint(error) === "external_assistants_api_key_id_apikey_id_fk"
+          )
+            throw new ValidationError("Another key was issued at the same time. Try again.");
+          throw error;
+        }
+        if (!row) throw new AccessDeniedError();
+        await deleteAssistantKeys(tx, userId, row.id, created.id);
+        // The hook was set up with the old key; the assistant sets it up again with the new one.
+        await endSignalUrl(tx, row.id, "credential_replaced");
+        // The old key's event subscriptions end with it; the client subscribes again with the new.
+        await endEventSubscriptions(tx, row.id, "revoked");
+        await changed(tx, false);
+        return { key: created.key, keyPrefix: shownKeyPart(created.key) };
+      });
+    },
+    /** Deletes a key the plugin created for this owner while no assistant names it. */
+    async discardKey(keyId: string): Promise<null> {
+      await db
+        .delete(apikey)
+        .where(
+          and(
+            eq(apikey.id, keyId),
+            eq(apikey.referenceId, userId),
+            sql`NOT EXISTS (SELECT 1 FROM ${externalAssistants} WHERE ${externalAssistants.apiKeyId} = ${apikey.id})`,
+          ),
+        );
+      return null;
+    },
+  };
+}
+
+export interface ExternalAssistantIdentity {
+  assistantId: string;
+  userId: string;
+  organizationId: string;
+  actorEntityId: string;
+  provider: ExternalProvider;
+  name: string;
+  disabledApps: AgentRow["disabledApps"];
+}
+
+export interface AuthenticatedExternalAssistant extends ExternalAssistantIdentity {
+  /**
+   * This call was the first use of the current key or OAuth connection. Publish
+   * `externalAssistantFirstContactHint` once.
+   */
+  firstContact: boolean;
+}
+
+/**
+ * Trusted, for the server's authentication layer: the assistant a key names, while the key is
+ * live, the assistant is on, its actor is active and its owner's email is verified. On an
+ * assistant's own URL, `pathAssistantId` is part of the read, so another assistant's key matches
+ * no row and marks nothing seen. Marks the assistant seen at most once a minute.
+ *
+ * It reads the API-key plugin's table itself instead of calling `auth.api.verifyApiKey`, which
+ * costs 3 statements per call (a read and 2 writes for its rate limit and `updatedAt`). This is
+ * one read, plus one guarded write of `last_seen_at` at most once a minute. The plugin's per-key
+ * rate limit therefore does not apply here (docs/PERF.md).
+ */
+export async function authenticateExternalKey(
+  db: DatabaseExecutor,
+  key: string,
+  pathAssistantId?: string,
+): Promise<AuthenticatedExternalAssistant | null> {
+  if (!isExternalKey(key)) return null;
+  return authenticateLiveExternalAssistant(db, {
+    via: "key",
+    condition: and(
+      eq(apikey.key, hashExternalKey(key)),
+      // The plugin's own refusals: a disabled or expired key.
+      sql`${apikey.enabled} IS NOT FALSE`,
+      or(isNull(apikey.expiresAt), gt(apikey.expiresAt, sql`now()`)),
+      pathAssistantId === undefined ? undefined : eq(userAgents.id, pathAssistantId),
+    ),
+  });
+}
+
+/**
+ * The hint the server publishes when `authenticateExternalKey` reports a key's first contact: the
+ * owner's assistant settings show that it is connected.
+ */
+export function externalAssistantFirstContactHint(userId: string): Committed<null> {
+  return { result: null, hints: [{ audience: realtimeKeys.user(userId), domain: "agents" }] };
+}

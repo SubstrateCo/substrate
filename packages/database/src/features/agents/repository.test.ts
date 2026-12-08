@@ -1,4 +1,5 @@
 import { generateAvatarCode } from "@substrate/agent-avatars/config";
+import type { UpdateAgentValues } from "@substrate/contracts/agents";
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { userAgentActor } from "../../core/actors/provisioning/provisioning";
@@ -29,12 +30,12 @@ const agent = {
 const agents = (userId = "alice", organizationId: string | null = f.orgA) =>
   createAgentRepository(f.db, userId, undefined, organizationId);
 
-test("saving an agent writes only its configuration fields", async () => {
+test("changing an agent writes only its configuration fields", async () => {
   const owner = agents();
   const saved = await owner.saveAgent(agent);
   const extra = { userId: "bob", deletedAt: new Date(), homeDeviceId: null };
   // SAFETY: the extra fields skip route parsing on purpose, to test the repository whitelist.
-  await owner.saveAgent({ ...agent, ...extra, id: saved.id, name: "Renamed" } as typeof agent);
+  await owner.updateAgent({ ...extra, id: saved.id, name: "Renamed" } as UpdateAgentValues);
   const [row] = await f.db.select().from(userAgents).where(eq(userAgents.id, saved.id));
   expect(row).toMatchObject({ name: "Renamed", userId: "alice", deletedAt: null });
 });
@@ -65,15 +66,15 @@ test("only the owner changes a live agent's avatar code", async () => {
   const owner = agents();
   const saved = await owner.saveAgent(agent);
   const chosen = saved.avatar === "131005" ? "141005" : "131005";
-  expect((await owner.setAvatar(saved.id, chosen)).avatar).toBe(chosen);
+  expect((await owner.updateAgent({ id: saved.id, avatar: chosen })).avatar).toBe(chosen);
   expect((await owner.list()).agents[0]?.avatar).toBe(chosen);
-  expect((await owner.saveAgent({ ...agent, id: saved.id })).avatar).toBe(chosen);
-  expect(await rejection(agents("bob").setAvatar(saved.id, saved.avatar))).toBeInstanceOf(
-    AccessDeniedError,
-  );
+  expect((await owner.updateAgent({ id: saved.id, name: "Helper" })).avatar).toBe(chosen);
+  expect(
+    await rejection(agents("bob").updateAgent({ id: saved.id, avatar: saved.avatar })),
+  ).toBeInstanceOf(AccessDeniedError);
   expect((await owner.list()).agents[0]?.avatar).toBe(chosen);
   await owner.deleteAgent(saved.id);
-  expect(await rejection(owner.setAvatar(saved.id, saved.avatar))).toBeInstanceOf(
+  expect(await rejection(owner.updateAgent({ id: saved.id, avatar: saved.avatar }))).toBeInstanceOf(
     AccessDeniedError,
   );
   const [row] = await f.db.select().from(userAgents).where(eq(userAgents.id, saved.id));
@@ -96,7 +97,7 @@ test("a new agent belongs to the active workspace, which its owner must be a mem
   expect(saved.organizationId).toBe(f.orgB);
   const [row] = await f.db.select().from(userAgents).where(eq(userAgents.id, saved.id));
   expect(row?.organizationId).toBe(f.orgB);
-  const moved = await agents("alice", f.orgA).saveAgent({ ...agent, id: saved.id });
+  const moved = await agents("alice", f.orgA).updateAgent({ id: saved.id, name: "Moved" });
   expect(moved.organizationId).toBe(f.orgB);
 });
 
@@ -133,11 +134,10 @@ test("owners cannot read or change each other's agents", async () => {
   const saved = await owner.saveAgent(agent);
   expect(saved).toMatchObject({ disabledApps: [], substrateGuide: true });
   expect((await other.list()).agents).toEqual([]);
-  await rejection(other.saveAgent({ ...agent, id: saved.id, name: "Changed" }));
+  await rejection(other.updateAgent({ id: saved.id, name: "Changed" }));
   await rejection(other.deleteAgent(saved.id));
   expect((await owner.list()).agents[0]?.name).toBe("Helper");
-  const updated = await owner.saveAgent({
-    ...agent,
+  const updated = await owner.updateAgent({
     id: saved.id,
     name: "Updated",
     model: "test-model",
@@ -171,7 +171,7 @@ test("deletion retains identity and updates cannot restore it", async () => {
     model: "old-model",
     memoryModel: "old-memory-model",
   });
-  const cleared = await owner.saveAgent({ ...agent, id: saved.id, harness: "opencode" });
+  const cleared = await owner.updateAgent({ id: saved.id, model: null, memoryModel: null });
   expect(cleared).not.toHaveProperty("model");
   expect(cleared).not.toHaveProperty("memoryModel");
   await owner.deleteAgent(saved.id);
@@ -179,7 +179,7 @@ test("deletion retains identity and updates cannot restore it", async () => {
   const [retained] = await f.db.select().from(userAgents).where(eq(userAgents.id, saved.id));
   expect(retained?.deletedAt).toBeInstanceOf(Date);
   expect(retained?.enabled).toBe(false);
-  await rejection(owner.saveAgent({ ...agent, id: saved.id }));
+  await rejection(owner.updateAgent({ id: saved.id, enabled: true }));
 });
 
 test("deleting an agent removes its DMs but keeps shared conversations", async () => {
@@ -258,16 +258,18 @@ test("agent deletion and DM cleanup roll back together", async () => {
 test("a save refreshes names across the workspace only when the name or enabled state changes", async () => {
   const { agentId } = await ownedAgent(f);
   const [row] = await f.db.select().from(userAgents).where(eq(userAgents.id, agentId));
-  const base = { ...agent, id: agentId, name: row!.name, enabled: row!.enabled };
   const owner = await createRepositories(f.db).forOwnerSession({ userId: "alice" });
-  const save = async (changes: Partial<typeof agent>) =>
-    (await owner.agents.saveAgent({ ...base, ...changes })).hints;
+  const save = async (changes: Omit<UpdateAgentValues, "id">) =>
+    (await owner.agents.updateAgent({ id: agentId, ...changes })).hints;
   const ownerOnly: RealtimeHint[] = [{ audience: realtimeKeys.user("alice"), domain: "agents" }];
   const workspace: RealtimeHint = {
     audience: realtimeKeys.organization(f.orgA),
     domain: "profile",
   };
-  const hidden = [await save({}), await save({ instructions: "Help more", maxConcurrentTurns: 2 })];
+  const hidden = [
+    await save({ name: row!.name, enabled: row!.enabled }),
+    await save({ instructions: "Help more", maxConcurrentTurns: 2 }),
+  ];
   const renamed = await save({ name: "Renamed" });
   const disabled = await save({ name: "Renamed", enabled: false });
   const repeated = await save({ name: "Renamed", enabled: false });

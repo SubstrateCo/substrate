@@ -27,8 +27,11 @@ import {
 } from "drizzle-orm/pg-core";
 
 /**
- * Record events and channel or group messages an agent wants to hear about. Matching events start background turns in the
- * session `subscription:<id>`, which admission creates; the session is found by its key.
+ * Record events and channel or group messages an agent of either kind wants to hear about. They
+ * reach the agent by its kind (`agent_subscriptions_delivery_check`): a harness agent's matching
+ * events start background turns in the session `subscription:<id>`, which admission creates and
+ * which posts to the destination; an external agent's become `subscription` inbox items, numbered
+ * by `item_sequence`.
  */
 export const agentSubscriptions = pgTable(
   "agent_subscriptions",
@@ -51,8 +54,15 @@ export const agentSubscriptions = pgTable(
     pauseReason: text("pause_reason").$type<SubscriptionPauseReason>(),
     createdBy: text("created_by").$type<SubscriptionCreator>().notNull(),
     instructions: text("instructions").notNull().default(""),
-    destinationConversationId: uuid("destination_conversation_id").notNull(),
+    /** Where a harness agent's subscription turns post. Null: an external agent's, which has none. */
+    destinationConversationId: uuid("destination_conversation_id"),
     destinationThreadId: uuid("destination_thread_id"),
+    /**
+     * An external agent's subscription only: the number of its newest inbox item, whose dedupe key
+     * is `subscription:<id>:<itemSequence>`. 0: none yet. Events join that item while it is
+     * unhandled and has room; otherwise the next number starts a new one.
+     */
+    itemSequence: integer("item_sequence"),
     eventsMatched: integer("events_matched").notNull().default(0),
     eventsSkipped: integer("events_skipped").notNull().default(0),
     lastEventAt: timestamp("last_event_at", { withTimezone: true }),
@@ -101,6 +111,17 @@ export const agentSubscriptions = pgTable(
     check(
       "agent_subscriptions_counts_check",
       sql`${table.eventsMatched} >= 0 AND ${table.eventsSkipped} >= 0`,
+    ),
+    // How events reach the agent: turns that post to a destination (a harness agent's), or inbox
+    // items (an external agent's), which have no turns to rate-limit. Only the create paths know
+    // the agent's kind (`createSubscription`, `ensureResponsibleSubscription`).
+    check(
+      "agent_subscriptions_delivery_check",
+      sql`(${table.destinationConversationId} IS NULL) = (${table.itemSequence} IS NOT NULL)
+        AND (${table.destinationConversationId} IS NOT NULL OR ${table.destinationThreadId} IS NULL)
+        AND (${table.itemSequence} IS NULL OR (${table.itemSequence} >= 0
+          AND ${table.lastFiredAt} IS NULL
+          AND ${table.burstFullAt} IS NULL))`,
     ),
     // One system subscription per agent. The matcher finds it by the responsible actor.
     uniqueIndex("agent_subscriptions_responsible_unique")

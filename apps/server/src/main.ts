@@ -8,6 +8,7 @@ import {
 } from "@substrate/database/trusted";
 
 import { createApp } from "./app";
+import { createExternalOAuthGateway } from "./auth/external-oauth";
 import { createGoogleLinkTickets } from "./auth/google/link";
 import { createAuthPublisher } from "./auth/realtime/publisher";
 import { createAuth } from "./auth/server";
@@ -19,12 +20,17 @@ import { createSmtpMail } from "./mail/service";
 import { createServices } from "./services";
 import { createCommittedPublisher } from "./shared/committed";
 import { createScopes } from "./shared/scope/scope";
+import { serverSecretBox } from "./shared/secret-box";
 import { changesWorkspace } from "./shared/workspace-changes";
 import { createS3Storage } from "./storage/s3";
 import { createLeaseSweeper } from "./v1/agent-work/lease-sweeper";
 import { createRoutineScheduler } from "./v1/agent-work/routine-scheduler";
 import { createCalendarProviders } from "./v1/calendar/providers";
 import { createCalendarSync } from "./v1/calendar/sync";
+import { createExternalKeyIssuer } from "./v1/external-assistants/keys";
+import { createWakePoster } from "./v1/external-assistants/wake/challenge";
+import { createWakeDelivery } from "./v1/external-assistants/wake/delivery";
+import { createWakeSender } from "./v1/external-assistants/wake/sender";
 import { createSharpImageCodec } from "./v1/files/images/image";
 import { createMeetingIce } from "./v1/meetings/ice/turn";
 import { createCloudflareSfu } from "./v1/meetings/sfu/sfu";
@@ -72,6 +78,7 @@ const publish = createCommittedPublisher({
     queueAgentWork: (userIds) => push?.queueAgentWork(userIds),
   },
   routines: { wake: () => routineScheduler.wake() },
+  wakes: { trigger: () => wakes.trigger() },
 });
 const sharingMail = createSharingMail({ db, mail, publish });
 const routineScheduler = createRoutineScheduler({ db, publish });
@@ -79,6 +86,16 @@ const leaseSweeper = createLeaseSweeper({ db, publish });
 const push = environment.push
   ? createPush({ db, config: environment.push, webURL: environment.webURL })
   : undefined;
+// Webhook sender keys are sealed with BETTER_AUTH_SECRET, as calendar tokens are.
+const secretBox = serverSecretBox(environment.authSecret);
+const sendWake = createWakeSender();
+const wakes = createWakeDelivery({
+  db,
+  publish,
+  box: secretBox,
+  send: sendWake,
+  apiURL: environment.apiURL,
+});
 const auth = createAuth({
   db,
   mail,
@@ -107,6 +124,11 @@ const services = createServices({
   images: createSharpImageCodec(),
   publish,
   apiURL: environment.apiURL,
+  issueExternalKey: createExternalKeyIssuer(auth),
+  externalOAuth: createExternalOAuthGateway(auth, { apiURL: environment.apiURL }),
+  secretBox,
+  sendWake,
+  postWake: createWakePoster(),
   desktop: {
     desktopScheme: environment.desktopScheme,
     webURL: environment.webURL,
@@ -148,6 +170,7 @@ const app = createApp({
 await realtime.start();
 const stopSharingMail = sharingMail.start();
 const stopPush = push?.start() ?? (async () => {});
+const stopWakes = wakes.start();
 const stopCalendarSync = calendarSync.start();
 const stopOutboxRelay = outboxRelay.start();
 const server = Bun.serve({
@@ -216,6 +239,7 @@ function shutdown() {
     .stop(true)
     .then(() => stopSharingMail())
     .then(() => stopPush())
+    .then(() => stopWakes())
     .then(() => stopCalendarSync())
     .then(() => stopOutboxRelay())
     .then(() => published.flush())

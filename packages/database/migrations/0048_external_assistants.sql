@@ -1,0 +1,280 @@
+CREATE TABLE "apikey" (
+	"id" text PRIMARY KEY NOT NULL,
+	"config_id" text DEFAULT 'default' NOT NULL,
+	"name" text,
+	"start" text,
+	"reference_id" text NOT NULL,
+	"prefix" text,
+	"key" text NOT NULL,
+	"refill_interval" integer,
+	"refill_amount" integer,
+	"last_refill_at" timestamp with time zone,
+	"enabled" boolean DEFAULT true,
+	"rate_limit_enabled" boolean DEFAULT true,
+	"rate_limit_time_window" integer,
+	"rate_limit_max" integer,
+	"request_count" integer DEFAULT 0,
+	"remaining" integer,
+	"last_request" timestamp with time zone,
+	"expires_at" timestamp with time zone,
+	"created_at" timestamp with time zone NOT NULL,
+	"updated_at" timestamp with time zone NOT NULL,
+	"permissions" text,
+	"metadata" text,
+	CONSTRAINT "apikey_key_unique" UNIQUE("key")
+);
+--> statement-breakpoint
+CREATE TABLE "jwks" (
+	"id" text PRIMARY KEY NOT NULL,
+	"public_key" text NOT NULL,
+	"private_key" text NOT NULL,
+	"created_at" timestamp with time zone NOT NULL,
+	"expires_at" timestamp with time zone,
+	"alg" text,
+	"crv" text
+);
+--> statement-breakpoint
+CREATE TABLE "oauth_access_token" (
+	"id" text PRIMARY KEY NOT NULL,
+	"token" text,
+	"client_id" text NOT NULL,
+	"session_id" text,
+	"user_id" text,
+	"reference_id" text,
+	"authorization_code_id" text,
+	"resources" text[],
+	"requested_user_info_claims" text[],
+	"refresh_id" text,
+	"expires_at" timestamp with time zone,
+	"created_at" timestamp with time zone,
+	"revoked" timestamp with time zone,
+	"confirmation" jsonb,
+	"scopes" text[] NOT NULL,
+	CONSTRAINT "oauth_access_token_token_unique" UNIQUE("token")
+);
+--> statement-breakpoint
+CREATE TABLE "oauth_client" (
+	"id" text PRIMARY KEY NOT NULL,
+	"client_id" text NOT NULL,
+	"client_secret" text,
+	"client_discovery_id" text,
+	"disabled" boolean DEFAULT false,
+	"skip_consent" boolean,
+	"enable_end_session" boolean,
+	"subject_type" text,
+	"scopes" text[],
+	"client_credentials_scopes" text[] DEFAULT '{}',
+	"user_id" text,
+	"created_at" timestamp with time zone,
+	"updated_at" timestamp with time zone,
+	"name" text,
+	"uri" text,
+	"icon" text,
+	"contacts" text[],
+	"tos" text,
+	"policy" text,
+	"software_id" text,
+	"software_version" text,
+	"software_statement" text,
+	"redirect_uris" text[] NOT NULL,
+	"post_logout_redirect_uris" text[],
+	"backchannel_logout_uri" text,
+	"backchannel_logout_session_required" boolean,
+	"token_endpoint_auth_method" text,
+	"application_type" text,
+	"jwks" text,
+	"jwks_uri" text,
+	"grant_types" text[],
+	"response_types" text[],
+	"require_pkce" boolean,
+	"dpop_bound_access_tokens" boolean DEFAULT false,
+	"reference_id" text,
+	"metadata" jsonb,
+	CONSTRAINT "oauth_client_client_id_unique" UNIQUE("client_id")
+);
+--> statement-breakpoint
+CREATE TABLE "oauth_client_assertion" (
+	"id" text PRIMARY KEY NOT NULL,
+	"expires_at" timestamp with time zone NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "oauth_client_resource" (
+	"id" text PRIMARY KEY NOT NULL,
+	"client_id" text NOT NULL,
+	"resource_id" text NOT NULL,
+	"metadata" jsonb,
+	"created_at" timestamp with time zone,
+	CONSTRAINT "oauth_client_resource_client_resource_unique" UNIQUE("client_id","resource_id")
+);
+--> statement-breakpoint
+CREATE TABLE "oauth_consent" (
+	"id" text PRIMARY KEY NOT NULL,
+	"client_id" text NOT NULL,
+	"user_id" text,
+	"reference_id" text,
+	"resources" text[],
+	"requested_user_info_claims" text[],
+	"scopes" text[] NOT NULL,
+	"created_at" timestamp with time zone,
+	"updated_at" timestamp with time zone
+);
+--> statement-breakpoint
+CREATE TABLE "oauth_refresh_token" (
+	"id" text PRIMARY KEY NOT NULL,
+	"token" text NOT NULL,
+	"client_id" text NOT NULL,
+	"session_id" text,
+	"user_id" text NOT NULL,
+	"reference_id" text,
+	"authorization_code_id" text,
+	"resources" text[],
+	"requested_user_info_claims" text[],
+	"expires_at" timestamp with time zone,
+	"created_at" timestamp with time zone,
+	"revoked" timestamp with time zone,
+	"rotated_at" timestamp with time zone,
+	"rotation_replay_response" text,
+	"rotation_replay_expires_at" timestamp with time zone,
+	"auth_time" timestamp with time zone,
+	"confirmation" jsonb,
+	"scopes" text[] NOT NULL,
+	CONSTRAINT "oauth_refresh_token_token_unique" UNIQUE("token")
+);
+--> statement-breakpoint
+CREATE TABLE "oauth_resource" (
+	"id" text PRIMARY KEY NOT NULL,
+	"identifier" text NOT NULL,
+	"name" text NOT NULL,
+	"access_token_ttl" integer,
+	"refresh_token_ttl" integer,
+	"signing_algorithm" text,
+	"signing_key_id" text,
+	"allowed_scopes" text[],
+	"custom_claims" jsonb,
+	"dpop_bound_access_tokens_required" boolean DEFAULT false,
+	"disabled" boolean DEFAULT false,
+	"created_at" timestamp with time zone,
+	"updated_at" timestamp with time zone,
+	"policy_version" integer DEFAULT 1,
+	"metadata" jsonb,
+	CONSTRAINT "oauth_resource_identifier_unique" UNIQUE("identifier")
+);
+--> statement-breakpoint
+CREATE TABLE "external_assistants" (
+	"user_agent_id" uuid PRIMARY KEY NOT NULL,
+	"label" text,
+	"verified_at" timestamp with time zone,
+	"oauth_connected_at" timestamp with time zone,
+	"api_key_id" text,
+	"last_seen_at" timestamp with time zone,
+	CONSTRAINT "external_assistants_api_key_unique" UNIQUE("api_key_id")
+);
+--> statement-breakpoint
+CREATE TABLE "external_inbox_items" (
+	"id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL,
+	"organization_id" text NOT NULL,
+	"assistant_id" uuid NOT NULL,
+	"reason" text NOT NULL,
+	"source_ref" jsonb NOT NULL,
+	"dedupe_key" text NOT NULL,
+	"state" text DEFAULT 'unhandled' NOT NULL,
+	"revision" integer DEFAULT 1 NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"handled_at" timestamp with time zone,
+	CONSTRAINT "external_inbox_items_dedupe_unique" UNIQUE("assistant_id","dedupe_key"),
+	CONSTRAINT "external_inbox_items_assistant_item_unique" UNIQUE("id","assistant_id")
+);
+--> statement-breakpoint
+CREATE TABLE "external_signal_urls" (
+	"id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL,
+	"assistant_id" uuid NOT NULL,
+	"token_hash" text NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"ended_at" timestamp with time zone,
+	"ended_reason" text,
+	CONSTRAINT "external_signal_urls_token_hash_unique" UNIQUE("token_hash"),
+	CONSTRAINT "external_signal_urls_ended_check" CHECK (("external_signal_urls"."ended_at" IS NULL) = ("external_signal_urls"."ended_reason" IS NULL))
+);
+--> statement-breakpoint
+CREATE TABLE "external_wake_channels" (
+	"id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL,
+	"assistant_id" uuid NOT NULL,
+	"kind" text NOT NULL,
+	"url" text NOT NULL,
+	"secret_ciphertext" text NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"ended_at" timestamp with time zone,
+	"ended_reason" text,
+	"verified_at" timestamp with time zone,
+	"last_delivery_at" timestamp with time zone,
+	"last_status" text,
+	"refusals" integer DEFAULT 0 NOT NULL,
+	"expires_at" timestamp with time zone,
+	CONSTRAINT "external_wake_channels_url_check" CHECK (length("external_wake_channels"."url") BETWEEN 1 AND 2048),
+	CONSTRAINT "external_wake_channels_secret_check" CHECK (length("external_wake_channels"."secret_ciphertext") BETWEEN 1 AND 4096),
+	CONSTRAINT "external_wake_channels_ended_check" CHECK (("external_wake_channels"."ended_at" IS NULL) = ("external_wake_channels"."ended_reason" IS NULL))
+);
+--> statement-breakpoint
+CREATE TABLE "external_wake_deliveries" (
+	"id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL,
+	"channel_id" uuid NOT NULL,
+	"item_id" uuid NOT NULL,
+	"due_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"attempts" integer DEFAULT 0 NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "external_wake_deliveries_channel_item_unique" UNIQUE("channel_id","item_id")
+);
+--> statement-breakpoint
+ALTER TABLE "user_agents" ALTER COLUMN "harness" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "agent_subscriptions" ALTER COLUMN "destination_conversation_id" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "agent_requests" ALTER COLUMN "session_key" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "agent_requests" ALTER COLUMN "turn_id" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "user_agents" ADD COLUMN "kind" text DEFAULT 'harness' NOT NULL;--> statement-breakpoint
+ALTER TABLE "user_agents" ADD COLUMN "provider" text;--> statement-breakpoint
+ALTER TABLE "agent_subscriptions" ADD COLUMN "item_sequence" integer;--> statement-breakpoint
+ALTER TABLE "agent_requests" ADD COLUMN "source_item_id" uuid;--> statement-breakpoint
+ALTER TABLE "oauth_access_token" ADD CONSTRAINT "oauth_access_token_client_id_oauth_client_client_id_fk" FOREIGN KEY ("client_id") REFERENCES "public"."oauth_client"("client_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "oauth_access_token" ADD CONSTRAINT "oauth_access_token_session_id_session_id_fk" FOREIGN KEY ("session_id") REFERENCES "public"."session"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "oauth_access_token" ADD CONSTRAINT "oauth_access_token_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "oauth_access_token" ADD CONSTRAINT "oauth_access_token_refresh_id_oauth_refresh_token_id_fk" FOREIGN KEY ("refresh_id") REFERENCES "public"."oauth_refresh_token"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "oauth_client" ADD CONSTRAINT "oauth_client_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "oauth_client_resource" ADD CONSTRAINT "oauth_client_resource_client_id_oauth_client_client_id_fk" FOREIGN KEY ("client_id") REFERENCES "public"."oauth_client"("client_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "oauth_client_resource" ADD CONSTRAINT "oauth_client_resource_resource_id_oauth_resource_identifier_fk" FOREIGN KEY ("resource_id") REFERENCES "public"."oauth_resource"("identifier") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "oauth_consent" ADD CONSTRAINT "oauth_consent_client_id_oauth_client_client_id_fk" FOREIGN KEY ("client_id") REFERENCES "public"."oauth_client"("client_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "oauth_consent" ADD CONSTRAINT "oauth_consent_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "oauth_refresh_token" ADD CONSTRAINT "oauth_refresh_token_client_id_oauth_client_client_id_fk" FOREIGN KEY ("client_id") REFERENCES "public"."oauth_client"("client_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "oauth_refresh_token" ADD CONSTRAINT "oauth_refresh_token_session_id_session_id_fk" FOREIGN KEY ("session_id") REFERENCES "public"."session"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "oauth_refresh_token" ADD CONSTRAINT "oauth_refresh_token_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "external_assistants" ADD CONSTRAINT "external_assistants_user_agent_id_user_agents_id_fk" FOREIGN KEY ("user_agent_id") REFERENCES "public"."user_agents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "external_assistants" ADD CONSTRAINT "external_assistants_api_key_id_apikey_id_fk" FOREIGN KEY ("api_key_id") REFERENCES "public"."apikey"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "external_inbox_items" ADD CONSTRAINT "external_inbox_items_organization_id_organization_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organization"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "external_inbox_items" ADD CONSTRAINT "external_inbox_items_assistant_id_user_agents_id_fk" FOREIGN KEY ("assistant_id") REFERENCES "public"."user_agents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "external_signal_urls" ADD CONSTRAINT "external_signal_urls_assistant_id_user_agents_id_fk" FOREIGN KEY ("assistant_id") REFERENCES "public"."user_agents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "external_wake_channels" ADD CONSTRAINT "external_wake_channels_assistant_id_user_agents_id_fk" FOREIGN KEY ("assistant_id") REFERENCES "public"."user_agents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "external_wake_deliveries" ADD CONSTRAINT "external_wake_deliveries_channel_id_external_wake_channels_id_fk" FOREIGN KEY ("channel_id") REFERENCES "public"."external_wake_channels"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "external_wake_deliveries" ADD CONSTRAINT "external_wake_deliveries_item_id_external_inbox_items_id_fk" FOREIGN KEY ("item_id") REFERENCES "public"."external_inbox_items"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "apikey_reference_idx" ON "apikey" USING btree ("reference_id");--> statement-breakpoint
+CREATE INDEX "oauth_access_token_refresh_idx" ON "oauth_access_token" USING btree ("refresh_id");--> statement-breakpoint
+CREATE INDEX "oauth_access_token_session_idx" ON "oauth_access_token" USING btree ("session_id");--> statement-breakpoint
+CREATE INDEX "oauth_consent_user_client_idx" ON "oauth_consent" USING btree ("user_id","client_id");--> statement-breakpoint
+CREATE INDEX "oauth_refresh_token_user_client_idx" ON "oauth_refresh_token" USING btree ("user_id","client_id");--> statement-breakpoint
+CREATE INDEX "oauth_refresh_token_session_idx" ON "oauth_refresh_token" USING btree ("session_id");--> statement-breakpoint
+CREATE INDEX "external_inbox_items_assistant_idx" ON "external_inbox_items" USING btree ("assistant_id","id");--> statement-breakpoint
+CREATE UNIQUE INDEX "external_signal_urls_live_unique" ON "external_signal_urls" USING btree ("assistant_id") WHERE "external_signal_urls"."ended_at" IS NULL;--> statement-breakpoint
+CREATE INDEX "external_signal_urls_assistant_idx" ON "external_signal_urls" USING btree ("assistant_id","ended_at");--> statement-breakpoint
+CREATE INDEX "external_wake_channels_assistant_idx" ON "external_wake_channels" USING btree ("assistant_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "external_wake_channels_webhook_unique" ON "external_wake_channels" USING btree ("assistant_id") WHERE "external_wake_channels"."kind" = 'webhook';--> statement-breakpoint
+CREATE INDEX "external_wake_deliveries_due_idx" ON "external_wake_deliveries" USING btree ("due_at");--> statement-breakpoint
+ALTER TABLE "agent_requests" ADD CONSTRAINT "agent_requests_source_item_fk" FOREIGN KEY ("source_item_id","user_agent_id") REFERENCES "public"."external_inbox_items"("id","assistant_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "user_agents" ADD CONSTRAINT "user_agents_kind_check" CHECK (("user_agents"."kind" = 'harness') = ("user_agents"."harness" IS NOT NULL)
+        AND ("user_agents"."kind" = 'external') = ("user_agents"."provider" IS NOT NULL)
+        AND ("user_agents"."kind" = 'harness' OR ("user_agents"."home_device_id" IS NULL
+          AND "user_agents"."model" IS NULL AND "user_agents"."memory_model" IS NULL)));--> statement-breakpoint
+ALTER TABLE "agent_subscriptions" ADD CONSTRAINT "agent_subscriptions_delivery_check" CHECK (("agent_subscriptions"."destination_conversation_id" IS NULL) = ("agent_subscriptions"."item_sequence" IS NOT NULL)
+        AND ("agent_subscriptions"."destination_conversation_id" IS NOT NULL OR "agent_subscriptions"."destination_thread_id" IS NULL)
+        AND ("agent_subscriptions"."item_sequence" IS NULL OR ("agent_subscriptions"."item_sequence" >= 0
+          AND "agent_subscriptions"."last_fired_at" IS NULL
+          AND "agent_subscriptions"."burst_full_at" IS NULL)));--> statement-breakpoint
+ALTER TABLE "agent_requests" ADD CONSTRAINT "agent_request_origin_check" CHECK (("agent_requests"."turn_id" IS NULL) = ("agent_requests"."session_key" IS NULL)
+        AND ("agent_requests"."turn_id" IS NULL OR "agent_requests"."source_item_id" IS NULL)
+        AND ("agent_requests"."turn_id" IS NOT NULL OR ("agent_requests"."mode" = 'async' AND "agent_requests"."native_request_id" IS NULL)));

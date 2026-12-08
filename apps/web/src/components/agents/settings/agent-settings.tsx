@@ -1,17 +1,14 @@
 import {
-  agentOptionalAppIds,
   agentTriggers,
   type AgentConfiguration as AgentConfigurationView,
-  type AgentOptionalAppId,
 } from "@substrate/contracts/agents";
 import { marketplaceRoutineDraft } from "@substrate/contracts/agents/marketplace";
 
 import { useQuery } from "@tanstack/react-query";
 import type { LinkProps } from "@tanstack/react-router";
 
-import { useId } from "react";
-
 import { AgentAppearance } from "./agent-appearance";
+import { AppToggles } from "./app-toggles";
 import { AgentMemory, MemoryLoading } from "./memory/agent-memory";
 import { Routines } from "@/components/agent-work/routines/routines";
 import { Subscriptions } from "@/components/agent-work/subscriptions/subscriptions";
@@ -25,30 +22,21 @@ import {
   TriggersGroup,
 } from "@/components/agents/run-settings/agent-run-settings";
 import { DangerZoneCard } from "@/components/feedback/dialogs/danger-zone-card";
-import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { PageBody, SidebarNav } from "@/components/layout/page-layout";
 import type { SidebarNavItem } from "@/components/layout/page-layout/sidebar-nav";
 import { SettingsPanel } from "@/components/layout/settings-page";
-import {
-  SettingsCard,
-  SettingsList,
-  SettingsRow,
-  SettingsSection,
-  SettingsToggle,
-} from "@/components/layout/settings-section";
+import { SettingsList, SettingsRow } from "@/components/layout/settings-section";
 import { SettingsSectionMenu } from "@/components/layout/settings-section-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import {
   agentSettingsPageLabels,
   agentSettingsPages,
   type AgentSettingsPage,
 } from "@/lib/agent-work/agent-sections";
-import { savedAgentInput } from "@/lib/agents/saved-agent";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
-import { useAgentMutations } from "@/queries/agents/mutations";
+import { useAgentMutations, useUpdateAgent } from "@/queries/agents/mutations";
 import {
   BellRing,
   Brain,
@@ -83,11 +71,6 @@ const pageDescriptions: Record<AgentSettingsPage, string> = {
   memory: "What it remembers about you and its work. Stored on its home desktop.",
   skills: "Substrate apps and the skills it can load when a task needs them.",
   mcps: "Services it can use through MCP. Connections stay on its desktop.",
-};
-
-const appCopy: Record<AgentOptionalAppId, { label: string; description: string }> = {
-  tasks: { label: "Tasks", description: "Create, update and assign tasks and projects." },
-  crm: { label: "CRM", description: "Work with accounts, deals and pipeline stages." },
 };
 
 function PageLoading({ page }: { page: AgentSettingsPage }) {
@@ -152,7 +135,8 @@ function AgentGeneralSettings({
   onDeleted: () => void;
 }) {
   const { userId } = useWorkspaceScope();
-  const { save, remove } = useAgentMutations(userId);
+  const { remove } = useAgentMutations(userId);
+  const save = useUpdateAgent(userId);
   const pending = save.isPending || remove.isPending;
   return (
     <div className="grid min-w-0 gap-6">
@@ -194,47 +178,19 @@ function AgentGeneralSettings({
 /** The optional Substrate apps the agent uses. It always keeps the core tools. */
 function AgentApps({ agent }: { agent: AgentConfigurationView }) {
   const { userId } = useWorkspaceScope();
-  const apps = useOrganizationApps();
-  const { save } = useAgentMutations(userId);
-  const id = useId();
+  const save = useUpdateAgent(userId);
   const shown = save.isPending && save.variables.id === agent.id ? save.variables : agent;
-  const disabledApps = shown.disabledApps ?? [];
-  const available = agentOptionalAppIds.filter((app) => apps.enabled(app));
-  if (!available.length) return null;
   return (
-    <SettingsSection
-      title="Substrate apps"
+    <AppToggles
       description="Each app adds its skill and tools. It can always reply, message and search."
-    >
-      <SettingsCard>
-        <div className="min-w-0 divide-y">
-          {available.map((app) => (
-            <SettingsToggle
-              key={app}
-              label={appCopy[app].label}
-              description={appCopy[app].description}
-              id={`${id}-app-${app}`}
-              checked={!disabledApps.includes(app)}
-              disabled={save.isPending}
-              onCheckedChange={(enabled) => {
-                save.reset();
-                save.mutate(
-                  savedAgentInput(agent, {
-                    disabledApps: enabled
-                      ? agent.disabledApps.filter((disabled) => disabled !== app)
-                      : [...agent.disabledApps, app],
-                  }),
-                );
-              }}
-            />
-          ))}
-        </div>
-        <FormMessage
-          error={save.variables?.id === agent.id ? save.error : null}
-          errorDescription="We couldn’t save that change. Try again."
-        />
-      </SettingsCard>
-    </SettingsSection>
+      disabledApps={shown.disabledApps ?? agent.disabledApps}
+      pending={save.isPending}
+      error={save.variables?.id === agent.id ? save.error : null}
+      onChange={(disabledApps) => {
+        save.reset();
+        save.mutate({ id: agent.id, disabledApps });
+      }}
+    />
   );
 }
 
@@ -266,7 +222,9 @@ export function AgentSettings({
   const draft = routineDraft ? marketplaceRoutineDraft(routineDraft) : undefined;
   const { userId } = useWorkspaceScope();
   const catalog = useQuery(agentCatalogQueryOptions(userId));
-  const agent = catalog.data?.agents.find((item) => item.id === agentId);
+  // Agent settings are a harness agent's; an assistant has its own page without harness settings.
+  const found = catalog.data?.agents.find((item) => item.id === agentId);
+  const agent = found?.kind === "harness" ? found : undefined;
   const runSettings = catalog.data?.runSettings.find((item) => item.agentId === agentId);
   const nav: SidebarNavItem[] = agentSettingsPages.map((item) => ({
     key: item,

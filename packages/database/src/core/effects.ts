@@ -11,6 +11,8 @@ export interface Committed<T> {
   push?: true;
   /** Set when a routine's next run may have moved earlier: the scheduler checks again. */
   routines?: true;
+  /** Set when the work queued wakes for external assistants: the wake worker runs. */
+  wakes?: true;
   outbox?: OutboxBatch;
 }
 
@@ -19,6 +21,7 @@ export class RepositoryEffects {
   private readonly mailKinds = new Set<"sharing">();
   private pushQueued = false;
   private routinesMoved = false;
+  private wakesQueued = false;
 
   /**
    * Records the unread notifications a write inserted. A recipient's `userId`, when known, also
@@ -55,11 +58,16 @@ export class RepositoryEffects {
     this.routinesMoved = true;
   }
 
+  wakes() {
+    this.wakesQueued = true;
+  }
+
   merge(effects: RepositoryEffects) {
     for (const hint of effects.hints.values()) this.hint(hint);
     for (const kind of effects.mailKinds) this.mail(kind);
     if (effects.pushQueued) this.pushQueued = true;
     if (effects.routinesMoved) this.routinesMoved = true;
+    if (effects.wakesQueued) this.wakesQueued = true;
   }
 
   committed<T>(result: T): Committed<T> {
@@ -70,6 +78,7 @@ export class RepositoryEffects {
     if (this.mailKinds.size) committed.mail = [...this.mailKinds];
     if (this.pushQueued) committed.push = true;
     if (this.routinesMoved) committed.routines = true;
+    if (this.wakesQueued) committed.wakes = true;
     return committed;
   }
 }

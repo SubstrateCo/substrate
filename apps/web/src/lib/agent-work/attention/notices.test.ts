@@ -1,4 +1,4 @@
-import { request } from "../test-support";
+import { assistantRequest, request } from "../test-support";
 import { attentionEntries } from "./inbox";
 import { attentionNoticeLabel, attentionNotices } from "./notices";
 import { expect, test } from "bun:test";
@@ -17,13 +17,36 @@ test("visible requests do not create pills, even after their turn completes", ()
   expect(attentionNotices(entries, new Set())[0]?.entries[0]?.id).toBe("request:request");
 });
 
+test("a proposal that can only be dismissed asks for a look, not an approval", () => {
+  const blocked = assistantRequest({
+    id: "deleted-target",
+    kind: "proposal",
+    payload: { type: "proposal", summary: "Delete 1 task" },
+    proposal: {
+      action: { tool: "delete_records", input: { recordType: "task", recordIds: ["task"] } },
+      actionHash: "hash",
+      outcome: null,
+      deletedRecordIds: ["task"],
+    },
+  });
+  const entries = attentionEntries(
+    { requests: [blocked], turns: [], items: [], refreshInMs: null },
+    [],
+  );
+  expect(attentionNoticeLabel(attentionNotices(entries, new Set())[0]!.entries)).toBe("Needs you");
+});
+
 test("another decision by the same agent stays discoverable and agents are counted once", () => {
   const entries = attentionEntries(
     {
       requests: [
         request(),
         request({ id: "second" }),
-        request({ id: "third", userAgentId: "other", agent: { actorId: "other", name: "Nova" } }),
+        request({
+          id: "third",
+          userAgentId: "other",
+          agent: { actorId: "other", name: "Nova", avatar: "100000", provider: null },
+        }),
       ],
       turns: [],
       items: [],

@@ -12,6 +12,7 @@ import type {
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import { idColumn } from "../../../core/ids";
+import { externalInboxItems } from "../../external-assistants/inbox/inbox.schema";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
 import { sql } from "drizzle-orm";
 import {
@@ -34,8 +35,15 @@ export const agentRequests = pgTable(
     userAgentId: uuid("user_agent_id").notNull(),
     ownerUserId: text("owner_user_id").notNull(),
     agentActorEntityId: uuid("agent_actor_entity_id").notNull(),
-    sessionKey: text("session_key").notNull(),
-    turnId: uuid("turn_id").notNull(),
+    /**
+     * Where the request came from: a harness agent's turn (`session_key`, `turn_id`); or, for an
+     * external agent, the inbox item it works on (`source_item_id`) or nothing, when its own
+     * platform scheduled the work. Only the create path can check the agent's kind
+     * (`createAsyncRequest`).
+     */
+    sessionKey: text("session_key"),
+    turnId: uuid("turn_id"),
+    sourceItemId: uuid("source_item_id"),
     kind: text("kind").$type<AgentRequestKind>().notNull(),
     mode: text("mode").$type<AgentRequestMode>().notNull(),
     nativeRequestId: text("native_request_id"),
@@ -65,6 +73,12 @@ export const agentRequests = pgTable(
       name: "agent_requests_agent_actor_fk",
       columns: [table.organizationId, table.agentActorEntityId, table.userAgentId],
       foreignColumns: [actors.organizationId, actors.entityId, actors.userAgentId],
+    }).onDelete("cascade"),
+    // The inbox item belongs to the agent that asks: only an external agent has inbox items.
+    foreignKey({
+      name: "agent_requests_source_item_fk",
+      columns: [table.sourceItemId, table.userAgentId],
+      foreignColumns: [externalInboxItems.id, externalInboxItems.assistantId],
     }).onDelete("cascade"),
     foreignKey({
       columns: [table.conversationId, table.anchorMessageId],
@@ -104,5 +118,13 @@ export const agentRequests = pgTable(
       sql`${table.conversationId} IS NOT NULL OR (${table.anchorMessageId} IS NULL AND ${table.threadId} IS NULL)`,
     ),
     check("agent_request_session_key_check", sql`length(${table.sessionKey}) BETWEEN 1 AND 200`),
+    // A turn's request has its turn and session and no item. Any other request has neither, may
+    // name an inbox item, and is async without a native ID.
+    check(
+      "agent_request_origin_check",
+      sql`(${table.turnId} IS NULL) = (${table.sessionKey} IS NULL)
+        AND (${table.turnId} IS NULL OR ${table.sourceItemId} IS NULL)
+        AND (${table.turnId} IS NOT NULL OR (${table.mode} = 'async' AND ${table.nativeRequestId} IS NULL))`,
+    ),
   ],
 );

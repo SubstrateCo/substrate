@@ -5,7 +5,6 @@ import {
   groupSubscriptions,
   hiddenSubscriptionRecord,
   subscribableContainerKinds,
-  subscriptionStatusLabel,
   subscriptionTarget,
   subscriptionTargetText,
 } from "./subscriptions";
@@ -99,12 +98,11 @@ test("figures name skipped events only when there are some", () => {
   ).toEqual(["1,200 events", "0 runs in 30 days", "3 events skipped"]);
 });
 
-test("a quiet pause is told apart from a pause by a person", () => {
-  expect(subscriptionStatusLabel({ status: "active", pauseReason: null })).toBe("Active");
-  expect(subscriptionStatusLabel({ status: "paused", pauseReason: "owner" })).toBe("Paused");
-  expect(subscriptionStatusLabel({ status: "paused", pauseReason: "quiet" })).toBe(
-    "Paused · quiet",
-  );
+test("an external agent's subscription names no runs: its events reach its inbox", () => {
+  const { figures } = subscription();
+  expect(describeSubscriptionFigures({ ...figures, eventsMatched: 4 }, false)).toEqual([
+    "4 events",
+  ]);
 });
 
 test("groups active subscriptions before paused ones, built-in first, then by newest event", () => {

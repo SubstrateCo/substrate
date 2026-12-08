@@ -148,7 +148,7 @@ test("the owner answers an agent's question from another window; members see onl
   const thread = await client(owner);
   await visit(thread, channel.id, "/messages", { messageId: reply.messageId });
   const pane = thread.page.getByRole("complementary", { name: "Thread" });
-  const card = pane.getByRole("region", { name: "The agent has a question" });
+  const card = pane.getByRole("region", { name: `${agent.name} has a question` });
   await expect(card.getByText("Blue or green?")).toBeVisible();
   await expect(
     thread.page.getByRole("img", { name: "Agent needs you", exact: true }).first(),
@@ -187,9 +187,9 @@ test("the owner answers an agent's question from another window; members see onl
   await expect(inbox.page.getByRole("link", { name: "Agents", exact: true })).toBeVisible();
 
   await expect(card).toHaveCount(0);
-  await expect(pane.getByText(/Answered:/)).toHaveCount(0);
+  await expect(pane.getByText(/Your answer:/)).toHaveCount(0);
 
-  await expect(memberPane.getByText(/Answered:/)).toHaveCount(0);
+  await expect(memberPane.getByText(/Your answer:/)).toHaveCount(0);
 });
 
 test("the owner approves an agent's deletion batch and its routine from the Agents app", async ({

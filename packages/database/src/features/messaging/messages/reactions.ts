@@ -1,4 +1,4 @@
-import { joinedActorAvatar } from "../../../core/actors/avatar";
+import { joinedActorAvatar, joinedActorProvider } from "../../../core/actors/avatar";
 import {
   joinActorProfile,
   joinedActorName,
@@ -52,6 +52,7 @@ export function reactionOperations(
             name: joinedActorName(),
             image: joinedActorPicture(actors, isNotNull(participants.actorEntityId)),
             avatar: joinedActorAvatar(),
+            provider: joinedActorProvider(),
             type: actors.type,
             self: sql<boolean>`${actors.entityId} = ${actor.entityId}`,
             emojis: sql<

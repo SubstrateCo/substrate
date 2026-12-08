@@ -102,8 +102,9 @@ function messageWorkLookups(
   agentOf: (item: AgentWorkItemView) => string,
 ) {
   const openRequests = new Map<string, AgentRequestView>();
+  // An external agent's request has no turn: it shows under its own message instead.
   for (const request of requests)
-    if (isOpenRequest(request) && !openRequests.has(request.turnId))
+    if (isOpenRequest(request) && request.turnId && !openRequests.has(request.turnId))
       openRequests.set(request.turnId, request);
   const outputs = new Set(
     turns.flatMap((turn) =>
@@ -177,10 +178,12 @@ export function ConversationAgentWork({
   const realtimeLive = useRealtimeLive(organizationId);
   const work = useQuery(conversationWorkOptions(userId, organizationId, conversation.id));
   const requests = useQuery(conversationRequestsOptions(userId, organizationId, conversation.id));
-  // Deleted agents retain conversation turns and requests, but have no live status.
+  // Deleted agents retain conversation turns and requests, but have no live status. Only a
+  // harness agent has a status: an external agent runs no turns here.
+  const hasHarnessAgent = !!catalog?.agents.some((agent) => agent.kind === "harness");
   const statusQuery = useQuery({
     ...agentStatusOptions(userId, organizationId, realtimeLive),
-    enabled: !!catalog?.agents.length,
+    enabled: hasHarnessAgent,
   });
   const statusData = statusQuery.data;
   const needingAgents = useNeedsYouAgents(needsYou, statusQuery);
@@ -190,7 +193,7 @@ export function ConversationAgentWork({
       ? [{ agentId: member.agentId, name: member.name }]
       : [],
   );
-  const statuses = catalog?.agents.length ? statusData : undefined;
+  const statuses = hasHarnessAgent ? statusData : undefined;
   const statusByAgent = statusIndex(statuses);
   const turns = work.data?.turns ?? [];
   const sessions = new Map((work.data?.sessions ?? []).map((session) => [session.id, session]));
@@ -266,7 +269,8 @@ export function ConversationAgentWork({
         return {
           key: agent.id,
           agentName: agent.name,
-          avatar: avatarOf(agent.id),
+          // An assistant's entry carries its own look; an agent's comes from the catalog.
+          avatar: ("avatar" in agent ? agent.avatar : undefined) ?? avatarOf(agent.id),
           tone: "attention",
           label: attentionNoticeLabel(entries),
           attentionIds: entries.map((entry) => entry.id),

@@ -13,11 +13,36 @@ import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { Button } from "@/components/ui/button";
 import { useAuthHref, useAuthLink, useElectronAuthorization } from "@/hooks/use-auth-href";
 import { safeRedirect } from "@/lib/auth/navigation";
+import {
+  connectionSignIn,
+  oauthNotices,
+  oauthSignInStep,
+  type ConnectionRequest,
+} from "@/lib/auth/oauth-query";
 import { ensureElectronRedirect, useElectronTransfer } from "@/queries/auth/desktop-mutations";
 import { useEmailLogin } from "@/queries/auth/mutations";
 import { sessionQueryOptions } from "@/queries/auth/session";
+import { toast } from "sonner";
 
-export function BrowserLoginForm({ redirect, email }: { redirect: string; email: string }) {
+/** One short line above the form: an invitation, or an assistant's connection that continues. */
+function signInDescription({ invitation, line }: { invitation: boolean; line?: string }) {
+  if (invitation)
+    return "New to Substrate? Create an account first, then verify your email to accept your invitation.";
+  // The app's name is not verified before sign-in, so the line does not name it.
+  return line;
+}
+
+export function BrowserLoginForm({
+  redirect,
+  email,
+  connection,
+}: {
+  redirect: string;
+  email: string;
+  /** The provider's signed request and its check, when an assistant's app sent the browser here. */
+  connection?: ConnectionRequest;
+}) {
+  const connecting = connectionSignIn(connection);
   const query = useElectronAuthorization();
   const authHref = useAuthHref();
   const authLink = useAuthLink();
@@ -31,16 +56,16 @@ export function BrowserLoginForm({ redirect, email }: { redirect: string; email:
         email={session.data?.user.email ?? login.variables?.email}
       />
     );
+  const oauthStep = login.data && oauthSignInStep(login.data, login.variables.oauthQuery);
+  // A refused request says so before anyone signs in; a stop after sign-in says why.
+  const oauthNotice =
+    oauthStep?.next === "stop" ? oauthNotices[oauthStep.notice] : (connecting.notice ?? null);
   const invitation = safeRedirect(redirect).startsWith("/accept-invitation/");
   const signupLink = authLink("/signup", redirect);
   return (
     <AuthFrame
       title={invitation ? "Accept your invitation" : "Sign in"}
-      description={
-        invitation
-          ? "New to Substrate? Create an account first, then verify your email to accept your invitation."
-          : undefined
-      }
+      description={signInDescription({ invitation, line: connecting.line })}
       footer={
         invitation ? undefined : (
           <>
@@ -58,7 +83,7 @@ export function BrowserLoginForm({ redirect, email }: { redirect: string; email:
         </div>
       )}
       <NativeForm
-        pending={login.isPending}
+        pending={login.isPending || connecting.checking}
         onSubmit={(form) =>
           login.mutate(
             {
@@ -66,9 +91,17 @@ export function BrowserLoginForm({ redirect, email }: { redirect: string; email:
               password: formText(form, "password"),
               callbackURL: query ? authHref("/login", redirect) : safeRedirect(redirect),
               query,
+              oauthQuery: connecting.send,
             },
             {
               onSuccess: (result, input) => {
+                // An assistant's app sent the browser here: its authorization goes on to consent,
+                // or the form says what to do (`oauthNotice`). A request refused after sign-in
+                // leaves the owner signed in, in the app, told to connect again.
+                const step = oauthSignInStep(result, input.oauthQuery);
+                if (step?.next === "stop") return;
+                if (step?.next === "continue") return window.location.assign(step.url);
+                if (step?.next === "app") toast.warning(oauthNotices[step.notice]);
                 if (result.verificationRequired) {
                   return router.navigate(authLink("/verify-email", redirect, input.email));
                 }
@@ -98,14 +131,14 @@ export function BrowserLoginForm({ redirect, email }: { redirect: string; email:
           missingMessage="Enter your password."
         />
         <FormMessage
-          error={login.error}
+          error={login.error ?? oauthNotice}
           errorDescription="We couldn’t sign you in. Check your details and try again."
         />
         <PendingButton
           className="w-full"
           size="lg"
           variant={invitation ? "outline" : "default"}
-          pending={login.isPending}
+          pending={login.isPending || connecting.checking}
         >
           Sign in
         </PendingButton>

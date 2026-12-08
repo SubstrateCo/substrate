@@ -25,6 +25,11 @@ export type WorkListRow = {
   subject: string;
   status: WorkStatus;
   context: string;
+  /**
+   * Who the row is from, before the context: their name and a tag. The name truncates last: the
+   * context drops to its own line first, then truncates there.
+   */
+  byline?: { name: string; tag: ReactNode };
   createdAt: string;
   selected: boolean;
   media?: ReactNode;
@@ -68,9 +73,24 @@ function WorkRow({
           {row.summary && (
             <span className="line-clamp-2 text-sm text-muted-foreground">{row.summary}</span>
           )}
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-            {row.context && <span className="truncate">{row.context}</span>}
-            <Timestamp value={row.createdAt} className="shrink-0" />
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            {row.byline && (
+              <span data-slot="byline" className="flex max-w-full min-w-0 items-center gap-1.5">
+                <span
+                  className="min-w-0 truncate font-medium text-foreground"
+                  title={row.byline.name}
+                >
+                  {row.byline.name}
+                </span>
+                <span className="shrink-0">{row.byline.tag}</span>
+              </span>
+            )}
+            {row.context && (
+              <span className="max-w-full min-w-0 truncate" title={row.context}>
+                {row.context}
+              </span>
+            )}
+            <Timestamp value={row.createdAt} className="shrink-0 whitespace-nowrap" />
             {row.result && (
               <Link
                 {...row.result.link}

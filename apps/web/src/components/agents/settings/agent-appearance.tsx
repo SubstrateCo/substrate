@@ -13,7 +13,7 @@ import {
   type BodyColorName,
   type EyeColorName,
 } from "@substrate/agent-avatars/config";
-import type { AgentConfiguration } from "@substrate/contracts/agents";
+import type { AgentAvatarCode, AgentConfiguration } from "@substrate/contracts/agents";
 
 import type { ReactNode } from "react";
 
@@ -157,19 +157,43 @@ function Swatch({ color }: { color: string }) {
 export function AgentAppearance({ agent }: { agent: AgentConfiguration }) {
   const { userId } = useWorkspaceScope();
   const save = useAgentAvatarMutation(userId);
-  const { name, avatar } = agent;
+  return (
+    <AvatarPicker
+      label="Agent appearance"
+      name={agent.name}
+      avatar={agent.avatar}
+      error={save.variables?.id === agent.id ? save.error : null}
+      onChange={(avatar) => save.mutate({ id: agent.id, avatar })}
+    />
+  );
+}
+
+/** Chooses an agent avatar: a preview, Randomize, then shape and colours. Saves each choice. */
+export function AvatarPicker({
+  label,
+  name,
+  avatar,
+  error,
+  onChange,
+}: {
+  label: string;
+  name: string;
+  avatar: AgentAvatarCode;
+  error: Error | null;
+  onChange: (avatar: AgentAvatarCode) => void;
+}) {
   const look = decodeAvatarCode(avatar);
   const readable = readableEyeColors(avatar);
   const choose = (choice: AvatarChoices) => {
     const next = withAvatarChoices(avatar, choice);
-    if (next && next !== avatar) save.mutate({ id: agent.id, avatar: next });
+    if (next && next !== avatar) onChange(next);
   };
   const preview = (choice: AvatarChoices) => (
     <AgentAvatarView avatar={withAvatarChoices(avatar, choice) ?? avatar} animated={false} />
   );
   // A wide page puts the preview beside the choices, so each choice fits on one row.
   return (
-    <SettingsCard label="Agent appearance">
+    <SettingsCard label={label}>
       <div className="flex min-w-0 flex-col gap-6 @2xl/content:flex-row @2xl/content:items-start">
         <div className="relative flex h-40 w-full shrink-0 items-center justify-center rounded-lg bg-inset @2xl/content:h-64 @2xl/content:w-64">
           <AgentAvatarView
@@ -185,9 +209,7 @@ export function AgentAppearance({ agent }: { agent: AgentConfiguration }) {
             variant="outline"
             className="absolute top-3 right-3"
             disabled={!look}
-            onClick={() =>
-              save.mutate({ id: agent.id, avatar: differentRandomAvatar(agent.avatar) })
-            }
+            onClick={() => onChange(differentRandomAvatar(avatar))}
           >
             <Shuffle aria-hidden="true" />
             Randomize
@@ -241,10 +263,7 @@ export function AgentAppearance({ agent }: { agent: AgentConfiguration }) {
               );
             }}
           />
-          <FormMessage
-            error={save.variables?.id === agent.id ? save.error : null}
-            errorDescription="We couldn't save that change. Try again."
-          />
+          <FormMessage error={error} errorDescription="We couldn't save that change. Try again." />
         </div>
       </div>
     </SettingsCard>

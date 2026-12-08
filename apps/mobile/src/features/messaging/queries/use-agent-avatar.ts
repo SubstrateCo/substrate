@@ -1,4 +1,4 @@
-import type { SetAgentAvatarInput } from "@substrate/contracts/agents";
+import type { AgentAvatarChange } from "@substrate/contracts/agents";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
@@ -9,7 +9,7 @@ import { useRefreshMessaging } from "./use-refresh-messaging";
 
 type AgentCatalog = Awaited<ReturnType<typeof listAgents>>;
 
-const withAvatar = (catalog: AgentCatalog | undefined, { id, avatar }: SetAgentAvatarInput) =>
+const withAvatar = (catalog: AgentCatalog | undefined, { id, avatar }: AgentAvatarChange) =>
   catalog && {
     ...catalog,
     agents: catalog.agents.map((agent) => (agent.id === id ? { ...agent, avatar } : agent)),
@@ -21,7 +21,7 @@ export function useSetAgentAvatar(organizationId: string) {
   const refresh = useRefreshMessaging(organizationId);
   const key = messagingKeys.agents(scope);
   return useMutation({
-    mutationFn: (input: SetAgentAvatarInput) => setAgentAvatar(input),
+    mutationFn: (input: AgentAvatarChange) => setAgentAvatar(input),
     onMutate: async (input) => {
       await client.cancelQueries({ queryKey: key });
       const previous = client.getQueryData<AgentCatalog>(key);

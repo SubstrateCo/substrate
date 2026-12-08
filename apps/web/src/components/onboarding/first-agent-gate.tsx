@@ -8,7 +8,7 @@ import { useMeetingWindowRoute } from "@/components/meetings/window/use-meeting-
 import { useWriteComposerDraft } from "@/components/messaging/composer/composer-draft-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { harnessBridge } from "@/lib/desktop/bridges";
-import { agentLink } from "@/lib/navigation/record-links";
+import { agentLink, assistantLink, messageLink } from "@/lib/navigation/record-links";
 import { needsFirstAgent } from "@/lib/onboarding/first-agent";
 import { resourceState } from "@/lib/resource-state";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
@@ -17,9 +17,9 @@ import { useDirectMessage } from "@/queries/messaging/conversations/conversation
 const starterMessage = "Hi! Tell me what you can do for me.";
 
 /**
- * Shows the first agent onboarding instead of the workspace while the member has no agent in it.
- * Once it shows, it stays until the new agent's page opens, so the refreshed catalog does not
- * close it halfway through.
+ * Shows the first agent onboarding instead of the workspace while the member has no agent of
+ * either kind in it. Once it shows, it stays until the new agent's or assistant's page opens, so
+ * the refreshed list does not close it halfway through.
  */
 export function FirstAgentGate({ children }: { children: ReactNode }) {
   const { userId, organizationId } = useWorkspaceScope();
@@ -27,10 +27,8 @@ export function FirstAgentGate({ children }: { children: ReactNode }) {
   const desktop = !!harnessBridge();
   // A meeting window shows only its meeting.
   const meetingWindow = useMeetingWindowRoute();
-  const catalog = useQuery({
-    ...agentCatalogQueryOptions(userId),
-    enabled: desktop && !meetingWindow,
-  });
+  const enabled = desktop && !meetingWindow;
+  const catalog = useQuery({ ...agentCatalogQueryOptions(userId), enabled });
   const directMessage = useDirectMessage(organizationId);
   const writeDraft = useWriteComposerDraft(organizationId);
   const [onboarding, setOnboarding] = useState(false);
@@ -47,6 +45,17 @@ export function FirstAgentGate({ children }: { children: ReactNode }) {
         if (conversation) writeDraft(conversation.id, starterMessage);
         try {
           await navigate(agentLink(organizationId, agentId));
+        } finally {
+          setOnboarding(false);
+        }
+      }}
+      onAssistantDone={async (assistant, conversationId) => {
+        try {
+          await navigate(
+            conversationId
+              ? messageLink(organizationId, conversationId)
+              : assistantLink(organizationId, assistant.id),
+          );
         } finally {
           setOnboarding(false);
         }

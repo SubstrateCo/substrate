@@ -1,4 +1,8 @@
-import type { AgentConfiguration, SaveAgentInput } from "@substrate/contracts/agents";
+import type {
+  AgentConfiguration,
+  SaveAgentInput,
+  UpdateAgentInput,
+} from "@substrate/contracts/agents";
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
@@ -20,7 +24,7 @@ import {
   SettingsFooter,
   SettingsToggle,
 } from "@/components/layout/settings-section";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { agentFields } from "@/lib/agents/agent-fields";
 import { harnessLabel } from "@/lib/agents/harness/harness-meta";
@@ -88,7 +92,7 @@ export function AgentForm({
 }: {
   agent: AgentConfiguration;
   pending: boolean;
-  onSave: (input: SaveAgentInput, options: { onSuccess: () => void }) => void;
+  onSave: (input: UpdateAgentInput, options: { onSuccess: () => void }) => void;
   error?: Error | null;
   onResetError?: () => void;
 }) {
@@ -97,7 +101,6 @@ export function AgentForm({
     : undefined;
   const formId = useId();
   const defaultValues: SaveAgentInput = {
-    id: agent.id,
     name: agent.name,
     instructions: agent.instructions,
     harness: agent.harness,
@@ -114,9 +117,22 @@ export function AgentForm({
     validators: { onDynamic: agentFields },
     onSubmit: ({ value }) => {
       if (pending) return;
-      // Run settings and apps save on their own pages, so the form keeps their saved values.
-      const input = { ...value, enabled: agent.enabled, disabledApps: agent.disabledApps };
-      onSave(agentFields.parse(input), { onSuccess: () => form.reset(input) });
+      // Run settings and apps save on their own pages, so the form sends only its own fields.
+      const fields = agentFields.parse(value);
+      onSave(
+        {
+          id: agent.id,
+          name: fields.name,
+          instructions: fields.instructions,
+          harness: fields.harness,
+          // Without a model, the harness's default.
+          model: fields.model ?? null,
+          memoryModel: fields.memoryModel ?? null,
+          maxConcurrentTurns: fields.maxConcurrentTurns,
+          substrateGuide: fields.substrateGuide,
+        },
+        { onSuccess: () => form.reset(value) },
+      );
     },
   });
   return (
@@ -243,11 +259,15 @@ export function AgentForm({
                     </>
                   )}
                 </form.Subscribe>
-                <SettingsDetail title="Capacity">
+                <SettingsDetail
+                  title="Max concurrent turns"
+                  description="Run 1–3 turns at once across conversations and memory reviews. Each conversation runs one turn at a time. The desktop runs at most 3 turns in total. Lowering this limit lets current turns finish."
+                  descriptionId={`${formId}-concurrency-description`}
+                >
                   <form.Field name="maxConcurrentTurns">
                     {(field) => (
                       <Field>
-                        <FieldLabel htmlFor={`${formId}-concurrency`}>
+                        <FieldLabel htmlFor={`${formId}-concurrency`} className="sr-only">
                           Max concurrent turns
                         </FieldLabel>
                         <Input
@@ -262,17 +282,12 @@ export function AgentForm({
                           aria-invalid={!field.state.meta.isValid}
                           aria-describedby={`${formId}-concurrency-description`}
                         />
-                        <FieldDescription id={`${formId}-concurrency-description`}>
-                          Run 1–3 turns at once across conversations and memory reviews. Each
-                          conversation runs one turn at a time. The desktop runs at most 3 turns in
-                          total. Lowering this limit lets current turns finish.
-                        </FieldDescription>
                         <FieldError errors={field.state.meta.errors} />
                       </Field>
                     )}
                   </form.Field>
                 </SettingsDetail>
-                <SettingsDetail title="Instructions">
+                <SettingsDetail title="Additional instructions (optional)">
                   <form.Subscribe
                     selector={(state) =>
                       [
@@ -288,6 +303,7 @@ export function AgentForm({
                           <InstructionsField
                             field={field}
                             label="Additional instructions (optional)"
+                            hideLabel
                             harness={harness}
                             name={name}
                             agentId={agent.id}

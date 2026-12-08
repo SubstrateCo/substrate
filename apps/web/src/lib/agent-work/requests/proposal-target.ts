@@ -12,6 +12,8 @@ import { z } from "zod";
 export type ProposalRecord =
   | { access: "loading" }
   | { access: "hidden" }
+  /** Deleted after the proposal: the owner could open it then, so the card may say so. */
+  | { access: "deleted" }
   | { access: "visible"; label: string; link?: RecordLink };
 
 export interface ProposalProject {
@@ -33,6 +35,8 @@ export interface ProposalLookups {
   organizationId: string;
   label: (id: string) => RecordLabel | null | undefined;
   project: (projectId: string) => ProposalProject | null | undefined;
+  /** The records the proposal names that were deleted since, from the request view. */
+  deletedIds?: readonly string[];
 }
 
 const typedInputs = {
@@ -129,6 +133,7 @@ export type ProposalTarget =
 
 const loading: ProposalRecord = { access: "loading" };
 const hidden: ProposalRecord = { access: "hidden" };
+const deleted: ProposalRecord = { access: "deleted" };
 
 function resolve<T>(value: T | null | undefined, visible: (value: T) => ProposalRecord) {
   if (value === undefined) return loading;
@@ -155,6 +160,9 @@ function labelRecord(
   id: string,
   types?: readonly RecordLabelType[],
 ): ProposalRecord {
+  // A deleted record has no label. Only the server's list of deleted records tells it from one
+  // the owner cannot open, so a missing label alone never says "deleted".
+  if (lookups.deletedIds?.includes(id)) return deleted;
   return resolve(lookups.label(id), (label) =>
     types && !types.includes(label.type)
       ? hidden
@@ -300,6 +308,11 @@ export function proposalTargetLoading(target: ProposalTarget) {
 
 export function proposalTargetHidden(target: ProposalTarget) {
   return namedRecords(target).some((record) => record?.access === "hidden");
+}
+
+/** A record the proposal names is gone: approval cannot run, and the owner can only dismiss it. */
+export function proposalTargetDeleted(target: ProposalTarget) {
+  return namedRecords(target).some((record) => record?.access === "deleted");
 }
 
 function toolTitle(tool: string) {

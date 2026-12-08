@@ -1,4 +1,5 @@
 import type { RecordArchiveFilter } from "@substrate/contracts/crm/input";
+import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 import {
   managedPicture,
   profilePicturePath,
@@ -13,7 +14,7 @@ import {
   permissionActorEntityId,
   visibleActorCondition,
 } from "../../core/actors/access";
-import { joinedActorAvatar } from "../../core/actors/avatar";
+import { joinedActorAvatar, joinedActorProvider } from "../../core/actors/avatar";
 import { joinedActorName } from "../../core/actors/joined-profile";
 import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
@@ -98,6 +99,7 @@ export function projectRepository(context: RepositoryContext) {
   const image = sql<string | null>`case when ${actors.type} = 'agent' then null
     else case when ${member.id} is not null then ${user.image} end end`;
   const avatar = joinedActorAvatar();
+  const provider = joinedActorProvider();
   const projectWhere = (id: string) =>
     and(eq(projects.organizationId, scope.organizationId), eq(projects.entityId, id));
   function selectWithLevel<T extends SelectedFields>(entityId: string, fields: T) {
@@ -137,6 +139,7 @@ export function projectRepository(context: RepositoryContext) {
             name: string;
             image: string | null;
             avatar: string | null;
+            provider: ExternalProvider | null;
             type: "human" | "agent";
             level: PermissionLevel;
           }[]
@@ -145,6 +148,7 @@ export function projectRepository(context: RepositoryContext) {
           name,
           image,
           avatar,
+          provider,
           type: actors.type,
           level: entityGrants.level,
         })}) ORDER BY ${name}, ${actors.entityId}), '[]'::json)`,
@@ -187,6 +191,7 @@ export function projectRepository(context: RepositoryContext) {
             name: string;
             image: string | null;
             avatar: string | null;
+            provider: ExternalProvider | null;
             type: "human" | "agent";
             assignable: boolean;
             email: string | null;
@@ -196,6 +201,7 @@ export function projectRepository(context: RepositoryContext) {
           name,
           image,
           avatar,
+          provider,
           type: actors.type,
           assignable: sql`coalesce(${assignable}, false)`,
           email: sql`case when ${actors.type} = 'human' and ${member.id} is not null then ${user.email} end`,

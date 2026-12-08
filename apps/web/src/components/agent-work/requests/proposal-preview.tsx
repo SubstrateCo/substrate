@@ -9,12 +9,13 @@ import type { ReactNode } from "react";
 
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { MessageMarkdown } from "@/components/messaging/markdown/message-markdown";
-import type {
-  ProposalField,
-  ProposalRecord,
-  ProposalTarget,
-  RecordKind,
-  RecordVerbKind,
+import {
+  proposalTargetDeleted,
+  type ProposalField,
+  type ProposalRecord,
+  type ProposalTarget,
+  type RecordKind,
+  type RecordVerbKind,
 } from "@/lib/agent-work/requests/proposal-target";
 
 const hiddenText: Record<RecordKind, string> = {
@@ -26,6 +27,17 @@ const hiddenText: Record<RecordKind, string> = {
   person: "Someone you can't see",
   record: "A record you can't open",
   interaction: "An interaction you can't open",
+};
+
+const deletedText: Record<RecordKind, string> = {
+  conversation: "A deleted conversation",
+  thread: "A deleted thread",
+  project: "A deleted project",
+  task: "A deleted task",
+  message: "A deleted message",
+  person: "A removed person",
+  record: "A deleted record",
+  interaction: "A deleted interaction",
 };
 
 type TaskChanges = Partial<{
@@ -74,6 +86,8 @@ export function RecordName({ record, kind }: { record: ProposalRecord; kind: Rec
     );
   if (record.access === "hidden")
     return <span className="text-muted-foreground">{hiddenText[kind]}</span>;
+  if (record.access === "deleted")
+    return <span className="text-muted-foreground">{deletedText[kind]}</span>;
   return record.link ? (
     <Link {...record.link} className="font-medium text-primary hover:underline">
       {record.label}
@@ -202,7 +216,10 @@ export function ProposalPreview({ target }: { target: ProposalTarget }) {
               ))}
             </div>
           </Field>
-          <Field label="Effect">{deleteEffects[target.input.recordType]}</Field>
+          {/* A deletion that can no longer run has no effect to describe. */}
+          {!proposalTargetDeleted(target) && (
+            <Field label="Effect">{deleteEffects[target.input.recordType]}</Field>
+          )}
         </PreviewFields>
       );
     case "archive_record":

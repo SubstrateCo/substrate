@@ -52,6 +52,63 @@ function requireMemberRole(purpose: FilePurpose, admin: boolean | null, manage: 
     throw new AccessDeniedError();
 }
 
+/**
+ * Declares an upload in the caller's transaction: its object waits under a temporary key until a
+ * completion stores it. A person has at most 20 file uploads in progress.
+ */
+export async function createFileUpload(
+  tx: DatabaseExecutor,
+  scope: StorageScope,
+  input: CreateUploadInput,
+  id: string,
+  expiresAt: Date,
+) {
+  if (input.purpose === "file") {
+    const outstanding = await tx
+      .select({ id: fileUploads.id })
+      .from(fileUploads)
+      .where(
+        and(
+          eq(fileUploads.uploadedBy, scope.userId),
+          eq(fileUploads.purpose, "file"),
+          gt(fileUploads.expiresAt, new Date()),
+          isNull(fileUploads.deletedAt),
+          notExists(
+            tx
+              .select({ id: storedFiles.id })
+              .from(storedFiles)
+              .where(eq(storedFiles.id, fileUploads.id)),
+          ),
+        ),
+      )
+      .limit(20);
+    if (outstanding.length >= 20)
+      throw new ConflictError("Too many uploads are in progress. Finish them or try again later.");
+  }
+  await requireScope(tx, scope, input.purpose);
+  const [upload] = await tx
+    .insert(fileUploads)
+    .values({
+      purpose: input.purpose,
+      filename: input.filename,
+      contentType: input.contentType,
+      size: input.size,
+      id,
+      uploadedBy: scope.userId,
+      ownerUserId: input.purpose === "avatar" ? scope.userId : null,
+      organizationId: input.purpose === "avatar" ? null : scope.organizationId,
+      temporaryKey: temporaryObjectKey({
+        id,
+        purpose: input.purpose,
+        ownerUserId: input.purpose === "avatar" ? scope.userId : null,
+        organizationId: input.purpose === "avatar" ? null : scope.organizationId,
+      }),
+      expiresAt,
+    })
+    .returning();
+  return upload!;
+}
+
 /** The viewer may see the person's avatar outside a shared workspace, such as in a conversation. */
 export type SharedAvatar = (
   viewer: { userId: string; organizationId: string },
@@ -93,54 +150,7 @@ export function createStorageRepository(
       return !!shared;
     },
     async createUpload(scope: StorageScope, input: CreateUploadInput, id: string, expiresAt: Date) {
-      return db.transaction(async (tx) => {
-        if (input.purpose === "file") {
-          const outstanding = await tx
-            .select({ id: fileUploads.id })
-            .from(fileUploads)
-            .where(
-              and(
-                eq(fileUploads.uploadedBy, scope.userId),
-                eq(fileUploads.purpose, "file"),
-                gt(fileUploads.expiresAt, new Date()),
-                isNull(fileUploads.deletedAt),
-                notExists(
-                  tx
-                    .select({ id: storedFiles.id })
-                    .from(storedFiles)
-                    .where(eq(storedFiles.id, fileUploads.id)),
-                ),
-              ),
-            )
-            .limit(20);
-          if (outstanding.length >= 20)
-            throw new ConflictError(
-              "Too many uploads are in progress. Finish them or try again later.",
-            );
-        }
-        await requireScope(tx, scope, input.purpose);
-        const [upload] = await tx
-          .insert(fileUploads)
-          .values({
-            purpose: input.purpose,
-            filename: input.filename,
-            contentType: input.contentType,
-            size: input.size,
-            id,
-            uploadedBy: scope.userId,
-            ownerUserId: input.purpose === "avatar" ? scope.userId : null,
-            organizationId: input.purpose === "avatar" ? null : scope.organizationId,
-            temporaryKey: temporaryObjectKey({
-              id,
-              purpose: input.purpose,
-              ownerUserId: input.purpose === "avatar" ? scope.userId : null,
-              organizationId: input.purpose === "avatar" ? null : scope.organizationId,
-            }),
-            expiresAt,
-          })
-          .returning();
-        return upload!;
-      });
+      return db.transaction((tx) => createFileUpload(tx, scope, input, id, expiresAt));
     },
     async getUpload(scope: StorageScope, id: string) {
       const [row] = await db

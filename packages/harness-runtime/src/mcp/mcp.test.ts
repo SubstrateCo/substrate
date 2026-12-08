@@ -625,6 +625,53 @@ test("a lease never expires under a bound turn and expires only after it stays u
   }
 });
 
+test("a lease with the agent's name serves the provider's server for that agent", async () => {
+  const tools = testToolProvider();
+  const host = await createStartupMcp({
+    ...tools.provider,
+    serverFor: ({ agentName, organizationId, organizationName }) => ({
+      ...testServer,
+      title: `Test · ${agentName}`,
+      description: `${agentName} in ${organizationName ?? organizationId}.`,
+      instructions: `This is ${agentName}. ${testServer.instructions}`,
+    }),
+  });
+  const serverOf = async (options: McpLeaseOptions) => {
+    const lease = host.issue(options);
+    const client = new Client({ name: "mcp-test", version: "1" });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(lease.url), {
+        requestInit: { headers: { Authorization: `Bearer ${lease.token}` } },
+      }),
+    );
+    try {
+      return { info: client.getServerVersion(), instructions: client.getInstructions() };
+    } finally {
+      await client.close();
+    }
+  };
+  try {
+    expect(
+      (await serverOf(leaseOptions({ agentName: "Scout", organizationName: "Acme" }))).info,
+    ).toMatchObject({ description: "Scout in Acme." });
+    expect(await serverOf(leaseOptions({ agentName: "Scout" }))).toEqual({
+      info: {
+        name: testServer.name,
+        version: testServer.version,
+        title: "Test · Scout",
+        description: "Scout in org-a.",
+      },
+      instructions: `This is Scout. ${testServer.instructions}`,
+    });
+    expect(await serverOf(leaseOptions())).toEqual({
+      info: { name: testServer.name, version: testServer.version },
+      instructions: testServer.instructions,
+    });
+  } finally {
+    await host.close();
+  }
+});
+
 test("MCP rejects malformed authorization without accepting bare tokens or crashing", async () => {
   const host = await createStartupMcp(testToolProvider().provider);
   const lease = host.issue(leaseOptions());

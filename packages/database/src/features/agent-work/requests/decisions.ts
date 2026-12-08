@@ -19,14 +19,61 @@ import {
   ConflictError,
   ValidationError,
 } from "../../../errors";
+import { deliverRequestResultToInbox } from "../../external-assistants/inbox/delivery";
 import { admit } from "../admission/admission";
 import { inStates } from "../machine-sql";
+import { declinedOutcome } from "../views";
 import { runProposalAction } from "./proposals";
 import { answerableBy, ownedRequests } from "./request-views";
 import { agentRequests } from "./requests.schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
+import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 
 const closed = "This request was already answered or has closed.";
+
+type RequestRow = typeof agentRequests.$inferSelect;
+
+/**
+ * The one branch point for a decision's result, by the request's origin: a harness agent asked in
+ * a turn, and admission queues the result as its work item; an external agent asked without one,
+ * for an inbox item or not, and the result is an `answer` or `approval_result` inbox item.
+ */
+async function deliverResult(
+  tx: DatabaseExecutor,
+  request: RequestRow,
+  source: "answer" | "approval_result",
+) {
+  // A request has a session exactly when it has a turn (agent_request_origin_check).
+  const { sessionKey } = request;
+  if (sessionKey === null) await deliverRequestResultToInbox(tx, request, source);
+  else await admit(tx, [{ type: "request", source, request: { ...request, sessionKey } }]);
+}
+
+/**
+ * Cancels every open request of an agent, as the request machine's cancel event in one guarded
+ * update: none can be answered after its agent is turned off or removed.
+ */
+export async function cancelAgentRequests(
+  db: DatabaseExecutor,
+  agent: { userAgentId: string; userId: string; organizationId: string },
+) {
+  const cancelled = await db
+    .update(agentRequests)
+    .set({ status: requestMachine.events.cancel.to })
+    .where(
+      and(
+        eq(agentRequests.userAgentId, agent.userAgentId),
+        inStates(agentRequests.status, requestMachine.from("cancel")),
+      ),
+    )
+    .returning({ id: agentRequests.id });
+  if (cancelled.length)
+    effectsFor(db).hint({
+      audience: realtimeKeys.user(agent.userId),
+      domain: "agent-work",
+      workOrganizationId: agent.organizationId,
+    });
+}
 
 async function requireOwnedRequest(
   db: DatabaseExecutor,
@@ -57,7 +104,7 @@ async function decideOwnedProposal(
   identity: SessionIdentity,
   requestId: string,
   event: "approve" | "decline",
-  values: Partial<typeof agentRequests.$inferInsert>,
+  values: PgUpdateSetSource<typeof agentRequests>,
 ) {
   const [decided] = await tx
     .update(agentRequests)
@@ -95,8 +142,7 @@ export async function respondToRequestInTransaction(
     .where(and(eq(agentRequests.id, requestId), answerableBy("answer")))
     .returning();
   if (!resolved) throw new ConflictError(closed);
-  if (resolved.mode === "async")
-    await admit(tx, [{ type: "request", source: "answer", request: resolved }]);
+  if (resolved.mode === "async") await deliverResult(tx, resolved, "answer");
   effectsFor(tx).hint({
     audience: realtimeKeys.user(identity.userId),
     domain: "agent-work",
@@ -111,12 +157,12 @@ export async function declineProposalInTransaction(
   requestId: string,
   now = new Date(),
 ) {
-  const outcome: ProposalOutcome = { status: "declined" };
   const resolved = await decideOwnedProposal(tx, identity, requestId, "decline", {
-    outcome,
+    outcome: declinedOutcome(agentRequests.targetBasis, agentRequests.organizationId),
     resolvedAt: now,
   });
-  await admit(tx, [{ type: "request", source: "approval_result", request: resolved }]);
+  const outcome = resolved.outcome!;
+  await deliverResult(tx, resolved, "approval_result");
   effectsFor(tx).hint({
     audience: realtimeKeys.user(identity.userId),
     domain: "agent-work",
@@ -157,19 +203,19 @@ export async function approveProposalInTransaction(
       actorEntityId: claimed.agentActorEntityId,
     };
     try {
+      const { turnId } = claimed;
       const result = await tx.transaction(async (sp) => {
         const { context, actor, userName } = await workspaceContext(sp, agent);
-        // Records the approved action creates name the turn that proposed it.
+        // Records the approved action creates name the turn that proposed it. An external
+        // agent's proposal has no turn: it runs as that agent's own call.
         return runProposalAction(
-          context.forTurn(claimed.turnId),
+          turnId ? context.forTurn(turnId) : context,
           agent,
           { ...actor, userName },
-          {
-            id: claimed.id,
-            turnId: claimed.turnId,
-            action: parsed.data,
-            targetBasis: claimed.targetBasis,
-          },
+          { id: claimed.id, action: parsed.data, targetBasis: claimed.targetBasis },
+          turnId
+            ? { kind: "proposal", id: claimed.id, turnId }
+            : { kind: "external", userAgentId: claimed.userAgentId },
         );
       });
       outcome = { status: "executed", receipt: result.receipt, result: result.output };
@@ -190,7 +236,7 @@ export async function approveProposalInTransaction(
       ),
     )
     .returning();
-  await admit(tx, [{ type: "request", source: "approval_result", request: finished! }]);
+  await deliverResult(tx, finished!, "approval_result");
   effectsFor(tx).hint({
     audience: realtimeKeys.user(identity.userId),
     domain: "agent-work",

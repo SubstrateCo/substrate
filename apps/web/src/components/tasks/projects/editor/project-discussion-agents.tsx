@@ -1,4 +1,5 @@
 import { atLeast } from "@substrate/contracts/access/levels";
+import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 
 import { useQuery } from "@tanstack/react-query";
 
@@ -12,7 +13,7 @@ import { FieldDescription } from "@/components/ui/field";
 import { Heading } from "@/components/ui/heading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { actorIdentity } from "@/lib/actors/identity";
-import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
+import { useOwnAgentTargets } from "@/queries/agents/own-agent-targets";
 import {
   discussionAgentsQueryOptions,
   useDiscussionAgentMutations,
@@ -21,6 +22,12 @@ import { useLoadedProject } from "@/queries/tasks/use-project";
 import { Bot, X } from "lucide-react";
 import { toast } from "sonner";
 
+/** Whose agent or external assistant it is, on its row. */
+function discussionAgentMeta(agent: { agentId: string | null; provider: ExternalProvider | null }) {
+  const kind = agent.provider ? "assistant" : "agent";
+  return agent.agentId ? `Your ${kind}` : `Another member’s ${kind}`;
+}
+
 /** The agents that join every task discussion in a project. Commenters add their own agents. */
 export function ProjectDiscussionAgents({ projectEntityId }: { projectEntityId: string }) {
   const { organizationId, userId } = useWorkspaceScope();
@@ -28,7 +35,7 @@ export function ProjectDiscussionAgents({ projectEntityId }: { projectEntityId: 
   const detail = resource.data;
   const canAdd = !!detail && !detail.project.archivedAt && atLeast(detail.level, "comment");
   const defaults = useQuery(discussionAgentsQueryOptions(organizationId, projectEntityId));
-  const catalog = useQuery({ ...agentCatalogQueryOptions(userId), enabled: canAdd });
+  const own = useOwnAgentTargets(userId, organizationId, canAdd);
   const { add, remove } = useDiscussionAgentMutations(organizationId, projectEntityId);
   if (defaults.isError)
     return (
@@ -40,9 +47,7 @@ export function ProjectDiscussionAgents({ projectEntityId }: { projectEntityId: 
     );
   if (!detail || !defaults.data) return null;
   const added = new Set(defaults.data.flatMap((agent) => (agent.agentId ? [agent.agentId] : [])));
-  const available = (catalog.data?.agents ?? []).filter(
-    (agent) => agent.enabled && agent.organizationId === organizationId && !added.has(agent.id),
-  );
+  const available = own.targets.filter((agent) => !added.has(agent.id));
   const pending = add.isPending || remove.isPending;
   const onError = (fallback: string) => (error: Error) =>
     toast.error(actionErrorMessage(error, fallback));
@@ -62,12 +67,13 @@ export function ProjectDiscussionAgents({ projectEntityId }: { projectEntityId: 
           <ActorSelect
             value={null}
             unassigned={false}
-            searchLabel="Search your agents"
+            searchLabel="Search your agents and assistants"
             actors={available.map((agent) => ({
               entityId: agent.id,
               type: "agent",
               name: agent.name,
               avatar: agent.avatar,
+              provider: agent.provider,
             }))}
             disabled={pending}
             onChange={(agentId) => {
@@ -93,8 +99,13 @@ export function ProjectDiscussionAgents({ projectEntityId }: { projectEntityId: 
           searchable={(agent) => agent}
           renderItem={(agent) => (
             <PersonRow
-              actor={actorIdentity({ type: "agent", name: agent.name, avatar: agent.avatar })}
-              meta={agent.agentId ? "Your agent" : "Another member’s agent"}
+              actor={actorIdentity({
+                type: "agent",
+                name: agent.name,
+                avatar: agent.avatar,
+                provider: agent.provider,
+              })}
+              meta={discussionAgentMeta(agent)}
               disabled={pending}
               remove={
                 agent.agentId

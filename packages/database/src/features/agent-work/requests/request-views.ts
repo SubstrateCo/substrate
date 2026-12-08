@@ -1,4 +1,5 @@
 import { requestMachine, type AgentRequestView } from "@substrate/contracts/agent-work";
+import type { AgentAvatarCode } from "@substrate/contracts/agents";
 
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
@@ -8,7 +9,7 @@ import { visibleConversations } from "../../messaging/access";
 import { conversationDisplayName } from "../../messaging/display-name";
 import { messagingConversations } from "../../messaging/schema";
 import { inStates } from "../machine-sql";
-import { toRequestView } from "../views";
+import { deletedTargets, toRequestView } from "../views";
 import { agentRequests } from "./requests.schema";
 import { and, desc, eq, gt, or, sql, type SQL } from "drizzle-orm";
 
@@ -50,11 +51,18 @@ export async function requestViews(
     .with(visible)
     .select({
       request: agentRequests,
-      agent: { actorId: actors.entityId, name: userAgents.name },
+      agent: {
+        actorId: actors.entityId,
+        name: userAgents.name,
+        avatar: sql<AgentAvatarCode>`${userAgents.avatarCode}`,
+        provider: userAgents.provider,
+      },
       conversationName: sql<
         string | null
       >`case when ${messagingConversations.id} is null then null else ${conversationDisplayName(db, identity)} end`,
+      conversationKind: messagingConversations.kind,
       targetVisible: sql<boolean>`NOT EXISTS (SELECT 1 FROM ${targets} AS target(id) WHERE NOT target.id IN (SELECT ${visible.id}::text FROM ${visible}))`,
+      deletedRecordIds: deletedTargets(agentRequests.targetBasis, agentRequests.organizationId),
     })
     .from(agentRequests)
     .innerJoin(

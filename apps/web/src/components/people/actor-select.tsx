@@ -1,6 +1,6 @@
 import type { ReactElement, ReactNode } from "react";
 
-import { ActorAvatar } from "@/components/people/actor-avatar";
+import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
 import {
   Combobox,
   ComboboxCollection,
@@ -100,7 +100,15 @@ function ActorOption({ item }: { item: Option }) {
     <ComboboxItem value={item} aria-label={actorLabel(actor, item.label)}>
       <ActorAvatar actor={actor} size="xs" />
       <span className="grid min-w-0 flex-1">
-        <span className="truncate">{item.label}</span>
+        {/* The group heading says "Agents"; only an external assistant adds its provider tag. */}
+        {actor?.kind === "agent" && actor.provider ? (
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate">{item.label}</span>
+            <ActorKindTag actor={actor} size="sm" className="shrink-0" />
+          </span>
+        ) : (
+          <span className="truncate">{item.label}</span>
+        )}
         {item.actor?.email && (
           <span className="truncate text-xs text-muted-foreground">{item.actor.email}</span>
         )}

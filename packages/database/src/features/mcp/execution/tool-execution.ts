@@ -7,10 +7,12 @@ import {
   type ServerToolName,
 } from "@substrate/contracts/agent-tools/tools";
 import { isOptionalApp } from "@substrate/contracts/apps";
+import type { JsonValue } from "@substrate/contracts/json";
 
 import { requireAppsEnabled } from "../../../core/apps/access";
 import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
+import type { RepositoryContext } from "../../../core/repository-context";
 import {
   claimRequest,
   requestFingerprint,
@@ -18,6 +20,7 @@ import {
   type RequestKey,
 } from "../../../core/requests/once";
 import { idempotentRequests } from "../../../core/requests/schema";
+import type { SessionIdentity } from "../../../core/session/identity";
 import { storedFiles } from "../../../core/storage/schema";
 import {
   AccessDeniedError,
@@ -50,7 +53,7 @@ type AgentToolExecution = {
 export type PendingToolCall = { tool: ServerToolName; pending: { requestId: string } };
 
 /** The stored result of a call that waits for the owner: a retry returns the same proposal. */
-const pendingReceipt = z.strictObject({ approvalPending: z.uuid() });
+export const pendingReceipt = z.strictObject({ approvalPending: z.uuid() });
 
 /** A ledger row whose call still waits for its owner. Retention keeps it. */
 export const pendingProposalReceipt = sql`EXISTS (SELECT 1 FROM ${agentRequests}
@@ -58,15 +61,15 @@ export const pendingProposalReceipt = sql`EXISTS (SELECT 1 FROM ${agentRequests}
     AND ${agentRequests.status} = 'pending')`;
 const json = z.json();
 
-function requestIdOf(input: McpInput<ServerToolName>) {
+export function requestIdOf(input: McpInput<ServerToolName>) {
   return "requestId" in input ? input.requestId : undefined;
 }
 
 /** The stored result of an earlier call with the same request ID, or undefined for a new call. */
-async function claimToolCall(
+export async function claimToolCall(
   tx: DatabaseExecutor,
   key: RequestKey,
-  input: McpInput<ServerToolName>,
+  input: Parameters<typeof requestFingerprint>[0],
 ) {
   const row = await claimRequest(tx, key, requestFingerprint(input));
   if (!row) return undefined;
@@ -129,7 +132,6 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
     await requireTurnPlaces(tx, identity, live);
   }
   const { userAgentId } = live;
-  const crm = () => mcpCrmTools(ctx, identity);
   const handlers = serverToolHandlers(
     ctx,
     identity,
@@ -157,45 +159,71 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
   const result = definition.output.parse(
     existing ? existing.result : JSON.parse(JSON.stringify(await handler(input))),
   ) as McpOutput<K>;
-  if (existing) {
-    await requireReplayTargets(ctx, identity, tool, input, existing.result);
-    // Checks that the targets metadata cannot state: settings, messages and uploads.
-    if (tool === "update_crm_settings") await crm().requireSettingsAdmin();
-    if (tool === "reply")
-      await requireMessage(tx, identity, mcpTools.reply.output.parse(result).messageId);
-    if (tool === "create_channel")
-      await loadConversation(
-        tx,
-        identity,
-        mcpTools.create_channel.output.parse(result).conversationId,
-      );
-    if (tool === "upload_file") {
-      const uploaded = mcpTools.upload_file.output.parse(result);
-      const [file] = await tx
-        .select({ id: storedFiles.id })
-        .from(storedFiles)
-        .where(
-          and(
-            eq(storedFiles.id, uploaded.file.fileId),
-            eq(storedFiles.organizationId, identity.organizationId),
-            eq(storedFiles.uploadedByActorEntityId, actor.id),
-          ),
-        );
-      if (!file) throw new AccessDeniedError();
-    }
-    if (tool === "reply") {
-      // SAFETY: `result` was parsed with the reply tool's output schema.
-      const reply = result as McpOutput<"reply">;
-      effectsFor(tx).replay(
-        messageChangeHints({
-          conversationId: reply.conversationId,
-          organizationId: identity.organizationId,
-          messageId: reply.messageId,
-          threadId: reply.threadId,
-        }),
-      );
-    }
-  } else if (key) await saveRequestResult(tx, key, json.parse(JSON.parse(JSON.stringify(result))));
+  if (existing)
+    await requireToolReplay(tx, ctx, identity, actor.id, {
+      tool,
+      input,
+      stored: existing.result,
+      result,
+    });
+  else if (key) await saveRequestResult(tx, key, json.parse(JSON.parse(JSON.stringify(result))));
   // SAFETY: input and output were parsed with the registry entry for the same tool.
   return { tool, input, output: result } as Extract<AgentToolExecution, { tool: K }>;
+}
+
+/**
+ * Checks that the caller may still see what a replayed call named before it returns the stored
+ * result, and replays the hints of a replayed reply. `stored` is the ledger's raw result; `result`
+ * is the same result parsed with the tool's output schema.
+ */
+export async function requireToolReplay(
+  tx: DatabaseExecutor,
+  ctx: RepositoryContext,
+  identity: SessionIdentity,
+  actorEntityId: string,
+  call: {
+    tool: ServerToolName;
+    input: McpInput<ServerToolName>;
+    stored: JsonValue;
+    result: McpOutput<ServerToolName>;
+  },
+) {
+  const { tool, input, result } = call;
+  await requireReplayTargets(ctx, identity, tool, input, call.stored);
+  // Checks that the targets metadata cannot state: settings, messages and uploads.
+  if (tool === "update_crm_settings") await mcpCrmTools(ctx, identity).requireSettingsAdmin();
+  if (tool === "reply")
+    await requireMessage(tx, identity, mcpTools.reply.output.parse(result).messageId);
+  if (tool === "create_channel")
+    await loadConversation(
+      tx,
+      identity,
+      mcpTools.create_channel.output.parse(result).conversationId,
+    );
+  if (tool === "upload_file") {
+    const uploaded = mcpTools.upload_file.output.parse(result);
+    const [file] = await tx
+      .select({ id: storedFiles.id })
+      .from(storedFiles)
+      .where(
+        and(
+          eq(storedFiles.id, uploaded.file.fileId),
+          eq(storedFiles.organizationId, identity.organizationId),
+          eq(storedFiles.uploadedByActorEntityId, actorEntityId),
+        ),
+      );
+    if (!file) throw new AccessDeniedError();
+  }
+  if (tool === "reply") {
+    // SAFETY: `result` was parsed with the reply tool's output schema.
+    const reply = result as McpOutput<"reply">;
+    effectsFor(tx).replay(
+      messageChangeHints({
+        conversationId: reply.conversationId,
+        organizationId: identity.organizationId,
+        messageId: reply.messageId,
+        threadId: reply.threadId,
+      }),
+    );
+  }
 }

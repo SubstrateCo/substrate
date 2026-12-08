@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useId, useState } from "react";
 
-import { saveAgent, setAgentAvatar } from "@/api/agents/requests";
+import { saveAgent, updateAgent } from "@/api/agents/requests";
 import { ModelList } from "@/components/agents/model-picker/model-list";
 import { HarnessSetup } from "@/components/agents/runtime/harness-setup";
 import { RuntimeChoice } from "@/components/agents/runtime/runtime-choice";
@@ -61,7 +61,7 @@ export function MarketplaceInstallDialog({
         });
         agent = { id: saved.id, harness: runtime };
         setCreated(agent);
-        await setAgentAvatar({ id: saved.id, avatar: template.avatar });
+        await updateAgent({ id: saved.id, avatar: template.avatar });
       }
       const local = desktopLocalConfiguration(agent.harness, agent.id);
       const mcp = desktopMcpConnections(organizationId);

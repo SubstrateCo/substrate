@@ -170,7 +170,7 @@ export async function createRoutine(
     maxRuns: input.maxRuns ?? null,
     runsStarted: 0,
   };
-  const actor = await userAgentActor(db, { ...owner, userAgentId });
+  const actor = await userAgentActor(db, { ...owner, userAgentId, kind: "harness" });
   const destination = await destinationOf(db, owner, userAgentId, input.destination);
   const [row] = await db
     .insert(agentRoutines)

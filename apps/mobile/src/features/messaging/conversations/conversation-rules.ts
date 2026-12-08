@@ -1,3 +1,4 @@
+import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 import { conversationName } from "@substrate/contracts/messaging/conversations";
 import { isDirectConversation } from "@substrate/contracts/messaging/input";
 import { compareSidebarOrder } from "@substrate/contracts/messaging/sidebar";
@@ -61,7 +62,13 @@ export function leaveConsequence(conversation: Conversation) {
     : "You lose access to its messages. A member who can manage it must add you back.";
 }
 
-export type AgentOption = { agentId: string; name: string; actorId?: string };
+/** `provider` is set for an external assistant; its look is changed in its own settings. */
+export type AgentOption = {
+  agentId: string;
+  name: string;
+  actorId?: string;
+  provider: ExternalProvider | null;
+};
 
 export function conversationAgentOptions(
   agents: readonly { id: string; name: string; enabled: boolean }[],
@@ -73,7 +80,7 @@ export function conversationAgentOptions(
     if (!agent.enabled) return [];
     const member = own.find((entry) => entry.agentId === agent.id);
     if (member) matched.add(member.actorId);
-    return [{ agentId: agent.id, name: agent.name, actorId: member?.actorId }];
+    return [{ agentId: agent.id, name: agent.name, actorId: member?.actorId, provider: null }];
   });
   return [
     ...options,
@@ -85,6 +92,7 @@ export function conversationAgentOptions(
               agentId: member.agentId ?? member.actorId,
               name: member.name,
               actorId: member.actorId,
+              provider: member.provider ?? null,
             },
           ],
     ),

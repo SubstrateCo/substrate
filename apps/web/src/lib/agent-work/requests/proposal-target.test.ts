@@ -5,6 +5,7 @@ import {
   proposalDetailTask,
   proposalRecordIds,
   proposalTarget,
+  proposalTargetDeleted,
   proposalTargetHidden,
   proposalTargetLoading,
   type ProposalLookups,
@@ -702,5 +703,25 @@ describe("calls without a typed preview", () => {
       ),
     ).toEqual([ids.question, ids.otherQuestion]);
     expect(proposalDetailTask(call("link_records", { recordId: ids.copy }))).toBeUndefined();
+  });
+});
+
+describe("deleted targets", () => {
+  const deletion = call("delete_records", {
+    recordType: "task",
+    recordIds: [ids.copy, ids.secretTask, id(99)],
+  });
+
+  test("only a record the server lists as deleted reads as deleted; another missing one stays hidden", () => {
+    const target = proposalTarget(deletion, { ...lookups, deletedIds: [id(99)] });
+    if (target.type !== "delete_records") throw new Error("Expected a deletion");
+    expect(target.records.map((record) => record.access)).toEqual(["visible", "hidden", "deleted"]);
+    expect(proposalTargetDeleted(target)).toBe(true);
+  });
+
+  test("without the server's list, a missing record is one the owner cannot open", () => {
+    const target = proposalTarget(deletion, lookups);
+    expect(proposalTargetDeleted(target)).toBe(false);
+    expect(proposalTargetHidden(target)).toBe(true);
   });
 });

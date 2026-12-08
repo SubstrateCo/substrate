@@ -160,20 +160,24 @@ export async function recordActivities(
       ...subscriptionColumns(entityActivity),
     });
   // A change that makes an agent responsible for a record can wake that agent.
-  const woken = await admitResponsibleChanges(ctx, written);
+  const { items: woken, delivered } = await admitResponsibleChanges(ctx, written);
   // Agents subscribed to these records hear about the change, unless it already woke them.
   const subscribed = await matchActivities(
     ctx.db,
     ctx.scope.organizationId,
     ctx.scope.actorEntityId,
     written,
-    new Set(
-      woken.flatMap((item) =>
+    new Set([
+      ...woken.flatMap((item) =>
         item.sourceRef.source === "record_event"
           ? [`${item.userAgentId}:${item.sourceRef.activityId}`]
           : [],
       ),
-    ),
+      // An external agent made responsible got the event as a record_responsible item.
+      ...delivered.map(
+        (delivery) => `${delivery.assistantId}:${delivery.sourceRef.activityIds?.[0]}`,
+      ),
+    ]),
     undefined,
     ctx.scope.turnId,
   );

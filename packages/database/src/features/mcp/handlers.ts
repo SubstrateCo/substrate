@@ -9,6 +9,7 @@ import { libraryRepository } from "../files/library/library";
 import { renameChannel } from "../messaging/conversations/channel-names";
 import { moveMessages } from "../messaging/messages/editing/message-moves";
 import { mcpAgentWorkTools } from "./agent-work/agent-work";
+import { mcpSubscriptionTools } from "./agent-work/subscriptions";
 import { mcpCalendarTools } from "./calendar";
 import { mcpContextQueries } from "./context";
 import { mcpCompanyTools } from "./crm/companies";
@@ -37,11 +38,19 @@ export type ToolHandlers = {
   [K in ServerToolName]: (input: McpInput<K>) => Promise<ToolPayload>;
 };
 
-/** Who runs the tool: an agent's live turn, an approved proposal, or a person's interface. */
+/**
+ * Who runs the tool: an agent's live turn, an approved proposal, a person's interface, or an
+ * external assistant, which has no turn.
+ */
 export type ToolRun =
   | { kind: "turn"; turn: ServerTurn }
   | { kind: "proposal"; id: string; turnId: string }
-  | { kind: "interface" };
+  | { kind: "interface" }
+  /**
+   * userAgentId: the external agent. ownerItemId: the owner's open inbox item that a liveTurnOnly
+   * call runs for, once checked.
+   */
+  | { kind: "external"; userAgentId: string; ownerItemId?: string };
 
 export const needsLiveTurn = "This tool needs a live turn. It cannot run in a background turn.";
 
@@ -70,6 +79,27 @@ export function serverToolHandlers(
     if (run.kind !== "turn") throw new ValidationError(needsLiveTurn);
     return mcpAgentWorkTools(ctx, identity, run.turn);
   };
+  // An agent of either kind keeps its own subscriptions: a harness agent in a turn, an external
+  // agent for its owner. The kind decides how their events reach it.
+  const subscriptions = () => {
+    const ref = {
+      organizationId: identity.organizationId,
+      agentActorEntityId: ctx.scope.actorEntityId,
+      ownerUserId: identity.userId,
+    };
+    if (run.kind === "external")
+      return mcpSubscriptionTools(ctx, { ...ref, userAgentId: run.userAgentId, kind: "external" });
+    if (run.kind !== "turn") throw new ValidationError(needsLiveTurn);
+    const { turn } = run;
+    // A subscription made in the owner's direct conversation reports in the thread where the
+    // owner asked: its reports continue that request.
+    const asked = turn.sessionKind === "dm" && turn.origin?.threadId ? turn.origin : undefined;
+    return mcpSubscriptionTools(
+      ctx,
+      { ...ref, userAgentId: turn.userAgentId, kind: "harness" },
+      asked,
+    );
+  };
   async function reply(input: McpInput<"reply">) {
     if (run.kind === "turn") {
       return publishingTools(
@@ -79,8 +109,7 @@ export function serverToolHandlers(
         run.turn,
       ).reply(input);
     }
-    if (run.kind === "interface" || !input.to || input.ask)
-      throw new ValidationError(needsLiveTurn);
+    if (run.kind !== "proposal" || !input.to || input.ask) throw new ValidationError(needsLiveTurn);
     const message = await writes.postMessage({
       conversationId: await replyConversation(ctx, input.to),
       threadId: chosenThread(input.to, input.topLevel ?? false) ?? undefined,
@@ -151,7 +180,8 @@ export function serverToolHandlers(
     list_tasks: (value) => queries.listTasks(value),
     list_conversations: (value) => messaging.listConversations(value),
     create_channel: (value) => {
-      if (run.kind !== "turn") throw new ValidationError(needsLiveTurn);
+      const ownerItem = run.kind === "external" && run.ownerItemId;
+      if (run.kind !== "turn" && !ownerItem) throw new ValidationError(needsLiveTurn);
       return createChannel(ctx, identity, value);
     },
     update_channel: (value) => renameChannel(ctx, identity, value),
@@ -181,9 +211,9 @@ export function serverToolHandlers(
     wake_me: (value) => own().wakeMe(value),
     list_wakes: () => own().listWakes(),
     cancel_wake: (value) => own().cancelWake(value),
-    subscribe: (value) => own().subscribe(value),
-    update_subscription: (value) => own().updateSubscription(value),
-    unsubscribe: (value) => own().unsubscribe(value),
-    list_subscriptions: (value) => own().listSubscriptions(value),
+    subscribe: (value) => subscriptions().subscribe(value),
+    update_subscription: (value) => subscriptions().update_subscription(value),
+    unsubscribe: (value) => subscriptions().unsubscribe(value),
+    list_subscriptions: (value) => subscriptions().list_subscriptions(value),
   };
 }

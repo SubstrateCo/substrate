@@ -1,4 +1,5 @@
 import {
+  targetDeletedInstruction,
   triggerRegistry,
   wakeReason,
   type AgentSourceMessage,
@@ -158,7 +159,9 @@ function outcomeLine(outcome: ProposalOutcome | null) {
   if (!outcome) return "Outcome: not known yet.";
   switch (outcome.status) {
     case "declined":
-      return "Outcome: declined. Nothing ran.";
+      return outcome.reason === "target_deleted"
+        ? `Outcome: dismissed. Nothing ran. ${targetDeletedInstruction}`
+        : "Outcome: declined. Nothing ran.";
     case "failed":
       return `Outcome: approved, but it failed: ${outcome.error}`;
     case "executed": {

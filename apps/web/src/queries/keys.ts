@@ -78,6 +78,12 @@ export const queryKeys = {
     ] as const,
   skillSource: (userId: string, organizationId: string, agentId: string, source: string) =>
     [...queryKeys.agents(userId), organizationId, agentId, "skill-source", source] as const,
+  /** What the consent page shows for one signed authorization request. */
+  externalAssistantConsent: (oauthQuery: string) =>
+    ["external-assistant-consent", oauthQuery] as const,
+  /** Whether a signed connection request is one the provider accepts now. */
+  externalAssistantRequest: (oauthQuery: string) =>
+    ["external-assistant-request", oauthQuery] as const,
   // Account-wide alert settings. Workspace and conversation settings sit under it, so one
   // preference hint refreshes all of them.
   notificationPreferences: (userId: string) =>

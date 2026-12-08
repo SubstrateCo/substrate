@@ -2,6 +2,7 @@ import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import type { OptionalAppId } from "@substrate/contracts/apps";
 import type { ContextTargetType } from "@substrate/contracts/context/input";
 import type { NotificationGroupFilters } from "@substrate/contracts/context/notification-groups";
+import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import type { NotificationKind } from "@substrate/contracts/notifications/alerts";
 import { recordTypes } from "@substrate/contracts/records";
@@ -23,6 +24,7 @@ export type Notification = {
   actorName: string | null;
   actorImage: string | null;
   actorAvatar?: AgentAvatarCode | null;
+  actorProvider?: ExternalProvider | null;
   source: {
     kind: "record" | ConversationKind;
     name: string;
@@ -100,9 +102,11 @@ export function notificationActor(item: {
   actorName: string | null;
   actorImage: string | null;
   actorAvatar?: AgentAvatarCode | null;
+  actorProvider?: ExternalProvider | null;
 }): ActorIdentity {
   const name = item.actorName ?? "Someone";
-  if (item.actorAvatar) return { kind: "agent", name, avatar: item.actorAvatar };
+  if (item.actorAvatar)
+    return { kind: "agent", name, avatar: item.actorAvatar, provider: item.actorProvider ?? null };
   return { kind: "person", name, image: item.actorImage };
 }
 
