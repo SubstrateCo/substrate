@@ -52,5 +52,8 @@ export const meetingRings = pgTable(
       .where(sql`${t.state} = 'pending'`),
     index("meeting_ring_target_idx").on(t.targetOrganizationId, t.targetActorEntityId, t.state),
     index("meeting_ring_call_idx").on(t.callId),
+    // Deleting an endpoint or an actor checks the rings it placed.
+    index("meeting_ring_caller_endpoint_idx").on(t.callerEndpointId),
+    index("meeting_ring_caller_idx").on(t.callerOrganizationId, t.callerActorEntityId),
   ],
 );

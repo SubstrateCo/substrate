@@ -1,8 +1,10 @@
 import {
   AccessDeniedError,
   AppDisabledError,
+  BillingRequiredError,
   ConflictError,
   PermissionRequiredError,
+  StorageQuotaExceededError,
   ValidationError,
 } from "@substrate/database";
 
@@ -45,12 +47,22 @@ describe("service results", () => {
     [new AccessDeniedError(), "NOT_FOUND", "Item not found or access denied."],
     [new AppDisabledError(), "APP_DISABLED", "This app is disabled for this organization."],
     [
+      new BillingRequiredError(),
+      "BILLING_REQUIRED",
+      "This workspace is locked until its owner subscribes.",
+    ],
+    [
       new PermissionRequiredError("Admin access is required."),
       "FORBIDDEN",
       "Admin access is required.",
     ],
     [new ValidationError("Invalid task status."), "INVALID_INPUT", "Invalid task status."],
     [new ConflictError("Task already exists."), "CONFLICT", "Task already exists."],
+    [
+      new StorageQuotaExceededError(30 * 1024 ** 3),
+      "STORAGE_QUOTA_EXCEEDED",
+      "This file does not fit in the workspace's 30 GB of file storage. Delete files to make room, or add members: each member adds 10 GB.",
+    ],
   ] as const)("maps expected failure %s to %s", async (error, code, message) => {
     const result = await serviceResult(async () => {
       throw error;

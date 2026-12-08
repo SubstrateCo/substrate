@@ -54,6 +54,10 @@ function errorHint(code: string) {
       return "Your owner approved this call, but it failed as the message says. Do not retry it on your own; tell your owner.";
     case "RESULT_UNAVAILABLE":
       return "The call ran. Do not retry it. Read the record again before you continue.";
+    case "STORAGE_QUOTA_EXCEEDED":
+      return "Nothing was uploaded. Do not retry. Tell your owner the workspace is out of file storage: files must be deleted or members added first.";
+    case "BILLING_REQUIRED":
+      return "Stop. Do not retry any tool. Tell your owner the workspace is locked until its subscription is paid.";
     case approvalPendingCode:
       return "Do not retry or work around it. Your owner approves or declines this exact call; the result arrives as a new item in a later turn. Continue with other work or end your turn.";
     default:

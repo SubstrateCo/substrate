@@ -1,7 +1,10 @@
 import type { ActivityPageOptions } from "@substrate/contracts/activity";
+import { billingNotice } from "@substrate/contracts/billing";
 import type { CrmFromMessageInput } from "@substrate/contracts/crm/from-message";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
+import { requireBillingAccess } from "./core/billing/access";
+import { billingView } from "./core/billing/repository";
 import { connectionRepository } from "./core/connections/repository";
 import { deviceOnlineMs, registerDevice, touchDevice } from "./core/devices/repository";
 import {
@@ -281,6 +284,11 @@ function standalone(
   }
   const meetingRings = domain("meetingRings", []);
   return {
+    billing: {
+      view: () => billingView(db, identity),
+      /** From the facts the workspace resolution already read: no statement. */
+      notice: () => billingNotice(resolved.billing, new Date()),
+    },
     meetings: domain("meetings", ["verifyAccess", "snapshot"]),
     meetingRings: {
       ...meetingRings,
@@ -427,11 +435,12 @@ export function createRepositories(
 ) {
   const workspaces = createWorkspaceCache(db, options.workspaceCacheMs ?? 0, options.now);
   const built = new WeakMap<ResolvedWorkspace, ReturnType<typeof standalone>>();
+  const clock = () => new Date(options.now?.() ?? Date.now());
   return {
     forgetWorkspaces: (filter?: { userId?: string; organizationId?: string }) =>
       workspaces.forget(filter),
     async forDeviceSession(identity: DeviceIdentity) {
-      const device = await requireDevice(db, identity);
+      const device = await requireDevice(db, identity, clock());
       const resolved = Object.freeze({ ...identity, deviceId: device.id });
       return {
         agentWork: createDeviceWorkRepository(db, resolved),
@@ -458,8 +467,14 @@ export function createRepositories(
           }),
       };
     },
-    async forSession(identity: SessionIdentity) {
+    /**
+     * A member's workspace. A locked workspace throws `BillingRequiredError`, unless the caller is
+     * one of the few things a locked workspace still allows (`allowLocked`), such as billing. The
+     * check runs on every call, also on a cached workspace, so a trial that ends locks at once.
+     */
+    async forSession(identity: SessionIdentity, access: { allowLocked?: boolean } = {}) {
       const resolved = await workspaces.resolve(identity);
+      if (!access.allowLocked) requireBillingAccess(resolved.billing, clock());
       // A cached workspace keeps its repositories: they hold no state of their own, and the cache
       // entry's lifetime and forgetting already bound them.
       const kept = built.get(resolved);

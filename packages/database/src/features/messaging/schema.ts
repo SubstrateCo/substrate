@@ -120,6 +120,8 @@ export const messagingParticipants = pgTable(
       .on(table.sidebarSectionId)
       .where(sql`${table.sidebarSectionId} IS NOT NULL`),
     index("messaging_participants_actor_idx").on(table.actorEntityId),
+    // Deleting an organization checks for its participants in other organizations' conversations.
+    index("messaging_participants_organization_idx").on(table.organizationId),
   ],
 );
 

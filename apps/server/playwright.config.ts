@@ -6,6 +6,9 @@ const target = process.env.PLAYWRIGHT_BASE_URL;
 const appOrigin = new URL(target ?? "http://localhost:3201").origin;
 // Set before Playwright loads the fixtures in its test workers.
 process.env.PLAYWRIGHT_BASE_URL = appOrigin;
+// Fixtures that set up state no API offers, such as a locked workspace, write it here.
+process.env.INTEGRATION_DATABASE_URL ??=
+  "postgres://substrate_e2e:substrate_e2e@localhost:5434/substrate_int_e2e_test";
 const instances = Number(process.env.INTEGRATION_INSTANCES ?? 3);
 
 export default defineConfig({
@@ -35,9 +38,7 @@ export default defineConfig({
           INTEGRATION_INSTANCES: String(instances),
           DATABASE_POOL_SIZE: "8",
           REALTIME_CHANNEL: "substrate:realtime:integration",
-          DATABASE_URL:
-            process.env.INTEGRATION_DATABASE_URL ??
-            "postgres://substrate_e2e:substrate_e2e@localhost:5434/substrate_int_e2e_test",
+          DATABASE_URL: process.env.INTEGRATION_DATABASE_URL,
           SUBSTRATE_WEB_URL: appOrigin,
           BETTER_AUTH_SECRET: "substrate-integration-only-secret-not-for-production",
           GOOGLE_CLIENT_ID: "substrate-integration-google-client",

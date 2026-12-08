@@ -1,5 +1,6 @@
 import { MAX_ATTACHMENTS } from "@substrate/contracts/files/attachments";
 import { MAX_FILE_BYTES } from "@substrate/contracts/files/input";
+import { ApiError } from "@substrate/contracts/http-result";
 
 import { useEffect, useRef, useState } from "react";
 
@@ -26,8 +27,10 @@ export function useAttachmentUploads(existingCount = 0) {
     controllers.current.get(item.id)?.abort();
     const controller = new AbortController();
     controllers.current.set(item.id, controller);
+    const isCurrent = () =>
+      !controller.signal.aborted && controllers.current.get(item.id) === controller;
     const update = (event: AttachmentUploadEvent) => {
-      if (!controller.signal.aborted && controllers.current.get(item.id) === controller)
+      if (isCurrent())
         setItems((current) =>
           current.map((entry) =>
             entry.id === item.id ? transitionAttachmentUpload(entry, event) : entry,
@@ -38,7 +41,12 @@ export function useAttachmentUploads(existingCount = 0) {
       update({ type: "progress", attempt: item.attempt, progress }),
     )
       .then((fileId) => update({ type: "complete", attempt: item.attempt, fileId }))
-      .catch(() => update({ type: "fail", attempt: item.attempt }))
+      .catch((error: Error) => {
+        // A retry cannot help until files are deleted, so say why instead of "Upload failed".
+        if (isCurrent() && error instanceof ApiError && error.code === "STORAGE_QUOTA_EXCEEDED")
+          setError(error.userMessage ?? "The workspace is out of file storage.");
+        update({ type: "fail", attempt: item.attempt });
+      })
       .finally(() => {
         if (controllers.current.get(item.id) === controller) controllers.current.delete(item.id);
       });

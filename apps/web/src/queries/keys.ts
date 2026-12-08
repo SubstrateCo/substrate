@@ -39,6 +39,9 @@ export const queryKeys = {
     [...queryKeys.organization(organizationId), "connections"] as const,
   fileLibrary: (organizationId: string) =>
     [...queryKeys.organization(organizationId), "file-library"] as const,
+  /** No hint covers it: other people's uploads change it. */
+  fileStorage: (organizationId: string) =>
+    [...queryKeys.organization(organizationId), "file-storage"] as const,
   managedResources: (organizationId: string) =>
     [...queryKeys.organization(organizationId), "managed-resources"] as const,
   tables: (organizationId: string) =>
@@ -236,6 +239,9 @@ export const queryKeys = {
     [...queryKeys.organizationDetail(organizationId), "summary"] as const,
   organizationPeople: (organizationId: string) =>
     [...queryKeys.organizationDetail(organizationId), "people"] as const,
+  /** Under the detail key, so organization and access hints refresh it with the workspace. */
+  organizationBilling: (organizationId: string) =>
+    [...queryKeys.organizationDetail(organizationId), "billing"] as const,
   invitations: (organizationId: string) =>
     [...queryKeys.organization(organizationId), "invitations"] as const,
   invitation: (invitationId: string) => ["invitations", invitationId] as const,

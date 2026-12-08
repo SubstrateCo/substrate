@@ -111,7 +111,11 @@ export function TaskList({
   const viewControl = (
     <>
       {view === "board" && (
-        <TaskSwimlaneControl value={swimlane} onChange={preferences.taskSwimlane.write} />
+        <TaskSwimlaneControl
+          value={swimlane}
+          onChange={preferences.taskSwimlane.write}
+          iconOnly={mobile}
+        />
       )}
       <SegmentedControl
         aria-label="Task view"
