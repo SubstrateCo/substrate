@@ -67,7 +67,7 @@ import { messageLocationOptions, messageTargetOptions } from "@/queries/context/
 import { useConversationMembers } from "@/queries/messaging/conversations/conversations";
 import { useConversationManagement } from "@/queries/messaging/conversations/management";
 import { useConversationRead, useOpeningUnread } from "@/queries/messaging/unread/read-state";
-import { Globe, Hash, Link2, MessagesSquare, UserPlus, Users } from "lucide-react";
+import { Globe, Hash, Link2, UserPlus, Users } from "lucide-react";
 
 export function ConversationPane({
   conversation,
@@ -310,11 +310,6 @@ export function ConversationPane({
         }
         older={history.older}
         newer={history.newer}
-        beginning={
-          <div className="px-4 pb-4">
-            <ContentNotice variant="compact" icon={MessagesSquare} title={emptyTitle} />
-          </div>
-        }
         footer={<JumpToLatest {...history} />}
         onThread={(id) => navigateConversation({ messageId: id })}
       />
