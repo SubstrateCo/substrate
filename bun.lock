@@ -374,6 +374,9 @@
       },
     },
   },
+  "patchedDependencies": {
+    "partytracks@0.0.56": "patches/partytracks@0.0.56.patch",
+  },
   "catalog": {
     "hono": "^4.10.0",
     "zod": "^4.6.7",

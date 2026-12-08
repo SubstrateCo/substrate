@@ -87,6 +87,9 @@ export const meetingEndpoints = pgTable(
     receiveAudio: boolean("receive_audio").default(false).notNull(),
     receiveVideo: boolean("receive_video").default(false).notNull(),
     receiveScreen: boolean("receive_screen").default(false).notNull(),
+    microphoneEnabled: boolean("microphone_enabled").default(false).notNull(),
+    cameraEnabled: boolean("camera_enabled").default(false).notNull(),
+    screenEnabled: boolean("screen_enabled").default(false).notNull(),
     turnUsername: text("turn_username"),
   },
   (t) => [

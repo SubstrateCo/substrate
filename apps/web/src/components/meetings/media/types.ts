@@ -1,5 +1,7 @@
 import type { ScreenCaptureFailure } from "@substrate/contracts/desktop/media-ipc";
+import type { MeetingSourceState } from "@substrate/contracts/meetings";
 
+import type { MeetingFallback } from "./fallback";
 import type { PartyTracks } from "partytracks/client";
 
 export type MediaSource = "microphone" | "camera" | "screen";
@@ -13,6 +15,7 @@ export interface RemotePublication {
   id: string;
   participantId: string;
   source: MediaSource;
+  enabled: boolean;
   media?: { sessionId: string; trackName: string; location: "remote" };
 }
 export interface ReceiverDemand {
@@ -30,11 +33,17 @@ export interface MeetingMediaSignaling {
   getIceServers?(this: void): Promise<RTCIceServer[]>;
   discardSession(this: void, sessionId: string): Promise<void>;
   /** `sending` names this connection's own publications that already send media. */
-  setReceiverDemand(this: void, demand: ReceiverDemand[], sending: string[]): Promise<void>;
+  setReceiverDemand(
+    this: void,
+    demand: ReceiverDemand[],
+    sending: string[],
+    sources: MeetingSourceState,
+  ): Promise<void>;
 }
 export interface MeetingMediaDemand {
   receivers: ReceiverDemand[];
   sending: string[];
+  sources: MeetingSourceState;
 }
 interface LocalMediaState {
   intended: boolean;
@@ -69,6 +78,7 @@ export interface MediaRecoveryEvent {
   iceConnectionState?: RTCIceConnectionState;
 }
 export interface MeetingMediaEnvironment {
+  createFallback?(this: void, source: MediaSource): MeetingFallback;
   devices: Pick<
     MediaDevices,
     | "getUserMedia"

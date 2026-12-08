@@ -194,7 +194,11 @@ export function MeetingSession({
   const participantIds = call?.participants.map((participant) => participant.id).join(",") ?? "";
   const activeScreenParticipantIds =
     call?.tracks
-      .filter((track) => track.kind === "screen")
+      .filter(
+        (track) =>
+          track.kind === "screen" &&
+          call.participants.find((item) => item.id === track.participantId)?.sources.screen,
+      )
       .map((track) => track.participantId)
       .join(",") ?? "";
   const localSharing = Boolean(media.local.screen.track);
@@ -341,19 +345,18 @@ export function MeetingSession({
   const participants: MeetingParticipantView[] = (call?.participants ?? []).map((participant) => {
     const member = members?.find((item) => item.actorId === participant.actorId);
     const local = participant.id === participantId;
-    const camera = local
-      ? media.local.camera.track
-      : media.remote.find(
-          (entry) =>
-            entry.publication.participantId === participant.id &&
-            entry.publication.source === "camera",
-        )?.track;
+    let camera: MediaStreamTrack | null | undefined = media.local.camera.track;
+    if (!local)
+      camera = participant.sources.camera
+        ? media.remote.find(
+            (entry) =>
+              entry.publication.participantId === participant.id &&
+              entry.publication.source === "camera",
+          )?.track
+        : null;
     let microphoneEnabled: boolean | undefined;
     if (local) microphoneEnabled = media.local.microphone.intended;
-    else if (
-      call?.tracks.some((track) => track.participantId === participant.id && track.kind === "audio")
-    )
-      microphoneEnabled = true;
+    else microphoneEnabled = participant.sources.microphone;
     return {
       id: participant.id,
       name: participant.displayName,
@@ -368,13 +371,19 @@ export function MeetingSession({
         participant.id,
         participantId,
         connection,
-        call?.tracks ?? [],
-        media.remote,
+        (call?.tracks ?? []).filter(
+          (track) =>
+            track.kind !== "video" ||
+            call?.participants.find((item) => item.id === track.participantId)?.sources.camera,
+        ),
+        media.remote.filter((entry) => entry.publication.enabled !== false),
       ),
       video: camera ? <MeetingVideo track={camera} local={local} mirrored={local} /> : undefined,
     };
   });
-  const remoteScreen = media.remote.find((entry) => entry.publication.source === "screen");
+  const remoteScreen = media.remote.find(
+    (entry) => entry.publication.source === "screen" && entry.publication.enabled !== false,
+  );
   let screenShare;
   if (media.local.screen.track)
     screenShare = {
@@ -392,7 +401,10 @@ export function MeetingSession({
   const audio = useMemo(
     () =>
       media.remote
-        .filter((entry) => entry.publication.source === "microphone")
+        .filter(
+          (entry) =>
+            entry.publication.source === "microphone" && entry.publication.enabled !== false,
+        )
         .map((entry) => entry.track),
     [media.remote],
   );

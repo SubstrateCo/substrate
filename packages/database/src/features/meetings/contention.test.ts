@@ -88,6 +88,7 @@ test("twelve participants, snapshot observers, ringing and atomic revocation com
     }
     const callId = participants[0]!.joined.snapshot.call!.id;
     const heartbeat = (p: (typeof participants)[number]) => ({
+      sources: { microphone: false, camera: false, screen: false },
       organizationId: f.orgA,
       conversationId,
       callId,

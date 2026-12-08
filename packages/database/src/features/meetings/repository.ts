@@ -505,6 +505,11 @@ async function snapshotOf(
         receiveAudio: e.receiveAudio,
         receiveVideo: e.receiveVideo,
         receiveScreen: e.receiveScreen,
+        sources: {
+          microphone: e.microphoneEnabled,
+          camera: e.cameraEnabled,
+          screen: e.screenEnabled,
+        },
         publishKinds: kinds.filter((kind) => demanded(live, demands, e.id, kind)),
       })),
       tracks: tracks
@@ -803,7 +808,10 @@ export function createMeetingRepository(
           let changed =
             endpoint.receiveAudio !== input.receiveAudio ||
             endpoint.receiveVideo !== input.receiveVideo ||
-            endpoint.receiveScreen !== input.receiveScreen;
+            endpoint.receiveScreen !== input.receiveScreen ||
+            endpoint.microphoneEnabled !== input.sources.microphone ||
+            endpoint.cameraEnabled !== input.sources.camera ||
+            endpoint.screenEnabled !== input.sources.screen;
           if (changed) hintCall(tx, call);
           const [renewed] = await tx
             .update(meetingEndpoints)
@@ -812,6 +820,9 @@ export function createMeetingRepository(
               receiveAudio: input.receiveAudio,
               receiveVideo: input.receiveVideo,
               receiveScreen: input.receiveScreen,
+              microphoneEnabled: input.sources.microphone,
+              cameraEnabled: input.sources.camera,
+              screenEnabled: input.sources.screen,
             })
             .where(eq(meetingEndpoints.id, endpoint.id))
             .returning();

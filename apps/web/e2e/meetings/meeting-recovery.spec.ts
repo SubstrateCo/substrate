@@ -1,5 +1,6 @@
 import { isolateContext, test, visit, type Client } from "../test-support/fixtures";
-import { installMediaProbe, readMediaDiagnostics } from "./media-probe";
+import { injectLocalFault } from "./media-fault";
+import { installMediaProbe, installSyntheticScreen, readMediaDiagnostics } from "./media-probe";
 import {
   enablePreview,
   meetingChannel,
@@ -37,32 +38,6 @@ async function cameraCapture(page: Page) {
         .getVideoTracks()
         .map((track) => ({ id: track.id, readyState: track.readyState }));
     });
-}
-
-/** `close` ends the relay session; `fail-next` fails its next tracks/new and keeps it connected. */
-async function injectLocalFault(page: Page, peerId: number, fault: "close" | "fail-next") {
-  const api = new URL(process.env.CLOUDFLARE_SFU_API_URL ?? "");
-  if (api.protocol !== "http:" || !["127.0.0.1", "localhost"].includes(api.hostname))
-    throw new Error("Recovery fault injection requires the local SFU.");
-  const secret = process.env.CLOUDFLARE_SFU_APP_SECRET;
-  if (!secret) throw new Error("The local SFU test secret must be set.");
-  // Keep the sensitive selector out of Playwright request diagnostics and attachments.
-  const iceUsernameFragment = await page.evaluate((id) => {
-    const probe: Window & { __meetingPeers?: RTCPeerConnection[] } = window;
-    const peer = probe.__meetingPeers?.[id - 1];
-    if (!peer || peer.connectionState !== "connected")
-      throw new Error("The selected peer is no longer connected.");
-    const fragment = peer.remoteDescription?.sdp.match(/^a=ice-ufrag:(.+)$/m)?.[1]?.trim();
-    if (!fragment) throw new Error("The selected peer has no remote ICE fragment.");
-    return fragment;
-  }, peerId);
-  const response = await fetch(new URL(`/__local/fault/${fault}`, api), {
-    method: "POST",
-    headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ iceUsernameFragment }),
-  });
-  await response.body?.cancel();
-  expect(response.status, "The authenticated local relay faults the selected session").toBe(200);
 }
 
 /** Joins both people from their meeting windows and returns those windows. */
@@ -113,6 +88,7 @@ test("media recovers from a real relay-session close and from a session the serv
     isolateContext(user.page);
     await user.page.context().grantPermissions(["camera", "microphone"]);
     await installMediaProbe(user.page);
+    await installSyntheticScreen(user.page);
   }
   // The call runs in each person's meeting window. Until it opens, diagnostics read the workspace.
   let hostMeeting = host.page;
@@ -184,13 +160,12 @@ test("media recovers from a real relay-session close and from a session the serv
       // The first recovery may already have logged rejected pulls; only new ones count.
       const rejectedBefore = await rejectedPulls();
       await injectLocalFault(hostMeeting, retired.id, "fail-next");
-      // The guest's new camera publication makes the host pull it into the faulted session.
+      // A new screen publication creates a pull; camera toggles now retain their publication.
       const guestRoom = guestMeeting.getByRole("region", {
         name: "Meeting in Product review",
         exact: true,
       });
-      await guestRoom.getByRole("button", { name: "Turn camera off", exact: true }).click();
-      await guestRoom.getByRole("button", { name: "Turn camera on", exact: true }).click();
+      await guestRoom.getByRole("button", { name: "Share screen", exact: true }).click();
       await expect
         .poll(rejectedPulls, {
           message: "The relay fails the host's pull and the server rejects it",

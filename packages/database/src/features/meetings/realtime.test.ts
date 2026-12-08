@@ -2,7 +2,9 @@ import type { RealtimeHint } from "@substrate/contracts/realtime";
 
 import type { Committed } from "../../core/effects";
 import { realtimeOutbox } from "../../core/outbox/schema";
+import { AccessDeniedError } from "../../errors";
 import { setupDatabase } from "../../testing/database/database";
+import { rejection } from "../../testing/rejection";
 import { finishMeetingCleanup, sweepMeetingState } from "./repository";
 import { meetingRings } from "./rings/rings.schema";
 import { meetingEndpoints, meetingTracks } from "./schema";
@@ -28,6 +30,7 @@ async function started() {
   // Ring tests here ring by hand; `conversation-calls.test.ts` covers the rings a call start sends.
   await f.db.delete(meetingRings).where(eq(meetingRings.callId, joined.result.snapshot.call!.id));
   const a = {
+    sources: { microphone: false, camera: false, screen: false },
     organizationId: f.orgA,
     conversationId,
     callId: joined.result.snapshot.call!.id,
@@ -129,6 +132,49 @@ test("heartbeats hint only for changed receive flags or demand, not renewal, ord
   expect((await bob.meetings.heartbeat({ ...ready, demands: [] })).hints).toEqual([
     callHint(a.conversationId),
   ]);
+});
+
+test("source status is revisioned and hinted independently of publications and receiver demand", async () => {
+  const { alice, bob, a } = await started();
+  const joined = await bob.meetings.join(a.conversationId);
+  const heartbeat = {
+    ...a,
+    receiveAudio: false,
+    receiveVideo: false,
+    receiveScreen: false,
+    demands: [],
+    sources: { microphone: true, camera: true, screen: false },
+  };
+  const enabled = await alice.meetings.heartbeat(heartbeat);
+  expect(
+    enabled.result.call?.participants.find((item) => item.id === a.participantId)?.sources,
+  ).toEqual(heartbeat.sources);
+  expect(enabled.hints).toEqual([callHint(a.conversationId)]);
+  const muted = await alice.meetings.heartbeat({
+    ...heartbeat,
+    sources: { microphone: false, camera: false, screen: false },
+  });
+  expect(muted.result.call!.revision!).toBeGreaterThan(enabled.result.call!.revision!);
+  expect(muted.result.call?.tracks).toEqual(enabled.result.call?.tracks);
+  expect(muted.hints).toEqual([callHint(a.conversationId)]);
+  expect(
+    (
+      await alice.meetings.heartbeat({
+        ...heartbeat,
+        sources: { microphone: false, camera: false, screen: false },
+      })
+    ).hints,
+  ).toEqual([]);
+  expect(await rejection(bob.meetings.heartbeat(heartbeat))).toBeInstanceOf(AccessDeniedError);
+  const other = await bob.meetings.snapshot(a.conversationId);
+  expect(other.call?.participants.find((item) => item.id === a.participantId)?.sources).toEqual({
+    microphone: false,
+    camera: false,
+    screen: false,
+  });
+  expect(other.call?.participants.some((item) => item.id === joined.result.participantId)).toBe(
+    true,
+  );
 });
 
 for (const closure of ["close", "fail", "session-gone"] as const) {
