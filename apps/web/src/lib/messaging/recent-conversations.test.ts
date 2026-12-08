@@ -69,7 +69,7 @@ describe("recent conversations", () => {
       { id: "human", kind: "dm", joined: true, sidebarSectionId: null },
     ] as const;
     const history = ["human", "filed"];
-    const ids = () => recentConversations(conversations, history).map(({ id }) => id);
+    const ids = (): string[] => recentConversations(conversations, history).map(({ id }) => id);
     const previous = preferences.conversationSections.read();
     try {
       preferences.conversationSections.write({ custom: false, dm: false });

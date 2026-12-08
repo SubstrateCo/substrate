@@ -1,6 +1,6 @@
 import type { Message } from "@/api/messaging/requests";
 import { appProviders, isCompiled, renderCounter } from "@/components/test-support";
-import { act, render } from "@testing-library/react";
+import { act, render, waitFor } from "@testing-library/react";
 import { expect, mock, test } from "bun:test";
 
 const rows = renderCounter();
@@ -57,9 +57,6 @@ const message = (index: number): Message => ({
 });
 const history = Array.from({ length: 100 }, (_, index) => message(index));
 
-/** Lets the context-page query load and the list render with its result. */
-const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 10)));
-
 function List({ messages }: { messages: Message[] }) {
   return (
     <Providers>
@@ -74,12 +71,11 @@ test("the message list is the compiled production component", () => {
 
 test("a new message in a history of 100 renders only its own row, not the other 100", async () => {
   const view = render(<List messages={history} />);
-  await settle();
+  await waitFor(() => expect(rows.counts().m0).toBe(2));
   rows.reset();
   act(() => view.rerender(<List messages={[...history, message(100)]} />));
-  await settle();
   // The new row mounts while its context loads, then renders once more with it.
-  expect(rows.counts()).toEqual({ m100: 2 });
+  await waitFor(() => expect(rows.counts()).toEqual({ m100: 2 }));
   expect(view.getByText("Message 100")).toBeDefined();
   view.unmount();
 });
