@@ -26,6 +26,7 @@ export default defineConfig({
     ...designConfig.jsPlugins,
     ...architectureConfig.jsPlugins,
     ...mobileConfig.jsPlugins,
+    { name: "web", specifier: "./tooling/web-lint/src/index.ts" },
   ],
   options: configs.recommended.options,
   settings: designConfig.settings,
@@ -84,6 +85,7 @@ export default defineConfig({
     {
       files: ["apps/web/src/**"],
       rules: {
+        "web/no-unsupplied-optional-props": "warn",
         // Pedantic and style React rules that the correctness category does not turn on. They run
         // only on the renderer: Playwright fixtures and desktop services call unrelated `use` APIs.
         "react/rules-of-hooks": "error",

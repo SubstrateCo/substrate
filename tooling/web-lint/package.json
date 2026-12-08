@@ -1,0 +1,14 @@
+{
+  "name": "@substrate/web-lint",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "bun check",
+    "test": "node --test \"src/**/*.test.ts\""
+  },
+  "devDependencies": {
+    "@types/node": "catalog:tooling",
+    "oxlint": "catalog:tooling",
+    "typescript": "^5.9.3"
+  }
+}
