@@ -43,6 +43,8 @@ export function createCalendarProviders(
       config.google &&
       createGoogleCalendar({
         accessToken: (account) => googleAccessToken({ auth, ...account, product: "calendar" }),
+        refreshToken: (account) =>
+          googleAccessToken({ auth, ...account, product: "calendar", forceRefresh: true }),
       }),
     microsoft: undefined,
   };

@@ -106,18 +106,19 @@ function retryDelay(error: GoogleError, retry: number, random: () => number) {
 
 export function createGoogleClient(options: {
   token: string;
+  refreshToken?: () => Promise<string>;
   product: GoogleProduct;
   fetch?: GoogleFetch;
   sleep?: (ms: number) => Promise<void>;
   random?: () => number;
 }): GoogleClient {
   const {
-    token,
     product,
     fetch: fetcher = fetch,
     sleep = (ms) => Bun.sleep(ms),
     random = Math.random,
   } = options;
+  let token = options.token;
 
   async function attempt<T>(
     method: string,
@@ -157,10 +158,22 @@ export function createGoogleClient(options: {
     schema: z.ZodType<T>,
   ) {
     const url = assertGoogleApiURL(target);
+    let refreshed = false;
     for (let retry = 0; ; retry++) {
       try {
         return await attempt(method, url, body, schema);
       } catch (error) {
+        if (error instanceof GoogleReauthRequired && options.refreshToken) {
+          if (refreshed)
+            throw new GoogleUnavailable(
+              "provider_unauthorized",
+              "Google rejected the refreshed token.",
+              401,
+            );
+          refreshed = true;
+          token = await options.refreshToken();
+          continue;
+        }
         const last = retry >= googleMaxRetries;
         if (!(error instanceof GoogleError) || last || !retryable(error, method)) throw error;
         const delay = retryDelay(error, retry, random);
