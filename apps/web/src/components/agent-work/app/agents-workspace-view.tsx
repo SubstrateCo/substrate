@@ -8,7 +8,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { ActivityTurnTranscript } from "../transcript/turn-transcript";
 import { WorkIndicator } from "../work-ui";
 import { AgentActivity } from "./activity/agent-activity";
-import { AgentMessages } from "./agent-page/agent-messages";
+import { AgentConversationLinks, AgentMessages } from "./agent-page/agent-messages";
 import { AgentPage } from "./agent-page/agent-page-view";
 import { NeedsYou } from "./needs-you/needs-you";
 import { RoutinesOverview } from "./routines-overview";
@@ -220,6 +220,14 @@ export function AgentsWorkspace({
               go({ agentId: selected.id, view: "messages", settings, ...target })
             }
             onSettings={() => changeSettings("running")}
+          />
+        }
+        messageActions={
+          <AgentConversationLinks
+            agentId={selected.id}
+            onMessage={(id) =>
+              go({ agentId: selected.id, view: "messages", settings, messageId: id })
+            }
           />
         }
         work={
