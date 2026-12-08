@@ -72,8 +72,43 @@ function eventCustomer(event: Stripe.Event): string | null {
   return parsed.data.customer ?? null;
 }
 
-/** Billing's Stripe calls through the official SDK, pinned to `stripeApiVersion`. */
-export function createStripeBilling(config: StripeConfig, client?: Stripe): StripeBilling {
+/** Text that can identify a customer or grant access, should Stripe echo it in a message. */
+const sensitive = [
+  [/[^\s@'"<>(),;:]+@[^\s@'"<>(),;:]+\.[^\s@'"<>(),;:]+/g, "[email]"],
+  [/\b(?:[rsp]k|whsec)_\w+/g, "[key]"],
+  [/\b\d(?:[ -]?\d){11,18}\b/g, "[number]"],
+] as const;
+
+/**
+ * What the log keeps of a failed Stripe request: enough to tell a misconfiguration from an outage
+ * (Stripe's error type, code, HTTP status, request id and message), and nothing that identifies a
+ * customer. The message is Stripe's own; emails, keys and card-like numbers in it are masked.
+ */
+export function stripeFailure(operation: string, error: Stripe.errors.StripeError) {
+  return {
+    operation,
+    // Stripe's own error type (`invalid_request_error`); the SDK's class name otherwise.
+    type: error.rawType ?? error.type,
+    code: error.code ?? null,
+    status: error.statusCode ?? null,
+    requestId: error.requestId ?? null,
+    message: sensitive.reduce(
+      (text, [pattern, mask]) => text.replace(pattern, mask),
+      error.message,
+    ),
+  };
+}
+
+/**
+ * Billing's Stripe calls through the official SDK, pinned to `stripeApiVersion`. A failed Stripe
+ * request is logged here with `stripeFailure` and thrown on unchanged, so callers answer with their
+ * usual generic failure and Stripe's message never reaches a client.
+ */
+export function createStripeBilling(
+  config: StripeConfig,
+  client?: Stripe,
+  log: (message: string, failure: ReturnType<typeof stripeFailure>) => void = console.error,
+): StripeBilling {
   const stripe =
     client ??
     new Stripe(config.secretKey, {
@@ -81,6 +116,16 @@ export function createStripeBilling(config: StripeConfig, client?: Stripe): Stri
       maxNetworkRetries: 2,
       timeout: 20_000,
     });
+  async function attempt<T>(operation: string, request: () => Promise<T>) {
+    try {
+      return await request();
+    } catch (error) {
+      // Other errors (a timeout of our own, a bug) keep the generic service log.
+      if (error instanceof Stripe.errors.StripeError)
+        log("Stripe request failed", stripeFailure(operation, error));
+      throw error;
+    }
+  }
   const read = (subscription: Stripe.Subscription) =>
     seatSubscription(subscription, config.seatPriceId);
   const metadata = (organizationId: string) => ({ organization_id: organizationId });
@@ -92,75 +137,87 @@ export function createStripeBilling(config: StripeConfig, client?: Stripe): Stri
         metadata: metadata(input.organizationId),
       };
       if (input.email) params.email = input.email;
-      const customer = await stripe.customers.create(params, { idempotencyKey });
+      const customer = await attempt("customers.create", () =>
+        stripe.customers.create(params, { idempotencyKey }),
+      );
       return customer.id;
     },
     async subscriptions(customerId) {
-      const list = await stripe.subscriptions.list({
-        customer: customerId,
-        status: "all",
-        limit: 100,
-      });
+      const list = await attempt("subscriptions.list", () =>
+        stripe.subscriptions.list({ customer: customerId, status: "all", limit: 100 }),
+      );
       return list.data.map(read);
     },
     async createTrialSubscription(input, idempotencyKey) {
-      const subscription = await stripe.subscriptions.create(
-        {
-          customer: input.customerId,
-          items: [{ price: config.seatPriceId, quantity: input.seats }],
-          trial_end: seconds(input.trialEnd),
-          trial_settings: { end_behavior: { missing_payment_method: "pause" } },
-          payment_settings: { save_default_payment_method: "on_subscription" },
-          metadata: metadata(input.organizationId),
-        },
-        { idempotencyKey },
+      const subscription = await attempt("subscriptions.create", () =>
+        stripe.subscriptions.create(
+          {
+            customer: input.customerId,
+            items: [{ price: config.seatPriceId, quantity: input.seats }],
+            trial_end: seconds(input.trialEnd),
+            trial_settings: { end_behavior: { missing_payment_method: "pause" } },
+            payment_settings: { save_default_payment_method: "on_subscription" },
+            metadata: metadata(input.organizationId),
+          },
+          { idempotencyKey },
+        ),
       );
       return read(subscription);
     },
     async setSeats({ subscriptionId, seats }) {
-      const current = read(await stripe.subscriptions.retrieve(subscriptionId));
-      const subscription = await stripe.subscriptions.update(subscriptionId, {
-        items: [
-          current.seatItem
-            ? { id: current.seatItem.id, quantity: seats }
-            : { price: config.seatPriceId, quantity: seats },
-        ],
-        proration_behavior: "create_prorations",
-      });
+      const current = read(
+        await attempt("subscriptions.retrieve", () =>
+          stripe.subscriptions.retrieve(subscriptionId),
+        ),
+      );
+      const subscription = await attempt("subscriptions.update", () =>
+        stripe.subscriptions.update(subscriptionId, {
+          items: [
+            current.seatItem
+              ? { id: current.seatItem.id, quantity: seats }
+              : { price: config.seatPriceId, quantity: seats },
+          ],
+          proration_behavior: "create_prorations",
+        }),
+      );
       return read(subscription);
     },
     async cancel(subscriptionId) {
       return read(
-        await stripe.subscriptions.cancel(subscriptionId, { invoice_now: false, prorate: false }),
+        await attempt("subscriptions.cancel", () =>
+          stripe.subscriptions.cancel(subscriptionId, { invoice_now: false, prorate: false }),
+        ),
       );
     },
     async hasPaidInvoice(customerId) {
-      const invoices = await stripe.invoices.list({
-        customer: customerId,
-        status: "paid",
-        limit: 100,
-      });
+      const invoices = await attempt("invoices.list", () =>
+        stripe.invoices.list({ customer: customerId, status: "paid", limit: 100 }),
+      );
       return invoices.data.some((invoice) => invoice.amount_paid > 0);
     },
     async checkout(input) {
-      const session = await stripe.checkout.sessions.create({
-        mode: "subscription",
-        customer: input.customerId,
-        client_reference_id: input.organizationId,
-        line_items: [{ price: config.seatPriceId, quantity: input.seats }],
-        subscription_data: { metadata: metadata(input.organizationId) },
-        metadata: metadata(input.organizationId),
-        success_url: input.returnURL,
-        cancel_url: input.returnURL,
-      });
+      const session = await attempt("checkout.sessions.create", () =>
+        stripe.checkout.sessions.create({
+          mode: "subscription",
+          customer: input.customerId,
+          client_reference_id: input.organizationId,
+          line_items: [{ price: config.seatPriceId, quantity: input.seats }],
+          subscription_data: { metadata: metadata(input.organizationId) },
+          metadata: metadata(input.organizationId),
+          success_url: input.returnURL,
+          cancel_url: input.returnURL,
+        }),
+      );
       if (!session.url) throw new Error("Stripe returned a Checkout Session without a URL.");
       return session.url;
     },
     async portal(input) {
-      const session = await stripe.billingPortal.sessions.create({
-        customer: input.customerId,
-        return_url: input.returnURL,
-      });
+      const session = await attempt("billingPortal.sessions.create", () =>
+        stripe.billingPortal.sessions.create({
+          customer: input.customerId,
+          return_url: input.returnURL,
+        }),
+      );
       return session.url;
     },
     async event(payload, signature): Promise<StripeBillingEvent> {
