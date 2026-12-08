@@ -43,6 +43,7 @@ import { queryKeys } from "@/queries/keys";
 import { unreadCountsOptions } from "@/queries/messaging/unread/read-state";
 import { useUpdateAccountNotificationPreferences } from "@/queries/notifications/preferences";
 import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
+import { trialExpiryDelay } from "@/queries/organizations/trial-expiry";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
 import type { LucideIcon } from "lucide-react";
@@ -61,6 +62,23 @@ export function WorkspaceFrame({
   children: ReactNode;
 }) {
   const organization = useQuery(currentOrganizationQueryOptions(organizationId));
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    const delay = trialExpiryDelay(organization.data?.billing, organization.dataUpdatedAt);
+    if (delay === null || !organizationId || organization.error) return;
+    const timer = setTimeout(() => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.organizationSummary(organizationId),
+      });
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [
+    organizationId,
+    organization.data,
+    organization.dataUpdatedAt,
+    organization.error,
+    queryClient,
+  ]);
   const actorId = organization.data?.actorId;
   const presence = useActorPresence(actorId ? [actorId] : [], "self");
   // The rail shows only whether there is any; the frame re-renders when that flips.

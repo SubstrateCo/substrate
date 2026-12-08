@@ -4,6 +4,7 @@ import { redirect } from "@tanstack/react-router";
 import { isAccessFailure, isBillingRequired } from "@/api/access-failure";
 import { queryKeys } from "@/queries/keys";
 import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
+import { trialExpiryDelay } from "@/queries/organizations/trial-expiry";
 
 const trustUntilInvalidated = { staleTime: Infinity };
 
@@ -21,8 +22,12 @@ export async function requireActiveOrganization(
   if (!organizationId) throw redirect({ to: redirectTo });
   try {
     const query = currentOrganizationQueryOptions(organizationId);
+    const cached = queryClient.getQueryState(query.queryKey);
+    const trialExpired = trialExpiryDelay(cached?.data?.billing, cached?.dataUpdatedAt ?? 0) === 0;
     const organization = await queryClient.query(
-      options?.fresh ? query : { ...query, ...trustUntilInvalidated },
+      options?.fresh || trialExpired
+        ? { ...query, staleTime: 0 }
+        : { ...query, ...trustUntilInvalidated },
     );
     const apps = options?.userId && queryKeys.organizationApps(organizationId, options.userId);
     if (apps && queryClient.getQueryData(apps) === undefined)
