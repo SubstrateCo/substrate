@@ -18,6 +18,7 @@ import {
   ConflictError,
   ValidationError,
 } from "../../../errors";
+import { chosenThread } from "../../mcp/execution/turn";
 import { messageFiles } from "../../mcp/files";
 import { mcpMessagingQueries } from "../../mcp/messaging/messaging";
 import { replyConversation } from "../../mcp/messaging/publishing";
@@ -29,6 +30,7 @@ import { askOwner } from "../requests/requests";
 import { decidedRequestContext } from "../requests/results";
 import { subscriptionItemContext } from "../subscriptions/context";
 import { externalInboxItems } from "./inbox.schema";
+import { checkOwnerItem } from "./owner-item";
 import { and, asc, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 
 type Row = typeof externalInboxItems.$inferSelect;
@@ -38,8 +40,8 @@ const threadCap = mcpTools.read_thread.input.shape.limit.unwrap().unwrap().maxVa
 
 const openStates: InboxState[] = ["unhandled", "in_progress"];
 
-const oneTarget =
-  "Set itemId to answer an inbox item, or to to post in another thread: one of them, not both. Only an item without a thread of its own, such as a subscription item, takes both: to says where to post.";
+const noTarget =
+  "Set itemId to answer an inbox item, or to to post somewhere else. With both, the reply posts at to and marks the item handled.";
 
 const revisionNeeded =
   "This item collects events. Pass expectedRevision from get_item_context, so that you do not miss an event.";
@@ -157,23 +159,25 @@ export function externalInboxTools(ctx: RepositoryContext, assistant: ExternalAs
   }
 
   /**
-   * The thread a reply posts in: the `to` thread, or the item's own. `to` with an item is for an
-   * item without a thread of its own, such as a subscription item.
+   * Where a reply posts, as an agent's reply: the `to` place, or the item's own thread, as a turn's.
+   * topLevel posts a new top-level message there instead (the agents' `chosenThread`).
    */
-  async function replyTarget(input: ExternalToolInput<"reply">, row: Row | null) {
-    if (input.to) {
-      if (row?.sourceRef.messageId) throw new ValidationError(oneTarget);
+  async function replyTarget(
+    input: ExternalToolInput<"reply">,
+    row: Row | null,
+  ): Promise<{ conversationId: string; threadId: string | null }> {
+    const topLevel = input.topLevel ?? false;
+    if (input.to)
       return {
         conversationId: await replyConversation(ctx, input.to),
-        threadId: input.to.threadId,
+        threadId: chosenThread(input.to, topLevel),
       };
-    }
     const place = row?.sourceRef.messageId ? await messagePlace(row.sourceRef.messageId) : null;
     if (!place)
       throw new ValidationError(
         `Item ${row?.id} has no thread you can answer in. Post with to instead, with itemId and expectedRevision to mark the item handled.`,
       );
-    return place;
+    return topLevel ? { conversationId: place.conversationId, threadId: null } : place;
   }
 
   /**
@@ -244,17 +248,22 @@ export function externalInboxTools(ctx: RepositoryContext, assistant: ExternalAs
     },
 
     async reply(input: ExternalToolInput<"reply">): Promise<ExternalToolOutput<"reply">> {
-      if (!input.itemId && !input.to) throw new ValidationError(oneTarget);
+      if (!input.itemId && !input.to) throw new ValidationError(noTarget);
       const row = input.itemId ? await loadItem(input.itemId) : null;
       // Before anything is posted.
       if (row) checkRevision(row, input.expectedRevision);
+      // What an agent's background turn may not do (publishingTools.reply): ask the owner, or
+      // share files with the destination's readers. A post with to stays open to every item.
+      if (input.ask) checkOwnerItem(row, "reply with ask");
+      if (input.attachments?.length) checkOwnerItem(row, "reply with attachments");
       const target = await replyTarget(input, row);
       const message = await sendMessageAs(
         ctx,
         identity,
         { actor: { entityId: assistant.actorEntityId, type: "agent" }, authorName: assistant.name },
         {
-          ...target,
+          conversationId: target.conversationId,
+          threadId: target.threadId ?? undefined,
           body: input.body,
           requestId: input.requestId,
           // The executor claimed this request's ledger row, and a replay never reaches the handler.
@@ -309,7 +318,7 @@ export function externalInboxTools(ctx: RepositoryContext, assistant: ExternalAs
       const questionId = input.ask
         ? await askOwner(ctx, assistant, input.ask, {
             conversationId: message.conversationId,
-            threadId: target.threadId,
+            threadId: message.threadId,
             anchorMessageId: message.id,
             sourceItemId: row?.id ?? null,
           })
@@ -317,7 +326,7 @@ export function externalInboxTools(ctx: RepositoryContext, assistant: ExternalAs
       return {
         messageId: message.id,
         conversationId: message.conversationId,
-        threadId: target.threadId,
+        threadId: message.threadId,
         createdAt: message.createdAt.toISOString(),
         handledItemId,
         questionId,

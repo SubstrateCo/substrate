@@ -1,10 +1,14 @@
+import { localTools } from "./local.ts";
 import {
+  externalDeniedTools,
+  externalDerivedTools,
   externalServerTools,
   leaseTools,
   localToolCall,
   mcpCall,
   mcpTools,
   toolCallPolicy,
+  type McpToolName,
 } from "./registry.ts";
 import { retiredToolHint, retiredTools } from "./retired.ts";
 import type { ToolDefinition } from "./shared.ts";
@@ -87,31 +91,68 @@ test("only keeper sessions can update memory", () => {
   expect(leaseTools("keeper", ["tasks", "crm"])).toEqual(["update_memory"]);
 });
 
-test("external assistants cannot call device, own-work, approval or turn-bound tools", () => {
-  for (const tool of [
-    "save_handoff",
-    "remember",
-    "wake_me",
-    "subscribe",
-    "move_messages",
-    "share_record",
-    "get_me",
-    "reply",
-    "upload_file",
+/**
+ * The external policy of every server tool. A new tool fails this test until someone decides how
+ * an assistant gets it: at once, after approval, through a derived direct tool, or denied with a
+ * reason.
+ */
+const externalTable = {
+  approval: ["delete_records", "delete_table_rows", "move_messages"],
+  derived: ["list_subscriptions", "reply", "subscribe", "unsubscribe", "update_subscription"],
+  denied: [
+    "cancel_wake",
+    "create_routine",
+    "delete_routine",
     "download_file",
+    "get_me",
+    "list_my_work",
+    "list_routines",
+    "list_wakes",
+    "update_routine",
+    "upload_file",
+    "wake_me",
+  ],
+};
+
+/** The external policy that the table above gives a server tool. */
+function tabled(name: string) {
+  if (externalTable.approval.includes(name)) return "approval";
+  if (externalTable.derived.includes(name) || externalTable.denied.includes(name)) return "deny";
+  return "allow";
+}
+
+// SAFETY: Object.keys reads the statically defined registry.
+const allTools = Object.keys(mcpTools) as McpToolName[];
+
+test("every server tool has one decided external policy", () => {
+  const server = allTools.filter((name) => mcpTools[name].scope === "server");
+  const derived: readonly string[] = externalDerivedTools;
+  const denied = Object.keys(externalDeniedTools);
+  const table: typeof externalTable = {
+    approval: server.filter((name) => toolCallPolicy(name, "external") === "approval").toSorted(),
+    derived: server.filter((name) => derived.includes(name)).toSorted(),
+    denied: server.filter((name) => denied.includes(name)).toSorted(),
+  };
+  expect(table).toEqual(externalTable);
+  // Every other server tool runs at once. Derived and denied tools are not reachable by execute.
+  for (const name of server) expect(toolCallPolicy(name, "external")).toBe(tabled(name));
+  // Local tools need the home device.
+  for (const name of allTools.filter((tool) => Object.hasOwn(localTools, tool)))
+    expect(toolCallPolicy(name, "external")).toBe("deny");
+});
+
+test("an assistant gets the tools an interactive turn adds, and waits for the owner as agents do", () => {
+  for (const tool of [
     "create_channel",
+    "share_record",
+    "attach_file",
+    "settle_thread",
+    "edit_message",
+    "list_notifications",
   ] as const)
-    expect(toolCallPolicy(tool, "external")).toBe("deny");
-});
-
-test("external assistants call plain reads and writes at once", () => {
-  for (const tool of ["search", "read_thread", "create_task", "create_contact"] as const)
     expect(toolCallPolicy(tool, "external")).toBe("allow");
-});
-
-test("external assistants propose the calls that wait for the owner, as agents do", () => {
-  for (const tool of ["delete_records", "delete_table_rows"] as const)
-    expect(toolCallPolicy(tool, "external")).toBe("approval");
+  const waiting = allTools.filter((name) => toolCallPolicy(name, "external") === "approval");
+  for (const tool of waiting) expect(toolCallPolicy(tool, "agent")).toBe("approval");
 });
 
 test("external server tools follow the policy and leave out tools of disabled apps", () => {

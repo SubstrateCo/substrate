@@ -15,7 +15,7 @@ import {
   type ExternalToolArguments,
   type ExternalToolResult,
 } from "../execution/execution";
-import { assistantDm, externalAssistant } from "../inbox/test-support";
+import { assistantDm, externalAssistant, inboxOf } from "../inbox/test-support";
 import type { ExternalFileStorage, StoredUploadBytes } from "./files";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -54,6 +54,11 @@ async function call<T = ExternalToolResult>(
   return result as T;
 }
 
+/** The assistant's newest item: its owner's latest direct message. */
+async function dmItem(assistant: Assistant) {
+  return (await inboxOf(f, assistant.id)).at(-1)!.id;
+}
+
 const declared = { fileName: "notes.csv", contentType: "text/csv", byteSize: 12 };
 
 /** The bytes the server verified and stored for an upload, as its completion hands them over. */
@@ -82,7 +87,7 @@ async function uploaded(assistant: Assistant) {
 test("an assistant uploads a file and sends it with a reply that its readers can open", async () => {
   const assistant = await externalAssistant(f);
   const dm = await assistantDm(f, assistant);
-  const root = await f.messaging("alice").sendMessage(dm.id, "Send me the notes");
+  await f.messaging("alice").sendMessage(dm.id, "Send me the notes");
   const { upload, file } = await uploaded(assistant);
   expect(upload).toMatchObject({
     uploadUrl: expect.stringMatching(/^https:\/\/storage\.test\/upload\//),
@@ -100,7 +105,7 @@ test("an assistant uploads a file and sends it with a reply that its readers can
   expect(stored).toMatchObject({ uploadedByActorEntityId: assistant.actorId, publishedAt: null });
   const input = {
     requestId: crypto.randomUUID(),
-    to: { conversationId: dm.id, threadId: root.id },
+    itemId: await dmItem(assistant),
     body: "",
     attachments: [file.file],
   };
@@ -145,14 +150,14 @@ test("an upload over the size limit or with a malformed type is refused before i
 test("an upload that never completed cannot be sent, and completing needs its stored bytes", async () => {
   const assistant = await externalAssistant(f);
   const dm = await assistantDm(f, assistant);
-  const root = await f.messaging("alice").sendMessage(dm.id, "Send it");
+  await f.messaging("alice").sendMessage(dm.id, "Send it");
   const upload = await call<ExternalToolOutput<"create_upload">>(assistant, "create_upload", {
     requestId: crypto.randomUUID(),
     ...declared,
   });
   const reply = call(assistant, "reply", {
     requestId: crypto.randomUUID(),
-    to: { conversationId: dm.id, threadId: root.id },
+    itemId: await dmItem(assistant),
     body: "",
     attachments: [{ type: "uploaded_file", fileId: upload.uploadId }],
   });
@@ -187,7 +192,7 @@ test("an assistant cannot complete another assistant's upload, even of the same 
 test("files from a message the assistant cannot read are refused for replies and URLs", async () => {
   const assistant = await externalAssistant(f);
   const dm = await assistantDm(f, assistant);
-  const root = await f.messaging("alice").sendMessage(dm.id, "Forward Bob's file");
+  await f.messaging("alice").sendMessage(dm.id, "Forward Bob's file");
   const hidden = await f
     .messaging("bob")
     .createConversation({ kind: "channel", name: "bob-only", private: true });
@@ -199,7 +204,7 @@ test("files from a message the assistant cannot read are refused for replies and
   };
   const reply = call(assistant, "reply", {
     requestId: crypto.randomUUID(),
-    to: { conversationId: dm.id, threadId: root.id },
+    itemId: await dmItem(assistant),
     body: "",
     attachments: [source],
   });
@@ -232,7 +237,9 @@ test("get_file_url signs a short-lived URL for a file the assistant can read", a
 test("statements per upload, completion and reply; a reply without files reads no file table", async () => {
   const assistant = await externalAssistant(f);
   const dm = await assistantDm(f, assistant);
-  const root = await f.messaging("alice").sendMessage(dm.id, "Notes?");
+  await f.messaging("alice").sendMessage(dm.id, "Notes?");
+  await f.messaging("alice").sendMessage(dm.id, "And the file?");
+  const [first, second] = await inboxOf(f, assistant.id);
   const fileTables = /"(stored_files|message_attachments|file_uploads)"/;
   const measured = async (
     name: string,
@@ -245,7 +252,7 @@ test("statements per upload, completion and reply; a reply without files reads n
   };
   const plain = await measured("reply", {
     requestId: crypto.randomUUID(),
-    to: { conversationId: dm.id, threadId: root.id },
+    itemId: first!.id,
     body: "No files",
   });
   expect(plain.queries.filter((query) => fileTables.test(query))).toEqual([]);
@@ -258,7 +265,7 @@ test("statements per upload, completion and reply; a reply without files reads n
   );
   const withFile = await measured("reply", {
     requestId: crypto.randomUUID(),
-    to: { conversationId: dm.id, threadId: root.id },
+    itemId: second!.id,
     body: "",
     attachments: [{ type: "uploaded_file", fileId: uploadId }],
   });

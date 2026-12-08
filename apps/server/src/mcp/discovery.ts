@@ -1,5 +1,8 @@
 import type { ToolDefinition } from "@substrate/contracts/agent-tools/tools";
-import { externalExecuteInput } from "@substrate/contracts/external-assistants";
+import {
+  externalExecuteInput,
+  externalToolSchemas,
+} from "@substrate/contracts/external-assistants";
 import type { JsonObject } from "@substrate/contracts/harness-runtime";
 import {
   executeTool,
@@ -21,14 +24,17 @@ export const discoveryTools = {
     ...executeTool,
     input: externalExecuteInput,
     description:
-      "Run one operation by exact name and input object. Load its schema with search first. This is a typed call, not JavaScript. The operation's access, approval and retry rules apply. Pass itemId, the inbox item you work on: a call that waits for your owner's approval shows in that item's thread.",
+      "Run one operation by exact name and input object. Load its schema with search first. This is a typed call, not JavaScript. The operation's access, approval and retry rules apply. Pass itemId, the inbox item you work on: a call that waits for your owner's approval shows in that item's thread, and a call that runs only for your owner's own request needs an open item from your owner.",
     output: z.record(z.string(), z.json()),
   },
 } satisfies Record<string, ToolDefinition>;
 
 const discoverable = new WeakMap<ToolDefinition, DiscoverableTool>();
 
-/** A tool as search reads it. Only an object output is published: clients read its fields. */
+/**
+ * A tool as search reads it. Only an object output is published: clients read its fields. Its
+ * schemas name the assistants' own tools where an agent's name tools of the local folder.
+ */
 function discoverableTool(tool: ToolDefinition) {
   let found = discoverable.get(tool);
   if (!found) {
@@ -37,6 +43,7 @@ function discoverableTool(tool: ToolDefinition) {
       description: tool.description,
       input: tool.input,
       output: tool.output instanceof z.ZodObject ? tool.output : undefined,
+      schemas: externalToolSchemas(tool),
     };
     discoverable.set(tool, found);
   }

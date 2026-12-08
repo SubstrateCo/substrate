@@ -115,35 +115,21 @@ test("the first answered item tells the owner's clients once, so the setup check
   expect(await answer(items[1]!.id)).toHaveLength(0);
 });
 
-test("tools the external policy denies are refused before they write", async () => {
+test("tools the external policy denies are refused with their reason, before they write", async () => {
   const assistant = await externalAssistant(f);
-  const project = await f.forActor(f.alice).projects.create({ name: "Work" });
-  const task = await call<McpOutput<"create_task">>(assistant, "create_task", {
-    requestId: crypto.randomUUID(),
-    projectId: project.entityId,
-    title: "Keep me",
-  });
   const denied = {
-    share_record: {
-      requestId: crypto.randomUUID(),
-      recordId: project.entityId,
-      actorId: f.bob,
-      level: "edit",
-    },
-    move_messages: { requestId: crypto.randomUUID(), messageIds: [task.id], to: "top_level" },
-    create_routine: {},
-    upload_file: {},
+    create_routine: "The assistant's own platform schedules its work",
+    wake_me: "The assistant's own platform schedules its work",
+    upload_file: "create_upload",
+    list_my_work: "get_inbox",
   };
-  for (const [name, input] of Object.entries(denied)) {
-    const error = await rejection(call(assistant, name, input));
+  for (const [name, reason] of Object.entries(denied)) {
+    const error = await rejection(call(assistant, name, {}));
     expect(error).toBeInstanceOf(ValidationError);
-    expect(error.message).toBe(
-      `${name} is not available to external assistants. Ask your owner to do this step in Substrate.`,
-    );
+    expect(error.message).toStartWith(`${name} is not available to external assistants.`);
+    expect(error.message).toContain(reason);
   }
-  const [kept] = await f.db.select().from(entities).where(eq(entities.entityId, task.id));
-  expect(kept!.deletedAt).toBeNull();
-  expect(await f.db.select().from(idempotentRequests)).toHaveLength(1);
+  expect(await f.db.select().from(idempotentRequests)).toEqual([]);
 });
 
 test("a tool of an app that is off for the organization or for the assistant is refused", async () => {

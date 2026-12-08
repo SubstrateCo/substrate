@@ -66,25 +66,54 @@ export type McpInput<K extends McpToolName> = z.output<(typeof mcpTools)[K]["inp
 export type McpOutput<K extends McpToolName> = z.output<(typeof mcpTools)[K]["output"]>;
 
 /**
- * Server tools that an external assistant cannot call, although no flag rules them out. Most are
- * flagged too; the set keeps them out if a flag changes.
+ * Server tools that an external assistant calls as a direct tool of the same name, whose definition
+ * derives from this registry's (external-assistants/tools.ts) with inbox items in place of turns.
+ * Through execute they are denied, so that each has one entry point.
  */
-const externalDeniedTools: ReadonlySet<McpToolName> = new Set<McpToolName>([
-  // External assistants have their own reply, which answers inbox items.
+export const externalDerivedTools = [
   "reply",
-  // Reads a file from the agent's local folder, and runs only in a live turn. External assistants
-  // upload with their own create_upload and complete_upload.
-  "upload_file",
-  // The host saves the bytes into the agent's working folder; a remote assistant has none and
-  // gets a short-lived download URL from its own get_file_url.
-  "download_file",
-  // Runs only in a live turn.
-  "create_channel",
+  "subscribe",
+  "update_subscription",
+  "unsubscribe",
+  "list_subscriptions",
+] as const satisfies readonly ServerToolName[];
+
+const platformSchedules =
+  "The assistant's own platform schedules its work: Substrate keeps no routines or wakes for it.";
+
+/**
+ * Server tools that an external assistant cannot call, with the reason. An assistant has an
+ * agent's access, so each reason is a control or a place the assistant lacks, or a tool it has
+ * instead. Local tools need the home device and are denied by their scope.
+ */
+export const externalDeniedTools = {
+  upload_file:
+    "Reads a file from the agent's local folder. An assistant has no folder: it uploads with create_upload and complete_upload.",
+  download_file:
+    "Saves a file into the agent's local folder. An assistant has no folder: get_file_url gives it a short-lived download URL.",
+  get_me: "get_overview returns the same identity, with the apps, guidance and receiving.",
+  list_my_work:
+    "Lists the agent's turns. An assistant has no turns: get_inbox with state all lists its handled items.",
+  list_routines: platformSchedules,
+  create_routine: platformSchedules,
+  update_routine: platformSchedules,
+  delete_routine: platformSchedules,
+  wake_me: platformSchedules,
+  list_wakes: platformSchedules,
+  cancel_wake: platformSchedules,
+} as const satisfies Partial<Record<ServerToolName, string>>;
+
+const externalUnavailable: ReadonlySet<string> = new Set([
+  ...externalDerivedTools,
+  ...Object.keys(externalDeniedTools),
 ]);
 
 /**
- * One execution policy for every transport. Interfaces and external assistants deny calls that
- * agents must propose: external assistants have no approval flow yet.
+ * One execution policy for every transport. Interfaces deny calls that agents must propose.
+ * External assistants have an agent's access: a call that needs approval waits for the owner as an
+ * external request. A liveTurnOnly tool runs for an agent only in an interactive turn, and for an
+ * assistant only for an open inbox item that its owner's own action created; the external executor
+ * checks that item (requireOwnerItem), as decideToolCall checks the turn.
  */
 export function toolCallPolicy(
   name: McpToolName,
@@ -92,10 +121,7 @@ export function toolCallPolicy(
 ): "allow" | "approval" | "deny" {
   const tool: ToolDefinition & { scope: ToolScope } = mcpTools[name];
   if (caller === "external") {
-    const unavailable = tool.scope !== "server" || externalDeniedTools.has(name);
-    const needsTurn = tool.agentOnly || tool.ownWork || tool.liveTurnOnly;
-    if (unavailable || needsTurn) return "deny";
-    // The call waits for the owner as an external request, as an agent's waits as a proposal.
+    if (tool.scope !== "server" || externalUnavailable.has(name)) return "deny";
     return tool.approval === "owner" ? "approval" : "allow";
   }
   if (

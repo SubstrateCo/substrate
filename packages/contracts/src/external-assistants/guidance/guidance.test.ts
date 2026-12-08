@@ -134,6 +134,8 @@ const internalOnly = [
   /<item/,
   /\binteractive turn/i,
   /\bbackground turn/i,
+  /\b(this|extra|later|your) turn\b/i,
+  /\bturn's\b/i,
   /\bAPPROVAL_PENDING\b/,
   /\bharness/i,
 ];
@@ -186,9 +188,11 @@ function namesTool(text: string, name: string) {
 }
 
 test("no external text teaches a tool that external callers cannot call", () => {
-  expect(deniedTools).toContain("share_record");
-  // The agents' own-work tools without a direct tool of their name stay denied.
+  // The assistant's platform schedules its work, and it has no local folder.
   expect(deniedTools).toContain("create_routine");
+  expect(deniedTools).toContain("upload_file");
+  // Tools that an interactive turn adds are open for an owner item; derived tools are direct.
+  expect(deniedTools).not.toContain("share_record");
   expect(deniedTools).not.toContain("subscribe");
   const texts = {
     policy: externalPolicy,
@@ -219,6 +223,22 @@ test("deletions are taught as waiting for the owner, and questions as reply with
     "substrate-messaging",
   ]);
   expect(teaching(/are not offered to you|Ask your owner to delete/)).toEqual([]);
+});
+
+test("what an agent does only in an interactive turn is taught with the owner's item", () => {
+  const texts = externalSkills(allApps).map((skill) => [skill.name, skill.content] as const);
+  const teaching = (pattern: RegExp) =>
+    texts.flatMap(([source, text]) => (pattern.test(text) ? [source] : [])).toSorted();
+  expect(teaching(/only for an open inbox item from your owner, passed as itemId/)).toEqual([
+    "substrate-crm",
+    "substrate-messaging",
+    "substrate-records",
+    "substrate-search",
+    "substrate-tables",
+    "substrate-tasks",
+  ]);
+  // The opened tools keep the agents' own text.
+  expect(teaching(/You cannot (create channels|settle threads|edit a message)/)).toEqual([]);
 });
 
 test("every substitution still finds its text in the source", () => {

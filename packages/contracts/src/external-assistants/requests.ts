@@ -51,7 +51,7 @@ export const externalExecuteInput = executeInput.extend({
     .uuid()
     .optional()
     .describe(
-      "The inbox item you work on. Pass it with every write: a call that waits for your owner's approval shows in that item's thread.",
+      "The inbox item you work on. Pass it with every write: a call that waits for your owner's approval shows in that item's thread, and a call that runs only for your owner's own request needs an open item from your owner.",
     ),
 });
 

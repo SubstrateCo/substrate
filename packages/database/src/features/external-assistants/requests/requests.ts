@@ -126,7 +126,8 @@ export async function askOwner(
   ask: z.output<typeof agentAsk>,
   place: {
     conversationId: string;
-    threadId: string;
+    /** Null under a top-level message: the message itself anchors the question. */
+    threadId: string | null;
     anchorMessageId: string;
     sourceItemId: string | null;
   },

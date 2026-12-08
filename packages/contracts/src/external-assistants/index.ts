@@ -41,6 +41,7 @@ export {
   inboxReasons,
   inboxSourceRef,
   inboxStates,
+  ownerInboxReasons,
   type InboxItem,
   type InboxItemInput,
   type InboxReason,
@@ -106,3 +107,4 @@ export {
   type ExternalRequestView,
   type ExternalVisibleRequestView,
 } from "./requests.ts";
+export { externalServerTool, externalToolSchemas, ownerItemRule } from "./descriptions.ts";

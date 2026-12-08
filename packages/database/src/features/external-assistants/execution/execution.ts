@@ -1,6 +1,7 @@
 import { agentApps } from "@substrate/contracts/agent-tools";
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import {
+  externalDeniedTools,
   mcpTools,
   toolApps,
   toolCallPolicy,
@@ -44,6 +45,7 @@ import { requireMessage } from "../../messaging/access";
 import { messageChangeHints } from "../../realtime/routing";
 import { externalFileTools, requireOwnUpload, type ExternalFileStorage } from "../files/files";
 import type { ExternalAssistantIdentity } from "../identity/repository";
+import { requireOwnerItem } from "../inbox/owner-item";
 import { externalInboxTools } from "../inbox/tools";
 import { proposeExternalCall } from "../requests/requests";
 import { externalSubscriptionTools, requireSubscribeReplay } from "../subscriptions/tools";
@@ -94,8 +96,13 @@ interface ExternalRun {
 const directTools: Record<string, ToolDefinition> = externalToolsFor([]);
 
 /** Why an external assistant cannot run a server tool that the external policy denies. */
-export const deniedToolMessage = (name: string) =>
-  `${name} is not available to external assistants. Ask your owner to do this step in Substrate.`;
+export function deniedToolMessage(name: string) {
+  const reasons: Readonly<Record<string, string>> = externalDeniedTools;
+  const reason = Object.hasOwn(reasons, name)
+    ? reasons[name]
+    : "Ask your owner to do this step in Substrate.";
+  return `${name} is not available to external assistants. ${reason}`;
+}
 
 const unknownTool = (name: string) =>
   new ValidationError(
@@ -104,8 +111,9 @@ const unknownTool = (name: string) =>
 
 /**
  * Runs one tool call of an external assistant, in one transaction, as the assistant's actor with
- * its owner's access. The call has no turn: no lease, no proposal and no local tool. Server tools
- * run only when the external policy allows them and their apps are on for the assistant. A call
+ * its owner's access. The call has no turn: no lease and no local tool. Server tools run only when
+ * the external policy allows them and their apps are on for the assistant; a call that needs
+ * approval waits for the owner, and a liveTurnOnly tool runs only for the owner's open item. A call
  * with a requestId runs once; a retry returns the stored result while the assistant can still see
  * what it names.
  */
@@ -235,6 +243,11 @@ async function runServerTool(
   if (tool === "create_task" && mcpTools.create_task.input.parse(input).sourceRecordId)
     await run.requireApps(["crm"]);
   if (policy === "approval") return proposeCall(run, tool, input, itemId);
+  // An agent runs these only in an interactive turn; an assistant only for its owner's open item.
+  // Checked before a replay too, as an agent's turn is.
+  const ownerItemId = definition.liveTurnOnly
+    ? await requireOwnerItem(run.tx, run.assistant, itemId, tool)
+    : undefined;
   return once(run, {
     operation: tool,
     requestId: requestIdOf(input),
@@ -245,7 +258,7 @@ async function runServerTool(
         ctx,
         run.identity,
         run.agent,
-        { kind: "external" },
+        { kind: "external", ownerItemId },
         run.options.reader,
       );
       // SAFETY: the handler for `tool` takes McpInput of `tool`.

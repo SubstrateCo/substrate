@@ -7,14 +7,14 @@ import {
   id,
   page,
   pageInput,
-  requestId,
   timestamp,
   type ToolDefinition,
 } from "../agent-tools/tools/shared.ts";
 import { proposalOutcome } from "../agent-work/requests/proposals.ts";
 import { appIds } from "../apps/index.ts";
-import { discussionTypes, entityTypes } from "../records/registry.ts";
+import { entityTypes } from "../records/registry.ts";
 import { signalUrlStatuses } from "./configuration.ts";
+import { adaptText, ownerItemRule, type TextChange } from "./descriptions.ts";
 import { externalFileTools } from "./file-tools.ts";
 import { inboxItem } from "./inbox.ts";
 import { externalProviders } from "./providers.ts";
@@ -22,6 +22,27 @@ import { externalRequestKinds, externalRequestStatuses } from "./requests.ts";
 import { z } from "zod";
 
 const signalUrlStatus = z.enum(signalUrlStatuses);
+
+const agentReply = messagingTools.reply;
+
+/** Changes from the agents' reply description to the assistants': inbox items for turns. */
+export const replyDescriptionChanges: readonly TextChange[] = [
+  [
+    "Without a target it replies in the turn's thread; in a DM, in the thread of your owner's latest message.",
+    "Give itemId to answer an inbox item: without to, the reply goes in the item's thread, and the item becomes handled.",
+  ],
+  [
+    " A background turn without a thread, such as a routine run, already posts at the top level.",
+    " An item without a thread of its own, such as a subscription item, needs to.",
+  ],
+  ["then end your turn.", "then end the item. The answer arrives as an answer inbox item."],
+  ["and only in an interactive turn.", `and ${ownerItemRule}.`],
+];
+
+/** Changes to the agents' topLevel description. */
+export const replyTopLevelChanges: readonly TextChange[] = [
+  ["the turn's own conversation", "the item's conversation"],
+];
 
 /** A message as read_thread shapes it, without the records it references. */
 const message = z.object({
@@ -154,30 +175,18 @@ export const externalStaticTools = {
     }),
   },
   reply: {
-    targets: [
-      { field: "to.conversationId", access: "conversation" },
-      { field: "to.recordId", access: "view", type: discussionTypes },
-      ...messagingTools.reply.targets.filter((target) => target.field.startsWith("attachments")),
-    ],
-    publishes: [
-      {
-        kind: "message",
-        id: "messageId",
-        conversationId: "conversationId",
-        threadId: "threadId",
-        body: "body",
-      },
-    ],
-    title: "Reply",
-    description:
-      "Post your answer. Replies always go in a thread, never at the top level. Give itemId to answer an inbox item: the reply goes in that item's thread, and the item becomes handled. Or give to, with a conversation you can open or a record with a discussion, and the root message of a thread in it, to post elsewhere. Give one of them, not both, except for an item without a thread of its own, such as a subscription item: give itemId and to, and the reply goes to to. For a subscription item, also pass expectedRevision: a reply fails, and posts nothing, when new events joined the item since you read it. A retry with the same requestId returns the same message and posts nothing new.",
-    readOnly: false,
-    idempotent: true,
-    input: z.strictObject({
-      requestId,
+    targets: agentReply.targets,
+    publishes: agentReply.publishes,
+    title: agentReply.title,
+    description: `${adaptText(agentReply.description, replyDescriptionChanges)} For a subscription item, also pass expectedRevision: a reply fails, and posts nothing, when new events joined the item since you read it. A retry with the same requestId returns the same message and posts nothing new.`,
+    readOnly: agentReply.readOnly,
+    idempotent: agentReply.idempotent,
+    input: agentReply.input.extend({
       itemId: id
         .optional()
-        .describe("The inbox item you answer. Leave to out, unless the item has no thread."),
+        .describe(
+          "The inbox item you answer. The reply goes in its thread unless you set to or topLevel, and marks it handled.",
+        ),
       expectedRevision: z
         .number()
         .int()
@@ -185,41 +194,21 @@ export const externalStaticTools = {
         .describe(
           "The item's revision as you last read it. Required when itemId names a subscription item.",
         ),
-      to: z
-        .strictObject({
-          conversationId: id
-            .optional()
-            .describe("A conversation you can open. Set this or recordId."),
-          recordId: id
-            .optional()
-            .describe(
-              "A record whose shared discussion gets the post. Set this or conversationId.",
-            ),
-          threadId: id.describe("The root message of the thread to reply under."),
-        })
-        .optional()
-        .describe(
-          "Another thread to post in. Leave itemId out, unless the item has no thread of its own.",
-        ),
-      body: messagingTools.reply.input.shape.body,
-      attachments: messagingTools.reply.input.shape.attachments.describe(
-        "Files to post with the reply: locators from complete_upload or from readable attachments. Every reader of the destination can open them, even people who cannot open the source. Send only the files your owner asked to share there. body may be empty when you attach files.",
+      to: agentReply.input.shape.to.describe(
+        "Post here instead of the item's own thread. Required without itemId, and for an item without a thread of its own, such as a subscription item.",
       ),
-      ask: messagingTools.reply.input.shape.ask.describe(
+      topLevel: agentReply.input.shape.topLevel.describe(
+        adaptText(agentReply.input.shape.topLevel.description ?? "", replyTopLevelChanges),
+      ),
+      attachments: agentReply.input.shape.attachments.describe(
+        `Files to post with the reply: locators from complete_upload or from readable attachments. Every reader of the destination can open them, even people who cannot open the source. Send only the files your owner asked to share there, and ${ownerItemRule}. body may be empty when you attach files.`,
+      ),
+      ask: agentReply.input.shape.ask.describe(
         "One question for your owner, shown under the reply, with options when the choices are known. Ask only what the workspace cannot settle. The answer arrives later as an inbox item with reason answer.",
       ),
     }),
-    output: z.object({
-      messageId: id,
-      conversationId: id,
-      threadId: id,
-      createdAt: timestamp,
+    output: agentReply.output.extend({
       handledItemId: id.nullable().describe("The item this reply marked handled."),
-      questionId: id
-        .nullable()
-        .default(null)
-        .describe("The question this reply asked with ask, or null."),
-      attachments: fileRefsOmittedByOlderServers,
     }),
   },
   acknowledge_item: {

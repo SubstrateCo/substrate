@@ -15,7 +15,7 @@ export const EXTERNAL_INSTRUCTIONS_HEAD_LIMIT = 512;
 export const externalInstructionsHead =
   "Call get_overview first. " +
   "Work arrives as inbox items: page get_inbox until nextCursor is null, and read each item with get_item_context. " +
-  "Answer only with reply, which posts in a thread, or with acknowledge_item. " +
+  "Answer only with reply or with acknowledge_item. " +
   "Load workflows with get_skill. Find other operations with search, and run them with execute.";
 
 /** Right after the head, for an assistant that connects to several workspaces. */

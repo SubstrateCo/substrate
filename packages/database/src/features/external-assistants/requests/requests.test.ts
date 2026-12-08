@@ -26,6 +26,15 @@ import { and, eq, sql } from "drizzle-orm";
 const f = setupDatabase();
 const owner = () => ({ userId: "alice", organizationId: f.orgA });
 
+/** The assistant's one item: its owner's mention. */
+async function ownerItemOf(assistantId: string) {
+  const [item] = await f.db
+    .select({ id: externalInboxItems.id })
+    .from(externalInboxItems)
+    .where(eq(externalInboxItems.assistantId, assistantId));
+  return item!.id;
+}
+
 /** Alice's assistant, her task, and the call that deletes it. */
 async function deletion() {
   const assistant = await externalAssistant(f);
@@ -246,9 +255,13 @@ test("a question round trip: asked under the reply, listed for the owner, answer
   const assistant = await externalAssistant(f);
   const channel = await f.messaging("alice").createConversation({ kind: "channel", name: "plan" });
   await joinConversation(f, channel.id, assistant);
-  const root = await f.messaging("alice").sendMessage(channel.id, "Plan the launch");
+  const root = await f
+    .messaging("alice")
+    .sendMessage(channel.id, `@[agent:${assistant.actorId}] plan the launch`);
   const asked = await callAs<ExternalToolOutput<"reply">>(f, assistant, "reply", {
     requestId: crypto.randomUUID(),
+    // Asking needs the owner's item, as it needs an interactive turn for an agent.
+    itemId: await ownerItemOf(assistant.id),
     to: { conversationId: channel.id, threadId: root.id },
     body: "Which week?",
     ask: { question: "Which week?", options: [{ label: "Next" }, { label: "Later" }] },
@@ -301,8 +314,12 @@ test("a request in a conversation the owner left shows no place or text", async 
   });
   await joinConversation(f, channel.id, assistant);
   const root = await f.messaging("bob").sendMessage(channel.id, "Status");
+  await f
+    .messaging("alice")
+    .sendMessage(channel.id, `@[agent:${assistant.actorId}] answer Bob`, root.id);
   const asked = await callAs<ExternalToolOutput<"reply">>(f, assistant, "reply", {
     requestId: crypto.randomUUID(),
+    itemId: await ownerItemOf(assistant.id),
     to: { conversationId: channel.id, threadId: root.id },
     body: "Shall I?",
     ask: { question: "Shall I?" },
@@ -352,5 +369,6 @@ test("search and execute offer the calls that wait for the owner, worded for an 
   const deletion = externalToolCatalog([...coreAppIds]).server.get("delete_records")!;
   expect(deletion.description).toContain("returns status approval_pending");
   expect(deletion.description).not.toContain("APPROVAL_PENDING");
-  expect(externalToolCatalog([...coreAppIds]).server.has("move_messages")).toBe(false);
+  const move = externalToolCatalog([...coreAppIds]).server.get("move_messages")!;
+  expect(move.description).toContain("returns status approval_pending");
 });

@@ -1,14 +1,17 @@
 import { RepositoryContext } from "../../../core/repository-context";
 import { ConflictError, ValidationError } from "../../../errors";
 import {
+  agentWorkItems,
   entities,
   externalAssistants,
   messagingMessages,
   messagingParticipants,
 } from "../../../schema";
+import { conversationSubscriptionFixture } from "../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { recordActivities } from "../../activity/activity";
+import { callAs } from "../subscriptions/test-support";
 import {
   asAssistant,
   assistantDm,
@@ -192,22 +195,79 @@ test("reply with itemId answers in the item's thread as the assistant and marks 
   expect(await verifiedAt()).toBeInstanceOf(Date);
 });
 
-test("reply needs exactly one of itemId and to", async () => {
+test("reply needs itemId or to; with both it posts at to and marks the item handled", async () => {
   const { assistant, dm, items } = await dmItems(1);
   const tools = asAssistant(f, assistant);
-  for (const input of [
-    { body: "Neither" },
-    {
-      itemId: items[0]!.id,
-      to: { conversationId: dm.id, threadId: items[0]!.sourceRef.messageId! },
-      body: "Both",
-    },
-  ]) {
-    const error = await rejection(tools.reply(input));
-    expect(error).toBeInstanceOf(ValidationError);
-    expect(error.message).toContain("itemId");
-  }
+  const error = await rejection(tools.reply({ body: "Neither" }));
+  expect(error).toBeInstanceOf(ValidationError);
+  expect(error.message).toContain("itemId");
   expect(await f.db.select().from(messagingMessages)).toHaveLength(1);
+
+  const channel = await f.messaging("alice").createConversation({ kind: "channel", name: "news" });
+  const replied = await tools.reply({
+    itemId: items[0]!.id,
+    to: { conversationId: channel.id },
+    topLevel: true,
+    body: "Posted where you asked",
+  });
+  expect(replied).toMatchObject({
+    conversationId: channel.id,
+    threadId: null,
+    handledItemId: items[0]!.id,
+  });
+  expect(dm.id).not.toBe(channel.id);
+});
+
+test("topLevel posts a new top-level message in the item's conversation, and it gives no agent work", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  const assistant = await externalAssistant(f);
+  await joinConversation(f, x.channel.id, assistant);
+  // Alice's agent watches the channel and is a member; her assistant watches it too.
+  await x.subscribeTo();
+  await f.db.insert(messagingParticipants).values({
+    organizationId: f.orgA,
+    conversationId: x.channel.id,
+    actorEntityId: x.agent.actorId,
+    actorType: "agent",
+  });
+  await callAs(f, assistant, "subscribe", {
+    requestId: crypto.randomUUID(),
+    scope: "conversation",
+    conversationId: x.channel.id,
+    instructions: "Watch it",
+  });
+  const asked = await x.post({ userId: "alice" }, `${mention(assistant.actorId)} announce it`);
+  const [item] = await inboxOf(f, assistant.id);
+  const workBefore = await f.db.select().from(agentWorkItems);
+
+  // It mentions itself and Alice's agent: an agent's message wakes neither.
+  const body = `Launch is on. ${mention(assistant.actorId)} ${mention(x.agent.actorId)}`;
+  const replied = await asAssistant(f, assistant).reply({ itemId: item!.id, topLevel: true, body });
+  expect(replied).toMatchObject({
+    conversationId: x.channel.id,
+    threadId: null,
+    handledItemId: item!.id,
+  });
+  const [posted] = await f.db
+    .select()
+    .from(messagingMessages)
+    .where(eq(messagingMessages.id, replied.messageId));
+  expect(posted).toMatchObject({ threadId: null, authorActorEntityId: assistant.actorId, body });
+  expect(posted!.id).not.toBe(asked.id);
+  expect(await inboxOf(f, assistant.id)).toEqual([
+    expect.objectContaining({ id: item!.id, state: "handled" }),
+  ]);
+  expect(await f.db.select().from(agentWorkItems)).toEqual(workBefore);
+
+  // topLevel and to.threadId name two places.
+  const both = await rejection(
+    asAssistant(f, assistant).reply({
+      to: { conversationId: x.channel.id, threadId: asked.id },
+      topLevel: true,
+      body: "Where?",
+    }),
+  );
+  expect(both).toBeInstanceOf(ValidationError);
 });
 
 test("acknowledge_item compares the revision, and repeating a handled acknowledgement changes nothing", async () => {

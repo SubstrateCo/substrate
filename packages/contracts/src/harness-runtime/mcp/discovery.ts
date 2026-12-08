@@ -51,7 +51,18 @@ const searchOutput = z.object({
 export type SearchResult = z.output<typeof searchOutput>;
 
 /** What search reads of an operation. */
-export type DiscoverableTool = Pick<ToolDescriptor, "title" | "description" | "input" | "output">;
+export type DiscoverableTool = Pick<
+  ToolDescriptor,
+  "title" | "description" | "input" | "output"
+> & {
+  /** JSON Schemas a caller adapted for its readers. Without them, built from input and output. */
+  schemas?: OperationSchemas;
+};
+
+type OperationSchemas = {
+  input: z.core.JSONSchema.JSONSchema;
+  output?: z.core.JSONSchema.JSONSchema;
+};
 
 export const searchTool = {
   title: "Find operations",
@@ -83,14 +94,11 @@ export class DiscoveryError extends Error {
 
 const unavailableOperation = () => "Operation unavailable on this session.";
 
-const schemas = new WeakMap<
-  DiscoverableTool,
-  { input: z.core.JSONSchema.JSONSchema; output?: z.core.JSONSchema.JSONSchema }
->();
+const schemas = new WeakMap<DiscoverableTool, OperationSchemas>();
 
 /** An operation's input and output JSON Schemas, built once per descriptor. */
 export function operationSchemas(tool: DiscoverableTool) {
-  let found = schemas.get(tool);
+  let found = tool.schemas ?? schemas.get(tool);
   if (!found) {
     found = {
       input: z.toJSONSchema(tool.input, { io: "input" }),

@@ -232,7 +232,12 @@ test("execute runs an allowed write, publishes its hints, and refuses a denied t
     input: { requestId: crypto.randomUUID(), projectId: project.entityId },
   });
   expect(errorText(invalid)).toContain("input.title");
-  const denied = await callTool(app, key, "execute", {
+  const denied = await callTool(app, key, "execute", { name: "create_routine", input: {} });
+  expect(errorText(denied)).toContain(
+    "create_routine is not available to external assistants. The assistant's own platform schedules its work",
+  );
+  // Sharing needs the owner's item, as an agent's needs an interactive turn.
+  const sharing = await callTool(app, key, "execute", {
     name: "share_record",
     input: {
       requestId: crypto.randomUUID(),
@@ -241,9 +246,7 @@ test("execute runs an allowed write, publishes its hints, and refuses a denied t
       level: "view",
     },
   });
-  expect(errorText(denied)).toContain(
-    "share_record is not available to external assistants. Ask your owner to do this step in Substrate.",
-  );
+  expect(errorText(sharing)).toContain("share_record runs only for your owner's own request");
   // A deletion waits for the owner: a normal result with its status, not an error.
   const task = z.object({ id: z.string() }).parse(created.structuredContent);
   const pending = await callTool(app, key, "execute", {
@@ -276,15 +279,14 @@ test("search returns an operation's schema by name and never offers a denied too
       outputSchema: { type: "object" },
     },
   });
-  expect(errorText(await callTool(app, key, "search", { name: "share_record" }))).toContain(
+  expect(errorText(await callTool(app, key, "search", { name: "create_routine" }))).toContain(
     "not available to external assistants",
   );
-  const found = await callTool(app, key, "search", { query: "share record", limit: 8 });
+  const found = await callTool(app, key, "search", { query: "routine", limit: 8 });
   const { items } = z
     .object({ items: z.array(z.object({ name: z.string() })) })
     .parse(found.structuredContent);
-  expect(items.length).toBeGreaterThan(0);
-  expect(items.map((item) => item.name)).not.toContain("share_record");
+  expect(items.map((item) => item.name).filter((name) => name.includes("routine"))).toEqual([]);
 });
 
 test("configure_receiving issues a signal URL on the server's base URL; the settings show it", async () => {

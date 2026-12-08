@@ -45,7 +45,8 @@ export type ToolRun =
   | { kind: "turn"; turn: ServerTurn }
   | { kind: "proposal"; id: string; turnId: string }
   | { kind: "interface" }
-  | { kind: "external" };
+  /** ownerItemId: the owner's open inbox item that a liveTurnOnly call runs for, once checked. */
+  | { kind: "external"; ownerItemId?: string };
 
 export const needsLiveTurn = "This tool needs a live turn. It cannot run in a background turn.";
 
@@ -154,7 +155,8 @@ export function serverToolHandlers(
     list_tasks: (value) => queries.listTasks(value),
     list_conversations: (value) => messaging.listConversations(value),
     create_channel: (value) => {
-      if (run.kind !== "turn") throw new ValidationError(needsLiveTurn);
+      const ownerItem = run.kind === "external" && run.ownerItemId;
+      if (run.kind !== "turn" && !ownerItem) throw new ValidationError(needsLiveTurn);
       return createChannel(ctx, identity, value);
     },
     update_channel: (value) => renameChannel(ctx, identity, value),

@@ -1,5 +1,20 @@
+import {
+  externalDeniedTools,
+  externalDerivedTools,
+  externalServerTools,
+  mcpTools,
+} from "../agent-tools/tools/registry.ts";
+import type { ToolDefinition } from "../agent-tools/tools/shared.ts";
 import { optionalAppIds } from "../apps/index.ts";
-import { externalToolsFor } from "./tools.ts";
+import {
+  externalDescriptionChanges,
+  externalServerTool,
+  externalToolDescription,
+  externalToolSchemas,
+  ownerItemRule,
+} from "./descriptions.ts";
+import { ownerInboxReasons } from "./inbox.ts";
+import { externalToolsFor, replyDescriptionChanges, replyTopLevelChanges } from "./tools.ts";
 import { expect, test } from "bun:test";
 import { z } from "zod";
 
@@ -25,6 +40,94 @@ test("reply takes a requestId, so a retry returns the first message", () => {
 test("get_skill lists the skills it serves", () => {
   expect(tools.get_skill.description).toContain("setup, replying");
   expect(externalToolsFor([]).get_skill.description).not.toContain("Skills:");
+});
+
+const fields = (schema: z.ZodType) =>
+  Object.keys(z.toJSONSchema(schema, { io: "input" }).properties ?? {}).toSorted();
+
+test("a derived tool keeps every input field of the registry tool, and adds only item fields", () => {
+  const itemFields: Record<(typeof externalDerivedTools)[number], string[]> = {
+    reply: ["expectedRevision", "itemId"],
+    subscribe: [],
+    update_subscription: [],
+    unsubscribe: [],
+    list_subscriptions: [],
+  };
+  for (const name of externalDerivedTools)
+    expect(fields(tools[name].input)).toEqual(
+      [...fields(mcpTools[name].input), ...itemFields[name]].toSorted(),
+    );
+  expect(fields(tools.reply.output)).toEqual(
+    [...fields(mcpTools.reply.output), "handledItemId"].toSorted(),
+  );
+});
+
+test("every description change still finds its text in the registry", () => {
+  const replyTopLevel = mcpTools.reply.input.shape.topLevel.description ?? "";
+  const missing = [
+    ...replyDescriptionChanges.filter(([find]) => !mcpTools.reply.description.includes(find)),
+    ...replyTopLevelChanges.filter(([find]) => !replyTopLevel.includes(find)),
+    ...externalDescriptionChanges.filter(
+      ([find]) =>
+        // SAFETY: Object.values reads the statically defined registry.
+        !(Object.values(mcpTools) as ToolDefinition[]).some((tool) =>
+          toolText(tool).includes(find),
+        ),
+    ),
+  ];
+  expect(missing).toEqual([]);
+});
+
+/** A registry tool's description with its input and output schemas, as JSON. */
+function toolText(tool: ToolDefinition) {
+  const schema = (value: z.ZodType) =>
+    JSON.stringify(z.toJSONSchema(value, { io: "input", unrepresentable: "any" }));
+  return `${tool.description} ${schema(tool.input)} ${schema(tool.output)}`;
+}
+
+/** What an assistant reads of a tool: its description and the schemas the server publishes. */
+const assistantText = (tool: ToolDefinition) =>
+  `${tool.description} ${JSON.stringify(externalToolSchemas(tool))}`;
+
+test("the tools an assistant can call speak of items, and no text or schema names a tool it cannot call", () => {
+  const denied = Object.keys(externalDeniedTools);
+  const callable: [string, ToolDefinition][] = [
+    ...externalServerTools([...optionalAppIds]).map((name): [string, ToolDefinition] => [
+      name,
+      externalServerTool(mcpTools[name]),
+    ]),
+    ...Object.entries(tools),
+  ];
+  const found = callable.flatMap(([name, tool]) => {
+    const text = assistantText(tool);
+    return [
+      ...(/\b(interactive|background|this|later) turns?\b/i.test(text) ||
+      text.includes("APPROVAL_PENDING")
+        ? [`${name}: turn`]
+        : []),
+      ...denied
+        .filter((other) => new RegExp(`\\b${other}\\b`).test(text))
+        .map((other) => `${name}: ${other}`),
+    ];
+  });
+  expect(found).toEqual([]);
+  expect(externalToolDescription(mcpTools.share_record)).toContain(ownerItemRule);
+  // Only descriptions change: the fields stay the registry's.
+  const published = externalToolSchemas(mcpTools.attach_file).input;
+  expect(Object.keys(published.properties ?? {}).toSorted()).toEqual(
+    fields(mcpTools.attach_file.input),
+  );
+  expect(JSON.stringify(published)).toContain("complete_upload result");
+});
+
+test("an owner item is an item whose agent trigger starts an interactive turn", () => {
+  expect(ownerInboxReasons.toSorted()).toEqual([
+    "answer",
+    "approval_result",
+    "direct_message",
+    "mention",
+    "record_responsible",
+  ]);
 });
 
 test("tool descriptions name no optional app", () => {

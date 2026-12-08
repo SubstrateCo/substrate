@@ -1,3 +1,5 @@
+import type { InboxSource } from "../agent-work/sessions/turns.ts";
+import { triggerRegistry } from "../agent-work/triggers/registry.ts";
 import { utcTimestamp } from "../timestamps.ts";
 import { z } from "zod";
 
@@ -16,6 +18,29 @@ export const inboxReasons = [
   "answer",
 ] as const;
 export type InboxReason = (typeof inboxReasons)[number];
+
+/**
+ * The agents' trigger that matches each reason; null for a server check that no agent has. Its
+ * turn mode decides whether an item of the reason is the owner's own request.
+ */
+const reasonTriggers: Record<InboxReason, InboxSource | null> = {
+  mention: "owner_message",
+  direct_message: "owner_message",
+  record_responsible: "record_event",
+  subscription: "subscription_event",
+  setup_check: null,
+  approval_result: "approval_result",
+  answer: "answer",
+};
+
+/**
+ * Reasons of items that the owner's own action created. Such an open item is what an interactive
+ * turn is for an agent: the owner's request is the approval, and a liveTurnOnly tool may run for it.
+ */
+export const ownerInboxReasons: readonly InboxReason[] = inboxReasons.filter((reason) => {
+  const trigger = reasonTriggers[reason];
+  return trigger !== null && triggerRegistry[trigger].turnMode === "interactive";
+});
 
 export const inboxStates = ["unhandled", "in_progress", "handled"] as const;
 export type InboxState = (typeof inboxStates)[number];
