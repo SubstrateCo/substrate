@@ -105,13 +105,8 @@ export function subscriptionTargetText(target: SubscriptionTarget) {
 }
 
 /** "Messages in #general" for a channel, "Messages in Launch team" for a group. */
-export const conversationTargetText = ({
-  kind,
-  title,
-}: {
-  kind: "channel" | "group";
-  title: string;
-}) => `Messages in ${kind === "channel" ? `#${title}` : title}`;
+const conversationTargetText = ({ kind, title }: { kind: "channel" | "group"; title: string }) =>
+  `Messages in ${kind === "channel" ? `#${title}` : title}`;
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 

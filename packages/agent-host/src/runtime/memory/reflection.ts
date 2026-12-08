@@ -55,7 +55,7 @@ async function transcript(context: ReviewContext, agentId: string, through: stri
 }
 
 /** A published message's text beyond this is cut: the review needs its gist, not all of it. */
-export const reflectionReplyChars = 4000;
+const reflectionReplyChars = 4000;
 /** Details named per tool in a run's summary, such as the files it read. */
 const toolDetails = 3;
 
