@@ -58,6 +58,15 @@ const checkoutFile =
 const secretKey = enabled ? (process.env.STRIPE_SECRET_KEY ?? "") : "sk_test_skipped";
 if (enabled && !/^(sk|rk)_test_\w+$/.test(secretKey))
   throw new Error("The Stripe sandbox spec runs only with a test-mode key (sk_test_ or rk_test_).");
+if (enabled) {
+  const database = URL.parse(process.env.TEST_DATABASE_URL ?? "");
+  const localDatabase =
+    database?.port === "5433" && ["localhost", "127.0.0.1"].includes(database.hostname);
+  if (!localDatabase || database.pathname !== "/substrate_stripe_sandbox_test")
+    throw new Error(
+      "The Stripe sandbox spec requires substrate_stripe_sandbox_test on local PG5433.",
+    );
+}
 
 const minute = 60_000;
 const hour = 60 * minute;
