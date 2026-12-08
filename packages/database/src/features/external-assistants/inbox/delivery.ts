@@ -1,15 +1,13 @@
 import type { InboxReason, InboxSourceRef } from "@substrate/contracts/external-assistants";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
-import { recordTypes, type EntityType, type RecordType } from "@substrate/contracts/records";
 
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../../core/executor";
-import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { messageReferences } from "../../../core/text/references";
-import type { MessageTrigger } from "../../agent-work/admission/admission";
-import { wakeKind } from "../../agent-work/admission/wake-kind";
+import type { MessageTrigger, RecordTrigger } from "../../agent-work/admission/admission";
+import { decideOwnerWork, type OwnerWorkDenial } from "../../agent-work/admission/owner-work";
 import type { agentRequests } from "../../agent-work/requests/requests.schema";
 import { liveAgentMember, visibleConversations } from "../../messaging/access";
 import {
@@ -35,45 +33,16 @@ export const deliveryAssistant = z.object({
 });
 export type DeliveryAssistant = z.infer<typeof deliveryAssistant>;
 
-/** The external agent that `responsibleColumns` names; a harness agent is admitted instead. */
-const responsibleExternal = z
-  .object({
-    kind: z.literal("external"),
-    userAgentId: z.string(),
-    actorId: z.string(),
-    ownerUserId: z.string(),
-    enabled: z.boolean(),
-  })
-  .transform(({ userAgentId, actorId, ownerUserId, enabled }) => ({
-    assistantId: userAgentId,
-    actorId,
-    ownerUserId,
-    enabled,
-    // responsibleColumns reads only agents that are not deleted.
-    deleted: false,
-  }));
-
-/** A change that made an assistant responsible for a record. `changedByUserId` is null for an agent. */
-export type ExternalRecordTrigger = {
-  organizationId: string;
-  entityId: string;
-  activityId: string;
-  changedByUserId: string | null;
-};
-
 export type ExternalDeliveryInput =
   | {
       type: "message";
       trigger: MessageTrigger;
       facts: { assistant: DeliveryAssistant; mentioned: boolean };
     }
-  | { type: "record"; trigger: ExternalRecordTrigger; facts: { assistant: DeliveryAssistant } };
+  | { type: "record"; trigger: RecordTrigger; facts: { assistant: DeliveryAssistant } };
 
 export type ExternalDeliveryDecision =
-  | {
-      type: "deny";
-      reason: "own_message" | "agent_author" | "not_owner" | "not_active" | "not_triggered";
-    }
+  | { type: "deny"; reason: OwnerWorkDenial }
   | { type: "deliver"; reason: InboxReason; sourceRef: InboxSourceRef; dedupeKey: string };
 
 export const inboxDedupeKeys = {
@@ -84,40 +53,41 @@ export const inboxDedupeKeys = {
 const active = (assistant: DeliveryAssistant) => assistant.enabled && !assistant.deleted;
 
 /**
- * Only the owner gives an assistant work, as only the owner wakes an internal agent: a direct
- * message in its `agent_dm`, or a mention, in that order of precedence. Agent-authored messages and
- * agent changes never create work, so an assistant's own reply cannot start a loop.
+ * The inbox item for work the owner gave an assistant. Who may give it work is the agents' own
+ * rule (`decideOwnerWork`); this maps an allowed cause to the item's reason, source and dedupe
+ * key, as admission maps it to a session and work item. An assistant has no trigger settings.
  */
 export function decideExternalDelivery(input: ExternalDeliveryInput): ExternalDeliveryDecision {
   const { assistant } = input.facts;
   if (input.type === "record") {
     const { trigger } = input;
-    if (trigger.changedByUserId === null) return { type: "deny", reason: "agent_author" };
-    if (trigger.changedByUserId !== assistant.ownerUserId)
-      return { type: "deny", reason: "not_owner" };
-    if (!active(assistant)) return { type: "deny", reason: "not_active" };
+    // As for a harness agent, work given while the assistant is off waits for it.
+    const owner = decideOwnerWork(
+      { type: "record", changedBy: trigger.changedBy },
+      { ...assistant, active: true },
+    );
+    if (owner.type === "deny") return owner;
     return {
       type: "deliver",
       reason: "record_responsible",
-      sourceRef: { entityId: trigger.entityId, activityIds: [trigger.activityId] },
-      dedupeKey: inboxDedupeKeys.record(trigger.entityId, trigger.activityId),
+      sourceRef: { entityId: trigger.entity.id, activityIds: [trigger.activityId] },
+      dedupeKey: inboxDedupeKeys.record(trigger.entity.id, trigger.activityId),
     };
   }
   const { author, message, conversationKind } = input.trigger;
-  if (author.kind === "agent")
-    return {
-      type: "deny",
-      reason: author.actorEntityId === assistant.actorId ? "own_message" : "agent_author",
-    };
-  if (author.userId !== assistant.ownerUserId) return { type: "deny", reason: "not_owner" };
-  if (!active(assistant)) return { type: "deny", reason: "not_active" };
-  const kind = wakeKind({
-    mentioned: input.facts.mentioned,
-    directMessage: conversationKind === "agent_dm",
-    disabled: [],
-  });
-  if (kind !== "mention" && kind !== "direct_message")
-    return { type: "deny", reason: "not_triggered" };
+  const owner = decideOwnerWork(
+    {
+      type: "message",
+      author,
+      conversationKind,
+      mentioned: input.facts.mentioned,
+      disabled: [],
+    },
+    { ...assistant, active: active(assistant) },
+  );
+  if (owner.type === "deny") return owner;
+  // A message cause is allowed as a mention or a direct message.
+  const kind = owner.kind === "mention" ? "mention" : "direct_message";
   const sourceRef: InboxSourceRef = {
     messageId: message.id,
     conversationId: message.conversationId,
@@ -289,54 +259,42 @@ export async function deliverRequestResultToInbox(
   ]);
 }
 
-export type RecordedEvent = {
-  id: string;
-  entityId: string;
-  entityType: EntityType;
-  action: string;
-  responsibleAgent: unknown;
-  changedByUserId: string | null;
-};
-
 /**
- * The `record_responsible` items that recorded events create: one for each event that made an
- * assistant responsible for a record, its creation or its type's responsible change. Pure.
- */
-export function responsibleDeliveries(
-  organizationId: string,
-  events: readonly RecordedEvent[],
-): Delivery[] {
-  return events.flatMap((event) => {
-    const record: RecordType = recordTypes[event.entityType];
-    const changed = record.responsible?.changed;
-    if (changed === undefined || (event.action !== "created" && event.action !== changed))
-      return [];
-    const assistant = responsibleExternal.safeParse(event.responsibleAgent);
-    if (!assistant.success) return [];
-    const decision = decideExternalDelivery({
-      type: "record",
-      trigger: {
-        organizationId,
-        entityId: event.entityId,
-        activityId: event.id,
-        changedByUserId: event.changedByUserId,
-      },
-      facts: { assistant: assistant.data },
-    });
-    return decision.type === "deliver"
-      ? [{ ...decision, organizationId, assistantId: assistant.data.assistantId }]
-      : [];
-  });
-}
-
-/**
- * Creates the `record_responsible` items of `responsibleDeliveries`. The activity writer read the
- * assistant in its insert, so this costs no statement unless an item is created: then 1 insert,
- * which also queues the item's wakes.
+ * The `record_responsible` items of changes that made an external agent responsible for a record:
+ * the inbox side of `admitResponsibleChanges`, which reads the changes for agents of both kinds.
+ * The activity writer read the assistant in its insert, so this costs no statement unless an item
+ * is created: then 1 insert, which also queues the item's wakes. Returns the items' deliveries.
  */
 export async function deliverResponsibleToExternal(
-  ctx: RepositoryContext,
-  events: readonly RecordedEvent[],
+  db: DatabaseExecutor,
+  triggers: readonly RecordTrigger[],
 ) {
-  await insertItems(ctx.db, responsibleDeliveries(ctx.scope.organizationId, events));
+  const deliveries = triggers.flatMap((trigger) => {
+    const { responsible } = trigger;
+    const decision = decideExternalDelivery({
+      type: "record",
+      trigger,
+      facts: {
+        assistant: {
+          assistantId: responsible.userAgentId,
+          actorId: responsible.actorId,
+          ownerUserId: responsible.ownerUserId,
+          // responsibleColumns reads only agents that are not deleted.
+          enabled: true,
+          deleted: false,
+        },
+      },
+    });
+    return decision.type === "deliver"
+      ? [
+          {
+            ...decision,
+            organizationId: trigger.organizationId,
+            assistantId: responsible.userAgentId,
+          },
+        ]
+      : [];
+  });
+  await insertItems(db, deliveries);
+  return deliveries;
 }

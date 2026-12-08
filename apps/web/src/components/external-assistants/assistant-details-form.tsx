@@ -1,3 +1,4 @@
+import { agentLimits } from "@substrate/contracts/agents";
 import {
   externalAssistantLimits,
   type ExternalAssistantConfiguration,
@@ -95,7 +96,7 @@ export function AssistantDetailsForm({
               <Input
                 id={`${formId}-name`}
                 required
-                maxLength={externalAssistantLimits.nameLength}
+                maxLength={agentLimits.nameLength}
                 aria-invalid={nameMissing}
                 aria-describedby={nameMissing ? `${formId}-name-error` : undefined}
                 value={draft.name}
@@ -131,7 +132,7 @@ export function AssistantDetailsForm({
                 id={`${formId}-instructions`}
                 // The textarea sizes to its content; these bounds match the agent's instructions.
                 className="max-h-128 min-h-32"
-                maxLength={externalAssistantLimits.instructionsLength}
+                maxLength={agentLimits.instructionsLength}
                 value={draft.instructions}
                 onChange={(event) => edit("instructions")(event.target.value)}
               />

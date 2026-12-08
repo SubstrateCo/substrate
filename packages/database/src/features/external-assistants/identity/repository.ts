@@ -1,4 +1,3 @@
-import { generateAvatarCode } from "@substrate/agent-avatars/config";
 import { agentAvatarCode } from "@substrate/contracts/agents";
 import {
   externalAssistantLimits,
@@ -12,21 +11,22 @@ import {
   type SignalUrlStatus,
   type UpdateExternalAssistantValues,
 } from "@substrate/contracts/external-assistants";
-import { newId } from "@substrate/contracts/ids";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { externalAssistants } from "../../../core/actors/external-assistants.schema";
-import { createActor } from "../../../core/actors/provisioning/provisioning";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import { apikey } from "../../../core/authentication/api-keys.schema";
 import type { Committed } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
-import { member } from "../../../core/organizations/schema";
 import { AccessDeniedError, ValidationError, violatedConstraint } from "../../../errors";
 import { cancelAgentRequests } from "../../agent-work/requests/decisions";
-import { deleteAgentSubscriptions } from "../../agent-work/subscriptions/subscriptions";
-import { agentChanged, writeOwnAgent, type AgentOwner } from "../../agents/repository";
-import { deleteAgentDirectMessages } from "../../messaging/conversations/direct-messages/agent-dms";
+import {
+  agentChanged,
+  insertOwnAgent,
+  removeOwnAgent,
+  writeOwnAgent,
+  type AgentOwner,
+} from "../../agents/repository";
 import { endSignalUrl, signalUrlStatusOf } from "../receiving/receiving";
 import { deleteWakeChannels, webhookStatus, webhookSummaryOf } from "../wake/channels";
 import {
@@ -187,43 +187,32 @@ export function createExternalAssistantRepository(
         ),
       );
     },
-    /**
-     * The agent of kind external, its connection and its actor are created together, as
-     * `createAgent` creates an agent with its actor.
-     */
+    /** The agent of kind external, with its actor (`insertOwnAgent`) and its connection. */
     async create(input: CreateExternalAssistantValues): Promise<ExternalAssistantConfiguration> {
       return db.transaction(async (tx) => {
-        const [membership] = await tx
-          .select({ id: member.id })
-          .from(member)
-          .where(and(eq(member.organizationId, organizationId), eq(member.userId, userId)));
-        if (!membership) throw new AccessDeniedError();
+        // The one limit of this kind: a harness agent has none.
         const [existing] = await tx.select({ count: count() }).from(userAgents).where(owned);
         if (existing!.count >= externalAssistantLimits.perUser)
           throw new ValidationError(
             `You can connect up to ${externalAssistantLimits.perUser} assistants in a workspace. Remove one first.`,
           );
-        const id = newId();
-        const [row] = await tx
-          .insert(userAgents)
-          .values({
-            id,
+        const row = await insertOwnAgent(
+          tx,
+          { userId, organizationId },
+          {
             kind: "external",
             provider: input.provider,
-            userId,
-            organizationId,
             name: input.name,
             instructions: input.instructions ?? "",
-            avatarCode: generateAvatarCode(id),
-          })
-          .returning();
+          },
+        );
+        // The assistants' side adds only the connection.
         const [connection] = await tx
           .insert(externalAssistants)
-          .values({ userAgentId: id, label: input.label ?? null })
+          .values({ userAgentId: row.id, label: input.label ?? null })
           .returning();
-        await createActor(tx, { organizationId, type: "agent", userAgentId: id });
         await changed(tx, true);
-        return configuration(row!, connection!, null, "missing", null, null);
+        return configuration(row, connection!, null, "missing", null, null);
       });
     },
     /** Changes only the supplied fields. */
@@ -261,25 +250,20 @@ export function createExternalAssistantRepository(
       return read(db, input.id);
     },
     /**
-     * Removes the assistant and ends its key. Its actor stays, so the messages it wrote keep
-     * their author.
+     * Removes the assistant as any agent is removed (`removeOwnAgent`), then ends its connection:
+     * its key, OAuth connection, signal URL and wake channels.
      */
     async remove(id: string): Promise<null> {
       return db.transaction(async (tx) => {
-        const { row } = await writeOwnAgent(tx, owner, id, {
-          deletedAt: new Date(),
-          enabled: false,
-        });
+        const row = await removeOwnAgent(tx, owner, id);
         // Deleting the key row also clears `api_key_id` (ON DELETE SET NULL).
         await deleteAssistantKeys(tx, userId, row.id);
         await removeExternalOAuthConnection(tx, userId, row.id);
         await endSignalUrl(tx, row.id, "assistant_removed");
         // The owner's webhook key goes with the assistant: nothing sends to it again.
         await deleteWakeChannels(tx, row.id);
-        await deleteAgentDirectMessages(tx, userId, row.id);
+        // Its owner can no longer decide what it asked: nothing would receive the result.
         await cancelAgentRequests(tx, { userAgentId: row.id, userId, organizationId });
-        // As a deleted agent's: its subscriptions go; the items they made stay.
-        await deleteAgentSubscriptions(tx, row.id);
         await changed(tx, true);
         return null;
       });

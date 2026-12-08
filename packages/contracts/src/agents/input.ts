@@ -4,7 +4,10 @@ import { agentTriggerKinds } from "./triggers.ts";
 import { z } from "zod";
 
 const id = z.uuid();
-const name = z.string().trim().min(1).max(200);
+/** The limits of the fields every agent has, of either kind. */
+export const agentLimits = { nameLength: 200, instructionsLength: 100_000 } as const;
+export const agentName = z.string().trim().min(1).max(agentLimits.nameLength);
+export const agentInstructions = z.string().max(agentLimits.instructionsLength);
 /**
  * harness: the owner's home desktop runs the agent in a local harness, in turns. external: a
  * hosted assistant of another provider that connects over MCP and works on inbox items.
@@ -14,21 +17,21 @@ export type AgentKind = (typeof agentKinds)[number];
 /** Optional apps whose Substrate skill and tools an agent can go without. */
 export const agentOptionalAppIds = ["tasks", "crm"] as const;
 export type AgentOptionalAppId = (typeof agentOptionalAppIds)[number];
-const disabledApps = z
+export const agentDisabledApps = z
   .array(z.enum(agentOptionalAppIds))
   .max(agentOptionalAppIds.length)
   .refine((apps) => new Set(apps).size === apps.length, "Apps must be unique.");
 export const saveAgentInput = z.strictObject({
   id: id.optional(),
-  name,
-  instructions: z.string().max(100000),
+  name: agentName,
+  instructions: agentInstructions,
   harness: z.enum(harnessKinds),
   model: z.string().trim().min(1).max(500).optional(),
   memoryModel: z.string().trim().min(1).max(500).optional(),
   maxConcurrentTurns: z.number().int().min(1).max(3).default(3),
   enabled: z.boolean(),
   /** Apps whose Substrate skill and tools the agent does not get, even when they are enabled. */
-  disabledApps: disabledApps.default([]),
+  disabledApps: agentDisabledApps.default([]),
   /** Adds Substrate's workspace guide before the agent's own instructions. */
   substrateGuide: z.boolean().default(true),
 });

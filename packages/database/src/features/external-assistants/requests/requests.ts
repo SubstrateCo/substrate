@@ -1,7 +1,6 @@
 import type { ServerToolName } from "@substrate/contracts/agent-tools/tools";
 import {
   askRequestPayload,
-  proposalActionHash,
   type agentAsk,
   type ProposalAction,
 } from "@substrate/contracts/agent-work";
@@ -15,13 +14,10 @@ import type { SessionIdentity } from "../../../core/session/identity";
 import { ValidationError } from "../../../errors";
 import type { Place } from "../../agent-work/place";
 import { createAsyncRequest } from "../../agent-work/requests/async-requests";
-import { checkProposalAccess } from "../../agent-work/requests/proposals";
-import { answerableBy } from "../../agent-work/requests/request-views";
-import { agentRequests } from "../../agent-work/requests/requests.schema";
-import { proposalSummary } from "../../mcp/execution/proposals";
+import { proposeToolCall } from "../../mcp/execution/proposals";
 import type { ExternalAssistantIdentity } from "../identity/repository";
 import { externalInboxItems } from "../inbox/inbox.schema";
-import { and, count, eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { z } from "zod";
 
 type Assistant = Pick<
@@ -51,12 +47,10 @@ const requester = (assistant: Assistant) => ({
 });
 
 /**
- * Stores a call that waits for the owner as an agent's proposal. Its origin is the inbox item the
- * call works on, when it names one, as an agent's is its turn; without one (work the assistant's
- * platform scheduled, as an agent's background turn) it has no place and shows only in Needs you.
- * The checks are an agent proposal's (`checkProposalAccess`). An assistant may keep at most
- * `pendingProposals` waiting: the server cannot pace an assistant as it paces turns. Statements:
- * 1 item read with an item, 1 pending count, the access checks of the call, and the create path's.
+ * Proposes a call that waits for the owner, through the agents' one proposal path. Its origin is
+ * the inbox item the call works on, when it names one, as an agent's is its turn; without one (work
+ * the assistant's platform scheduled, as an agent's background turn) it has no place and shows
+ * only in Needs you. Statements: 1 item read with an item, then the proposal path's.
  */
 export async function proposeExternalCall(
   ctx: RepositoryContext,
@@ -65,38 +59,14 @@ export async function proposeExternalCall(
   action: { tool: ServerToolName; input: ProposalAction["input"] },
   itemId: string | undefined,
 ) {
-  const { db } = ctx;
-  const place = itemId ? await itemPlace(db, assistant, itemId) : none;
-  const [held] = await db
-    .select({ count: count() })
-    .from(agentRequests)
-    .where(
-      and(
-        eq(agentRequests.userAgentId, assistant.assistantId),
-        eq(agentRequests.kind, "proposal"),
-        answerableBy("approve"),
-      ),
-    );
-  if ((held?.count ?? 0) >= externalRequestLimits.pendingProposals)
-    throw new ValidationError(
-      `${externalRequestLimits.pendingProposals} of your calls already wait for your owner. Tell your owner they wait in Needs you, and propose more after they decide.`,
-    );
-  const targetBasis = await checkProposalAccess(ctx, identity, action);
-  const id = await createAsyncRequest(db, {
-    ...requester(assistant),
-    origin: { itemId: itemId || null },
-    place,
-    expiresAt: expiry(),
-    request: {
-      kind: "proposal",
-      summary: proposalSummary(action),
-      action,
-      actionHash: await proposalActionHash(action),
-      targetBasis,
-    },
-  });
-  hintOwner(db, assistant);
-  return id;
+  const place = itemId ? await itemPlace(ctx.db, assistant, itemId) : none;
+  return proposeToolCall(
+    ctx,
+    identity,
+    { entityId: assistant.actorEntityId, userAgentId: assistant.assistantId },
+    { itemId: itemId || null, place },
+    action,
+  );
 }
 
 /**

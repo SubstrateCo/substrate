@@ -273,7 +273,6 @@ ALTER TABLE "user_agents" ADD CONSTRAINT "user_agents_kind_check" CHECK (("user_
 ALTER TABLE "agent_subscriptions" ADD CONSTRAINT "agent_subscriptions_delivery_check" CHECK (("agent_subscriptions"."destination_conversation_id" IS NULL) = ("agent_subscriptions"."item_sequence" IS NOT NULL)
         AND ("agent_subscriptions"."destination_conversation_id" IS NOT NULL OR "agent_subscriptions"."destination_thread_id" IS NULL)
         AND ("agent_subscriptions"."item_sequence" IS NULL OR ("agent_subscriptions"."item_sequence" >= 0
-          AND "agent_subscriptions"."scope" <> 'responsible'
           AND "agent_subscriptions"."last_fired_at" IS NULL
           AND "agent_subscriptions"."burst_full_at" IS NULL)));--> statement-breakpoint
 ALTER TABLE "agent_requests" ADD CONSTRAINT "agent_request_origin_check" CHECK (("agent_requests"."turn_id" IS NULL) = ("agent_requests"."session_key" IS NULL)

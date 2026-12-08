@@ -21,7 +21,6 @@ import { AccessDeniedError, ValidationError } from "../../errors";
 import { admitResponsibleChanges, responsibleColumns } from "../agent-work/admission/record-events";
 import { matchActivities, subscriptionColumns } from "../agent-work/subscriptions/events/match";
 import { crmActorView, joinCrmActorPerson } from "../crm/activity/actor-views";
-import { responsibleDeliveries } from "../external-assistants/inbox/delivery";
 import { visibleConversations } from "../messaging/access";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
 import { workChangeHints, workHint } from "../realtime/routing";
@@ -161,7 +160,7 @@ export async function recordActivities(
       ...subscriptionColumns(entityActivity),
     });
   // A change that makes an agent responsible for a record can wake that agent.
-  const woken = await admitResponsibleChanges(ctx, written);
+  const { items: woken, delivered } = await admitResponsibleChanges(ctx, written);
   // Agents subscribed to these records hear about the change, unless it already woke them.
   const subscribed = await matchActivities(
     ctx.db,
@@ -175,7 +174,7 @@ export async function recordActivities(
           : [],
       ),
       // An external agent made responsible got the event as a record_responsible item.
-      ...responsibleDeliveries(ctx.scope.organizationId, written).map(
+      ...delivered.map(
         (delivery) => `${delivery.assistantId}:${delivery.sourceRef.activityIds?.[0]}`,
       ),
     ]),

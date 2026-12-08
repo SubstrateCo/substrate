@@ -12,7 +12,7 @@ import type { ItemRow } from "../../queue/items";
 import { pairKey, readablePairs } from "../access";
 import type { SubscriptionRow } from "../subscriptions";
 import { agentSubscriptions } from "../subscriptions.schema";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 type EventRef = Extract<InboxSourceRef, { source: "subscription_event" }>;
 
@@ -36,10 +36,17 @@ export function scopeLine(
   }
 }
 
-async function activityRows(
+/** Whose subscription events are read: its workspace and owner, through whose access they show. */
+type EventOwner = Pick<SubscriptionRow, "organizationId" | "ownerUserId">;
+
+/**
+ * The matched record changes, for agents of either kind. Readability is the agent's
+ * (`readablePairs`), checked by the caller. One read.
+ */
+export async function activityRows(
   db: DatabaseExecutor,
-  subscription: SubscriptionRow,
-  activityIds: string[],
+  subscription: EventOwner,
+  activityIds: readonly string[],
 ) {
   if (!activityIds.length) return [];
   const rows = await db
@@ -50,6 +57,8 @@ async function activityRows(
       action: entityActivity.action,
       changedFields: entityActivity.changedFields,
       createdAt: entityActivity.createdAt,
+      actorId: actors.entityId,
+      actorType: actors.type,
       actorKind: actorAuthorKind(subscription.ownerUserId),
       actorName: actorDisplayName(),
     })
@@ -64,16 +73,20 @@ async function activityRows(
     .where(
       and(
         eq(entityActivity.organizationId, subscription.organizationId),
-        inArray(entityActivity.id, activityIds),
+        inArray(entityActivity.id, [...activityIds]),
       ),
     );
   return rows;
 }
 
-async function messageRows(
+/**
+ * The matched messages in conversations the owner sees now, for agents of either kind. A
+ * discussion comment names its record, whose readability the caller checks. One read.
+ */
+export async function messageRows(
   db: DatabaseExecutor,
-  subscription: SubscriptionRow,
-  messageIds: string[],
+  subscription: EventOwner,
+  messageIds: readonly string[],
 ) {
   if (!messageIds.length) return [];
   const owner = { userId: subscription.ownerUserId, organizationId: subscription.organizationId };
@@ -84,8 +97,11 @@ async function messageRows(
       conversationId: messagingMessages.conversationId,
       threadId: messagingMessages.threadId,
       createdAt: messagingMessages.createdAt,
+      body: sql<string>`case when ${messagingMessages.deletedAt} is not null then 'Message deleted' else ${messagingMessages.body} end`,
       entityId: entities.entityId,
       entityType: entities.entityType,
+      actorId: actors.entityId,
+      actorType: actors.type,
       actorKind: actorAuthorKind(subscription.ownerUserId),
       actorName: actorDisplayName(),
     })
@@ -110,7 +126,7 @@ async function messageRows(
     )
     .where(
       and(
-        inArray(messagingMessages.id, messageIds),
+        inArray(messagingMessages.id, [...messageIds]),
         inArray(messagingMessages.conversationId, visibleConversationIds(db, owner)),
       ),
     );

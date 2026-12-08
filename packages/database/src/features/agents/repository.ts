@@ -95,6 +95,47 @@ export async function writeOwnAgent(
 }
 
 /**
+ * Creates an owner's agent of either kind, with its actor, in the caller's transaction: every
+ * agent has its actor. Fails unless the owner is a member of the workspace.
+ */
+export async function insertOwnAgent(
+  tx: DatabaseExecutor,
+  owner: { userId: string; organizationId: string },
+  values: Omit<typeof userAgents.$inferInsert, "id" | "userId" | "organizationId" | "avatarCode">,
+) {
+  const [membership] = await tx
+    .select({ id: member.id })
+    .from(member)
+    .where(and(eq(member.organizationId, owner.organizationId), eq(member.userId, owner.userId)));
+  if (!membership) throw new AccessDeniedError();
+  const id = newId();
+  const [row] = await tx
+    .insert(userAgents)
+    .values({
+      ...values,
+      id,
+      userId: owner.userId,
+      organizationId: owner.organizationId,
+      avatarCode: generateAvatarCode(id),
+    })
+    .returning();
+  await createActor(tx, { organizationId: owner.organizationId, type: "agent", userAgentId: id });
+  return row!;
+}
+
+/**
+ * Removes an owner's agent of either kind: it is marked deleted and off, its work ends, and its
+ * direct conversations are deleted. Its actor stays, so the messages it wrote keep their author.
+ * In the caller's transaction.
+ */
+export async function removeOwnAgent(tx: DatabaseExecutor, owner: AgentOwner, id: string) {
+  const { row } = await writeOwnAgent(tx, owner, id, { deletedAt: new Date(), enabled: false });
+  await endDeletedAgentWork(tx, row.id);
+  await deleteAgentDirectMessages(tx, owner.userId, row.id);
+  return row;
+}
+
+/**
  * Tells the owner's clients that one of their agents changed, and the members who show the agent
  * when `shown`; run settings and connections are the owner's alone.
  */
@@ -118,15 +159,6 @@ export function createAgentRepository(
     if (!organizationId) throw new ValidationError("Choose a workspace first.");
     return organizationId;
   }
-  async function memberOrganization() {
-    const id = activeOrganization();
-    const [membership] = await db
-      .select({ id: member.id })
-      .from(member)
-      .where(and(eq(member.organizationId, id), eq(member.userId, userId)));
-    if (!membership) throw new AccessDeniedError();
-    return id;
-  }
   /**
    * `shown` is false when the change is seen only by the owner (home device, triggers): other
    * members show the agent's name and picture, not its run settings.
@@ -149,28 +181,13 @@ export function createAgentRepository(
     await changed(db, false);
     return null;
   }
-  /** The agent and its actor are created together, so every agent has its actor. */
+  /** A harness agent on the calling desktop, created with its actor by `insertOwnAgent`. */
   async function createAgent(
     values: Omit<typeof userAgents.$inferInsert, "id" | "userId" | "organizationId" | "avatarCode">,
   ) {
-    const workspaceId = await memberOrganization();
+    const workspace = { userId, organizationId: activeOrganization() };
     const homeDeviceId = (await currentDevice())?.id ?? null;
-    const id = newId();
-    return db.transaction(async (tx) => {
-      const rows = await tx
-        .insert(userAgents)
-        .values({
-          ...values,
-          id,
-          userId,
-          organizationId: workspaceId,
-          avatarCode: generateAvatarCode(id),
-          homeDeviceId,
-        })
-        .returning();
-      await createActor(tx, { organizationId: workspaceId, type: "agent", userAgentId: id });
-      return rows;
-    });
+    return db.transaction((tx) => insertOwnAgent(tx, workspace, { ...values, homeDeviceId }));
   }
   return {
     async list(options: ListAgentsInput = {}): Promise<AgentCatalog> {
@@ -243,10 +260,9 @@ export function createAgentRepository(
       // Members see the agent's name and whether it is on (its picture changes only through
       // setAvatar); the update's RETURNING old.* tells whether a save changed them.
       let shown = true;
-      let row: typeof userAgents.$inferSelect | undefined;
+      let row: typeof userAgents.$inferSelect;
       if (id) ({ row, shown } = await writeOwnAgent(db, harnessOwner, id, values));
-      else [row] = await createAgent(values);
-      if (!row) throw new AccessDeniedError();
+      else row = await createAgent(values);
       if (!row.enabled) await endAgentTurns(db, row.id);
       // An enabled agent's routines may be due already.
       else effectsFor(db).routinesChanged();
@@ -291,14 +307,7 @@ export function createAgentRepository(
     },
     async deleteAgent(id: string): Promise<null> {
       return db.transaction(async (tx) => {
-        const [row] = await tx
-          .update(userAgents)
-          .set({ deletedAt: new Date(), enabled: false })
-          .where(ownAgent(id))
-          .returning({ id: userAgents.id });
-        if (!row) throw new AccessDeniedError();
-        await endDeletedAgentWork(tx, id);
-        await deleteAgentDirectMessages(tx, userId, id);
+        await removeOwnAgent(tx, harnessOwner, id);
         await changed(tx);
         return null;
       });

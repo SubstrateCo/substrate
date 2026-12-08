@@ -2,123 +2,89 @@ import { activityLabel } from "@substrate/contracts/activity";
 import type { InboxSourceRef } from "@substrate/contracts/external-assistants";
 import type { ExternalToolOutput } from "@substrate/contracts/external-assistants/tools";
 
-import { actorAuthorKind, actorDisplayName } from "../../../core/actors/display-name";
-import { joinActorAccount } from "../../../core/actors/joined-profile";
-import { actors } from "../../../core/actors/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, AppDisabledError } from "../../../errors";
-import { entityActivity } from "../../activity/schema";
-import { scopeLine } from "../../agent-work/subscriptions/events/delivery";
+import { pairKey, readablePairs } from "../../agent-work/subscriptions/access";
+import {
+  activityRows,
+  messageRows,
+  scopeLine,
+} from "../../agent-work/subscriptions/events/delivery";
+import type { SubscriptionRow } from "../../agent-work/subscriptions/subscriptions";
 import { agentSubscriptions } from "../../agent-work/subscriptions/subscriptions.schema";
 import { messageFiles } from "../../mcp/files";
 import { iso } from "../../mcp/formatting";
-import { authorSelection } from "../../mcp/messaging/authors";
-import { visibleConversationIds } from "../../messaging/access";
-import { messagingMessages } from "../../messaging/schema";
 import type { ExternalAssistantIdentity } from "../identity/repository";
+import { and, eq } from "drizzle-orm";
 
 /** The assistant whose subscription items these are, acting with its owner's access. */
-type SubscribingAssistant = Pick<
-  ExternalAssistantIdentity,
-  "assistantId" | "userId" | "organizationId" | "actorEntityId"
->;
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+type SubscribingAssistant = Pick<ExternalAssistantIdentity, "assistantId">;
 
 type ItemContext = Omit<ExternalToolOutput<"get_item_context">, "item">;
 
 const gone =
   "This subscription no longer exists. Mark the item handled with acknowledge_item, without a reply.";
 
-/** The record changes, as the assistant can read them now, oldest first. One read. */
-async function activityEvents(
-  ctx: RepositoryContext,
-  assistant: SubscribingAssistant,
-  activityIds: readonly string[],
-) {
-  if (!activityIds.length) return [];
-  const rows = await ctx.db
-    .select({
-      id: entityActivity.id,
-      entityId: entityActivity.entityId,
-      entityType: entityActivity.entityType,
-      action: entityActivity.action,
-      changedFields: entityActivity.changedFields,
-      createdAt: entityActivity.createdAt,
-      by: {
-        id: actors.entityId,
-        name: actorDisplayName(),
-        type: actors.type,
-        kind: actorAuthorKind(assistant.userId),
-      },
-    })
-    .from(entityActivity)
-    .innerJoin(
-      actors,
-      and(
-        eq(actors.organizationId, entityActivity.organizationId),
-        eq(actors.entityId, entityActivity.actorEntityId),
-      ),
-    )
-    .where(
-      and(
-        eq(entityActivity.organizationId, assistant.organizationId),
-        inArray(entityActivity.id, [...activityIds]),
-        ctx.readable(entityActivity.entityId),
-      ),
-    )
-    .orderBy(asc(entityActivity.createdAt), asc(entityActivity.id));
-  return rows.map((row) => ({
-    activityId: row.id,
-    recordId: row.entityId,
-    recordType: row.entityType,
-    change: activityLabel(row.entityType, row.action, row.changedFields),
-    changedFields: row.changedFields,
-    by: row.by,
-    at: iso(row.createdAt),
-  }));
-}
+const byTime = (left: { createdAt: Date; id: string }, right: { createdAt: Date; id: string }) =>
+  left.createdAt.getTime() - right.createdAt.getTime() || left.id.localeCompare(right.id);
 
 /**
- * The matched messages in conversations the assistant's owner sees now, oldest first, with their
- * attachments. The same columns as read_thread; two reads.
+ * The matched events the assistant can read now, oldest first: the agents' own reads of a
+ * subscription's events (`activityRows`, `messageRows`) and the agent's readability
+ * (`readablePairs`), shaped for get_item_context, with the messages' attachments. Up to four reads.
  */
-async function eventMessages(
+async function subscriptionEvents(
   ctx: RepositoryContext,
-  assistant: SubscribingAssistant,
-  messageIds: readonly string[],
+  subscription: SubscriptionRow,
+  source: InboxSourceRef,
 ) {
-  if (!messageIds.length) return [];
   const { db } = ctx;
-  const owner = { userId: assistant.userId, organizationId: assistant.organizationId };
-  const rows = await joinActorAccount(
-    db
-      .select({
-        id: messagingMessages.id,
-        author: authorSelection(assistant.userId),
-        body: sql<string>`case when ${messagingMessages.deletedAt} is not null then 'Message deleted' else ${messagingMessages.body} end`,
-        createdAt: messagingMessages.createdAt,
-      })
-      .from(messagingMessages)
-      .innerJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
-      .$dynamic(),
-  )
-    .where(
-      and(
-        inArray(messagingMessages.id, [...messageIds]),
-        inArray(messagingMessages.conversationId, visibleConversationIds(db, owner)),
-      ),
-    )
-    .orderBy(asc(messagingMessages.createdAt), asc(messagingMessages.id));
-  if (!rows.length) return [];
-  const files = await messageFiles(
+  const activities = await activityRows(db, subscription, source.activityIds ?? []);
+  const messages = await messageRows(db, subscription, source.messageIds ?? []);
+  const actorEntityId = subscription.agentActorEntityId;
+  const readable = await readablePairs(
     db,
-    rows.map((row) => row.id),
+    subscription.organizationId,
+    [...activities, ...messages].flatMap((row) =>
+      row.entityId === null ? [] : [{ actorEntityId, entityId: row.entityId }],
+    ),
   );
-  return rows.map((row) => ({
-    ...row,
-    createdAt: iso(row.createdAt),
-    attachments: files.get(row.id) ?? [],
-  }));
+  const visible = (row: { entityId: string | null }) =>
+    row.entityId === null || readable.has(pairKey({ actorEntityId, entityId: row.entityId }));
+  const shown = messages.filter(visible).sort(byTime);
+  const files = shown.length
+    ? await messageFiles(
+        db,
+        shown.map((row) => row.id),
+      )
+    : undefined;
+  const by = (row: (typeof activities)[number] | (typeof messages)[number]) => ({
+    id: row.actorId,
+    name: row.actorName,
+    type: row.actorType,
+    kind: row.actorKind,
+  });
+  return {
+    events: activities
+      .filter(visible)
+      .sort(byTime)
+      .map((row) => ({
+        activityId: row.id,
+        recordId: row.entityId,
+        recordType: row.entityType,
+        change: activityLabel(row.entityType, row.action, row.changedFields),
+        changedFields: row.changedFields,
+        by: by(row),
+        at: iso(row.createdAt),
+      })),
+    messages: shown.map((row) => ({
+      id: row.id,
+      author: by(row),
+      body: row.body,
+      createdAt: iso(row.createdAt),
+      attachments: files?.get(row.id) ?? [],
+    })),
+  };
 }
 
 /** The watched record of a record scope, or null when the assistant cannot open it now. */
@@ -154,8 +120,7 @@ export async function subscriptionItemContext(
       ),
     );
   if (!subscription) return { ...none, instructions: gone };
-  const events = await activityEvents(ctx, assistant, source.activityIds ?? []);
-  const messages = await eventMessages(ctx, assistant, source.messageIds ?? []);
+  const { events, messages } = await subscriptionEvents(ctx, subscription, source);
   const record =
     subscription.scope === "record" && subscription.scopeEntityId
       ? await watchedRecord(ctx, subscription.scopeEntityId)

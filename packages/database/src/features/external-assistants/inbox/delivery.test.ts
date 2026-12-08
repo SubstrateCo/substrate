@@ -1,6 +1,6 @@
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 
-import type { MessageTrigger } from "../../agent-work/admission/admission";
+import type { MessageTrigger, RecordTrigger } from "../../agent-work/admission/admission";
 import { decideExternalDelivery, type DeliveryAssistant } from "./delivery";
 import { expect, test } from "bun:test";
 
@@ -60,57 +60,45 @@ test("the owner's mention delivers, and wins over a direct message", () => {
     });
 });
 
-test("a message outside an agent DM without a mention, also a thread reply, delivers nothing", () => {
-  for (const conversationKind of ["channel", "group", "dm", "discussion"] as const)
-    expect(decideExternalDelivery(messageInput({ conversationKind, threadId: "root" }))).toEqual({
-      type: "deny",
-      reason: "not_triggered",
-    });
-});
-
-test("agents never give an assistant work, including the assistant itself", () => {
-  expect(
-    decideExternalDelivery(
-      messageInput({ author: { kind: "agent", actorEntityId: "actor-1" }, mentioned: true }),
-    ),
-  ).toEqual({ type: "deny", reason: "own_message" });
-  expect(
-    decideExternalDelivery(
-      messageInput({ author: { kind: "agent", actorEntityId: "actor-2" }, mentioned: true }),
-    ),
-  ).toEqual({ type: "deny", reason: "agent_author" });
-});
-
-test("another person's message delivers nothing", () => {
+test("work the rule denies delivers nothing, with the rule's reason", () => {
   expect(
     decideExternalDelivery(
       messageInput({ author: { kind: "human", userId: "bob" }, mentioned: true }),
     ),
   ).toEqual({ type: "deny", reason: "not_owner" });
+  expect(decideExternalDelivery(messageInput({ conversationKind: "channel" }))).toEqual({
+    type: "deny",
+    reason: "not_triggered",
+  });
 });
 
-test("a disabled or deleted assistant receives nothing", () => {
-  for (const facts of [{ enabled: false }, { deleted: true }])
-    expect(decideExternalDelivery(messageInput({ mentioned: true, facts }))).toEqual({
-      type: "deny",
-      reason: "not_active",
-    });
-});
-
-test("only the owner making the assistant responsible for a record delivers", () => {
-  const record = (changedByUserId: string | null, facts: Partial<DeliveryAssistant> = {}) =>
+test("the owner making the assistant responsible delivers one item per change, also while it is off", () => {
+  const record = (changedBy: RecordTrigger["changedBy"]) =>
     decideExternalDelivery({
       type: "record",
-      trigger: { organizationId: "org", entityId: "t1", activityId: "e1", changedByUserId },
-      facts: { assistant: { ...assistant, ...facts } },
+      trigger: {
+        type: "record",
+        organizationId: "org",
+        entity: { id: "t1", type: "task" },
+        activityId: "e1",
+        changedBy,
+        responsible: {
+          actorId: "actor-1",
+          organizationId: "org",
+          userAgentId: "a1",
+          ownerUserId: "alice",
+        },
+      },
+      facts: { assistant: { ...assistant, enabled: false } },
     });
-  expect(record("alice")).toEqual({
+  expect(record({ kind: "human", userId: "alice" })).toEqual({
     type: "deliver",
     reason: "record_responsible",
     sourceRef: { entityId: "t1", activityIds: ["e1"] },
     dedupeKey: "record:t1:e1",
   });
-  expect(record("bob")).toEqual({ type: "deny", reason: "not_owner" });
-  expect(record(null)).toEqual({ type: "deny", reason: "agent_author" });
-  expect(record("alice", { enabled: false })).toEqual({ type: "deny", reason: "not_active" });
+  expect(record({ kind: "agent", actorEntityId: "actor-1" })).toEqual({
+    type: "deny",
+    reason: "own_change",
+  });
 });

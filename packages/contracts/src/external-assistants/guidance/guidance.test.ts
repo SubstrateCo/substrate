@@ -6,9 +6,9 @@ import {
   toolCallPolicy,
   type McpToolName,
 } from "../../agent-tools/tools/registry.ts";
+import { agentLimits } from "../../agents/input.ts";
 import { optionalAppIds } from "../../apps/index.ts";
 import { serverIdentityNameLimit } from "../../harness-runtime/mcp/server-identity.ts";
-import { externalAssistantLimits } from "../providers.ts";
 import { externalToolsFor } from "../tools.ts";
 import {
   EXTERNAL_INSTRUCTIONS_HEAD_LIMIT,
@@ -46,7 +46,7 @@ function named(text: string) {
 
 /** Longer than any stored name: assistant names are bounded, workspace and user names are not. */
 const longest = {
-  assistantName: "A".repeat(externalAssistantLimits.nameLength + 500),
+  assistantName: "A".repeat(agentLimits.nameLength + 500),
   ownerName: "O".repeat(2000),
   organizationName: "W".repeat(2000),
 };

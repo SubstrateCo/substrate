@@ -1,3 +1,4 @@
+import { agentLimits } from "@substrate/contracts/agents";
 import {
   externalAssistantLimits,
   externalMcpUrl,
@@ -215,7 +216,7 @@ export function useConnectAssistantFlow({
               id={`${formId}-name`}
               required
               autoFocus
-              maxLength={externalAssistantLimits.nameLength}
+              maxLength={agentLimits.nameLength}
               aria-invalid={nameMissing}
               aria-describedby={nameMissing ? `${formId}-name-error` : undefined}
               value={name}

@@ -1,19 +1,21 @@
 import { agentAvatarCode } from "../agents/avatar.ts";
-import { agentOptionalAppIds } from "../agents/input.ts";
+import {
+  agentDisabledApps,
+  agentInstructions,
+  agentName,
+  agentOptionalAppIds,
+} from "../agents/input.ts";
 import { utcTimestamp } from "../timestamps.ts";
 import { wakeChannelEndedReasons, wakeDeliveryStatuses } from "./events.ts";
 import { externalAssistantLimits, externalJoinKinds, externalProviders } from "./providers.ts";
 import { z } from "zod";
 
 const id = z.uuid();
-const name = z.string().trim().min(1).max(externalAssistantLimits.nameLength);
+// The name, instructions and apps are every agent's fields, with the agents' rules.
+const name = agentName;
 const label = z.string().trim().min(1).max(externalAssistantLimits.labelLength);
-const instructions = z.string().max(externalAssistantLimits.instructionsLength);
-/** Optional apps whose tools the assistant does not get, as for internal agents. */
-const disabledApps = z
-  .array(z.enum(agentOptionalAppIds))
-  .max(agentOptionalAppIds.length)
-  .refine((apps) => new Set(apps).size === apps.length, "Apps must be unique.");
+const instructions = agentInstructions;
+const disabledApps = agentDisabledApps;
 
 /** active: the assistant has a live signal URL. ended: its last URL ended. */
 export const signalUrlStatuses = ["active", "missing", "ended"] as const;

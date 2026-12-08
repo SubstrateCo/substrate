@@ -32,7 +32,8 @@ import { ensureSession, type AgentRef, type EnsureSessionInput } from "../queue/
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentTurns } from "../turns/turns.schema";
 import { messageInputs, recordInputs, requestPlace } from "./facts";
-import { wakeKind, wakeSessionKey } from "./wake-kind";
+import { decideOwnerWork, type OwnerWorkDenial } from "./owner-work";
+import { wakeSessionKey } from "./wake-kind";
 import { and, eq, ne } from "drizzle-orm";
 import { createHash } from "node:crypto";
 
@@ -198,16 +199,7 @@ export type AdmissionInput =
       facts: { agent: AdmissionAgent; place: TurnPlace | null };
     };
 
-type AdmissionDenial =
-  | "own_message"
-  | "own_change"
-  | "agent_author"
-  | "not_owner"
-  | "not_triggered"
-  | "invalid_session"
-  | "not_homed"
-  | "not_active"
-  | "hop_limit";
+type AdmissionDenial = OwnerWorkDenial | "invalid_session" | "not_homed" | "hop_limit";
 
 export type AdmissionDecision =
   | { type: "deny"; reason: AdmissionDenial }
@@ -223,14 +215,6 @@ export type AdmissionDecision =
       /** Matched events join the session's pending item; no turn starts before earliestStart. */
       batch?: SubscriptionBatch;
     };
-
-function messageKind(trigger: MessageTrigger, facts: MessageFacts) {
-  return wakeKind({
-    mentioned: facts.mentioned,
-    directMessage: isDirectConversation(trigger.conversationKind),
-    disabled: facts.disabled,
-  });
-}
 
 const passiveStatuses: readonly TurnStatus[] = ["assigned", "running", "waiting"];
 
@@ -271,13 +255,20 @@ function threadContext(
 
 function decideMessage(trigger: MessageTrigger, facts: MessageFacts): AdmissionDecision {
   const { author, message, conversationKind } = trigger;
-  if (author.kind === "agent" && author.actorEntityId === facts.agent.actorId)
-    return { type: "deny", reason: "own_message" };
-  const kind =
-    author.kind === "human" && author.userId === facts.agent.ownerUserId
-      ? messageKind(trigger, facts)
-      : undefined;
-  if (kind) {
+  // Who may give the agent work; `messageInputs` reads only active agents (liveAgentMember).
+  const owner = decideOwnerWork(
+    {
+      type: "message",
+      author,
+      conversationKind,
+      mentioned: facts.mentioned,
+      disabled: facts.disabled,
+    },
+    { ...facts.agent, active: true },
+  );
+  if (owner.type === "deny" && owner.reason === "own_message") return owner;
+  if (owner.type === "allow") {
+    const kind = owner.kind;
     const key = wakeSessionKey(conversationKind, message);
     return {
       type: "admit",
@@ -303,13 +294,10 @@ function decideMessage(trigger: MessageTrigger, facts: MessageFacts): AdmissionD
       body: null,
     };
   }
+  // A message that gives no work may still join the agent's live turn in its thread as context.
   const passive = threadContext(trigger, facts);
   if (passive) return passive;
-  if (author.kind === "agent") return { type: "deny", reason: "agent_author" };
-  return {
-    type: "deny",
-    reason: author.userId === facts.agent.ownerUserId ? "not_triggered" : "not_owner",
-  };
+  return owner;
 }
 
 /**
@@ -321,12 +309,9 @@ function decideRecord(
   facts: Extract<AdmissionInput, { type: "record" }>["facts"],
 ): AdmissionDecision {
   const { changedBy, entity } = trigger;
-  if (changedBy.kind === "agent")
-    return {
-      type: "deny",
-      reason: changedBy.actorEntityId === facts.agent.actorId ? "own_change" : "agent_author",
-    };
-  if (changedBy.userId !== facts.agent.ownerUserId) return { type: "deny", reason: "not_owner" };
+  // Work given while the agent is off waits for it: the claim takes only an enabled agent's.
+  const owner = decideOwnerWork({ type: "record", changedBy }, { ...facts.agent, active: true });
+  if (owner.type === "deny") return owner;
   if (!facts.place) return { type: "deny", reason: "invalid_session" };
   const record: RecordType = recordTypes[entity.type];
   const role = record.responsible?.label.toLowerCase() ?? "responsible actor";

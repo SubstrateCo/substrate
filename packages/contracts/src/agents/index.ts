@@ -4,6 +4,7 @@ export {
   saveSkillInput,
   agentCatalogSchema,
   agentKinds,
+  agentLimits,
   agentOptionalAppIds,
   type AgentKind,
   listAgentsInput,

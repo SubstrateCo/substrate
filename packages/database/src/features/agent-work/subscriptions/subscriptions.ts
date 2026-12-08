@@ -339,30 +339,36 @@ export async function createSubscription(
   return { subscription: row, created: true };
 }
 
+function requireDestination(destination: TurnPlace | undefined) {
+  if (!destination) throw new Error("A harness agent's subscription needs a destination.");
+  return destination;
+}
+
 /**
- * The system subscription to the records the agent is responsible for. It is created on first
- * use, and only when the owner's direct conversation with the agent exists: a record write never
- * opens a conversation.
+ * The system subscription to the records the agent is responsible for, created on first use. A
+ * harness agent's posts to `destination`, the owner's existing direct conversation with it: a
+ * record write never opens a conversation. An external agent's reaches its inbox.
  */
 export async function ensureResponsibleSubscription(
   db: DatabaseExecutor,
-  agent: AgentRef,
-  destination: TurnPlace,
+  agent: SubscribingAgent,
+  destination: TurnPlace | undefined,
   now = new Date(),
 ) {
+  const { kind, ...ref } = agent;
+  const place = kind === "harness" ? requireDestination(destination) : null;
+  const delivery = place
+    ? { destinationConversationId: place.conversationId, destinationThreadId: place.threadId }
+    : { itemSequence: 0 };
   await db
     .insert(agentSubscriptions)
     .values({
-      organizationId: agent.organizationId,
-      userAgentId: agent.userAgentId,
-      agentActorEntityId: agent.agentActorEntityId,
-      ownerUserId: agent.ownerUserId,
+      ...ref,
       scope: "responsible",
       groups: [...eventGroups],
       status: "active",
       createdBy: "system",
-      destinationConversationId: destination.conversationId,
-      destinationThreadId: destination.threadId,
+      ...delivery,
       createdAt: now,
       updatedAt: now,
     })

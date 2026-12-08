@@ -1,15 +1,18 @@
-import { entityTypes, recordTypes, type RecordType } from "@substrate/contracts/records";
+import type { AgentKind } from "@substrate/contracts/agents";
+import {
+  entityTypes,
+  recordTypes,
+  type EntityType,
+  type RecordType,
+} from "@substrate/contracts/records";
 
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import { entities } from "../../../core/entities/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { entityActivity } from "../../activity/schema";
-import {
-  deliverResponsibleToExternal,
-  type RecordedEvent,
-} from "../../external-assistants/inbox/delivery";
-import { admit, type AdmissionAgent } from "./admission";
+import { deliverResponsibleToExternal } from "../../external-assistants/inbox/delivery";
+import { admit, type RecordTrigger } from "./admission";
 import { getTableName, sql } from "drizzle-orm";
 import { z } from "zod";
 
@@ -56,52 +59,74 @@ export function responsibleColumns(activity: typeof entityActivity) {
   };
 }
 
-/**
- * The harness agent that `responsibleColumns` names, when the record now has one. An external agent
- * gets the change as an inbox item instead (`responsibleDeliveries`).
- */
+/** The agent of either kind that `responsibleColumns` names, when the record now has one. */
 export const responsibleAgent = z.object({
-  kind: z.literal("harness"),
+  kind: z.enum(["harness", "external"]),
   actorId: z.string(),
   userAgentId: z.string(),
   ownerUserId: z.string(),
 });
 
+/** A written activity event, with the responsible agent and changer `responsibleColumns` read. */
+export type RecordedEvent = {
+  id: string;
+  entityId: string;
+  entityType: EntityType;
+  action: string;
+  responsibleAgent: unknown;
+  changedByUserId: string | null;
+};
+
 /**
- * Admits a record_event item for each recorded event that made an agent responsible for a record:
- * the record's creation, or its type's responsible change. `decideAdmission` decides who wakes;
- * the activity writer calls this in the transaction that records the change.
+ * The events that made an agent of either kind responsible for a record: the record's creation, or
+ * its type's responsible change. Pure.
  */
-export async function admitResponsibleChanges(
-  ctx: RepositoryContext,
+function responsibleChanges(
+  organizationId: string,
+  actorEntityId: string,
   events: readonly RecordedEvent[],
-) {
-  const { organizationId, actorEntityId } = ctx.scope;
-  const triggers = events.flatMap((event) => {
+): { kind: AgentKind; trigger: RecordTrigger }[] {
+  return events.flatMap((event) => {
     const record: RecordType = recordTypes[event.entityType];
     const changed = record.responsible?.changed;
     if (changed === undefined || (event.action !== "created" && event.action !== changed))
       return [];
     const agent = responsibleAgent.safeParse(event.responsibleAgent);
     if (!agent.success) return [];
-    const { kind: _, ...named } = agent.data;
-    const responsible: AdmissionAgent = { ...named, organizationId };
-    return [
-      {
-        type: "record" as const,
-        organizationId,
-        entity: { id: event.entityId, type: event.entityType },
-        activityId: event.id,
-        changedBy: event.changedByUserId
-          ? { kind: "human" as const, userId: event.changedByUserId }
-          : { kind: "agent" as const, actorEntityId },
-        responsible,
-      },
-    ];
+    const { kind, ...named } = agent.data;
+    const trigger: RecordTrigger = {
+      type: "record",
+      organizationId,
+      entity: { id: event.entityId, type: event.entityType },
+      activityId: event.id,
+      changedBy: event.changedByUserId
+        ? { kind: "human", userId: event.changedByUserId }
+        : { kind: "agent", actorEntityId },
+      responsible: { ...named, organizationId },
+    };
+    return [{ kind, trigger }];
   });
-  await deliverResponsibleToExternal(ctx, events);
-  if (!triggers.length) return [];
+}
+
+/**
+ * Gives work for each recorded event that made an agent responsible for a record. Who may give it
+ * is the agents' rule (`decideOwnerWork`); the one branch by kind is where the work goes: admission
+ * queues a harness agent's record_event item, the inbox takes an external agent's record_responsible
+ * item. The activity writer calls this in the transaction that records the change.
+ */
+export async function admitResponsibleChanges(
+  ctx: RepositoryContext,
+  events: readonly RecordedEvent[],
+) {
+  const { organizationId, actorEntityId } = ctx.scope;
+  const changes = responsibleChanges(organizationId, actorEntityId, events);
+  const delivered = await deliverResponsibleToExternal(
+    ctx.db,
+    changes.flatMap((change) => (change.kind === "external" ? [change.trigger] : [])),
+  );
+  const triggers = changes.flatMap((change) => (change.kind === "harness" ? [change.trigger] : []));
+  if (!triggers.length) return { items: [], delivered };
   const { items, hints } = await admit(ctx.db, triggers);
   for (const hint of hints) ctx.effects.hint(hint);
-  return items;
+  return { items, delivered };
 }

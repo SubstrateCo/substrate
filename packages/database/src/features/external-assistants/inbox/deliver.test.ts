@@ -1,6 +1,7 @@
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError } from "../../../errors";
 import {
+  agentSubscriptions,
   agentWorkItems,
   entities,
   entityGrants,
@@ -184,7 +185,7 @@ test("delivery reads nothing for a plain message or an agent's, and once to find
   expect(await inboxOf(f)).toHaveLength(1);
 });
 
-test("only the owner making the assistant responsible for a record creates an item", async () => {
+test("only the owner making the assistant responsible gives it work; other changes reach it through its responsible subscription, as an agent's", async () => {
   const assistant = await externalAssistant(f);
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Launch" });
@@ -206,15 +207,40 @@ test("only the owner making the assistant responsible for a record creates an it
       ]),
     );
 
-  await assign(f.bob);
-  expect(await inboxOf(f)).toEqual([]);
-  const [event] = await assign(f.alice);
+  const [byBob] = await assign(f.bob);
+  // Bob gives it no work; his change reaches it as an event of its system subscription.
+  const [subscription] = await f.db
+    .select()
+    .from(agentSubscriptions)
+    .where(eq(agentSubscriptions.userAgentId, assistant.id));
+  expect(subscription).toMatchObject({
+    scope: "responsible",
+    createdBy: "system",
+    destinationConversationId: null,
+    itemSequence: 1,
+  });
   expect(await inboxOf(f)).toEqual([
+    expect.objectContaining({
+      reason: "subscription",
+      sourceRef: { subscriptionId: subscription!.id, activityIds: [byBob!.id] },
+    }),
+  ]);
+  const [byAlice] = await assign(f.alice);
+  // The owner's change is work, once: it does not join the subscription item too.
+  const items = await inboxOf(f);
+  expect(items).toHaveLength(2);
+  expect(items).toContainEqual(
     expect.objectContaining({
       assistantId: assistant.id,
       reason: "record_responsible",
-      sourceRef: { entityId: task.entityId, activityIds: [event!.id] },
-      dedupeKey: `record:${task.entityId}:${event!.id}`,
+      sourceRef: { entityId: task.entityId, activityIds: [byAlice!.id] },
+      dedupeKey: `record:${task.entityId}:${byAlice!.id}`,
     }),
-  ]);
+  );
+  expect(items).toContainEqual(
+    expect.objectContaining({
+      reason: "subscription",
+      sourceRef: { subscriptionId: subscription!.id, activityIds: [byBob!.id] },
+    }),
+  );
 });

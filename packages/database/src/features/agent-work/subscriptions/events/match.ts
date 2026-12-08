@@ -5,6 +5,7 @@ import {
   type ActivityField,
   type EventGroup,
 } from "@substrate/contracts/activity";
+import type { TurnPlace } from "@substrate/contracts/agent-tools";
 import { subscriptionLimits } from "@substrate/contracts/agent-work";
 import type { RealtimeHint } from "@substrate/contracts/realtime";
 import type { EntityType } from "@substrate/contracts/records";
@@ -201,18 +202,22 @@ async function ensureAssigned(
     const agent = responsibleAgent.safeParse(event.responsibleAgent);
     if (!agent.success || seen.has(agent.data.actorId)) continue;
     seen.add(agent.data.actorId);
-    const conversationId = await ownerDirectMessage(db, { ...agent.data, organizationId });
-    if (!conversationId) continue;
-    const row = await ensureResponsibleSubscription(
-      db,
-      {
-        organizationId,
-        userAgentId: agent.data.userAgentId,
-        agentActorEntityId: agent.data.actorId,
-        ownerUserId: agent.data.ownerUserId,
-      },
-      { conversationId, threadId: null },
-    );
+    const ref = {
+      organizationId,
+      userAgentId: agent.data.userAgentId,
+      agentActorEntityId: agent.data.actorId,
+      ownerUserId: agent.data.ownerUserId,
+      kind: agent.data.kind,
+    };
+    // A harness agent's turns post in its owner's existing DM; an external agent's events reach
+    // its inbox and need no conversation.
+    let destination: TurnPlace | undefined;
+    if (ref.kind === "harness") {
+      const conversationId = await ownerDirectMessage(db, { ...agent.data, organizationId });
+      if (!conversationId) continue;
+      destination = { conversationId, threadId: null };
+    }
+    const row = await ensureResponsibleSubscription(db, ref, destination);
     if (row?.status === "active") added.push(row);
   }
   return added;

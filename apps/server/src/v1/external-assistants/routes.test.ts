@@ -1,4 +1,4 @@
-import { externalAssistantLimits } from "@substrate/contracts/external-assistants";
+import { agentLimits } from "@substrate/contracts/agents";
 import { publicFailure } from "@substrate/contracts/result";
 
 import { createApp } from "../../app";
@@ -30,7 +30,7 @@ test("creating rejects an unknown provider, an over-long name and a named organi
   const name = "Muse";
   for (const body of [
     { provider: "bard", name },
-    { provider: "muse", name: "x".repeat(externalAssistantLimits.nameLength + 1) },
+    { provider: "muse", name: "x".repeat(agentLimits.nameLength + 1) },
     { provider: "muse", name, organizationId: "other-org" },
   ])
     expect((await create(body)).status).toBe(400);

@@ -113,14 +113,13 @@ export const agentSubscriptions = pgTable(
       sql`${table.eventsMatched} >= 0 AND ${table.eventsSkipped} >= 0`,
     ),
     // How events reach the agent: turns that post to a destination (a harness agent's), or inbox
-    // items (an external agent's), which have no turns to rate-limit and no system subscription.
-    // Only the create path knows the agent's kind (`createSubscription`).
+    // items (an external agent's), which have no turns to rate-limit. Only the create paths know
+    // the agent's kind (`createSubscription`, `ensureResponsibleSubscription`).
     check(
       "agent_subscriptions_delivery_check",
       sql`(${table.destinationConversationId} IS NULL) = (${table.itemSequence} IS NOT NULL)
         AND (${table.destinationConversationId} IS NOT NULL OR ${table.destinationThreadId} IS NULL)
         AND (${table.itemSequence} IS NULL OR (${table.itemSequence} >= 0
-          AND ${table.scope} <> 'responsible'
           AND ${table.lastFiredAt} IS NULL
           AND ${table.burstFullAt} IS NULL))`,
     ),

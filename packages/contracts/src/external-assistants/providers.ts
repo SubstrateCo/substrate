@@ -35,10 +35,7 @@ export const oauthProviders = externalProviders.filter(joinsByOAuth);
 
 export const externalAssistantLimits = {
   perUser: 20,
-  nameLength: 80,
   labelLength: 80,
-  /** The same limit as an internal agent's instructions. */
-  instructionsLength: 100_000,
 } as const;
 
 export const externalKeyPrefix = "sbx_";

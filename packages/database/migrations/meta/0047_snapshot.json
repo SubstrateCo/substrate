@@ -1,5 +1,5 @@
 {
-  "id": "94ac661f-2806-4bbe-a3f4-7a5c8afeaaba",
+  "id": "2377eca8-c8b9-40f9-a187-8d903f431ebc",
   "prevId": "1275bf57-4999-46fc-91ef-4764aae859f1",
   "version": "7",
   "dialect": "postgresql",
@@ -12074,7 +12074,7 @@
         },
         "agent_subscriptions_delivery_check": {
           "name": "agent_subscriptions_delivery_check",
-          "value": "(\"agent_subscriptions\".\"destination_conversation_id\" IS NULL) = (\"agent_subscriptions\".\"item_sequence\" IS NOT NULL)\n        AND (\"agent_subscriptions\".\"destination_conversation_id\" IS NOT NULL OR \"agent_subscriptions\".\"destination_thread_id\" IS NULL)\n        AND (\"agent_subscriptions\".\"item_sequence\" IS NULL OR (\"agent_subscriptions\".\"item_sequence\" >= 0\n          AND \"agent_subscriptions\".\"scope\" <> 'responsible'\n          AND \"agent_subscriptions\".\"last_fired_at\" IS NULL\n          AND \"agent_subscriptions\".\"burst_full_at\" IS NULL))"
+          "value": "(\"agent_subscriptions\".\"destination_conversation_id\" IS NULL) = (\"agent_subscriptions\".\"item_sequence\" IS NOT NULL)\n        AND (\"agent_subscriptions\".\"destination_conversation_id\" IS NOT NULL OR \"agent_subscriptions\".\"destination_thread_id\" IS NULL)\n        AND (\"agent_subscriptions\".\"item_sequence\" IS NULL OR (\"agent_subscriptions\".\"item_sequence\" >= 0\n          AND \"agent_subscriptions\".\"last_fired_at\" IS NULL\n          AND \"agent_subscriptions\".\"burst_full_at\" IS NULL))"
         }
       },
       "isRLSEnabled": false
