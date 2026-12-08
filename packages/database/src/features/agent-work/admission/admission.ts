@@ -21,6 +21,7 @@ import { recordTypes, type EntityType, type RecordType } from "@substrate/contra
 import { billingFactColumns, billingFacts, billingOpen } from "../../../core/billing/access";
 import { organizationBilling } from "../../../core/billing/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
+import { organization } from "../../../core/organizations/schema";
 import { homeDeviceOf } from "../device/home";
 import {
   enqueue,
@@ -633,10 +634,11 @@ function lockedWorkspaces(db: DatabaseExecutor, now: Date) {
     let locked = known.get(organizationId);
     if (!locked) {
       locked = db
-        .select(billingFactColumns)
-        .from(organizationBilling)
-        .where(eq(organizationBilling.organizationId, organizationId))
-        .then(([row]) => !billingOpen(billingFacts(row ?? null), now));
+        .select({ billing: billingFactColumns, createdAt: organization.createdAt })
+        .from(organization)
+        .leftJoin(organizationBilling, eq(organizationBilling.organizationId, organization.id))
+        .where(eq(organization.id, organizationId))
+        .then(([row]) => !billingOpen(billingFacts(row?.billing ?? null, row?.createdAt), now));
       known.set(organizationId, locked);
     }
     return locked;

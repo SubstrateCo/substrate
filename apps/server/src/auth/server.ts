@@ -249,8 +249,8 @@ export function createAuth(deps: {
               });
           },
           // Every new organization starts a 14-day trial on its billing row alone; the owner sets up
-          // billing in Stripe Checkout. The billing read creates a missing row the same way, so a
-          // failure here never locks the organization out.
+          // billing in Stripe Checkout. If this hook fails, access still derives the same trial
+          // from the organization's creation; the billing read repairs its missing row.
           afterCreateOrganization: async ({ organization }) => {
             try {
               await ensureOrganizationBilling(db, organization.id);

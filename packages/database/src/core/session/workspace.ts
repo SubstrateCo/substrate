@@ -12,7 +12,7 @@ import { organizationBilling } from "../billing/schema";
 import { entities } from "../entities/schema";
 import type { DatabaseExecutor } from "../executor";
 import { adminRoleCondition } from "../organizations/roles";
-import { member } from "../organizations/schema";
+import { member, organization } from "../organizations/schema";
 import { RepositoryContext } from "../repository-context";
 import type { SessionIdentity, WorkspaceScope } from "./identity";
 import { and, eq, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
@@ -80,9 +80,11 @@ function humanWorkspaces(
       disabledAt: actors.disabledAt,
       deletedAt: entities.deletedAt,
       billing: billingFactColumns,
+      createdAt: organization.createdAt,
     })
     .from(user)
     .innerJoin(member, eq(member.userId, user.id))
+    .innerJoin(organization, eq(organization.id, member.organizationId))
     .leftJoin(organizationBilling, eq(organizationBilling.organizationId, member.organizationId))
     .leftJoin(
       actors,
@@ -136,7 +138,7 @@ export async function humanWorkspaceContexts(db: DatabaseExecutor, userId: strin
       actor,
       userName,
       admin,
-      billing: billingFacts(row.billing),
+      billing: billingFacts(row.billing, row.createdAt),
     });
   }
   return workspaces;
@@ -159,9 +161,14 @@ export async function workspaceContext(db: DatabaseExecutor, scope: SessionIdent
   let billing: BillingFacts | null;
   if (scope.actorEntityId) {
     const [row] = await db
-      .select({ ...agentWorkspace.selection, billing: billingFactColumns })
+      .select({
+        ...agentWorkspace.selection,
+        billing: billingFactColumns,
+        createdAt: organization.createdAt,
+      })
       .from(user)
       .innerJoin(member, agentWorkspace.member)
+      .innerJoin(organization, eq(organization.id, member.organizationId))
       .innerJoin(actors, agentWorkspace.actors(eq(actors.entityId, scope.actorEntityId)))
       .innerJoin(userAgents, agentWorkspace.userAgents)
       .innerJoin(entities, agentWorkspace.entities)
@@ -169,7 +176,7 @@ export async function workspaceContext(db: DatabaseExecutor, scope: SessionIdent
       .where(agentWorkspace.where(scope));
     if (!row) throw new AccessDeniedError();
     ({ actor, userName, admin } = row);
-    billing = billingFacts(row.billing);
+    billing = billingFacts(row.billing, row.createdAt);
   } else {
     let query = humanWorkspaceQueries.get(db);
     if (!query) {
@@ -182,7 +189,7 @@ export async function workspaceContext(db: DatabaseExecutor, scope: SessionIdent
     });
     if (!row || row.disabledAt || row.deletedAt) throw new AccessDeniedError();
     ({ userName, admin } = row);
-    billing = billingFacts(row.billing);
+    billing = billingFacts(row.billing, row.createdAt);
     actor = row.actor ? { ...row.actor, name: userName } : undefined;
     if (!actor) {
       const created = await ensureHumanActor(db, scope);

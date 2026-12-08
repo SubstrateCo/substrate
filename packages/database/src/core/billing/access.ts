@@ -1,4 +1,4 @@
-import { billingAccess, type BillingFacts } from "@substrate/contracts/billing";
+import { billingAccess, trialEnd, type BillingFacts } from "@substrate/contracts/billing";
 
 import { organizationBilling } from "./schema";
 
@@ -25,9 +25,19 @@ type FactRow = {
   [K in keyof typeof billingFactColumns]: (typeof billingFactColumns)[K]["_"]["data"] | null;
 };
 
-/** The facts of a left-joined billing row, or null when the organization has none yet. */
-export function billingFacts(row: FactRow | null): BillingFacts | null {
-  if (!row?.organizationId) return null;
+/** A missing billing row still has the original trial, never an unlimited grant. */
+export function billingFacts(row: FactRow | null, createdAt?: Date): BillingFacts | null {
+  if (!row?.organizationId)
+    return createdAt
+      ? {
+          trialEndsAt: trialEnd(createdAt),
+          complimentary: false,
+          complimentaryUntil: null,
+          subscriptionStatus: null,
+          subscriptionEndedAt: null,
+          everPaid: false,
+        }
+      : null;
   return {
     trialEndsAt: row.trialEndsAt,
     complimentary: row.complimentary ?? false,
@@ -38,14 +48,9 @@ export function billingFacts(row: FactRow | null): BillingFacts | null {
   };
 }
 
-/**
- * Whether members may use the workspace. An organization without a billing row is open: every
- * organization gets one when it is created or by the launch backfill, and the billing read creates
- * a missing one with the trial counted from the organization's creation. Failing closed would lock
- * a new organization out when its creation hook failed, with no way to pay.
- */
+/** Whether the organization's original trial or an explicit grant still allows access. */
 export function billingOpen(facts: BillingFacts | null, now: Date) {
-  return !facts || billingAccess(facts, now).open;
+  return !!facts && billingAccess(facts, now).open;
 }
 
 export function requireBillingAccess(facts: BillingFacts | null, now: Date) {

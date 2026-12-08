@@ -7,6 +7,7 @@ import { billingFactColumns, billingFacts, billingOpen } from "../../core/billin
 import { organizationBilling } from "../../core/billing/schema";
 import { entities } from "../../core/entities/schema";
 import type { DatabaseExecutor } from "../../core/executor";
+import { organization } from "../../core/organizations/schema";
 import { entityReaders } from "../../core/permissions/visibility";
 import { conversationReaders } from "../messaging/access";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
@@ -72,8 +73,10 @@ export async function resolveReceivers(
               organizationId: actors.organizationId,
               userId: actors.userId,
               billing: billingFactColumns,
+              createdAt: organization.createdAt,
             })
             .from(actors)
+            .innerJoin(organization, eq(organization.id, actors.organizationId))
             .innerJoin(
               entities,
               and(
@@ -103,7 +106,7 @@ export async function resolveReceivers(
             )
         )
           // A locked workspace receives no workspace hints; its account connection stays.
-          .filter((actor) => billingOpen(billingFacts(actor.billing), now))
+          .filter((actor) => billingOpen(billingFacts(actor.billing, actor.createdAt), now))
           .map((actor) => [JSON.stringify([actor.organizationId, actor.userId]), actor.id])
       : [],
   );
