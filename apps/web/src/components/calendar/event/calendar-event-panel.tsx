@@ -27,6 +27,7 @@ import {
   RecordDetailLoading,
   RecordSummary,
 } from "@/components/records/detail/record-detail-layout";
+import { PanelSection } from "@/components/records/panel/panel-section";
 import { RelatedPanel } from "@/components/records/related/related-panel";
 import { Button } from "@/components/ui/button";
 import {
@@ -98,7 +99,9 @@ export function CalendarEventPanel({
 export function CalendarEventSheetContent({ eventId, now }: { eventId: string; now: number }) {
   const { organizationId } = useWorkspaceScope();
   const query = useQuery(calendarEventOptions(organizationId, eventId));
-  const sectionsPending = useRecordSectionsPending(organizationId, eventId);
+  const sectionsPending = useRecordSectionsPending(organizationId, eventId, true, true, {
+    discussion: true,
+  });
   const outcomeId = useId();
   const guestsId = useId();
   // Lost access redacts the cached event, so its link and provider link go with it.
@@ -138,6 +141,7 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
   const OutcomeIcon = outcomeIcons[event.outcome.state];
   return (
     <RecordDetailLayout
+      panel="calendar_event"
       tools={{
         open: event.htmlLink && (
           <ActionTooltip label={`Open in ${providerLabels[event.provider]} Calendar`}>
@@ -263,7 +267,8 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
         </div>
       </RecordSection>
       {event.attendees.length > 0 && (
-        <RecordSection
+        <PanelSection
+          id="guests"
           aria-labelledby={`${guestsId}-title`}
           title={<span id={`${guestsId}-title`}>Guests</span>}
           count={event.attendees.length}
@@ -320,7 +325,7 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
               );
             })}
           </ul>
-        </RecordSection>
+        </PanelSection>
       )}
       <RecordAttachments
         entityType="calendar_event"

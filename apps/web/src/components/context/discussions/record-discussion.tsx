@@ -5,6 +5,7 @@ import { RecordFollowAction } from "@/components/context/discussions/record-foll
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ConversationLinks } from "@/components/links/conversation-links";
 import { DiscussionPreview } from "@/components/messaging/messages/discussion-preview";
+import { PanelAddAction } from "@/components/records/panel/panel-section";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { messageLink } from "@/lib/navigation/record-links";
@@ -42,15 +43,50 @@ export function RecordDiscussion({
     ...messagesQueryOptions(organizationId, conversationId),
     enabled: visible,
   });
+  const lookingUp = known === undefined && lookup.isPending;
+  // The first use creates the record's discussion, then opens it.
+  const start = () =>
+    discussion.mutate(entityId, {
+      onSuccess: ({ conversationId }) => void navigate(messageLink(organizationId, conversationId)),
+      onError: (error) =>
+        toast.error(actionErrorMessage(error, "Couldn’t open this discussion. Try again.")),
+    });
+  const canOpen = !!conversationId || !archived;
   return (
     <DiscussionPreview
       conversationId={conversationId}
       messages={resourceState(messages).data ?? []}
-      loading={
-        (known === undefined && lookup.isPending) || (!!conversationId && messages.isPending)
-      }
+      loading={lookingUp || (!!conversationId && messages.isPending)}
       error={lookup.error ?? messages.error}
       onRetry={() => void (lookup.error ? lookup.refetch() : messages.refetch())}
+      add={
+        canOpen &&
+        (conversationId ? (
+          <Button asChild variant="ghost" size="xs">
+            <Link {...messageLink(organizationId, conversationId)}>
+              <MessageCircle aria-hidden="true" />
+              Start discussion
+            </Link>
+          </Button>
+        ) : (
+          <PanelAddAction
+            role="link"
+            label="Start discussion"
+            icon={<MessageCircle aria-hidden="true" />}
+            disabled={discussion.isPending || lookingUp}
+            onClick={start}
+          />
+        ))
+      }
+      tools={
+        canOpen && (
+          <RecordFollowAction
+            organizationId={organizationId}
+            entityId={entityId}
+            visible={visible}
+          />
+        )
+      }
       conversationLink={
         <div className="flex items-center gap-2">
           {conversationId ? (
@@ -67,17 +103,8 @@ export function RecordDiscussion({
                 variant="link"
                 size="xs"
                 className="-mx-2 w-fit"
-                disabled={discussion.isPending || (known === undefined && lookup.isPending)}
-                onClick={() =>
-                  discussion.mutate(entityId, {
-                    onSuccess: ({ conversationId }) =>
-                      void navigate(messageLink(organizationId, conversationId)),
-                    onError: (error) =>
-                      toast.error(
-                        actionErrorMessage(error, "Couldn’t open this discussion. Try again."),
-                      ),
-                  })
-                }
+                disabled={discussion.isPending || lookingUp}
+                onClick={start}
               >
                 <MessageCircle aria-hidden="true" />
                 <span className="underline">View full conversation</span>
@@ -93,7 +120,7 @@ export function RecordDiscussion({
               }
             />
           )}
-          {(conversationId || !archived) && (
+          {canOpen && (
             <RecordFollowAction
               organizationId={organizationId}
               entityId={entityId}

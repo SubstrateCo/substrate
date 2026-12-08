@@ -23,14 +23,10 @@ import { FormTextField } from "@/components/forms/form-text-field";
 import { SelectField } from "@/components/forms/select-field";
 import { NewInteraction } from "@/components/interactions/editor/interaction-dialogs";
 import { PublishInteraction } from "@/components/interactions/editor/publish-interaction";
+import { RecordOverlayLink } from "@/components/interactions/interaction-link";
 import { InteractionHistory } from "@/components/interactions/timeline/interaction-history";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import {
-  Property,
-  RecordSection,
-  RecordSectionAction,
-  recordRows,
-} from "@/components/layout/record-section";
+import { Property, RecordSectionAction, recordRows } from "@/components/layout/record-section";
 import { DomainLink } from "@/components/links/domain-link";
 import type { RecordChangeDialog } from "@/components/records/changes/record-change-dialog";
 import { RecordChangeDialogs } from "@/components/records/changes/record-change-dialogs";
@@ -41,24 +37,35 @@ import {
   RecordDetailLoading,
 } from "@/components/records/detail/record-detail-view";
 import { crmResource } from "@/components/records/detail/record-resource";
+import { useFollowUpIds, useFollowUpsEnabled } from "@/components/records/detail/use-follow-ups";
+import { PanelAddAction, PanelSection } from "@/components/records/panel/panel-section";
 import { RecordPicker } from "@/components/records/record-picker";
 import { RelatedPanel } from "@/components/records/related/related-panel";
-import { Item, ItemActions, ItemContent, ItemDescription } from "@/components/ui/item";
+import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
 import { TextLink } from "@/components/ui/text-link";
+import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { contactOptions } from "@/queries/contacts/options";
 import { interactionsOptions } from "@/queries/context/interactions";
 import { useRecordSectionsPending } from "@/queries/records/detail-readiness";
 import { useRecordMutation } from "@/queries/records/mutations";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { AtSign, Building2, Mail, Pencil, Phone, Plus, Trash2 } from "lucide-react";
 
 type Identifier = Awaited<ReturnType<typeof getContact>>["identifiers"][number];
 
 export function ContactDetail({ entityId }: { entityId: string }) {
   const { organizationId } = useWorkspaceScope();
   const query = useQuery(contactOptions(organizationId, entityId));
-  const sectionsPending = useRecordSectionsPending(organizationId, entityId);
+  const apps = useOrganizationApps();
+  const followUps = useFollowUpsEnabled();
+  const sectionsPending = useRecordSectionsPending(organizationId, entityId, true, true, {
+    discussion: true,
+    relatedContext: true,
+    followUps,
+    meetingsOf: apps.enabled("calendar") ? entityId : undefined,
+  });
+  const followUpIds = useFollowUpIds(entityId);
   const history = useQuery({
     ...interactionsOptions(organizationId, entityId),
     retryOnMount: false,
@@ -74,12 +81,27 @@ export function ContactDetail({ entityId }: { entityId: string }) {
   const capabilities = crmRecordCapabilities({ level, archived });
   const canChange = capabilities.canEdit;
   const close = () => setDialog(null);
+  const primary =
+    affiliations.find(({ affiliation }) => affiliation.isPrimary) ?? affiliations.at(0);
   return (
     <>
       <RecordDetailView
         entityId={entityId}
         kind="contacts"
         name={profile.displayName}
+        subtitle={
+          primary && (
+            <>
+              {primary.affiliation.title && `${primary.affiliation.title} at `}
+              <RecordOverlayLink
+                entityId={primary.company.entityId}
+                className="text-foreground underline-offset-4 hover:underline"
+              >
+                {primary.company.name}
+              </RecordOverlayLink>
+            </>
+          )
+        }
         summary={profile.notes}
         archived={archived}
         capabilities={capabilities}
@@ -96,14 +118,31 @@ export function ContactDetail({ entityId }: { entityId: string }) {
           ))
         }
       >
+        <ContactMethods
+          contactEntityId={entityId}
+          identifiers={data.identifiers}
+          canEdit={canChange}
+        />
         <RelatedPanel
           entityId={entityId}
-          canEdit={canChange}
+          show="structure"
+          structureTitle="Companies and deals"
+          // Interaction history lists the contact's interactions.
+          excludeStructureTypes={["contact_interaction"]}
           structureActions={
             canChange && (
               <RecordSectionAction label="Link company" onClick={() => setDialog("affiliation")}>
                 <Plus aria-hidden="true" />
               </RecordSectionAction>
+            )
+          }
+          structureAdd={
+            canChange && (
+              <PanelAddAction
+                label="Link company"
+                icon={<Building2 aria-hidden="true" />}
+                onClick={() => setDialog("affiliation")}
+              />
             )
           }
           renderStructureDescription={(record) => {
@@ -117,11 +156,6 @@ export function ContactDetail({ entityId }: { entityId: string }) {
             );
           }}
         />
-        <ContactMethods
-          contactEntityId={entityId}
-          identifiers={data.identifiers}
-          canEdit={canChange}
-        />
         <InteractionHistory
           contactEntityId={entityId}
           canEdit={canChange}
@@ -131,13 +165,23 @@ export function ContactDetail({ entityId }: { entityId: string }) {
         <FollowUps entityId={entityId} canCreate={canChange} />
         <RecordAttachments entityType="contact" entityId={entityId} canEdit={canChange} />
         <RecordDiscussion entityId={entityId} archived={archived} />
-        <WorkDiscussions entityId={entityId} sourceType="contact">
-          {canChange && (
-            <PublishInteraction
-              contact={{ contactEntityId: entityId, name: profile.displayName }}
-            />
-          )}
-        </WorkDiscussions>
+        <WorkDiscussions
+          entityId={entityId}
+          sourceType="contact"
+          actions={
+            canChange && (
+              <PublishInteraction
+                contact={{ contactEntityId: entityId, name: profile.displayName }}
+              />
+            )
+          }
+        />
+        <RelatedPanel
+          entityId={entityId}
+          show="links"
+          canEdit={canChange}
+          excludeLinkIds={followUpIds}
+        />
         <RecordActivity entityId={entityId} />
       </RecordDetailView>
       {dialog === "interaction" && (
@@ -248,7 +292,52 @@ function ContactMethods({
   >(null);
   const mutation = useRecordMutation(organizationId, "contacts");
   return (
-    <RecordSection
+    <PanelSection
+      id="contactMethods"
+      empty={!identifiers.length}
+      add={
+        canEdit && (
+          <PanelAddAction
+            label="Add contact method"
+            icon={<AtSign aria-hidden="true" />}
+            onClick={() => setDialog({ kind: "edit" })}
+          />
+        )
+      }
+      overlay={
+        <>
+          {dialog?.kind === "edit" && (
+            <ContactMethodEditor
+              contactEntityId={contactEntityId}
+              record={dialog.record}
+              onClose={() => setDialog(null)}
+            />
+          )}
+          {dialog?.kind === "remove" && (
+            <ConfirmDialog
+              title="Remove contact method?"
+              description="Remove this email address or phone number from the contact. This does not merge contacts or change any user’s identity."
+              confirmLabel="Remove contact method"
+              destructive
+              pending={mutation.isPending}
+              error={mutation.error}
+              errorDescription="Couldn’t remove this contact method. Try again."
+              onClose={() => setDialog(null)}
+              onConfirm={() =>
+                mutation.mutate(
+                  {
+                    action: "removeIdentifier",
+                    organizationId,
+                    contactEntityId,
+                    id: dialog.record.id,
+                  },
+                  { onSuccess: () => setDialog(null) },
+                )
+              }
+            />
+          )}
+        </>
+      }
       aria-label="Contact methods"
       title="Contact methods"
       actions={
@@ -269,25 +358,35 @@ function ContactMethods({
         {identifiers.map((identifier) => (
           <Item key={identifier.id} asChild size="xs" className="group/row">
             <li>
-              <ItemContent className="min-w-0">
-                {mobile ? (
-                  <TextLink className="wrap-anywhere" href={contactMethodHref(identifier)}>
-                    {identifier.value}
-                    {identifier.extension ? ` ext. ${identifier.extension}` : ""}
-                  </TextLink>
+              <ItemMedia>
+                {identifier.type === "email" ? (
+                  <Mail aria-hidden="true" className="size-3.5 text-muted-foreground" />
                 ) : (
-                  <p className="wrap-anywhere">
-                    {identifier.value}
-                    {identifier.extension ? ` ext. ${identifier.extension}` : ""}
-                  </p>
+                  <Phone aria-hidden="true" className="size-3.5 text-muted-foreground" />
                 )}
-                <ItemDescription>
-                  {identifier.label || (identifier.type === "email" ? "Email" : "Phone")}
-                  {identifier.isPrimary ? " · Primary" : ""}
-                </ItemDescription>
+              </ItemMedia>
+              {/* One line per method: the value, then what kind of address it is. */}
+              <ItemContent className="min-w-0">
+                <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                  {mobile ? (
+                    <TextLink className="wrap-anywhere" href={contactMethodHref(identifier)}>
+                      {identifier.value}
+                      {identifier.extension ? ` ext. ${identifier.extension}` : ""}
+                    </TextLink>
+                  ) : (
+                    <p className="wrap-anywhere">
+                      {identifier.value}
+                      {identifier.extension ? ` ext. ${identifier.extension}` : ""}
+                    </p>
+                  )}
+                  <span className="text-xs text-muted-foreground">
+                    {identifier.label || (identifier.type === "email" ? "Email" : "Phone")}
+                    {identifier.isPrimary ? " · Primary" : ""}
+                  </span>
+                </div>
               </ItemContent>
               {canEdit && (
-                <ItemActions>
+                <ItemActions className="-my-1">
                   <RowActions label="Contact method actions">
                     <RowAction
                       label="Edit contact method"
@@ -312,32 +411,7 @@ function ContactMethods({
           </Item>
         ))}
       </ul>
-      {dialog?.kind === "edit" && (
-        <ContactMethodEditor
-          contactEntityId={contactEntityId}
-          record={dialog.record}
-          onClose={() => setDialog(null)}
-        />
-      )}
-      {dialog?.kind === "remove" && (
-        <ConfirmDialog
-          title="Remove contact method?"
-          description="Remove this email address or phone number from the contact. This does not merge contacts or change any user’s identity."
-          confirmLabel="Remove contact method"
-          destructive
-          pending={mutation.isPending}
-          error={mutation.error}
-          errorDescription="Couldn’t remove this contact method. Try again."
-          onClose={() => setDialog(null)}
-          onConfirm={() =>
-            mutation.mutate(
-              { action: "removeIdentifier", organizationId, contactEntityId, id: dialog.record.id },
-              { onSuccess: () => setDialog(null) },
-            )
-          }
-        />
-      )}
-    </RecordSection>
+    </PanelSection>
   );
 }
 

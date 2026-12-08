@@ -12,12 +12,16 @@ export function AttachFilesButton({
   onFiles,
   disabled,
   iconOnly = false,
+  compact = false,
 }: {
   onFiles: (files: File[]) => void;
   disabled?: boolean;
   iconOnly?: boolean;
+  /** The small labelled size of a record panel's add bar. */
+  compact?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const labelledSize = compact ? "xs" : "sm";
   return (
     <>
       <input
@@ -35,7 +39,7 @@ export function AttachFilesButton({
       <IconAction
         label="Attach files"
         type="button"
-        size={iconOnly ? "icon-sm" : "sm"}
+        size={iconOnly ? "icon-sm" : labelledSize}
         disabled={disabled}
         onClick={() => input.current?.click()}
       >

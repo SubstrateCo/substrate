@@ -35,7 +35,7 @@ test("task discussion opens shared messaging and opens its task over the message
   const sender = await client(actors.sender);
   await visit(sender, undefined, "/tasks", { projectId: created.id, taskId: target.id });
   const details = sender.page.getByRole("region", { name: "Task details", exact: true });
-  const entry = details.getByRole("link", { name: "View full conversation", exact: true });
+  const entry = details.getByRole("link", { name: "Start discussion", exact: true });
   await expect(entry).toBeVisible();
   await expect(details.getByRole("textbox")).toHaveCount(0);
   await entry.click();
@@ -62,7 +62,8 @@ test("task discussion opens shared messaging and opens its task over the message
   await details.getByRole("button", { name: "Close task", exact: true }).click();
   await expect(details).toHaveCount(0);
   await sender.page.getByRole("link", { name: title, exact: true }).click();
-  await entry.click();
+  // With messages, the discussion shows in the panel and links to the full conversation.
+  await details.getByRole("link", { name: "View full conversation", exact: true }).click();
   await expect(sender.page.getByText(body, { exact: true })).toBeVisible();
   expect(new URL(sender.page.url()).searchParams.get("conversationId")).toBe(conversationId);
 });
@@ -77,7 +78,7 @@ test("a view-only task discussion cannot send, and revocation clears its open me
   const target = await task(actors.sender, created.entityId, title);
   const [sender, member] = await Promise.all([client(actors.sender), client(actors.member)]);
   await visit(sender, undefined, "/tasks", { projectId: created.entityId, taskId: target.id });
-  await sender.page.getByRole("link", { name: "View full conversation", exact: true }).click();
+  await sender.page.getByRole("link", { name: "Start discussion", exact: true }).click();
   const body = `Private release notes ${target.id}`;
   await send(sender.page, body);
   await expect(sender.page.getByText(body, { exact: true })).toBeVisible();
@@ -146,7 +147,7 @@ test("task discussion mentions notify people and backlink referenced tasks throu
     visit(member, undefined, "/notifications"),
   ]);
   await member.page.getByRole("tab", { name: "Updates", exact: true }).click();
-  await sender.page.getByRole("link", { name: "View full conversation", exact: true }).click();
+  await sender.page.getByRole("link", { name: "Start discussion", exact: true }).click();
   const editor = sender.page.getByRole("textbox", { name: /^Message / });
   await expect(editor).toBeVisible();
   const conversationId = new URL(sender.page.url()).searchParams.get("conversationId")!;

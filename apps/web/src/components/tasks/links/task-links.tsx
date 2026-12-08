@@ -18,14 +18,15 @@ import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { SelectField } from "@/components/forms/select-field";
 import { RowAction } from "@/components/layout/actions/row-actions";
-import { RecordSection, RecordSectionAction } from "@/components/layout/record-section";
+import { RecordSectionAction } from "@/components/layout/record-section";
+import { PanelAddAction, PanelSection } from "@/components/records/panel/panel-section";
 import { RecordPicker } from "@/components/records/record-picker";
 import { RelatedRecords, type RecordRelation } from "@/components/records/related/related-records";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { isArchivedTask } from "@/lib/tasks/task-status";
 import { useTasksMutation } from "@/queries/tasks/mutations";
 import { useLoadedProject } from "@/queries/tasks/use-project";
-import { Plus, Unlink } from "lucide-react";
+import { Link2, Plus, Unlink } from "lucide-react";
 import { toast } from "sonner";
 
 const initialRelation: TaskLinkRelation = "blocked_by";
@@ -67,70 +68,103 @@ export function TaskLinks({ task }: { task: Task }) {
   const visible = taskRelations(detail.links, task.entityId).filter(
     (row) => row.other && row.relation !== "related_to",
   );
+  const openPicker = () => {
+    write.reset();
+    form.setFieldValue("otherTaskEntityId", "");
+    setOpen(true);
+  };
   return (
-    <RecordSection
+    <PanelSection
+      id="taskLinks"
+      empty={!visible.length}
+      add={
+        canEdit && (
+          <PanelAddAction
+            label="Link a task"
+            icon={<Link2 aria-hidden="true" />}
+            onClick={openPicker}
+          />
+        )
+      }
       aria-label="Linked tasks"
       title="Linked tasks"
       count={visible.length || undefined}
       cue={blockedTaskIds(detail.links, detail.tasks).has(task.entityId) && <TaskBlockedCue />}
       actions={
         canEdit && (
-          <>
-            <RecordSectionAction
-              label="Link a task"
-              onClick={() => {
-                write.reset();
-                form.setFieldValue("otherTaskEntityId", "");
-                setOpen(true);
-              }}
-            >
-              <Plus aria-hidden="true" />
-            </RecordSectionAction>
-            {open && (
-              <FormDialog
-                title="Link a task"
-                saveLabel="Link task"
-                description="Choose a dependency or duplicate. Use Linked records for general context."
-                pending={pending}
-                disabled={!otherTaskEntityId}
-                error={write.error}
-                onClose={() => setOpen(false)}
-                onSubmit={() => form.handleSubmit()}
-              >
-                <form.Field name="relation">
-                  {(field) => (
-                    <SelectField
-                      label="How this task relates"
-                      disabled={pending}
-                      value={field.state.value}
-                      onChange={field.handleChange}
-                      onBlur={field.handleBlur}
-                      errors={field.state.meta.errors}
-                      options={taskLinkRelations
-                        .filter((value) => value !== "related_to")
-                        .map((value) => ({
-                          value,
-                          label: taskLinkRelationLabels[value],
-                        }))}
-                    />
-                  )}
-                </form.Field>
-                <form.Field name="otherTaskEntityId">
-                  {(field) => (
-                    <RecordPicker
-                      label="Task"
-                      kinds={["task"]}
-                      value={field.state.value}
-                      excludeIds={[task.entityId]}
-                      disabled={pending}
-                      onChange={(id) => field.handleChange(id)}
-                    />
-                  )}
-                </form.Field>
-              </FormDialog>
-            )}
-          </>
+          <RecordSectionAction label="Link a task" onClick={openPicker}>
+            <Plus aria-hidden="true" />
+          </RecordSectionAction>
         )
+      }
+      overlay={
+        <>
+          {canEdit && open && (
+            <FormDialog
+              title="Link a task"
+              saveLabel="Link task"
+              description="Choose a dependency or duplicate. Use Linked records for general context."
+              pending={pending}
+              disabled={!otherTaskEntityId}
+              error={write.error}
+              onClose={() => setOpen(false)}
+              onSubmit={() => form.handleSubmit()}
+            >
+              <form.Field name="relation">
+                {(field) => (
+                  <SelectField
+                    label="How this task relates"
+                    disabled={pending}
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                    onBlur={field.handleBlur}
+                    errors={field.state.meta.errors}
+                    options={taskLinkRelations
+                      .filter((value) => value !== "related_to")
+                      .map((value) => ({
+                        value,
+                        label: taskLinkRelationLabels[value],
+                      }))}
+                  />
+                )}
+              </form.Field>
+              <form.Field name="otherTaskEntityId">
+                {(field) => (
+                  <RecordPicker
+                    label="Task"
+                    kinds={["task"]}
+                    value={field.state.value}
+                    excludeIds={[task.entityId]}
+                    disabled={pending}
+                    onChange={(id) => field.handleChange(id)}
+                  />
+                )}
+              </form.Field>
+            </FormDialog>
+          )}
+          {removing && canEdit && (
+            <ConfirmDialog
+              title={`Unlink ${removing.other?.title ?? "task"}?`}
+              description="Remove this task relation. Both tasks and their access stay unchanged."
+              destructive
+              confirmLabel="Unlink task"
+              pending={pending}
+              onClose={() => setRemoving(null)}
+              onConfirm={() => {
+                write.mutate(
+                  { ...target, action: "removeTaskLink", linkId: removing.id },
+                  {
+                    onError: (error) =>
+                      toast.error(
+                        actionErrorMessage(error, "Couldn’t change the links. Try again."),
+                      ),
+                  },
+                );
+                setRemoving(null);
+              }}
+            />
+          )}
+        </>
       }
     >
       {!visible.length && <ContentNotice variant="inline" title="No linked tasks" />}
@@ -180,26 +214,6 @@ export function TaskLinks({ task }: { task: Task }) {
             </div>
           );
         })}
-      {removing && canEdit && (
-        <ConfirmDialog
-          title={`Unlink ${removing.other?.title ?? "task"}?`}
-          description="Remove this task relation. Both tasks and their access stay unchanged."
-          destructive
-          confirmLabel="Unlink task"
-          pending={pending}
-          onClose={() => setRemoving(null)}
-          onConfirm={() => {
-            write.mutate(
-              { ...target, action: "removeTaskLink", linkId: removing.id },
-              {
-                onError: (error) =>
-                  toast.error(actionErrorMessage(error, "Couldn’t change the links. Try again.")),
-              },
-            );
-            setRemoving(null);
-          }}
-        />
-      )}
-    </RecordSection>
+    </PanelSection>
   );
 }

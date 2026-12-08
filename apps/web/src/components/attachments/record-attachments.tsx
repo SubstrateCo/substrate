@@ -19,8 +19,9 @@ import { LoadingState } from "@/components/feedback/states/loading-state";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import { AttachSavedFile } from "@/components/files/attach-saved-file";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { RecordSection } from "@/components/layout/record-section";
 import { SettingsNote } from "@/components/layout/settings-section";
+import { PanelSection } from "@/components/records/panel/panel-section";
+import { usePanelFileDrop } from "@/components/records/panel/record-panel-context";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { listPhase } from "@/lib/resource-state";
@@ -111,6 +112,9 @@ export function RecordAttachments({
   const { add, remove } = useRecordAttachmentMutations(target);
   const canAttach = canEdit && query.isSuccess;
   const canPick = canAttach && !add.isPending;
+  // With no files and no selection, a record panel leaves the section out and offers its actions.
+  const empty = query.isSuccess && !query.data.length && !uploads.items.length && !add.error;
+  usePanelFileDrop(empty && canPick ? uploads.add : null);
   const loadError = (
     <FormMessage
       error={query.error}
@@ -118,13 +122,42 @@ export function RecordAttachments({
     />
   );
   return (
-    <FileDropZone label={`${label} attachments`} disabled={!canPick} onFiles={uploads.add}>
+    <>
       <UnsavedChangesGuard
         dirty={uploads.items.length > 0}
         name={`${label} attachments`}
         description="Your selected files haven’t been attached."
       />
-      <RecordSection
+      <PanelSection
+        id="attachments"
+        empty={empty}
+        add={
+          canEdit && (
+            <>
+              <AttachFilesButton compact disabled={!canPick} onFiles={uploads.add} />
+              <AttachSavedFile recordId={entityId} disabled={!canPick} />
+            </>
+          )
+        }
+        overlay={
+          removing.value && (
+            <ConfirmDialog
+              onClose={removing.close}
+              onRestoreFocus={removing.restoreFocus}
+              destructive
+              title={`Remove ${removing.value.filename}?`}
+              description={`This removes the file from this ${noun}.`}
+              confirmLabel="Remove attachment"
+              pending={remove.isPending}
+              error={remove.error}
+              errorDescription="Couldn’t remove this attachment. Try again."
+              onConfirm={() => {
+                if (removing.value)
+                  remove.mutate(removing.value.id, { onSuccess: () => removing.close() });
+              }}
+            />
+          )
+        }
         title={
           <span ref={heading} tabIndex={-1} className="rounded-sm outline-none">
             Attachments
@@ -139,61 +172,50 @@ export function RecordAttachments({
           )
         }
       >
-        <ListBody
-          phase={listPhase({ items: query.data, loading: query.isPending, error: query.error })}
-          loading={<LoadingState label="Loading attachments" variant="compact" rows={1} />}
-          error={loadError}
-          empty={<AttachmentEmptyState canEdit={canEdit} hasDrafts={uploads.items.length > 0} />}
-        >
-          {(attachments) => (
-            <AttachmentList
-              attachments={attachments}
-              href={(attachment) => recordAttachmentUrl(target, attachment.id)}
-              renderActions={
-                canEdit
-                  ? (attachment) => (
-                      <RowActions label={`Actions for ${attachment.filename}`}>
-                        <RowAction
-                          label={`Remove ${attachment.filename}`}
-                          destructive
-                          disabled={remove.isPending}
-                          onClick={(event) => removing.open(attachment, event.currentTarget)}
-                        >
-                          <Trash2 />
-                        </RowAction>
-                      </RowActions>
-                    )
-                  : undefined
+        <FileDropZone label={`${label} attachments`} disabled={!canPick} onFiles={uploads.add}>
+          <div className="grid min-w-0 gap-2">
+            <ListBody
+              phase={listPhase({ items: query.data, loading: query.isPending, error: query.error })}
+              loading={<LoadingState label="Loading attachments" variant="compact" rows={1} />}
+              error={loadError}
+              empty={
+                <AttachmentEmptyState canEdit={canEdit} hasDrafts={uploads.items.length > 0} />
               }
+            >
+              {(attachments) => (
+                <AttachmentList
+                  attachments={attachments}
+                  href={(attachment) => recordAttachmentUrl(target, attachment.id)}
+                  renderActions={
+                    canEdit
+                      ? (attachment) => (
+                          <RowActions label={`Actions for ${attachment.filename}`}>
+                            <RowAction
+                              label={`Remove ${attachment.filename}`}
+                              destructive
+                              disabled={remove.isPending}
+                              onClick={(event) => removing.open(attachment, event.currentTarget)}
+                            >
+                              <Trash2 />
+                            </RowAction>
+                          </RowActions>
+                        )
+                      : undefined
+                  }
+                />
+              )}
+            </ListBody>
+            <AttachmentDrafts
+              noun={noun}
+              uploads={uploads}
+              canAttach={canAttach}
+              pending={add.isPending}
+              error={add.error}
+              onAttach={() => add.mutate(uploads.fileIds, { onSuccess: () => uploads.clear() })}
             />
-          )}
-        </ListBody>
-        <AttachmentDrafts
-          noun={noun}
-          uploads={uploads}
-          canAttach={canAttach}
-          pending={add.isPending}
-          error={add.error}
-          onAttach={() => add.mutate(uploads.fileIds, { onSuccess: () => uploads.clear() })}
-        />
-      </RecordSection>
-      {removing.value && (
-        <ConfirmDialog
-          onClose={removing.close}
-          onRestoreFocus={removing.restoreFocus}
-          destructive
-          title={`Remove ${removing.value.filename}?`}
-          description={`This removes the file from this ${noun}.`}
-          confirmLabel="Remove attachment"
-          pending={remove.isPending}
-          error={remove.error}
-          errorDescription="Couldn’t remove this attachment. Try again."
-          onConfirm={() => {
-            if (removing.value)
-              remove.mutate(removing.value.id, { onSuccess: () => removing.close() });
-          }}
-        />
-      )}
-    </FileDropZone>
+          </div>
+        </FileDropZone>
+      </PanelSection>
+    </>
   );
 }

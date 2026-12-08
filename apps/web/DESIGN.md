@@ -70,8 +70,9 @@ flowchart LR
 
 - Use `PageSheet` (`layout/page-sheet.tsx`) for temporary record details, and `PageAside` for persistent split panes, including threads. `recordLink`, `ContactLink`, and `InteractionLink` open `?record=<entityId>` over the current app; existing app-specific deep links still work, and each detail checks its own access. Features own queries, access, URL selection, and unsaved-change guards. Sheets have no footer.
 - **Header tools**, in order: the primary edit (`Pencil`), copy the record's content (`CopyButton`, such as "Copy task"), open elsewhere (`ArrowUpRight`), one `Ellipsis` "More actions" menu, then Close. Do not offer to copy links to pages in the app; copy what the person needs instead. The header title names the kind or location; the record name is the body's `Heading variant="record"`.
-- **Body order**: the name, the summary, properties, structural sections (subtasks, contacts, accounts, methods), work (follow-ups, attachments), context (interactions, meetings, discussions), and Activity last.
+- **Body order**: the name, the summary, properties, the add bar, structural sections (subtasks, contacts, accounts, methods), work (follow-ups, attachments), context (interactions, meetings, discussions, linked records), and Activity last.
 - **Sections** use `RecordSection`. Its one action is `RecordSectionAction` (`Plus` to create, add, or link); Attachments uses `AttachFilesButton iconOnly`; a choice is a `SegmentedControl` there.
+- **Panels** pass `panel` to `RecordDetailLayout` and build sections with `PanelSection` (ids and labels in `lib/records/panel-sections.ts`). An empty section leaves the panel and its add action becomes a `PanelAddAction` in the add bar under the properties, so a panel never shows "No …" notices. Every section folds; the person's choice is saved per panel type, Activity starts folded, and "Customize panel" (`SlidersHorizontal`) shows or hides sections. Long lists show their 5 newest with "Show N more".
 - **Properties** use `PropertyList` + `Property`, with no card or border. Editable values are `Button variant="property"` or `SelectTrigger variant="ghost"`; unset values are `NotSet`.
 - **Record presentation** lives in `components/records`: `RecordDetailLayout` owns sheet/page framing, `RecordTitle` and `RecordDescription` own the heading and markdown body, and `RelatedPanel` pages structural and contextual neighbors.
 - **Rows** in sections use `recordRows` and `Item size="xs"`, with no border or `divide-y`. Record activity is `RecordActivity`.
@@ -139,6 +140,7 @@ One icon per concept, from `lucide-react`. Lint blocks the common synonyms (`Tra
 | Theme light / dark / system | `Sun` / `Moon` / `Monitor` | New topic                    | `MessageSquarePlus`          |
 | Move task (to a project)    | `FolderInput`              | Move deal (to a stage)       | `ArrowRightLeft`             |
 | Open a picker or select     | `ChevronDown`              | Go to an in-app page         | `ArrowRight` (trailing)      |
+| Customize a panel or view   | `SlidersHorizontal`        |                              |                              |
 
 Record kinds take their icon and singular label from `entityKinds` in `components/context/entity-kinds.ts`.
 
@@ -160,7 +162,7 @@ Shared components own their insets. For layout you compose yourself, use these s
 | Toolbar and tool groups     | `gap-2` between controls, `gap-0.5` between ghost icon tools          |
 | Rows                        | `gap-2` between icon and text; `PersonAvatar` default or `size="xs"`  |
 | Fields and groups in a card | `gap-4` between fields, `gap-6` between groups                        |
-| Sheet and aside sections    | `gap-6` between sections, `gap-2` inside a section                    |
+| Sheet and aside sections    | `gap-8` between sections, `gap-2` inside a section                    |
 
 Do not reserve empty space for content that may not appear (hidden action rows, `min-h` error slots).
 

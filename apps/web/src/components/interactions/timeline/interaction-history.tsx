@@ -19,11 +19,13 @@ import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { FilterBar, type FilterField } from "@/components/filters";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { RecordSection, RecordSectionAction, recordRows } from "@/components/layout/record-section";
+import { RecordSectionAction, recordRows } from "@/components/layout/record-section";
+import { PanelAddAction, PanelSection } from "@/components/records/panel/panel-section";
 import { CrmResourceBoundary } from "@/components/records/record-resource-state";
 import { Pager, useCursorPages } from "@/components/table";
 import { Timestamp } from "@/components/time/timestamp";
-import { Item, ItemContent } from "@/components/ui/item";
+import { Button } from "@/components/ui/button";
+import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { resourceState } from "@/lib/resource-state";
@@ -31,7 +33,7 @@ import { useInteractionSources } from "@/queries/calendar/interaction-sources";
 import { interactionsOptions } from "@/queries/context/interactions";
 import { crmTimelineOptions } from "@/queries/crm/options";
 import { keepPageWhileTurning } from "@/queries/pagination/page-turn";
-import { Pencil, Plus, Trash2, Users } from "lucide-react";
+import { MessageSquare, Pencil, Plus, Trash2, Users } from "lucide-react";
 
 function InteractionRow({
   kind,
@@ -48,29 +50,34 @@ function InteractionRow({
   actions?: ReactNode;
   source?: ReactNode;
 }) {
-  const { label } = interactionTypes[kind];
+  const { label, icon: Icon } = interactionTypes[kind];
+  // What happened leads; the kind, time and people follow on one quiet line.
   return (
     <Item asChild size="xs" className="group/row items-start">
       <li>
+        <ItemMedia>
+          <span className="flex size-6 items-center justify-center rounded-md bg-muted text-muted-foreground">
+            <Icon aria-hidden="true" className="size-3.5" />
+          </span>
+        </ItemMedia>
         <ItemContent className="min-w-0">
-          <div className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-            <span>{label}</span>
-            <Timestamp value={occurredAt} format="datetime" />
-            {actions && <span className="ml-auto">{actions}</span>}
+          <div className="mb-0.5 line-clamp-3 text-sm wrap-anywhere whitespace-pre-wrap">
+            {summary}
           </div>
-          <div className="text-sm wrap-anywhere whitespace-pre-wrap">{summary}</div>
-          {details.length > 0 && (
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-              {details.map((detail, index) => (
-                <Fragment key={index}>
-                  {index > 0 && <span aria-hidden>·</span>}
-                  {detail}
-                </Fragment>
-              ))}
-            </div>
-          )}
+          <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+            <span>{label}</span>
+            <span aria-hidden>·</span>
+            <Timestamp value={occurredAt} format="datetime" />
+            {details.map((detail, index) => (
+              <Fragment key={index}>
+                <span aria-hidden>·</span>
+                {detail}
+              </Fragment>
+            ))}
+          </div>
           {source}
         </ItemContent>
+        {actions && <ItemActions className="-my-1 self-start">{actions}</ItemActions>}
       </li>
     </Item>
   );
@@ -95,10 +102,32 @@ export function InteractionHistory({
   const sources = useInteractionSources(organizationId, state.data ?? [], apps.enabled("calendar"));
   const selected = useStateDialog<InteractionChange>();
   const change = selected.value?.action === "edit" && !canEdit ? undefined : selected.value;
+  const [expanded, setExpanded] = useState(false);
   return (
-    <RecordSection
+    <PanelSection
+      id="interactions"
+      empty={state.data?.length === 0}
+      add={
+        onCreate && (
+          <PanelAddAction
+            label="New interaction"
+            icon={<MessageSquare aria-hidden="true" />}
+            onClick={onCreate}
+          />
+        )
+      }
+      overlay={
+        change && (
+          <InteractionChangeDialog
+            change={change}
+            onClose={selected.close}
+            onRestoreFocus={selected.restoreFocus}
+          />
+        )
+      }
       aria-label="Interaction history"
       title="Interaction history"
+      count={state.data?.length || undefined}
       actions={
         onCreate && (
           <RecordSectionAction label="New interaction" onClick={onCreate}>
@@ -117,64 +146,95 @@ export function InteractionHistory({
           interactions.length === 0 ? (
             <ContentNotice variant="inline" title="No interactions recorded" />
           ) : (
-            <ol className={recordRows}>
-              {interactions.map((interaction) => (
-                <InteractionRow
-                  key={interaction.entityId}
-                  kind={interaction.kind}
-                  occurredAt={interaction.occurredAt}
-                  summary={
-                    <RecordOverlayLink
-                      entityId={interaction.entityId}
-                      className="underline-offset-4 hover:underline"
-                      aria-label={`Open interaction: ${interaction.summary}`}
-                    >
-                      {interaction.summary}
-                    </RecordOverlayLink>
-                  }
-                  source={
-                    <MeetingSourceLink
-                      source={sources[interaction.entityId]}
-                      className="max-w-full"
-                    />
-                  }
-                  actions={
-                    (canEdit || interaction.canDelete) && (
-                      <RowActions label="Interaction actions">
-                        {canEdit && (
-                          <RowAction
-                            label="Edit interaction"
-                            onClick={() => selected.open({ ...interaction, action: "edit" })}
-                          >
-                            <Pencil aria-hidden />
-                          </RowAction>
-                        )}
-                        {interaction.canDelete && (
-                          <RowAction
-                            label="Delete interaction"
-                            destructive
-                            onClick={() => selected.open({ ...interaction, action: "delete" })}
-                          >
-                            <Trash2 aria-hidden />
-                          </RowAction>
-                        )}
-                      </RowActions>
-                    )
-                  }
-                />
-              ))}
-            </ol>
+            <>
+              <ol className={recordRows}>
+                {newest(interactions, expanded).map((interaction) => (
+                  <InteractionRow
+                    key={interaction.entityId}
+                    kind={interaction.kind}
+                    occurredAt={interaction.occurredAt}
+                    summary={
+                      <RecordOverlayLink
+                        entityId={interaction.entityId}
+                        className="underline-offset-4 hover:underline"
+                        aria-label={`Open interaction: ${interaction.summary}`}
+                      >
+                        {interaction.summary}
+                      </RecordOverlayLink>
+                    }
+                    source={
+                      <MeetingSourceLink
+                        source={sources[interaction.entityId]}
+                        className="max-w-full"
+                      />
+                    }
+                    actions={
+                      (canEdit || interaction.canDelete) && (
+                        <RowActions label="Interaction actions">
+                          {canEdit && (
+                            <RowAction
+                              label="Edit interaction"
+                              onClick={() => selected.open({ ...interaction, action: "edit" })}
+                            >
+                              <Pencil aria-hidden />
+                            </RowAction>
+                          )}
+                          {interaction.canDelete && (
+                            <RowAction
+                              label="Delete interaction"
+                              destructive
+                              onClick={() => selected.open({ ...interaction, action: "delete" })}
+                            >
+                              <Trash2 aria-hidden />
+                            </RowAction>
+                          )}
+                        </RowActions>
+                      )
+                    }
+                  />
+                ))}
+              </ol>
+              <ShowMore
+                total={interactions.length}
+                expanded={expanded}
+                onExpandedChange={setExpanded}
+              />
+            </>
           )
         }
       </CrmResourceBoundary>
-      {change && (
-        <InteractionChangeDialog
-          change={change}
-          onClose={selected.close}
-          onRestoreFocus={selected.restoreFocus}
-        />
-      )}
-    </RecordSection>
+    </PanelSection>
+  );
+}
+
+/** Rows a panel shows before "Show more": enough for the latest touches without a long scroll. */
+const shownRows = 5;
+
+function newest<T>(rows: T[], expanded: boolean) {
+  return expanded ? rows : rows.slice(0, shownRows);
+}
+
+function ShowMore({
+  total,
+  expanded,
+  onExpandedChange,
+}: {
+  total: number;
+  expanded: boolean;
+  onExpandedChange: (expanded: boolean) => void;
+}) {
+  if (total <= shownRows) return null;
+  return (
+    <Button
+      type="button"
+      size="xs"
+      variant="disclosure"
+      className="-ml-2 justify-self-start"
+      aria-expanded={expanded}
+      onClick={() => onExpandedChange(!expanded)}
+    >
+      {expanded ? "Show less" : `Show ${total - shownRows} more`}
+    </Button>
   );
 }
 
@@ -212,8 +272,13 @@ export function InteractionRollup({
   const rows = state.data ?? [];
   const apps = useOrganizationApps();
   const sources = useInteractionSources(organizationId, rows, apps.enabled("calendar"));
+  const [expanded, setExpanded] = useState(false);
+  // Leave the section only while its first view is empty; after a scope change, keep the filter.
+  const empty = mode === initialMode && pages.pageIndex === 0 && state.data?.length === 0;
   return (
-    <RecordSection
+    <PanelSection
+      id="interactions"
+      empty={empty}
       aria-label="Customer interaction timeline"
       title="Customer interactions"
       actions={
@@ -225,14 +290,10 @@ export function InteractionRollup({
             const next = interactionScopeMode(value, mode);
             if (next === mode) return;
             setMode(next);
+            setExpanded(false);
             pages.reset();
           }}
         />
-      }
-      description={
-        mode === "linked"
-          ? "Interactions explicitly linked to this record. No customer-wide activity is implied."
-          : "Readable interactions from related contacts and explicit links. A touch does not mean it advanced this pursuit."
       }
     >
       <CrmResourceBoundary
@@ -261,44 +322,53 @@ export function InteractionRollup({
           loaded.length === 0 ? (
             <ContentNotice variant="inline" title="No interactions in this view" />
           ) : (
-            <ol className={recordRows}>
-              {loaded.map((row) => (
-                <InteractionRow
-                  key={row.entityId}
-                  kind={row.kind}
-                  occurredAt={row.occurredAt}
-                  summary={
-                    <RecordOverlayLink
-                      entityId={row.entityId}
-                      className="underline-offset-4 hover:underline"
-                      aria-label={`Open interaction: ${row.summary}`}
-                    >
-                      {row.summary}
-                    </RecordOverlayLink>
-                  }
-                  details={[
-                    <span key="contacts" className="flex flex-wrap gap-x-2">
-                      {row.participants.map((participant) => (
-                        <RecordOverlayLink
-                          key={participant.contactEntityId}
-                          entityId={participant.contactEntityId}
-                          className="underline-offset-4 hover:text-foreground hover:underline"
-                        >
-                          {participant.name}
-                        </RecordOverlayLink>
-                      ))}
-                    </span>,
-                  ]}
-                  source={
-                    <MeetingSourceLink source={sources[row.entityId]} className="max-w-full" />
-                  }
+            <>
+              <ol className={recordRows}>
+                {newest(loaded, expanded || pages.pageIndex > 0).map((row) => (
+                  <InteractionRow
+                    key={row.entityId}
+                    kind={row.kind}
+                    occurredAt={row.occurredAt}
+                    summary={
+                      <RecordOverlayLink
+                        entityId={row.entityId}
+                        className="underline-offset-4 hover:underline"
+                        aria-label={`Open interaction: ${row.summary}`}
+                      >
+                        {row.summary}
+                      </RecordOverlayLink>
+                    }
+                    details={[
+                      <span key="contacts" className="flex flex-wrap gap-x-2">
+                        {row.participants.map((participant) => (
+                          <RecordOverlayLink
+                            key={participant.contactEntityId}
+                            entityId={participant.contactEntityId}
+                            className="underline-offset-4 hover:text-foreground hover:underline"
+                          >
+                            {participant.name}
+                          </RecordOverlayLink>
+                        ))}
+                      </span>,
+                    ]}
+                    source={
+                      <MeetingSourceLink source={sources[row.entityId]} className="max-w-full" />
+                    }
+                  />
+                ))}
+              </ol>
+              {pages.pageIndex === 0 && (
+                <ShowMore
+                  total={loaded.length}
+                  expanded={expanded}
+                  onExpandedChange={setExpanded}
                 />
-              ))}
-            </ol>
+              )}
+            </>
           )
         }
       </CrmResourceBoundary>
-      {(pages.pageIndex > 0 || rows.length === pageSize) && (
+      {(expanded || pages.pageIndex > 0) && (pages.pageIndex > 0 || rows.length === pageSize) && (
         <Pager
           name="Customer interactions"
           pageIndex={pages.pageIndex}
@@ -314,7 +384,7 @@ export function InteractionRollup({
           }}
         />
       )}
-    </RecordSection>
+    </PanelSection>
   );
 }
 

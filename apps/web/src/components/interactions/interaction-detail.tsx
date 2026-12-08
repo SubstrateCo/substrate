@@ -28,6 +28,7 @@ import {
   RecordDetailLoading,
   RecordProperties,
 } from "@/components/records/detail/record-detail-layout";
+import { useFollowUpIds, useFollowUpsEnabled } from "@/components/records/detail/use-follow-ups";
 import { RelatedPanel } from "@/components/records/related/related-panel";
 import { Timestamp } from "@/components/time/timestamp";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -49,7 +50,13 @@ export function InteractionDetail({
   const { organizationId } = useWorkspaceScope();
   const sheet = usePageSheet();
   const query = useQuery(interactionRecordOptions(organizationId, entityId));
-  const sectionsPending = useRecordSectionsPending(organizationId, entityId, false);
+  const followUps = useFollowUpsEnabled();
+  const sectionsPending = useRecordSectionsPending(organizationId, entityId, false, true, {
+    discussion: true,
+    relatedContext: true,
+    followUps,
+  });
+  const followUpIds = useFollowUpIds(entityId);
   const state = resourceState(query);
   const data = state.data;
   const apps = useOrganizationApps();
@@ -86,6 +93,7 @@ export function InteractionDetail({
   return (
     <InteractionFrame>
       <RecordDetailLayout
+        panel="interaction"
         headerTitle={title}
         name={
           <>
@@ -128,7 +136,6 @@ export function InteractionDetail({
                 ))}
               </span>
             </Property>
-            <Property label="Type">{kind}</Property>
             <Property label="When">
               <span className="flex flex-wrap items-center gap-1">
                 <Timestamp value={interaction.occurredAt} format="datetime" />
@@ -140,10 +147,13 @@ export function InteractionDetail({
                 )}
               </span>
             </Property>
-            <Property label="Origin">
-              <Tag>{interactionOrigins[interaction.origin].tag}</Tag>
-            </Property>
             <Property label="Logged by">{interaction.actor.displayName}</Property>
+            {/* Most interactions are logged by hand; name the origin only when it is a meeting or message. */}
+            {interaction.origin !== "manual" && (
+              <Property label="Origin">
+                <Tag>{interactionOrigins[interaction.origin].tag}</Tag>
+              </Property>
+            )}
           </RecordProperties>
         }
       >
@@ -155,7 +165,12 @@ export function InteractionDetail({
           label="Source messages"
           emptyTitle="No source messages"
         />
-        <RelatedPanel entityId={entityId} structure={false} canEdit={canEdit} />
+        <RelatedPanel
+          entityId={entityId}
+          structure={false}
+          canEdit={canEdit}
+          excludeLinkIds={followUpIds}
+        />
         <RecordActivity entityId={entityId} />
       </RecordDetailLayout>
       {change.value && (

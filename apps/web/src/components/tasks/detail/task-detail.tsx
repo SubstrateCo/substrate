@@ -37,7 +37,6 @@ import {
   NotSet,
   Property,
   PropertyList,
-  RecordSection,
   RecordSectionAction,
   recordRows,
 } from "@/components/layout/record-section";
@@ -49,6 +48,7 @@ import {
   RecordDetailLoading,
   RecordTitle,
 } from "@/components/records/detail/record-detail-layout";
+import { PanelAddAction, PanelSection } from "@/components/records/panel/panel-section";
 import { ActorProperty } from "@/components/records/properties/actor-property";
 import { DateProperty } from "@/components/records/properties/date-property";
 import { RelatedPanel } from "@/components/records/related/related-panel";
@@ -64,7 +64,7 @@ import { useRecordSectionsPending } from "@/queries/records/detail-readiness";
 import { useTaskUpdate } from "@/queries/tasks/mutations";
 import { projectTaskOptions, taskQueryOptions } from "@/queries/tasks/options";
 import { useLoadedProject } from "@/queries/tasks/use-project";
-import { ChevronRight, Pencil, Plus } from "lucide-react";
+import { ChevronRight, ListTodo, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 const TaskInspectorActive = createContext(true);
@@ -133,6 +133,10 @@ export function TaskDetail({
     taskId,
     false,
     visible && !!task,
+    {
+      discussion: true,
+      relatedContext: true,
+    },
   );
   useReadRecordNotifications(organizationId, taskId, visible && !!task);
   // The project lists tasks without descriptions; this task's own read has its description.
@@ -202,6 +206,7 @@ export function TaskDetail({
       />
       <section aria-label="Task details" className="flex min-h-0 min-w-0 flex-1 flex-col">
         <RecordDetailLayout
+          panel="task"
           name={task.title}
           archived={archived}
           notice={
@@ -361,7 +366,19 @@ export function TaskDetail({
             </PropertyList>
           }
         >
-          <RecordSection
+          <PanelSection
+            id="subtasks"
+            empty={!subtasks.length}
+            add={
+              canEdit &&
+              onSubtask && (
+                <PanelAddAction
+                  label="Add subtask"
+                  icon={<ListTodo aria-hidden="true" />}
+                  onClick={onSubtask}
+                />
+              )
+            }
             aria-label="Subtasks"
             title="Subtasks"
             count={subtasks.length ? `${doneSubtasks}/${subtasks.length}` : undefined}
@@ -405,19 +422,8 @@ export function TaskDetail({
                 ))}
               </ul>
             )}
-          </RecordSection>
+          </PanelSection>
           <TaskLinks task={task} />
-          <RelatedPanel
-            entityId={task.entityId}
-            canEdit={canEdit}
-            structure={false}
-            excludeRelations={["blocks", "duplicates"]}
-          />
-          <RecordDiscussion
-            visible={visible}
-            entityId={task.entityId}
-            archived={!!detail.project.archivedAt || archived}
-          />
           <RecordAttachments
             key={`${organizationId}:${task.entityId}`}
             entityType="task"
@@ -434,7 +440,19 @@ export function TaskDetail({
             }}
             visible={visible}
           />
-          <TaskContext visible={visible} taskEntityId={task.entityId} />
+          <RecordDiscussion
+            visible={visible}
+            entityId={task.entityId}
+            archived={!!detail.project.archivedAt || archived}
+          />
+          <TaskContext visible={visible} taskEntityId={task.entityId}>
+            <RelatedPanel
+              entityId={task.entityId}
+              canEdit={canEdit}
+              structure={false}
+              excludeRelations={["blocks", "duplicates"]}
+            />
+          </TaskContext>
         </RecordDetailLayout>
       </section>
     </>
@@ -497,7 +515,8 @@ function TaskSourceAttachments({
     attachmentId,
   });
   return (
-    <RecordSection
+    <PanelSection
+      id="sourceFiles"
       aria-label="Source message files"
       title="Source message files"
       description="Only people who can open the source message see these files."
@@ -514,6 +533,6 @@ function TaskSourceAttachments({
         href={(attachment) => messageAttachmentUrl(file(attachment.id))}
         previewHref={(attachment) => messageAttachmentPreviewUrl(file(attachment.id))}
       />
-    </RecordSection>
+    </PanelSection>
   );
 }

@@ -14,6 +14,7 @@ import { WorkDiscussions } from "@/components/context/discussions/work-discussio
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { SelectField } from "@/components/forms/select-field";
+import { RecordOverlayLink } from "@/components/interactions/interaction-link";
 import { InteractionRollup } from "@/components/interactions/timeline/interaction-history";
 import { NotSet, Property } from "@/components/layout/record-section";
 import { PageSheet } from "@/components/layout/sheet/page-sheet";
@@ -26,6 +27,7 @@ import {
   RecordDetailLoading,
 } from "@/components/records/detail/record-detail-view";
 import { crmResource } from "@/components/records/detail/record-resource";
+import { useFollowUpIds, useFollowUpsEnabled } from "@/components/records/detail/use-follow-ups";
 import { DateProperty } from "@/components/records/properties/date-property";
 import { dealAmount, outcomeLabel, outcomeOptions } from "@/components/records/record-kinds";
 import { RelatedPanel } from "@/components/records/related/related-panel";
@@ -40,6 +42,12 @@ import { useRecordMutation } from "@/queries/records/mutations";
 import { ArrowRightLeft } from "lucide-react";
 
 type Deal = Awaited<ReturnType<typeof getDeal>>;
+
+/**
+ * A deal lists its contacts' interactions by default. Only explicitly linked ones left most deals
+ * empty; the scope filter still narrows to them.
+ */
+const interactionScope = "participants";
 
 export function CrmRecordSheet({
   record,
@@ -65,9 +73,16 @@ export function DealDetail({ entityId }: { entityId: string }) {
   const { organizationId } = useWorkspaceScope();
   const query = useQuery(dealOptions(organizationId, entityId));
   useReadRecordNotifications(organizationId, entityId, !!query.data);
-  const sectionsPending = useRecordSectionsPending(organizationId, entityId);
+  const followUps = useFollowUpsEnabled();
+  // Company and contacts show as properties, so the panel does not list the deal's structure.
+  const sectionsPending = useRecordSectionsPending(organizationId, entityId, false, true, {
+    discussion: true,
+    relatedContext: true,
+    followUps,
+  });
+  const followUpIds = useFollowUpIds(entityId);
   const timeline = useQuery({
-    ...crmTimelineOptions(organizationId, entityId, "linked", null),
+    ...crmTimelineOptions(organizationId, entityId, interactionScope, null),
     retryOnMount: false,
   });
   const { pipeline, options: stages } = useActiveStages(organizationId, true);
@@ -88,6 +103,7 @@ export function DealDetail({ entityId }: { entityId: string }) {
   };
   const close = () => setDialog(null);
   const primaryContact = participants.find((entry) => entry.isPrimary)?.contact;
+  const contacts = [...participants].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
   return (
     <>
       <RecordDetailView
@@ -118,12 +134,45 @@ export function DealDetail({ entityId }: { entityId: string }) {
         properties={
           <>
             <Property label="Stage">{stageName(deal.stageId)}</Property>
-            <Property label="Outcome">{outcomeLabel(deal.outcome)}</Property>
+            {/* Every deal on the board is open; the outcome says something once it closes. */}
+            {deal.outcome !== "open" && (
+              <Property label="Outcome">{outcomeLabel(deal.outcome)}</Property>
+            )}
             <Property label="Amount">
               {deal.amount === null ? <NotSet /> : dealAmount(deal.amount, deal.currency)}
             </Property>
             <Property label="Expected close">
               <DateProperty label="Expected close" value={deal.expectedCloseDate} />
+            </Property>
+            <Property label="Company">
+              {company ? (
+                <RecordOverlayLink
+                  entityId={company.entityId}
+                  className="truncate underline-offset-4 hover:underline"
+                >
+                  {company.name}
+                </RecordOverlayLink>
+              ) : (
+                <NotSet />
+              )}
+            </Property>
+            <Property label={contacts.length === 1 ? "Contact" : "Contacts"}>
+              {contacts.length ? (
+                <span className="flex flex-wrap gap-x-2 gap-y-1">
+                  {contacts.map(({ contact, isPrimary }) => (
+                    <RecordOverlayLink
+                      key={contact.entityId}
+                      entityId={contact.entityId}
+                      className="underline-offset-4 hover:underline"
+                      aria-label={isPrimary ? `${contact.displayName}, primary contact` : undefined}
+                    >
+                      {contact.displayName}
+                    </RecordOverlayLink>
+                  ))}
+                </span>
+              ) : (
+                <NotSet />
+              )}
             </Property>
             {deal.closedAt && (
               <Property label="Actual close">
@@ -131,26 +180,22 @@ export function DealDetail({ entityId }: { entityId: string }) {
               </Property>
             )}
             {deal.lostReason && <Property label="Lost reason">{deal.lostReason}</Property>}
-            <Property label="Access">{permissionLabels[level]}</Property>
+            {/* Editors see their access in Share; only a read-only viewer needs the reason here. */}
+            {!capabilities.canEdit && <Property label="Access">{permissionLabels[level]}</Property>}
           </>
         }
       >
-        <RelatedPanel
-          entityId={entityId}
-          canEdit={capabilities.canEdit}
-          renderStructureDescription={(record) =>
-            participants.find(
-              ({ contact, isPrimary }) => contact.entityId === record.entityId && isPrimary,
-            )
-              ? "Primary contact"
-              : undefined
-          }
-        />
         <FollowUps entityId={entityId} canCreate={capabilities.canEdit} />
-        <InteractionRollup entityId={entityId} initialMode="linked" />
+        <InteractionRollup entityId={entityId} initialMode={interactionScope} />
         <RecordAttachments entityType="deal" entityId={entityId} canEdit={capabilities.canEdit} />
         <RecordDiscussion entityId={entityId} archived={archived} />
         <WorkDiscussions entityId={entityId} sourceType="deal" />
+        <RelatedPanel
+          entityId={entityId}
+          show="links"
+          canEdit={capabilities.canEdit}
+          excludeLinkIds={followUpIds}
+        />
         <RecordActivity entityId={entityId} />
       </RecordDetailView>
       {dialog === "transition" && (
