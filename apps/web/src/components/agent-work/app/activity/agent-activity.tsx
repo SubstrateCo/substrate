@@ -24,6 +24,7 @@ import { Pager, type PagerProps } from "@/components/table/pagination/table-pagi
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
 import { sessionKindLabels } from "@/lib/agent-work/status";
 import { queueEntry, queueReasons, turnEntry, type WorkGroup } from "@/lib/agent-work/work-console";
@@ -70,6 +71,8 @@ export function AgentActivity({
   onMessage: () => void;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
+  const desktop = useMediaQuery("(min-width: 768px)");
+  const description = `What ${name} is working on and what’s ready for you.`;
   const [pageIndex, setPageIndex] = useState(0);
   const realtimeLive = useRealtimeLive(organizationId);
   const activityOptions = agentActivityOptions(userId, organizationId, agentId);
@@ -264,16 +267,21 @@ export function AgentActivity({
   return (
     <section aria-label="Agent work" className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       <PageBody width="reading">
-        <PageHeader
-          title="Work"
-          description={`What ${name} is working on and what’s ready for you.`}
-          actions={
-            <Button variant="outline" size="sm" onClick={onMessage}>
-              <MessageSquare aria-hidden />
-              Message {name}
-            </Button>
-          }
-        />
+        {/* Phones name this view in the agent's tabs, which also lead to its messages. */}
+        {desktop ? (
+          <PageHeader
+            title="Work"
+            description={description}
+            actions={
+              <Button variant="outline" size="sm" className="max-w-full" onClick={onMessage}>
+                <MessageSquare aria-hidden />
+                <span className="truncate">Message {name}</span>
+              </Button>
+            }
+          />
+        ) : (
+          <p className="text-sm wrap-anywhere text-muted-foreground">{description}</p>
+        )}
         {(summary || idle) && (
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
             <div className="flex flex-wrap items-center gap-2">{summary}</div>
@@ -307,8 +315,8 @@ export function AgentActivity({
               title="Ready for the first task"
               description={`Send ${name} a message to get started. Progress and results will appear here.`}
               action={
-                <Button size="sm" onClick={onMessage}>
-                  Message {name}
+                <Button size="sm" className="max-w-full" onClick={onMessage}>
+                  <span className="truncate">Message {name}</span>
                 </Button>
               }
             />

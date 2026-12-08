@@ -3,6 +3,19 @@
 This file records each performance decision: what changed, why, and the numbers before and after.
 Add an entry here in the same change as any new performance work.
 
+## 2026-12-07: Record panels fold Activity and leave out empty sections
+
+Task, contact, company, deal, interaction, and calendar event panels now leave out empty sections and fold Activity until the person opens it (`components/records/panel`). The person's choices are saved per panel type in `substrate:records:panel-sections`. Tests: `apps/web/src/lib/records/panel-sections.test.ts` covers the saved choices; no request-budget test covers the reads below yet, because the E2E suite needs a build.
+
+| Decision                                                   | Why                                                                                  | Conditions                                     | Metric                                                                 | Before                  | After                               | Evidence |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------- | ---------------------------------------------------------------------- | ----------------------- | ----------------------------------- | -------- |
+| A folded Activity section reads nothing                    | Activity starts folded; the person opens it on few records                           | opening a panel, Activity folded (the default) | activity reads (plus the conversation list when an event has a source) | 1 (+1)                  | 0                                   | derived  |
+| The panel waits for the sections that leave out when empty | A section that loads, shows, then disappears moves everything under it               | opening a panel                                | requests                                                               | same reads, after mount | same reads, before the first render | derived  |
+| Discussion messages load before the first render           | An empty discussion leaves the panel, so the panel must know whether it has messages | a record with a discussion / without one       | round trips before the first render                                    | 1                       | 2 / 1                               | derived  |
+
+- Trade-off: the first render of a panel now waits for its discussion, related discussions, follow-ups, and a contact's meetings, as it already waited for links and attachments. These reads ran anyway as each section mounted, so the request count stays the same; only Activity drops out.
+- Rejected: showing each section's loading state and removing the section if it loads empty. That moves the content under it after the person starts reading.
+
 ## 2026-12-07: Oxlint and Oxfmt stable updates
 
 - Updated Oxlint 1.96.0 → 1.97.0 and Oxfmt 0.81.0 → 0.82.0, verified against npm `latest` and the upstream stable GitHub releases. Only their catalog entries, locked packages, and native bindings changed.

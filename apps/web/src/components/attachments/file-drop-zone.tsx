@@ -10,7 +10,8 @@ export function FileDropZone({
   children,
   className,
 }: {
-  label: string;
+  /** Names the drop zone as a region. Leave it out where the zone wraps a whole view. */
+  label?: string;
   disabled?: boolean;
   onFiles: (files: File[]) => void;
   children: ReactNode;
@@ -20,7 +21,7 @@ export function FileDropZone({
   const [over, setOver] = useState(false);
   return (
     <div
-      role="region"
+      role={label ? "region" : undefined}
       aria-label={label}
       className={cn("relative min-w-0", className)}
       onDragEnter={(event) => {

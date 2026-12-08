@@ -22,10 +22,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useRecordUrl } from "@/hooks/use-record-url";
 import type { Conversation } from "@/lib/messaging/conversations";
-import { messageLink } from "@/lib/navigation/record-links";
 import {
   ArrowDown,
   ArrowUp,
@@ -35,9 +32,7 @@ import {
   FolderInput,
   FolderMinus,
   FolderPlus,
-  Link2,
 } from "lucide-react";
-import { toast } from "sonner";
 
 // A small button beside the row, but a finger needs a larger target.
 const smallAction = "pointer-coarse:size-9 [&_svg:not([class*='size-'])]:size-3.5";
@@ -60,7 +55,7 @@ type RowMenu = {
 };
 
 /**
- * A sidebar row's menu: move it between the person's sections, copy its link, and the
+ * A sidebar row's menu: move it between the person's sections, hide it, and the
  * conversation's own actions, which the header menu also has. A right-click opens it at the
  * pointer; the row's button opens it below the button, inside the sidebar.
  */
@@ -123,7 +118,6 @@ export function ConversationRowActions({
 function RowMenuItems({
   kit,
   later,
-  conversation,
   sections,
   sectionId,
   onMove,
@@ -139,14 +133,7 @@ function RowMenuItems({
   children: ReactNode;
 }) {
   const { Item, Label, Separator, RadioGroup, RadioItem, Sub, SubTrigger, SubContent } = kit;
-  const { organizationId } = useWorkspaceScope();
-  const recordUrl = useRecordUrl();
   const current = sections.find((section) => section.id === sectionId);
-  const copyLink = () =>
-    navigator.clipboard
-      .writeText(recordUrl(messageLink(organizationId, conversation.id)))
-      .then(() => toast.success("Link copied"))
-      .catch(() => toast.error("Couldn't copy link"));
   const choices = (
     <>
       <RadioGroup value={current?.id ?? ""} onValueChange={(id) => onMove(id)}>
@@ -210,16 +197,14 @@ function RowMenuItems({
           </Item>
         </>
       )}
-      <Separator />
-      <Item onSelect={() => void copyLink()}>
-        <Link2 aria-hidden="true" />
-        Copy link
-      </Item>
       {onHide && (
-        <Item onSelect={onHide}>
-          <EyeOff aria-hidden="true" />
-          Hide conversation
-        </Item>
+        <>
+          <Separator />
+          <Item onSelect={onHide}>
+            <EyeOff aria-hidden="true" />
+            Hide conversation
+          </Item>
+        </>
       )}
       {children}
     </>

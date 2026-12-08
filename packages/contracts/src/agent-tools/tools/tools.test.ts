@@ -202,6 +202,7 @@ test("message and task results from a server without file tools still parse, wit
       description: "",
       status: "not_started",
       priority: "none",
+      labels: [],
       assignee: null,
       dueDate: null,
       project: { id, name: "Launch" },

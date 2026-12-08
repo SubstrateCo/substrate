@@ -18,12 +18,11 @@ import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
-import { RecordSection, recordRows } from "@/components/layout/record-section";
+import { recordRows } from "@/components/layout/record-section";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
 import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
+import { PanelSection } from "@/components/records/panel/panel-section";
 import { Timestamp } from "@/components/time/timestamp";
-import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Item, ItemContent, ItemMedia } from "@/components/ui/item";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useDelayedLoading } from "@/hooks/timing/use-delayed-loading";
@@ -37,7 +36,7 @@ import {
 } from "@/queries/context/links";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { cn } from "cn";
-import { ChevronDown, MessageCircle, MessageSquareReply, MessagesSquare } from "lucide-react";
+import { MessageCircle, MessageSquareReply, MessagesSquare } from "lucide-react";
 
 type Discussion = {
   messageId: string;
@@ -66,6 +65,7 @@ export function WorkDiscussions({
   emptyTitle = "No linked discussions",
   variant,
   children,
+  actions,
   visible = true,
   sourceType,
   omitOwnDiscussion = false,
@@ -76,6 +76,8 @@ export function WorkDiscussions({
   emptyTitle?: string;
   variant?: "inspector" | "page";
   children?: ReactNode;
+  /** The section's header action while it lists discussions. */
+  actions?: ReactNode;
   visible?: boolean;
   /**
    * The view shows the record's own discussion already: leave its messages out, and leave the
@@ -84,7 +86,6 @@ export function WorkDiscussions({
   omitOwnDiscussion?: boolean;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const [open, setOpen] = useState<boolean>();
   const related = useQuery({
     ...relatedContextOptions(organizationId, entityId),
     enabled: visible,
@@ -169,54 +170,38 @@ export function WorkDiscussions({
         />
       </section>
     );
-  if (phase.status === "empty" || phase.status === "loading") {
-    // Do not hold space for a section that may stay empty.
-    if (omitOwnDiscussion) return null;
-    return (
-      <RecordSection aria-label={label} title={label}>
-        {phase.status === "loading" ? (
-          <LoadingState label="Loading discussions" variant="inline" />
-        ) : (
-          <ContentNotice variant="inline" title={emptyTitle} />
-        )}
-      </RecordSection>
+  const waiting = phase.status === "empty" || phase.status === "loading";
+  // Do not hold space for a section that may stay empty.
+  if (waiting && omitOwnDiscussion) return null;
+  let body: ReactNode;
+  if (phase.status === "loading")
+    body = <LoadingState label="Loading discussions" variant="inline" />;
+  else if (phase.status === "empty") body = <ContentNotice variant="inline" title={emptyTitle} />;
+  else
+    body = (
+      <div className="grid gap-2">
+        {children}
+        <DiscussionsBody
+          variant="inspector"
+          phase={phase}
+          contextOf={contextOf}
+          onRetry={onRetry}
+          empty={null}
+        />
+      </div>
     );
-  }
-  const expanded = open ?? true;
   return (
-    <Collapsible asChild open={expanded} onOpenChange={setOpen}>
-      <RecordSection
-        aria-label={label}
-        className="group/discussions"
-        title={
-          <CollapsibleTrigger asChild>
-            <Button type="button" variant="disclosure" size="xs" className="-ml-2">
-              {label}
-              {"items" in phase && (
-                <span className="font-normal tabular-nums">{phase.items.length}</span>
-              )}
-              <ChevronDown
-                aria-hidden="true"
-                className="transition-transform duration-150 ease-out group-data-[state=closed]/discussions:-rotate-90"
-              />
-            </Button>
-          </CollapsibleTrigger>
-        }
-      >
-        <CollapsibleContent>
-          <div className="grid gap-2">
-            {children}
-            <DiscussionsBody
-              variant="inspector"
-              phase={phase}
-              contextOf={contextOf}
-              onRetry={onRetry}
-              empty={null}
-            />
-          </div>
-        </CollapsibleContent>
-      </RecordSection>
-    </Collapsible>
+    <PanelSection
+      id="relatedDiscussions"
+      collapsible={!waiting}
+      empty={phase.status === "empty"}
+      aria-label={label}
+      title={label}
+      count={"items" in phase ? phase.items.length : undefined}
+      actions={!waiting && actions}
+    >
+      {body}
+    </PanelSection>
   );
 }
 

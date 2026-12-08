@@ -7,6 +7,7 @@ import { isAccessFailure } from "@/api/access-failure";
 import { ActivityLog } from "@/components/context/activity/activity-log";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ContentNotice } from "@/components/feedback/content-notice";
+import { useSectionOpen } from "@/components/records/panel/record-panel-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { actorIdentity } from "@/lib/actors/identity";
 import { messageLink } from "@/lib/navigation/record-links";
@@ -30,13 +31,15 @@ export function RecordActivity({
   describe?: (item: Activity) => string;
 }) {
   const { organizationId } = useWorkspaceScope();
+  // A folded Activity section reads nothing until the person opens it.
+  const shown = useSectionOpen("activity") && visible;
   const options = recordActivityOptions(organizationId, entityId);
-  const query = useInfiniteQuery({ ...options, enabled: visible });
+  const query = useInfiniteQuery({ ...options, enabled: shown });
   useFirstPageOnLeave(options.queryKey);
   const items = resourceState(query).data?.pages.flatMap((page) => page.items) ?? [];
   const conversations = useQuery({
     ...conversationsQueryOptions(organizationId),
-    enabled: visible && items.some((item) => item.source),
+    enabled: shown && items.some((item) => item.source),
   });
   const unavailable = isAccessFailure(query.error);
   return (
@@ -70,7 +73,7 @@ export function RecordActivity({
             : null,
         };
       })}
-      loading={query.isPending}
+      loading={shown && query.isPending}
       error={query.error}
       onRetry={() => {
         if (query.isFetchNextPageError) void query.fetchNextPage();

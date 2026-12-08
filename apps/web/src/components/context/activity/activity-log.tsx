@@ -11,16 +11,15 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
-import { RecordSection } from "@/components/layout/record-section";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
 import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
+import { PanelSection } from "@/components/records/panel/panel-section";
 import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
 import type { ActorIdentity } from "@/lib/actors/identity";
 import type { RecordLink } from "@/lib/navigation/record-links";
 import { listPhase } from "@/lib/resource-state";
-import { ChevronDown, CircleDot, Link2, MessageCircle, MessageSquare, Unlink } from "lucide-react";
+import { CircleDot, Link2, MessageCircle, MessageSquare, Unlink } from "lucide-react";
 
 type ActivityEvent = {
   id: string;
@@ -63,75 +62,63 @@ export function ActivityLog({
   notice?: ReactNode;
   more?: ReactNode;
 }) {
-  const [open, setOpen] = useState(true);
   const [expanded, setExpanded] = useState(false);
   const hidden = items.length - collapsedCount;
   const ordered = orderActivity(items);
   const shown = expanded || hidden <= 0 ? ordered : ordered.slice(0, collapsedCount);
   return (
-    <Collapsible asChild open={open} onOpenChange={setOpen}>
-      <RecordSection
-        aria-label={label}
-        className="group/activity"
-        title={
-          <CollapsibleTrigger asChild>
-            <Button type="button" variant="disclosure" size="xs" className="-ml-2">
-              Activity
-              {items.length > 0 && <span className="font-normal tabular-nums">{items.length}</span>}
-              <ChevronDown
-                aria-hidden="true"
-                className="transition-transform duration-150 ease-out group-data-[state=closed]/activity:-rotate-90"
-              />
-            </Button>
-          </CollapsibleTrigger>
-        }
-      >
-        <CollapsibleContent>
-          {notice || (
-            <ListBody
-              phase={listPhase({ items: shown, loading, error })}
-              loading={
-                <div role="status">
-                  <span className="sr-only">Loading activity</span>
-                  <ul aria-hidden="true">
-                    {[0, 1, 2].map((i) => (
-                      <ActivityRowSkeleton key={i} />
-                    ))}
-                  </ul>
-                </div>
-              }
-              error={
-                <ErrorState variant="compact" title="Couldn’t load activity" onRetry={onRetry} />
-              }
-              empty={<ContentNotice variant="inline" title="No activity yet" />}
-            >
-              {(rows) => (
-                <>
-                  <ol aria-label="Activity, newest first">
-                    {rows.map((event) => (
-                      <ActivityRow key={event.id} event={event} />
-                    ))}
-                  </ol>
-                  {hidden > 0 && (
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="disclosure"
-                      className="mt-1 -ml-2"
-                      aria-expanded={expanded}
-                      onClick={() => setExpanded(!expanded)}
-                    >
-                      {expanded ? "Show less" : `Show ${hidden} more`}
-                    </Button>
-                  )}
-                  {(expanded || hidden <= 0) && more}
-                </>
-              )}
-            </ListBody>
-          )}
-        </CollapsibleContent>
-      </RecordSection>
-    </Collapsible>
+    <PanelSection
+      id="activity"
+      collapsible
+      aria-label={label}
+      title="Activity"
+      count={items.length > 0 ? items.length : undefined}
+    >
+      <div>
+        {notice || (
+          <ListBody
+            phase={listPhase({ items: shown, loading, error })}
+            loading={
+              <div role="status">
+                <span className="sr-only">Loading activity</span>
+                <ul aria-hidden="true">
+                  {[0, 1, 2].map((i) => (
+                    <ActivityRowSkeleton key={i} />
+                  ))}
+                </ul>
+              </div>
+            }
+            error={
+              <ErrorState variant="compact" title="Couldn’t load activity" onRetry={onRetry} />
+            }
+            empty={<ContentNotice variant="inline" title="No activity yet" />}
+          >
+            {(rows) => (
+              <>
+                <ol aria-label="Activity, newest first">
+                  {rows.map((event) => (
+                    <ActivityRow key={event.id} event={event} />
+                  ))}
+                </ol>
+                {hidden > 0 && (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="disclosure"
+                    className="mt-1 -ml-2"
+                    aria-expanded={expanded}
+                    onClick={() => setExpanded(!expanded)}
+                  >
+                    {expanded ? "Show less" : `Show ${hidden} more`}
+                  </Button>
+                )}
+                {(expanded || hidden <= 0) && more}
+              </>
+            )}
+          </ListBody>
+        )}
+      </div>
+    </PanelSection>
   );
 }
 

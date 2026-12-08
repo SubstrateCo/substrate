@@ -1,4 +1,5 @@
 import { taskFormSchema } from "@substrate/contracts/tasks/forms";
+import { taskLabelIds } from "@substrate/contracts/tasks/labels";
 import { assignableActors } from "@substrate/contracts/tasks/project-access";
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
@@ -7,6 +8,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useId, useRef, type KeyboardEvent } from "react";
 
 import { PendingButton } from "../../feedback/actions/pending-button";
+import { TaskLabelPicker } from "../labels/task-label-picker";
 import { taskPriorityOptions, taskStatusOptions } from "../task-cues/task-options";
 import type { ProjectDetail, Task, TaskDraft } from "../types";
 import { changedTaskFields } from "./task-patch";
@@ -54,9 +56,14 @@ function useTaskForm({
       priority: task?.priority ?? "none",
       assignee: task?.assigneeActorEntityId ?? "unassigned",
       dueDate: task?.dueDate ?? "",
+      labelIds: task?.labelIds ?? [],
     },
     validationLogic: revalidateLogic({ mode: "blur", modeAfterSubmission: "change" }),
-    validators: { onDynamic: taskFormSchema(assignees.map((actor) => actor.entityId)) },
+    validators: {
+      onDynamic: taskFormSchema(assignees.map((actor) => actor.entityId)).extend({
+        labelIds: taskLabelIds,
+      }),
+    },
     listeners: {
       onChange: ({ formApi }) => {
         if (!task || !onDirtyChange) return;
@@ -73,6 +80,7 @@ function useTaskForm({
         priority: value.priority,
         assigneeActorEntityId: value.assignee === "unassigned" ? null : value.assignee,
         dueDate: value.dueDate || null,
+        labelIds: value.labelIds,
       });
     },
   });
@@ -201,6 +209,21 @@ export function TaskCreateForm({
       <div className="@container min-w-0 space-y-4">
         <TaskTextFields form={form} />
         <TaskScheduleFields form={form} assignees={assignees} actors={detail.actors} />
+        {!!detail.project.taskLabels.length && (
+          <Field>
+            <FieldLabel>Labels</FieldLabel>
+            <form.Field name="labelIds">
+              {(field) => (
+                <TaskLabelPicker
+                  labels={detail.project.taskLabels}
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  disabled={pending}
+                />
+              )}
+            </form.Field>
+          </Field>
+        )}
         <FileDropZone label="New task attachments" disabled={pending} onFiles={uploads.add}>
           <div className="grid gap-3 rounded-lg border border-dashed p-3">
             <div className="flex items-center justify-between gap-2">
@@ -246,6 +269,7 @@ export function TaskEditForm({
         priority: task.priority,
         assigneeActorEntityId: task.assigneeActorEntityId,
         dueDate: task.dueDate,
+        labelIds: task.labelIds,
       });
       if (!Object.keys(changes).length) {
         onDone();

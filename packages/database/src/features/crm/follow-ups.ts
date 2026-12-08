@@ -33,6 +33,7 @@ export async function createFollowUp(
       assignee: input.assigneeActorEntityId ?? null,
       status: input.status ?? "not_started",
       priority: input.priority ?? "none",
+      labelIds: input.labelIds,
     });
     const previous = await previousRequest(ctx, "crm_follow_up", input.requestId, fingerprint);
     const { entity } = await ctx.requireAccess(input.entityId, "edit");

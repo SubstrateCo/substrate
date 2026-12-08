@@ -13,47 +13,71 @@ import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { RowAction } from "@/components/layout/actions/row-actions";
-import { RecordSection, RecordSectionAction } from "@/components/layout/record-section";
+import { RecordSectionAction } from "@/components/layout/record-section";
+import { PanelAddAction, PanelSection } from "@/components/records/panel/panel-section";
+import { useRecordPanel } from "@/components/records/panel/record-panel-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { resourceState } from "@/lib/resource-state";
 import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
 import { useRecordLinkMutation } from "@/queries/records/links";
 import { relatedRecordsOptions } from "@/queries/records/related";
-import { Plus, Unlink } from "lucide-react";
+import { Link2, Plus, Unlink } from "lucide-react";
 
 export function RelatedPanel({
   entityId,
   structure = true,
+  structureTitle = "Related records",
   canEdit = false,
   excludeRelations,
+  excludeStructureTypes,
+  excludeLinkIds,
   structureActions,
+  structureAdd,
   renderStructureDescription,
+  show = "both",
 }: {
   entityId: string;
   structure?: boolean;
+  /** Names what the structural neighbors are, such as "Companies and deals". */
+  structureTitle?: string;
   canEdit?: boolean;
   excludeRelations?: readonly string[];
+  /** Record kinds another section of the panel already lists. */
+  excludeStructureTypes?: readonly string[];
+  /** Linked records another section of the panel already lists, such as open follow-ups. */
+  excludeLinkIds?: readonly string[];
   structureActions?: ReactNode;
+  /** The structure's add action while it has nothing to show. */
+  structureAdd?: ReactNode;
   renderStructureDescription?: (record: RecordRelation) => ReactNode;
+  /** Panels list structure near the top and linked records with the other context. */
+  show?: "both" | "structure" | "links";
 }) {
   return (
     <>
-      {structure && (
+      {structure && show !== "links" && (
         <RelatedGroup
           entityId={entityId}
           group="structure"
-          title="Structure"
+          title={structureTitle}
           actions={structureActions}
+          add={structureAdd}
+          exclude={(record) => !!excludeStructureTypes?.includes(record.entityType)}
           renderDescription={renderStructureDescription}
         />
       )}
-      <RelatedGroup
-        entityId={entityId}
-        group="links"
-        title="Linked records"
-        canEdit={canEdit}
-        excludeRelations={excludeRelations}
-      />
+      {show !== "structure" && (
+        <RelatedGroup
+          entityId={entityId}
+          group="links"
+          title="Linked records"
+          canEdit={canEdit}
+          exclude={(record) =>
+            !!excludeRelations?.includes(record.relation) ||
+            !!excludeLinkIds?.includes(record.entityId)
+          }
+        />
+      )}
     </>
   );
 }
@@ -63,38 +87,42 @@ function RelatedGroup({
   group,
   title,
   canEdit = false,
-  excludeRelations,
+  exclude,
   actions,
+  add,
   renderDescription,
 }: {
   entityId: string;
   group: "structure" | "links";
   title: string;
   canEdit?: boolean;
-  excludeRelations?: readonly string[];
+  exclude: (record: RecordRelation) => boolean;
   actions?: ReactNode;
+  add?: ReactNode;
   renderDescription?: (record: RecordRelation) => ReactNode;
 }) {
   const { organizationId } = useWorkspaceScope();
+  const panel = useRecordPanel();
   const options = relatedRecordsOptions(organizationId, entityId, group);
   const query = useInfiniteQuery({ ...options, retryOnMount: false });
   useFirstPageOnLeave(options.queryKey);
   const state = resourceState(query);
   const records = (state.data?.pages.flatMap((page) => page.items) ?? []).filter(
-    (record) => !excludeRelations?.includes(record.relation),
+    (record) => !exclude(record),
   );
   const mutation = useRecordLinkMutation(organizationId, entityId);
   const [dialog, setDialog] = useState<
     { kind: "add"; otherEntityId: string } | { kind: "remove"; record: RecordRelation } | null
   >(null);
   const retry = () => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch());
+  const empty = state.status === "ready" && !records.length && !query.hasNextPage;
+  const openLink = () => {
+    mutation.reset();
+    setDialog({ kind: "add", otherEntityId: "" });
+  };
   // Structure is useful only when the record has structural neighbors.
   const emptyStructure = group === "structure" && !actions;
-  if (
-    emptyStructure &&
-    (state.status === "loading" || (state.status === "ready" && !records.length))
-  )
-    return null;
+  if (emptyStructure && (state.status === "loading" || (empty && !panel))) return null;
   let body: ReactNode;
   if (state.status === "loading") {
     body = <LoadingState label={`Loading ${title.toLowerCase()}`} variant="inline" />;
@@ -150,26 +178,8 @@ function RelatedGroup({
       </>
     );
   }
-  return (
-    <RecordSection
-      title={title}
-      aria-label={title}
-      actions={
-        actions ??
-        (canEdit && state.data && (
-          <RecordSectionAction
-            label="Link record"
-            onClick={() => {
-              mutation.reset();
-              setDialog({ kind: "add", otherEntityId: "" });
-            }}
-          >
-            <Plus aria-hidden="true" />
-          </RecordSectionAction>
-        ))
-      }
-    >
-      {body}
+  const dialogs = (
+    <>
       {canEdit && dialog?.kind === "add" && state.data && (
         <FormDialog
           title="Link record"
@@ -218,6 +228,37 @@ function RelatedGroup({
           }
         />
       )}
-    </RecordSection>
+    </>
+  );
+  return (
+    <PanelSection
+      id={group === "structure" ? "related" : "links"}
+      empty={empty}
+      add={
+        group === "structure"
+          ? add
+          : canEdit &&
+            state.data && (
+              <PanelAddAction
+                label="Link record"
+                icon={<Link2 aria-hidden="true" />}
+                onClick={openLink}
+              />
+            )
+      }
+      overlay={dialogs}
+      title={title}
+      aria-label={title}
+      actions={
+        actions ??
+        (canEdit && state.data && (
+          <RecordSectionAction label="Link record" onClick={openLink}>
+            <Plus aria-hidden="true" />
+          </RecordSectionAction>
+        ))
+      }
+    >
+      {body}
+    </PanelSection>
   );
 }

@@ -33,9 +33,9 @@ type TaskUpdate = Extract<TasksWrite, { action: "updateTask" }>;
 
 /** Patches the project's task item. Its description is in the task's own read. */
 function patchProjectTask(detail: ProjectData, input: TaskUpdate): ProjectData {
-  const { title, status, priority, assigneeActorEntityId, dueDate } = input;
+  const { title, status, priority, assigneeActorEntityId, dueDate, labelIds } = input;
   const fields = Object.fromEntries(
-    Object.entries({ title, status, priority, assigneeActorEntityId, dueDate }).filter(
+    Object.entries({ title, status, priority, assigneeActorEntityId, dueDate, labelIds }).filter(
       ([, value]) => value !== undefined,
     ),
   );
@@ -68,7 +68,14 @@ function showTaskUpdate(client: QueryClient, input: TaskUpdate) {
 }
 
 /** The fields of a project's task item that an update can set. */
-const itemFields = ["title", "status", "priority", "assigneeActorEntityId", "dueDate"] as const;
+const itemFields = [
+  "title",
+  "status",
+  "priority",
+  "assigneeActorEntityId",
+  "dueDate",
+  "labelIds",
+] as const;
 
 export function taskUpdateOptions(
   client: QueryClient,
@@ -315,7 +322,7 @@ function unchangedByWrite(input: TasksWrite, organizationId: string): QueryKey[]
     case "createProject":
       return [...unmoved, notifications, labels, discussions];
     case "updateProject":
-      return [...unmoved, activity, related, discussions];
+      return [...unmoved, ...(input.taskLabelChanges ? [] : [activity]), related, discussions];
     case "setProjectPicture":
       return [...unmoved, activity, related, labels, discussions, recordNames];
     case "archiveProject":

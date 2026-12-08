@@ -3,6 +3,7 @@ import { taskStatusValues } from "@substrate/contracts/tasks";
 
 import { defineScopedPreference, definePreference } from "./preference";
 import type { CalendarViewMode } from "@/lib/calendar/events/days";
+import { sectionStates, type SavedPanelSections } from "@/lib/records/panel-sections";
 import { z } from "zod";
 
 /** A record the person last opened belongs to one user in one organization. */
@@ -89,5 +90,13 @@ export const preferences = {
   filesLayout: definePreference<"list" | "grid">("substrate:files:layout", {
     schema: z.enum(["list", "grid"]),
     fallback: "list",
+  }),
+  /** Record panel sections the person folded, hid, or opened, by panel type and section. */
+  recordPanelSections: definePreference<SavedPanelSections>("substrate:records:panel-sections", {
+    schema: z.record(
+      z.string().max(64),
+      z.record(z.string().max(64), z.enum(sectionStates)).optional(),
+    ),
+    fallback: {},
   }),
 };

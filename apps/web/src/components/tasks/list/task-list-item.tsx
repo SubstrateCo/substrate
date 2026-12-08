@@ -1,5 +1,7 @@
 import { taskStatusLabels, type TaskStatus } from "@substrate/contracts/tasks";
+import type { ProjectLabel } from "@substrate/contracts/tasks/labels";
 
+import { CompactTaskLabels } from "../labels/compact-task-labels";
 import { taskPriorityLabels, taskStatusOptions } from "../task-cues/task-options";
 import { TaskPriorityIcon } from "../task-cues/task-priority-icon";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
@@ -86,6 +88,7 @@ export function TaskListRowPreview({
 /** Props shared by a task's list row and board card. */
 export type TaskItemProps = {
   task: Task;
+  labels?: readonly ProjectLabel[];
   assignee?: ProjectDetail["actors"][number];
   parentTitle?: string;
   blocked?: boolean;
@@ -104,7 +107,9 @@ export function TaskListItem({
   onSelect,
   onStatusChange,
   statusPending = false,
+  labels = [],
 }: TaskItemProps) {
+  const selectedLabels = labels.filter((label) => task.labelIds?.includes(label.id));
   // A task drags to a new status only when its status can change and no change is pending.
   const { setNodeRef, listeners, isDragging } = useDraggable({
     id: task.entityId,
@@ -136,6 +141,11 @@ export function TaskListItem({
         className={cn(taskRowContentClassName, "text-left")}
       >
         <TaskRowTitle task={task} parentTitle={parentTitle} selected={selected} blocked={blocked} />
+        {!!selectedLabels.length && (
+          <span className="w-1/3 max-w-64 min-w-20 shrink-0">
+            <CompactTaskLabels labels={selectedLabels} />
+          </span>
+        )}
         <ActionTooltip label={taskPriorityLabels[task.priority]}>
           <span className="flex size-5 shrink-0 items-center justify-center">
             <TaskPriorityIcon priority={task.priority} />

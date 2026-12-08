@@ -59,7 +59,6 @@ export function RowDetailsContent({
         <RecordDetailLayout
           name={data.title}
           archived={false}
-          tools={{ link: tableLink(organizationId, detail.table.entityId, rowId) }}
           properties={
             <RecordProperties>
               <Property label="Table">

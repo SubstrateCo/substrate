@@ -99,6 +99,8 @@ test("agent answers, messages and task activity keep their state, attribution an
     });
     await visit(user, undefined, "/tasks", { projectId: created.entityId, taskId: task.id });
     const activity = user.page.getByRole("region", { name: "Task activity", exact: true });
+    // Activity starts folded in record panels.
+    await activity.getByRole("button", { name: "Activity", exact: true }).click();
     await expect(activity.getByText("Agent", { exact: true }).first()).toBeVisible();
     await expect(
       user.page.getByRole("link", {

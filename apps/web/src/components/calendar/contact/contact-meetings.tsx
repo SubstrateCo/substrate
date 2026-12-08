@@ -7,7 +7,8 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { RecordSection, recordRows } from "@/components/layout/record-section";
+import { recordRows } from "@/components/layout/record-section";
+import { PanelSection } from "@/components/records/panel/panel-section";
 import {
   Item,
   ItemActions,
@@ -38,7 +39,13 @@ function ContactMeetingList({ contactEntityId }: { contactEntityId: string }) {
   const meetings = query.data && collapseSharedMeetings(query.data);
   const onRetry = () => void query.refetch();
   return (
-    <RecordSection aria-label="Meetings" title="Meetings" count={meetings?.length || undefined}>
+    <PanelSection
+      id="meetings"
+      empty={meetings?.length === 0}
+      aria-label="Meetings"
+      title="Meetings"
+      count={meetings?.length || undefined}
+    >
       <ListBody
         phase={listPhase({ items: meetings && [...meetings], error: query.error })}
         loading={<LoadingState label="Loading meetings" variant="compact" rows={2} />}
@@ -84,6 +91,6 @@ function ContactMeetingList({ contactEntityId }: { contactEntityId: string }) {
           </ul>
         )}
       </ListBody>
-    </RecordSection>
+    </PanelSection>
   );
 }

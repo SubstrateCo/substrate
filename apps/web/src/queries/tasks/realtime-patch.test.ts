@@ -39,6 +39,7 @@ function detail(tasks: ProjectTask[]): ProjectData {
       entityId: projectId,
       organizationId: "org",
       entityType: "project",
+      taskLabels: [],
       name: "Launch",
       description: "",
       image: null,

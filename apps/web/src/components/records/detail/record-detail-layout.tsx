@@ -1,6 +1,6 @@
 import { useRef, type ReactNode, type RefObject } from "react";
 
-import { CopyLink } from "@/components/context/links/copy-link";
+import { FileDropZone } from "@/components/attachments/file-drop-zone";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Tag } from "@/components/feedback/badges/tag";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
@@ -10,6 +10,9 @@ import { PageBody } from "@/components/layout/page-layout";
 import { PropertyList } from "@/components/layout/record-section";
 import { PageSheetHeader, PageSheetBody } from "@/components/layout/sheet/page-sheet";
 import { usePageSheet } from "@/components/layout/sheet/page-sheet-context";
+import { RecordPanelBar } from "@/components/records/panel/record-panel-bar";
+import { useRecordPanel } from "@/components/records/panel/record-panel-context";
+import { RecordPanelProvider } from "@/components/records/panel/record-panel-provider";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -18,7 +21,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Heading } from "@/components/ui/heading";
-import type { RecordLink } from "@/lib/navigation/record-links";
+import type { RecordPanelType } from "@/lib/records/panel-sections";
 import { Pencil } from "lucide-react";
 
 export function RecordDetailLoading({ label }: { label: string }) {
@@ -58,7 +61,6 @@ export type RecordTool = {
 };
 
 type RecordHeaderTools = {
-  link?: RecordLink;
   edit?: { onEdit: () => void; disabled: boolean };
   open?: ReactNode;
   menu?: ReactNode;
@@ -76,12 +78,30 @@ type RecordLayoutProps = {
   notice?: ReactNode;
   children?: ReactNode;
   loadingLabel?: string;
+  /** Lets the person fold, hide, and show this kind of record's sections. */
+  panel?: RecordPanelType;
 };
 
-export function RecordDetailLayout(props: RecordLayoutProps) {
+export function RecordDetailLayout({ panel, ...props }: RecordLayoutProps) {
   const sheet = usePageSheet();
-  if (sheet) return <RecordSheetLayout label={sheet.label} {...props} />;
-  return <RecordPageLayout {...props} />;
+  const layout = sheet ? (
+    <RecordSheetLayout label={sheet.label} {...props} />
+  ) : (
+    <RecordPageLayout {...props} />
+  );
+  if (!panel || props.loadingLabel) return layout;
+  return <RecordPanelProvider type={panel}>{layout}</RecordPanelProvider>;
+}
+
+/** Files dropped anywhere on a panel attach to the record while its Attachments section is empty. */
+function PanelDropZone({ children }: { children: ReactNode }) {
+  const panel = useRecordPanel();
+  if (!panel) return children;
+  return (
+    <FileDropZone disabled={!panel.fileDrop} onFiles={(files) => panel.fileDrop?.(files)}>
+      {children}
+    </FileDropZone>
+  );
 }
 
 function RecordSheetLayout({
@@ -98,15 +118,20 @@ function RecordSheetLayout({
   loadingLabel,
 }: RecordLayoutProps & { label: string }) {
   const body = (
-    <div className="grid min-w-0 gap-6 wrap-anywhere">
-      {title ?? (
-        <RecordTitle name={name} archived={archived}>
-          {summary}
-        </RecordTitle>
-      )}
-      {properties}
-      {children}
-    </div>
+    <PanelDropZone>
+      <div className="grid min-w-0 gap-8 wrap-anywhere">
+        <div className="grid min-w-0 gap-6">
+          {title ?? (
+            <RecordTitle name={name} archived={archived}>
+              {summary}
+            </RecordTitle>
+          )}
+          {properties}
+          <RecordPanelBar />
+        </div>
+        {children}
+      </div>
+    </PanelDropZone>
   );
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col *:data-[slot=page-header]:shrink-0">
@@ -120,7 +145,6 @@ function RecordSheetLayout({
                   <Pencil aria-hidden="true" />
                 </IconAction>
               )}
-              {tools.link && <CopyLink link={tools.link} grouped />}
               {tools.open}
               {tools.menu}
             </>
@@ -159,7 +183,6 @@ function RecordPageLayout({
         actions={
           tools && (
             <>
-              {tools.link && <CopyLink link={tools.link} grouped />}
               {tools.open}
               {tools.edit && (
                 <Button
@@ -313,12 +336,17 @@ function RecordPageBody({
   properties?: ReactNode;
 }) {
   return (
-    <div className="grid grid-cols-1 gap-6 @3xl:grid-cols-3">
-      <div className="min-w-0 space-y-6 @3xl:col-span-2">
-        {summary}
-        {children}
+    <PanelDropZone>
+      <div className="grid grid-cols-1 gap-6 @3xl:grid-cols-3">
+        <div className="min-w-0 space-y-8 @3xl:col-span-2">
+          <div className="space-y-6">
+            {summary}
+            <RecordPanelBar />
+          </div>
+          {children}
+        </div>
+        {properties}
       </div>
-      {properties}
-    </div>
+    </PanelDropZone>
   );
 }

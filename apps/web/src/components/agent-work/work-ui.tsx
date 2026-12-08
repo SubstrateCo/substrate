@@ -51,7 +51,8 @@ export function WorkIndicator({
         "absolute rounded-full border",
         compact
           ? "-right-0.5 -bottom-0.5 size-2.5 border-sidebar"
-          : "right-0 bottom-0 size-3 border-surface",
+          : // A third of the avatar it marks, which its `relative` wrapper sizes.
+            "right-0 bottom-0 size-1/3 min-h-2 min-w-2 border-surface",
         indicatorTones[tone],
       )}
     />

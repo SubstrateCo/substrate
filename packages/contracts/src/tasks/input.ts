@@ -2,6 +2,7 @@ import { permissionLevels } from "../access/levels.ts";
 import { attachmentFileIds } from "../files/attachments.ts";
 import { projectIcon } from "../files/pictures.ts";
 import { exportFormat, recordListFields, workspaceInput } from "../workspace.ts";
+import { newProjectLabel, taskLabelChanges, taskLabelIds } from "./labels.ts";
 import { taskLinkRelations } from "./links.ts";
 import { taskPriorityValues, taskStatusValues } from "./status.ts";
 import { z } from "zod";
@@ -31,6 +32,7 @@ export const taskFields = z.object({
   priority: z.enum(taskPriorityValues),
   assigneeActorEntityId: z.uuid().nullable(),
   dueDate: z.iso.date().nullable(),
+  labelIds: taskLabelIds.optional(),
 });
 export const createTaskFields = taskFields.partial().extend({ title });
 
@@ -39,11 +41,13 @@ export const tasksWrite = z.discriminatedUnion("action", [
     action: z.literal("createProject"),
     name: projectName,
     description: description.optional(),
+    taskLabels: z.array(newProjectLabel).max(100).optional(),
   }),
   projectRequest.extend({
     action: z.literal("updateProject"),
     name: projectName,
     description,
+    taskLabelChanges: taskLabelChanges.optional(),
   }),
   projectRequest
     .extend({
