@@ -568,9 +568,29 @@ export async function conversationWork(
   const turns = await db
     .select()
     .from(agentTurns)
-    .where(inArray(agentTurns.sessionId, ids))
-    .orderBy(desc(agentTurns.createdAt), desc(agentTurns.id))
-    .limit(conversationTurnLimit);
+    .where(
+      and(
+        inArray(agentTurns.sessionId, ids),
+        or(
+          inArray(agentTurns.status, [...liveTurnStatuses, "needs_attention"]),
+          inArray(
+            agentTurns.id,
+            db
+              .select({ id: agentTurns.id })
+              .from(agentTurns)
+              .where(
+                and(
+                  inArray(agentTurns.sessionId, ids),
+                  not(inArray(agentTurns.status, [...liveTurnStatuses, "needs_attention"])),
+                ),
+              )
+              .orderBy(desc(agentTurns.createdAt), desc(agentTurns.id))
+              .limit(conversationTurnLimit),
+          ),
+        ),
+      ),
+    )
+    .orderBy(desc(agentTurns.createdAt), desc(agentTurns.id));
   const sessions = new Map(rows.map((session) => [session.id, session]));
   const visible = await sessionVisibility(db, identity, rows, opened);
   return {

@@ -17,8 +17,9 @@ import { AgentWorkContext, type AgentWorkRenderer } from "./agent-work-context";
 import { createAgentWorkStore } from "./agent-work-store";
 import { ComposerNotice, type ComposerNoticeLine } from "./composer-notice";
 import {
-  createTurnVisibility,
+  createPaneVisibility,
   useVisibleTurns,
+  type PaneVisibility,
   type TurnVisibility,
   type TurnVisibilityChange,
 } from "./turn-visibility";
@@ -26,12 +27,14 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { useVisibilityReport } from "@/hooks/use-visibility-report";
 import { attentionEntries } from "@/lib/agent-work/attention/inbox";
 import { attentionNoticeLabel, attentionNotices } from "@/lib/agent-work/attention/notices";
-import { noticeLines, noticeThread } from "@/lib/agent-work/conversation/composer-notice";
+import { noticeLines } from "@/lib/agent-work/conversation/composer-notice";
 import { conversationAgents } from "@/lib/agent-work/conversation/conversation-agents";
+import { indicatorPlacement } from "@/lib/agent-work/conversation/indicator-placement";
 import {
   itemPlacements,
   queuedReplyItems,
   requestPlacements,
+  turnIndicatorThread,
   turnPlacements,
 } from "@/lib/agent-work/conversation/placement";
 import {
@@ -67,11 +70,11 @@ function VisibleTurns({
 }: {
   turns: TurnVisibility;
   attention: TurnVisibility;
-  children: (offscreen: ReadonlySet<string>, attentionVisible: ReadonlySet<string>) => ReactNode;
+  children: (visible: ReadonlySet<string>, attentionVisible: ReadonlySet<string>) => ReactNode;
 }) {
-  const { offscreen } = useVisibleTurns(turns);
+  const { visibleIds: visible } = useVisibleTurns(turns);
   const { visibleIds } = useVisibleTurns(attention);
-  return children(offscreen, visibleIds);
+  return children(visible, visibleIds);
 }
 
 const lastControl = (element: Element) =>
@@ -141,13 +144,18 @@ type MessageRenderer = Omit<AgentWorkRenderer, "forMessages">;
  * and then every consumer in every message row re-renders on each render of the pane.
  */
 function narrowable(
-  build: (messageIds?: ReadonlySet<string>, threadId?: string | null) => MessageRenderer,
+  build: (
+    messageIds?: ReadonlySet<string>,
+    threadId?: string | null,
+    visibility?: PaneVisibility,
+  ) => MessageRenderer,
   messageIds?: ReadonlySet<string>,
   threadId?: string | null,
+  visibility?: PaneVisibility,
 ): AgentWorkRenderer {
   return {
-    ...build(messageIds, threadId),
-    forMessages: (ids, thread) => narrowable(build, ids, thread),
+    ...build(messageIds, threadId, visibility),
+    forMessages: (ids, thread, pane) => narrowable(build, ids, thread, pane),
   };
 }
 
@@ -169,9 +177,7 @@ export function ConversationAgentWork({
   children: ReactNode;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
-  const [turnVisibility] = useState(createTurnVisibility);
-  const [attentionVisibility] = useState(createTurnVisibility);
-  const onVisibilityChange = turnVisibility.change;
+  const [defaultVisibility] = useState(createPaneVisibility);
   const { data: catalog } = useQuery(agentCatalogQueryOptions(userId));
   const { data: needsYou } = useQuery(needsYouOptions(userId, organizationId));
   const realtimeLive = useRealtimeLive(organizationId);
@@ -195,6 +201,7 @@ export function ConversationAgentWork({
   const turns = work.data?.turns ?? [];
   const sessions = new Map((work.data?.sessions ?? []).map((session) => [session.id, session]));
   const items = work.data?.items ?? [];
+  const { anchors: allAnchors } = turnPlacements(turns, conversation.id, items);
   // Agents working here whose work is not in this reader's owner views: every reader gets them.
   const presence = work.data?.presence ?? [];
 
@@ -212,7 +219,10 @@ export function ConversationAgentWork({
   function forMessages(
     messageIds?: ReadonlySet<string>,
     threadId?: string | null,
+    visibility: PaneVisibility = defaultVisibility,
   ): MessageRenderer {
+    const { turns: turnVisibility, attention: attentionVisibility } = visibility;
+    const onVisibilityChange = turnVisibility.change;
     const { placements, anchors } = turnPlacements(
       turns,
       conversation.id,
@@ -244,12 +254,12 @@ export function ConversationAgentWork({
 
     const notice = (threadId: string | null) => (
       <VisibleTurns turns={turnVisibility} attention={attentionVisibility}>
-        {(offscreen, attentionVisible) => noticeFor(threadId, offscreen, attentionVisible)}
+        {(visible, attentionVisible) => noticeFor(threadId, visible, attentionVisible)}
       </VisibleTurns>
     );
     const noticeFor = (
       threadId: string | null,
-      offscreen: ReadonlySet<string>,
+      visible: ReadonlySet<string>,
       attentionVisible: ReadonlySet<string>,
     ) => {
       const attention = attentionNotices(
@@ -278,16 +288,22 @@ export function ConversationAgentWork({
         agents,
         turns,
         threadOf: (turn) =>
-          noticeThread(
-            sessions.get(turn.sessionId)?.origin?.threadId ?? null,
-            anchors.get(turn.id),
+          turnIndicatorThread(
+            turn,
+            conversation.id,
+            sessions.get(turn.sessionId),
+            allAnchors.get(turn.id),
           ),
         statuses: statusByAgent,
       })
         .filter(
           (line) =>
             line.kind !== "turn" ||
-            (offscreen.has(line.turn.id) &&
+            (indicatorPlacement(
+              anchors.get(line.turn.id),
+              messageIds,
+              visible.has(line.turn.id),
+            ) === "notice" &&
               line.turn.status !== "needs_attention" &&
               !openRequest(line.turn.id)),
         )

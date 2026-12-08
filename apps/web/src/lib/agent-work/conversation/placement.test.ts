@@ -12,6 +12,7 @@ import {
   queuedReplyItems,
   requestPlacements,
   turnConversation,
+  turnIndicatorThread,
   turnPlacements,
 } from "./placement";
 import { describe, expect, test } from "bun:test";
@@ -57,6 +58,30 @@ describe("turn conversation", () => {
 });
 
 describe("turn placement", () => {
+  test("unloaded thread-root work keeps its composer in the main pane", () => {
+    const work = turn({ sourceMessages: [source("root", "2026-11-08T10:00:00Z")] });
+    const session = { origin: { conversationId, threadId: "root" }, destination: null };
+    const { anchors } = turnPlacements([work], conversationId);
+    expect(turnIndicatorThread(work, conversationId, session, anchors.get(work.id))).toBeNull();
+    expect(turnPlacements([work], conversationId, [], new Set(["newer"]), null).anchors.size).toBe(
+      0,
+    );
+  });
+
+  test("destination work and posted replies select their own thread", () => {
+    const session = {
+      origin: null,
+      destination: { conversationId, threadId: "destination-thread" },
+    };
+    expect(turnIndicatorThread(turn(), conversationId, session, undefined)).toBe(
+      "destination-thread",
+    );
+    const work = turn({
+      outputs: [{ ...output("reply", "2026-11-08T10:01:00Z"), threadId: "reply-thread" }],
+    });
+    expect(turnIndicatorThread(work, conversationId, session, "reply")).toBe("reply-thread");
+  });
+
   test("thread replies do not leave completed work rows under the channel parent", () => {
     const turns = ["first", "second"].map((id) =>
       turn({

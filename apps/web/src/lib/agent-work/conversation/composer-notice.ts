@@ -10,10 +10,6 @@ export type NoticeLine =
   | { kind: "no_desktop"; agent: ConversationAgent }
   | { kind: "status"; agent: ConversationAgent; status: AgentStatusView };
 
-export function noticeThread(sessionThreadId: string | null, anchorMessageId: string | undefined) {
-  return anchorMessageId === sessionThreadId ? null : sessionThreadId;
-}
-
 export function noticeLines(input: {
   conversationId: string;
   threadId: string | null;

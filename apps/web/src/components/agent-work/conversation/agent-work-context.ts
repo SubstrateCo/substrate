@@ -6,10 +6,15 @@ import {
   type MessageSlot,
   type MessageWork,
 } from "./agent-work-store";
+import type { PaneVisibility } from "./turn-visibility";
 import type { WorkMood } from "@/lib/agent-work/status";
 
 export type AgentWorkRenderer = {
-  forMessages: (messageIds: ReadonlySet<string>, threadId: string | null) => AgentWorkRenderer;
+  forMessages: (
+    messageIds: ReadonlySet<string>,
+    threadId: string | null,
+    visibility: PaneVisibility,
+  ) => AgentWorkRenderer;
   work: (message: { id: string; fromAgent: boolean }) => ReactNode;
   status: (messageId: string) => ReactNode;
   badge: (messageId: string) => ReactNode;

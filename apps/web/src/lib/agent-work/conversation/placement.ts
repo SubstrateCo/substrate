@@ -1,11 +1,13 @@
 import type {
   AgentRequestView,
   AgentWorkItemView,
+  AgentWorkSessionView,
   AgentWorkTurnView,
 } from "@substrate/contracts/agent-work";
 
 import { isOpenRequest } from "../requests/requests";
 import { waits } from "../status";
+import { indicatorThread } from "./indicator-placement";
 
 const newest = <T extends { createdAt: string }>(values: readonly T[]) =>
   values.reduce<T | undefined>(
@@ -80,6 +82,21 @@ export function turnConversation(
   const place = resumed && turnConversation(resumed, turns, visited);
   if (place) return place;
   return newest(turn.sourceMessages)?.conversationId;
+}
+
+export function turnIndicatorThread(
+  turn: AgentWorkTurnView,
+  conversationId: string,
+  session: Pick<AgentWorkSessionView, "origin" | "destination"> | undefined,
+  anchor: string | undefined,
+) {
+  const place =
+    session?.origin?.conversationId === conversationId ? session.origin : session?.destination;
+  const output = turn.outputs.find((entry) => entry.kind === "message" && entry.id === anchor);
+  return indicatorThread(
+    output?.kind === "message" ? output.threadId : (place?.threadId ?? null),
+    anchor,
+  );
 }
 
 export function turnPlacements(

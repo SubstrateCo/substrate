@@ -1,5 +1,5 @@
 import { conversationId, status, turn } from "../test-support";
-import { noticeLines, noticeThread } from "./composer-notice";
+import { noticeLines } from "./composer-notice";
 import type { ConversationAgent } from "./conversation-agents";
 import { expect, test } from "bun:test";
 
@@ -23,13 +23,6 @@ test("a live or stopped turn shows in the place where it runs, before the agent'
   expect(kinds({ turns: [turn({ status: "needs_attention" })], statuses })).toEqual(["turn"]);
   expect(kinds({ turns: [turn({ status: "running" })], statuses, threadId: "thread" })).toEqual([]);
   expect(kinds({ turns: [turn({ status: "completed" })], statuses })).toEqual([]);
-});
-
-test("a turn under its thread's root message shows in the conversation's composer", () => {
-  expect(noticeThread("root", "root")).toBeNull();
-  expect(noticeThread("root", "reply")).toBe("root");
-  expect(noticeThread("root", undefined)).toBe("root");
-  expect(noticeThread(null, "message")).toBeNull();
 });
 
 test("a turn shows for an agent that left the conversation", () => {
