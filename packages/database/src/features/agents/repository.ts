@@ -1,14 +1,18 @@
 import { generateAvatarCode } from "@substrate/agent-avatars/config";
 import {
+  agentAvatarCode,
   agentTriggerKinds,
   type SaveAgentTriggersInput,
   type AgentCatalog,
   type AgentConfiguration,
+  type AgentView,
+  type UpdateAgentValues,
   type SaveAgentValues,
   type AgentAvatarCode,
   type AgentKind,
   type ListAgentsInput,
 } from "@substrate/contracts/agents";
+import type { CreateExternalAssistantValues } from "@substrate/contracts/external-assistants";
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 import { newId } from "@substrate/contracts/ids";
 import { realtimeKeys } from "@substrate/contracts/realtime";
@@ -22,21 +26,31 @@ import type { DatabaseExecutor } from "../../core/executor";
 import { member, organization } from "../../core/organizations/schema";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { endMovedLeases } from "../agent-work/host/leases/lease";
+import { cancelAgentRequests } from "../agent-work/requests/decisions";
 import { endAgentTurns, endDeletedAgentWork } from "../agent-work/turns/stop";
+import {
+  createExternalAssistantRepository,
+  endExternalConnection,
+  externalAgentView,
+  externalConnectionColumns,
+  joinExternalConnection,
+  updateExternalConnection,
+} from "../external-assistants/identity/repository";
 import { deleteAgentDirectMessages } from "../messaging/conversations/direct-messages/agent-dms";
 import { agentRefreshHints } from "../realtime/routing";
 import { userAgentTriggers } from "./triggers.schema";
-import { and, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, inArray, isNull, sql, type SQL } from "drizzle-orm";
 
 function configuration(row: typeof userAgents.$inferSelect): AgentConfiguration {
   const result: AgentConfiguration = {
+    kind: "harness",
     id: row.id,
     organizationId: row.organizationId,
     avatar: row.avatarCode,
     name: row.name,
     instructions: row.instructions,
-    // SAFETY: this repository reads and writes harness agents only (`ownAgent`, `list`), and a
-    // harness agent has a harness (user_agents_kind_check).
+    // SAFETY: called for harness agents only, and a harness agent has a harness
+    // (user_agents_kind_check).
     harness: row.harness as HarnessKind,
     enabled: row.enabled,
     disabledApps: row.disabledApps,
@@ -48,10 +62,13 @@ function configuration(row: typeof userAgents.$inferSelect): AgentConfiguration 
   return result;
 }
 
-/** Whose agent a write may change: the owner's, of one kind, and with `organizationId` there only. */
+/**
+ * Whose agent a write may change: the owner's, of `kind` when given, and with `organizationId`
+ * there only.
+ */
 export interface AgentOwner {
   userId: string;
-  kind: AgentKind;
+  kind?: AgentKind;
   organizationId?: string;
 }
 
@@ -59,7 +76,7 @@ const ownedBy = (owner: AgentOwner, id: string) =>
   and(
     eq(userAgents.id, id),
     eq(userAgents.userId, owner.userId),
-    eq(userAgents.kind, owner.kind),
+    owner.kind ? eq(userAgents.kind, owner.kind) : undefined,
     owner.organizationId ? eq(userAgents.organizationId, owner.organizationId) : undefined,
     isNull(userAgents.deletedAt),
   );
@@ -124,13 +141,19 @@ export async function insertOwnAgent(
 }
 
 /**
- * Removes an owner's agent of either kind: it is marked deleted and off, its work ends, and its
- * direct conversations are deleted. Its actor stays, so the messages it wrote keep their author.
- * In the caller's transaction.
+ * Removes an owner's agent of either kind: it is marked deleted and off, its work ends, its pending
+ * requests are cancelled, and its direct conversations are deleted. Its actor stays, so the
+ * messages it wrote keep their author. In the caller's transaction.
  */
 export async function removeOwnAgent(tx: DatabaseExecutor, owner: AgentOwner, id: string) {
   const { row } = await writeOwnAgent(tx, owner, id, { deletedAt: new Date(), enabled: false });
   await endDeletedAgentWork(tx, row.id);
+  // Its owner can no longer decide what it asked: nothing would receive the result.
+  await cancelAgentRequests(tx, {
+    userAgentId: row.id,
+    userId: row.userId,
+    organizationId: row.organizationId,
+  });
   await deleteAgentDirectMessages(tx, owner.userId, row.id);
   return row;
 }
@@ -165,6 +188,51 @@ export function createAgentRepository(
    */
   const changed = (tx = db, shown = true) => agentChanged(tx, userId, shown);
   const harnessOwner: AgentOwner = { userId, kind: "harness" };
+  /** An owner's agent of either kind. */
+  const anyOwner: AgentOwner = { userId };
+  /**
+   * The owner's agents of both kinds, with each external agent's connection, in one statement.
+   * The workspace name rides on it: one join on the organization's key.
+   */
+  function selectAgents(tx: DatabaseExecutor, where: SQL | undefined) {
+    return joinExternalConnection(
+      tx
+        .select({
+          agent: userAgents,
+          organizationName: organization.name,
+          device: { id: desktopDevices.id, name: desktopDevices.name, online: deviceOnline },
+          ...externalConnectionColumns,
+        })
+        .from(userAgents)
+        .innerJoin(organization, eq(organization.id, userAgents.organizationId))
+        .leftJoin(
+          desktopDevices,
+          and(
+            eq(desktopDevices.id, userAgents.homeDeviceId),
+            eq(desktopDevices.userId, userAgents.userId),
+          ),
+        )
+        .$dynamic(),
+    ).where(and(eq(userAgents.userId, userId), isNull(userAgents.deletedAt), where));
+  }
+  type AgentRow = Awaited<ReturnType<typeof selectAgents>>[number];
+  function view(row: AgentRow): AgentView {
+    if (row.agent.kind === "harness" || !row.connection) return configuration(row.agent);
+    return externalAgentView(
+      row.agent,
+      row.connection,
+      row.credential,
+      row.signalUrl,
+      row.webhook,
+      row.eventSubscriptions,
+    );
+  }
+  /** One of the owner's agents of either kind, as the list shows it. One statement. */
+  async function read(tx: DatabaseExecutor, id: string) {
+    const [row] = await selectAgents(tx, eq(userAgents.id, id));
+    if (!row) throw new AccessDeniedError();
+    return view(row);
+  }
   async function currentDevice() {
     return installationId ? findDevice(db, userId, installationId) : null;
   }
@@ -190,35 +258,18 @@ export function createAgentRepository(
     return db.transaction((tx) => insertOwnAgent(tx, workspace, { ...values, homeDeviceId }));
   }
   return {
-    async list(options: ListAgentsInput = {}): Promise<AgentCatalog> {
+    /**
+     * The owner's agents of both kinds, in the active workspace or in all. Run settings are a
+     * harness agent's only. The server adds its own URL (`AgentCatalog.serverUrl`).
+     */
+    async list(options: ListAgentsInput = {}): Promise<Omit<AgentCatalog, "serverUrl">> {
       const inWorkspace = options.allOrganizations
         ? undefined
         : eq(userAgents.organizationId, activeOrganization());
-      // The workspace name rides on the same statement: one join on the organization's key.
-      const rows = await db
-        .select({
-          agent: userAgents,
-          organizationName: organization.name,
-          device: { id: desktopDevices.id, name: desktopDevices.name, online: deviceOnline },
-        })
-        .from(userAgents)
-        .innerJoin(organization, eq(organization.id, userAgents.organizationId))
-        .leftJoin(
-          desktopDevices,
-          and(
-            eq(desktopDevices.id, userAgents.homeDeviceId),
-            eq(desktopDevices.userId, userAgents.userId),
-          ),
-        )
-        .where(
-          and(
-            eq(userAgents.userId, userId),
-            inWorkspace,
-            isNull(userAgents.deletedAt),
-            harnessAgent,
-          ),
-        );
-      const ids = rows.map((row) => row.agent.id);
+      // IDs are UUIDv7: this is creation order.
+      const rows = await selectAgents(db, inWorkspace).orderBy(userAgents.id);
+      const harnessRows = rows.filter((row) => row.agent.kind === "harness");
+      const ids = harnessRows.map((row) => row.agent.id);
       const overrides = ids.length
         ? await db
             .select()
@@ -230,9 +281,9 @@ export function createAgentRepository(
         rows.map((row) => [row.agent.organizationId, row.organizationName]),
       );
       return {
-        agents: rows.map((row) => configuration(row.agent)),
+        agents: rows.map(view),
         organizations: [...organizations].map(([id, name]) => ({ id, name })),
-        runSettings: rows.map(({ agent, device }) => ({
+        runSettings: harnessRows.map(({ agent, device }) => ({
           agentId: agent.id,
           homeDevice: device?.id ? { ...device, current: device.id === current?.id } : null,
           triggers: agentTriggerKinds.map((kind) => {
@@ -300,14 +351,52 @@ export function createAgentRepository(
         return null;
       });
     },
-    async setAvatar(id: string, avatar: AgentAvatarCode): Promise<AgentConfiguration> {
-      const { row } = await writeOwnAgent(db, harnessOwner, id, { avatarCode: avatar });
-      await changed();
-      return configuration(row);
+    /**
+     * Connects another provider's assistant as an external agent of the active workspace: the agent
+     * row and actor (`insertOwnAgent`) and its connection.
+     */
+    createExternal(input: CreateExternalAssistantValues): Promise<AgentView> {
+      return createExternalAssistantRepository(db, userId, activeOrganization()).create(input);
     },
+    /** A new look for an agent of either kind. */
+    async setAvatar(id: string, avatar: AgentAvatarCode): Promise<AgentView> {
+      await writeOwnAgent(db, anyOwner, id, { avatarCode: avatar });
+      await changed();
+      return read(db, id);
+    },
+    /**
+     * Changes only the supplied fields of an agent of either kind. An external agent's account
+     * label and the end of its event subscriptions are its connection's side. Turning an agent off
+     * keeps its requests.
+     */
+    async updateAgent(input: UpdateAgentValues): Promise<AgentView> {
+      const values: Partial<typeof userAgents.$inferInsert> = {};
+      if (input.name !== undefined) values.name = input.name;
+      if (input.instructions !== undefined) values.instructions = input.instructions;
+      if (input.enabled !== undefined) values.enabled = input.enabled;
+      if (input.disabledApps !== undefined) values.disabledApps = input.disabledApps;
+      if (input.avatar !== undefined) {
+        if (!agentAvatarCode.safeParse(input.avatar).success)
+          throw new ValidationError("Choose a look from the avatar picker.");
+        values.avatarCode = input.avatar;
+      }
+      const current = await read(db, input.id);
+      if (input.label !== undefined && current.kind !== "external")
+        throw new ValidationError("Only an external agent has an account label.");
+      let shown = false;
+      if (Object.keys(values).length)
+        ({ shown } = await writeOwnAgent(db, anyOwner, input.id, values));
+      if (current.kind === "external") await updateExternalConnection(db, input.id, input);
+      else if (input.enabled === false) await endAgentTurns(db, input.id);
+      else if (input.enabled) effectsFor(db).routinesChanged();
+      await changed(db, shown);
+      return read(db, input.id);
+    },
+    /** Removes an agent of either kind; an external agent's connection ends with it. */
     async deleteAgent(id: string): Promise<null> {
       return db.transaction(async (tx) => {
-        await removeOwnAgent(tx, harnessOwner, id);
+        const row = await removeOwnAgent(tx, anyOwner, id);
+        if (row.kind === "external") await endExternalConnection(tx, row);
         await changed(tx);
         return null;
       });

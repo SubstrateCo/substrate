@@ -1,21 +1,15 @@
-import { agentAvatarCode } from "../agents/avatar.ts";
-import {
-  agentDisabledApps,
-  agentInstructions,
-  agentName,
-  agentOptionalAppIds,
-} from "../agents/input.ts";
+import { agentCommonFields, agentInstructions, agentName } from "../agents/input.ts";
 import { utcTimestamp } from "../timestamps.ts";
 import { wakeChannelEndedReasons, wakeDeliveryStatuses } from "./events.ts";
 import { externalAssistantLimits, externalJoinKinds, externalProviders } from "./providers.ts";
 import { z } from "zod";
 
 const id = z.uuid();
-// The name, instructions and apps are every agent's fields, with the agents' rules.
+// The name and instructions are every agent's fields, with the agents' rules.
 const name = agentName;
-const label = z.string().trim().min(1).max(externalAssistantLimits.labelLength);
+/** The account label of an external agent: connection data, beside the agent's own fields. */
+export const externalLabel = z.string().trim().min(1).max(externalAssistantLimits.labelLength);
 const instructions = agentInstructions;
-const disabledApps = agentDisabledApps;
 
 /** active: the assistant has a live signal URL. ended: its last URL ended. */
 export const signalUrlStatuses = ["active", "missing", "ended"] as const;
@@ -46,16 +40,12 @@ export const externalEventSubscriptions = z.object({
 });
 export type ExternalEventSubscriptions = z.output<typeof externalEventSubscriptions>;
 
+/** An external agent: another provider's assistant, with its connection. */
 export const externalAssistantConfiguration = z.object({
-  id,
-  organizationId: z.string(),
+  ...agentCommonFields,
+  kind: z.literal("external"),
   provider: z.enum(externalProviders),
-  name: z.string(),
   label: z.string().nullable(),
-  instructions: z.string(),
-  enabled: z.boolean(),
-  disabledApps: z.array(z.enum(agentOptionalAppIds)),
-  avatar: agentAvatarCode,
   verifiedAt: utcTimestamp.nullable(),
   connection: z.object({
     /** How the assistant connects, from its provider: a key, or an OAuth sign-in. */
@@ -77,25 +67,11 @@ export type ExternalAssistantConfiguration = z.output<typeof externalAssistantCo
 export const createExternalAssistantInput = z.strictObject({
   provider: z.enum(externalProviders),
   name,
-  label: label.optional(),
+  label: externalLabel.optional(),
   instructions: instructions.optional(),
 });
 export type CreateExternalAssistantInput = z.input<typeof createExternalAssistantInput>;
 export type CreateExternalAssistantValues = z.output<typeof createExternalAssistantInput>;
-
-/** Changes only the supplied fields. A null label removes it. */
-export const updateExternalAssistantInput = z.strictObject({
-  id,
-  name: name.optional(),
-  label: label.nullable().optional(),
-  instructions: instructions.optional(),
-  enabled: z.boolean().optional(),
-  disabledApps: disabledApps.optional(),
-  /** A new look, as for internal agents. */
-  avatar: agentAvatarCode.optional(),
-});
-export type UpdateExternalAssistantInput = z.input<typeof updateExternalAssistantInput>;
-export type UpdateExternalAssistantValues = z.output<typeof updateExternalAssistantInput>;
 
 export const externalAssistantIdInput = z.strictObject({ id });
 export type ExternalAssistantIdInput = z.input<typeof externalAssistantIdInput>;
@@ -128,13 +104,3 @@ export const externalWebhookTestResult = z.object({
   httpStatus: z.number().int().nullable(),
 });
 export type ExternalWebhookTestResult = z.output<typeof externalWebhookTestResult>;
-
-export const externalAssistantCatalog = z.object({
-  assistants: z.array(externalAssistantConfiguration),
-  /**
-   * The server's public base URL. An assistant's MCP URL is `externalMcpUrl(serverUrl, id)`. The
-   * app's own origin is not it: the desktop app and the dev server only proxy the app's API.
-   */
-  serverUrl: z.string(),
-});
-export type ExternalAssistantCatalog = z.output<typeof externalAssistantCatalog>;

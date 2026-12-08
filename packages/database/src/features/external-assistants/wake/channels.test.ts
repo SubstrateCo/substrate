@@ -4,7 +4,7 @@ import { commit } from "../../../core/effects";
 import { ValidationError } from "../../../errors";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
-import { createExternalAssistantRepository } from "../identity/repository";
+import { assistantSettings } from "../identity/test-support";
 import { assistantDm, externalAssistant } from "../inbox/test-support";
 import { externalReceivingTools } from "../receiving/receiving";
 import { createWakeChannelRepository } from "./channels";
@@ -18,7 +18,7 @@ const url = "https://hooks.example.com/routine/abc";
 const sealed = "$ba$1$cafebabe";
 
 const channels = () => createWakeChannelRepository(f.db, "alice", f.orgA);
-const settings = () => createExternalAssistantRepository(f.db, "alice", f.orgA);
+const settings = () => assistantSettings(f.db, "alice", f.orgA);
 const listed = async (id: string) => (await settings().list()).find((row) => row.id === id)!;
 
 test("the settings show the webhook's state, never its URL or its key", async () => {

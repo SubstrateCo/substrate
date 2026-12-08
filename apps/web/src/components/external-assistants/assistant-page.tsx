@@ -12,19 +12,20 @@ import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { PaneState } from "@/components/feedback/states/pane-state";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { resourceState } from "@/lib/resource-state";
-import { externalAssistantsQueryOptions } from "@/queries/external-assistants/catalog";
+import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import {
-  useExternalAssistantMutations,
-  useIssueExternalKey,
-  useUpdateExternalAssistant,
-} from "@/queries/external-assistants/mutations";
+  useAgentAvatarMutation,
+  useAgentMutations,
+  useUpdateAgent,
+} from "@/queries/agents/mutations";
+import { useIssueExternalKey } from "@/queries/external-assistants/mutations";
 import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
 import { Unlink } from "lucide-react";
 import { toast } from "sonner";
 
-type Update = ReturnType<typeof useUpdateExternalAssistant>;
+type Update = ReturnType<typeof useUpdateAgent>;
 
-/** One settings card's change, sent through its own update. */
+/** One settings card's change, sent through its own update of the agent. */
 function cardChange<T>(
   update: Update,
   toInput: (value: T) => Parameters<Update["mutate"]>[0],
@@ -48,17 +49,19 @@ export function AssistantPage({
   onOpenConversation: (conversationId: string) => void;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
-  const catalog = useQuery(externalAssistantsQueryOptions(userId, organizationId));
+  // The agents' own list, hooks and removal: an assistant is an agent of kind external.
+  const catalog = useQuery(agentCatalogQueryOptions(userId));
   const state = resourceState(catalog);
-  const { remove } = useExternalAssistantMutations(userId, organizationId);
-  const enabled = useUpdateExternalAssistant(userId, organizationId);
-  const details = useUpdateExternalAssistant(userId, organizationId);
-  const avatar = useUpdateExternalAssistant(userId, organizationId);
-  const apps = useUpdateExternalAssistant(userId, organizationId);
-  const issueKey = useIssueExternalKey(userId, organizationId);
+  const { remove } = useAgentMutations(userId);
+  const enabled = useUpdateAgent(userId);
+  const details = useUpdateAgent(userId);
+  const avatar = useAgentAvatarMutation(userId);
+  const apps = useUpdateAgent(userId);
+  const issueKey = useIssueExternalKey(userId);
   const direct = useDirectMessage(organizationId);
   const keying = useStateDialog<ExternalAssistantConfiguration>();
-  const assistant = state.data?.assistants.find((item) => item.id === assistantId);
+  const found = state.data?.agents.find((item) => item.id === assistantId);
+  const assistant = found?.kind === "external" ? found : undefined;
   const serverUrl = state.data?.serverUrl;
 
   if (!assistant || serverUrl === undefined) {
@@ -88,7 +91,12 @@ export function AssistantPage({
         mcpUrl={externalMcpUrl(serverUrl, id)}
         enabled={cardChange(enabled, (value: boolean) => ({ id, enabled: value }))}
         details={cardChange(details, (input) => input)}
-        avatar={cardChange(avatar, (value: string) => ({ id, avatar: value }))}
+        avatar={{
+          pending: avatar.isPending,
+          error: avatar.error,
+          save: (value) => avatar.mutate({ id, avatar: value }),
+          reset: () => avatar.reset(),
+        }}
         apps={cardChange(apps, (disabledApps: (typeof assistant)["disabledApps"]) => ({
           id,
           disabledApps,

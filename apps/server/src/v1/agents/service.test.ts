@@ -19,7 +19,7 @@ test("agent reads and avatar changes use the resolved owner repository without a
   const scope = { ...scopeFixture(), organizationId: null };
   const id = crypto.randomUUID();
   const avatar = "131005";
-  const configuration = { ...input, id, organizationId: "org-a", avatar };
+  const configuration = { ...input, kind: "harness" as const, id, organizationId: "org-a", avatar };
   const setAvatar = mock(async () => ({ result: configuration, hints: [] }));
   const catalog = { agents: [], organizations: [], runSettings: [] };
   const list = mock(async () => catalog);
@@ -27,10 +27,14 @@ test("agent reads and avatar changes use the resolved owner repository without a
     ...scope.owner,
     agents: { ...scope.owner.agents, list, setAvatar },
   };
-  const service = createAgentService({ publish: async (committed) => committed.result });
+  const service = createAgentService({
+    publish: async (committed) => committed.result,
+    apiURL: "https://api.example.test",
+  });
+  // The server adds its URL, where each external agent's MCP URL starts.
   expect(await service.listAgents(scope, { allOrganizations: true })).toEqual({
     success: true,
-    data: catalog,
+    data: { ...catalog, serverUrl: "https://api.example.test" },
   });
   expect(list).toHaveBeenCalledWith({ allOrganizations: true });
   expect(await service.setAgentAvatar(scope, { id, avatar })).toEqual({
@@ -44,6 +48,7 @@ test("committed writes publish their hints and failed writes never publish", asy
   const scope = scopeFixture();
   const saved = {
     ...input,
+    kind: "harness" as const,
     id: crypto.randomUUID(),
     organizationId: scope.organizationId!,
     avatar: "100000",
@@ -68,6 +73,7 @@ test("committed writes publish their hints and failed writes never publish", asy
       published.push(...committed.hints.map((hint) => hint.domain));
       return committed.result;
     },
+    apiURL: "https://api.example.test",
   });
   expect(await service.saveAgent(scope, input)).toEqual({ success: true, data: saved });
   expect(published).toEqual(["agents"]);

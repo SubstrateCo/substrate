@@ -42,8 +42,8 @@ const webhookDescription = (app: string) =>
  * provider accepted it. The list refreshes from the test, and from the owner's `agents` hint.
  */
 function useWebhookSetup(assistant: ExternalAssistantConfiguration) {
-  const { userId, organizationId } = useWorkspaceScope();
-  const webhook = useExternalWebhook(userId, organizationId);
+  const { userId } = useWorkspaceScope();
+  const webhook = useExternalWebhook(userId);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<WebhookTestMessage | null>(null);

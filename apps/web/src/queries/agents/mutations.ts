@@ -1,4 +1,4 @@
-import type { AgentCatalog, SetAgentAvatarInput } from "@substrate/contracts/agents";
+import type { AgentCatalog, AgentView, SetAgentAvatarInput } from "@substrate/contracts/agents";
 
 import {
   partialMatchKey,
@@ -9,8 +9,10 @@ import {
 } from "@tanstack/react-query";
 
 import {
+  createExternalAgent,
   deleteAgent,
   saveAgent,
+  updateAgent,
   saveAgentTriggers,
   setAgentAvatar,
   setAgentHomeDevice,
@@ -64,6 +66,48 @@ function invalidateAgentViews(client: QueryClient, userId: string) {
 
 export function invalidateAgents(client: QueryClient, userId: string) {
   return invalidateTargets(client, [{ queryKey: queryKeys.agents(userId) }]);
+}
+
+/** Writes a changed or new agent of either kind into the list, without a read. */
+function patchAgents(
+  client: QueryClient,
+  userId: string,
+  change: (agents: AgentView[]) => AgentView[],
+) {
+  client.setQueryData<AgentCatalog>(
+    queryKeys.agents(userId),
+    (catalog) => catalog && { ...catalog, agents: change(catalog.agents) },
+  );
+}
+
+/**
+ * One change to an agent of either kind. Each settings card uses its own, so errors stay with
+ * their card. The owner's `agents` hint still refreshes the list; a failed write reads it again.
+ */
+export function useUpdateAgent(userId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: updateAgent,
+    onSuccess: (saved) =>
+      patchAgents(client, userId, (agents) =>
+        agents.map((agent) => (agent.id === saved.id ? saved : agent)),
+      ),
+    onError: () => void invalidateAgents(client, userId),
+  });
+}
+
+/** Connects another provider's assistant; the list shows it at once. */
+export function useCreateExternalAgent(userId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: createExternalAgent,
+    onSuccess: (saved) =>
+      patchAgents(client, userId, (agents) => [
+        ...agents.filter((agent) => agent.id !== saved.id),
+        saved,
+      ]),
+    onError: () => void invalidateAgents(client, userId),
+  });
 }
 
 export function useAgentMutations(userId: string) {

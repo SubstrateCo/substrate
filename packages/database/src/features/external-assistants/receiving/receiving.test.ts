@@ -4,8 +4,7 @@ import { externalInboxItems } from "../../../schema";
 import { setupDatabase } from "../../../testing/database/database";
 import { explainAnalyze, planNodes, rowsVisited } from "../../../testing/plans";
 import { recordQueries } from "../../../testing/queries";
-import { createExternalAssistantRepository } from "../identity/repository";
-import { issueTestKey } from "../identity/test-support";
+import { issueTestKey, assistantSettings } from "../identity/test-support";
 import { externalAssistant } from "../inbox/test-support";
 import { externalReceivingTools, readSignal } from "./receiving";
 import { externalSignalUrls } from "./receiving.schema";
@@ -45,7 +44,7 @@ async function changed(token: string, etag?: string) {
   return signalEtag(read.value);
 }
 
-const owner = () => createExternalAssistantRepository(f.db, "alice", f.orgA);
+const owner = () => assistantSettings(f.db, "alice", f.orgA);
 
 test("configure issues a URL once; status and the settings list show it as active", async () => {
   const assistant = await externalAssistant(f);

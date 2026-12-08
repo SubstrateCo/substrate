@@ -1,18 +1,17 @@
-import { agentLimits } from "@substrate/contracts/agents";
+import { agentLimits, type UpdateAgentInput } from "@substrate/contracts/agents";
 import {
   externalAssistantLimits,
   type ExternalAssistantConfiguration,
-  type UpdateExternalAssistantInput,
 } from "@substrate/contracts/external-assistants";
 
 import { useId, useState } from "react";
 
+import { InstructionsField } from "@/components/agents/editors/instructions-field";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import { SettingsCard, SettingsDetail, SettingsFooter } from "@/components/layout/settings-section";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 
 type Draft = { name: string; label: string; instructions: string };
 
@@ -23,8 +22,8 @@ const draftOf = (assistant: ExternalAssistantConfiguration): Draft => ({
 });
 
 /** Only the changed fields. An empty label removes it. */
-function changes(draft: Draft, saved: Draft, id: string): UpdateExternalAssistantInput | null {
-  const input: UpdateExternalAssistantInput = { id };
+function changes(draft: Draft, saved: Draft, id: string): UpdateAgentInput | null {
+  const input: UpdateAgentInput = { id };
   if (draft.name.trim() !== saved.name) input.name = draft.name.trim();
   if (draft.label.trim() !== saved.label) input.label = draft.label.trim() || null;
   if (draft.instructions !== saved.instructions) input.instructions = draft.instructions;
@@ -42,7 +41,7 @@ export function AssistantDetailsForm({
   assistant: ExternalAssistantConfiguration;
   pending: boolean;
   error: Error | null;
-  onSave: (input: UpdateExternalAssistantInput) => void;
+  onSave: (input: UpdateAgentInput) => void;
   onResetError: () => void;
 }) {
   const formId = useId();
@@ -124,19 +123,20 @@ export function AssistantDetailsForm({
             </Field>
           </SettingsDetail>
           <SettingsDetail title="Instructions (optional)">
-            <Field>
-              <FieldLabel htmlFor={`${formId}-instructions`} className="sr-only">
-                Instructions (optional)
-              </FieldLabel>
-              <Textarea
-                id={`${formId}-instructions`}
-                // The textarea sizes to its content; these bounds match the agent's instructions.
-                className="max-h-128 min-h-32"
-                maxLength={agentLimits.instructionsLength}
-                value={draft.instructions}
-                onChange={(event) => edit("instructions")(event.target.value)}
-              />
-            </Field>
+            {/* The agents' own field; an external agent has no harness, so no built-in rules. */}
+            <InstructionsField
+              label="Instructions (optional)"
+              hideLabel
+              name={draft.name}
+              agentId={assistant.id}
+              rules={false}
+              field={{
+                state: { value: draft.instructions, meta: { isValid: true, errors: [] } },
+                handleBlur: () => {},
+                handleChange: edit("instructions"),
+                validate: () => {},
+              }}
+            />
           </SettingsDetail>
         </fieldset>
       </SettingsCard>

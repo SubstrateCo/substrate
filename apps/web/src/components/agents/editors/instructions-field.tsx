@@ -1,4 +1,5 @@
 import { startupInstructions } from "@substrate/contracts/agent-tools";
+import { agentLimits } from "@substrate/contracts/agents";
 import { harnessInstructionsFiles, type HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import { useId } from "react";
@@ -13,7 +14,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { cn } from "cn";
 import { ChevronRight } from "lucide-react";
 
-type InstructionsFieldApi = {
+export type InstructionsFieldApi = {
   state: {
     value: string;
     meta: { isValid: boolean; errors: Array<{ message?: string } | undefined> };
@@ -61,7 +62,10 @@ function StartupInstructions({
   );
 }
 
-/** What the agent should help with, and a preview of the rules Substrate adds before them. */
+/**
+ * What an agent of either kind should help with. For a harness agent, a preview of the rules
+ * Substrate adds before them: an external agent's provider runs it, so it has none.
+ */
 export function InstructionsField({
   field,
   label,
@@ -76,10 +80,11 @@ export function InstructionsField({
   label: string;
   /** The label names the field for screen readers only, as beside a `SettingsDetail` title. */
   hideLabel?: boolean;
-  harness: HarnessKind;
+  /** The harness agent's harness. Left out for an external agent, which shows no rules. */
+  harness?: HarnessKind;
   name: string;
   agentId?: string;
-  /** Shows the built-in rules, which apply while the Substrate guide is on. */
+  /** Shows a harness agent's built-in rules, which apply while the Substrate guide is on. */
   rules: boolean;
   compact?: boolean;
 }) {
@@ -99,7 +104,7 @@ export function InstructionsField({
           id={id}
           placeholder="For example: Review releases and summarize risks."
           className={cn("max-h-128", compact ? "min-h-24" : "min-h-32")}
-          maxLength={100000}
+          maxLength={agentLimits.instructionsLength}
           value={field.state.value}
           onBlur={field.handleBlur}
           onChange={(event) => {
@@ -111,7 +116,7 @@ export function InstructionsField({
         />
         {invalid && <FieldError id={`${id}-error`} errors={field.state.meta.errors} />}
       </Field>
-      {rules && (
+      {rules && harness && (
         <Collapsible asChild>
           <div className="group/rules">
             <CollapsibleTrigger asChild>

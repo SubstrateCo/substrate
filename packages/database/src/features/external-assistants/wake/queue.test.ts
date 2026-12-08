@@ -4,7 +4,7 @@ import { messagingMessages } from "../../../schema";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { recordActivities } from "../../activity/activity";
-import { createExternalAssistantRepository } from "../identity/repository";
+import { assistantSettings } from "../identity/test-support";
 import { deliverMessageToExternal } from "../inbox/delivery";
 import { assistantDm, inboxOf } from "../inbox/test-support";
 import { subscribedAssistant } from "../subscriptions/test-support";
@@ -25,7 +25,7 @@ async function storedMessage(id: string) {
 async function undelivered(name: string) {
   const assistant = await grokAssistant(f, name);
   const dm = await assistantDm(f, assistant);
-  const settings = createExternalAssistantRepository(f.db, "alice", f.orgA);
+  const settings = assistantSettings(f.db, "alice", f.orgA);
   await settings.update({ id: assistant.id, enabled: false });
   const message = await f.messaging("alice").sendMessage(dm.id, "Draft the notes");
   await settings.update({ id: assistant.id, enabled: true });

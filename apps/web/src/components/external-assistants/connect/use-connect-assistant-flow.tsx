@@ -30,11 +30,9 @@ import { assistantSetup, openSetupSummary } from "@/lib/external-assistants/conn
 import { providerLabel } from "@/lib/external-assistants/providers";
 import { appLabel } from "@/lib/external-assistants/providers";
 import { externalProviderChoices } from "@/lib/external-assistants/status";
-import { externalAssistantsQueryOptions } from "@/queries/external-assistants/catalog";
-import {
-  useExternalAssistantMutations,
-  useIssueExternalKey,
-} from "@/queries/external-assistants/mutations";
+import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
+import { useCreateExternalAgent } from "@/queries/agents/mutations";
+import { useIssueExternalKey } from "@/queries/external-assistants/mutations";
 import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
 import { ArrowLeft, TriangleAlert } from "lucide-react";
 
@@ -97,10 +95,10 @@ export function useConnectAssistantFlow({
 }: ConnectAssistantFlowProps): ConnectAssistantFlowParts {
   const { userId, organizationId } = useWorkspaceScope();
   const formId = useId();
-  const { create } = useExternalAssistantMutations(userId, organizationId);
-  const issueKey = useIssueExternalKey(userId, organizationId);
+  const create = useCreateExternalAgent(userId);
+  const issueKey = useIssueExternalKey(userId);
   const direct = useDirectMessage(organizationId);
-  const catalog = useQuery(externalAssistantsQueryOptions(userId, organizationId));
+  const catalog = useQuery(agentCatalogQueryOptions(userId));
   const [step, setStep] = useState(0);
   const [provider, setProvider] = useState<ExternalProvider | undefined>(firstAvailable);
   const [name, setName] = useState("");
@@ -118,8 +116,8 @@ export function useConnectAssistantFlow({
   const connecting = useRef(false);
   const nameMissing = nameChecked && !name.trim();
   // The list shows the newest state; the `agents` hint refreshes it when the assistant connects.
-  const live =
-    catalog.data?.assistants.find((assistant) => assistant.id === created?.id) ?? created;
+  const listed = catalog.data?.agents.find((agent) => agent.id === created?.id);
+  const live = listed?.kind === "external" ? listed : created;
   const setup = live && assistantSetup(live);
   const openItems = live && setup ? openSetupSummary(live, setup, testSent) : [];
   // An assistant that signs in needs no key: its owner allows it from the assistant's app.
@@ -149,11 +147,13 @@ export function useConnectAssistantFlow({
     try {
       let assistant = created;
       if (!assistant) {
-        assistant = await create.mutateAsync({
+        const saved = await create.mutateAsync({
           provider,
           name: name.trim(),
           label: label.trim() || undefined,
         });
+        if (saved.kind !== "external") throw new Error("The assistant was not created.");
+        assistant = saved;
         setCreated(assistant);
       }
       setStep(2);

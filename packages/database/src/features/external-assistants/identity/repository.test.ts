@@ -4,18 +4,22 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { activeActorCondition } from "../../../core/actors/access";
 import { AccessDeniedError, ValidationError } from "../../../errors";
+import { createRepositories } from "../../../repositories";
 import { actors, apikey, externalAssistants, member, user, userAgents } from "../../../schema";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
-import { externalAssistantRepositories } from "./committed";
 import {
   authenticateExternalKey,
-  createExternalAssistantRepository,
   externalAssistantFirstContactHint,
   hashExternalKey,
 } from "./repository";
-import { createPluginKey, expectAuthenticationBudget, issueTestKey } from "./test-support";
+import {
+  createPluginKey,
+  expectAuthenticationBudget,
+  issueTestKey,
+  assistantSettings,
+} from "./test-support";
 import { beforeEach, expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 
@@ -25,7 +29,7 @@ beforeEach(async () => {
   await f.verifyEmails();
 });
 const assistants = (userId = "alice", organizationId = f.orgA) =>
-  createExternalAssistantRepository(f.db, userId, organizationId);
+  assistantSettings(f.db, userId, organizationId);
 const muse = { provider: "muse" as const, name: "Muse" };
 
 async function actorOf(assistantId: string) {
@@ -44,6 +48,7 @@ async function actorOf(assistantId: string) {
 test("creating an assistant creates its active agent actor in the workspace", async () => {
   const created = await assistants().create({ ...muse, label: "Work account" });
   expect(created).toEqual({
+    kind: "external",
     id: created.id,
     organizationId: f.orgA,
     provider: "muse",
@@ -227,10 +232,11 @@ test("the first-contact hint refreshes only the owner's assistant settings", () 
 test("the owner changes the assistant's look; members are told, and a malformed code is refused", async () => {
   const { id, avatar } = await assistants().create(muse);
   const chosen = avatar === "131005" ? "141005" : "131005";
-  const committed = await externalAssistantRepositories(f.db)("alice", f.orgA).update({
-    id,
-    avatar: chosen,
+  const owner = await createRepositories(f.db).forOwnerSession({
+    userId: "alice",
+    organizationId: f.orgA,
   });
+  const committed = await owner.agents.updateAgent({ id, avatar: chosen });
   expect(committed.result.avatar).toBe(chosen);
   expect(committed.hints).toContainEqual({
     audience: realtimeKeys.organization(f.orgA),
@@ -279,21 +285,28 @@ test("authentication fails for malformed keys, disabled or removed assistants, a
   expect(await owner.list()).toEqual([]);
 });
 
-test("only the owner, in the assistant's workspace, changes it", async () => {
+test("only the owner changes it, and its connection only in its workspace", async () => {
   const { id } = await assistants().create(muse);
   await f.db.insert(member).values({ id: "alice-b", organizationId: f.orgB, userId: "alice" });
   for (const [userId, other] of [
     ["bob", assistants("bob")],
     ["alice", assistants("alice", f.orgB)],
   ] as const) {
-    expect(await rejection(other.update({ id, name: "Taken" }))).toBeInstanceOf(AccessDeniedError);
-    expect(await rejection(other.update({ id }))).toBeInstanceOf(AccessDeniedError);
+    // Its own fields follow the agents' rule: only its owner changes them, from any of her
+    // workspaces, as she changes a harness agent's.
+    if (userId === "bob") {
+      expect(await rejection(other.update({ id, name: "Taken" }))).toBeInstanceOf(
+        AccessDeniedError,
+      );
+      expect(await rejection(other.update({ id }))).toBeInstanceOf(AccessDeniedError);
+    }
     expect(await rejection(other.requireKeyable(id))).toBeInstanceOf(AccessDeniedError);
     const created = await createPluginKey(f.db, userId, id);
     expect(await rejection(other.bindKey(id, created))).toBeInstanceOf(AccessDeniedError);
     // The service then deletes the key it could not bind.
     await other.discardKey(created.id);
-    expect(await rejection(other.remove(id))).toBeInstanceOf(AccessDeniedError);
+    if (userId === "bob")
+      expect(await rejection(other.remove(id))).toBeInstanceOf(AccessDeniedError);
   }
   const [row] = await f.db
     .select({

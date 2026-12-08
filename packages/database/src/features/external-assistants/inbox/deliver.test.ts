@@ -14,7 +14,7 @@ import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { recordActivities } from "../../activity/activity";
 import { createMessagingService } from "../../messaging/service";
-import { createExternalAssistantRepository } from "../identity/repository";
+import { assistantSettings } from "../identity/test-support";
 import { deliverMessageToExternal } from "./delivery";
 import {
   asAssistant,
@@ -120,7 +120,7 @@ test("agent messages create no item: the assistant's own and an internal agent's
 test("a disabled or removed assistant receives no item", async () => {
   const assistant = await externalAssistant(f);
   const dm = await assistantDm(f, assistant);
-  const owner = createExternalAssistantRepository(f.db, "alice", f.orgA);
+  const owner = assistantSettings(f.db, "alice", f.orgA);
   const alice = f.messaging("alice");
   await owner.update({ id: assistant.id, enabled: false });
   await alice.sendMessage(dm.id, "While off");

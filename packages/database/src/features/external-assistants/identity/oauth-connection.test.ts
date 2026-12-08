@@ -14,8 +14,7 @@ import {
   ensureExternalOAuthResource,
   recordExternalOAuthConsent,
 } from "./oauth-connection";
-import { createExternalAssistantRepository } from "./repository";
-import { expectAuthenticationBudget } from "./test-support";
+import { expectAuthenticationBudget, assistantSettings } from "./test-support";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -25,7 +24,7 @@ const clientId = "https://chatgpt.example.com/oauth/client.json";
 
 async function dots(userId = "alice", provider: "openai_dots" | "muse" = "openai_dots") {
   await f.verifyEmails();
-  const created = await createExternalAssistantRepository(f.db, userId, f.orgA).create({
+  const created = await assistantSettings(f.db, userId, f.orgA).create({
     provider,
     name: "Dots",
   });
@@ -223,7 +222,7 @@ test("removing the assistant deletes its resource, links and grants", async () =
     clientId,
     identifier: assistant.identifier,
   });
-  await createExternalAssistantRepository(f.db, "alice", f.orgA).remove(assistant.id);
+  await assistantSettings(f.db, "alice", f.orgA).remove(assistant.id);
   expect(await f.db.select().from(oauthResource)).toEqual([]);
   expect(await f.db.select().from(oauthClientResource)).toEqual([]);
 });

@@ -1,5 +1,5 @@
 import { AgentWorkStore, oauthStateKey } from "@substrate/client-storage/agent-work";
-import type { AgentCatalog } from "@substrate/contracts/agents";
+import type { HarnessCatalog } from "@substrate/contracts/agents";
 import {
   mcpCatalog,
   mcpCatalogEntry,
@@ -32,7 +32,8 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-const agent = (id: string): AgentCatalog["agents"][number] => ({
+const agent = (id: string): HarnessCatalog["agents"][number] => ({
+  kind: "harness",
   id,
   name: id,
   instructions: "",
@@ -44,13 +45,13 @@ const agent = (id: string): AgentCatalog["agents"][number] => ({
   avatar: "100000",
   organizationId: "org-1",
 });
-const home = (agentId: string, current: boolean): AgentCatalog["runSettings"][number] => ({
+const home = (agentId: string, current: boolean): HarnessCatalog["runSettings"][number] => ({
   agentId,
   homeDevice: { id: "device-1", name: "Desktop", online: true, current },
   triggers: [],
 });
 /** agent-1 runs on this desktop; agent-2 runs on another one. */
-const catalog: AgentCatalog = {
+const catalog: HarnessCatalog = {
   agents: [agent("agent-1"), agent("agent-2")],
   organizations: [],
   runSettings: [home("agent-1", true), home("agent-2", false)],

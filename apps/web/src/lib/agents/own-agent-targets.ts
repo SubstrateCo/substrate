@@ -1,8 +1,5 @@
-import type { AgentAvatarCode, AgentConfiguration } from "@substrate/contracts/agents";
-import type {
-  ExternalAssistantConfiguration,
-  ExternalProvider,
-} from "@substrate/contracts/external-assistants";
+import type { AgentAvatarCode, AgentView } from "@substrate/contracts/agents";
+import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 
 import { assistantReachable } from "@/lib/external-assistants/status";
 
@@ -25,12 +22,6 @@ export type OwnAgentTarget = {
   connected: boolean;
 };
 
-type AgentRow = Pick<AgentConfiguration, "id" | "organizationId" | "name" | "avatar" | "enabled">;
-type AssistantRow = Pick<
-  ExternalAssistantConfiguration,
-  "id" | "organizationId" | "name" | "avatar" | "enabled" | "provider" | "connection" | "verifiedAt"
->;
-
 /**
  * The owner's agents and assistants in this workspace that are on, by name: every picker offers
  * these, through this one rule. One that is off cannot read or post, and a cached list of another
@@ -39,41 +30,24 @@ type AssistantRow = Pick<
  */
 export function ownAgentTargets(
   organizationId: string,
-  agents: readonly AgentRow[] = [],
-  assistants: readonly AssistantRow[] = [],
+  agents: readonly AgentView[] = [],
 ): OwnAgentTarget[] {
-  const here = (row: { organizationId: string; enabled: boolean }) =>
-    row.enabled && row.organizationId === organizationId;
-  return [
-    ...agents.flatMap((agent): OwnAgentTarget[] =>
-      here(agent)
-        ? [
+  return agents
+    .flatMap((agent): OwnAgentTarget[] => {
+      if (!agent.enabled || agent.organizationId !== organizationId) return [];
+      const common = { id: agent.id, name: agent.name, avatar: agent.avatar };
+      return agent.kind === "harness"
+        ? [{ ...common, kind: "agent", provider: null, connected: true }]
+        : [
             {
-              id: agent.id,
-              name: agent.name,
-              avatar: agent.avatar,
-              kind: "agent",
-              provider: null,
-              connected: true,
-            },
-          ]
-        : [],
-    ),
-    ...assistants.flatMap((assistant): OwnAgentTarget[] =>
-      here(assistant)
-        ? [
-            {
-              id: assistant.id,
-              name: assistant.name,
-              avatar: assistant.avatar,
+              ...common,
               kind: "assistant",
-              provider: assistant.provider,
-              connected: assistantReachable(assistant),
+              provider: agent.provider,
+              connected: assistantReachable(agent),
             },
-          ]
-        : [],
-    ),
-  ].toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+          ];
+    })
+    .toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 
 /** The quiet note on a picker row whose assistant has not connected yet. */

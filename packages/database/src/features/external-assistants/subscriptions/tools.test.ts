@@ -9,7 +9,7 @@ import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { externalToolCatalog } from "../execution/catalog";
-import { createExternalAssistantRepository } from "../identity/repository";
+import { assistantSettings } from "../identity/test-support";
 import { callAs, subscribedAssistant } from "./test-support";
 import { expect, test } from "bun:test";
 
@@ -157,7 +157,7 @@ test("the owner's list of an assistant's subscriptions reads no runs: it has non
 test("removing the assistant deletes its subscriptions, as deleting an agent does", async () => {
   const x = await subscribedAssistant(f);
   await x.subscribe({ scope: "record", recordId: x.task.entityId });
-  await createExternalAssistantRepository(f.db, "alice", f.orgA).remove(x.assistant.id);
+  await assistantSettings(f.db, "alice", f.orgA).remove(x.assistant.id);
   expect(await f.db.select().from(agentSubscriptions)).toEqual([]);
 });
 

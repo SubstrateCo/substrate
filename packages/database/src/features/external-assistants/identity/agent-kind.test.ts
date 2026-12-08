@@ -102,14 +102,23 @@ test("an owner's message or record change reaches an external agent as an inbox 
   ).toEqual([]);
 });
 
-test("agent settings, status and owner work read harness agents only", async () => {
+test("the agents' list covers both kinds; harness settings, status and owner work read harness agents only", async () => {
   const assistant = await externalAssistant(f);
   const agent = await ownedAgent(f);
   const agents = createAgentRepository(f.db, "alice", undefined, f.orgA);
-  expect((await agents.list()).agents.map((row) => row.id)).toEqual([agent.agentId]);
+  expect(
+    (await agents.list()).agents
+      .map((row) => [row.id, row.kind])
+      .sort(([a], [b]) => a!.localeCompare(b!)),
+  ).toEqual(
+    [
+      [assistant.id, "external"],
+      [agent.agentId, "harness"],
+    ].sort(([a], [b]) => a!.localeCompare(b!)),
+  );
+  // The list is one for both kinds; its run settings are a harness agent's.
+  expect((await agents.list()).runSettings.map((row) => row.agentId)).toEqual([agent.agentId]);
   for (const write of [
-    () => agents.setAvatar(assistant.id, "100000"),
-    () => agents.deleteAgent(assistant.id),
     () =>
       agents.saveAgent({
         id: assistant.id,

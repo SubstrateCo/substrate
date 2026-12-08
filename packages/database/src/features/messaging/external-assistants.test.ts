@@ -5,7 +5,7 @@ import { ownedAgent } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
 import { recordFixtures } from "../../testing/records";
 import { rejection } from "../../testing/rejection";
-import { createExternalAssistantRepository } from "../external-assistants/identity/repository";
+import { assistantSettings } from "../external-assistants/identity/test-support";
 import { deleteAgentDirectMessages } from "./conversations/direct-messages/agent-dms";
 import { ensureDiscussion } from "./discussions";
 import { expect, test } from "bun:test";
@@ -15,7 +15,7 @@ const f = setupDatabase();
 
 async function externalAssistant(userId = "alice", name = "Muse") {
   await f.verifyEmails();
-  const repository = createExternalAssistantRepository(f.db, userId, f.orgA);
+  const repository = assistantSettings(f.db, userId, f.orgA);
   const created = await repository.create({ provider: "muse", name });
   const [actor] = await f.db
     .select({ entityId: actors.entityId })

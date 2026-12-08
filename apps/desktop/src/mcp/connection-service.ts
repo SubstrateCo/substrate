@@ -1,6 +1,6 @@
 import type { AgentWorkStore } from "@substrate/client-storage/agent-work";
 import { oauthStateKey } from "@substrate/client-storage/agent-work";
-import type { AgentCatalog } from "@substrate/contracts/agents";
+import type { HarnessCatalog } from "@substrate/contracts/agents";
 import {
   harnessIdSchema,
   mcpCatalog,
@@ -88,7 +88,7 @@ const remoteOAuth = (connection: McpConnection) =>
  * harness worker when a session uses them.
  */
 export function createMcpConnectionService(options: {
-  organization: () => Promise<{ organizationId: string; catalog: () => Promise<AgentCatalog> }>;
+  organization: () => Promise<{ organizationId: string; catalog: () => Promise<HarnessCatalog> }>;
   store: (organizationId: string) => Promise<ConnectionStore>;
   cipher: SecretCipher;
   openBrowser: (url: string) => void;

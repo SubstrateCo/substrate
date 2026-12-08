@@ -26,6 +26,7 @@ import { createExternalMcpService } from "../../mcp/service";
 import type { CommittedPublisher } from "../../shared/committed";
 import { createScopes } from "../../shared/scope/scope";
 import { createTestServices } from "../../test-support";
+import { createAgentService } from "../agents/service";
 import { createSharpImageCodec } from "../files/images/image";
 import { memoryStorage } from "../mcp/test-support";
 import { createExternalKeyIssuer } from "./keys";
@@ -91,12 +92,11 @@ function fixture() {
       ...createTestServices(),
       externalMcp: mcp,
       externalAssistantOAuth: oauth,
+      agents: createAgentService({ publish, apiURL: api, oauthResources: oauth }),
       externalAssistants: createExternalAssistantService({
         publish,
         assistants: externalAssistantRepositories(f.db),
         issueKey: createExternalKeyIssuer(auth),
-        apiURL: api,
-        oauthResources: oauth,
       }),
     },
     scopes: createScopes({
@@ -158,7 +158,9 @@ async function call<T>(
   body: RequestBody,
   data: z.ZodType<T>,
 ): Promise<Envelope<T>> {
-  const response = await app.request(`/api/v1/external-assistants${path}`, {
+  // The agents' routes take an assistant's settings; the assistants' keep its connection.
+  const url = path.startsWith("/api/") ? path : `/api/v1/external-assistants${path}`;
+  const response = await app.request(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", Origin: environment.webURL, Cookie: cookie },
     body: JSON.stringify(body),
@@ -171,7 +173,13 @@ async function call<T>(
 const createdAssistant: z.ZodType<{ id: string }> = z.object({ id: z.string() });
 
 async function createAssistant(fx: Fixture, cookie: string, provider: string, name: string) {
-  const created = await call(fx, cookie, "/create", { provider, name }, createdAssistant);
+  const created = await call(
+    fx,
+    cookie,
+    "/api/v1/agents/actors/external",
+    { provider, name },
+    createdAssistant,
+  );
   if (!created.success) throw new Error(`Assistant not created: ${created.error.code}`);
   return created.data.id;
 }
@@ -406,19 +414,20 @@ test("an OAuth assistant connects end to end, and disconnect, re-consent and rem
   const settings = await call(
     fx,
     alice,
-    "/list",
+    // The agents' one list shows an assistant's connection.
+    "/api/v1/agents/list",
     {},
     z.object({
-      assistants: z.array(
+      agents: z.array(
         z.object({
           id: z.string(),
-          connection: z.object({ kind: z.string(), connectedAt: z.string().nullable() }),
+          connection: z.object({ kind: z.string(), connectedAt: z.string().nullable() }).optional(),
         }),
       ),
     }),
   );
   if (!settings.success) throw new Error("No settings");
-  expect(settings.data.assistants.find((item) => item.id === dotsId)?.connection).toMatchObject({
+  expect(settings.data.agents.find((item) => item.id === dotsId)?.connection).toMatchObject({
     kind: "oauth",
     connectedAt: expect.any(String),
   });
@@ -472,7 +481,7 @@ test("an OAuth assistant connects end to end, and disconnect, re-consent and rem
   expect((await mcp(fx, issued.data.key, `/mcp/a/${museId}`, "tools/list")).status).toBe(200);
 
   // Removal deletes the resource and refuses the tokens.
-  expect(await call(fx, alice, "/delete", { id: dotsId }, z.null())).toEqual({
+  expect(await call(fx, alice, "/api/v1/agents/actors/delete", { id: dotsId }, z.null())).toEqual({
     success: true,
     data: null,
   });
@@ -608,7 +617,7 @@ test("one client keeps separate, concurrent connections to several assistants of
   // Reconnect B, then remove A: B is unaffected.
   const b2 = await connect(fx, alice, bId);
   await inWorkspace("alice", f.orgA);
-  expect(await call(fx, alice, "/delete", { id: aId }, z.null())).toEqual({
+  expect(await call(fx, alice, "/api/v1/agents/actors/delete", { id: aId }, z.null())).toEqual({
     success: true,
     data: null,
   });

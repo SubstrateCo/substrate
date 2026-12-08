@@ -5,7 +5,7 @@ import {
   proposalOutcome,
   type sourcesInput,
 } from "@substrate/contracts/agent-work";
-import type { AgentCatalog } from "@substrate/contracts/agents";
+import type { HarnessCatalog } from "@substrate/contracts/agents";
 
 import type { AgentWorkServer } from "../ports.ts";
 import { z } from "zod";
@@ -90,7 +90,7 @@ export function createServerCall(options: {
 export function createAgentWorkServer(options: {
   call: ServerCall;
   installationId: string;
-  catalog: () => Promise<AgentCatalog>;
+  catalog: () => Promise<HarnessCatalog>;
 }): AgentWorkServer {
   const { call } = options;
   const device = (organizationId: string) => ({

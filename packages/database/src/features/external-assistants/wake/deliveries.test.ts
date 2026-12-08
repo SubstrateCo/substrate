@@ -1,7 +1,7 @@
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { setupDatabase } from "../../../testing/database/database";
-import { createExternalAssistantRepository } from "../identity/repository";
+import { assistantSettings } from "../identity/test-support";
 import { asAssistant, assistantDm, inboxOf } from "../inbox/test-support";
 import { claimWakes, finishWake, loadWake, wakeAttemptLimit, type ClaimedWake } from "./deliveries";
 import { channelOf, grokAssistant, wakesOf, webhookChannel } from "./test-support";
@@ -62,7 +62,7 @@ test("a wake is no longer needed for a handled item, a turned-off assistant or a
   });
   expect(await loadWake(f.db, first!)).toBeNull();
   expect(await loadWake(f.db, second!)).not.toBeNull();
-  const settings = createExternalAssistantRepository(f.db, "alice", f.orgA);
+  const settings = assistantSettings(f.db, "alice", f.orgA);
   await settings.update({ id: assistant.id, enabled: false });
   expect(await loadWake(f.db, second!)).toBeNull();
   await settings.update({ id: assistant.id, enabled: true });

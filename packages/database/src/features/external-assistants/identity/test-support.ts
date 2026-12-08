@@ -1,16 +1,44 @@
+import type { AgentView, UpdateAgentValues } from "@substrate/contracts/agents";
 import {
   externalKeyPrefix,
   externalKeyStartLength,
+  type ExternalAssistantConfiguration,
 } from "@substrate/contracts/external-assistants";
 
 import { externalAssistants } from "../../../core/actors/external-assistants.schema";
 import { apikey } from "../../../core/authentication/api-keys.schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { recordQueries } from "../../../testing/queries";
+import { createAgentRepository } from "../../agents/repository";
 import { externalAssistantRepositories } from "./committed";
-import { hashExternalKey, type CreatedExternalKey } from "./repository";
+import {
+  createExternalAssistantRepository,
+  hashExternalKey,
+  type CreatedExternalKey,
+} from "./repository";
 import { expect } from "bun:test";
 import { eq } from "drizzle-orm";
+
+/** An external agent's view, or the test fails. */
+export function externalView(view: AgentView): ExternalAssistantConfiguration {
+  if (view.kind !== "external") throw new Error(`Agent ${view.id} is not external.`);
+  return view;
+}
+
+/**
+ * The owner's settings of their assistants in one workspace, as the server runs them: the
+ * assistants' connection actions, and the agents' own list, update and removal.
+ */
+export function assistantSettings(db: DatabaseExecutor, userId: string, organizationId: string) {
+  const agents = createAgentRepository(db, userId, undefined, organizationId);
+  return {
+    ...createExternalAssistantRepository(db, userId, organizationId),
+    list: async () =>
+      (await agents.list()).agents.flatMap((agent) => (agent.kind === "external" ? [agent] : [])),
+    update: async (input: UpdateAgentValues) => externalView(await agents.updateAgent(input)),
+    remove: (id: string) => agents.deleteAgent(id),
+  };
+}
 
 const letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 

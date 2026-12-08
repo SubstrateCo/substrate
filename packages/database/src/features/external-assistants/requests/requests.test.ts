@@ -10,7 +10,7 @@ import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { externalToolCatalog } from "../execution/catalog";
 import { executeExternalTool, type ExternalToolArguments } from "../execution/execution";
-import { createExternalAssistantRepository } from "../identity/repository";
+import { assistantSettings } from "../identity/test-support";
 import {
   asAssistant,
   assistantDm,
@@ -19,7 +19,7 @@ import {
 } from "../inbox/test-support";
 import { callAs } from "../subscriptions/test-support";
 import { expect, test } from "bun:test";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 const owner = () => ({ userId: "alice", organizationId: f.orgA });
@@ -279,7 +279,7 @@ test("only the owner decides", async () => {
   expect(await x.taskExists()).toBe(true);
 });
 
-test("turning the assistant off cancels its requests, and an expired request takes no decision", async () => {
+test("a turned-off assistant keeps its request, as an agent does; its result waits in the inbox, and an expired request takes no decision", async () => {
   const x = await deletion();
   const { requestId } = await x.propose();
   const late = await x.propose({ ...x.input, requestId: crypto.randomUUID() });
@@ -291,17 +291,63 @@ test("turning the assistant off cancels its requests, and an expired request tak
   expect(await rejection(work.approveProposal(late.requestId))).toBeInstanceOf(ConflictError);
   expect((await work.listNeedsYou()).requests.map((view) => view.id)).toEqual([requestId]);
 
-  await createExternalAssistantRepository(f.db, "alice", f.orgA).update({
+  await assistantSettings(f.db, "alice", f.orgA).update({
     id: x.assistant.id,
     enabled: false,
   });
-  const [row] = await f.db
+  expect((await work.listNeedsYou()).requests.map((view) => view.id)).toEqual([requestId]);
+  // The owner still decides it. As for a turned-off agent, an approval runs nothing while the
+  // assistant is off: it fails. Its result waits in the inbox until the owner turns the assistant
+  // on, as a responsible change made while it is off does.
+  expect((await work.approveProposal(requestId)).result).toMatchObject({
+    status: "failed",
+    outcome: { status: "failed" },
+  });
+  expect(await x.taskExists()).toBe(true);
+  expect(await x.results()).toEqual([
+    expect.objectContaining({
+      reason: "approval_result",
+      sourceRef: expect.objectContaining({ requestId }),
+      state: "unhandled",
+    }),
+  ]);
+});
+
+test("removing the assistant cancels its pending question and proposal, as removing an agent does", async () => {
+  const x = await deletion();
+  // Outside its direct conversation, which its removal deletes with what sits in it.
+  const { requestId } = await x.propose(x.input, "");
+  const channel = await f.messaging("alice").createConversation({ kind: "channel", name: "plan" });
+  await joinConversation(f, channel.id, x.assistant);
+  const root = await f
+    .messaging("alice")
+    .sendMessage(channel.id, `@[agent:${x.assistant.actorId}] plan the launch`);
+  const items = await f.db
+    .select({ id: externalInboxItems.id })
+    .from(externalInboxItems)
+    .where(eq(externalInboxItems.reason, "mention"));
+  const asked = await callAs<ExternalToolOutput<"reply">>(f, x.assistant, "reply", {
+    requestId: crypto.randomUUID(),
+    itemId: items[0]!.id,
+    to: { conversationId: channel.id, threadId: root.id },
+    body: "Which week?",
+    ask: { question: "Which week?" },
+  });
+  const ids = [requestId, asked.questionId!];
+  const work = await ownerAgentWork(f.db, owner());
+  const listed = async () =>
+    (await work.listNeedsYou()).requests.filter((view) => ids.includes(view.id));
+  expect(await listed()).toHaveLength(2);
+
+  await assistantSettings(f.db, "alice", f.orgA).remove(x.assistant.id);
+  const rows = await f.db
     .select({ status: agentRequests.status })
     .from(agentRequests)
-    .where(eq(agentRequests.id, requestId));
-  expect(row!.status).toBe("cancelled");
-  expect(await rejection(work.approveProposal(requestId))).toBeInstanceOf(ConflictError);
-  expect(await x.taskExists()).toBe(true);
+    .where(inArray(agentRequests.id, ids));
+  expect(rows.map((row) => row.status)).toEqual(["cancelled", "cancelled"]);
+  expect(await listed()).toEqual([]);
+  // A cancelled request sends no result.
+  expect(await x.results()).toEqual([]);
 });
 
 test("a question round trip: asked under the reply, listed for the owner, answered into the inbox", async () => {

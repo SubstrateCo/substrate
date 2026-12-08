@@ -27,7 +27,7 @@ import {
 import { formatDateTime, formatRelativeTime } from "@/lib/format/date";
 import { assistantLink } from "@/lib/navigation/record-links";
 import { roleLabel } from "@/lib/organizations/member-policy";
-import { ownAssistantStatusQueryOptions } from "@/queries/external-assistants/catalog";
+import { ownAgentStatusQueryOptions } from "@/queries/agents/catalog";
 import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
 import { messagingProfileOptions } from "@/queries/messaging/profiles";
 import { Bot, LockKeyhole, MessageCircle, Settings } from "lucide-react";
@@ -270,14 +270,15 @@ function assistantLine(accountLabel: string | null | undefined) {
 
 /**
  * The owner's view of their assistant's connection. Only the owner's card renders it, so the
- * assistants list loads at most once, for the owner, when the Agents area has not cached it.
+ * agents list loads at most once, for the owner, when the Agents area has not cached it.
  */
 function AssistantStatusLine({ assistantId }: { assistantId: string }) {
-  const { userId, organizationId } = useWorkspaceScope();
+  const { userId } = useWorkspaceScope();
   const queryClient = useQueryClient();
   const catalog = useQuery({
-    ...ownAssistantStatusQueryOptions(queryClient, { userId, organizationId, isOwner: true }),
-    select: (list) => list.assistants.find(({ id }) => id === assistantId),
+    ...ownAgentStatusQueryOptions(queryClient, { userId, isOwner: true }),
+    select: (list) =>
+      list.agents.find((agent) => agent.id === assistantId && agent.kind === "external"),
   });
   // The skeleton holds the line's place, so the card does not jump when the list arrives.
   if (catalog.isLoading)
@@ -287,7 +288,7 @@ function AssistantStatusLine({ assistantId }: { assistantId: string }) {
       </p>
     );
   const assistant = catalog.data;
-  if (!assistant) return null;
+  if (assistant?.kind !== "external") return null;
   const status = externalAssistantStatus(assistant);
   const lastSeenAt = assistant.connection.lastSeenAt;
   return (

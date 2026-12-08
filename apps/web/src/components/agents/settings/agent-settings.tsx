@@ -222,7 +222,9 @@ export function AgentSettings({
   const draft = routineDraft ? marketplaceRoutineDraft(routineDraft) : undefined;
   const { userId } = useWorkspaceScope();
   const catalog = useQuery(agentCatalogQueryOptions(userId));
-  const agent = catalog.data?.agents.find((item) => item.id === agentId);
+  // Agent settings are a harness agent's; an assistant has its own page without harness settings.
+  const found = catalog.data?.agents.find((item) => item.id === agentId);
+  const agent = found?.kind === "harness" ? found : undefined;
   const runSettings = catalog.data?.runSettings.find((item) => item.agentId === agentId);
   const nav: SidebarNavItem[] = agentSettingsPages.map((item) => ({
     key: item,

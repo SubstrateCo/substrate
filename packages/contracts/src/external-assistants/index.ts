@@ -68,8 +68,8 @@ export {
 } from "./events.ts";
 export {
   createExternalAssistantInput,
-  externalAssistantCatalog,
   externalAssistantConfiguration,
+  externalLabel,
   externalAssistantIdInput,
   externalEventSubscriptions,
   externalWebhookStatus,
@@ -77,20 +77,16 @@ export {
   issuedExternalKey,
   setExternalWebhookInput,
   signalUrlStatuses,
-  updateExternalAssistantInput,
   type ExternalEventSubscriptions,
   type ExternalWebhookStatus,
   type ExternalWebhookTestResult,
   type SetExternalWebhookInput,
   type CreateExternalAssistantInput,
   type CreateExternalAssistantValues,
-  type ExternalAssistantCatalog,
   type ExternalAssistantConfiguration,
   type ExternalAssistantIdInput,
   type IssuedExternalKey,
   type SignalUrlStatus,
-  type UpdateExternalAssistantInput,
-  type UpdateExternalAssistantValues,
 } from "./configuration.ts";
 export {
   approvalPendingMessage,

@@ -1,4 +1,3 @@
-import { agentAvatarCode } from "@substrate/contracts/agents";
 import {
   externalAssistantLimits,
   externalKeyPrefix,
@@ -9,7 +8,6 @@ import {
   type ExternalProvider,
   type IssuedExternalKey,
   type SignalUrlStatus,
-  type UpdateExternalAssistantValues,
 } from "@substrate/contracts/external-assistants";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
@@ -19,14 +17,7 @@ import { apikey } from "../../../core/authentication/api-keys.schema";
 import type { Committed } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { AccessDeniedError, ValidationError, violatedConstraint } from "../../../errors";
-import { cancelAgentRequests } from "../../agent-work/requests/decisions";
-import {
-  agentChanged,
-  insertOwnAgent,
-  removeOwnAgent,
-  writeOwnAgent,
-  type AgentOwner,
-} from "../../agents/repository";
+import { agentChanged, insertOwnAgent } from "../../agents/repository";
 import { endSignalUrl, signalUrlStatusOf } from "../receiving/receiving";
 import { deleteWakeChannels, webhookStatus, webhookSummaryOf } from "../wake/channels";
 import {
@@ -37,6 +28,7 @@ import {
 import { authenticateLiveExternalAssistant } from "./live-identity";
 import { externalOAuthConnection, removeExternalOAuthConnection } from "./oauth-connection";
 import { and, count, eq, exists, gt, isNull, ne, or, sql } from "drizzle-orm";
+import type { PgSelectQueryBuilder } from "drizzle-orm/pg-core";
 import { createHash } from "node:crypto";
 
 type AgentRow = typeof userAgents.$inferSelect;
@@ -85,7 +77,8 @@ async function deleteAssistantKeys(
     );
 }
 
-function configuration(
+/** An external agent's view: its agent row and its connection state, as `externalConnection` reads it. */
+export function externalAgentView(
   row: AgentRow,
   connection: ConnectionRow,
   credential: LiveKey,
@@ -94,6 +87,7 @@ function configuration(
   eventSubscriptions: string | null,
 ): ExternalAssistantConfiguration {
   return {
+    kind: "external",
     id: row.id,
     organizationId: row.organizationId,
     // A row of kind external always has a provider (user_agents_kind_check).
@@ -122,6 +116,60 @@ const liveKey = {
   createdAt: apikey.createdAt,
 };
 
+/**
+ * The connection columns of an agent row, for a select that joins them with `joinExternalConnection`:
+ * null for a harness agent. One index probe per external agent, in the same statement.
+ */
+export const externalConnectionColumns = {
+  connection: externalAssistants,
+  credential: liveKey,
+  signalUrl: signalUrlStatusOf(userAgents.id),
+  webhook: webhookSummaryOf(userAgents.id),
+  eventSubscriptions: eventSubscriptionsOf(userAgents.id),
+};
+
+/** Joins each agent row's connection and live key; a harness agent has none. */
+export function joinExternalConnection<T extends PgSelectQueryBuilder>(query: T) {
+  return query
+    .leftJoin(externalAssistants, eq(externalAssistants.userAgentId, userAgents.id))
+    .leftJoin(apikey, eq(apikey.id, externalAssistants.apiKeyId));
+}
+
+/**
+ * The connection side of a change to an external agent, after the agents' own write: its account
+ * label, and when it is turned off, the end of the MCP event subscriptions its credential made. As
+ * for an agent, a turned-off assistant keeps its requests: its owner can still decide them.
+ */
+export async function updateExternalConnection(
+  tx: DatabaseExecutor,
+  id: string,
+  change: { label?: string | null; enabled?: boolean },
+) {
+  if (change.label !== undefined)
+    await tx
+      .update(externalAssistants)
+      .set({ label: change.label })
+      .where(eq(externalAssistants.userAgentId, id));
+  // Its client subscribed with a credential that stops working now.
+  if (change.enabled === false) await endEventSubscriptions(tx, id, "revoked");
+}
+
+/**
+ * Ends a removed external agent's connection, after the agents' own removal: its key, OAuth
+ * connection, signal URL and wake channels.
+ */
+export async function endExternalConnection(
+  tx: DatabaseExecutor,
+  agent: { id: string; userId: string; organizationId: string },
+) {
+  // Deleting the key row also clears `api_key_id` (ON DELETE SET NULL).
+  await deleteAssistantKeys(tx, agent.userId, agent.id);
+  await removeExternalOAuthConnection(tx, agent.userId, agent.id);
+  await endSignalUrl(tx, agent.id, "assistant_removed");
+  // The owner's webhook key goes with the assistant: nothing sends to it again.
+  await deleteWakeChannels(tx, agent.id);
+}
+
 /** The owner's external agents in one organization: their `user_agents` rows and connections. */
 export function createExternalAssistantRepository(
   db: DatabaseExecutor,
@@ -143,50 +191,7 @@ export function createExternalAssistantRepository(
     );
   /** The agents' own change hint: members see the name, look and whether it is on. */
   const changed = (tx: DatabaseExecutor, shown: boolean) => agentChanged(tx, userId, shown);
-  const owner: AgentOwner = { userId, kind: "external", organizationId };
-  function select(tx: DatabaseExecutor, where: ReturnType<typeof own>) {
-    return tx
-      .select({
-        assistant: userAgents,
-        connection: externalAssistants,
-        credential: liveKey,
-        // In the same statement as the list: one index probe per assistant.
-        signalUrl: signalUrlStatusOf(userAgents.id),
-        webhook: webhookSummaryOf(userAgents.id),
-        eventSubscriptions: eventSubscriptionsOf(userAgents.id),
-      })
-      .from(userAgents)
-      .innerJoin(externalAssistants, eq(externalAssistants.userAgentId, userAgents.id))
-      .leftJoin(apikey, eq(apikey.id, externalAssistants.apiKeyId))
-      .where(where);
-  }
-  async function read(tx: DatabaseExecutor, id: string) {
-    const [row] = await select(tx, own(id));
-    if (!row) throw new AccessDeniedError();
-    return configuration(
-      row.assistant,
-      row.connection,
-      row.credential,
-      row.signalUrl,
-      row.webhook,
-      row.eventSubscriptions,
-    );
-  }
   return {
-    async list(): Promise<ExternalAssistantConfiguration[]> {
-      // IDs are UUIDv7: this is creation order.
-      const rows = await select(db, owned).orderBy(userAgents.id);
-      return rows.map((row) =>
-        configuration(
-          row.assistant,
-          row.connection,
-          row.credential,
-          row.signalUrl,
-          row.webhook,
-          row.eventSubscriptions,
-        ),
-      );
-    },
     /** The agent of kind external, with its actor (`insertOwnAgent`) and its connection. */
     async create(input: CreateExternalAssistantValues): Promise<ExternalAssistantConfiguration> {
       return db.transaction(async (tx) => {
@@ -212,60 +217,7 @@ export function createExternalAssistantRepository(
           .values({ userAgentId: row.id, label: input.label ?? null })
           .returning();
         await changed(tx, true);
-        return configuration(row, connection!, null, "missing", null, null);
-      });
-    },
-    /** Changes only the supplied fields. */
-    async update(input: UpdateExternalAssistantValues): Promise<ExternalAssistantConfiguration> {
-      const values: Partial<typeof userAgents.$inferInsert> = {};
-      if (input.name !== undefined) values.name = input.name;
-      if (input.instructions !== undefined) values.instructions = input.instructions;
-      if (input.enabled !== undefined) values.enabled = input.enabled;
-      if (input.disabledApps !== undefined) values.disabledApps = input.disabledApps;
-      if (input.avatar !== undefined) {
-        if (!agentAvatarCode.safeParse(input.avatar).success)
-          throw new ValidationError("Choose a look from the avatar picker.");
-        values.avatarCode = input.avatar;
-      }
-      if (!Object.keys(values).length && input.label === undefined) return read(db, input.id);
-      // The fields every agent has go through the agents' one write; the label is connection data.
-      let shown = false;
-      if (Object.keys(values).length)
-        ({ shown } = await writeOwnAgent(db, owner, input.id, values));
-      if (input.label !== undefined) {
-        const [connection] = await db
-          .update(externalAssistants)
-          .set({ label: input.label })
-          .where(ownConnection(input.id))
-          .returning({ id: externalAssistants.userAgentId });
-        if (!connection) throw new AccessDeniedError();
-      }
-      // A turned-off assistant's requests can no longer be approved or answered.
-      if (input.enabled === false) {
-        await cancelAgentRequests(db, { userAgentId: input.id, userId, organizationId });
-        // Its client subscribed with a credential that stops working now.
-        await endEventSubscriptions(db, input.id, "revoked");
-      }
-      await changed(db, shown);
-      return read(db, input.id);
-    },
-    /**
-     * Removes the assistant as any agent is removed (`removeOwnAgent`), then ends its connection:
-     * its key, OAuth connection, signal URL and wake channels.
-     */
-    async remove(id: string): Promise<null> {
-      return db.transaction(async (tx) => {
-        const row = await removeOwnAgent(tx, owner, id);
-        // Deleting the key row also clears `api_key_id` (ON DELETE SET NULL).
-        await deleteAssistantKeys(tx, userId, row.id);
-        await removeExternalOAuthConnection(tx, userId, row.id);
-        await endSignalUrl(tx, row.id, "assistant_removed");
-        // The owner's webhook key goes with the assistant: nothing sends to it again.
-        await deleteWakeChannels(tx, row.id);
-        // Its owner can no longer decide what it asked: nothing would receive the result.
-        await cancelAgentRequests(tx, { userAgentId: row.id, userId, organizationId });
-        await changed(tx, true);
-        return null;
+        return externalAgentView(row, connection!, null, "missing", null, null);
       });
     },
     /** Refuses before the plugin creates a key for an assistant that is not the owner's. */

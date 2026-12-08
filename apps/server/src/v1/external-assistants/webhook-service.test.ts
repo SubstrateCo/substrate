@@ -1,8 +1,6 @@
-import {
-  externalAssistantRepositories,
-  wakeChannelRepositories,
-} from "@substrate/database/external-assistants";
+import { wakeChannelRepositories } from "@substrate/database/external-assistants";
 
+import { assistantSettings } from "../../../../../packages/database/src/features/external-assistants/identity/test-support";
 import { externalAssistant } from "../../../../../packages/database/src/features/external-assistants/inbox/test-support";
 import { grokAssistant } from "../../../../../packages/database/src/features/external-assistants/wake/test-support";
 import { externalWakeChannels } from "../../../../../packages/database/src/schema";
@@ -37,7 +35,7 @@ function service(answer: number | "down" = 202) {
 
 const scope = () => ({ userId: "alice", organizationId: f.orgA });
 const listed = async (id: string) =>
-  (await externalAssistantRepositories(f.db)("alice", f.orgA).list()).find((row) => row.id === id)!;
+  (await assistantSettings(f.db, "alice", f.orgA).list()).find((row) => row.id === id)!;
 
 test("the key is stored sealed, never returned, and sent only to the webhook as a bearer token", async () => {
   const grok = await grokAssistant(f);

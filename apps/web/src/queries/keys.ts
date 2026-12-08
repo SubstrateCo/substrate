@@ -78,9 +78,6 @@ export const queryKeys = {
     ] as const,
   skillSource: (userId: string, organizationId: string, agentId: string, source: string) =>
     [...queryKeys.agents(userId), organizationId, agentId, "skill-source", source] as const,
-  /** Under the agents key, so the owner's `agents` hints refresh it too. */
-  externalAssistants: (userId: string, organizationId: string) =>
-    [...queryKeys.agents(userId), organizationId, "external-assistants"] as const,
   /** What the consent page shows for one signed authorization request. */
   externalAssistantConsent: (oauthQuery: string) =>
     ["external-assistant-consent", oauthQuery] as const,

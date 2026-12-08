@@ -56,7 +56,10 @@ test("invalidation rejects an old verification and drops the catalog cache", asy
       }
       if (url.includes("get-active-member-role")) return Response.json({ role: "owner" });
       catalogCalls++;
-      return Response.json({ success: true, data: { agents: [], runSettings: [] } });
+      return Response.json({
+        success: true,
+        data: { agents: [], runSettings: [], serverUrl: "https://api.example.test" },
+      });
     },
   });
   let changes = 0;

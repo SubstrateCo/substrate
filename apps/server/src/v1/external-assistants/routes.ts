@@ -1,8 +1,6 @@
 import {
-  createExternalAssistantInput,
   externalAssistantIdInput,
   setExternalWebhookInput,
-  updateExternalAssistantInput,
 } from "@substrate/contracts/external-assistants";
 
 import { respond, v } from "../../shared/http";
@@ -11,23 +9,16 @@ import type { ExternalAssistantService } from "./service";
 import type { ExternalWebhookService } from "./webhook-service";
 import { Hono } from "hono";
 
-/** Owner settings. The workspace is always the session's active one; inputs cannot name another. */
+/**
+ * Connection actions of the owner's assistants: keys and webhooks. The agents' routes list, create,
+ * change and remove them. The workspace is always the session's active one.
+ */
 export function createExternalAssistantRoutes(
   service: ExternalAssistantService,
   webhooks: ExternalWebhookService,
   scopes: Scopes,
 ) {
   return new Hono<ScopeEnv>()
-    .post("/list", scopes.workspace(), async (c) => respond(c, await service.list(c.var.scope)))
-    .post("/create", v("json", createExternalAssistantInput), scopes.workspace(), async (c) =>
-      respond(c, await service.create(c.var.scope, c.req.valid("json"))),
-    )
-    .post("/update", v("json", updateExternalAssistantInput), scopes.workspace(), async (c) =>
-      respond(c, await service.update(c.var.scope, c.req.valid("json"))),
-    )
-    .post("/delete", v("json", externalAssistantIdInput), scopes.workspace(), async (c) =>
-      respond(c, await service.remove(c.var.scope, c.req.valid("json").id)),
-    )
     .post("/key", v("json", externalAssistantIdInput), scopes.workspace(), async (c) => {
       // The app already sends no-store on every API response; the key must never be cached.
       c.header("Cache-Control", "no-store");

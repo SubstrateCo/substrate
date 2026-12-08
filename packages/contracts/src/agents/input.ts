@@ -54,21 +54,28 @@ export type SaveSkillInput = z.input<typeof saveSkillInput>;
 /** The active organization's agents, or with `allOrganizations` every agent of the owner. */
 export const listAgentsInput = z.strictObject({ allOrganizations: z.boolean().optional() });
 export type ListAgentsInput = z.output<typeof listAgentsInput>;
-const agentConfiguration = z.object({
+/** The fields every agent has, of either kind. */
+export const agentCommonFields = {
   id: z.string(),
   organizationId: z.string(),
   name: z.string(),
   instructions: z.string(),
+  enabled: z.boolean(),
+  disabledApps: z.array(z.enum(agentOptionalAppIds)),
+  avatar: agentAvatarCode,
+};
+/** A harness agent: the owner's home desktop runs it in turns. */
+export const harnessAgentConfiguration = z.object({
+  ...agentCommonFields,
+  kind: z.literal("harness"),
   harness: z.enum(harnessKinds),
   model: z.string().optional(),
   memoryModel: z.string().optional(),
   maxConcurrentTurns: z.number().int().min(1).max(3),
-  enabled: z.boolean(),
-  disabledApps: z.array(z.enum(agentOptionalAppIds)),
   substrateGuide: z.boolean(),
-  avatar: agentAvatarCode,
 });
-export type AgentConfiguration = z.infer<typeof agentConfiguration>;
+/** A harness agent's configuration. `AgentView` is an agent of either kind. */
+export type AgentConfiguration = z.infer<typeof harnessAgentConfiguration>;
 const agentRunSettings = z.object({
   agentId: z.string(),
   homeDevice: z
@@ -77,10 +84,4 @@ const agentRunSettings = z.object({
   triggers: z.array(z.object({ kind: z.enum(agentTriggerKinds), enabled: z.boolean() })),
 });
 export type AgentRunSettings = z.infer<typeof agentRunSettings>;
-export const agentCatalogSchema = z.object({
-  agents: z.array(agentConfiguration),
-  /** The workspace of each listed agent, by name. A host shows it in its agents' MCP server. */
-  organizations: z.array(z.object({ id: z.string(), name: z.string() })).default([]),
-  runSettings: z.array(agentRunSettings),
-});
-export type AgentCatalog = z.infer<typeof agentCatalogSchema>;
+export { agentRunSettings };

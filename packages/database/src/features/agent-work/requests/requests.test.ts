@@ -19,10 +19,11 @@ import { dmTurn, threadTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
+import { createAgentRepository } from "../../agents/repository";
 import { createAsyncRequest } from "./async-requests";
 import { approveProposalInTransaction, declineProposalInTransaction } from "./decisions";
 import { expect, spyOn, test } from "bun:test";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -417,6 +418,41 @@ test("approval checks access again and records a failure; decline runs nothing",
   expect(await wakesFor(create)).toEqual([{ source: "approval_result", sessionKey: turn.key }]);
   const bobWork = await ownerAgentWork(f.db, { userId: "bob", organizationId: f.orgA });
   expect(await rejection(bobWork.approveProposal(post))).toBeInstanceOf(AccessDeniedError);
+});
+
+test("removing an agent cancels its pending question and proposal, and Needs you no longer lists them", async () => {
+  const { owner, bob, call, propose, agent } = await agentWorkFixture(f);
+  const shared = await bob.createConversation({
+    kind: "channel",
+    name: "plans",
+    emails: ["alice@example.com"],
+  });
+  const root = await bob.sendMessage(shared.id, "Root");
+  const turn = threadTurn(shared.id, root.id);
+  const asked = await call(
+    "reply",
+    { requestId: crypto.randomUUID(), body: "Which week?", ask: { question: "Which week?" } },
+    turn,
+  );
+  const proposed = await propose("reply", reply(shared.id, "Posting this", root.id), {
+    ...turn,
+    kind: "unattended",
+  });
+  const ids = [asked.questionId!, proposed];
+  const work = await ownerAgentWork(f.db, owner);
+  const listed = async () =>
+    (await work.listNeedsYou()).requests.filter((view) => ids.includes(view.id));
+  expect(await listed()).toHaveLength(2);
+
+  await createAgentRepository(f.db, "alice", undefined, f.orgA).deleteAgent(agent.agentId);
+  const rows = await f.db
+    .select({ status: agentRequests.status })
+    .from(agentRequests)
+    .where(inArray(agentRequests.id, ids));
+  expect(rows.map((row) => row.status)).toEqual(["cancelled", "cancelled"]);
+  expect(await listed()).toEqual([]);
+  // A cancelled request gives the removed agent no work.
+  expect(await wakesFor(proposed)).toEqual([]);
 });
 
 test("after the owner leaves, a request is a placeholder without IDs, text or proposal", async () => {

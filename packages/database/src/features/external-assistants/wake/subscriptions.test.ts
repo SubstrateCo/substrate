@@ -4,7 +4,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { externalAssistants, userAgents } from "../../../schema";
 import { setupDatabase } from "../../../testing/database/database";
 import { disconnectExternalOAuth } from "../identity/oauth-connection";
-import { createExternalAssistantRepository } from "../identity/repository";
+import { assistantSettings } from "../identity/test-support";
 import { assistantDm, externalAssistant } from "../inbox/test-support";
 import { claimWakes, finishWake, loadWake } from "./deliveries";
 import {
@@ -168,7 +168,7 @@ test("410 ends a subscription; 413 drops only that wake", async () => {
 });
 
 test("turning the assistant off or disconnecting it ends its subscriptions", async () => {
-  const assistants = createExternalAssistantRepository(f.db, "alice", f.orgA);
+  const assistants = assistantSettings(f.db, "alice", f.orgA);
   const off = await dotsAssistant();
   await subscribe(off.id);
   await assistants.update({ id: off.id, enabled: false });
@@ -199,6 +199,6 @@ test("the settings and configure_receiving show the live count and the soonest e
 
   const expected = { active: 2, refreshBefore: soonest.toISOString() };
   expect(await eventSubscriptionState(f.db, assistant.id)).toEqual(expected);
-  const [listed] = await createExternalAssistantRepository(f.db, "alice", f.orgA).list();
+  const [listed] = await assistantSettings(f.db, "alice", f.orgA).list();
   expect(listed!.connection.eventSubscriptions).toEqual(expected);
 });

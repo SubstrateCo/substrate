@@ -5,7 +5,7 @@ import {
   type WorkspaceApiProxy,
 } from "@substrate/contracts/agent-tools/mcp";
 import { localToolCall, mcpTools } from "@substrate/contracts/agent-tools/tools";
-import type { AgentCatalog } from "@substrate/contracts/agents";
+import type { HarnessCatalog } from "@substrate/contracts/agents";
 import type { IpcValue } from "@substrate/contracts/desktop/ipc";
 import {
   harnessIdSchema,
@@ -436,9 +436,9 @@ export function createHarnessController(options: {
   }
 
   /** Home agents whose skill packages are due for a scheduled update, read from local files. */
-  async function dueForUpdates(target: HarnessWorker, catalog: AgentCatalog) {
+  async function dueForUpdates(target: HarnessWorker, catalog: HarnessCatalog) {
     const now = Date.now();
-    const due: AgentCatalog["agents"] = [];
+    const due: HarnessCatalog["agents"] = [];
     for (const agent of catalog.agents) {
       if (
         !agent.enabled ||

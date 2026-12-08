@@ -4,8 +4,10 @@ import {
   deleteAgentInput,
   listAgentsInput,
   setAgentAvatarInput,
+  updateAgentInput,
 } from "@substrate/contracts/agents";
 import { searchSkillsInput } from "@substrate/contracts/agents/skill-catalog";
+import { createExternalAssistantInput } from "@substrate/contracts/external-assistants";
 
 import { respond, v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
@@ -33,6 +35,12 @@ export function createAgentsRoutes(
     )
     .post("/actors/save", v("json", saveAgentInput), scopes.user(), async (c) =>
       respond(c, await services.saveAgent(c.var.scope, c.req.valid("json"))),
+    )
+    .post("/actors/update", v("json", updateAgentInput), scopes.user(), async (c) =>
+      respond(c, await services.updateAgent(c.var.scope, c.req.valid("json"))),
+    )
+    .post("/actors/external", v("json", createExternalAssistantInput), scopes.user(), async (c) =>
+      respond(c, await services.createExternalAgent(c.var.scope, c.req.valid("json"))),
     )
     .post("/actors/delete", v("json", deleteAgentInput), scopes.user(), async (c) =>
       respond(c, await services.deleteAgent(c.var.scope, c.req.valid("json"))),

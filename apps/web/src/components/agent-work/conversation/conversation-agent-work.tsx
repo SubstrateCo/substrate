@@ -25,11 +25,7 @@ import {
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useVisibilityReport } from "@/hooks/use-visibility-report";
 import { attentionEntries } from "@/lib/agent-work/attention/inbox";
-import {
-  attentionNoticeLabel,
-  attentionNotices,
-  conversationAttention,
-} from "@/lib/agent-work/attention/notices";
+import { attentionNoticeLabel, attentionNotices } from "@/lib/agent-work/attention/notices";
 import { noticeLines, noticeThread } from "@/lib/agent-work/conversation/composer-notice";
 import { conversationAgents } from "@/lib/agent-work/conversation/conversation-agents";
 import {
@@ -182,10 +178,12 @@ export function ConversationAgentWork({
   const realtimeLive = useRealtimeLive(organizationId);
   const work = useQuery(conversationWorkOptions(userId, organizationId, conversation.id));
   const requests = useQuery(conversationRequestsOptions(userId, organizationId, conversation.id));
-  // Deleted agents retain conversation turns and requests, but have no live status.
+  // Deleted agents retain conversation turns and requests, but have no live status. Only a
+  // harness agent has a status: an external agent runs no turns here.
+  const hasHarnessAgent = !!catalog?.agents.some((agent) => agent.kind === "harness");
   const statusQuery = useQuery({
     ...agentStatusOptions(userId, organizationId, realtimeLive),
-    enabled: !!catalog?.agents.length,
+    enabled: hasHarnessAgent,
   });
   const statusData = statusQuery.data;
   const needingAgents = useNeedsYouAgents(needsYou, statusQuery);
@@ -195,7 +193,7 @@ export function ConversationAgentWork({
       ? [{ agentId: member.agentId, name: member.name }]
       : [],
   );
-  const statuses = catalog?.agents.length ? statusData : undefined;
+  const statuses = hasHarnessAgent ? statusData : undefined;
   const statusByAgent = statusIndex(statuses);
   const turns = work.data?.turns ?? [];
   const sessions = new Map((work.data?.sessions ?? []).map((session) => [session.id, session]));
@@ -258,11 +256,14 @@ export function ConversationAgentWork({
       attentionVisible: ReadonlySet<string>,
     ) => {
       const attention = attentionNotices(
-        conversationAttention(
-          attentionEntries(needsYou, needingAgents),
-          { id: conversation.id, agentIds: new Set(agents.map((agent) => agent.agentId)) },
-          threadId,
-        ),
+        attentionEntries(needsYou, needingAgents).filter((entry) => {
+          if (threadId === null) return true;
+          if (entry.kind !== "request" || entry.request.place.access !== "visible") return false;
+          return (
+            entry.request.place.conversationId === conversation.id &&
+            entry.request.place.threadId === threadId
+          );
+        }),
         attentionVisible,
       ).map(({ agent, entries }): ComposerNoticeLine => {
         return {

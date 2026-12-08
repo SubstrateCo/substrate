@@ -47,7 +47,6 @@ import { listPhase, resourceState } from "@/lib/resource-state";
 import { useNeedsYouAgents } from "@/queries/agent-work/needs-you";
 import { agentStatusOptions, needsYouOptions } from "@/queries/agent-work/server";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
-import { externalAssistantsQueryOptions } from "@/queries/external-assistants/catalog";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
 import { Bot, Hand, Plus, Repeat, Store, Unlink } from "lucide-react";
@@ -121,12 +120,16 @@ export function AgentsWorkspace({
   const [transcript, setTranscript] = useState<{ agentId: string; turnId: string }>();
   const newAgentButton = useRef<HTMLButtonElement>(null);
   const focusAfterRender = useFocusAfterRender();
+  // One list of the owner's agents of both kinds; the sidebar shows them in two groups.
   const catalog = useQuery(agentCatalogQueryOptions(userId));
   const catalogState = resourceState(catalog);
   const realtimeLive = useRealtimeLive(organizationId);
   const statuses = useQuery(agentStatusOptions(userId, organizationId, realtimeLive));
   const status = (id: string) => statuses.data?.find((entry) => entry.userAgentId === id);
-  const agents = (catalogState.data?.agents ?? []).map((agent) => {
+  const listed = catalogState.data?.agents ?? [];
+  const harnessAgents = listed.flatMap((agent) => (agent.kind === "harness" ? [agent] : []));
+  const assistants = listed.flatMap((agent) => (agent.kind === "external" ? [agent] : []));
+  const agents = harnessAgents.map((agent) => {
     const derived = status(agent.id);
     return {
       id: agent.id,
@@ -138,14 +141,9 @@ export function AgentsWorkspace({
   });
   const retryCatalog = () => void catalog.refetch();
   const selected = agents.find((agent) => agent.id === agentId);
-  const assistantCatalog = useQuery(externalAssistantsQueryOptions(userId, organizationId));
-  const assistantState = resourceState(assistantCatalog);
   // A link to an assistant as an agent, such as from a message author, opens its settings.
   const assistantAsAgent =
-    !!agentId &&
-    !selected &&
-    assistantState.data?.assistants.some((assistant) => assistant.id === agentId);
-  const assistantPending = !!agentId && !selected && assistantState.status === "loading";
+    !!agentId && !selected && assistants.some((assistant) => assistant.id === agentId);
   const needsYou = useQuery(needsYouOptions(userId, organizationId));
   const needingAgents = useNeedsYouAgents(needsYou.data, statuses);
   const desktop = useMediaQuery("(min-width: 768px)");
@@ -195,7 +193,7 @@ export function AgentsWorkspace({
     content = (
       <AgentMarketplace
         key={organizationId}
-        agents={catalogState.data?.agents ?? []}
+        agents={harnessAgents}
         onOpenAgent={(id) => go({ agentId: id, settings: "skills" })}
         onUseRoutineDraft={(id, draft) =>
           go({ agentId: id, settings: "routines", routineDraft: draft })
@@ -214,9 +212,7 @@ export function AgentsWorkspace({
     );
   else if (!agentId)
     content =
-      catalogState.status === "ready" &&
-      !agents.length &&
-      !assistantState.data?.assistants.length ? (
+      catalogState.status === "ready" && !listed.length ? (
         <FirstAgent onCreate={() => setCreating(true)} />
       ) : (
         <NeedsYou
@@ -300,8 +296,7 @@ export function AgentsWorkspace({
         }
       />
     );
-  else if (catalogState.status === "loading" || assistantPending)
-    content = <PaneState label="Loading agent" />;
+  else if (catalogState.status === "loading") content = <PaneState label="Loading agent" />;
   else if (catalogState.status === "unavailable" || catalogState.status === "ready")
     content = (
       <ContentNotice
@@ -468,10 +463,10 @@ export function AgentsWorkspace({
             </section>
             <AssistantSidebarGroup
               organizationId={organizationId}
-              catalog={assistantState}
+              catalog={{ ...catalogState, data: catalogState.data && { assistants } }}
               selectedId={assistantSelected ? assistantId : undefined}
               desktop={desktop}
-              onRetry={() => void assistantCatalog.refetch()}
+              onRetry={retryCatalog}
             />
             {!desktop && routines}
           </PageSidebarContent>

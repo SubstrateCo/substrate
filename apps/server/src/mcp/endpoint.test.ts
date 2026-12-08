@@ -4,7 +4,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import type { Committed } from "@substrate/database";
 
 import { externalAssistantRepositories } from "../../../../packages/database/src/features/external-assistants/identity/committed";
-import { createExternalAssistantRepository } from "../../../../packages/database/src/features/external-assistants/identity/repository";
+import { assistantSettings } from "../../../../packages/database/src/features/external-assistants/identity/test-support";
 import { externalAssistant } from "../../../../packages/database/src/features/external-assistants/inbox/test-support";
 import { externalAssistants } from "../../../../packages/database/src/schema";
 import { setupDatabase } from "../../../../packages/database/src/testing/database/database";
@@ -300,7 +300,7 @@ test("configure_receiving issues a signal URL on the server's base URL; the sett
   expect(String(result.structuredContent?.signalUrl)).toMatch(
     /^https:\/\/api\.example\.test\/agent-signals\/[\w-]{43}$/,
   );
-  const [listed] = await createExternalAssistantRepository(f.db, "alice", f.orgA).list();
+  const [listed] = await assistantSettings(f.db, "alice", f.orgA).list();
   expect(listed).toMatchObject({ id: assistant.id, connection: { signalUrl: "active" } });
   expect((await callTool(app, key, "get_overview")).structuredContent?.receiving).toEqual({
     signalUrl: "active",
@@ -310,7 +310,7 @@ test("configure_receiving issues a signal URL on the server's base URL; the sett
 test("turning the assistant off stops its key at once", async () => {
   const { app, key, assistant } = await connected();
   expect((await rpc(app, key, "tools/list", {}, toolList)).tools.length).toBeGreaterThan(0);
-  await createExternalAssistantRepository(f.db, "alice", f.orgA).update({
+  await assistantSettings(f.db, "alice", f.orgA).update({
     id: assistant.id,
     enabled: false,
   });
@@ -331,7 +331,7 @@ async function seen(response: Response) {
 test("an assistant's own URL works with its key, and refuses every other credential alike", async () => {
   const { app, key, assistant } = await connected();
   const other = await externalAssistant(f, "alice", "Second");
-  const owner = createExternalAssistantRepository(f.db, "alice", f.orgA);
+  const owner = assistantSettings(f.db, "alice", f.orgA);
   const otherKey = (await issueKey(other.id)).key;
   const path = ownPath(assistant.id);
   expect((await rpc(app, key, "tools/list", {}, toolList, path)).tools.length).toBeGreaterThan(0);

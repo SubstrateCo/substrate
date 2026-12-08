@@ -1,7 +1,7 @@
 import { signalNextStep } from "@substrate/contracts/external-assistants";
 import { externalReceivingTools } from "@substrate/database/external-assistants";
 
-import { createExternalAssistantRepository } from "../../../../packages/database/src/features/external-assistants/identity/repository";
+import { assistantSettings } from "../../../../packages/database/src/features/external-assistants/identity/test-support";
 import { externalAssistant } from "../../../../packages/database/src/features/external-assistants/inbox/test-support";
 import { setupDatabase } from "../../../../packages/database/src/testing/database/database";
 import { createApp } from "../app";
@@ -45,7 +45,7 @@ test("200 with a value and its ETag, then 304 with the same ETag", async () => {
 
 test("410 with the reason and the next step once the URL ended", async () => {
   const { assistant, path } = await signalPath();
-  await createExternalAssistantRepository(f.db, "alice", f.orgA).remove(assistant.id);
+  await assistantSettings(f.db, "alice", f.orgA).remove(assistant.id);
   const ended = await check(path);
   expect(ended.status).toBe(410);
   expect(ended.headers.get("Cache-Control")).toBe("no-store");

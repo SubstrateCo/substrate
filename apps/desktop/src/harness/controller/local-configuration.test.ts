@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const agent: AgentConfiguration = {
+  kind: "harness",
   id: "agent-1",
   name: "Agent",
   instructions: "",

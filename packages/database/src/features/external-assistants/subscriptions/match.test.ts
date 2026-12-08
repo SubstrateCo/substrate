@@ -14,7 +14,7 @@ import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { recordActivities } from "../../activity/activity";
 import { admitSubscriptionMatches } from "../../agent-work/subscriptions/events/match";
-import { createExternalAssistantRepository } from "../identity/repository";
+import { assistantSettings } from "../identity/test-support";
 import { asAssistant, inboxOf, joinConversation } from "../inbox/test-support";
 import { eventsBy, subscribedAssistant } from "./test-support";
 import { expect, test } from "bun:test";
@@ -221,7 +221,7 @@ test("an assistant holds at most 50 subscriptions", async () => {
 test("a disabled assistant gets no item", async () => {
   const x = await subscribedAssistant(f);
   await x.subscribe({ scope: "record", recordId: x.task.entityId });
-  const owner = createExternalAssistantRepository(f.db, "alice", f.orgA);
+  const owner = assistantSettings(f.db, "alice", f.orgA);
   await owner.update({ id: x.assistant.id, enabled: false });
   await x.alice.tasks.update(x.task.entityId, { title: "While off" });
   expect(await x.items()).toEqual([]);

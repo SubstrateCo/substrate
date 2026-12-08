@@ -18,8 +18,8 @@ import { toast } from "sonner";
  * and since when. Disconnect ends it at once; the assistant's app must sign in again.
  */
 export function SignInConnectionRow({ assistant }: { assistant: ExternalAssistantConfiguration }) {
-  const { userId, organizationId } = useWorkspaceScope();
-  const disconnect = useDisconnectExternalAssistant(userId, organizationId);
+  const { userId } = useWorkspaceScope();
+  const disconnect = useDisconnectExternalAssistant(userId);
   const [confirming, setConfirming] = useState(false);
   const { connectedAt } = assistant.connection;
   const app = appLabel(assistant.provider);

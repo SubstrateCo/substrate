@@ -1,8 +1,9 @@
-import type { AgentAvatarCode, AgentOptionalAppId } from "@substrate/contracts/agents";
 import type {
-  ExternalAssistantConfiguration,
-  UpdateExternalAssistantInput,
-} from "@substrate/contracts/external-assistants";
+  AgentAvatarCode,
+  AgentOptionalAppId,
+  UpdateAgentInput,
+} from "@substrate/contracts/agents";
+import type { ExternalAssistantConfiguration } from "@substrate/contracts/external-assistants";
 
 import type { ReactNode } from "react";
 
@@ -97,7 +98,7 @@ export function AssistantSettings({
   /** The assistant's own MCP URL. */
   mcpUrl: string;
   enabled: CardChange<boolean>;
-  details: CardChange<UpdateExternalAssistantInput>;
+  details: CardChange<UpdateAgentInput>;
   avatar: CardChange<AgentAvatarCode>;
   apps: CardChange<AgentOptionalAppId[]>;
   /** The direct conversation is opening. */

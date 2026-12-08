@@ -11,13 +11,13 @@ type CreateBody = { provider: string; name: string; organizationId?: string };
 function appWithCreate() {
   const deps = appFixture();
   const calls: { organizationId: string; input: unknown }[] = [];
-  deps.services.externalAssistants.create = async (scope, input) => {
-    calls.push({ organizationId: scope.organizationId, input });
+  deps.services.agents.createExternalAgent = async (scope, input) => {
+    calls.push({ organizationId: scope.organizationId ?? "", input });
     return publicFailure("NOT_FOUND", "Not found.");
   };
   const app = createApp(deps);
   const create = (body: CreateBody) =>
-    app.request("/api/v1/external-assistants/create", {
+    app.request("/api/v1/agents/actors/external", {
       method: "POST",
       headers: { "Content-Type": "application/json", Origin: "http://localhost:3000" },
       body: JSON.stringify(body),
