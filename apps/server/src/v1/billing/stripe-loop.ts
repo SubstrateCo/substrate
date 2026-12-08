@@ -10,12 +10,12 @@ const firstRetryMs = 60_000;
 const batchSize = 50;
 
 /**
- * Keeps each organization's Stripe objects in line with its billing row: provisioning after
- * creation, seat sync after membership changes, retries after Stripe failures, and a read of
- * Stripe when a trial or period end passed an hour ago without its webhook. It runs when a
- * write wakes it (organization creation; an `organization` or `access` hint to an organization,
- * which billing changes, membership changes and the operator script send), at the next retry, and
- * at the latest every 15 minutes. A failed organization waits 1, 2, 4… minutes (at most 15) and
+ * Keeps each organization's live Stripe subscription in line with its billing row: seat sync after
+ * membership changes, cancellation when it becomes complimentary, retries after Stripe failures,
+ * and a read of Stripe when a trial or period end passed an hour ago without its webhook. It runs
+ * when a write wakes it (an `organization` or `access` hint to an organization, which billing
+ * changes, membership changes and the operator script send), at the next retry, and at the latest
+ * every 15 minutes. A failed organization waits 1, 2, 4… minutes (at most 15) and
  * does not hold up the others.
  */
 export function createStripeBillingLoop(deps: {
@@ -41,7 +41,7 @@ export function createStripeBillingLoop(deps: {
         try {
           // A row that may look due until Stripe acts is read again after a backstop, not on
           // every wake.
-          if (await work.provision(row, new Date(now)))
+          if (await work.provision(row))
             retries.set(row.organizationId, {
               at: timers.now() + backstopMs,
               delayMs: firstRetryMs / 2,
@@ -72,8 +72,6 @@ export function createStripeBillingLoop(deps: {
 
   return {
     start: () => loop.start(),
-    /** Runs now: an organization was created. */
-    wake: () => loop.wake(),
     /** Runs when a hint may have changed an organization's members or billing row. */
     changed(hints: Pick<RealtimeHint, "domain" | "audience">[]) {
       if (

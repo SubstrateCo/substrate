@@ -21,6 +21,12 @@ export const subscriptionStatuses = [
 ] as const;
 export type SubscriptionStatus = (typeof subscriptionStatuses)[number];
 
+/** Statuses of a subscription that has ended for good. It cannot be resumed or changed. */
+export const endedSubscriptionStatuses = [
+  "canceled",
+  "incomplete_expired",
+] as const satisfies SubscriptionStatus[];
+
 /**
  * Statuses that keep a workspace open. `past_due` does: Stripe is still retrying the payment, and
  * it cancels the subscription when the retries run out.
@@ -112,6 +118,11 @@ export function trialEnd(createdAt: Date) {
 export interface BillingNotice {
   state: BillingState;
   trialEndsAt: string | null;
+  /**
+   * Whether the organization has a Stripe subscription that can continue: billing setup is done.
+   * Until then the owner is offered billing setup (Checkout); after, the customer portal.
+   */
+  billingSetUp: boolean;
   /** The server's clock, so clients count days without trusting their own clock. */
   serverNow: string;
 }
@@ -119,7 +130,13 @@ export interface BillingNotice {
 export function billingNotice(facts: BillingFacts | null, now: Date): BillingNotice | null {
   if (!facts) return null;
   const { state, trialEndsAt } = billingAccess(facts, now);
-  return { state, trialEndsAt: trialEndsAt?.toISOString() ?? null, serverNow: now.toISOString() };
+  const status = facts.subscriptionStatus;
+  return {
+    state,
+    trialEndsAt: trialEndsAt?.toISOString() ?? null,
+    billingSetUp: status !== null && !endedSubscriptionStatuses.some((ended) => ended === status),
+    serverNow: now.toISOString(),
+  };
 }
 
 const instant = z.iso.datetime();

@@ -56,7 +56,6 @@ export function createAuth(deps: {
   realtime: ReturnType<typeof createAuthPublisher>;
   calendarSync: { trigger: () => void };
   /** Stripe provisioning runs after the billing row exists, outside the creation request. */
-  billing?: { organizationCreated: () => void };
   organizationPurge: Pick<OrganizationPurgeService, "purge">;
 }) {
   const { db, mail, publish: publishCommitted } = deps;
@@ -249,8 +248,9 @@ export function createAuth(deps: {
                 message: "Upload a picture after creating your organization.",
               });
           },
-          // Every new organization starts a 14-day trial. The billing read creates a missing row
-          // the same way, so a failure here never locks the organization out.
+          // Every new organization starts a 14-day trial on its billing row alone; the owner sets up
+          // billing in Stripe Checkout. The billing read creates a missing row the same way, so a
+          // failure here never locks the organization out.
           afterCreateOrganization: async ({ organization }) => {
             try {
               await ensureOrganizationBilling(db, organization.id);
@@ -260,9 +260,6 @@ export function createAuth(deps: {
                 error instanceof Error ? error.name : "Unknown error",
               );
             }
-            // Wakes the Stripe sync, which creates the customer and trial subscription and
-            // retries them when Stripe fails. It never fails the creation.
-            deps.billing?.organizationCreated();
           },
           beforeUpdateOrganization: async ({ organization }) => {
             if (

@@ -22,10 +22,8 @@ export const unmarkComplimentary = committedWrite(billing.unmarkComplimentary);
 export {
   billedSeats,
   billingByStripeCustomer,
-  endedSubscriptionStatuses,
   stripeBillingWork,
   stripeCustomerDetails,
-  trialSubscriptionLeadMs,
   type StripeBillingWork,
   type StripeSubscriptionFacts,
 } from "./core/billing/stripe";

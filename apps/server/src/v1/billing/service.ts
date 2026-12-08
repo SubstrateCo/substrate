@@ -33,6 +33,22 @@ function paymentFlow(status: SubscriptionStatus | null): BillingSessionView["kin
   return status && portalStatuses.includes(status) ? "portal" : "checkout";
 }
 
+/**
+ * Stripe requires a Checkout trial to end at least 48 hours after the session is created; the
+ * extra hour keeps a session opened just before that line from being refused.
+ */
+const checkoutTrialLeadMs = 49 * 60 * 60_000;
+
+/**
+ * The trial a new subscription gets: the rest of the row's trial (billing setup, no card asked),
+ * or none once too little is left or it is over (Checkout collects a card and charges now).
+ */
+function checkoutTrialEnd(trialEndsAt: Date | null, now: Date) {
+  return trialEndsAt && trialEndsAt.getTime() - now.getTime() >= checkoutTrialLeadMs
+    ? trialEndsAt
+    : null;
+}
+
 /** The events that can change an organization's billing. Each one re-reads the customer. */
 const billingEvents = new Set([
   "checkout.session.completed",
@@ -99,6 +115,7 @@ export function createBillingService(deps: {
           customerId,
           organizationId: scope.organizationId,
           seats: await billedSeats(deps.db, scope.organizationId),
+          trialEnd: checkoutTrialEnd(row.trialEndsAt, new Date()),
           returnURL,
         });
         return { kind, url };

@@ -1,11 +1,10 @@
+import { endedSubscriptionStatuses } from "@substrate/contracts/billing";
 import {
   billingByStripeCustomer,
-  endedSubscriptionStatuses,
   readOrganizationBilling,
   storeStripeCustomer,
   storeStripeSubscription,
   stripeCustomerDetails,
-  trialSubscriptionLeadMs,
   type Database,
   type StripeBillingWork,
   type StripeSubscriptionFacts,
@@ -48,12 +47,8 @@ function subscriptionFacts(subscription: StripeSeatSubscription): StripeSubscrip
   };
 }
 
-/** Idempotency keys: a retry, or another server instance, gets the object the first call made. */
-const stripeKeys = {
-  customer: (organizationId: string) => `substrate-customer-${organizationId}`,
-  trial: (organizationId: string, trialEnd: Date) =>
-    `substrate-trial-${organizationId}-${Math.floor(trialEnd.getTime() / 1000)}`,
-};
+/** The customer's idempotency key: a retry, or another server instance, gets the first customer. */
+const customerKey = (organizationId: string) => `substrate-customer-${organizationId}`;
 
 /**
  * Reads after a write until Stripe answers what was written. More reads than this mean Stripe
@@ -81,7 +76,7 @@ export function createStripeBillingWork(deps: {
     if (!details) throw new Error("The organization no longer exists.");
     const created = await stripe.createCustomer(
       { organizationId, name: details.name, email: details.email },
-      stripeKeys.customer(organizationId),
+      customerKey(organizationId),
     );
     const stored = await publish(await storeStripeCustomer(db, organizationId, created));
     if (!stored) throw new Error("The organization has no billing row.");
@@ -118,35 +113,14 @@ export function createStripeBillingWork(deps: {
     syncCustomer,
 
     /**
-     * Brings one organization's Stripe objects in line with its row (`stripeBillingWork`): a
-     * customer and a trial subscription while its trial runs, the seat quantity of its members,
-     * no live subscription while it is complimentary, and Stripe's own changes at a trial or
-     * period end that no webhook reported. Returns true when only that last check ran: its row
-     * may still look due until Stripe acts, so the loop waits a backstop before checking again.
+     * Brings one organization's live subscription in line with its row (`stripeBillingWork`): the
+     * seat quantity of its members, no live subscription while it is complimentary, and Stripe's
+     * own changes at a trial or period end that no webhook reported. The loop never creates a
+     * subscription: the owner starts every one through Checkout. Returns true when only that last
+     * check ran: its row may still look due until Stripe acts, so the loop waits a backstop before
+     * checking again.
      */
-    async provision(row: StripeBillingWork, now: Date) {
-      const trialRuns =
-        !row.complimentary &&
-        row.trialEndsAt !== null &&
-        row.trialEndsAt.getTime() > now.getTime() + trialSubscriptionLeadMs;
-      if (trialRuns && (!row.stripeCustomerId || !row.stripeSubscriptionId)) {
-        const customerId = await ensureCustomer(row.organizationId, row.stripeCustomerId);
-        if (row.stripeSubscriptionId) return false;
-        // A subscription stored in Stripe but not here (a lost write, checkout) is adopted.
-        const existing = currentSubscription(await stripe.subscriptions(customerId));
-        if (!existing || isEnded(existing))
-          await stripe.createTrialSubscription(
-            {
-              customerId,
-              organizationId: row.organizationId,
-              seats: row.seats,
-              trialEnd: row.trialEndsAt!,
-            },
-            stripeKeys.trial(row.organizationId, row.trialEndsAt!),
-          );
-        await syncCustomer(customerId);
-        return false;
-      }
+    async provision(row: StripeBillingWork) {
       if (!row.stripeCustomerId || !row.stripeSubscriptionId) return false;
       if (row.complimentary) await stripe.cancel(row.stripeSubscriptionId);
       else if (row.stripeSeats !== row.seats)

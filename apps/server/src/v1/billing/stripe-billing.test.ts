@@ -4,7 +4,6 @@ import {
   ensureOrganizationBilling,
   markComplimentary,
   readOrganizationBilling,
-  stripeBillingWork,
   unmarkComplimentary,
 } from "@substrate/database/trusted";
 
@@ -25,8 +24,7 @@ const accessHint = (organizationId: string) => ({
 });
 
 /** The billing fixture with a running loop on fake timers that start at the real clock. */
-async function running() {
-  const fixture = stripeBillingFixture(f.db);
+async function running(fixture = stripeBillingFixture(f.db)) {
   let loop: ReturnType<typeof createStripeBillingLoop> | undefined;
   const clock = fakeTimers(Date.now(), () => loop!.idle());
   loop = createStripeBillingLoop({ db: f.db, work: fixture.work, timers: clock.timers });
@@ -38,6 +36,26 @@ async function running() {
 const row = async (organizationId = f.orgA) =>
   (await readOrganizationBilling(f.db, organizationId))!;
 
+/**
+ * Organization A after the owner's billing setup: its customer, the managed trialing subscription
+ * that Checkout made for its 2 members, and the row synced as the webhook syncs it.
+ */
+async function setUp() {
+  await ensureOrganizationBilling(f.db, f.orgA);
+  const fixture = stripeBillingFixture(f.db);
+  const customerId = await fixture.work.ensureCustomer(f.orgA, null);
+  await fixture.stripe.client.checkout({
+    customerId,
+    organizationId: f.orgA,
+    seats: 2,
+    trialEnd: (await row()).trialEndsAt,
+    returnURL: "https://api.example.test/desktop/open",
+  });
+  const subscription = fixture.stripe.completeCheckout(customerId);
+  await fixture.work.syncCustomer(customerId);
+  return { fixture, customerId, subscriptionId: subscription.id };
+}
+
 async function addMember(userId: string, organizationId = f.orgA) {
   await f.db.insert(user).values({ id: userId, name: userId, email: `${userId}@example.com` });
   await f.db
@@ -45,70 +63,57 @@ async function addMember(userId: string, organizationId = f.orgA) {
     .values({ id: `${userId}-member`, userId, organizationId, role: "member" });
 }
 
-test("a new organization gets one customer and one trialing subscription for its members, ending with its trial", async () => {
+test("a new organization runs its trial on its row alone: the loop creates no Stripe objects", async () => {
   await ensureOrganizationBilling(f.db, f.orgA);
-  const { trialEndsAt } = await row();
-  const { stripe, stop } = await running();
+  const { stripe, loop, clock, stop } = await running();
+  loop.changed([accessHint(f.orgA)]);
+  await clock.advance(15 * minute);
   await stop();
-  expect([...stripe.customers.values()]).toEqual([
+  expect(stripe.calls).toEqual([]);
+  const trial = await row();
+  expect(trial).toMatchObject({ stripeCustomerId: null, stripeSubscriptionId: null });
+  expect(billingAccess(trial, new Date()).state).toBe("trial");
+});
+
+test("billing setup makes a managed subscription that trials until the row's trial end, for the members", async () => {
+  const { fixture, customerId, subscriptionId } = await setUp();
+  const subscription = fixture.stripe.subscriptions.get(subscriptionId)!;
+  expect(subscription).toMatchObject({
+    status: "trialing",
+    managed: true,
+    seatItem: { quantity: 2 },
+  });
+  expect([...fixture.stripe.customers.values()]).toEqual([
     { organizationId: f.orgA, name: "A", email: "alice@example.com" },
   ]);
-  const [subscription, ...others] = stripe.subscriptions.values();
-  expect(others).toEqual([]);
-  expect(subscription).toMatchObject({ status: "trialing", seatItem: { quantity: 2 } });
   // Stripe keeps whole seconds; the row follows Stripe's trial end.
-  expect(trialEndsAt!.getTime() - subscription!.trialEnd!.getTime()).toBeLessThan(1000);
   expect(await row()).toMatchObject({
-    stripeCustomerId: subscription!.customerId,
-    stripeSubscriptionId: subscription!.id,
+    stripeCustomerId: customerId,
+    stripeSubscriptionId: subscriptionId,
     subscriptionStatus: "trialing",
     stripeSeats: 2,
-    trialEndsAt: subscription!.trialEnd,
+    trialEndsAt: subscription.trialEnd,
   });
 });
 
-test("provisioning again, or twice at once, makes no second customer or subscription", async () => {
+test("two billing setups at once share one customer", async () => {
   await ensureOrganizationBilling(f.db, f.orgA);
   const { stripe, work } = stripeBillingFixture(f.db);
-  const [due] = await stripeBillingWork(f.db, new Date(), { limit: 10 });
-  // Both calls read the same row before either writes, as two server instances would.
-  await Promise.all([work.provision(due!, new Date()), work.provision(due!, new Date())]);
-  // A retry from the same stale read, after both stored their results.
-  await work.provision(due!, new Date());
+  const [first, second] = await Promise.all([
+    work.ensureCustomer(f.orgA, null),
+    work.ensureCustomer(f.orgA, null),
+  ]);
   expect(stripe.callsOf("createCustomer").length).toBeGreaterThanOrEqual(2);
   expect(stripe.customers.size).toBe(1);
-  expect(stripe.subscriptions.size).toBe(1);
-  const stored = await row();
-  expect(stored.stripeCustomerId).toBe([...stripe.customers.keys()][0]!);
-  expect(stored.stripeSubscriptionId).toBe([...stripe.subscriptions.keys()][0]!);
-});
-
-test("when Stripe fails, the organization stays in its trial and provisioning is retried", async () => {
-  await ensureOrganizationBilling(f.db, f.orgA);
-  const fixture = stripeBillingFixture(f.db);
-  fixture.stripe.fail("createTrialSubscription");
-  let loop: ReturnType<typeof createStripeBillingLoop> | undefined;
-  const clock = fakeTimers(Date.now(), () => loop!.idle());
-  loop = createStripeBillingLoop({ db: f.db, work: fixture.work, timers: clock.timers });
-  const stop = loop.start();
-  await clock.settle();
-  const failed = await row();
-  expect(failed.stripeSubscriptionId).toBeNull();
-  expect(billingAccess(failed, new Date(clock.timers.now())).state).toBe("trial");
-  // A hint before the retry is due does not call Stripe for the failed organization again.
-  loop.changed([accessHint(f.orgB)]);
-  await clock.settle();
-  expect(fixture.stripe.callsOf("createTrialSubscription")).toHaveLength(1);
-  await clock.advance(minute);
-  await stop();
-  expect(fixture.stripe.callsOf("createTrialSubscription")).toHaveLength(2);
-  expect(fixture.stripe.customers.size).toBe(1);
-  expect((await row()).subscriptionStatus).toBe("trialing");
+  expect([first, second]).toEqual([
+    (await row()).stripeCustomerId!,
+    (await row()).stripeCustomerId!,
+  ]);
 });
 
 test("seats follow membership, and a failed update is reconciled on the retry", async () => {
-  await ensureOrganizationBilling(f.db, f.orgA);
-  const { stripe, loop, clock, stop } = await running();
+  const { fixture } = await setUp();
+  const { stripe, loop, clock, stop } = await running(fixture);
   expect((await row()).stripeSeats).toBe(2);
   await addMember("carol");
   stripe.fail("setSeats");
@@ -128,27 +133,9 @@ test("seats follow membership, and a failed update is reconciled on the retry", 
   expect((await row()).stripeSeats).toBe(3);
 });
 
-test("a complimentary organization gets no Stripe objects; unmarking it provisions its new trial", async () => {
-  await ensureOrganizationBilling(f.db, f.orgA);
-  await markComplimentary(f.db, f.orgA, { until: null, note: "Design partner" });
-  const { stripe, loop, clock, stop } = await running();
-  expect(stripe.calls).toEqual([]);
-  const unmarked = await unmarkComplimentary(f.db, f.orgA);
-  // The script's hint reaches the servers through realtime.
-  loop.changed(unmarked.hints);
-  await clock.settle();
-  await stop();
-  expect(stripe.customers.size).toBe(1);
-  const [subscription] = stripe.subscriptions.values();
-  expect(subscription).toMatchObject({ status: "trialing" });
-  expect(Math.abs(subscription!.trialEnd!.getTime() - (Date.now() + 14 * day))).toBeLessThan(
-    5 * minute,
-  );
-});
-
 test("marking an organization complimentary cancels its live subscription", async () => {
-  await ensureOrganizationBilling(f.db, f.orgA);
-  const { stripe, loop, clock, stop } = await running();
+  const { fixture } = await setUp();
+  const { stripe, loop, clock, stop } = await running(fixture);
   const marked = await markComplimentary(f.db, f.orgA, { until: null, note: "Partner" });
   loop.changed(marked.hints);
   await clock.settle();
@@ -159,6 +146,37 @@ test("marking an organization complimentary cancels its live subscription", asyn
   expect(billingAccess(stored, new Date()).state).toBe("complimentary");
 });
 
+test("unmarking starts a fresh trial on the row, and billing setup then gives it its own subscription", async () => {
+  const { fixture, customerId, subscriptionId } = await setUp();
+  const { stripe, loop, clock, stop } = await running(fixture);
+  loop.changed((await markComplimentary(f.db, f.orgA, { until: null, note: null })).hints);
+  await clock.settle();
+  const unmarked = await unmarkComplimentary(f.db, f.orgA);
+  loop.changed(unmarked.hints);
+  await clock.settle();
+  await stop();
+  const trial = await row();
+  expect(trial).toMatchObject({ stripeSubscriptionId: null, subscriptionStatus: null });
+  expect(Math.abs(trial.trialEndsAt!.getTime() - (Date.now() + 14 * day))).toBeLessThan(5 * minute);
+  // The new trial waits for the owner's setup: no subscription and no Checkout of its own yet.
+  expect([...stripe.subscriptions.values()].map(({ status }) => status)).toEqual(["canceled"]);
+  expect(stripe.callsOf("checkout")).toHaveLength(1);
+  await stripe.client.checkout({
+    customerId,
+    organizationId: f.orgA,
+    seats: 2,
+    trialEnd: trial.trialEndsAt,
+    returnURL: "https://api.example.test/desktop/open",
+  });
+  const fresh = stripe.completeCheckout(customerId);
+  await fixture.work.syncCustomer(customerId);
+  expect(fresh.id).not.toBe(subscriptionId);
+  expect(await row()).toMatchObject({
+    stripeSubscriptionId: fresh.id,
+    subscriptionStatus: "trialing",
+  });
+});
+
 test.each([
   ["a trial end", "trialing", "paused", "locked"],
   ["a cancellation at the period end", "active", "canceled", "locked"],
@@ -166,9 +184,8 @@ test.each([
 ] as const)(
   "%s whose webhook never came is read from Stripe within an hour and a backstop",
   async (_case, stored, actual, expected) => {
-    await ensureOrganizationBilling(f.db, f.orgA);
-    const { stripe, loop, clock, stop } = await running();
-    const subscriptionId = (await row()).stripeSubscriptionId!;
+    const { fixture, subscriptionId } = await setUp();
+    const { stripe, loop, clock, stop } = await running(fixture);
     // Stripe acted 2 hours ago; our row still has what it had before.
     const ended = new Date(Math.floor((Date.now() - 2 * 60 * minute) / 1000) * 1000);
     await f.db
@@ -197,9 +214,8 @@ test.each([
 );
 
 test("a row that still looks due after Stripe was read is read again only after a backstop", async () => {
-  await ensureOrganizationBilling(f.db, f.orgA);
-  const { stripe, loop, clock, stop } = await running();
-  const subscriptionId = (await row()).stripeSubscriptionId!;
+  const { fixture, subscriptionId } = await setUp();
+  const { stripe, loop, clock, stop } = await running(fixture);
   // Stripe has not ended the trial yet (it is late), so the row stays due.
   const ended = new Date(Math.floor((Date.now() - 2 * 60 * minute) / 1000) * 1000);
   stripe.update(subscriptionId, { trialEnd: ended });
@@ -217,21 +233,22 @@ test("a row that still looks due after Stripe was read is read again only after 
   expect(stripe.callsOf("subscriptions").length).toBeGreaterThan(reads);
 });
 
-test("an organization whose trial has ended gets no new trial subscription", async () => {
-  await f.db.insert(organizationBilling).values({
-    organizationId: f.orgA,
-    trialEndsAt: new Date(Date.now() - day),
-  });
+test("an abandoned billing setup leaves the trial open until its end, then locked for 7 days", async () => {
+  const trialEndsAt = new Date(Date.now() - day);
+  await f.db.insert(organizationBilling).values({ organizationId: f.orgA, trialEndsAt });
   const { stripe, stop } = await running();
   await stop();
   expect(stripe.calls).toEqual([]);
+  expect(billingAccess(await row(), new Date(trialEndsAt.getTime() - minute)).state).toBe("trial");
+  expect(billingAccess(await row(), new Date())).toMatchObject({
+    state: "locked",
+    deletionDueAt: new Date(trialEndsAt.getTime() + 7 * day),
+  });
 });
 
 test("releasing billing for a purge cancels live subscriptions and keeps the customer", async () => {
-  await ensureOrganizationBilling(f.db, f.orgA);
-  const { stripe, work, stop } = await running();
-  await stop();
-  const customerId = (await row()).stripeCustomerId!;
+  const { fixture, customerId } = await setUp();
+  const { stripe, work } = fixture;
   const old = stripe.addSubscription({
     customerId,
     seats: 2,

@@ -43,22 +43,23 @@ export interface StripeBilling {
   ): Promise<string>;
   /** Every subscription of the customer, in any status. */
   subscriptions(customerId: string): Promise<StripeSeatSubscription[]>;
-  /** A seat subscription in a trial without a payment method; Stripe pauses it at the trial end. */
-  createTrialSubscription(
-    input: { customerId: string; organizationId: string; seats: number; trialEnd: Date },
-    idempotencyKey: string,
-  ): Promise<StripeSeatSubscription>;
   /** Sets the seat item's quantity with prorations, or adds the seat item when it is missing. */
   setSeats(input: { subscriptionId: string; seats: number }): Promise<StripeSeatSubscription>;
   /** Cancels at once, without a final invoice or prorations. */
   cancel(subscriptionId: string): Promise<StripeSeatSubscription>;
   /** Whether the customer ever paid an invoice with an amount above zero. */
   hasPaidInvoice(customerId: string): Promise<boolean>;
-  /** A Checkout Session URL that starts a new seat subscription. */
+  /**
+   * A Checkout Session URL that starts a new seat subscription, managed by Stripe as merchant of
+   * record. With `trialEnd`, it asks for no card and the subscription trials until then and pauses
+   * if no card was added; without, it collects a card and charges now. The customer's earlier open
+   * sessions expire first, so at most one can still complete.
+   */
   checkout(input: {
     customerId: string;
     organizationId: string;
     seats: number;
+    trialEnd: Date | null;
     returnURL: string;
   }): Promise<string>;
   /** A customer portal session URL. */

@@ -133,7 +133,7 @@ export async function markComplimentary(
 /**
  * Operator action: the organization stops being complimentary and starts a fresh 14-day trial
  * from `now`. A complimentary organization has had no trial worth keeping. A subscription that has
- * ended is forgotten, so that Stripe provisioning gives the new trial its own subscription.
+ * ended is forgotten, so that billing setup (the owner's Checkout) starts a new one.
  */
 export async function unmarkComplimentary(
   db: DatabaseExecutor,

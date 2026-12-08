@@ -1,29 +1,12 @@
-import type { SubscriptionStatus } from "@substrate/contracts/billing";
+import { endedSubscriptionStatuses, type SubscriptionStatus } from "@substrate/contracts/billing";
 
 import { user } from "../authentication/schema";
 import type { DatabaseExecutor } from "../executor";
 import { member, organization } from "../organizations/schema";
 import { billingChanged } from "./repository";
 import { organizationBilling } from "./schema";
-import {
-  and,
-  asc,
-  eq,
-  gt,
-  inArray,
-  isNotNull,
-  isNull,
-  lte,
-  notInArray,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, lte, notInArray, or, sql } from "drizzle-orm";
 
-/** Statuses of a subscription that has ended for good. It cannot be resumed or changed. */
-export const endedSubscriptionStatuses = [
-  "canceled",
-  "incomplete_expired",
-] as const satisfies SubscriptionStatus[];
 /**
  * Statuses whose seat quantity can change. An `incomplete` subscription accepts only metadata
  * changes until its first invoice is paid.
@@ -35,12 +18,6 @@ const seatStatuses = [
   "paused",
   "unpaid",
 ] as const satisfies SubscriptionStatus[];
-
-/**
- * A new trial subscription needs this much of the trial left. Closer to the end, the owner
- * subscribes through checkout after the lock instead.
- */
-export const trialSubscriptionLeadMs = 60 * 60_000;
 
 /**
  * Statuses whose period end moves at each renewal, or that end at the period end when canceled at
@@ -57,10 +34,11 @@ const missedWebhookGraceMs = 60 * 60_000;
 const seatCount = sql<number>`(SELECT count(*) FROM "member" WHERE "member"."organization_id" = "organization_billing"."organization_id")`;
 
 /**
- * Organizations whose Stripe objects need work at `now`: a customer or a trial subscription to
- * provision, a seat quantity that differs from the members, a complimentary organization's
- * subscription to cancel, or a trial or period end that passed more than an hour ago without the
- * webhook that changes it. `skip` leaves out organizations that wait for a retry.
+ * Organizations whose Stripe subscription needs work at `now`: a seat quantity that differs from
+ * the members, a complimentary organization's subscription to cancel, or a trial or period end that
+ * passed more than an hour ago without the webhook that changes it. An organization without a
+ * subscription needs none: the owner starts one through Checkout (billing setup), and our row alone
+ * runs its trial. `skip` leaves out organizations that wait for a retry.
  */
 export async function stripeBillingWork(
   db: DatabaseExecutor,
@@ -89,35 +67,23 @@ export async function stripeBillingWork(
         options.skip?.length
           ? notInArray(organizationBilling.organizationId, options.skip)
           : undefined,
+        isNotNull(organizationBilling.stripeSubscriptionId),
+        live,
         or(
+          eq(organizationBilling.complimentary, true),
           and(
-            eq(organizationBilling.complimentary, false),
-            gt(organizationBilling.trialEndsAt, new Date(now.getTime() + trialSubscriptionLeadMs)),
-            or(
-              isNull(organizationBilling.stripeCustomerId),
-              isNull(organizationBilling.stripeSubscriptionId),
-            ),
+            inArray(organizationBilling.subscriptionStatus, seatStatuses),
+            sql`${organizationBilling.stripeSeats} IS DISTINCT FROM ${seatCount}`,
+          ),
+          // Stripe changes the subscription on its own at these times, and sends a webhook.
+          // A row still unchanged an hour later missed it.
+          and(
+            eq(organizationBilling.subscriptionStatus, "trialing"),
+            lte(organizationBilling.trialEndsAt, missedBefore),
           ),
           and(
-            isNotNull(organizationBilling.stripeSubscriptionId),
-            live,
-            or(
-              eq(organizationBilling.complimentary, true),
-              and(
-                inArray(organizationBilling.subscriptionStatus, seatStatuses),
-                sql`${organizationBilling.stripeSeats} IS DISTINCT FROM ${seatCount}`,
-              ),
-              // Stripe changes the subscription on its own at these times, and sends a webhook.
-              // A row still unchanged an hour later missed it.
-              and(
-                eq(organizationBilling.subscriptionStatus, "trialing"),
-                lte(organizationBilling.trialEndsAt, missedBefore),
-              ),
-              and(
-                inArray(organizationBilling.subscriptionStatus, periodStatuses),
-                lte(organizationBilling.currentPeriodEnd, missedBefore),
-              ),
-            ),
+            inArray(organizationBilling.subscriptionStatus, periodStatuses),
+            lte(organizationBilling.currentPeriodEnd, missedBefore),
           ),
         ),
       ),

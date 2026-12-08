@@ -22,7 +22,7 @@ const facts = (change: Partial<StripeSubscriptionFacts> = {}): StripeSubscriptio
   ...change,
 });
 
-test("Stripe work lists only organizations whose Stripe objects differ from their row", async () => {
+test("Stripe work lists only organizations whose live subscription differs from their row; a trial without one needs nothing", async () => {
   const ids = ["new", "comp", "comp-live", "ended-trial", "seats", "synced", "canceled"];
   await f.db.insert(organization).values(ids.map((id) => ({ id, name: id, slug: id })));
   const subscription = (id: string) => ({
@@ -63,13 +63,14 @@ test("Stripe work lists only organizations whose Stripe objects differ from thei
     },
   ]);
   const work = await stripeBillingWork(f.db, now, { limit: 10 });
-  expect(work.map((row) => row.organizationId)).toEqual(["comp-live", "new", "seats"]);
+  // "new" is in its trial without a subscription: billing setup is the owner's Checkout.
+  expect(work.map((row) => row.organizationId)).toEqual(["comp-live", "seats"]);
   expect(work.find((row) => row.organizationId === "seats")?.seats).toBe(0);
   expect(
-    (await stripeBillingWork(f.db, now, { limit: 10, skip: ["new"] })).map(
+    (await stripeBillingWork(f.db, now, { limit: 10, skip: ["seats"] })).map(
       (row) => row.organizationId,
     ),
-  ).toEqual(["comp-live", "seats"]);
+  ).toEqual(["comp-live"]);
 });
 
 test("a subscription's end only moves later, ever-paid never goes back, and the same facts change nothing", async () => {
@@ -93,7 +94,7 @@ test("a subscription's end only moves later, ever-paid never goes back, and the 
   expect((await store(canceled, true)).hints).toEqual([]);
 });
 
-test("unmarking forgets an ended subscription so the new trial gets its own, and keeps a live one", async () => {
+test("unmarking forgets an ended subscription so billing setup starts a new one, and keeps a live one", async () => {
   await f.db.insert(organizationBilling).values([
     {
       organizationId: f.orgA,

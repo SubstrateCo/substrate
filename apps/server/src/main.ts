@@ -97,7 +97,6 @@ const auth = createAuth({
   publish,
   realtime: createAuthPublisher(db, publish),
   calendarSync: { trigger: () => calendarSync.trigger() },
-  billing: { organizationCreated: () => stripeBillingLoop?.wake() },
   organizationPurge: {
     purge: (organizationId) => services.organizationPurge.purge(organizationId),
   },

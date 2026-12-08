@@ -148,22 +148,6 @@ export function createStripeBilling(
       );
       return list.data.map(read);
     },
-    async createTrialSubscription(input, idempotencyKey) {
-      const subscription = await attempt("subscriptions.create", () =>
-        stripe.subscriptions.create(
-          {
-            customer: input.customerId,
-            items: [{ price: config.seatPriceId, quantity: input.seats }],
-            trial_end: seconds(input.trialEnd),
-            trial_settings: { end_behavior: { missing_payment_method: "pause" } },
-            payment_settings: { save_default_payment_method: "on_subscription" },
-            metadata: metadata(input.organizationId),
-          },
-          { idempotencyKey },
-        ),
-      );
-      return read(subscription);
-    },
     async setSeats({ subscriptionId, seats }) {
       const current = read(
         await attempt("subscriptions.retrieve", () =>
@@ -196,13 +180,29 @@ export function createStripeBilling(
       return invoices.data.some((invoice) => invoice.amount_paid > 0);
     },
     async checkout(input) {
+      // Two open sessions could both complete into two subscriptions; only the newest stays open.
+      const open = await attempt("checkout.sessions.list", () =>
+        stripe.checkout.sessions.list({ customer: input.customerId, status: "open", limit: 100 }),
+      );
+      for (const session of open.data)
+        await attempt("checkout.sessions.expire", () =>
+          stripe.checkout.sessions.expire(session.id),
+        );
+      // Every subscription is managed: Stripe is the merchant of record, also where the account's
+      // default would leave it off. A trial asks for no card, and pauses at its end without one.
+      const trial = input.trialEnd && {
+        trial_end: seconds(input.trialEnd),
+        trial_settings: { end_behavior: { missing_payment_method: "pause" as const } },
+      };
       const session = await attempt("checkout.sessions.create", () =>
         stripe.checkout.sessions.create({
           mode: "subscription",
           customer: input.customerId,
           client_reference_id: input.organizationId,
           line_items: [{ price: config.seatPriceId, quantity: input.seats }],
-          subscription_data: { metadata: metadata(input.organizationId) },
+          managed_payments: { enabled: true },
+          ...(trial && { payment_method_collection: "if_required" as const }),
+          subscription_data: { metadata: metadata(input.organizationId), ...trial },
           metadata: metadata(input.organizationId),
           success_url: input.returnURL,
           cancel_url: input.returnURL,

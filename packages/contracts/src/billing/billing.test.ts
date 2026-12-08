@@ -1,4 +1,4 @@
-import { billingAccess, trialEnd, type BillingFacts } from "./billing";
+import { billingAccess, billingNotice, trialEnd, type BillingFacts } from "./billing";
 import { expect, test } from "bun:test";
 
 const day = 24 * 60 * 60_000;
@@ -133,4 +133,14 @@ test("a lock starts at the latest end of the trial, the complimentary period and
 
 test("a trial lasts 14 days from the organization's creation", () => {
   expect(trialEnd(now)).toEqual(at(14));
+});
+
+test("billing is set up while a subscription can continue, and not before setup or after it ended", () => {
+  const setUp = (subscriptionStatus: BillingFacts["subscriptionStatus"]) =>
+    billingNotice(trial({ subscriptionStatus }), now)?.billingSetUp;
+  expect(setUp(null)).toBe(false);
+  for (const status of ["trialing", "paused", "active", "past_due", "unpaid"] as const)
+    expect(setUp(status)).toBe(true);
+  for (const status of ["canceled", "incomplete_expired"] as const)
+    expect(setUp(status)).toBe(false);
 });

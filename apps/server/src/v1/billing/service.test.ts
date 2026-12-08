@@ -5,7 +5,6 @@ import {
   ensureOrganizationBilling,
   markComplimentary,
   readOrganizationBilling,
-  stripeBillingWork,
 } from "@substrate/database/trusted";
 
 import { organizationBilling } from "../../../../../packages/database/src/schema";
@@ -33,8 +32,8 @@ async function scope(userId: string, organizationId = f.orgA) {
   };
 }
 
-/** Organization A with a provisioned trial, and a billing service on the fake Stripe. */
-async function provisioned() {
+/** Organization A in its trial, and a billing service on the fake Stripe. */
+async function trialing() {
   await ensureOrganizationBilling(f.db, f.orgA);
   const fixture = stripeBillingFixture(f.db);
   const service = createBillingService({
@@ -42,25 +41,39 @@ async function provisioned() {
     apiURL,
     stripe: { client: fixture.stripe.client, work: fixture.work },
   });
-  const [due] = await stripeBillingWork(f.db, new Date(), { limit: 1 });
-  await fixture.work.provision(due!, new Date());
-  const row = (await readOrganizationBilling(f.db, f.orgA))!;
+  return { ...fixture, service };
+}
+
+/**
+ * Organization A after the owner's billing setup: Checkout made its managed trialing
+ * subscription, and the completion's webhook synced the row.
+ */
+async function provisioned() {
+  const fixture = await trialing();
+  const { service } = fixture;
+  expect(await service.openSession(await scope("alice"))).toMatchObject({
+    success: true,
+    data: { kind: "checkout" },
+  });
+  const customerId = (await readOrganizationBilling(f.db, f.orgA))!.stripeCustomerId!;
+  const subscription = fixture.stripe.completeCheckout(customerId);
+  const deliver = async (type: string, object: Partial<EventObject> = {}) => {
+    const { payload, signature } = await signedEvent(type, {
+      object: "subscription",
+      customer: customerId,
+      ...object,
+    });
+    const result = await service.webhook(payload, signature);
+    expect(result.success).toBe(true);
+    return (await readOrganizationBilling(f.db, f.orgA))!;
+  };
+  await deliver("checkout.session.completed", { object: "checkout.session" });
   return {
     ...fixture,
-    service,
-    customerId: row.stripeCustomerId!,
-    subscriptionId: row.stripeSubscriptionId!,
+    customerId,
+    subscriptionId: subscription.id,
     /** Sends a signed event about the customer and returns the row it leaves. */
-    async deliver(type: string, object: Partial<EventObject> = {}) {
-      const { payload, signature } = await signedEvent(type, {
-        object: "subscription",
-        customer: row.stripeCustomerId,
-        ...object,
-      });
-      const result = await service.webhook(payload, signature);
-      expect(result.success).toBe(true);
-      return (await readOrganizationBilling(f.db, f.orgA))!;
-    },
+    deliver,
   };
 }
 
@@ -240,10 +253,12 @@ test("a locked organization's owner gets Checkout for a new subscription once th
   await s.deliver("customer.subscription.deleted");
   const opened = await s.service.openSession(await scope("alice"));
   expect(opened).toMatchObject({ success: true, data: { kind: "checkout" } });
+  // A canceled subscription cannot resume: a new one, with a card and no trial.
   expect(s.stripe.callsOf("checkout").at(-1)?.input).toEqual({
     customerId: s.customerId,
     organizationId: f.orgA,
     seats: 2,
+    trialEnd: null,
     returnURL: desktopHandoffURL(billingReturnPath, apiURL),
   });
 });
@@ -268,7 +283,8 @@ test("a payment whose webhook never came opens the workspace when the owner retu
     success: true,
     data: { kind: "portal" },
   });
-  expect(s.stripe.callsOf("checkout")).toEqual([]);
+  // Only the billing setup's Checkout, none after the payment.
+  expect(s.stripe.callsOf("checkout")).toHaveLength(1);
   expect(state((await readOrganizationBilling(f.db, f.orgA))!).state).toBe("active");
 });
 
@@ -317,4 +333,102 @@ test("a complimentary organization, or a server without Stripe, has nothing to p
     error: { code: "FORBIDDEN" },
   });
   expect(stripe.calls).toEqual([]);
+});
+
+const hour = 60 * 60_000;
+const customerOf = async () => (await readOrganizationBilling(f.db, f.orgA))!.stripeCustomerId!;
+
+/** The owner completes the open Checkout, and its webhook arrives. */
+async function complete(s: Awaited<ReturnType<typeof trialing>>) {
+  const customerId = await customerOf();
+  const subscription = s.stripe.completeCheckout(customerId);
+  const { payload, signature } = await signedEvent("checkout.session.completed", {
+    object: "checkout.session",
+    customer: customerId,
+  });
+  expect((await s.service.webhook(payload, signature)).success).toBe(true);
+  return subscription;
+}
+
+test("billing setup in the trial is a managed Checkout without a card that trials until the row's trial end", async () => {
+  const s = await trialing();
+  const { trialEndsAt } = (await readOrganizationBilling(f.db, f.orgA))!;
+  expect(await s.service.openSession(await scope("alice"))).toMatchObject({
+    success: true,
+    data: { kind: "checkout" },
+  });
+  expect(s.stripe.callsOf("checkout").at(-1)?.input).toEqual({
+    customerId: await customerOf(),
+    organizationId: f.orgA,
+    seats: 2,
+    trialEnd: trialEndsAt,
+    returnURL: desktopHandoffURL(billingReturnPath, apiURL),
+  });
+  const subscription = await complete(s);
+  expect(subscription.managed).toBe(true);
+  const set = (await readOrganizationBilling(f.db, f.orgA))!;
+  expect(set).toMatchObject({
+    stripeSubscriptionId: subscription.id,
+    subscriptionStatus: "trialing",
+    trialEndsAt: new Date(Math.floor(trialEndsAt!.getTime() / 1000) * 1000),
+  });
+  expect(state(set).state).toBe("trial");
+});
+
+test.each([
+  ["more than Stripe's 48-hour minimum is left", 50 * hour, true],
+  ["less than Stripe's 48-hour minimum is left", 47 * hour, false],
+  ["the trial is over and no setup was done", -day, false],
+] as const)(
+  "without a subscription, when %s, Checkout trials until the row's trial end only if it can",
+  async (_case, left, trials) => {
+    const s = await trialing();
+    const trialEndsAt = new Date(Date.now() + left);
+    await f.db
+      .update(organizationBilling)
+      .set({ trialEndsAt })
+      .where(eq(organizationBilling.organizationId, f.orgA));
+    expect(await s.service.openSession(await scope("alice"))).toMatchObject({
+      success: true,
+      data: { kind: "checkout" },
+    });
+    // Otherwise Checkout collects a card and the subscription starts, and is charged, now.
+    expect(s.stripe.callsOf("checkout").at(-1)?.input.trialEnd).toEqual(
+      trials ? trialEndsAt : null,
+    );
+    const subscription = await complete(s);
+    expect(subscription.status).toBe(trials ? "trialing" : "active");
+  },
+);
+
+test.each(["trialing", "paused", "active", "past_due"] as const)(
+  "a %s subscription opens the portal, never a second Checkout",
+  async (status) => {
+    const s = await provisioned();
+    s.stripe.update(s.subscriptionId, { status });
+    await s.deliver("customer.subscription.updated");
+    const checkouts = s.stripe.callsOf("checkout").length;
+    expect(await s.service.openSession(await scope("alice"))).toMatchObject({
+      success: true,
+      data: { kind: "portal" },
+    });
+    expect(s.stripe.callsOf("checkout")).toHaveLength(checkouts);
+  },
+);
+
+test("billing setup opened twice leaves one Checkout that can complete, and then the portal", async () => {
+  const s = await trialing();
+  for (let opened = 0; opened < 2; opened++)
+    expect(await s.service.openSession(await scope("alice"))).toMatchObject({
+      success: true,
+      data: { kind: "checkout" },
+    });
+  expect([...s.stripe.sessions.values()].map(({ status }) => status)).toEqual(["expired", "open"]);
+  await complete(s);
+  expect(() => s.stripe.completeCheckout("any")).toThrow("No open Checkout session");
+  expect(await s.service.openSession(await scope("alice"))).toMatchObject({
+    success: true,
+    data: { kind: "portal" },
+  });
+  expect(s.stripe.subscriptions.size).toBe(1);
 });

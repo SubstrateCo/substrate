@@ -19,10 +19,15 @@ export interface EventObject {
   customer?: string | null;
 }
 
+/** A subscription in the fake, with what Stripe reports of Managed Payments. */
+type FakeSubscription = StripeSeatSubscription & { managed: boolean };
+
 /**
  * An in-memory Stripe. Calls with the same idempotency key return the first call's object, as
  * Stripe does. `fail(method)` makes the next call of that method throw. Webhook signatures are
- * verified by the real adapter with `webhookSecret`, without network access.
+ * verified by the real adapter with `webhookSecret`, without network access. As in Stripe, a
+ * subscription starts only through Checkout (`completeCheckout`), and Checkout's subscriptions
+ * are managed by Stripe; there is no other way to create one.
  */
 function fakeStripe() {
   let next = 0;
@@ -31,7 +36,11 @@ function fakeStripe() {
     string,
     { organizationId: string; name: string; email: string | null }
   >();
-  const subscriptions = new Map<string, StripeSeatSubscription>();
+  const subscriptions = new Map<string, FakeSubscription>();
+  const sessions = new Map<
+    string,
+    Parameters<StripeBilling["checkout"]>[0] & { status: "open" | "expired" | "complete" }
+  >();
   const paidInvoices = new Map<string, number[]>();
   const keys = new Map<string, unknown>();
   const failures = new Map<Method, number>();
@@ -69,9 +78,9 @@ function fakeStripe() {
     status: SubscriptionStatus;
     trialEnd: Date | null;
     created?: Date;
-  }): StripeSeatSubscription {
+  }): FakeSubscription {
     const created = input.created ?? new Date();
-    const subscription: StripeSeatSubscription = {
+    const subscription: FakeSubscription = {
       id: id("sub"),
       customerId: input.customerId,
       status: input.status,
@@ -84,6 +93,7 @@ function fakeStripe() {
         quantity: input.seats,
         currentPeriodEnd: input.trialEnd ?? new Date(created.getTime() + 30 * day),
       },
+      managed: true,
     };
     subscriptions.set(subscription.id, subscription);
     return subscription;
@@ -110,19 +120,6 @@ function fakeStripe() {
       }
       return read;
     },
-    async createTrialSubscription(input, idempotencyKey) {
-      call({ method: "createTrialSubscription", input });
-      const created = once(idempotencyKey, () =>
-        seatSubscription({
-          customerId: input.customerId,
-          seats: input.seats,
-          status: "trialing",
-          // Stripe keeps whole seconds.
-          trialEnd: new Date(Math.floor(input.trialEnd.getTime() / 1000) * 1000),
-        }),
-      );
-      return structuredClone(created);
-    },
     async setSeats(input) {
       call({ method: "setSeats", input });
       const current = subscriptions.get(input.subscriptionId)!;
@@ -140,7 +137,12 @@ function fakeStripe() {
     },
     async checkout(input) {
       call({ method: "checkout", input });
-      return `https://checkout.stripe.com/c/pay/${id("cs")}`;
+      for (const session of sessions.values())
+        if (session.customerId === input.customerId && session.status === "open")
+          session.status = "expired";
+      const sessionId = id("cs");
+      sessions.set(sessionId, { ...input, status: "open" });
+      return `https://checkout.stripe.com/c/pay/${sessionId}`;
     },
     async portal(input) {
       call({ method: "portal", input });
@@ -171,7 +173,27 @@ function fakeStripe() {
     },
     /** Changes a subscription as Stripe would on its own (trial end, payment, cancellation). */
     update,
-    /** A subscription made outside provisioning, such as by Checkout. */
+    /**
+     * The owner completes the customer's open Checkout session: a managed subscription that trials
+     * until the session's trial end (no card asked), or is active at once when it had none.
+     */
+    completeCheckout(customerId: string) {
+      const session = [...sessions.values()].find(
+        (entry) => entry.customerId === customerId && entry.status === "open",
+      );
+      if (!session) throw new Error(`No open Checkout session for ${customerId}`);
+      session.status = "complete";
+      return seatSubscription({
+        customerId,
+        seats: session.seats,
+        status: session.trialEnd ? "trialing" : "active",
+        // Stripe keeps whole seconds.
+        trialEnd:
+          session.trialEnd && new Date(Math.floor(session.trialEnd.getTime() / 1000) * 1000),
+      });
+    },
+    sessions,
+    /** A subscription Checkout made whose session the test does not need, such as a lost webhook's. */
     addSubscription: seatSubscription,
     payInvoice(customerId: string, amount: number) {
       paidInvoices.set(customerId, [...(paidInvoices.get(customerId) ?? []), amount]);
