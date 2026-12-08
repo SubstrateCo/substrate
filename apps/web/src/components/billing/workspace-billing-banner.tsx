@@ -1,11 +1,17 @@
 import type { BillingNotice } from "@substrate/contracts/billing";
 
+import { useEffect } from "react";
+
+import { billingActionLabel, takeBillingSetup } from "./billing-setup";
 import { paymentErrorMessage } from "./payment-error";
 import { WorkspaceBillingNotice } from "./workspace-billing-notice";
 import { Button } from "@/components/ui/button";
 import { useBillingPayment } from "@/queries/billing/payment";
 
-/** The workspace's billing notice, with the owner's way to add or update a payment method. */
+/**
+ * The workspace's billing notice, with the owner's way to set up billing or add or update a
+ * payment method. Right after the owner created the organization, it opens billing setup once.
+ */
 export function WorkspaceBillingBanner({
   organizationId,
   notice,
@@ -16,13 +22,17 @@ export function WorkspaceBillingBanner({
   owner: boolean;
 }) {
   const payment = useBillingPayment(organizationId ?? "");
-  const label = notice?.state === "past_due" ? "Update payment method" : "Add payment method";
+  const { mutate } = payment;
+  useEffect(() => {
+    if (organizationId && takeBillingSetup(sessionStorage, organizationId, notice, owner)) mutate();
+  }, [organizationId, notice, owner, mutate]);
   return (
     <WorkspaceBillingNotice
       notice={notice}
       owner={owner}
       action={
-        organizationId && (
+        organizationId &&
+        notice && (
           <Button
             type="button"
             size="sm"
@@ -30,7 +40,7 @@ export function WorkspaceBillingBanner({
             disabled={payment.isPending}
             onClick={() => payment.mutate()}
           >
-            {label}
+            {billingActionLabel(notice)}
           </Button>
         )
       }

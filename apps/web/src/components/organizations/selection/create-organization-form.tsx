@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { PendingButton } from "../../feedback/actions/pending-button";
 import { workspaceSlug } from "./workspace-slug";
+import { requestBillingSetup } from "@/components/billing/billing-setup";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,11 @@ export function CreateOrganizationForm({ destination = "/messages" }: { destinat
     onSubmit: ({ value }) => {
       if (!create.isPending)
         create.mutate(createOrganizationFormSchema.parse(value), {
-          onSuccess: (created) => activate.mutate(created.id),
+          onSuccess: (created) => {
+            // The creator owns it: the workspace opens billing setup once when it loads.
+            requestBillingSetup(sessionStorage, created.id);
+            activate.mutate(created.id);
+          },
         });
     },
     onSubmitInvalid: ({ formApi }) => {

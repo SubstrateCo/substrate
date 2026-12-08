@@ -22,13 +22,15 @@ export function WorkspaceBillingNotice({
   if (notice?.state === "trial" && notice.trialEndsAt) {
     const days = trialDaysLeft(notice.trialEndsAt, notice.serverNow);
     const left = `${days} ${days === 1 ? "day" : "days"} left in the free trial.`;
+    let next = "The workspace owner can subscribe to keep it open.";
+    if (owner)
+      next = notice.billingSetUp
+        ? "Add a payment method before it ends to keep using this workspace."
+        : "Set up billing to keep using this workspace after the trial. No card is needed until it ends.";
     return (
       <div className="px-3 pt-3">
         <InlineNotice icon={Clock} action={owner && action} error={error}>
-          {left}{" "}
-          {owner
-            ? "Subscribe before it ends to keep using this workspace."
-            : "The workspace owner can subscribe to keep it open."}
+          {left} {next}
         </InlineNotice>
       </div>
     );
