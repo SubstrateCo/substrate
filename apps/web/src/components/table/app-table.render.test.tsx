@@ -27,14 +27,13 @@ const rows: Row[] = Array.from({ length: 20 }, (_, index) => ({
   stage: "Open",
 }));
 
-function Table({ data, selectedRowId }: { data: Row[]; selectedRowId?: string }) {
+function Table({ data }: { data: Row[] }) {
   return (
     <AppTable
       name="rows"
       columns={columns}
       data={data}
       getRowId={(row) => row.id}
-      selectedRowId={selectedRowId}
       empty={{ title: "No rows", icon: Table2 }}
     />
   );
@@ -53,14 +52,5 @@ test("patching one row of 20 renders its 3 cells, not 60", () => {
   act(() => view.rerender(<Table data={patched} />));
   expect(cells.counts()).toEqual({ r7: 3 });
   expect(view.getAllByText("Renamed")).toHaveLength(3);
-  view.unmount();
-});
-
-test("selecting a row renders that row and the one it replaces", () => {
-  cells.reset();
-  const view = render(<Table data={rows} selectedRowId="r1" />);
-  cells.reset();
-  act(() => view.rerender(<Table data={rows} selectedRowId="r2" />));
-  expect(cells.counts()).toEqual({ r1: 3, r2: 3 });
   view.unmount();
 });

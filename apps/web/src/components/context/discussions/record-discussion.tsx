@@ -18,32 +18,30 @@ import { toast } from "sonner";
 
 /**
  * A record's own discussion: its newest messages and a link to the full conversation, which opens
- * the discussion on first use. `conversationId` skips the lookup when the record's read has it.
+ * the discussion on first use.
  */
 export function RecordDiscussion({
   entityId,
   visible = true,
   archived = false,
-  conversationId: known,
 }: {
   entityId: string;
   visible?: boolean;
   archived?: boolean;
-  conversationId?: string | null;
 }) {
   const { organizationId } = useWorkspaceScope();
   const discussion = useRecordDiscussion(organizationId);
   const navigate = useNavigate();
   const lookup = useQuery({
     ...recordDiscussionOptions(organizationId, entityId),
-    enabled: visible && known === undefined,
+    enabled: visible,
   });
-  const conversationId = known === undefined ? (lookup.data?.conversationId ?? null) : known;
+  const conversationId = lookup.data?.conversationId ?? null;
   const messages = useQuery({
     ...messagesQueryOptions(organizationId, conversationId),
     enabled: visible,
   });
-  const lookingUp = known === undefined && lookup.isPending;
+  const lookingUp = lookup.isPending;
   // The first use creates the record's discussion, then opens it.
   const start = () =>
     discussion.mutate(entityId, {

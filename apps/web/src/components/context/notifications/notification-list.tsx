@@ -15,7 +15,6 @@ import {
 import { InboxUpdates } from "./inbox-updates";
 import { WorkConsoleLayout } from "@/components/agent-work/app/needs-you/work-console-layout";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { PageHeader } from "@/components/layout/page-header";
@@ -42,7 +41,7 @@ import { queryKeys } from "@/queries/keys";
 import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { useTaskUpdate } from "@/queries/tasks/mutations";
-import { CheckCheck, X } from "lucide-react";
+import { CheckCheck } from "lucide-react";
 import { toast } from "sonner";
 
 const unreadFilters: NotificationFilters = { status: { operator: "is", values: ["unread"] } };
@@ -64,7 +63,7 @@ const types = [
 
 type InboxSection = "focus" | "updates" | "assigned";
 
-export function NotificationList({ onClose }: { onClose?: () => void }) {
+export function NotificationList() {
   const { userId, organizationId } = useWorkspaceScope();
   const apps = useOrganizationApps();
   const client = useQueryClient();
@@ -220,18 +219,7 @@ export function NotificationList({ onClose }: { onClose?: () => void }) {
           header={
             <>
               <div className="flex shrink-0 items-center gap-2 border-b">
-                <PageHeader
-                  variant="pane"
-                  bordered={false}
-                  title="Inbox"
-                  actions={
-                    onClose && (
-                      <IconAction label="Close inbox" onClick={onClose}>
-                        <X aria-hidden="true" />
-                      </IconAction>
-                    )
-                  }
-                />
+                <PageHeader variant="pane" bordered={false} title="Inbox" />
                 <Tabs
                   value={section}
                   onValueChange={(value) => {

@@ -2,13 +2,7 @@ import type { Task } from "../types";
 import { cn } from "cn";
 import { Circle, Eye, CircleCheck, CircleDot, CircleX } from "lucide-react";
 
-export function TaskStatusIcon({
-  status,
-  className,
-}: {
-  status: Task["status"];
-  className?: string;
-}) {
+export function TaskStatusIcon({ status }: { status: Task["status"] }) {
   const Icon = {
     not_started: Circle,
     in_progress: CircleDot,
@@ -23,5 +17,5 @@ export function TaskStatusIcon({
     completed: "text-success",
     canceled: "text-muted-foreground",
   }[status];
-  return <Icon aria-hidden="true" className={cn("size-4 shrink-0", color, className)} />;
+  return <Icon aria-hidden="true" className={cn("size-4 shrink-0", color)} />;
 }

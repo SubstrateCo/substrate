@@ -1,5 +1,3 @@
-import type { ReactNode } from "react";
-
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { MessageSkeletons } from "@/components/messaging/messages/message-loading";
 import { Button } from "@/components/ui/button";
@@ -13,18 +11,10 @@ export type HistoryEdge = {
 
 /**
  * The content past an edge of the shown history. Placeholder rows stand in for messages that
- * load as the reader nears them; at the end, `end` shows instead.
+ * load as the reader nears them; at the end, nothing shows.
  */
-export function HistoryEdgeContent({
-  edge,
-  label,
-  end,
-}: {
-  edge: HistoryEdge;
-  label: string;
-  end?: ReactNode;
-}) {
-  if (edge.status === "end") return end;
+export function HistoryEdgeContent({ edge, label }: { edge: HistoryEdge; label: string }) {
+  if (edge.status === "end") return null;
   if (edge.status === "error")
     return (
       <div className="px-4 py-2">

@@ -12,15 +12,7 @@ import { useOrganizationApps } from "@/components/workspace/apps/organization-ap
 import { workspaceApps } from "@/components/workspace/apps/workspace-apps";
 import { Blocks } from "lucide-react";
 
-export function AppAvailability({
-  app,
-  children,
-  variant = "pane",
-}: {
-  app: AppId;
-  children: ReactNode;
-  variant?: "pane" | "compact";
-}) {
+export function AppAvailability({ app, children }: { app: AppId; children: ReactNode }) {
   const apps = useOrganizationApps();
   if (apps.error) return <ErrorState title="Couldn’t load available apps" onRetry={apps.retry} />;
   if (!apps.ready) return <LoadingState label="Loading available apps" />;
@@ -28,7 +20,7 @@ export function AppAvailability({
   const label = workspaceApps.find((item) => item.id === app)?.label ?? "This app";
   return (
     <ContentNotice
-      variant={variant}
+      variant="pane"
       icon={Blocks}
       title={`${label} is disabled`}
       description="This workspace app is disabled. Existing data is preserved. An owner or admin can enable it for everyone in Apps settings."

@@ -39,7 +39,6 @@ export function MessageList({
   onLatestVisibleChange,
   older,
   newer,
-  beginning,
   itemsLabel = "messages",
 }: {
   messages: Message[];
@@ -50,8 +49,6 @@ export function MessageList({
   /** The history edges. Each loads its next page when the reader scrolls near it. */
   older?: HistoryEdge;
   newer?: HistoryEdge;
-  /** Shown above the oldest message once no older message is left. */
-  beginning?: ReactNode;
   itemsLabel?: "messages" | "replies";
   previousDate?: Message["createdAt"];
   olderPage?: boolean;
@@ -274,9 +271,7 @@ export function MessageList({
       >
         <div ref={content}>
           {header}
-          {older && (
-            <HistoryEdgeContent edge={older} label={`older ${itemsLabel}`} end={beginning} />
-          )}
+          {older && <HistoryEdgeContent edge={older} label={`older ${itemsLabel}`} />}
           {timelineRows(messages, pinned, settled).map((entry, index) => {
             const first = entry.kind === "message" ? entry.message : entry.rows[0]!.message;
             return (

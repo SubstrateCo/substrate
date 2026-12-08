@@ -62,7 +62,6 @@ export function WorkDiscussions({
   label = "Related discussions",
   emptyTitle = "No linked discussions",
   variant,
-  children,
   actions,
   visible = true,
   sourceType,
@@ -73,7 +72,6 @@ export function WorkDiscussions({
   label?: string;
   emptyTitle?: string;
   variant?: "inspector" | "page";
-  children?: ReactNode;
   /** The section's header action while it lists discussions. */
   actions?: ReactNode;
   visible?: boolean;
@@ -152,7 +150,6 @@ export function WorkDiscussions({
   if (variant === "page")
     return (
       <section aria-label={label} className="flex flex-1 flex-col gap-3">
-        {children}
         <DiscussionsBody
           variant="page"
           phase={phase}
@@ -178,7 +175,6 @@ export function WorkDiscussions({
   else
     body = (
       <div className="grid gap-2">
-        {children}
         <DiscussionsBody
           variant="inspector"
           phase={phase}

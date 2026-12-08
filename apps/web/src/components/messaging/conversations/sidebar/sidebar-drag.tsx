@@ -137,12 +137,10 @@ export function SidebarDrag({
 export function SectionDropZone({
   id,
   target,
-  className,
   children,
 }: {
   id: string;
   target: SectionTarget;
-  className?: string;
   children: ReactNode;
 }) {
   const { setNodeRef, isOver, active } = useDroppable({ id, data: target });
@@ -154,7 +152,6 @@ export function SectionDropZone({
         "rounded-md transition-colors duration-100",
         // Inset, so the scrolling sidebar does not clip the ring of its first section.
         isOver && active && "bg-accent/60 ring-1 ring-inset ring-ring/40",
-        className,
       )}
     >
       {children}

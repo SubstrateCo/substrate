@@ -173,7 +173,7 @@ function RecordPageLayout({
   notice,
   children,
   loadingLabel,
-}: RecordLayoutProps) {
+}: Omit<RecordLayoutProps, "panel">) {
   const page = (
     <>
       {back}

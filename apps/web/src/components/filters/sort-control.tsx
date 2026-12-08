@@ -17,31 +17,23 @@ export function SortControl<Value extends string>({
   options,
   value,
   onValueChange,
-  label = "Sort",
   iconOnly = false,
 }: {
   options: readonly SortOption<Value>[];
   value: Value;
   onValueChange: (value: Value) => void;
-  label?: string;
   iconOnly?: boolean;
 }) {
   const current = options.find((option) => option.value === value);
   return (
     <DropdownMenu>
       {iconOnly ? (
-        <ActionTooltip
-          label={
-            <>
-              {label}: {current?.label ?? "Unknown"}
-            </>
-          }
-        >
+        <ActionTooltip label={<>Sort: {current?.label ?? "Unknown"}</>}>
           <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label={`${label}: ${current?.label ?? "Unknown"}`}
+              aria-label={`Sort: ${current?.label ?? "Unknown"}`}
             >
               <ArrowUpDown aria-hidden="true" />
             </Button>
@@ -50,12 +42,12 @@ export function SortControl<Value extends string>({
       ) : (
         <DropdownMenuTrigger asChild>
           <Pressable
-            aria-label={`${label}: ${current?.label ?? "Unknown"}`}
+            aria-label={`Sort: ${current?.label ?? "Unknown"}`}
             className="flex h-7 max-w-full shrink-0 items-stretch overflow-hidden rounded-md border border-control-border bg-card text-xs hover:bg-row-hover aria-expanded:bg-row-hover"
           >
             <span className="flex items-center gap-1 px-2 text-muted-foreground">
               <ArrowUpDown aria-hidden="true" className="size-3.5" />
-              {label}
+              Sort
             </span>
             <Separator orientation="vertical" asChild>
               <span />

@@ -14,7 +14,6 @@ export function CopyButton({
   successMessage = "Copied",
   errorMessage = "Couldn’t copy",
   size = "xs",
-  className,
   grouped = false,
 }: {
   onCopy: () => void | Promise<void>;
@@ -22,7 +21,6 @@ export function CopyButton({
   successMessage?: string;
   errorMessage?: string;
   size?: ComponentProps<typeof Button>["size"];
-  className?: string;
   grouped?: boolean;
 }) {
   const toastId = useId();
@@ -46,7 +44,6 @@ export function CopyButton({
       type="button"
       size={size}
       variant="ghost"
-      className={className}
       aria-label={label}
       aria-busy={copy.isPending}
       onClick={() => {
