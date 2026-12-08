@@ -5,6 +5,8 @@ import {
   ensureOrganizationBilling,
   markComplimentary,
   readOrganizationBilling,
+  stripeBillingWork,
+  unmarkComplimentary,
 } from "@substrate/database/trusted";
 
 import { organizationBilling } from "../../../../../packages/database/src/schema";
@@ -445,4 +447,22 @@ test("after a canceled subscription, Checkout collects a card even while the row
   });
   // A trial is the first subscription's: a new one after a cancellation is paid at once.
   expect(s.stripe.callsOf("checkout").at(-1)?.input.trialEnd).toBeNull();
+});
+
+test("after un-marking, billing setup trials again although Stripe still lists the old canceled subscription", async () => {
+  const s = await provisioned();
+  await markComplimentary(f.db, f.orgA, { until: null, note: null });
+  const [due] = await stripeBillingWork(f.db, new Date(), { limit: 10 });
+  await s.work.provision(due!);
+  expect((await readOrganizationBilling(f.db, f.orgA))!.subscriptionStatus).toBe("canceled");
+  // The fresh trial starts after the old subscription ended.
+  await unmarkComplimentary(f.db, f.orgA, new Date(Date.now() + 1000));
+  expect(await s.service.openSession(await scope("alice"))).toMatchObject({
+    success: true,
+    data: { kind: "checkout" },
+  });
+  // Its sync wrote the canceled subscription back; the trial is still the fresh one's.
+  const row = (await readOrganizationBilling(f.db, f.orgA))!;
+  expect(row.subscriptionStatus).toBe("canceled");
+  expect(s.stripe.callsOf("checkout").at(-1)?.input.trialEnd).toEqual(row.trialEndsAt);
 });

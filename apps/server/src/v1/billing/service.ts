@@ -1,5 +1,6 @@
 import {
   billingReturnPath,
+  billingTrialDays,
   type BillingSessionView,
   type SubscriptionStatus,
 } from "@substrate/contracts/billing";
@@ -40,20 +41,20 @@ function paymentFlow(status: SubscriptionStatus | null): BillingSessionView["kin
 const checkoutTrialLeadMs = 49 * 60 * 60_000;
 
 /**
- * The trial a new subscription gets. The first one (billing setup) trials for the rest of the row's
- * trial and asks for no card. A later one, after a subscription ended, gets none, and neither does
- * one with too little or none of the trial left: Checkout collects a card and charges now.
+ * The trial a new subscription gets. The first subscription of the row's trial (billing setup)
+ * trials for the rest of it and asks for no card. One after a subscription that ended during or
+ * after this trial gets none, and neither does one with too little or none of the trial left:
+ * Checkout collects a card and charges now. Un-marking a complimentary organization starts a
+ * fresh trial after its old subscription ended, so its setup trials again.
  */
 function checkoutTrialEnd(
-  row: { trialEndsAt: Date | null; subscriptionStatus: SubscriptionStatus | null },
+  row: { trialEndsAt: Date | null; subscriptionEndedAt: Date | null },
   now: Date,
 ) {
-  const { trialEndsAt } = row;
-  return row.subscriptionStatus === null &&
-    trialEndsAt &&
-    trialEndsAt.getTime() - now.getTime() >= checkoutTrialLeadMs
-    ? trialEndsAt
-    : null;
+  const { trialEndsAt, subscriptionEndedAt } = row;
+  if (!trialEndsAt || trialEndsAt.getTime() - now.getTime() < checkoutTrialLeadMs) return null;
+  const trialStart = trialEndsAt.getTime() - billingTrialDays * 24 * 60 * 60_000;
+  return subscriptionEndedAt && subscriptionEndedAt.getTime() >= trialStart ? null : trialEndsAt;
 }
 
 /** The events that can change an organization's billing. Each one re-reads the customer. */
