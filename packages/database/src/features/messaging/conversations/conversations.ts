@@ -3,6 +3,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { discussionTypes, type EntityType } from "@substrate/contracts/records";
 
 import { actors } from "../../../core/actors/schema";
+import { userAgents } from "../../../core/actors/user-agents.schema";
 import { user } from "../../../core/authentication/schema";
 import { effectsFor } from "../../../core/effects";
 import { unarchivedCondition } from "../../../core/entities/archive";
@@ -22,7 +23,6 @@ import {
   visibleConversations,
   type Conversation,
 } from "../access";
-import { ownedAgentActorIds } from "../agent-owner";
 import { requireDiscussionPost } from "../discussions";
 import {
   canManage,
@@ -533,7 +533,14 @@ export function conversationOperations(
             eq(messagingParticipants.actorEntityId, agentActorId),
             eq(messagingParticipants.actorType, "agent"),
             isNull(messagingParticipants.leftAt),
-            inArray(messagingParticipants.actorEntityId, ownedAgentActorIds(tx, scope.userId)),
+            inArray(
+              messagingParticipants.actorEntityId,
+              tx
+                .select({ id: actors.entityId })
+                .from(actors)
+                .innerJoin(userAgents, eq(userAgents.id, actors.userAgentId))
+                .where(eq(userAgents.userId, scope.userId)),
+            ),
           ),
         );
         if (!removed.length) throw new AccessDeniedError();

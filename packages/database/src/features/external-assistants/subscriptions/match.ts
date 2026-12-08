@@ -7,8 +7,8 @@ import {
 import { subscriptionLimits } from "@substrate/contracts/agent-work";
 import type { InboxSourceRef } from "@substrate/contracts/external-assistants";
 
-import { externalAssistants } from "../../../core/actors/external-assistants.schema";
 import { actors } from "../../../core/actors/schema";
+import { userAgents } from "../../../core/actors/user-agents.schema";
 import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { activeScopeActorCondition, entityReaders } from "../../../core/permissions/visibility";
@@ -78,18 +78,18 @@ function subscriptionsQuery<T extends Record<string, SQL>>(db: DatabaseExecutor,
     .select({ ...candidateColumns, ...extra })
     .from(externalSubscriptions)
     .innerJoin(
-      externalAssistants,
+      userAgents,
       and(
-        eq(externalAssistants.id, externalSubscriptions.assistantId),
-        eq(externalAssistants.enabled, true),
-        isNull(externalAssistants.deletedAt),
+        eq(userAgents.id, externalSubscriptions.assistantId),
+        eq(userAgents.enabled, true),
+        isNull(userAgents.deletedAt),
       ),
     )
     .innerJoin(
       subscriber,
       and(
         eq(subscriber.organizationId, externalSubscriptions.organizationId),
-        eq(subscriber.externalAssistantId, externalSubscriptions.assistantId),
+        eq(subscriber.userAgentId, externalSubscriptions.assistantId),
         activeScopeActorCondition({
           organizationId: externalSubscriptions.organizationId,
           actorEntityId: subscriber.entityId,
@@ -100,7 +100,7 @@ function subscriptionsQuery<T extends Record<string, SQL>>(db: DatabaseExecutor,
       ownerPerson,
       and(
         eq(ownerPerson.organizationId, externalSubscriptions.organizationId),
-        eq(ownerPerson.userId, externalAssistants.userId),
+        eq(ownerPerson.userId, userAgents.userId),
         eq(ownerPerson.type, "human"),
       ),
     );
@@ -177,7 +177,7 @@ function conversationCandidates(db: DatabaseExecutor, conversationId: string) {
             and(
               eq(messagingConversations.id, conversationId),
               visibleConversations(db, {
-                userId: externalAssistants.userId,
+                userId: userAgents.userId,
                 organizationId: externalSubscriptions.organizationId,
               }),
             ),

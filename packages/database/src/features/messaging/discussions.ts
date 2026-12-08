@@ -1,13 +1,11 @@
 import { discussionTypes } from "@substrate/contracts/records";
 
-import { externalAssistants } from "../../core/actors/external-assistants.schema";
 import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { requireOpenRecord } from "../../core/entities/archive";
 import type { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError } from "../../errors";
 import { recordChangeHints } from "../realtime/routing";
-import { agentOwnerUserId } from "./agent-owner";
 import { joinContainerAgents } from "./discussion-agents/discussion-agents";
 import { messagingConversations } from "./schema";
 import { and, eq, sql } from "drizzle-orm";
@@ -60,10 +58,9 @@ export function ensureDiscussion(context: RepositoryContext, subjectEntityId: st
     if (existing) return existing;
     await requireOpenRecord(ctx, subjectEntityId);
     const [creator] = await ctx.db
-      .select({ userId: sql<string>`coalesce(${actors.userId}, ${agentOwnerUserId()})` })
+      .select({ userId: sql<string>`coalesce(${actors.userId}, ${userAgents.userId})` })
       .from(actors)
       .leftJoin(userAgents, eq(userAgents.id, actors.userAgentId))
-      .leftJoin(externalAssistants, eq(externalAssistants.id, actors.externalAssistantId))
       .where(eq(actors.entityId, ctx.scope.actorEntityId));
     if (!creator?.userId) throw new AccessDeniedError();
     const [created] = await ctx.db

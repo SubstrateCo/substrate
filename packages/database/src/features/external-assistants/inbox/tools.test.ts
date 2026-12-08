@@ -158,7 +158,7 @@ test("reply with itemId answers in the item's thread as the assistant and marks 
       await f.db
         .select({ at: externalAssistants.verifiedAt })
         .from(externalAssistants)
-        .where(eq(externalAssistants.id, assistant.id))
+        .where(eq(externalAssistants.userAgentId, assistant.id))
     )[0]!.at;
   expect(await verifiedAt()).toBeNull();
 

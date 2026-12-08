@@ -60,7 +60,7 @@ export async function expectAuthenticationBudget(
       await db
         .select({ at: externalAssistants.lastSeenAt })
         .from(externalAssistants)
-        .where(eq(externalAssistants.id, assistantId))
+        .where(eq(externalAssistants.userAgentId, assistantId))
     )[0]!.at;
   const measured = async () => {
     const recorded = recordQueries();
@@ -77,7 +77,7 @@ export async function expectAuthenticationBudget(
   await db
     .update(externalAssistants)
     .set({ lastSeenAt: old })
-    .where(eq(externalAssistants.id, assistantId));
+    .where(eq(externalAssistants.userAgentId, assistantId));
   expect(await measured()).toEqual({ firstContact: false, statements: 2 });
   expect((await lastSeen())!.getTime()).toBeGreaterThan(old.getTime());
 }

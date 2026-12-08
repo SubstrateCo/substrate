@@ -4,8 +4,6 @@ import type { ExternalProvider } from "@substrate/contracts/external-assistants"
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
-import { joinedActorProvider } from "../../core/actors/avatar";
-import { externalAssistants } from "../../core/actors/external-assistants.schema";
 import { joinActorAccount, joinedActorName, memberPicture } from "../../core/actors/joined-profile";
 import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
@@ -24,7 +22,6 @@ import {
   publicChannel,
   visibleConversations,
 } from "../messaging/access";
-import { agentOwnerUserId } from "../messaging/agent-owner";
 import { conversationDisplayName } from "../messaging/display-name";
 import {
   messagingConversations,
@@ -485,20 +482,18 @@ export async function contextSearch(
     );
   }
   if (searches("agent") && input.conversationId) {
-    const agentName = sql<string>`coalesce(${userAgents.name}, ${externalAssistants.name})`;
     const pending = db
       .select({
         id: actors.entityId,
-        title: agentName,
-        agentId: sql<string>`coalesce(${userAgents.id}, ${externalAssistants.id})`,
-        avatar: sql<AgentAvatarCode>`coalesce(${userAgents.avatarCode}, ${externalAssistants.avatarCode})`,
-        provider: joinedActorProvider(),
-        rank: rankBy(agentName),
+        title: userAgents.name,
+        agentId: userAgents.id,
+        avatar: userAgents.avatarCode,
+        provider: userAgents.provider,
+        rank: rankBy(userAgents.name),
       })
       .from(messagingParticipants)
       .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
-      .leftJoin(userAgents, eq(userAgents.id, actors.userAgentId))
-      .leftJoin(externalAssistants, eq(externalAssistants.id, actors.externalAssistantId))
+      .innerJoin(userAgents, eq(userAgents.id, actors.userAgentId))
       .innerJoin(
         messagingConversations,
         and(
@@ -509,12 +504,12 @@ export async function contextSearch(
       .where(
         and(
           liveAgentMember(input.conversationId),
-          eq(agentOwnerUserId(), scope.userId),
-          query ? containsText(agentName, query) : undefined,
+          eq(userAgents.userId, scope.userId),
+          query ? containsText(userAgents.name, query) : undefined,
           input.after ? gt(actors.entityId, input.after) : undefined,
         ),
       )
-      .orderBy(...rankOrder(agentName), asc(actors.entityId))
+      .orderBy(...rankOrder(userAgents.name), asc(actors.entityId))
       .limit(limit);
     branchRows.push(
       pending.then((rows) =>

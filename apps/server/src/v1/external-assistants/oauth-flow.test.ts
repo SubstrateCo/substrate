@@ -10,6 +10,7 @@ import {
   oauthConsent,
   oauthResource,
   session,
+  userAgents,
   verification,
 } from "@substrate/database/schema";
 import { ensureHumanActor, measureDatabaseWork } from "@substrate/database/trusted";
@@ -441,15 +442,9 @@ test("an OAuth assistant connects end to end, and disconnect, re-consent and rem
   expect(legacy).toMatchObject({ status: 401, challenge: 'Bearer error="invalid_token"' });
 
   // Off refuses the token; on again accepts it.
-  await f.db
-    .update(externalAssistants)
-    .set({ enabled: false })
-    .where(eq(externalAssistants.id, dotsId));
+  await f.db.update(userAgents).set({ enabled: false }).where(eq(userAgents.id, dotsId));
   expect((await mcp(fx, first.access_token, ownPath, "tools/list")).status).toBe(401);
-  await f.db
-    .update(externalAssistants)
-    .set({ enabled: true })
-    .where(eq(externalAssistants.id, dotsId));
+  await f.db.update(userAgents).set({ enabled: true }).where(eq(userAgents.id, dotsId));
   expect((await mcp(fx, first.access_token, ownPath, "tools/list")).status).toBe(200);
 
   // Disconnect: the same token is refused at once, and the refresh token is gone.
@@ -513,10 +508,7 @@ test("a key assistant offers no consent, and an assistant that is off says so", 
   const oauthQuery = (
     await authorize(fx, alice, externalMcpUrl(api, dotsId), pkce().challenge)
   ).search.slice(1);
-  await f.db
-    .update(externalAssistants)
-    .set({ enabled: false })
-    .where(eq(externalAssistants.id, dotsId));
+  await f.db.update(userAgents).set({ enabled: false }).where(eq(userAgents.id, dotsId));
   expect(
     await call(fx, alice, "/oauth/consent-context", { oauthQuery }, z.unknown()),
   ).toMatchObject({
@@ -857,7 +849,7 @@ test("an expired request on Allow is refused before anything is stored", async (
   const [row] = await f.db
     .select({ connectedAt: externalAssistants.oauthConnectedAt })
     .from(externalAssistants)
-    .where(eq(externalAssistants.id, dotsId));
+    .where(eq(externalAssistants.userAgentId, dotsId));
   expect(row!.connectedAt).toBeNull();
 });
 

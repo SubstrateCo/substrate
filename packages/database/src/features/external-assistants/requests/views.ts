@@ -1,8 +1,11 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
-import type { ExternalRequestView } from "@substrate/contracts/external-assistants";
+import type {
+  ExternalProvider,
+  ExternalRequestView,
+} from "@substrate/contracts/external-assistants";
 
-import { externalAssistants } from "../../../core/actors/external-assistants.schema";
 import { actors } from "../../../core/actors/schema";
+import { userAgents } from "../../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { deletedTargets, requestDetails, requestHidden } from "../../agent-work/views";
@@ -39,9 +42,10 @@ export async function externalRequestViews(
       request: externalRequests,
       agent: {
         actorId: actors.entityId,
-        name: externalAssistants.name,
-        avatar: sql<AgentAvatarCode>`${externalAssistants.avatarCode}`,
-        provider: externalAssistants.provider,
+        name: userAgents.name,
+        avatar: sql<AgentAvatarCode>`${userAgents.avatarCode}`,
+        // A request's agent is of kind external, which has a provider.
+        provider: sql<ExternalProvider>`${userAgents.provider}`,
       },
       conversationName: sql<
         string | null
@@ -63,12 +67,12 @@ export async function externalRequestViews(
       ),
     })
     .from(externalRequests)
-    .innerJoin(externalAssistants, eq(externalAssistants.id, externalRequests.assistantId))
+    .innerJoin(userAgents, eq(userAgents.id, externalRequests.assistantId))
     .innerJoin(
       actors,
       and(
         eq(actors.organizationId, externalRequests.organizationId),
-        eq(actors.externalAssistantId, externalRequests.assistantId),
+        eq(actors.userAgentId, externalRequests.assistantId),
       ),
     )
     .leftJoin(

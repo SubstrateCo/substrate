@@ -1,7 +1,6 @@
 import { taskStatusLabels } from "@substrate/contracts/tasks";
 
 import { activeActorCondition } from "../../../core/actors/access";
-import { externalAssistants } from "../../../core/actors/external-assistants.schema";
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import { user } from "../../../core/authentication/schema";
@@ -12,7 +11,6 @@ import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { messageReferences } from "../../../core/text/references";
 import { liveAgentMember, mentionablePerson, visibleConversations } from "../../messaging/access";
-import { agentOwnerUserId } from "../../messaging/agent-owner";
 import {
   messagingConversations,
   messagingMessages,
@@ -179,13 +177,12 @@ export async function messageAgents(
     ? await db
         .select({
           id: actors.entityId,
-          name: sql<string>`coalesce(${userAgents.name}, ${externalAssistants.name}, 'Agent')`,
+          name: sql<string>`coalesce(${userAgents.name}, 'Agent')`,
           conversationId: messagingConversations.id,
         })
         .from(actors)
         .innerJoin(entities, eq(entities.entityId, actors.entityId))
         .leftJoin(userAgents, eq(userAgents.id, actors.userAgentId))
-        .leftJoin(externalAssistants, eq(externalAssistants.id, actors.externalAssistantId))
         .innerJoin(messagingConversations, mentionedIn(conversationTokens))
         .where(
           and(
@@ -229,11 +226,11 @@ export async function messageAgents(
               ),
               and(
                 eq(actors.organizationId, scope.organizationId),
-                eq(agentOwnerUserId(), scope.userId),
+                eq(userAgents.userId, scope.userId),
                 activeActorCondition(),
                 isNull(entities.deletedAt),
                 visibleConversations(db, {
-                  userId: agentOwnerUserId(),
+                  userId: userAgents.userId,
                   organizationId: scope.organizationId,
                 }),
               ),

@@ -33,7 +33,7 @@ async function claimedTurn(shared = false) {
         id: row!.id,
         name: row!.name,
         instructions: row!.instructions,
-        harness: row!.harness,
+        harness: "claude",
         enabled: false,
         disabledApps: row!.disabledApps,
         substrateGuide: row!.substrateGuide,

@@ -10,7 +10,7 @@ import type {
   ExternalRequestStatus,
 } from "@substrate/contracts/external-assistants";
 
-import { externalAssistants } from "../../../core/actors/external-assistants.schema";
+import { userAgents } from "../../../core/actors/user-agents.schema";
 import { idColumn } from "../../../core/ids";
 import { organization } from "../../../core/organizations/schema";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
@@ -73,7 +73,7 @@ export const externalRequests = pgTable(
     foreignKey({
       name: "external_requests_assistant_fk",
       columns: [table.ownerUserId, table.assistantId],
-      foreignColumns: [externalAssistants.userId, externalAssistants.id],
+      foreignColumns: [userAgents.userId, userAgents.id],
     }).onDelete("cascade"),
     foreignKey({
       name: "external_requests_anchor_fk",

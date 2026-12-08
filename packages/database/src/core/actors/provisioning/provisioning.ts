@@ -1,3 +1,4 @@
+import type { AgentKind } from "@substrate/contracts/agents";
 import { newId } from "@substrate/contracts/ids";
 
 import { AccessDeniedError, ValidationError, violatedConstraint } from "../../../errors";
@@ -12,8 +13,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 
 type ActorInput = { organizationId: string } & (
   | { type: "human"; userId: string }
-  | { type: "agent"; userAgentId?: string; externalAssistantId?: never }
-  | { type: "agent"; externalAssistantId: string; userAgentId?: never }
+  | { type: "agent"; userAgentId?: string }
 );
 
 async function isMember(tx: DatabaseExecutor, input: { organizationId: string; userId: string }) {
@@ -40,7 +40,6 @@ export function createActor(db: DatabaseExecutor, input: ActorInput) {
         type: input.type,
         userId: input.type === "human" ? input.userId : null,
         userAgentId: input.type === "agent" ? input.userAgentId : null,
-        externalAssistantId: input.type === "agent" ? input.externalAssistantId : null,
       })
       .returning();
     if (input.type === "human") {
@@ -76,10 +75,13 @@ async function createOrReadHumanActor(
   }
 }
 
-/** The agent's actor, which `createAgent` creates with it. Only its owner, while a member, reads it. */
+/**
+ * The agent's actor, which `createAgent` creates with it. Only its owner, while a member, reads it.
+ * `kind` limits it to agents of that kind.
+ */
 export async function userAgentActor(
   db: DatabaseExecutor,
-  input: { organizationId: string; userId: string; userAgentId: string },
+  input: { organizationId: string; userId: string; userAgentId: string; kind?: AgentKind },
 ) {
   const [existing] = await db
     .select({ actor: actors })
@@ -92,6 +94,7 @@ export async function userAgentActor(
         eq(userAgents.userId, input.userId),
         eq(userAgents.enabled, true),
         isNull(userAgents.deletedAt),
+        input.kind ? eq(userAgents.kind, input.kind) : undefined,
       ),
     )
     .innerJoin(

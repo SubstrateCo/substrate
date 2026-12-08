@@ -2,9 +2,13 @@ import { actors } from "../../../../core/actors/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import { withRemovalHints } from "../../../realtime/routing";
 import { messagingConversations, messagingParticipants } from "../../schema";
-import { and, eq, inArray, type SQL } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
-async function deleteDirectMessagesWith(tx: DatabaseExecutor, userId: string, agent: SQL) {
+export async function deleteAgentDirectMessages(
+  tx: DatabaseExecutor,
+  userId: string,
+  userAgentId: string,
+) {
   const conversations = await tx
     .select({
       id: messagingConversations.id,
@@ -21,7 +25,7 @@ async function deleteDirectMessagesWith(tx: DatabaseExecutor, userId: string, ag
       and(
         eq(messagingConversations.kind, "agent_dm"),
         eq(messagingConversations.createdBy, userId),
-        agent,
+        eq(actors.userAgentId, userAgentId),
       ),
     );
   if (!conversations.length) return;
@@ -37,21 +41,4 @@ async function deleteDirectMessagesWith(tx: DatabaseExecutor, userId: string, ag
       ),
     { deleted: true },
   );
-}
-
-export function deleteAgentDirectMessages(
-  tx: DatabaseExecutor,
-  userId: string,
-  userAgentId: string,
-) {
-  return deleteDirectMessagesWith(tx, userId, eq(actors.userAgentId, userAgentId));
-}
-
-/** Deletes the owner's direct conversations with a removed external assistant. */
-export function deleteExternalAssistantDirectMessages(
-  tx: DatabaseExecutor,
-  userId: string,
-  externalAssistantId: string,
-) {
-  return deleteDirectMessagesWith(tx, userId, eq(actors.externalAssistantId, externalAssistantId));
 }

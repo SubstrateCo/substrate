@@ -151,7 +151,7 @@ async function ownedAgentRef(
 ): Promise<AgentRef> {
   await requireOwnedAgent(db, identity, userAgentId);
   const owner = { organizationId: identity.organizationId, userId: identity.userId };
-  const actor = await userAgentActor(db, { ...owner, userAgentId });
+  const actor = await userAgentActor(db, { ...owner, userAgentId, kind: "harness" });
   return {
     organizationId: identity.organizationId,
     userAgentId,

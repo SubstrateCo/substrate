@@ -5,7 +5,7 @@ import {
 } from "@substrate/contracts/external-assistants";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { externalAssistants } from "../../../core/actors/external-assistants.schema";
+import { userAgents } from "../../../core/actors/user-agents.schema";
 import { commit, effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { externalWakeChannels } from "./wake.schema";
@@ -63,9 +63,9 @@ export async function eventSubscriptionState(
   assistantId: string,
 ): Promise<ExternalEventSubscriptions> {
   const [row] = await db
-    .select({ summary: eventSubscriptionsOf(externalAssistants.id) })
-    .from(externalAssistants)
-    .where(eq(externalAssistants.id, assistantId));
+    .select({ summary: eventSubscriptionsOf(userAgents.id) })
+    .from(userAgents)
+    .where(eq(userAgents.id, assistantId));
   return row ? eventSubscriptionStatus(row.summary) : { active: 0, refreshBefore: null };
 }
 
@@ -128,9 +128,9 @@ export function subscribeEvents(
 ) {
   return commit(db, async (tx): Promise<EventSubscriptionResult> => {
     await tx
-      .select({ id: externalAssistants.id })
-      .from(externalAssistants)
-      .where(eq(externalAssistants.id, input.assistantId))
+      .select({ id: userAgents.id })
+      .from(userAgents)
+      .where(eq(userAgents.id, input.assistantId))
       .for("update");
     await tx
       .delete(channel)

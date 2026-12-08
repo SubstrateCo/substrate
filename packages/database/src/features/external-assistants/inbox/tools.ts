@@ -306,11 +306,11 @@ export function externalInboxTools(ctx: RepositoryContext, assistant: ExternalAs
           .set({ verifiedAt: sql`now()` })
           .where(
             and(
-              eq(externalAssistants.id, assistant.assistantId),
+              eq(externalAssistants.userAgentId, assistant.assistantId),
               isNull(externalAssistants.verifiedAt),
             ),
           )
-          .returning({ id: externalAssistants.id });
+          .returning({ id: externalAssistants.userAgentId });
         if (verified)
           effectsFor(db).hint({ audience: realtimeKeys.user(assistant.userId), domain: "agents" });
       }

@@ -9,7 +9,6 @@ import {
 import type { AgentAlert } from "@substrate/contracts/attention";
 import { alertsAllowed } from "@substrate/contracts/notifications/alerts";
 
-import { externalAssistants } from "../../core/actors/external-assistants.schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../core/executor";
 import { routinesAwaitingApproval } from "../agent-work/routines/awaiting-approval";
@@ -75,20 +74,14 @@ const recovery = (key: string, agentName: string, body: string, createdAt: strin
  * workspaces, never on the amount of work.
  */
 export async function agentWorkAlerts(db: DatabaseExecutor, userId: string): Promise<AgentAlert[]> {
-  // Every alert is about one of the person's agents or external assistants: without one there is
-  // nothing to read. One statement asks for both.
-  const [owned] = await db.execute<{ agents: boolean; assistants: boolean }>(sql`SELECT
-    EXISTS (${db
-      .select({ id: userAgents.id })
-      .from(userAgents)
-      .where(and(eq(userAgents.userId, userId), isNull(userAgents.deletedAt)))}) AS agents,
-    EXISTS (${db
-      .select({ id: externalAssistants.id })
-      .from(externalAssistants)
-      .where(
-        and(eq(externalAssistants.userId, userId), isNull(externalAssistants.deletedAt)),
-      )}) AS assistants`);
-  if (!owned?.agents && !owned?.assistants) return [];
+  // Every alert is about one of the person's agents, of either kind: without one there is nothing
+  // to read. The same statement tells whether one is external, whose requests are read then.
+  const [owned] = await db
+    .select({ assistants: sql<boolean>`bool_or(${userAgents.kind} = 'external')` })
+    .from(userAgents)
+    .where(and(eq(userAgents.userId, userId), isNull(userAgents.deletedAt)))
+    .having(sql`count(*) > 0`);
+  if (!owned) return [];
   const workspaces = await attentionWorkspaces(db, userId);
   if (!workspaces.length) return [];
   const organizationIds = workspaces.map((workspace) => workspace.organizationId);

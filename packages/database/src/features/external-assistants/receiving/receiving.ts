@@ -9,7 +9,7 @@ import type {
 } from "@substrate/contracts/external-assistants/tools";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { externalAssistants } from "../../../core/actors/external-assistants.schema";
+import { userAgents } from "../../../core/actors/user-agents.schema";
 import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { ConflictError } from "../../../errors";
@@ -101,9 +101,9 @@ export function externalReceivingTools(
   const base = options.signalBaseUrl.replace(/\/+$/, "");
   async function status(tx: DatabaseExecutor): Promise<SignalUrlStatus> {
     const [row] = await tx
-      .select({ status: signalUrlStatusOf(externalAssistants.id) })
-      .from(externalAssistants)
-      .where(eq(externalAssistants.id, assistant.assistantId));
+      .select({ status: signalUrlStatusOf(userAgents.id) })
+      .from(userAgents)
+      .where(eq(userAgents.id, assistant.assistantId));
     return row?.status ?? "missing";
   }
   return {
@@ -238,13 +238,13 @@ export async function readSignal(
     .select({
       endedReason: url.endedReason,
       live: sql<boolean>`${url.endedAt} IS NULL`,
-      enabled: externalAssistants.enabled,
+      enabled: userAgents.enabled,
       newest: sql<
         string | null
-      >`CASE WHEN ${url.endedAt} IS NULL AND ${externalAssistants.enabled} THEN ${newest} END`,
+      >`CASE WHEN ${url.endedAt} IS NULL AND ${userAgents.enabled} THEN ${newest} END`,
     })
     .from(url)
-    .innerJoin(externalAssistants, eq(externalAssistants.id, url.assistantId))
+    .innerJoin(userAgents, eq(userAgents.id, url.assistantId))
     .where(and(eq(url.tokenHash, tokenHash), or(isNull(url.endedAt), gt(url.endedAt, endedKept))));
   if (!row) return { status: 404 };
   if (!row.live) {

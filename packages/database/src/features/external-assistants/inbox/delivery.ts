@@ -2,8 +2,8 @@ import type { InboxReason, InboxSourceRef } from "@substrate/contracts/external-
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import { recordTypes, type EntityType, type RecordType } from "@substrate/contracts/records";
 
-import { externalAssistants } from "../../../core/actors/external-assistants.schema";
 import { actors } from "../../../core/actors/schema";
+import { userAgents } from "../../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
@@ -25,14 +25,32 @@ import { z } from "zod";
  * The assistant a delivery is for, with what decides whether it receives work. `responsibleColumns`
  * names one when a record now has one.
  */
-export const responsibleAssistant = z.object({
+export const deliveryAssistant = z.object({
   assistantId: z.string(),
   actorId: z.string(),
   ownerUserId: z.string(),
   enabled: z.boolean(),
   deleted: z.boolean(),
 });
-export type DeliveryAssistant = z.infer<typeof responsibleAssistant>;
+export type DeliveryAssistant = z.infer<typeof deliveryAssistant>;
+
+/** The external agent that `responsibleColumns` names; a harness agent is admitted instead. */
+const responsibleExternal = z
+  .object({
+    kind: z.literal("external"),
+    userAgentId: z.string(),
+    actorId: z.string(),
+    ownerUserId: z.string(),
+    enabled: z.boolean(),
+  })
+  .transform(({ userAgentId, actorId, ownerUserId, enabled }) => ({
+    assistantId: userAgentId,
+    actorId,
+    ownerUserId,
+    enabled,
+    // responsibleColumns reads only agents that are not deleted.
+    deleted: false,
+  }));
 
 /** A change that made an assistant responsible for a record. `changedByUserId` is null for an agent. */
 export type ExternalRecordTrigger = {
@@ -178,20 +196,23 @@ export async function deliverMessageToExternal(
   // live, active agent member, of the author, and for a discussion one its owner can read.
   const candidates = await db
     .select({
-      assistantId: externalAssistants.id,
+      assistantId: userAgents.id,
       actorId: actors.entityId,
-      ownerUserId: externalAssistants.userId,
-      enabled: externalAssistants.enabled,
-      deleted: sql<boolean>`${externalAssistants.deletedAt} IS NOT NULL`,
+      ownerUserId: userAgents.userId,
+      enabled: userAgents.enabled,
+      deleted: sql<boolean>`${userAgents.deletedAt} IS NOT NULL`,
     })
     .from(messagingParticipants)
     .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
-    .innerJoin(externalAssistants, eq(externalAssistants.id, actors.externalAssistantId))
+    .innerJoin(
+      userAgents,
+      and(eq(userAgents.id, actors.userAgentId), eq(userAgents.kind, "external")),
+    )
     .where(
       and(
         liveAgentMember(message.conversationId),
         eq(actors.organizationId, scope.organizationId),
-        eq(externalAssistants.userId, scope.userId),
+        eq(userAgents.userId, scope.userId),
         direct ? undefined : inArray(actors.entityId, [...mentioned]),
         conversationKind === "discussion"
           ? exists(
@@ -202,7 +223,7 @@ export async function deliverMessageToExternal(
                   and(
                     eq(messagingConversations.id, message.conversationId),
                     visibleConversations(db, {
-                      userId: externalAssistants.userId,
+                      userId: userAgents.userId,
                       organizationId: actors.organizationId,
                     }),
                   ),
@@ -243,7 +264,7 @@ export type RecordedEvent = {
   entityId: string;
   entityType: EntityType;
   action: string;
-  responsibleAssistant: unknown;
+  responsibleAgent: unknown;
   changedByUserId: string | null;
 };
 
@@ -260,7 +281,7 @@ export function responsibleDeliveries(
     const changed = record.responsible?.changed;
     if (changed === undefined || (event.action !== "created" && event.action !== changed))
       return [];
-    const assistant = responsibleAssistant.safeParse(event.responsibleAssistant);
+    const assistant = responsibleExternal.safeParse(event.responsibleAgent);
     if (!assistant.success) return [];
     const decision = decideExternalDelivery({
       type: "record",

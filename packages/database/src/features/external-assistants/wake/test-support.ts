@@ -1,4 +1,4 @@
-import { externalAssistants } from "../../../schema";
+import { userAgents } from "../../../schema";
 import type { setupDatabase } from "../../../testing/database/database";
 import { externalAssistant } from "../inbox/test-support";
 import { externalWakeChannels, externalWakeDeliveries } from "./wake.schema";
@@ -10,9 +10,9 @@ type Fixture = ReturnType<typeof setupDatabase>;
 export async function grokAssistant(f: Fixture, name = "Grok") {
   const assistant = await externalAssistant(f, "alice", name);
   await f.db
-    .update(externalAssistants)
+    .update(userAgents)
     .set({ provider: "grok_bot" })
-    .where(eq(externalAssistants.id, assistant.id));
+    .where(eq(userAgents.id, assistant.id));
   return { ...assistant, identity: { ...assistant.identity, provider: "grok_bot" as const } };
 }
 

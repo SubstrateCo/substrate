@@ -1,6 +1,9 @@
+import type { ExternalProvider } from "@substrate/contracts/external-assistants";
+
 import { activeActorCondition } from "../../../core/actors/access";
 import { externalAssistants } from "../../../core/actors/external-assistants.schema";
 import { actors } from "../../../core/actors/schema";
+import { userAgents } from "../../../core/actors/user-agents.schema";
 import { apikey } from "../../../core/authentication/api-keys.schema";
 import { user } from "../../../core/authentication/schema";
 import { entities } from "../../../core/entities/schema";
@@ -11,17 +14,19 @@ import type { SelectedFields } from "drizzle-orm/pg-core";
 
 /** What every credential kind resolves to: `ExternalAssistantIdentity`. */
 export const externalIdentityColumns = {
-  assistantId: externalAssistants.id,
-  userId: externalAssistants.userId,
-  organizationId: externalAssistants.organizationId,
+  assistantId: userAgents.id,
+  userId: userAgents.userId,
+  organizationId: userAgents.organizationId,
   actorEntityId: actors.entityId,
-  provider: externalAssistants.provider,
-  name: externalAssistants.name,
-  disabledApps: externalAssistants.disabledApps,
+  // The connection row exists only for an agent of kind external, which has a provider.
+  provider: sql<ExternalProvider>`${userAgents.provider}`,
+  name: userAgents.name,
+  disabledApps: userAgents.disabledApps,
 };
 
 /**
- * One read of a live assistant's identity: it is on and not removed, and its actor is active, so
+ * One read of a live assistant's identity: its agent of kind external, with its connection, is on
+ * and not removed, and its actor is active, so
  * its owner is still a member (`activeActorCondition`). A credential kind adds its own columns,
  * joins and `condition`, so a key and an OAuth token resolve the same identity the same way.
  */
@@ -31,12 +36,13 @@ export function selectLiveExternalAssistant<Extra extends SelectedFields>(
 ) {
   return db
     .select({ ...externalIdentityColumns, ...extra })
-    .from(externalAssistants)
+    .from(userAgents)
+    .innerJoin(externalAssistants, eq(externalAssistants.userAgentId, userAgents.id))
     .innerJoin(
       actors,
       and(
-        eq(actors.organizationId, externalAssistants.organizationId),
-        eq(actors.externalAssistantId, externalAssistants.id),
+        eq(actors.organizationId, userAgents.organizationId),
+        eq(actors.userAgentId, userAgents.id),
       ),
     )
     .innerJoin(
@@ -53,8 +59,8 @@ export function selectLiveExternalAssistant<Extra extends SelectedFields>(
 /** The live-assistant condition of `selectLiveExternalAssistant`, with the caller's own. */
 export function liveExternalAssistant(condition: SQL | undefined) {
   return and(
-    eq(externalAssistants.enabled, true),
-    isNull(externalAssistants.deletedAt),
+    eq(userAgents.enabled, true),
+    isNull(userAgents.deletedAt),
     activeActorCondition(),
     condition,
   );
@@ -82,14 +88,11 @@ export async function authenticateLiveExternalAssistant(
 ): Promise<AuthenticatedExternalAssistant | null> {
   let query = selectLiveExternalAssistant(db, {
     lastSeenAt: externalAssistants.lastSeenAt,
-  }).innerJoin(user, and(eq(user.id, externalAssistants.userId), eq(user.emailVerified, true)));
+  }).innerJoin(user, and(eq(user.id, userAgents.userId), eq(user.emailVerified, true)));
   if (match.via === "key")
     query = query.innerJoin(
       apikey,
-      and(
-        eq(apikey.id, externalAssistants.apiKeyId),
-        eq(apikey.referenceId, externalAssistants.userId),
-      ),
+      and(eq(apikey.id, externalAssistants.apiKeyId), eq(apikey.referenceId, userAgents.userId)),
     );
   const [row] = await query.where(liveExternalAssistant(match.condition));
   if (!row) return null;
@@ -101,7 +104,7 @@ export async function authenticateLiveExternalAssistant(
     .set({ lastSeenAt: sql`now()` })
     .where(
       and(
-        eq(externalAssistants.id, identity.assistantId),
+        eq(externalAssistants.userAgentId, identity.assistantId),
         or(
           isNull(externalAssistants.lastSeenAt),
           lt(externalAssistants.lastSeenAt, sql`now() - interval '1 minute'`),

@@ -4,7 +4,7 @@ import type {
   WakeDeliveryStatus,
 } from "@substrate/contracts/external-assistants";
 
-import { externalAssistants } from "../../../core/actors/external-assistants.schema";
+import { userAgents } from "../../../core/actors/user-agents.schema";
 import { idColumn } from "../../../core/ids";
 import { externalInboxItems } from "../inbox/inbox.schema";
 import { sql } from "drizzle-orm";
@@ -31,7 +31,7 @@ export const externalWakeChannels = pgTable(
     id: idColumn(),
     assistantId: uuid("assistant_id")
       .notNull()
-      .references(() => externalAssistants.id, { onDelete: "cascade" }),
+      .references(() => userAgents.id, { onDelete: "cascade" }),
     kind: text("kind").$type<WakeDeliveryKind>().notNull(),
     url: text("url").notNull(),
     secretCiphertext: text("secret_ciphertext").notNull(),

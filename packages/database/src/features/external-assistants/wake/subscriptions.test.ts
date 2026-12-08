@@ -1,7 +1,7 @@
 import { eventSubscriptionLimits } from "@substrate/contracts/external-assistants";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { externalAssistants } from "../../../schema";
+import { externalAssistants, userAgents } from "../../../schema";
 import { setupDatabase } from "../../../testing/database/database";
 import { disconnectExternalOAuth } from "../identity/oauth-connection";
 import { createExternalAssistantRepository } from "../identity/repository";
@@ -24,9 +24,13 @@ const f = setupDatabase();
 async function dotsAssistant() {
   const assistant = await externalAssistant(f, "alice", "Dots");
   await f.db
+    .update(userAgents)
+    .set({ provider: "openai_dots" })
+    .where(eq(userAgents.id, assistant.id));
+  await f.db
     .update(externalAssistants)
-    .set({ provider: "openai_dots", oauthConnectedAt: new Date(Date.now() - 60_000) })
-    .where(eq(externalAssistants.id, assistant.id));
+    .set({ oauthConnectedAt: new Date(Date.now() - 60_000) })
+    .where(eq(externalAssistants.userAgentId, assistant.id));
   return assistant;
 }
 

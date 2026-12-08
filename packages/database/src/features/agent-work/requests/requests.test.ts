@@ -570,7 +570,7 @@ test("a proposal shows only while its target is visible, and the view checks con
     query.includes('"agent_requests"."target_basis"'),
   )!;
   expect(statement.match(/"discussion_viewer_entity"\."deleted_at" is null/g)).toHaveLength(1);
-  expect(statement.length).toBeLessThan(18_000);
+  expect(statement.length).toBeLessThan(17_000);
 });
 
 test("a request in a conversation the owner left shows no name or ID", async () => {

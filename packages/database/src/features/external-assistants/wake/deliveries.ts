@@ -6,7 +6,7 @@ import type {
 } from "@substrate/contracts/external-assistants";
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
-import { externalAssistants } from "../../../core/actors/external-assistants.schema";
+import { userAgents } from "../../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { externalInboxItems } from "../inbox/inbox.schema";
 import { channelOutcome } from "./channels";
@@ -73,7 +73,7 @@ export async function loadWake(
       kind: externalWakeChannels.kind,
       url: externalWakeChannels.url,
       secretCiphertext: externalWakeChannels.secretCiphertext,
-      assistantId: externalAssistants.id,
+      assistantId: userAgents.id,
       itemId: externalInboxItems.id,
       reason: externalInboxItems.reason,
       sourceRef: externalInboxItems.sourceRef,
@@ -82,18 +82,18 @@ export async function loadWake(
     })
     .from(externalWakeChannels)
     .innerJoin(
-      externalAssistants,
+      userAgents,
       and(
-        eq(externalAssistants.id, externalWakeChannels.assistantId),
-        eq(externalAssistants.enabled, true),
-        isNull(externalAssistants.deletedAt),
+        eq(userAgents.id, externalWakeChannels.assistantId),
+        eq(userAgents.enabled, true),
+        isNull(userAgents.deletedAt),
       ),
     )
     .innerJoin(
       externalInboxItems,
       and(
         eq(externalInboxItems.id, claimed.itemId),
-        eq(externalInboxItems.assistantId, externalAssistants.id),
+        eq(externalInboxItems.assistantId, userAgents.id),
         eq(externalInboxItems.state, "unhandled"),
       ),
     )
@@ -165,8 +165,8 @@ export async function finishWake(
       ended_at = ${set.endedAt}
     FROM finished WHERE ${channel.id} = finished.channel_id
     RETURNING
-      (SELECT ${externalAssistants.userId} FROM ${externalAssistants}
-        WHERE ${externalAssistants.id} = ${channel.assistantId}) AS "userId",
+      (SELECT ${userAgents.userId} FROM ${userAgents}
+        WHERE ${userAgents.id} = ${channel.assistantId}) AS "userId",
       (old.last_status IS DISTINCT FROM new.last_status
         OR old.verified_at IS DISTINCT FROM new.verified_at
         OR old.ended_at IS DISTINCT FROM new.ended_at) AS changed

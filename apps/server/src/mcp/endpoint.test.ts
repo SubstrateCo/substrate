@@ -372,7 +372,7 @@ test("another assistant's key on an assistant's URL marks nothing seen and annou
       await f.db
         .select({ at: externalAssistants.lastSeenAt })
         .from(externalAssistants)
-        .where(eq(externalAssistants.id, other.id))
+        .where(eq(externalAssistants.userAgentId, other.id))
     )[0]!.at;
   const wrong = await post(
     app,

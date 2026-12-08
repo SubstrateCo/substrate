@@ -10,13 +10,13 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { AccessDeniedError, AppDisabledError, ValidationError } from "../../../errors";
 import {
   entities,
-  externalAssistants,
   idempotentRequests,
   member,
   messagingMessages,
   notificationPreferences,
   organizationApps,
   tasks,
+  userAgents,
 } from "../../../schema";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
@@ -148,9 +148,9 @@ test("a tool of an app that is off for the organization or for the assistant is 
   // Tasks stay on for the organization; only the assistant goes without them.
   const withoutTasks = { ...assistant.identity, disabledApps: ["tasks" as const] };
   await f.db
-    .update(externalAssistants)
+    .update(userAgents)
     .set({ disabledApps: ["tasks"] })
-    .where(eq(externalAssistants.id, assistant.id));
+    .where(eq(userAgents.id, assistant.id));
   for (const attempt of [input, { title: 42 }])
     expect(await rejection(call(withoutTasks, "create_task", attempt))).toBeInstanceOf(
       AppDisabledError,

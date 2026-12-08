@@ -1,4 +1,5 @@
 import { externalAssistants } from "../../../core/actors/external-assistants.schema";
+import { userAgents } from "../../../core/actors/user-agents.schema";
 import {
   oauthClient,
   oauthClientResource,
@@ -45,7 +46,7 @@ const connectedAt = async (id: string) =>
     await f.db
       .select({ at: externalAssistants.oauthConnectedAt })
       .from(externalAssistants)
-      .where(eq(externalAssistants.id, id))
+      .where(eq(externalAssistants.userAgentId, id))
   )[0]?.at ?? null;
 
 test("a resource is registered once, and only for a live assistant of an OAuth provider", async () => {
@@ -80,10 +81,7 @@ test("a token is accepted only from the consent instant on, for the owner, while
   expect(await f.db.select().from(oauthClientResource)).toMatchObject([
     { clientId, resourceId: assistant.identifier },
   ]);
-  await f.db
-    .update(externalAssistants)
-    .set({ enabled: false })
-    .where(eq(externalAssistants.id, assistant.id));
+  await f.db.update(userAgents).set({ enabled: false }).where(eq(userAgents.id, assistant.id));
   expect(await token("alice", at)).toBeNull();
 });
 
@@ -107,7 +105,7 @@ test("a token costs what a key costs, and a new connection is not seen until its
       await f.db
         .select({ at: externalAssistants.lastSeenAt })
         .from(externalAssistants)
-        .where(eq(externalAssistants.id, assistant.id))
+        .where(eq(externalAssistants.userAgentId, assistant.id))
     )[0]!.at;
   // Asking again while connected keeps the connection, and so its last seen.
   await recordExternalOAuthConsent(f.db, input);
@@ -122,7 +120,7 @@ test("a token costs what a key costs, and a new connection is not seen until its
   await f.db
     .update(externalAssistants)
     .set({ lastSeenAt: new Date() })
-    .where(eq(externalAssistants.id, assistant.id));
+    .where(eq(externalAssistants.userAgentId, assistant.id));
   await recordExternalOAuthConsent(f.db, input);
   expect(await lastSeen()).toBeNull();
 });

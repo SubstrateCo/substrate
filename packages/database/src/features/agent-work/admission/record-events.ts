@@ -1,17 +1,14 @@
-import {
-  entityTypes,
-  recordTypes,
-  type EntityType,
-  type RecordType,
-} from "@substrate/contracts/records";
+import { entityTypes, recordTypes, type RecordType } from "@substrate/contracts/records";
 
-import { externalAssistants } from "../../../core/actors/external-assistants.schema";
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import { entities } from "../../../core/entities/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { entityActivity } from "../../activity/schema";
-import { deliverResponsibleToExternal } from "../../external-assistants/inbox/delivery";
+import {
+  deliverResponsibleToExternal,
+  type RecordedEvent,
+} from "../../external-assistants/inbox/delivery";
 import { admit, type AdmissionAgent } from "./admission";
 import { getTableName, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -28,9 +25,9 @@ const responsibleActions = [
 ];
 
 /**
- * Columns for the activity insert's RETURNING: the agent or external assistant now responsible for
- * the record and the user who made the change. They are read in the insert itself, so a write that names no agent
- * costs no extra query.
+ * Columns for the activity insert's RETURNING: the agent now responsible for the record, of either
+ * kind, and the user who made the change. They are read in the insert itself, so a write that
+ * names no agent costs no extra query.
  */
 export function responsibleColumns(activity: typeof entityActivity) {
   // Drizzle leaves column references unqualified in an insert's RETURNING, so the subqueries name
@@ -42,24 +39,14 @@ export function responsibleColumns(activity: typeof entityActivity) {
   )})`;
   return {
     responsibleAgent: sql<unknown>`CASE WHEN ${when} THEN (
-      SELECT json_build_object('actorId', ra.entity_id, 'userAgentId', ua.id,
-        'ownerUserId', ua.user_id)
+      SELECT json_build_object('kind', ua.kind, 'actorId', ra.entity_id, 'userAgentId', ua.id,
+        'ownerUserId', ua.user_id, 'enabled', ua.enabled)
       FROM ${entities} re
       JOIN ${actors} ra ON ra.organization_id = re.organization_id
         AND ra.entity_id = re.responsible_actor_entity_id
       JOIN ${userAgents} ua ON ua.id = ra.user_agent_id AND ua.deleted_at IS NULL
       WHERE re.organization_id = ${row("organization_id")}
         AND re.entity_id = ${row("entity_id")} AND re.deleted_at IS NULL
-    ) END`,
-    responsibleAssistant: sql<unknown>`CASE WHEN ${when} THEN (
-      SELECT json_build_object('assistantId', xa.id, 'actorId', xr.entity_id,
-        'ownerUserId', xa.user_id, 'enabled', xa.enabled, 'deleted', xa.deleted_at IS NOT NULL)
-      FROM ${entities} xe
-      JOIN ${actors} xr ON xr.organization_id = xe.organization_id
-        AND xr.entity_id = xe.responsible_actor_entity_id
-      JOIN ${externalAssistants} xa ON xa.id = xr.external_assistant_id
-      WHERE xe.organization_id = ${row("organization_id")}
-        AND xe.entity_id = ${row("entity_id")} AND xe.deleted_at IS NULL
     ) END`,
     changedByUserId: sql<string | null>`CASE WHEN ${when} THEN (
       SELECT ca.user_id FROM ${actors} ca
@@ -69,22 +56,16 @@ export function responsibleColumns(activity: typeof entityActivity) {
   };
 }
 
-/** The agent that `responsibleColumns` names, when the record now has one. */
+/**
+ * The harness agent that `responsibleColumns` names, when the record now has one. An external agent
+ * gets the change as an inbox item instead (`responsibleDeliveries`).
+ */
 export const responsibleAgent = z.object({
+  kind: z.literal("harness"),
   actorId: z.string(),
   userAgentId: z.string(),
   ownerUserId: z.string(),
 });
-
-type RecordedEvent = {
-  id: string;
-  entityId: string;
-  entityType: EntityType;
-  action: string;
-  responsibleAgent: unknown;
-  responsibleAssistant: unknown;
-  changedByUserId: string | null;
-};
 
 /**
  * Admits a record_event item for each recorded event that made an agent responsible for a record:
@@ -103,7 +84,8 @@ export async function admitResponsibleChanges(
       return [];
     const agent = responsibleAgent.safeParse(event.responsibleAgent);
     if (!agent.success) return [];
-    const responsible: AdmissionAgent = { ...agent.data, organizationId };
+    const { kind: _, ...named } = agent.data;
+    const responsible: AdmissionAgent = { ...named, organizationId };
     return [
       {
         type: "record" as const,

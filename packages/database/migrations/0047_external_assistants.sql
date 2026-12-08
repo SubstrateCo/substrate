@@ -161,25 +161,13 @@ CREATE TABLE "oauth_resource" (
 );
 --> statement-breakpoint
 CREATE TABLE "external_assistants" (
-	"id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL,
-	"user_id" text NOT NULL,
-	"organization_id" text NOT NULL,
-	"provider" text NOT NULL,
-	"name" text NOT NULL,
+	"user_agent_id" uuid PRIMARY KEY NOT NULL,
 	"label" text,
-	"instructions" text DEFAULT '' NOT NULL,
-	"avatar_code" text NOT NULL,
-	"enabled" boolean DEFAULT true NOT NULL,
-	"disabled_apps" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"verified_at" timestamp with time zone,
 	"oauth_connected_at" timestamp with time zone,
 	"api_key_id" text,
 	"last_seen_at" timestamp with time zone,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"deleted_at" timestamp with time zone,
-	CONSTRAINT "external_assistants_owner_id_unique" UNIQUE("user_id","id"),
-	CONSTRAINT "external_assistants_api_key_unique" UNIQUE("api_key_id"),
-	CONSTRAINT "external_assistants_avatar_code_check" CHECK ("external_assistants"."avatar_code" ~ '^1[0-9a-z]{5}$')
+	CONSTRAINT "external_assistants_api_key_unique" UNIQUE("api_key_id")
 );
 --> statement-breakpoint
 CREATE TABLE "external_inbox_items" (
@@ -287,8 +275,9 @@ CREATE TABLE "external_requests" (
 	CONSTRAINT "external_requests_place_check" CHECK ("external_requests"."conversation_id" IS NOT NULL OR ("external_requests"."anchor_message_id" IS NULL AND "external_requests"."thread_id" IS NULL))
 );
 --> statement-breakpoint
-ALTER TABLE "actors" ADD COLUMN "external_assistant_id" uuid;--> statement-breakpoint
-ALTER TABLE "actors" ADD CONSTRAINT "actors_organization_external_assistant_unique" UNIQUE("organization_id","external_assistant_id");--> statement-breakpoint
+ALTER TABLE "user_agents" ALTER COLUMN "harness" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "user_agents" ADD COLUMN "kind" text DEFAULT 'harness' NOT NULL;--> statement-breakpoint
+ALTER TABLE "user_agents" ADD COLUMN "provider" text;--> statement-breakpoint
 ALTER TABLE "oauth_access_token" ADD CONSTRAINT "oauth_access_token_client_id_oauth_client_client_id_fk" FOREIGN KEY ("client_id") REFERENCES "public"."oauth_client"("client_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "oauth_access_token" ADD CONSTRAINT "oauth_access_token_session_id_session_id_fk" FOREIGN KEY ("session_id") REFERENCES "public"."session"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "oauth_access_token" ADD CONSTRAINT "oauth_access_token_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -301,24 +290,23 @@ ALTER TABLE "oauth_consent" ADD CONSTRAINT "oauth_consent_user_id_user_id_fk" FO
 ALTER TABLE "oauth_refresh_token" ADD CONSTRAINT "oauth_refresh_token_client_id_oauth_client_client_id_fk" FOREIGN KEY ("client_id") REFERENCES "public"."oauth_client"("client_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "oauth_refresh_token" ADD CONSTRAINT "oauth_refresh_token_session_id_session_id_fk" FOREIGN KEY ("session_id") REFERENCES "public"."session"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "oauth_refresh_token" ADD CONSTRAINT "oauth_refresh_token_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "external_assistants" ADD CONSTRAINT "external_assistants_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "external_assistants" ADD CONSTRAINT "external_assistants_organization_id_organization_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organization"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "external_assistants" ADD CONSTRAINT "external_assistants_user_agent_id_user_agents_id_fk" FOREIGN KEY ("user_agent_id") REFERENCES "public"."user_agents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "external_assistants" ADD CONSTRAINT "external_assistants_api_key_id_apikey_id_fk" FOREIGN KEY ("api_key_id") REFERENCES "public"."apikey"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "external_inbox_items" ADD CONSTRAINT "external_inbox_items_organization_id_organization_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organization"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "external_inbox_items" ADD CONSTRAINT "external_inbox_items_assistant_id_external_assistants_id_fk" FOREIGN KEY ("assistant_id") REFERENCES "public"."external_assistants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "external_signal_urls" ADD CONSTRAINT "external_signal_urls_assistant_id_external_assistants_id_fk" FOREIGN KEY ("assistant_id") REFERENCES "public"."external_assistants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "external_wake_channels" ADD CONSTRAINT "external_wake_channels_assistant_id_external_assistants_id_fk" FOREIGN KEY ("assistant_id") REFERENCES "public"."external_assistants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "external_inbox_items" ADD CONSTRAINT "external_inbox_items_assistant_id_user_agents_id_fk" FOREIGN KEY ("assistant_id") REFERENCES "public"."user_agents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "external_signal_urls" ADD CONSTRAINT "external_signal_urls_assistant_id_user_agents_id_fk" FOREIGN KEY ("assistant_id") REFERENCES "public"."user_agents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "external_wake_channels" ADD CONSTRAINT "external_wake_channels_assistant_id_user_agents_id_fk" FOREIGN KEY ("assistant_id") REFERENCES "public"."user_agents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "external_wake_deliveries" ADD CONSTRAINT "external_wake_deliveries_channel_id_external_wake_channels_id_fk" FOREIGN KEY ("channel_id") REFERENCES "public"."external_wake_channels"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "external_wake_deliveries" ADD CONSTRAINT "external_wake_deliveries_item_id_external_inbox_items_id_fk" FOREIGN KEY ("item_id") REFERENCES "public"."external_inbox_items"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "external_subscriptions" ADD CONSTRAINT "external_subscriptions_organization_id_organization_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organization"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "external_subscriptions" ADD CONSTRAINT "external_subscriptions_assistant_id_external_assistants_id_fk" FOREIGN KEY ("assistant_id") REFERENCES "public"."external_assistants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "external_subscriptions" ADD CONSTRAINT "external_subscriptions_actor_fk" FOREIGN KEY ("organization_id","assistant_id") REFERENCES "public"."actors"("organization_id","external_assistant_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "external_subscriptions" ADD CONSTRAINT "external_subscriptions_assistant_id_user_agents_id_fk" FOREIGN KEY ("assistant_id") REFERENCES "public"."user_agents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "external_subscriptions" ADD CONSTRAINT "external_subscriptions_actor_fk" FOREIGN KEY ("organization_id","assistant_id") REFERENCES "public"."actors"("organization_id","user_agent_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "external_subscriptions" ADD CONSTRAINT "external_subscriptions_scope_entity_fk" FOREIGN KEY ("organization_id","scope_entity_id") REFERENCES "public"."entities"("organization_id","entity_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "external_subscriptions" ADD CONSTRAINT "external_subscriptions_scope_conversation_fk" FOREIGN KEY ("organization_id","scope_conversation_id") REFERENCES "public"."messaging_conversations"("organization_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "external_requests" ADD CONSTRAINT "external_requests_organization_id_organization_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organization"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "external_requests" ADD CONSTRAINT "external_requests_conversation_id_messaging_conversations_id_fk" FOREIGN KEY ("conversation_id") REFERENCES "public"."messaging_conversations"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "external_requests" ADD CONSTRAINT "external_requests_source_item_id_external_inbox_items_id_fk" FOREIGN KEY ("source_item_id") REFERENCES "public"."external_inbox_items"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "external_requests" ADD CONSTRAINT "external_requests_assistant_fk" FOREIGN KEY ("owner_user_id","assistant_id") REFERENCES "public"."external_assistants"("user_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "external_requests" ADD CONSTRAINT "external_requests_assistant_fk" FOREIGN KEY ("owner_user_id","assistant_id") REFERENCES "public"."user_agents"("user_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "external_requests" ADD CONSTRAINT "external_requests_anchor_fk" FOREIGN KEY ("conversation_id","anchor_message_id") REFERENCES "public"."messaging_messages"("conversation_id","id") ON DELETE cascade ON UPDATE cascade;--> statement-breakpoint
 ALTER TABLE "external_requests" ADD CONSTRAINT "external_requests_thread_fk" FOREIGN KEY ("conversation_id","thread_id") REFERENCES "public"."messaging_messages"("conversation_id","id") ON DELETE cascade ON UPDATE cascade;--> statement-breakpoint
 CREATE INDEX "apikey_reference_idx" ON "apikey" USING btree ("reference_id");--> statement-breakpoint
@@ -344,6 +332,7 @@ CREATE INDEX "external_requests_assistant_idx" ON "external_requests" USING btre
 CREATE INDEX "external_requests_conversation_idx" ON "external_requests" USING btree ("conversation_id","created_at");--> statement-breakpoint
 CREATE INDEX "external_requests_anchor_idx" ON "external_requests" USING btree ("anchor_message_id") WHERE "external_requests"."anchor_message_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "external_requests_thread_idx" ON "external_requests" USING btree ("thread_id") WHERE "external_requests"."thread_id" IS NOT NULL;--> statement-breakpoint
-ALTER TABLE "actors" ADD CONSTRAINT "actors_external_assistant_id_external_assistants_id_fk" FOREIGN KEY ("external_assistant_id") REFERENCES "public"."external_assistants"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "actors" ADD CONSTRAINT "actors_external_assistant_type_check" CHECK ("actors"."external_assistant_id" IS NULL OR "actors"."type" = 'agent');--> statement-breakpoint
-ALTER TABLE "actors" ADD CONSTRAINT "actors_agent_identity_check" CHECK ("actors"."user_agent_id" IS NULL OR "actors"."external_assistant_id" IS NULL);
+ALTER TABLE "user_agents" ADD CONSTRAINT "user_agents_kind_check" CHECK (("user_agents"."kind" = 'harness') = ("user_agents"."harness" IS NOT NULL)
+        AND ("user_agents"."kind" = 'external') = ("user_agents"."provider" IS NOT NULL)
+        AND ("user_agents"."kind" = 'harness' OR ("user_agents"."home_device_id" IS NULL
+          AND "user_agents"."model" IS NULL AND "user_agents"."memory_model" IS NULL)));

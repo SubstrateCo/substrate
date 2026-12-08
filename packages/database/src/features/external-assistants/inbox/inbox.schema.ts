@@ -4,7 +4,7 @@ import type {
   InboxState,
 } from "@substrate/contracts/external-assistants";
 
-import { externalAssistants } from "../../../core/actors/external-assistants.schema";
+import { userAgents } from "../../../core/actors/user-agents.schema";
 import { idColumn } from "../../../core/ids";
 import { organization } from "../../../core/organizations/schema";
 import { index, integer, jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
@@ -24,7 +24,7 @@ export const externalInboxItems = pgTable(
     // external_assistants has no unique(organization_id, id) for a composite key.
     assistantId: uuid("assistant_id")
       .notNull()
-      .references(() => externalAssistants.id, { onDelete: "cascade" }),
+      .references(() => userAgents.id, { onDelete: "cascade" }),
     reason: text("reason").$type<InboxReason>().notNull(),
     sourceRef: jsonb("source_ref").$type<InboxSourceRef>().notNull(),
     /** The cause, such as `message:<messageId>`: one item per assistant and cause. */

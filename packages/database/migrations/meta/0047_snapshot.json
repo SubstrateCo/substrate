@@ -1,5 +1,5 @@
 {
-  "id": "57f05657-491f-4a62-936b-1e51b5c09294",
+  "id": "d0a906a6-adba-4147-b670-9044ceb8788b",
   "prevId": "1275bf57-4999-46fc-91ef-4764aae859f1",
   "version": "7",
   "dialect": "postgresql",
@@ -2618,181 +2618,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.external_assistants": {
-      "name": "external_assistants",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "uuidv7()"
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "provider": {
-          "name": "provider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "label": {
-          "name": "label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "instructions": {
-          "name": "instructions",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "avatar_code": {
-          "name": "avatar_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "disabled_apps": {
-          "name": "disabled_apps",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "verified_at": {
-          "name": "verified_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "oauth_connected_at": {
-          "name": "oauth_connected_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "api_key_id": {
-          "name": "api_key_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_seen_at": {
-          "name": "last_seen_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "external_assistants_user_id_user_id_fk": {
-          "name": "external_assistants_user_id_user_id_fk",
-          "tableFrom": "external_assistants",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "external_assistants_organization_id_organization_id_fk": {
-          "name": "external_assistants_organization_id_organization_id_fk",
-          "tableFrom": "external_assistants",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "external_assistants_api_key_id_apikey_id_fk": {
-          "name": "external_assistants_api_key_id_apikey_id_fk",
-          "tableFrom": "external_assistants",
-          "tableTo": "apikey",
-          "columnsFrom": [
-            "api_key_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "external_assistants_owner_id_unique": {
-          "name": "external_assistants_owner_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "user_id",
-            "id"
-          ]
-        },
-        "external_assistants_api_key_unique": {
-          "name": "external_assistants_api_key_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "api_key_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "external_assistants_avatar_code_check": {
-          "name": "external_assistants_avatar_code_check",
-          "value": "\"external_assistants\".\"avatar_code\" ~ '^1[0-9a-z]{5}$'"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.actors": {
       "name": "actors",
       "schema": "",
@@ -2835,12 +2660,6 @@
         },
         "user_agent_id": {
           "name": "user_agent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "external_assistant_id": {
-          "name": "external_assistant_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
@@ -2889,19 +2708,6 @@
           "tableTo": "user_agents",
           "columnsFrom": [
             "user_agent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "actors_external_assistant_id_external_assistants_id_fk": {
-          "name": "actors_external_assistant_id_external_assistants_id_fk",
-          "tableFrom": "actors",
-          "tableTo": "external_assistants",
-          "columnsFrom": [
-            "external_assistant_id"
           ],
           "columnsTo": [
             "id"
@@ -2979,14 +2785,6 @@
             "entity_id",
             "user_id"
           ]
-        },
-        "actors_organization_external_assistant_unique": {
-          "name": "actors_organization_external_assistant_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "external_assistant_id"
-          ]
         }
       },
       "policies": {},
@@ -2998,14 +2796,6 @@
         "actors_user_agent_type_check": {
           "name": "actors_user_agent_type_check",
           "value": "\"actors\".\"user_agent_id\" IS NULL OR \"actors\".\"type\" = 'agent'"
-        },
-        "actors_external_assistant_type_check": {
-          "name": "actors_external_assistant_type_check",
-          "value": "\"actors\".\"external_assistant_id\" IS NULL OR \"actors\".\"type\" = 'agent'"
-        },
-        "actors_agent_identity_check": {
-          "name": "actors_agent_identity_check",
-          "value": "\"actors\".\"user_agent_id\" IS NULL OR \"actors\".\"external_assistant_id\" IS NULL"
         }
       },
       "isRLSEnabled": false
@@ -3020,6 +2810,19 @@
           "primaryKey": true,
           "notNull": true,
           "default": "uuidv7()"
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'harness'"
+        },
+        "provider": {
+          "name": "provider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "user_id": {
           "name": "user_id",
@@ -3049,7 +2852,7 @@
           "name": "harness",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "model": {
           "name": "model",
@@ -3174,8 +2977,96 @@
         "user_agents_concurrency_check": {
           "name": "user_agents_concurrency_check",
           "value": "\"user_agents\".\"max_concurrent_turns\" BETWEEN 1 AND 3"
+        },
+        "user_agents_kind_check": {
+          "name": "user_agents_kind_check",
+          "value": "(\"user_agents\".\"kind\" = 'harness') = (\"user_agents\".\"harness\" IS NOT NULL)\n        AND (\"user_agents\".\"kind\" = 'external') = (\"user_agents\".\"provider\" IS NOT NULL)\n        AND (\"user_agents\".\"kind\" = 'harness' OR (\"user_agents\".\"home_device_id\" IS NULL\n          AND \"user_agents\".\"model\" IS NULL AND \"user_agents\".\"memory_model\" IS NULL))"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.external_assistants": {
+      "name": "external_assistants",
+      "schema": "",
+      "columns": {
+        "user_agent_id": {
+          "name": "user_agent_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "verified_at": {
+          "name": "verified_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "oauth_connected_at": {
+          "name": "oauth_connected_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "api_key_id": {
+          "name": "api_key_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_seen_at": {
+          "name": "last_seen_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "external_assistants_user_agent_id_user_agents_id_fk": {
+          "name": "external_assistants_user_agent_id_user_agents_id_fk",
+          "tableFrom": "external_assistants",
+          "tableTo": "user_agents",
+          "columnsFrom": [
+            "user_agent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "external_assistants_api_key_id_apikey_id_fk": {
+          "name": "external_assistants_api_key_id_apikey_id_fk",
+          "tableFrom": "external_assistants",
+          "tableTo": "apikey",
+          "columnsFrom": [
+            "api_key_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "external_assistants_api_key_unique": {
+          "name": "external_assistants_api_key_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "api_key_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.desktop_devices": {
@@ -9985,10 +9876,10 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "external_inbox_items_assistant_id_external_assistants_id_fk": {
-          "name": "external_inbox_items_assistant_id_external_assistants_id_fk",
+        "external_inbox_items_assistant_id_user_agents_id_fk": {
+          "name": "external_inbox_items_assistant_id_user_agents_id_fk",
           "tableFrom": "external_inbox_items",
-          "tableTo": "external_assistants",
+          "tableTo": "user_agents",
           "columnsFrom": [
             "assistant_id"
           ],
@@ -10097,10 +9988,10 @@
         }
       },
       "foreignKeys": {
-        "external_signal_urls_assistant_id_external_assistants_id_fk": {
-          "name": "external_signal_urls_assistant_id_external_assistants_id_fk",
+        "external_signal_urls_assistant_id_user_agents_id_fk": {
+          "name": "external_signal_urls_assistant_id_user_agents_id_fk",
           "tableFrom": "external_signal_urls",
-          "tableTo": "external_assistants",
+          "tableTo": "user_agents",
           "columnsFrom": [
             "assistant_id"
           ],
@@ -10250,10 +10141,10 @@
         }
       },
       "foreignKeys": {
-        "external_wake_channels_assistant_id_external_assistants_id_fk": {
-          "name": "external_wake_channels_assistant_id_external_assistants_id_fk",
+        "external_wake_channels_assistant_id_user_agents_id_fk": {
+          "name": "external_wake_channels_assistant_id_user_agents_id_fk",
           "tableFrom": "external_wake_channels",
-          "tableTo": "external_assistants",
+          "tableTo": "user_agents",
           "columnsFrom": [
             "assistant_id"
           ],
@@ -12432,10 +12323,10 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "external_subscriptions_assistant_id_external_assistants_id_fk": {
-          "name": "external_subscriptions_assistant_id_external_assistants_id_fk",
+        "external_subscriptions_assistant_id_user_agents_id_fk": {
+          "name": "external_subscriptions_assistant_id_user_agents_id_fk",
           "tableFrom": "external_subscriptions",
-          "tableTo": "external_assistants",
+          "tableTo": "user_agents",
           "columnsFrom": [
             "assistant_id"
           ],
@@ -12455,7 +12346,7 @@
           ],
           "columnsTo": [
             "organization_id",
-            "external_assistant_id"
+            "user_agent_id"
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
@@ -12788,7 +12679,7 @@
         "external_requests_assistant_fk": {
           "name": "external_requests_assistant_fk",
           "tableFrom": "external_requests",
-          "tableTo": "external_assistants",
+          "tableTo": "user_agents",
           "columnsFrom": [
             "owner_user_id",
             "assistant_id"

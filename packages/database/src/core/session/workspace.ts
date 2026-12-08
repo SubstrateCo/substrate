@@ -1,7 +1,6 @@
 import { AccessDeniedError } from "../../errors";
 import { activeActorCondition } from "../actors/access";
 import { actorDisplayName } from "../actors/display-name";
-import { externalAssistants } from "../actors/external-assistants.schema";
 import { ensureHumanActor } from "../actors/provisioning/provisioning";
 import { actors } from "../actors/schema";
 import { userAgents } from "../actors/user-agents.schema";
@@ -12,7 +11,7 @@ import { adminRoleCondition } from "../organizations/roles";
 import { member } from "../organizations/schema";
 import { RepositoryContext } from "../repository-context";
 import type { SessionIdentity, WorkspaceScope } from "./identity";
-import { and, eq, isNotNull, isNull, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, eq, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 
 const actorSelection = { entityId: actors.entityId, name: actorDisplayName(), type: actors.type };
 const adminSelection = sql<boolean>`${adminRoleCondition(member.role)}`;
@@ -83,12 +82,13 @@ function humanWorkspaces(
       admin: adminSelection,
       disabledAt: actors.disabledAt,
       deletedAt: entities.deletedAt,
-      // Whether the person owns an external assistant here, so owner views read its requests
-      // only then. One probe of `external_assistants_owner_id_unique` in the cached read.
+      // Whether the person owns an external agent here, so owner views read its requests only
+      // then. One probe of `user_agents_owner_id_unique` in the cached read.
       externalAssistants: sql<boolean>`EXISTS (
-        SELECT 1 FROM ${externalAssistants} owned_assistant
+        SELECT 1 FROM ${userAgents} owned_assistant
         WHERE owned_assistant.user_id = ${user.id}
           AND owned_assistant.organization_id = ${member.organizationId}
+          AND owned_assistant.kind = 'external'
           AND owned_assistant.deleted_at IS NULL
       )`,
     })
@@ -164,27 +164,15 @@ export async function workspaceContext(db: DatabaseExecutor, scope: SessionIdent
   // An agent's own workspace never lists its owner's assistants' requests.
   let ownsAssistants = false;
   if (scope.actorEntityId) {
-    // The actor is the user's own agent or external assistant.
+    // The actor is the user's own agent, of either kind.
     const [row] = await db
       .select(agentWorkspace.selection)
       .from(user)
       .innerJoin(member, agentWorkspace.member)
       .innerJoin(actors, agentWorkspace.actors(eq(actors.entityId, scope.actorEntityId)))
-      .leftJoin(userAgents, agentWorkspace.userAgents)
-      .leftJoin(
-        externalAssistants,
-        and(
-          eq(externalAssistants.id, actors.externalAssistantId),
-          eq(externalAssistants.userId, user.id),
-        ),
-      )
+      .innerJoin(userAgents, agentWorkspace.userAgents)
       .innerJoin(entities, agentWorkspace.entities)
-      .where(
-        and(
-          agentWorkspace.where(scope),
-          or(isNotNull(userAgents.id), isNotNull(externalAssistants.id)),
-        ),
-      );
+      .where(agentWorkspace.where(scope));
     if (!row) throw new AccessDeniedError();
     ({ actor, userName, admin } = row);
   } else {

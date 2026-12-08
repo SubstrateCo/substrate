@@ -4,6 +4,7 @@ import { discussionAgentContainerTypes } from "@substrate/contracts/records";
 import { joinedActorAvatar, joinedActorProvider } from "../../../core/actors/avatar";
 import { joinActorAccount, joinedActorName } from "../../../core/actors/joined-profile";
 import { actors } from "../../../core/actors/schema";
+import { userAgents } from "../../../core/actors/user-agents.schema";
 import { effectsFor } from "../../../core/effects";
 import { requireUnarchived, unarchivedCondition } from "../../../core/entities/archive";
 import { entities } from "../../../core/entities/schema";
@@ -12,12 +13,11 @@ import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import type { MessagingReader, MessagingSessionResolver } from "../../../core/session/messaging";
 import { AccessDeniedError } from "../../../errors";
-import { ownAgentId, ownedAgentActorIds } from "../agent-owner";
 import { writeMembers } from "../conversations/members";
 import { ownedAgents } from "../conversations/recipients";
 import { discussionAgentDefaults } from "../discussion-agents.schema";
 import { messagingConversations } from "../schema";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 function requireContainer(
   ctx: RepositoryContext,
@@ -90,7 +90,9 @@ export function discussionAgentOperations(
               name: joinedActorName(),
               avatar: joinedActorAvatar(),
               provider: joinedActorProvider(),
-              agentId: ownAgentId(scope.userId),
+              agentId: sql<
+                string | null
+              >`case when ${userAgents.userId} = ${scope.userId} then ${userAgents.id} end`,
             })
             .from(discussionAgentDefaults)
             .innerJoin(
@@ -171,7 +173,11 @@ export function discussionAgentOperations(
               eq(discussionAgentDefaults.agentActorEntityId, agentActorId),
               inArray(
                 discussionAgentDefaults.agentActorEntityId,
-                ownedAgentActorIds(tx, scope.userId),
+                tx
+                  .select({ id: actors.entityId })
+                  .from(actors)
+                  .innerJoin(userAgents, eq(userAgents.id, actors.userAgentId))
+                  .where(eq(userAgents.userId, scope.userId)),
               ),
             ),
           )

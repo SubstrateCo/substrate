@@ -14,7 +14,6 @@ import {
   visibleActorCondition,
 } from "../../core/actors/access";
 import { joinedActorAvatar, joinedActorProvider } from "../../core/actors/avatar";
-import { externalAssistants } from "../../core/actors/external-assistants.schema";
 import { joinedActorName } from "../../core/actors/joined-profile";
 import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
@@ -161,7 +160,6 @@ export function projectRepository(context: RepositoryContext) {
       )
       .leftJoin(user, eq(user.id, actors.userId))
       .leftJoin(userAgents, eq(userAgents.id, actors.userAgentId))
-      .leftJoin(externalAssistants, eq(externalAssistants.id, actors.externalAssistantId))
       .leftJoin(member, organizationMember)
       .where(
         and(
@@ -210,7 +208,6 @@ export function projectRepository(context: RepositoryContext) {
       .innerJoin(entities, eq(entities.entityId, actors.entityId))
       .leftJoin(user, eq(user.id, actors.userId))
       .leftJoin(userAgents, eq(userAgents.id, actors.userAgentId))
-      .leftJoin(externalAssistants, eq(externalAssistants.id, actors.externalAssistantId))
       .leftJoin(member, organizationMember)
       .where(
         and(

@@ -5,6 +5,12 @@ import { z } from "zod";
 
 const id = z.uuid();
 const name = z.string().trim().min(1).max(200);
+/**
+ * harness: the owner's home desktop runs the agent in a local harness, in turns. external: a
+ * hosted assistant of another provider that connects over MCP and works on inbox items.
+ */
+export const agentKinds = ["harness", "external"] as const;
+export type AgentKind = (typeof agentKinds)[number];
 /** Optional apps whose Substrate skill and tools an agent can go without. */
 export const agentOptionalAppIds = ["tasks", "crm"] as const;
 export type AgentOptionalAppId = (typeof agentOptionalAppIds)[number];

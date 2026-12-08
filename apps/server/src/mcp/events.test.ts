@@ -4,7 +4,11 @@ import type { JsonValue } from "@substrate/contracts/json";
 import { externalAssistantRepositories } from "../../../../packages/database/src/features/external-assistants/identity/committed";
 import { disconnectExternalOAuth } from "../../../../packages/database/src/features/external-assistants/identity/oauth-connection";
 import { externalAssistant } from "../../../../packages/database/src/features/external-assistants/inbox/test-support";
-import { externalAssistants, externalWakeChannels } from "../../../../packages/database/src/schema";
+import {
+  externalAssistants,
+  externalWakeChannels,
+  userAgents,
+} from "../../../../packages/database/src/schema";
 import { setupDatabase } from "../../../../packages/database/src/testing/database/database";
 import { serverSecretBox } from "../shared/secret-box";
 import { testKeyIssuer } from "../v1/external-assistants/test-support";
@@ -76,9 +80,13 @@ async function issueKey(assistantId: string) {
 async function dots() {
   const assistant = await externalAssistant(f, "alice", "Dots");
   await f.db
+    .update(userAgents)
+    .set({ provider: "openai_dots" })
+    .where(eq(userAgents.id, assistant.id));
+  await f.db
     .update(externalAssistants)
-    .set({ provider: "openai_dots", oauthConnectedAt: new Date(Date.now() - 60_000) })
-    .where(eq(externalAssistants.id, assistant.id));
+    .set({ oauthConnectedAt: new Date(Date.now() - 60_000) })
+    .where(eq(externalAssistants.userAgentId, assistant.id));
   const key = await issueKey(assistant.id);
   return { id: assistant.id, key, path: `/mcp/a/${assistant.id}` };
 }

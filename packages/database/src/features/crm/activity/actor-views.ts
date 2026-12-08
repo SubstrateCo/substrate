@@ -1,6 +1,5 @@
 import type { ActivityActor } from "@substrate/contracts/activity";
 
-import { externalAssistants } from "../../../core/actors/external-assistants.schema";
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import { user } from "../../../core/authentication/schema";
@@ -12,18 +11,11 @@ export function joinCrmActorPerson<T extends PgSelectQueryBuilder>(query: T) {
   return query
     .leftJoin(userAgents, and(eq(actors.type, "agent"), eq(userAgents.id, actors.userAgentId)))
     .leftJoin(
-      externalAssistants,
-      and(eq(actors.type, "agent"), eq(externalAssistants.id, actors.externalAssistantId)),
-    )
-    .leftJoin(
       person,
       and(
         eq(person.organizationId, actors.organizationId),
         eq(person.type, "human"),
-        eq(
-          person.userId,
-          sql`coalesce(${actors.userId}, ${userAgents.userId}, ${externalAssistants.userId})`,
-        ),
+        eq(person.userId, sql`coalesce(${actors.userId}, ${userAgents.userId})`),
       ),
     )
     .leftJoin(user, eq(user.id, person.userId));

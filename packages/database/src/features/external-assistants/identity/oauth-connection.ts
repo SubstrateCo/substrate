@@ -7,6 +7,7 @@ import { newId } from "@substrate/contracts/ids";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { externalAssistants } from "../../../core/actors/external-assistants.schema";
+import { userAgents } from "../../../core/actors/user-agents.schema";
 import {
   oauthClient,
   oauthClientResource,
@@ -24,7 +25,7 @@ import {
   liveExternalAssistant,
   selectLiveExternalAssistant,
 } from "./live-identity";
-import { and, arrayOverlaps, eq, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { and, arrayOverlaps, eq, exists, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 
 /*
  * An assistant of an OAuth provider connects when its owner allows a client on the consent page.
@@ -92,14 +93,14 @@ export async function ensureExternalOAuthResource(
           policyVersion: sql<number>`1`.as("policy_version"),
           metadata: sql<{
             assistantId: string;
-          }>`jsonb_build_object('assistantId', ${externalAssistants.id})`.as("metadata"),
+          }>`jsonb_build_object('assistantId', ${userAgents.id})`.as("metadata"),
         })
-        .from(externalAssistants)
+        .from(userAgents)
         .where(
           and(
-            eq(externalAssistants.id, input.assistantId),
-            isNull(externalAssistants.deletedAt),
-            inArray(externalAssistants.provider, oauthProviders),
+            eq(userAgents.id, input.assistantId),
+            isNull(userAgents.deletedAt),
+            inArray(userAgents.provider, oauthProviders),
           ),
         ),
     )
@@ -122,9 +123,9 @@ export function authenticateExternalOAuth(
   return authenticateLiveExternalAssistant(db, {
     via: "token",
     condition: and(
-      eq(externalAssistants.id, token.assistantId),
-      eq(externalAssistants.userId, token.userId),
-      inArray(externalAssistants.provider, oauthProviders),
+      eq(userAgents.id, token.assistantId),
+      eq(userAgents.userId, token.userId),
+      inArray(userAgents.provider, oauthProviders),
       isNotNull(externalAssistants.oauthConnectedAt),
       lte(externalAssistants.oauthConnectedAt, token.issuedAt),
     ),
@@ -154,24 +155,26 @@ export async function externalOAuthConsentTarget(
 ) {
   const [row] = await db
     .select({
-      id: externalAssistants.id,
-      name: externalAssistants.name,
-      avatar: externalAssistants.avatarCode,
-      provider: externalAssistants.provider,
-      enabled: externalAssistants.enabled,
+      id: userAgents.id,
+      name: userAgents.name,
+      avatar: userAgents.avatarCode,
+      // Only an agent of kind external is read, and it has a provider.
+      provider: sql<ExternalProvider>`${userAgents.provider}`,
+      enabled: userAgents.enabled,
       workspaceName: organization.name,
     })
-    .from(externalAssistants)
-    .innerJoin(organization, eq(organization.id, externalAssistants.organizationId))
+    .from(userAgents)
+    .innerJoin(organization, eq(organization.id, userAgents.organizationId))
     .innerJoin(
       member,
-      and(eq(member.organizationId, externalAssistants.organizationId), eq(member.userId, userId)),
+      and(eq(member.organizationId, userAgents.organizationId), eq(member.userId, userId)),
     )
     .where(
       and(
-        eq(externalAssistants.id, assistantId),
-        eq(externalAssistants.userId, userId),
-        isNull(externalAssistants.deletedAt),
+        eq(userAgents.id, assistantId),
+        eq(userAgents.kind, "external"),
+        eq(userAgents.userId, userId),
+        isNull(userAgents.deletedAt),
       ),
     );
   if (!row) return { refused: "unavailable" as const };
@@ -197,9 +200,9 @@ export function recordExternalOAuthConsent(
     const [row] = await selectLiveExternalAssistant(tx, {}).where(
       liveExternalAssistant(
         and(
-          eq(externalAssistants.id, input.assistantId),
-          eq(externalAssistants.userId, input.userId),
-          inArray(externalAssistants.provider, oauthProviders),
+          eq(userAgents.id, input.assistantId),
+          eq(userAgents.userId, input.userId),
+          inArray(userAgents.provider, oauthProviders),
         ),
       ),
     );
@@ -222,7 +225,7 @@ export function recordExternalOAuthConsent(
       .set({ oauthConnectedAt: new Date(Math.floor(Date.now() / 1000) * 1000), lastSeenAt: null })
       .where(
         and(
-          eq(externalAssistants.id, input.assistantId),
+          eq(externalAssistants.userAgentId, input.assistantId),
           isNull(externalAssistants.oauthConnectedAt),
         ),
       );
@@ -280,13 +283,23 @@ export function disconnectExternalOAuth(
       .set({ oauthConnectedAt: null, lastSeenAt: null })
       .where(
         and(
-          eq(externalAssistants.id, input.assistantId),
-          eq(externalAssistants.userId, input.userId),
-          eq(externalAssistants.organizationId, input.organizationId),
-          isNull(externalAssistants.deletedAt),
+          eq(externalAssistants.userAgentId, input.assistantId),
+          exists(
+            tx
+              .select({ id: userAgents.id })
+              .from(userAgents)
+              .where(
+                and(
+                  eq(userAgents.id, input.assistantId),
+                  eq(userAgents.userId, input.userId),
+                  eq(userAgents.organizationId, input.organizationId),
+                  isNull(userAgents.deletedAt),
+                ),
+              ),
+          ),
         ),
       )
-      .returning({ id: externalAssistants.id });
+      .returning({ id: externalAssistants.userAgentId });
     if (!row) throw new AccessDeniedError();
     await endExternalOAuthGrants(tx, input.userId, row.id);
     // The client's event subscriptions were made with the connection that ends here.

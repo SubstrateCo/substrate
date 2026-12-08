@@ -1,7 +1,7 @@
 import { agentApps } from "@substrate/contracts/agent-tools";
 import { coreAppIds, optionalAppIds, type AppId } from "@substrate/contracts/apps";
 
-import { externalAssistants } from "../../../core/actors/external-assistants.schema";
+import { userAgents } from "../../../core/actors/user-agents.schema";
 import { organizationApps } from "../../../core/apps/schema";
 import { user } from "../../../core/authentication/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
@@ -42,9 +42,9 @@ export async function externalAssistantSetup(
 ): Promise<ExternalAssistantSetup | null> {
   const [row] = await db
     .select({
-      assistantName: externalAssistants.name,
-      ownerInstructions: externalAssistants.instructions,
-      disabledApps: externalAssistants.disabledApps,
+      assistantName: userAgents.name,
+      ownerInstructions: userAgents.instructions,
+      disabledApps: userAgents.disabledApps,
       ownerName: user.name,
       organizationName: organization.name,
       apps: sql<
@@ -52,23 +52,23 @@ export async function externalAssistantSetup(
       >`coalesce((SELECT array_agg(${organizationApps.appId}) FROM ${organizationApps}
         WHERE ${organizationApps.organizationId} = ${organization.id} AND ${organizationApps.enabled}), '{}')`,
     })
-    .from(externalAssistants)
-    .innerJoin(user, and(eq(user.id, externalAssistants.userId), eq(user.emailVerified, true)))
+    .from(userAgents)
+    .innerJoin(user, and(eq(user.id, userAgents.userId), eq(user.emailVerified, true)))
     .innerJoin(
       member,
       and(
-        eq(member.userId, externalAssistants.userId),
-        eq(member.organizationId, externalAssistants.organizationId),
+        eq(member.userId, userAgents.userId),
+        eq(member.organizationId, userAgents.organizationId),
       ),
     )
-    .innerJoin(organization, eq(organization.id, externalAssistants.organizationId))
+    .innerJoin(organization, eq(organization.id, userAgents.organizationId))
     .where(
       and(
-        eq(externalAssistants.id, assistant.assistantId),
-        eq(externalAssistants.userId, assistant.userId),
-        eq(externalAssistants.organizationId, assistant.organizationId),
-        eq(externalAssistants.enabled, true),
-        isNull(externalAssistants.deletedAt),
+        eq(userAgents.id, assistant.assistantId),
+        eq(userAgents.userId, assistant.userId),
+        eq(userAgents.organizationId, assistant.organizationId),
+        eq(userAgents.enabled, true),
+        isNull(userAgents.deletedAt),
       ),
     );
   if (!row) return null;

@@ -1,6 +1,6 @@
 import type { SignalEndedReason } from "@substrate/contracts/external-assistants";
 
-import { externalAssistants } from "../../../core/actors/external-assistants.schema";
+import { userAgents } from "../../../core/actors/user-agents.schema";
 import { idColumn } from "../../../core/ids";
 import { sql } from "drizzle-orm";
 import {
@@ -24,7 +24,7 @@ export const externalSignalUrls = pgTable(
     id: idColumn(),
     assistantId: uuid("assistant_id")
       .notNull()
-      .references(() => externalAssistants.id, { onDelete: "cascade" }),
+      .references(() => userAgents.id, { onDelete: "cascade" }),
     /** SHA-256 of the token, as hex. */
     tokenHash: text("token_hash").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

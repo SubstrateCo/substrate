@@ -18,7 +18,7 @@ test("message author metadata uses joins instead of per-message SQL subplans", a
   const [museActor] = await f.db
     .select({ id: actors.entityId })
     .from(actors)
-    .where(eq(actors.externalAssistantId, muse.id));
+    .where(eq(actors.userAgentId, muse.id));
   const humanImage = `/api/v1/files/pictures/avatar/alice?v=${crypto.randomUUID()}`;
   await f.db.update(user).set({ image: humanImage }).where(eq(user.id, "alice"));
   const avatar = "131005";

@@ -13,7 +13,6 @@ import { member } from "../../core/organizations/schema";
 import type { SessionIdentity } from "../../core/session/identity";
 import { AccessDeniedError } from "../../errors";
 import { liveAgentMember, liveParticipants, visibleConversations } from "./access";
-import { agentOwnerUserId } from "./agent-owner";
 import { directConversationId } from "./conversations/direct-messages/direct-messages";
 import {
   messagingConversations,
@@ -40,9 +39,9 @@ interface MessagingProfile {
     harness: string | null;
     model: string | null;
     memoryModel: string | null;
-    /** An external assistant's provider, for every viewer; null for an internal agent. */
+    /** An external agent's provider, for every viewer; null for a harness agent. */
     provider: ExternalProvider | null;
-    /** The owner's own external assistant; null for internal agents and other viewers. */
+    /** The owner's own external agent, with its label; null otherwise. */
     assistant: { id: string; label: string | null } | null;
   } | null;
 }
@@ -56,24 +55,22 @@ async function profileActor(db: DatabaseExecutor, scope: SessionIdentity, actorE
     .select({
       actor: actors,
       name: sql<string>`case when ${actors.type} = 'agent'
-        then coalesce(${userAgents.name}, ${externalAssistants.name}, 'Agent')
-        else ${personUser.name} end`,
+        then coalesce(${userAgents.name}, 'Agent') else ${personUser.name} end`,
       membership: personMember.id,
       email: personUser.email,
       image: personUser.image,
       role: personMember.role,
-      ownerId: agentOwnerUserId(),
-      avatarCode: sql<AgentAvatarCode | null>`coalesce(${userAgents.avatarCode}, ${externalAssistants.avatarCode})`,
       definition: {
+        ownerId: userAgents.userId,
+        id: userAgents.id,
         harness: userAgents.harness,
+        provider: userAgents.provider,
         model: userAgents.model,
         memoryModel: userAgents.memoryModel,
+        avatarCode: userAgents.avatarCode,
       },
-      assistant: {
-        id: externalAssistants.id,
-        label: externalAssistants.label,
-        provider: externalAssistants.provider,
-      },
+      // The owner's own label of an external agent; read only for the owner.
+      assistantLabel: externalAssistants.label,
       ownerName: ownerUser.name,
     })
     .from(actors)
@@ -86,11 +83,11 @@ async function profileActor(db: DatabaseExecutor, scope: SessionIdentity, actorE
     )
     .leftJoin(personUser, eq(personUser.id, actors.userId))
     .leftJoin(userAgents, eq(userAgents.id, actors.userAgentId))
-    .leftJoin(externalAssistants, eq(externalAssistants.id, actors.externalAssistantId))
+    .leftJoin(externalAssistants, eq(externalAssistants.userAgentId, userAgents.id))
     .leftJoin(
       ownerMember,
       and(
-        eq(ownerMember.userId, agentOwnerUserId()),
+        eq(ownerMember.userId, userAgents.userId),
         eq(ownerMember.organizationId, scope.organizationId),
       ),
     )
@@ -119,9 +116,9 @@ async function requireProfileContext(
   db: DatabaseExecutor,
   scope: SessionIdentity,
   conversationId: string,
-  { actor, ownerId }: Awaited<ReturnType<typeof profileActor>>,
+  { actor, definition }: Awaited<ReturnType<typeof profileActor>>,
 ) {
-  const userId = actor.type === "agent" ? ownerId : actor.userId;
+  const userId = actor.type === "agent" ? definition?.ownerId : actor.userId;
   const presentAllowed =
     actor.organizationId === scope.organizationId &&
     !!userId &&
@@ -203,7 +200,7 @@ export async function messagingProfile(
 ): Promise<MessagingProfile> {
   const found = await profileActor(tx, scope, actorEntityId);
   await requireProfileContext(tx, scope, conversationId, found);
-  const { actor, name, person, definition, assistant, ownerId, avatarCode, ownerName } = found;
+  const { actor, name, person, definition, assistantLabel, ownerName } = found;
   const base = { id: actor.entityId, type: actor.type, name };
   const self = actor.entityId === viewerActorEntityId;
   if (actor.type === "human") {
@@ -225,24 +222,26 @@ export async function messagingProfile(
       agent: null,
     };
   }
-  const owned = !!definition && ownerId === scope.userId;
+  const owned = !!definition && definition.ownerId === scope.userId;
   return {
     ...base,
     self,
     external: actor.organizationId !== scope.organizationId,
     email: null,
     image: null,
-    avatar: avatarCode,
+    avatar: definition?.avatarCode ?? null,
     role: null,
     directConversationId: null,
     agent: {
-      ownerName: ownerId ? ownerName : null,
+      ownerName: definition ? ownerName : null,
       harness: owned ? definition.harness : null,
       model: owned ? definition.model : null,
       memoryModel: owned ? definition.memoryModel : null,
-      provider: assistant?.provider ?? null,
+      provider: definition?.provider ?? null,
       assistant:
-        assistant && ownerId === scope.userId ? { id: assistant.id, label: assistant.label } : null,
+        owned && definition.id && definition.provider
+          ? { id: definition.id, label: assistantLabel }
+          : null,
     },
   };
 }

@@ -1,5 +1,4 @@
 import { activeActorCondition } from "../../core/actors/access";
-import { externalAssistants } from "../../core/actors/external-assistants.schema";
 import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { connectedOrganizations } from "../../core/connections/access";
@@ -15,7 +14,6 @@ import {
   isForeignKeyViolation,
   ValidationError,
 } from "../../errors";
-import { agentOwnerUserId } from "./agent-owner";
 import { messagingConversations, messagingMessages, messagingParticipants } from "./schema";
 import { messagingConnections } from "./sharing.schema";
 import {
@@ -40,8 +38,6 @@ export function approvedParticipant(
   const ownerParticipant = alias(messagingParticipants, "sharing_owner_participant");
   const participantAgent = alias(actors, "sharing_participant_agent");
   const ownerActor = alias(actors, "sharing_owner_actor");
-  const participantDefinition = alias(userAgents, "sharing_participant_definition");
-  const participantAssistant = alias(externalAssistants, "sharing_participant_assistant");
   const consentingHuman = exists(
     db
       .select({ id: actors.entityId })
@@ -61,15 +57,11 @@ export function approvedParticipant(
     db
       .select({ id: ownerParticipant.actorEntityId })
       .from(participantAgent)
-      .leftJoin(participantDefinition, eq(participantDefinition.id, participantAgent.userAgentId))
-      .leftJoin(
-        participantAssistant,
-        eq(participantAssistant.id, participantAgent.externalAssistantId),
-      )
+      .innerJoin(userAgents, eq(userAgents.id, participantAgent.userAgentId))
       .innerJoin(
         ownerActor,
         and(
-          eq(ownerActor.userId, agentOwnerUserId(participantDefinition, participantAssistant)),
+          eq(ownerActor.userId, userAgents.userId),
           eq(ownerActor.organizationId, messagingParticipants.organizationId),
           eq(ownerActor.type, "human"),
         ),

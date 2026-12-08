@@ -2,12 +2,13 @@ import {
   externalProviderInfo,
   wakeChannelEndedReasons,
   wakeDeliveryStatuses,
+  type ExternalProvider,
   type ExternalWebhookStatus,
   type WakeDeliveryStatus,
 } from "@substrate/contracts/external-assistants";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { externalAssistants } from "../../../core/actors/external-assistants.schema";
+import { userAgents } from "../../../core/actors/user-agents.schema";
 import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { AccessDeniedError, ValidationError, violatedConstraint } from "../../../errors";
@@ -137,14 +138,14 @@ export function createWakeChannelRepository(
 ) {
   async function owned(tx: DatabaseExecutor, id: string) {
     const [assistant] = await tx
-      .select({ id: externalAssistants.id, provider: externalAssistants.provider })
-      .from(externalAssistants)
+      .select({ id: userAgents.id, provider: sql<ExternalProvider>`${userAgents.provider}` })
+      .from(userAgents)
       .where(
         and(
-          eq(externalAssistants.id, id),
-          eq(externalAssistants.userId, userId),
-          eq(externalAssistants.organizationId, organizationId),
-          isNull(externalAssistants.deletedAt),
+          eq(userAgents.id, id),
+          eq(userAgents.userId, userId),
+          eq(userAgents.organizationId, organizationId),
+          isNull(userAgents.deletedAt),
         ),
       );
     if (!assistant) throw new AccessDeniedError();

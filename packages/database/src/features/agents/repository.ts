@@ -8,11 +8,12 @@ import {
   type AgentAvatarCode,
   type ListAgentsInput,
 } from "@substrate/contracts/agents";
+import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 import { newId } from "@substrate/contracts/ids";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { createActor } from "../../core/actors/provisioning/provisioning";
-import { userAgents } from "../../core/actors/user-agents.schema";
+import { harnessAgent, userAgents } from "../../core/actors/user-agents.schema";
 import { deviceOnline, findDevice } from "../../core/devices/repository";
 import { desktopDevices } from "../../core/devices/schema";
 import { effectsFor } from "../../core/effects";
@@ -33,7 +34,9 @@ function configuration(row: typeof userAgents.$inferSelect): AgentConfiguration 
     avatar: row.avatarCode,
     name: row.name,
     instructions: row.instructions,
-    harness: row.harness,
+    // SAFETY: this repository reads and writes harness agents only (`ownAgent`, `list`), and a
+    // harness agent has a harness (user_agents_kind_check).
+    harness: row.harness as HarnessKind,
     enabled: row.enabled,
     disabledApps: row.disabledApps,
     substrateGuide: row.substrateGuide,
@@ -80,8 +83,14 @@ export function createAgentRepository(
   async function currentDevice() {
     return installationId ? findDevice(db, userId, installationId) : null;
   }
+  // External agents have their own settings, with their connection (external-assistants).
   const ownAgent = (id: string) =>
-    and(eq(userAgents.id, id), eq(userAgents.userId, userId), isNull(userAgents.deletedAt));
+    and(
+      eq(userAgents.id, id),
+      eq(userAgents.userId, userId),
+      isNull(userAgents.deletedAt),
+      harnessAgent,
+    );
   async function updateOwnAgent(id: string, values: Partial<typeof userAgents.$inferInsert>) {
     const [row] = await db
       .update(userAgents)
@@ -136,7 +145,14 @@ export function createAgentRepository(
             eq(desktopDevices.userId, userAgents.userId),
           ),
         )
-        .where(and(eq(userAgents.userId, userId), inWorkspace, isNull(userAgents.deletedAt)));
+        .where(
+          and(
+            eq(userAgents.userId, userId),
+            inWorkspace,
+            isNull(userAgents.deletedAt),
+            harnessAgent,
+          ),
+        );
       const ids = rows.map((row) => row.agent.id);
       const overrides = ids.length
         ? await db

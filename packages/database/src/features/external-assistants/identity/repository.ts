@@ -17,12 +17,13 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { externalAssistants } from "../../../core/actors/external-assistants.schema";
 import { createActor } from "../../../core/actors/provisioning/provisioning";
+import { userAgents } from "../../../core/actors/user-agents.schema";
 import { apikey } from "../../../core/authentication/api-keys.schema";
 import { effectsFor, type Committed } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { member } from "../../../core/organizations/schema";
 import { AccessDeniedError, ValidationError, violatedConstraint } from "../../../errors";
-import { deleteExternalAssistantDirectMessages } from "../../messaging/conversations/direct-messages/agent-dms";
+import { deleteAgentDirectMessages } from "../../messaging/conversations/direct-messages/agent-dms";
 import { endSignalUrl, signalUrlStatusOf } from "../receiving/receiving";
 import { cancelAssistantRequests } from "../requests/requests";
 import { deleteWakeChannels, webhookStatus, webhookSummaryOf } from "../wake/channels";
@@ -33,10 +34,11 @@ import {
 } from "../wake/subscriptions";
 import { authenticateLiveExternalAssistant } from "./live-identity";
 import { externalOAuthConnection, removeExternalOAuthConnection } from "./oauth-connection";
-import { and, count, eq, gt, isNull, ne, or, sql } from "drizzle-orm";
+import { and, count, eq, exists, gt, isNull, ne, or, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 
-type AssistantRow = typeof externalAssistants.$inferSelect;
+type AgentRow = typeof userAgents.$inferSelect;
+type ConnectionRow = typeof externalAssistants.$inferSelect;
 type LiveKey = { start: string | null; createdAt: Date } | null;
 
 /**
@@ -82,7 +84,8 @@ async function deleteAssistantKeys(
 }
 
 function configuration(
-  row: AssistantRow,
+  row: AgentRow,
+  connection: ConnectionRow,
   credential: LiveKey,
   signalUrlStatus: SignalUrlStatus,
   webhook: string | null,
@@ -91,19 +94,20 @@ function configuration(
   return {
     id: row.id,
     organizationId: row.organizationId,
-    provider: row.provider,
+    // A row of kind external always has a provider (user_agents_kind_check).
+    provider: row.provider!,
     name: row.name,
-    label: row.label,
+    label: connection.label,
     instructions: row.instructions,
     enabled: row.enabled,
     disabledApps: row.disabledApps,
     avatar: row.avatarCode,
-    verifiedAt: row.verifiedAt?.toISOString() ?? null,
+    verifiedAt: connection.verifiedAt?.toISOString() ?? null,
     connection: {
-      ...externalOAuthConnection(row),
+      ...externalOAuthConnection({ provider: row.provider!, ...connection }),
       keyPrefix: credential?.start ? shownKeyPart(credential.start) : null,
       keyCreatedAt: credential?.createdAt.toISOString() ?? null,
-      lastSeenAt: row.lastSeenAt?.toISOString() ?? null,
+      lastSeenAt: connection.lastSeenAt?.toISOString() ?? null,
       signalUrl: signalUrlStatus,
       webhook: webhookStatus(webhook),
       eventSubscriptions: eventSubscriptionStatus(eventSubscriptions),
@@ -116,18 +120,24 @@ const liveKey = {
   createdAt: apikey.createdAt,
 };
 
-/** The owner's external assistants in one organization. */
+/** The owner's external agents in one organization: their `user_agents` rows and connections. */
 export function createExternalAssistantRepository(
   db: DatabaseExecutor,
   userId: string,
   organizationId: string,
 ) {
-  const own = (id: string) =>
+  const owned = and(
+    eq(userAgents.kind, "external"),
+    eq(userAgents.userId, userId),
+    eq(userAgents.organizationId, organizationId),
+    isNull(userAgents.deletedAt),
+  );
+  const own = (id: string) => and(eq(userAgents.id, id), owned);
+  /** The connection of the owner's assistant `id`, for an update of connection state. */
+  const ownConnection = (id: string) =>
     and(
-      eq(externalAssistants.id, id),
-      eq(externalAssistants.userId, userId),
-      eq(externalAssistants.organizationId, organizationId),
-      isNull(externalAssistants.deletedAt),
+      eq(externalAssistants.userAgentId, id),
+      exists(db.select({ id: userAgents.id }).from(userAgents).where(own(id))),
     );
   /**
    * `shown` is true when members see the change: the assistant's name, look or whether it is on.
@@ -143,14 +153,16 @@ export function createExternalAssistantRepository(
   function select(tx: DatabaseExecutor, where: ReturnType<typeof own>) {
     return tx
       .select({
-        assistant: externalAssistants,
+        assistant: userAgents,
+        connection: externalAssistants,
         credential: liveKey,
         // In the same statement as the list: one index probe per assistant.
-        signalUrl: signalUrlStatusOf(externalAssistants.id),
-        webhook: webhookSummaryOf(externalAssistants.id),
-        eventSubscriptions: eventSubscriptionsOf(externalAssistants.id),
+        signalUrl: signalUrlStatusOf(userAgents.id),
+        webhook: webhookSummaryOf(userAgents.id),
+        eventSubscriptions: eventSubscriptionsOf(userAgents.id),
       })
-      .from(externalAssistants)
+      .from(userAgents)
+      .innerJoin(externalAssistants, eq(externalAssistants.userAgentId, userAgents.id))
       .leftJoin(apikey, eq(apikey.id, externalAssistants.apiKeyId))
       .where(where);
   }
@@ -159,6 +171,7 @@ export function createExternalAssistantRepository(
     if (!row) throw new AccessDeniedError();
     return configuration(
       row.assistant,
+      row.connection,
       row.credential,
       row.signalUrl,
       row.webhook,
@@ -167,17 +180,12 @@ export function createExternalAssistantRepository(
   }
   return {
     async list(): Promise<ExternalAssistantConfiguration[]> {
-      const rows = await select(
-        db,
-        and(
-          eq(externalAssistants.userId, userId),
-          eq(externalAssistants.organizationId, organizationId),
-          isNull(externalAssistants.deletedAt),
-        ),
-      ).orderBy(externalAssistants.createdAt, externalAssistants.id);
+      // IDs are UUIDv7: this is creation order.
+      const rows = await select(db, owned).orderBy(userAgents.id);
       return rows.map((row) =>
         configuration(
           row.assistant,
+          row.connection,
           row.credential,
           row.signalUrl,
           row.webhook,
@@ -185,7 +193,10 @@ export function createExternalAssistantRepository(
         ),
       );
     },
-    /** The assistant and its actor are created together, so every assistant has its actor. */
+    /**
+     * The agent of kind external, its connection and its actor are created together, as
+     * `createAgent` creates an agent with its actor.
+     */
     async create(input: CreateExternalAssistantValues): Promise<ExternalAssistantConfiguration> {
       return db.transaction(async (tx) => {
         const [membership] = await tx
@@ -193,44 +204,38 @@ export function createExternalAssistantRepository(
           .from(member)
           .where(and(eq(member.organizationId, organizationId), eq(member.userId, userId)));
         if (!membership) throw new AccessDeniedError();
-        const [existing] = await tx
-          .select({ count: count() })
-          .from(externalAssistants)
-          .where(
-            and(
-              eq(externalAssistants.userId, userId),
-              eq(externalAssistants.organizationId, organizationId),
-              isNull(externalAssistants.deletedAt),
-            ),
-          );
+        const [existing] = await tx.select({ count: count() }).from(userAgents).where(owned);
         if (existing!.count >= externalAssistantLimits.perUser)
           throw new ValidationError(
             `You can connect up to ${externalAssistantLimits.perUser} assistants in a workspace. Remove one first.`,
           );
         const id = newId();
         const [row] = await tx
-          .insert(externalAssistants)
+          .insert(userAgents)
           .values({
             id,
+            kind: "external",
+            provider: input.provider,
             userId,
             organizationId,
-            provider: input.provider,
             name: input.name,
-            label: input.label ?? null,
             instructions: input.instructions ?? "",
             avatarCode: generateAvatarCode(id),
           })
           .returning();
-        await createActor(tx, { organizationId, type: "agent", externalAssistantId: id });
+        const [connection] = await tx
+          .insert(externalAssistants)
+          .values({ userAgentId: id, label: input.label ?? null })
+          .returning();
+        await createActor(tx, { organizationId, type: "agent", userAgentId: id });
         changed(tx, true);
-        return configuration(row!, null, "missing", null, null);
+        return configuration(row!, connection!, null, "missing", null, null);
       });
     },
     /** Changes only the supplied fields. */
     async update(input: UpdateExternalAssistantValues): Promise<ExternalAssistantConfiguration> {
-      const values: Partial<typeof externalAssistants.$inferInsert> = {};
+      const values: Partial<typeof userAgents.$inferInsert> = {};
       if (input.name !== undefined) values.name = input.name;
-      if (input.label !== undefined) values.label = input.label;
       if (input.instructions !== undefined) values.instructions = input.instructions;
       if (input.enabled !== undefined) values.enabled = input.enabled;
       if (input.disabledApps !== undefined) values.disabledApps = input.disabledApps;
@@ -239,13 +244,20 @@ export function createExternalAssistantRepository(
           throw new ValidationError("Choose a look from the avatar picker.");
         values.avatarCode = input.avatar;
       }
-      if (!Object.keys(values).length) return read(db, input.id);
-      const [row] = await db
-        .update(externalAssistants)
-        .set(values)
-        .where(own(input.id))
-        .returning({ id: externalAssistants.id });
+      if (!Object.keys(values).length && input.label === undefined) return read(db, input.id);
+      const [row] = Object.keys(values).length
+        ? await db
+            .update(userAgents)
+            .set(values)
+            .where(own(input.id))
+            .returning({ id: userAgents.id })
+        : await db.select({ id: userAgents.id }).from(userAgents).where(own(input.id));
       if (!row) throw new AccessDeniedError();
+      if (input.label !== undefined)
+        await db
+          .update(externalAssistants)
+          .set({ label: input.label })
+          .where(eq(externalAssistants.userAgentId, row.id));
       // A turned-off assistant's requests can no longer be approved or answered.
       if (input.enabled === false) {
         await cancelAssistantRequests(db, { assistantId: row.id, userId, organizationId });
@@ -267,10 +279,10 @@ export function createExternalAssistantRepository(
     async remove(id: string): Promise<null> {
       return db.transaction(async (tx) => {
         const [row] = await tx
-          .update(externalAssistants)
+          .update(userAgents)
           .set({ deletedAt: new Date(), enabled: false })
           .where(own(id))
-          .returning({ id: externalAssistants.id });
+          .returning({ id: userAgents.id });
         if (!row) throw new AccessDeniedError();
         // Deleting the key row also clears `api_key_id` (ON DELETE SET NULL).
         await deleteAssistantKeys(tx, userId, row.id);
@@ -278,7 +290,7 @@ export function createExternalAssistantRepository(
         await endSignalUrl(tx, row.id, "assistant_removed");
         // The owner's webhook key goes with the assistant: nothing sends to it again.
         await deleteWakeChannels(tx, row.id);
-        await deleteExternalAssistantDirectMessages(tx, userId, row.id);
+        await deleteAgentDirectMessages(tx, userId, row.id);
         await cancelAssistantRequests(tx, { assistantId: row.id, userId, organizationId });
         changed(tx, true);
         return null;
@@ -286,10 +298,7 @@ export function createExternalAssistantRepository(
     },
     /** Refuses before the plugin creates a key for an assistant that is not the owner's. */
     async requireKeyable(id: string): Promise<null> {
-      const [assistant] = await db
-        .select({ id: externalAssistants.id })
-        .from(externalAssistants)
-        .where(own(id));
+      const [assistant] = await db.select({ id: userAgents.id }).from(userAgents).where(own(id));
       if (!assistant) throw new AccessDeniedError();
       return null;
     },
@@ -314,8 +323,8 @@ export function createExternalAssistantRepository(
             .update(externalAssistants)
             // A new key is not seen yet: its first call announces it again.
             .set({ apiKeyId: created.id, lastSeenAt: null })
-            .where(own(id))
-            .returning({ id: externalAssistants.id });
+            .where(ownConnection(id))
+            .returning({ id: externalAssistants.userAgentId });
         } catch (error) {
           if (
             error instanceof Error &&
@@ -357,7 +366,7 @@ export interface ExternalAssistantIdentity {
   actorEntityId: string;
   provider: ExternalProvider;
   name: string;
-  disabledApps: (typeof externalAssistants.$inferSelect)["disabledApps"];
+  disabledApps: AgentRow["disabledApps"];
 }
 
 export interface AuthenticatedExternalAssistant extends ExternalAssistantIdentity {
@@ -392,7 +401,7 @@ export async function authenticateExternalKey(
       // The plugin's own refusals: a disabled or expired key.
       sql`${apikey.enabled} IS NOT FALSE`,
       or(isNull(apikey.expiresAt), gt(apikey.expiresAt, sql`now()`)),
-      pathAssistantId === undefined ? undefined : eq(externalAssistants.id, pathAssistantId),
+      pathAssistantId === undefined ? undefined : eq(userAgents.id, pathAssistantId),
     ),
   });
 }

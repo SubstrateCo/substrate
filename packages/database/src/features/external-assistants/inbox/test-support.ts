@@ -23,7 +23,7 @@ export async function externalAssistant(f: Fixture, userId = "alice", name = "Mu
   const [actor] = await f.db
     .select({ entityId: actors.entityId })
     .from(actors)
-    .where(eq(actors.externalAssistantId, created.id));
+    .where(eq(actors.userAgentId, created.id));
   const identity: ExternalAssistantIdentity = {
     assistantId: created.id,
     userId,

@@ -4,7 +4,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { activeActorCondition } from "../../../core/actors/access";
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { actors, apikey, externalAssistants, member, user } from "../../../schema";
+import { actors, apikey, externalAssistants, member, user, userAgents } from "../../../schema";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
@@ -38,7 +38,7 @@ async function actorOf(assistantId: string) {
       active: sql<boolean>`${activeActorCondition()}`,
     })
     .from(actors)
-    .where(eq(actors.externalAssistantId, assistantId));
+    .where(eq(actors.userAgentId, assistantId));
 }
 
 test("creating an assistant creates its active agent actor in the workspace", async () => {
@@ -70,7 +70,8 @@ test("creating an assistant creates its active agent actor in the workspace", as
       entityId: expect.any(String),
       organizationId: f.orgA,
       type: "agent",
-      userAgentId: null,
+      // The ordinary agent actor of its user_agents row of kind external.
+      userAgentId: created.id,
       active: true,
     },
   ]);
@@ -122,7 +123,7 @@ const boundKeyOf = async (assistantId: string) =>
     await f.db
       .select({ apiKeyId: externalAssistants.apiKeyId })
       .from(externalAssistants)
-      .where(eq(externalAssistants.id, assistantId))
+      .where(eq(externalAssistants.userAgentId, assistantId))
   )[0]!.apiKeyId;
 
 test("issuing a key binds it and ends the previous key in the same commit", async () => {
@@ -179,7 +180,7 @@ test("a key that the assistant does not name authenticates nothing", async () =>
   await f.db
     .update(externalAssistants)
     .set({ apiKeyId: foreign.id })
-    .where(eq(externalAssistants.id, id));
+    .where(eq(externalAssistants.userAgentId, id));
   expect(await authenticateExternalKey(f.db, foreign.key)).toBeNull();
 });
 
@@ -238,9 +239,9 @@ test("the owner changes the assistant's look; members are told, and a malformed 
   const stored = async () =>
     (
       await f.db
-        .select({ code: externalAssistants.avatarCode })
-        .from(externalAssistants)
-        .where(eq(externalAssistants.id, id))
+        .select({ code: userAgents.avatarCode })
+        .from(userAgents)
+        .where(eq(userAgents.id, id))
     )[0]!.code;
   expect(await stored()).toBe(chosen);
   // "1zzzzz" fits the column's check but names no preset.
@@ -294,8 +295,16 @@ test("only the owner, in the assistant's workspace, changes it", async () => {
     await other.discardKey(created.id);
     expect(await rejection(other.remove(id))).toBeInstanceOf(AccessDeniedError);
   }
-  const [row] = await f.db.select().from(externalAssistants).where(eq(externalAssistants.id, id));
-  expect(row).toMatchObject({ name: "Muse", deletedAt: null, apiKeyId: null });
+  const [row] = await f.db
+    .select({
+      name: userAgents.name,
+      deletedAt: userAgents.deletedAt,
+      apiKeyId: externalAssistants.apiKeyId,
+    })
+    .from(userAgents)
+    .innerJoin(externalAssistants, eq(externalAssistants.userAgentId, userAgents.id))
+    .where(eq(userAgents.id, id));
+  expect(row).toEqual({ name: "Muse", deletedAt: null, apiKeyId: null });
   expect(await keysOf(id)).toEqual([]);
 });
 

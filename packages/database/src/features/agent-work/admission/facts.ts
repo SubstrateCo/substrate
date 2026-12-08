@@ -4,7 +4,7 @@ import type { AgentTriggerKind } from "@substrate/contracts/agents";
 import { isDirectConversation } from "@substrate/contracts/messaging/input";
 
 import { actors } from "../../../core/actors/schema";
-import { userAgents } from "../../../core/actors/user-agents.schema";
+import { harnessAgent, userAgents } from "../../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { messageReferences } from "../../../core/text/references";
 import { userAgentTriggers } from "../../agents/triggers.schema";
@@ -76,7 +76,8 @@ export async function messageInputs(
     })
     .from(messagingParticipants)
     .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
-    .innerJoin(userAgents, eq(userAgents.id, actors.userAgentId))
+    // An external agent hears messages through its inbox delivery, never through admission.
+    .innerJoin(userAgents, and(eq(userAgents.id, actors.userAgentId), harnessAgent))
     .where(
       and(
         liveAgentMember(message.conversationId),

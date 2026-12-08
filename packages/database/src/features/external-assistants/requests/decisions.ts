@@ -8,8 +8,8 @@ import {
 } from "@substrate/contracts/agent-work";
 import type { InboxSourceRef } from "@substrate/contracts/external-assistants";
 
-import { externalAssistants } from "../../../core/actors/external-assistants.schema";
 import { actors } from "../../../core/actors/schema";
+import { userAgents } from "../../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { workspaceContext } from "../../../core/session/workspace";
@@ -40,7 +40,7 @@ const answerable = (event: "answer" | "decline" | "approve") =>
   and(
     inStates(externalRequests.status, requestMachine.from(event)),
     gt(externalRequests.expiresAt, sql`now()`),
-    sql`EXISTS (SELECT 1 FROM ${externalAssistants} deciding_assistant
+    sql`EXISTS (SELECT 1 FROM ${userAgents} deciding_assistant
       WHERE deciding_assistant.id = ${externalRequests.assistantId}
         AND deciding_assistant.enabled AND deciding_assistant.deleted_at IS NULL)`,
   );
@@ -169,7 +169,7 @@ export async function approveExternalProposal(
           .where(
             and(
               eq(actors.organizationId, claimed.organizationId),
-              eq(actors.externalAssistantId, claimed.assistantId),
+              eq(actors.userAgentId, claimed.assistantId),
             ),
           );
         if (!actor) throw new AccessDeniedError();

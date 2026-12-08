@@ -1,5 +1,5 @@
 import { AccessDeniedError } from "../../errors";
-import { actors, entities, externalAssistants, member, userAgents } from "../../schema";
+import { actors, entities, member, userAgents } from "../../schema";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { workspaceContext } from "../session/workspace";
@@ -10,21 +10,23 @@ import { and, eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
+const external = (organizationId: string) => ({
+  kind: "external" as const,
+  provider: "muse" as const,
+  userId: "alice",
+  organizationId,
+  name: "Muse",
+  instructions: "",
+  avatarCode: "100000",
+});
+
+/** An external agent with its actor: the ordinary agent actor of its `user_agents` row. */
 async function connected(organizationId = f.orgA) {
-  const [assistant] = await f.db
-    .insert(externalAssistants)
-    .values({
-      userId: "alice",
-      organizationId,
-      provider: "muse",
-      name: "Muse",
-      avatarCode: "100000",
-    })
-    .returning();
+  const [assistant] = await f.db.insert(userAgents).values(external(organizationId)).returning();
   const actor = await createActor(f.db, {
     organizationId,
     type: "agent",
-    externalAssistantId: assistant!.id,
+    userAgentId: assistant!.id,
   });
   return { assistant: assistant!, actor };
 }
@@ -40,7 +42,7 @@ async function isActive(actorEntityId: string) {
   return rows.length === 1;
 }
 
-test("an external assistant's actor reads with its owner's access and no more", async () => {
+test("an external agent's actor reads with its owner's access and no more", async () => {
   await f.verifyEmails();
   await f.db.update(member).set({ role: "member" }).where(eq(member.userId, "alice"));
   const { actor } = await connected();
@@ -58,7 +60,7 @@ test("an external assistant's actor reads with its owner's access and no more", 
   );
 });
 
-test("disabling or removing the assistant, or the owner leaving, makes its actor inactive", async () => {
+test("disabling or removing the external agent, or the owner leaving, makes its actor inactive", async () => {
   await f.verifyEmails();
   const { assistant, actor } = await connected();
   const changes = [
@@ -66,13 +68,10 @@ test("disabling or removing the assistant, or the owner leaving, makes its actor
     [{ deletedAt: new Date() }, { deletedAt: null }],
   ] as const;
   for (const [change, undo] of changes) {
-    await f.db
-      .update(externalAssistants)
-      .set(change)
-      .where(eq(externalAssistants.id, assistant.id));
+    await f.db.update(userAgents).set(change).where(eq(userAgents.id, assistant.id));
     expect(await isActive(actor.entityId)).toBe(false);
     expect(await rejection(workspace(actor.entityId))).toBeInstanceOf(AccessDeniedError);
-    await f.db.update(externalAssistants).set(undo).where(eq(externalAssistants.id, assistant.id));
+    await f.db.update(userAgents).set(undo).where(eq(userAgents.id, assistant.id));
     expect(await isActive(actor.entityId)).toBe(true);
   }
   await f.db.update(entities).set({ deletedAt: new Date() }).where(eq(entities.entityId, f.alice));
@@ -83,60 +82,52 @@ test("disabling or removing the assistant, or the owner leaving, makes its actor
   expect(await rejection(workspace(actor.entityId))).toBeInstanceOf(AccessDeniedError);
 });
 
-test("an assistant of one organization does not resolve in another", async () => {
+test("an external agent of one organization does not resolve in another", async () => {
   await f.verifyEmails();
   await f.db.insert(member).values({ id: "alice-b", organizationId: f.orgB, userId: "alice" });
   await ensureHumanActor(f.db, { organizationId: f.orgB, userId: "alice" });
   const { assistant, actor } = await connected();
   expect(await rejection(workspace(actor.entityId, f.orgB))).toBeInstanceOf(AccessDeniedError);
-  // An actor in the other organization for the same assistant is never active.
+  // An actor in the other organization for the same agent is never active.
   const foreign = await createActor(f.db, {
     organizationId: f.orgB,
     type: "agent",
-    externalAssistantId: assistant.id,
+    userAgentId: assistant.id,
   });
   expect(await isActive(foreign.entityId)).toBe(false);
   expect(await rejection(workspace(foreign.entityId, f.orgB))).toBeInstanceOf(AccessDeniedError);
 });
 
-test("the database keeps one actor per assistant and organization, of one agent kind", async () => {
-  const { assistant, actor } = await connected();
-  expect(
-    await rejection(
-      createActor(f.db, {
-        organizationId: f.orgA,
-        type: "agent",
-        externalAssistantId: assistant.id,
-      }),
-    ),
-  ).toMatchObject({ cause: { code: "23505" } });
+test("the database keeps each kind's columns: a harness for harness agents, a provider and nothing of a desktop for external ones", async () => {
+  const refused = async (values: Partial<typeof userAgents.$inferInsert>) =>
+    rejection(
+      f.db
+        .insert(userAgents)
+        .values({ ...external(f.orgA), ...values })
+        .execute(),
+    );
+  for (const values of [
+    { provider: null },
+    { harness: "claude" as const },
+    { model: "opus" },
+    { memoryModel: "haiku" },
+    { kind: "harness" as const },
+    { kind: "harness" as const, harness: "claude" as const },
+  ])
+    expect(await refused(values)).toMatchObject({ cause: { code: "23514" } });
+  const { assistant } = await connected();
+  expect(assistant).toMatchObject({ kind: "external", harness: null, homeDeviceId: null });
+  // A row without a kind is a harness agent, as every agent was before.
   const [agent] = await f.db
     .insert(userAgents)
     .values({
       userId: "alice",
       organizationId: f.orgA,
-      name: "Assistant",
-      instructions: "Help",
+      name: "Research",
+      instructions: "",
       avatarCode: "100000",
-      harness: "opencode",
+      harness: "claude",
     })
     .returning();
-  expect(
-    await rejection(
-      f.db
-        .update(actors)
-        .set({ userAgentId: agent!.id })
-        .where(eq(actors.entityId, actor.entityId))
-        .execute(),
-    ),
-  ).toMatchObject({ cause: { code: "23514" } });
-  expect(
-    await rejection(
-      f.db
-        .update(actors)
-        .set({ externalAssistantId: assistant.id })
-        .where(eq(actors.entityId, f.alice))
-        .execute(),
-    ),
-  ).toMatchObject({ cause: { code: "23514" } });
+  expect(agent).toMatchObject({ kind: "harness", provider: null });
 });

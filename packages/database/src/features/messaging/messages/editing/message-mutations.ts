@@ -1,6 +1,5 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { externalAssistants } from "../../../../core/actors/external-assistants.schema";
 import { actors } from "../../../../core/actors/schema";
 import { userAgents } from "../../../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
@@ -15,7 +14,6 @@ import { requireMutableMeetingMessages } from "../../../meetings/messages";
 import { notify } from "../../../notifications/effects";
 import { referenceChangeHints } from "../../../realtime/routing";
 import { requireMessage } from "../../access";
-import { agentOwnerUserId } from "../../agent-owner";
 import { requireDiscussionPost, hintDiscussionChange } from "../../discussions";
 import { validateBody } from "../../policy";
 import { messagingMessages } from "../../schema";
@@ -36,28 +34,16 @@ async function ownsAgentAuthor(
   authorActorEntityId: string,
 ) {
   const [owned] = await tx
-    .select({ id: actors.entityId })
+    .select({ id: userAgents.id })
     .from(actors)
-    .leftJoin(
-      userAgents,
-      and(
-        eq(userAgents.id, actors.userAgentId),
-        eq(userAgents.organizationId, scope.organizationId),
-      ),
-    )
-    .leftJoin(
-      externalAssistants,
-      and(
-        eq(externalAssistants.id, actors.externalAssistantId),
-        eq(externalAssistants.organizationId, scope.organizationId),
-      ),
-    )
+    .innerJoin(userAgents, eq(userAgents.id, actors.userAgentId))
     .where(
       and(
         eq(actors.organizationId, scope.organizationId),
         eq(actors.entityId, authorActorEntityId),
         eq(actors.type, "agent"),
-        eq(agentOwnerUserId(), scope.userId),
+        eq(userAgents.organizationId, scope.organizationId),
+        eq(userAgents.userId, scope.userId),
       ),
     )
     .limit(1);

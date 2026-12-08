@@ -6,7 +6,7 @@ import { setupDatabase } from "../../testing/database/database";
 import { recordFixtures } from "../../testing/records";
 import { rejection } from "../../testing/rejection";
 import { createExternalAssistantRepository } from "../external-assistants/identity/repository";
-import { deleteExternalAssistantDirectMessages } from "./conversations/direct-messages/agent-dms";
+import { deleteAgentDirectMessages } from "./conversations/direct-messages/agent-dms";
 import { ensureDiscussion } from "./discussions";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -20,7 +20,7 @@ async function externalAssistant(userId = "alice", name = "Muse") {
   const [actor] = await f.db
     .select({ entityId: actors.entityId })
     .from(actors)
-    .where(eq(actors.externalAssistantId, created.id));
+    .where(eq(actors.userAgentId, created.id));
   return {
     id: created.id,
     avatar: created.avatar,
@@ -232,6 +232,6 @@ test("a disabled assistant cannot post, and a removed one's DMs are deleted", as
     AccessDeniedError,
   );
   await assistant.repository.remove(assistant.id);
-  await f.db.transaction((tx) => deleteExternalAssistantDirectMessages(tx, "alice", assistant.id));
+  await f.db.transaction((tx) => deleteAgentDirectMessages(tx, "alice", assistant.id));
   expect((await alice.listConversations()).map(({ id }) => id)).toEqual([channel.id]);
 });

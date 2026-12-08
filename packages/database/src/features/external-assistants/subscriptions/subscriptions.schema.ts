@@ -6,8 +6,8 @@ import type {
 } from "@substrate/contracts/agent-work";
 import type { EntityType } from "@substrate/contracts/records";
 
-import { externalAssistants } from "../../../core/actors/external-assistants.schema";
 import { actors } from "../../../core/actors/schema";
+import { userAgents } from "../../../core/actors/user-agents.schema";
 import { entities } from "../../../core/entities/schema";
 import { idColumn } from "../../../core/ids";
 import { organization } from "../../../core/organizations/schema";
@@ -40,7 +40,7 @@ export const externalSubscriptions = pgTable(
       .references(() => organization.id, { onDelete: "cascade" }),
     assistantId: uuid("assistant_id")
       .notNull()
-      .references(() => externalAssistants.id, { onDelete: "cascade" }),
+      .references(() => userAgents.id, { onDelete: "cascade" }),
     scope: text("scope").$type<CreatedSubscriptionScope>().notNull(),
     /** The record of a record scope, or the access container of a container scope. */
     scopeEntityId: uuid("scope_entity_id"),
@@ -72,7 +72,7 @@ export const externalSubscriptions = pgTable(
     foreignKey({
       name: "external_subscriptions_actor_fk",
       columns: [table.organizationId, table.assistantId],
-      foreignColumns: [actors.organizationId, actors.externalAssistantId],
+      foreignColumns: [actors.organizationId, actors.userAgentId],
     }),
     foreignKey({
       name: "external_subscriptions_scope_entity_fk",

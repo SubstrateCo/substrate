@@ -1,5 +1,4 @@
 import { activeActorCondition, visibleActorCondition } from "../../../core/actors/access";
-import { externalAssistants } from "../../../core/actors/external-assistants.schema";
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import { entities } from "../../../core/entities/schema";
@@ -87,17 +86,12 @@ export async function requireUnassignedProjectActor(
       ),
     )
     .leftJoin(userAgents, eq(userAgents.id, actors.userAgentId))
-    .leftJoin(externalAssistants, eq(externalAssistants.id, actors.externalAssistantId))
     .where(
       and(
         eq(tasks.organizationId, scope.organizationId),
         eq(tasks.projectEntityId, projectEntityId),
         liveTask(),
-        or(
-          eq(actors.entityId, actorEntityId),
-          eq(userAgents.userId, sql`(${targetUserId})`),
-          eq(externalAssistants.userId, sql`(${targetUserId})`),
-        ),
+        or(eq(actors.entityId, actorEntityId), eq(userAgents.userId, sql`(${targetUserId})`)),
       ),
     )
     .limit(1);
