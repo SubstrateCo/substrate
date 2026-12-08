@@ -1,0 +1,52 @@
+import type { FilterField, FilterValue } from "@/components/filters";
+import { Rows3 } from "lucide-react";
+
+export type TableListFilterFieldId = "rows";
+
+export const tableListFilterFields: FilterField<TableListFilterFieldId>[] = [
+  { id: "rows", label: "Rows", icon: Rows3, kind: "number" },
+];
+
+/** Short operator codes keep the rows filter readable in the URL. */
+const operatorCodes = {
+  lt: "less than",
+  eq: "equal to",
+  gt: "greater than",
+  between: "between",
+} as const;
+
+export function rowsFilterFromSearch(value?: string): FilterValue<TableListFilterFieldId> {
+  if (!value) return {};
+  const [code, numbers = ""] = value.split(":");
+  const operator = Object.entries(operatorCodes).find(([key]) => key === code)?.[1];
+  const values = numbers.split(",");
+  if (!operator || numbers === "" || values.some((number) => !number.trim())) return {};
+  return { rows: { operator, values } };
+}
+
+export function rowsSearchFromFilter(
+  value: FilterValue<TableListFilterFieldId>,
+): string | undefined {
+  const clause = value.rows;
+  if (!clause?.values.length) return undefined;
+  const code = Object.entries(operatorCodes).find(
+    ([, operator]) => operator === clause.operator,
+  )?.[0];
+  return code ? `${code}:${clause.values.join(",")}` : undefined;
+}
+
+export function matchesRowsFilter(
+  rowCount: number,
+  value: FilterValue<TableListFilterFieldId>,
+): boolean {
+  const clause = value.rows;
+  if (!clause?.values.length) return true;
+  const numbers = clause.values.map(Number);
+  if (numbers.some((number) => Number.isNaN(number))) return true;
+  const [first, second] = numbers;
+  if (clause.operator === "less than") return rowCount < first;
+  if (clause.operator === "equal to") return rowCount === first;
+  if (clause.operator === "greater than") return rowCount > first;
+  if (clause.operator === "between") return rowCount >= first && rowCount <= second;
+  return true;
+}
