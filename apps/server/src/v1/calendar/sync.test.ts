@@ -13,12 +13,15 @@ import { fakeTimers } from "../../shared/test-support";
 import type { CalendarProviders } from "./providers";
 import { createCalendarSync } from "./sync";
 import { expect, test } from "bun:test";
-import { isNull } from "drizzle-orm";
+import { eq, isNull } from "drizzle-orm";
 
 const f = setupDatabase();
 const minute = 60_000;
 
-function setup({ failRecording = false } = {}) {
+function setup({
+  failRecording = false,
+  providers,
+}: { failRecording?: boolean; providers?: CalendarProviders } = {}) {
   const start = Date.now();
   const clock = fakeTimers(start, () => calendarSync.idle());
   const runs: number[] = [];
@@ -34,8 +37,8 @@ function setup({ failRecording = false } = {}) {
   const calendarSync = createCalendarSync({
     db,
     publish: async <T>(committed: Committed<T>) => committed.result,
-    // SAFETY: No calendar is due in these tests, so no provider is called.
-    providers: {} as CalendarProviders,
+    // SAFETY: Without a provider override, no calendar is due in these tests.
+    providers: providers ?? ({} as CalendarProviders),
     timers: clock.timers,
   });
   return { clock, runs, calendarSync, start };
@@ -92,4 +95,68 @@ test("a full batch of meetings that cannot be recorded waits for the backstop", 
   // One more run shows the batch did not change; then only the backstop runs.
   expect(s.runs).toEqual([0, 1_000, 1_000 + 5 * minute]);
   await stop();
+});
+
+function pendingProvider() {
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const providers: CalendarProviders = {
+    configured: ["google"],
+    adapter: () => ({
+      listCalendars: async () => [],
+      syncEvents: async () => {
+        entered.resolve();
+        await release.promise;
+        return { fullSync: true, events: [], cancelledEventIds: [], nextCursor: "saved-cursor" };
+      },
+    }),
+  };
+  return { providers, entered: entered.promise, release: release.resolve };
+}
+
+test("wakes during a provider request coalesce into one follow-up run", async () => {
+  await connectCalendar(f.db, { userId: "alice", organizationId: f.orgA });
+  const provider = pendingProvider();
+  const s = setup({ providers: provider.providers });
+  const stop = s.calendarSync.start();
+  try {
+    await provider.entered;
+    s.calendarSync.trigger();
+    s.calendarSync.trigger();
+    provider.release();
+    await s.calendarSync.idle();
+    expect(s.runs).toEqual([0, 0]);
+  } finally {
+    provider.release();
+    await stop();
+  }
+});
+
+test("shutdown drains the active sync, cancels pending wakes, and starts no more work", async () => {
+  const { calendar } = await connectCalendar(f.db, { userId: "alice", organizationId: f.orgA });
+  const provider = pendingProvider();
+  const s = setup({ providers: provider.providers });
+  const stop = s.calendarSync.start();
+  await provider.entered;
+  s.calendarSync.trigger();
+  let stopped = false;
+  const stopping = stop().then(() => {
+    stopped = true;
+  });
+  try {
+    await Promise.resolve();
+    expect(stopped).toBe(false);
+  } finally {
+    provider.release();
+    await stopping;
+  }
+  const [saved] = await f.db
+    .select({ cursor: calendars.syncCursor })
+    .from(calendars)
+    .where(eq(calendars.entityId, calendar.entityId));
+  expect(saved.cursor).toBe("saved-cursor");
+  expect(s.clock.pending()).toEqual([]);
+  s.calendarSync.trigger();
+  await s.clock.advance(10 * minute);
+  expect(s.runs).toEqual([0]);
 });

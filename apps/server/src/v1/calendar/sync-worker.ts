@@ -1,6 +1,7 @@
 import type { ProviderSyncResult } from "@substrate/contracts/calendar";
 
 import { CalendarAccessRequired, CalendarCursorExpired, CalendarProviderError } from "./errors";
+import { Effect, Result } from "effect";
 
 export interface SyncFailure {
   outcome: "retry" | "reauth_required" | "reset";
@@ -27,72 +28,52 @@ export interface CalendarSyncDependencies<Claim, Meeting> {
 
 const calendarSyncBatch = 10;
 
-export class CalendarSyncWorker<Claim, Meeting> {
-  private running: Promise<void> | undefined;
-  private again = false;
+export function createCalendarSyncWorker<Claim, Meeting>(
+  dependencies: CalendarSyncDependencies<Claim, Meeting>,
+): Effect.Effect<void> {
+  const reportFailure = (message: string) => Effect.sync(() => dependencies.reportFailure(message));
 
-  constructor(private readonly dependencies: CalendarSyncDependencies<Claim, Meeting>) {}
-
-  trigger() {
-    if (this.running) {
-      this.again = true;
-      return;
-    }
-    this.running = this.run().finally(() => {
-      this.running = undefined;
-      if (!this.again) return;
-      this.again = false;
-      this.trigger();
-    });
-  }
-
-  async idle() {
-    while (this.running) await this.running;
-  }
-
-  private async run() {
-    try {
-      await this.syncCalendars();
-    } catch {
-      this.dependencies.reportFailure("Calendar sync is unavailable; it will be retried.");
-    }
-    try {
-      await this.recordMeetings();
-    } catch {
-      this.dependencies.reportFailure(
-        "Meeting interactions are unavailable; they will be retried.",
-      );
-    }
-  }
-
-  private async syncCalendars() {
+  const syncCalendars = Effect.gen(function* () {
     for (let i = 0; i < calendarSyncBatch; i++) {
-      const claim = await this.dependencies.claim();
+      const claim = yield* Effect.tryPromise(() => dependencies.claim());
       if (!claim) return;
-      let result: ProviderSyncResult;
-      try {
-        result = await this.dependencies.fetch(claim);
-      } catch (error) {
-        const failure = syncFailure(error instanceof CalendarProviderError ? error : undefined);
-        this.dependencies.reportFailure(`Calendar sync failed: ${failure.errorCode}.`);
-        await this.dependencies.fail(claim, failure);
+      const result = yield* Effect.result(
+        Effect.tryPromise({
+          try: () => dependencies.fetch(claim),
+          catch: (error) => syncFailure(error instanceof CalendarProviderError ? error : undefined),
+        }),
+      );
+      if (Result.isFailure(result)) {
+        yield* reportFailure(`Calendar sync failed: ${result.failure.errorCode}.`);
+        yield* Effect.tryPromise(() => dependencies.fail(claim, result.failure));
         continue;
       }
-      try {
-        await this.dependencies.commit(claim, result);
-      } catch {
-        this.dependencies.reportFailure("Calendar sync could not be saved; it will be retried.");
-      }
+      yield* Effect.tryPromise(() => dependencies.commit(claim, result.success)).pipe(
+        Effect.catch(() => reportFailure("Calendar sync could not be saved; it will be retried.")),
+      );
     }
-  }
+  });
 
-  private async recordMeetings() {
-    for (const meeting of await this.dependencies.claimEndedMeetings()) {
-      try {
-        await this.dependencies.recordMeeting(meeting);
-      } catch {
-        this.dependencies.reportFailure("A meeting interaction failed; it will be retried.");
-      }
-    }
-  }
+  const recordMeetings = Effect.gen(function* () {
+    const meetings = yield* Effect.tryPromise(() => dependencies.claimEndedMeetings());
+    yield* Effect.forEach(
+      meetings,
+      (meeting) =>
+        Effect.tryPromise(() => dependencies.recordMeeting(meeting)).pipe(
+          Effect.catch(() => reportFailure("A meeting interaction failed; it will be retried.")),
+        ),
+      { concurrency: 1, discard: true },
+    );
+  });
+
+  return Effect.gen(function* () {
+    yield* syncCalendars.pipe(
+      Effect.catch(() => reportFailure("Calendar sync is unavailable; it will be retried.")),
+    );
+    yield* recordMeetings.pipe(
+      Effect.catch(() =>
+        reportFailure("Meeting interactions are unavailable; they will be retried."),
+      ),
+    );
+  });
 }

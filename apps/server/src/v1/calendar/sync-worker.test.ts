@@ -8,12 +8,13 @@ import {
   ProviderNotImplemented,
 } from "./errors";
 import {
-  CalendarSyncWorker,
+  createCalendarSyncWorker,
   syncFailure,
   type CalendarSyncDependencies,
   type SyncFailure,
 } from "./sync-worker";
 import { expect, test } from "bun:test";
+import { Effect } from "effect";
 
 const synced: ProviderSyncResult = {
   fullSync: true,
@@ -34,7 +35,7 @@ function fixture(
 ) {
   const queue = [...(overrides.queue ?? [])];
   const log: Log = { committed: [], failed: [], recorded: [], failures: [] };
-  const worker = new CalendarSyncWorker<string, string>({
+  const worker = createCalendarSyncWorker<string, string>({
     claim: async () => queue.shift() ?? null,
     fetch: async () => synced,
     commit: async (claim) => {
@@ -52,7 +53,7 @@ function fixture(
     },
     ...overrides,
   });
-  return { worker, log, queue };
+  return { run: () => Effect.runPromise(worker), log, queue };
 }
 
 test("provider errors map to the calendar's failure outcome", () => {
@@ -82,7 +83,7 @@ test("provider errors map to the calendar's failure outcome", () => {
 });
 
 test("a failing calendar is recorded and the rest of the batch still syncs", async () => {
-  const { worker, log } = fixture({
+  const { run, log } = fixture({
     queue: ["expired", "revoked", "crashed", "healthy"],
     fetch: async (claim) => {
       if (claim === "expired") throw new CalendarCursorExpired("provider_gone", "Expired.");
@@ -91,8 +92,7 @@ test("a failing calendar is recorded and the rest of the batch still syncs", asy
       return synced;
     },
   });
-  worker.trigger();
-  await worker.idle();
+  await run();
   expect(log.failed).toEqual([
     { claim: "expired", outcome: "reset", errorCode: "provider_gone" },
     { claim: "revoked", outcome: "reauth_required", errorCode: "reauth_required" },
@@ -103,15 +103,14 @@ test("a failing calendar is recorded and the rest of the batch still syncs", asy
 });
 
 test("a failed commit does not record a provider failure or stop the batch", async () => {
-  const { worker, log } = fixture({
+  const { run, log } = fixture({
     queue: ["lost", "next"],
     commit: async (claim) => {
       if (claim === "lost") throw new Error("Database unavailable");
       log.committed.push(claim);
     },
   });
-  worker.trigger();
-  await worker.idle();
+  await run();
   expect(log.failed).toEqual([]);
   expect(log.committed).toEqual(["next"]);
   expect(log.failures).toHaveLength(1);
@@ -119,7 +118,7 @@ test("a failed commit does not record a provider failure or stop the batch", asy
 
 test("ended meetings are recorded after syncing, and one failure does not stop the others", async () => {
   const order: string[] = [];
-  const { worker, log } = fixture({
+  const { run, log } = fixture({
     queue: ["calendar"],
     commit: async () => {
       order.push("commit");
@@ -133,8 +132,7 @@ test("ended meetings are recorded after syncing, and one failure does not stop t
       log.recorded.push(meeting);
     },
   });
-  worker.trigger();
-  await worker.idle();
+  await run();
   expect(order).toEqual(["commit", "meetings"]);
   expect(log.recorded).toEqual(["ended"]);
   expect(log.failures).toHaveLength(1);
@@ -142,37 +140,49 @@ test("ended meetings are recorded after syncing, and one failure does not stop t
 
 test("a failed claim still runs the meeting step and does not block later runs", async () => {
   let fail = true;
-  const { worker, log } = fixture({
+  const { run, log } = fixture({
     claim: async () => {
       if (fail) throw new Error("Database unavailable");
       return null;
     },
     claimEndedMeetings: async () => ["ended"],
   });
-  worker.trigger();
-  await worker.idle();
+  await run();
   expect(log.recorded).toEqual(["ended"]);
   fail = false;
-  worker.trigger();
-  await worker.idle();
+  await run();
   expect(log.recorded).toEqual(["ended", "ended"]);
   expect(log.failures).toHaveLength(1);
 });
 
-test("a trigger during a run starts one more run, so new calendars sync without waiting", async () => {
-  const gate = Promise.withResolvers<void>();
-  let claims = 0;
-  const { worker } = fixture({
-    claim: async () => {
-      claims++;
-      if (claims === 1) await gate.promise;
-      return null;
+test("one run syncs at most 10 calendars and leaves the rest for another run", async () => {
+  const calendars = Array.from({ length: 12 }, (_, index) => `calendar-${index}`);
+  const { run, log, queue } = fixture({ queue: calendars });
+  await run();
+  expect(log.committed).toEqual(calendars.slice(0, 10));
+  expect(queue).toEqual(calendars.slice(10));
+  await run();
+  expect(log.committed).toEqual(calendars);
+  expect(queue).toEqual([]);
+});
+
+test("a failure to save a provider failure ends the sync batch but still records meetings", async () => {
+  const { run, log, queue } = fixture({
+    queue: ["broken", "next"],
+    fetch: async () => {
+      throw new CalendarAccessRequired("reauth_required", "Revoked.");
     },
+    fail: async () => {
+      throw new Error("Database unavailable");
+    },
+    claimEndedMeetings: async () => ["ended"],
   });
-  worker.trigger();
-  worker.trigger();
-  worker.trigger();
-  gate.resolve();
-  await worker.idle();
-  expect(claims).toBe(2);
+  await run();
+  expect(queue).toEqual(["next"]);
+  expect(log.committed).toEqual([]);
+  expect(log.recorded).toEqual(["ended"]);
+  expect(log.failures).toEqual([
+    "Calendar sync failed: reauth_required.",
+    "Calendar sync is unavailable; it will be retried.",
+  ]);
 });

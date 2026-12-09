@@ -27,6 +27,7 @@
     "better-auth": "catalog:auth",
     "csv-stringify": "^6.9.0",
     "drizzle-orm": "catalog:database",
+    "effect": "^4.2.1",
     "entities": "^4.5.0",
     "hono": "catalog:",
     "linkifyjs": "^4.3.2",

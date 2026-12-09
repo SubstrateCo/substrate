@@ -10,9 +10,10 @@ import {
 import type { Database } from "@substrate/database/trusted";
 
 import type { CommittedPublisher } from "../../shared/committed";
-import { createWorkerLoop, systemTimers, type Timers } from "../../shared/wake-loop";
+import { createWakeLoop, systemTimers, type Timers } from "../../shared/wake-loop";
 import type { CalendarProviders } from "./providers";
-import { CalendarSyncWorker } from "./sync-worker";
+import { createCalendarSyncWorker } from "./sync-worker";
+import { Effect } from "effect";
 
 const leaseMs = 5 * 60_000;
 /** Finds work that a lost wake or a gate change (an app or consent turned on) made due. */
@@ -35,7 +36,7 @@ export function createCalendarSync(deps: {
     backlog = false;
     return left;
   };
-  const worker = new CalendarSyncWorker<
+  const worker = createCalendarSyncWorker<
     CalendarSyncClaim,
     Awaited<ReturnType<typeof claimEndedMeetings>>[number]
   >({
@@ -71,13 +72,13 @@ export function createCalendarSync(deps: {
 
   // Runs when a sync is requested, when ended meetings are left over, and otherwise when the next
   // sync or meeting end is due.
-  const loop = createWorkerLoop(
-    worker,
+  const loop = createWakeLoop(
     async () => {
+      await Effect.runPromise(worker);
       const next = (await nextCalendarWorkAt(db, new Date(timers.now())))?.getTime();
       return takeBacklog() ? timers.now() : next;
     },
     { backstopMs: calendarBackstopMs, timers },
   );
-  return { start: loop.start, trigger: () => loop.wake(), idle: loop.idle };
+  return { start: () => loop.start(), trigger: () => loop.wake(), idle: () => loop.idle() };
 }
