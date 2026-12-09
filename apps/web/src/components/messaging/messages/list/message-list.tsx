@@ -5,6 +5,7 @@ import { Fragment, useEffectEvent, useLayoutEffect, useRef, useState, type React
 
 import { MessageListRow } from "./message-list-row";
 import { messageArticles, readAnchor, type ReadingAnchor } from "./reading-anchor";
+import { useMessageRows } from "./use-message-rows";
 import type { Message } from "@/api/messaging/requests";
 import { usePendingAgentReply } from "@/components/agent-work/conversation/agent-work-context";
 import { actorNames, listNames } from "@/components/messaging/messages/list/actor-names";
@@ -223,9 +224,7 @@ export function MessageList({
     message.replyCount > 0 || message.id === linkedMessageId || message.id === firstUnreadMessageId;
   // A linked settled message stays open, so the link lands on its text.
   const settled = (message: Message) => !!message.settledAt && message.id !== linkedMessageId;
-  const previousIds = new Map(
-    messages.map((message, index) => [message.id, messages[index - 1]?.id]),
-  );
+  const messageRows = useMessageRows(messages, conversationId, positionReady && !olderPage);
   const toggleRun = (id: string, open: boolean) =>
     setOpenRuns((current) => {
       const next = new Set(current);
@@ -246,7 +245,8 @@ export function MessageList({
   const item = ({ message, grouped }: { message: Message; grouped: boolean }) => (
     <MessageListRow
       message={message}
-      grouped={grouped && !pendingAgentReply(previousIds.get(message.id) ?? "")}
+      grouped={grouped && !pendingAgentReply(messageRows.get(message.id)?.previousId ?? "")}
+      arriving={messageRows.get(message.id)?.arriving ?? false}
       onThread={onThread}
       unreadReplies={unreadReplies?.get(message.id)}
       canPost={canPost}

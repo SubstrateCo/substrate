@@ -284,12 +284,6 @@ export function ConversationPane({
         onRetry={() => void target.refetch()}
       />
     );
-  else if (timeline.length === 0)
-    messageContent = (
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto p-4 wrap-anywhere">
-        <ContentNotice title={emptyTitle} />
-      </div>
-    );
   else
     messageContent = (
       <MessageList
@@ -302,6 +296,13 @@ export function ConversationPane({
         }
         openingPosition={openingPosition}
         messages={timeline}
+        header={
+          timeline.length === 0 && (
+            <div className="px-4 wrap-anywhere">
+              <ContentNotice title={emptyTitle} />
+            </div>
+          )
+        }
         conversationId={conversation.id}
         olderPage={history.hasPrevious}
         sending={history.sending}

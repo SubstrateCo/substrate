@@ -96,14 +96,10 @@ export function ThreadPane({
         />
       ) : (
         <>
-          {!resource.data || empty ? (
+          {!resource.data ? (
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-4">
               <div className="shrink-0">{rootMessage}</div>
-              {!resource.data ? (
-                <MessageLoading label="Loading replies" />
-              ) : (
-                <ContentNotice icon={MessagesSquare} title="No replies yet" />
-              )}
+              <MessageLoading label="Loading replies" />
             </div>
           ) : (
             <MessageList
@@ -114,7 +110,12 @@ export function ThreadPane({
               canPost={canPost}
               previousDate={root?.createdAt}
               onLatestVisibleChange={setLatestVisible}
-              header={rootMessage}
+              header={
+                <>
+                  {rootMessage}
+                  {empty && <ContentNotice icon={MessagesSquare} title="No replies yet" />}
+                </>
+              }
               older={history.older}
               newer={history.newer}
               itemsLabel="replies"
