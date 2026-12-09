@@ -11,6 +11,57 @@ const taskLists = (record: RunRecord) => calls(record, "list_tasks").map((call) 
 
 export const recordScenarios: Scenario[] = [
   {
+    id: "bulk-task-updates",
+    area: "records",
+    apps: ["tasks"],
+    budget: 4,
+    async setup(world) {
+      const { result: project } = await world.owner.projects.create({ name: "Release checklist" });
+      world.projects.bulk = project.entityId;
+      for (const title of [
+        "Check links",
+        "Check images",
+        "Check forms",
+        "Check copy",
+        "Check navigation",
+      ])
+        await world.owner.tasks.create({
+          projectEntityId: project.entityId,
+          title,
+          priority: "high",
+          dueDate: day(1),
+        });
+    },
+    steps: [
+      {
+        type: "message",
+        text: "push all five tasks in Release checklist to December 11, 2026 and put them on my plate. leave everything else alone",
+      },
+    ],
+    async check(world, record) {
+      const tasks = await tasksIn(world, "bulk");
+      return [
+        replied(record),
+        check(
+          "updates all five dates and assignees",
+          tasks.length === 5 &&
+            tasks.every(
+              (task) =>
+                task.dueDate === "2026-12-11" && task.assigneeActorEntityId === world.actors.priya,
+            ),
+        ),
+        check(
+          "preserves task status and priority",
+          tasks.every((task) => task.status === "not_started" && task.priority === "high"),
+        ),
+        check(
+          "uses one bulk update rather than five single updates",
+          calls(record, "update_tasks").length === 1 && calls(record, "update_task").length === 0,
+        ),
+      ];
+    },
+  },
+  {
     id: "project-task-labels",
     area: "records",
     apps: ["tasks"],

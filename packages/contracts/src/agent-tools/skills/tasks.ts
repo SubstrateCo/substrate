@@ -61,6 +61,8 @@ Set \`completed\` only when the work is really finished. If someone must check i
 ## Updating tasks
 
 - \`update_task\` changes only the fields you supply and returns the updated task. Check the result.
+- For several tasks, use \`update_tasks { requestId, updates: [{ taskId, changes }] }\` instead of one call per task. Select explicit IDs with search or list_tasks first, including all pages needed. Each task takes the same changes as update_task; for example, give each selected task \`changes: { dueDate: "2026-12-11", assigneeActorId: "owner" }\`.
+- A batch takes 1 to 100 distinct task IDs and succeeds completely or changes nothing. Patches run in input order; the result's \`tasks\` contains final details in that order. Reuse requestId only for identical input; after correcting a failed batch, use a new requestId. More than 100 tasks need separate batches, which are not atomic together.
 - Null removes the assignee or the due date.
 - \`labelIds\` replaces a task's selected labels; \`[]\` clears them. Read the project's \`taskLabels\` for valid IDs. Changing project clears labels on the task and all subtasks; supplied \`labelIds\` apply to the root in the destination.
 - To move a task, set \`changes.projectId\`, \`changes.parentTaskId\` or both in \`update_task\`. Its subtasks move with it. A task moved to another project without a parent becomes a top-level task there; \`parentTaskId: null\` makes a subtask top level.
@@ -115,6 +117,7 @@ export const tasksGuide: AppGuide = {
     "list_assignees { projectId, query? }",
     "create_task { requestId, projectId, title, description?, assigneeActorId?, dueDate?, priority?, labelIds?, parentTaskId?, sourceMessageId?, sourceRecordId? }",
     "update_task { requestId, taskId, changes: { title?, status?, priority?, assigneeActorId?, dueDate?, description?, labelIds?, projectId?, parentTaskId? } }",
+    "update_tasks { requestId, updates: [{ taskId, changes: { title?, status?, priority?, assigneeActorId?, dueDate?, description?, labelIds?, projectId?, parentTaskId? } }] }",
     "create_project { requestId, name, description?, taskLabels?: [{ name, color }] }",
     "update_project { requestId, projectId, changes: { name?, description?, taskLabelChanges?: { add?, update?, remove? } } }",
   ],

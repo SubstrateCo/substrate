@@ -3,6 +3,7 @@ import { libraryRecord } from "../../files/library.ts";
 import { recordTypesWith } from "../../records/registry.ts";
 import { taskLinkRelations } from "../../tasks/links.ts";
 import { calendarTools, calendarEventDetail } from "./calendar.ts";
+import { companyDetail, contactDetail, dealDetail } from "./customer-results.ts";
 import { fileRefsOmittedByOlderServers } from "./files.ts";
 import { interfaceRecordDetail } from "./interfaces.ts";
 import { linkedRecordDetail } from "./links.ts";
@@ -15,9 +16,9 @@ import { z } from "zod";
 const recordDetails = {
   task: taskResult,
   project: projectResult,
-  contact: linkedRecordDetail,
-  company: linkedRecordDetail,
-  deal: linkedRecordDetail,
+  contact: linkedRecordDetail.extend({ record: contactDetail }),
+  company: linkedRecordDetail.extend({ record: companyDetail }),
+  deal: linkedRecordDetail.extend({ record: dealDetail }),
   contact_interaction: jsonRecord,
   table: tableRecordDetail,
   table_row: tableRowDetail,

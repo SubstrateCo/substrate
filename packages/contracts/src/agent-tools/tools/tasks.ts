@@ -37,6 +37,19 @@ const taskFields = {
     .describe('"owner" or an ID from list_assignees. Null removes the assignee.'),
   dueDate: z.iso.date().nullable().describe("YYYY-MM-DD. Null removes the due date."),
 };
+const taskChanges = z
+  .object({
+    ...taskFields,
+    projectId: id.describe("Move the task to this project."),
+    parentTaskId: id
+      .nullable()
+      .describe(
+        "Move the task under this parent task. Null makes it top level. Leave both projectId and parentTaskId out to keep its place.",
+      ),
+  })
+  .partial()
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, "Supply at least one change");
 // Older servers leave it out; they had no archived tasks.
 const taskArchived = z
   .boolean()
@@ -282,7 +295,7 @@ export const taskTools = {
     ],
     title: "Update or move task",
     description:
-      "Change only the fields you supply. Null clears the assignee or due date. labelIds replaces the selection; [] clears it. To move the task with all its subtasks, set projectId, parentTaskId or both: parentTaskId null makes it a top-level task, and a parent must be in the destination project. Moving needs edit access on both projects, and every assignee must be able to open the destination. Changing project clears labels on the whole subtree; supplied labelIds apply to the root in the destination. Returns the updated task.",
+      "Change one task; use update_tasks for several tasks. Change only the fields you supply. Null clears the assignee or due date. labelIds replaces the selection; [] clears it. To move the task with all its subtasks, set projectId, parentTaskId or both: parentTaskId null makes it a top-level task, and a parent must be in the destination project. Moving needs edit access on both projects, and every assignee must be able to open the destination. Changing project clears labels on the whole subtree; supplied labelIds apply to the root in the destination. Returns the updated task.",
     readOnly: false,
     idempotent: true,
     destructive: true,
@@ -290,21 +303,35 @@ export const taskTools = {
       .object({
         requestId,
         taskId: id,
-        changes: z
-          .object({
-            ...taskFields,
-            projectId: id.describe("Move the task to this project."),
-            parentTaskId: id
-              .nullable()
-              .describe(
-                "Move the task under this parent task. Null makes it top level. Leave both projectId and parentTaskId out to keep its place.",
-              ),
-          })
-          .partial()
-          .strict()
-          .refine((value) => Object.keys(value).length > 0, "Supply at least one change"),
+        changes: taskChanges,
       })
       .strict(),
     output: taskResult,
+  },
+  update_tasks: {
+    targets: [
+      { field: "updates[].taskId", access: "edit", type: "task" },
+      { field: "updates[].changes.projectId", access: "edit", type: "project", replay: false },
+      { field: "updates[].changes.parentTaskId", access: "edit", type: "task", replay: false },
+    ],
+    shows: [{ field: "tasks[].project.id", type: "project" }],
+    title: "Update or move tasks",
+    description:
+      "Atomically update up to 100 explicit task IDs, each with its own changes. Find the IDs with search or list_tasks first. Uses the same patch, assignment and subtree-move rules as update_task. Only supplied fields change; null clears an assignee or due date, and labelIds replaces the selection. Applies patches in input order and returns final task details in that order. Any failure rolls back the whole batch. Supply each task ID once. Reuse requestId only to retry identical input; use a new one for corrected input.",
+    readOnly: false,
+    idempotent: true,
+    destructive: true,
+    input: z.strictObject({
+      requestId,
+      updates: z
+        .array(z.strictObject({ taskId: id, changes: taskChanges }))
+        .min(1)
+        .max(100)
+        .refine(
+          (updates) => new Set(updates.map((update) => update.taskId)).size === updates.length,
+          "Supply each task ID only once.",
+        ),
+    }),
+    output: z.object({ tasks: z.array(taskResult) }),
   },
 } as const;

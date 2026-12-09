@@ -1,15 +1,7 @@
 import { crmList, crmWrite } from "../../crm/input.ts";
 import { currencyCode } from "../../crm/report-input.ts";
-import {
-  byAction,
-  id,
-  jsonRecord,
-  page,
-  pageInput,
-  recordResult,
-  requestId,
-  type ToolTarget,
-} from "./shared.ts";
+import { companyRecord, contactListItem, dealRecord } from "./customer-results.ts";
+import { byAction, id, jsonRecord, page, pageInput, requestId, type ToolTarget } from "./shared.ts";
 import { z } from "zod";
 
 const kind = z.enum(["company", "contact", "deal"]);
@@ -77,7 +69,7 @@ export const crmTools = {
         cursor: pageInput.cursor,
       })
       .strict(),
-    output: page(jsonRecord),
+    output: page(z.union([companyRecord, contactListItem, dealRecord])),
   },
   create_crm_deal: {
     targets: [...dealRelations, { field: "sourceMessageId", access: "message" }],
@@ -98,14 +90,14 @@ export const crmTools = {
           .describe("With sourceMessageId: also link the message's discussion to the deal."),
       })
       .strict(),
-    output: recordResult,
+    output: z.object({ record: dealRecord }),
   },
   update_crm_deal: {
     targets: [{ field: "entityId", access: "edit", type: "deal" }, ...dealRelations],
     shows: [{ field: "record.companyEntityId", type: "company" }],
     title: "Update CRM deal, its stage or outcome",
     description:
-      "Change only the deal fields you supply. contactEntityIds, when supplied, is the whole new list of contacts. Set stageId from get_crm_setup to move the deal, and outcome won or lost to close it, or open to reopen it; leave stageId out to keep the stage when you only close the deal. Needs the expectedVersion from a deal read or list. On a conflict, read again; do not overwrite blindly.",
+      "Change only the deal fields you supply. contactEntityIds, when supplied, is the whole new list of contacts. Set stageId from get_crm_setup to move the deal, and outcome won or lost to close it, or open to reopen it; leave stageId out to keep the stage when you only close the deal. Needs the expectedVersion from a deal read or list. Returns record.entityId and record.version for the next update. On a conflict, read again; do not overwrite blindly.",
     readOnly: false,
     idempotent: true,
     destructive: true,
@@ -143,7 +135,7 @@ export const crmTools = {
           .describe("Why a lost deal was lost, when someone said."),
       })
       .strict(),
-    output: recordResult,
+    output: z.object({ record: dealRecord }),
   },
   assign_crm_owner: {
     targets: [{ field: "entityId", access: "edit", type: "deal", replay: false }],

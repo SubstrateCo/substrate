@@ -36,6 +36,16 @@ export function agentWrites(
     async updateTask(input: Parameters<typeof actions.updateTask>[0]) {
       return queries.getTask((await actions.updateTask(input)).entityId);
     },
+    async updateTasks({ updates }: McpInput<"update_tasks">) {
+      return ctx.transaction(async (tx) => {
+        const actions = agentActions(tx, identity, agent);
+        for (const update of updates) await actions.updateTask(update);
+        const queries = mcpTaskQueries(tx, identity);
+        const tasks = [];
+        for (const update of updates) tasks.push(await queries.getTask(update.taskId));
+        return { tasks };
+      });
+    },
     async createProject(input: Parameters<typeof actions.createProject>[0]) {
       return queries.getProject({ projectId: (await actions.createProject(input)).entityId });
     },

@@ -168,6 +168,7 @@ export function serverToolHandlers(
     attach_file: (value) => files.attach(value),
     create_task: (value) => writes.createTask(value),
     update_task: (value) => writes.updateTask(value),
+    update_tasks: (value) => writes.updateTasks(value),
     create_project: (value) => writes.createProject(value),
     update_project: (value) => writes.updateProject(value),
     assign_crm_owner: async (value) => crm().assignOwner(value),

@@ -40,7 +40,7 @@ function errorHint(code: string) {
     case "FILE_NAME_REJECTED":
       return "Nothing was uploaded. Correct the file or its path as the message says, then call upload_file again.";
     case "CONFLICT":
-      return "This requestId was already used with different input. Use a new requestId for a new action.";
+      return "Read the error message. If a record or schema version is stale, read it again and reconcile your changes before retrying. If requestId was reused with different input, use a new requestId. A corrected action needs a new requestId; an identical retry keeps the original.";
     case "UNAUTHENTICATED":
     case "FORBIDDEN":
       return "Stop. Tell your owner to sign in to Substrate in this workspace and start a new run.";
@@ -159,8 +159,16 @@ function published<Schema extends z.ZodType>(schema: Schema, io: "input" | "outp
   return schema.meta(json);
 }
 
-/** The output schema code-mode harnesses see. MCP requires an object, so a union is left out. */
+/** MCP requires an object root. Record variants already return objects; keep their exact schema. */
 function publishedOutput(name: McpToolName, output: z.ZodType) {
+  if (name === "get_record") {
+    const schema = z.toJSONSchema(published(output, "output"), { io: "output" });
+    const { $schema: _, ...variants } = schema;
+    return z
+      .object({})
+      .catchall(z.json())
+      .meta({ ...variants, type: "object" });
+  }
   return output instanceof ZodObject && !fileResultTools.has(name)
     ? published(output, "output")
     : undefined;
