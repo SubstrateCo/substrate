@@ -19,7 +19,7 @@ test("clicked alerts open the message, the task, or the feed in their workspace"
   const organizationId = "org";
   expect(
     noticeURL({ kind: "message", organizationId, conversationId: "c", messageId: "m" }, base),
-  ).toBe("substrate://app/messages?workspaceId=org&conversationId=c&messageId=m");
+  ).toBe("substrate://app/messages?workspaceId=org&conversationId=c&messageId=m&messageView=auto");
   expect(
     noticeURL(
       { kind: "record", organizationId, entityType: "task", location: "p", entityId: "t" },

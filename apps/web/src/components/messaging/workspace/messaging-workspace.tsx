@@ -55,12 +55,14 @@ type DirectMessageTarget =
 export function MessagingWorkspace({
   conversationId,
   messageId,
+  messageView,
   turnId,
   source,
   sheet,
 }: {
   conversationId?: string;
   messageId?: string;
+  messageView?: "auto";
   turnId?: string;
   source?: MessageSource;
   sheet?: boolean;
@@ -238,6 +240,7 @@ export function MessagingWorkspace({
             <WorkspaceSelection
               selected={selected}
               messageId={messageId}
+              messageView={messageView}
               turnId={turnId}
               source={source}
               sheet={sheet}
@@ -269,6 +272,7 @@ export function MessagingWorkspace({
 function WorkspaceSelection({
   selected,
   messageId,
+  messageView,
   turnId,
   source,
   sheet,
@@ -278,6 +282,7 @@ function WorkspaceSelection({
 }: {
   selected?: Conversation;
   messageId?: string;
+  messageView?: "auto";
   turnId?: string;
   source?: MessageSource;
   sheet?: boolean;
@@ -291,6 +296,7 @@ function WorkspaceSelection({
         key={selected.id}
         conversation={selected}
         messageId={messageId}
+        messageView={messageView}
         turnId={turnId}
         source={source}
         sheet={sheet}

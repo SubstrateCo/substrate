@@ -92,8 +92,12 @@ export function MessageItem({
   canMoveThread?: boolean;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const linked = useSearch({ strict: false, select: (search) => search.messageId === message.id });
-  const highlighted = linked && !threadRoot && !!message.threadId;
+  const linked = useSearch({
+    strict: false,
+    select: (search) =>
+      search.messageId === message.id && (search.messageView === "auto" || !!message.threadId),
+  });
+  const highlighted = linked && !threadRoot;
   const linkedTarget = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (highlighted) linkedTarget.current?.scrollIntoView({ block: "nearest" });

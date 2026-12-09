@@ -62,6 +62,7 @@ import {
   conversationTextLabel,
   type Conversation,
 } from "@/lib/messaging/conversations";
+import { messageThreadId } from "@/lib/messaging/message-navigation";
 import { messageLink, type MessageSource } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { messageLocationOptions, messageTargetOptions } from "@/queries/context/links";
@@ -73,6 +74,7 @@ import { Globe, Hash, Link2, UserPlus, Users } from "lucide-react";
 export function ConversationPane({
   conversation,
   messageId,
+  messageView,
   turnId,
   header,
   onNavigate,
@@ -81,6 +83,7 @@ export function ConversationPane({
 }: {
   conversation: Conversation;
   messageId?: string;
+  messageView?: "auto";
   turnId?: string;
   header?: ReactNode;
   onNavigate?: (target: { messageId?: string; turnId?: string }) => void;
@@ -99,6 +102,7 @@ export function ConversationPane({
         ...previous,
         ...link.search,
         messageId: undefined,
+        messageView: undefined,
         turnId: undefined,
         ...target,
       }),
@@ -108,6 +112,7 @@ export function ConversationPane({
   const { join } = useConversationManagement(organizationId);
   const { subject } = conversation;
   const target = useQuery(messageTargetOptions(organizationId, conversation.id, messageId));
+  const threadMessageId = messageThreadId(messageId, messageView, target.data);
   // A link names the channel a thread was in when the link was copied. Find where it is now.
   const location = useQuery(
     messageLocationOptions(organizationId, target.error ? messageId : undefined),
@@ -121,12 +126,15 @@ export function ConversationPane({
       : undefined;
   // A redirect must not restart when query results or router state re-render the pane.
   useEffect(() => {
-    if (relocatedConversationId && messageId)
+    if (relocatedConversationId && messageId) {
+      const link = messageLink(organizationId, relocatedConversationId, messageId);
       void navigate({
-        ...messageLink(organizationId, relocatedConversationId, messageId),
+        ...link,
+        search: { ...link.search, messageView },
         replace: true,
       });
-  }, [messageId, navigate, organizationId, relocatedConversationId]);
+    }
+  }, [messageId, messageView, navigate, organizationId, relocatedConversationId]);
   const dialog = useStateDialog<
     { kind: "addMembers" } | { kind: "removeMember"; member: HeaderMember }
   >();
@@ -299,7 +307,9 @@ export function ConversationPane({
         }
         openingPosition={openingPosition}
         messages={timeline}
-        activeThreadId={!turnId && messageId ? (target.data?.root.id ?? messageId) : undefined}
+        activeThreadId={
+          !turnId && threadMessageId ? (target.data?.root.id ?? threadMessageId) : undefined
+        }
         header={
           timeline.length === 0 && (
             <div className="px-4 wrap-anywhere">
@@ -433,7 +443,7 @@ export function ConversationPane({
             thread={
               <ConversationAside
                 conversation={conversation}
-                messageId={messageId}
+                messageId={threadMessageId}
                 turnId={turnId}
                 target={target}
                 timeline={timeline}

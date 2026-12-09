@@ -57,7 +57,7 @@ test("a delivery is read as the recipient sees it and goes to their live session
     payload: {
       title: "New message",
       body: "Open Substrate to see it.",
-      url: `${webURL}messages?workspaceId=${f.orgA}&conversationId=${dm.id}&messageId=${sent.id}`,
+      url: `${webURL}messages?workspaceId=${f.orgA}&conversationId=${dm.id}&messageId=${sent.id}&messageView=auto`,
       tag: `conversation:${dm.id}`,
     },
     urgency: "normal",

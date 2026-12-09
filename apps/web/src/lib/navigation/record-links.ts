@@ -64,6 +64,7 @@ export function messageLink(
   conversationId: string,
   messageId?: string,
   source?: MessageSource,
+  messageView?: "auto",
 ) {
   return linkOptions({
     to: "/messages",
@@ -71,6 +72,7 @@ export function messageLink(
       workspaceId: organizationId,
       conversationId,
       messageId,
+      ...(messageView && { messageView }),
       ...(source && { sourceType: source.type, sourceId: source.entityId }),
     },
   });

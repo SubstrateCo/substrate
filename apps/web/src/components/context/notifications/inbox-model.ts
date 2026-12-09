@@ -87,7 +87,7 @@ export function notificationPresentation(
     ...item,
     read: "unreadCount" in item ? item.unreadCount === 0 : !!item.readAt,
     link: item.conversationId
-      ? messageLink(organizationId, item.conversationId, item.messageId!)
+      ? messageLink(organizationId, item.conversationId, item.messageId!, undefined, "auto")
       : recordLink(organizationId, {
           entityType: item.entityType!,
           entityId: item.entityId!,

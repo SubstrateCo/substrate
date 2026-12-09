@@ -9,6 +9,7 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/messages
   validateSearch: z.object({
     conversationId: z.uuid().optional(),
     messageId: z.uuid().optional(),
+    messageView: z.literal("auto").optional(),
     turnId: z.uuid().optional(),
     sourceType: z.enum(["deal", "company", "contact"]).optional(),
     sourceId: z.uuid().optional(),
@@ -21,11 +22,13 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/messages
   },
 });
 function MessagesRoute() {
-  const { conversationId, messageId, turnId, sourceType, sourceId, sheet } = Route.useSearch();
+  const { conversationId, messageId, messageView, turnId, sourceType, sourceId, sheet } =
+    Route.useSearch();
   return (
     <MessagingWorkspace
       conversationId={conversationId}
       messageId={messageId}
+      messageView={messageView}
       turnId={turnId}
       source={sourceType && sourceId ? { type: sourceType, entityId: sourceId } : undefined}
       sheet={sheet}
