@@ -21,6 +21,7 @@ async function storeTimeZone(actor: Actor) {
 
 const shell = [
   "GET /api/auth/get-session",
+  "GET /api/compatibility",
   "GET /api/v1/agent-work/needs-you",
   "GET /api/v1/attention",
   "GET /api/v1/meetings/rings/inbox",
