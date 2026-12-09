@@ -20,7 +20,7 @@
     "./integrations/google": "./src/integrations/google.ts",
     "./integrations/google-link": "./src/integrations/google-link.ts",
     "./crm/from-message": "./src/crm/from-message.ts",
-    "./activity": "./src/activity/activity.ts",
+    "./activity": "./src/activity/index.ts",
     "./crm/input": "./src/crm/input.ts",
     "./crm/report-input": "./src/crm/report-input.ts",
     "./realtime": "./src/realtime/index.ts",

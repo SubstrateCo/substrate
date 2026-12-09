@@ -1,4 +1,5 @@
-import { orderActivity } from "./activity-format";
+import { activityLabel } from "./activity.ts";
+import { orderActivity, recordActivityText } from "./presentation.ts";
 import { describe, expect, test } from "bun:test";
 
 describe("activity chronology", () => {
@@ -32,4 +33,25 @@ describe("activity chronology", () => {
         .map((item) => item.id),
     ).toEqual(["6", "5", "4", "3", "2"]);
   });
+});
+
+test("activity wording keeps domain labels and changed fields consistent across clients", () => {
+  expect(
+    recordActivityText({
+      label: activityLabel("task", "created"),
+      changedFields: [],
+    }),
+  ).toBe("task created");
+  expect(
+    recordActivityText({
+      label: activityLabel("contact", "updated"),
+      changedFields: ["displayName", "notes"],
+    }),
+  ).toBe("updated record · Name, Notes");
+  expect(
+    recordActivityText({
+      label: activityLabel("task", "status_changed"),
+      changedFields: [],
+    }),
+  ).toBe("status changed");
 });

@@ -1,10 +1,9 @@
-import type { Activity } from "@substrate/contracts/activity";
+import { recordActivityText } from "@substrate/contracts/activity";
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
-import { recordActivityText } from "./activity-text";
+import { ActivityLog } from "./activity-log";
 import { isAccessFailure } from "@/api/access-failure";
-import { ActivityLog } from "@/components/context/activity/activity-log";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useSectionOpen } from "@/components/records/panel/record-panel-context";
@@ -21,14 +20,11 @@ export function RecordActivity({
   entityId,
   label = "Activity",
   visible = true,
-  describe = recordActivityText,
 }: {
   entityId: string;
   label?: string;
   /** Loads the activity only while it is shown. */
   visible?: boolean;
-  /** What the actor did, after their name. */
-  describe?: (item: Activity) => string;
 }) {
   const { organizationId } = useWorkspaceScope();
   // A folded Activity section reads nothing until the person opens it.
@@ -52,7 +48,7 @@ export function RecordActivity({
         return {
           id: item.id,
           action: item.action,
-          text: describe(item),
+          text: recordActivityText(item),
           actor: actorIdentity({
             type: item.actor.type,
             name: item.actor.displayName,

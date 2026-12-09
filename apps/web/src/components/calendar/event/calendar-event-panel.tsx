@@ -21,7 +21,7 @@ import { PageSheet, PageSheetBody, PageSheetHeader } from "@/components/layout/s
 import { DomainLink } from "@/components/links/domain-link";
 import { MessageMarkdown } from "@/components/messaging/markdown/message-markdown";
 import { PersonAvatar } from "@/components/people/person-avatar";
-import { RecordActivity } from "@/components/records/detail/record-activity";
+import { RecordActivity } from "@/components/records/activity/record-activity";
 import {
   RecordDetailLayout,
   RecordDetailLoading,

@@ -20,8 +20,8 @@ import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-tri
 import { Property } from "@/components/layout/record-section";
 import { PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
 import { usePageSheet } from "@/components/layout/sheet/page-sheet-context";
+import { RecordActivity } from "@/components/records/activity/record-activity";
 import { FollowUps } from "@/components/records/detail/follow-ups";
-import { RecordActivity } from "@/components/records/detail/record-activity";
 import { RecordDescription } from "@/components/records/detail/record-description";
 import {
   RecordDetailLayout,

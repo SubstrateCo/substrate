@@ -18,10 +18,10 @@ import { RecordOverlayLink } from "@/components/interactions/interaction-link";
 import { InteractionRollup } from "@/components/interactions/timeline/interaction-history";
 import { NotSet, Property } from "@/components/layout/record-section";
 import { PageSheet } from "@/components/layout/sheet/page-sheet";
+import { RecordActivity } from "@/components/records/activity/record-activity";
 import type { RecordChangeDialog } from "@/components/records/changes/record-change-dialog";
 import { RecordChangeDialogs } from "@/components/records/changes/record-change-dialogs";
 import { FollowUps } from "@/components/records/detail/follow-ups";
-import { RecordActivity } from "@/components/records/detail/record-activity";
 import {
   RecordDetailView,
   RecordDetailLoading,

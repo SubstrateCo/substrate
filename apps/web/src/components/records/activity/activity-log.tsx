@@ -1,11 +1,11 @@
-import type { ActivityAction } from "@substrate/contracts/activity";
+import { orderActivity, type ActivityAction } from "@substrate/contracts/activity";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 
 import { Link } from "@tanstack/react-router";
 
 import { useState, type ReactNode } from "react";
 
-import { activityTime, orderActivity } from "./activity-format";
+import { activityTime } from "./activity-time";
 import { discussionConversationName } from "@/components/context/discussions/conversation-name";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";

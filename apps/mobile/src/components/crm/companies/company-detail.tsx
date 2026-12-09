@@ -5,7 +5,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Linking, RefreshControl, ScrollView, View } from "react-native";
 
-import { CrmActivityLog } from "../crm-activity";
 import { DealForm } from "../deals/deal-form";
 import { FollowUps } from "../follow-ups";
 import { InteractionRollup } from "../interaction-rollup";
@@ -13,6 +12,7 @@ import { RecordConnections } from "../records/record-connections";
 import { RecordDiscussions } from "../records/record-discussions";
 import { AffiliationForm, type Affiliation } from "./affiliation-form";
 import { CompanyForm } from "./company-form";
+import { RecordActivity } from "@/components/records/activity/record-activity";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useWorkspaceApps } from "@/features/records/apps";
@@ -223,7 +223,7 @@ export function CompanyDetailView({
           entityId={companyId}
           onOpenConversation={onOpenConversation}
         />
-        <CrmActivityLog scope={scope} entityId={companyId} />
+        <RecordActivity scope={scope} entityId={companyId} />
         <View className="h-10" />
       </ScrollView>
 
