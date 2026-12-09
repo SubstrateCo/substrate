@@ -179,6 +179,7 @@ export function ConversationSidebar({
   recentConversations: recent,
   state,
   renderSectionActions,
+  onCreateChannel,
   loading = false,
   invitations,
   ...links
@@ -187,6 +188,7 @@ export function ConversationSidebar({
   recentConversations: Conversation[];
   state: ResourceStatus;
   renderSectionActions: ConversationSectionActions;
+  onCreateChannel: (section: SidebarSection) => void;
   loading?: boolean;
   invitations?: ReactNode;
 }) {
@@ -208,6 +210,7 @@ export function ConversationSidebar({
           section={section}
           first={index === 0}
           last={index === customCount - 1}
+          onCreateChannel={() => onCreateChannel(section)}
           onRename={() => links.organizer.onRename(section)}
           onDelete={() => links.organizer.onDelete(section)}
           onMoveUp={() => moveSection(index, -1)}

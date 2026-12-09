@@ -11,7 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ArrowDown, ArrowUp, Ellipsis, FolderPlus, Pencil, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Ellipsis, FolderPlus, Pencil, Plus, Trash2 } from "lucide-react";
 
 // Section tools stay small beside a label, but a finger needs a larger target.
 const smallAction = "pointer-coarse:size-9 [&_svg:not([class*='size-'])]:size-3.5";
@@ -20,6 +20,7 @@ export function SectionHeaderMenu({
   section,
   first,
   last,
+  onCreateChannel,
   onRename,
   onMoveUp,
   onMoveDown,
@@ -28,6 +29,7 @@ export function SectionHeaderMenu({
   section: SidebarSection;
   first: boolean;
   last: boolean;
+  onCreateChannel: () => void;
   onRename: () => void;
   onMoveUp: () => void;
   onMoveDown: () => void;
@@ -49,6 +51,11 @@ export function SectionHeaderMenu({
         </DropdownMenuTrigger>
       </ActionTooltip>
       <DropdownMenuContent align="end" onCloseAutoFocus={onCloseAutoFocus}>
+        <DropdownMenuItem onSelect={() => later(onCreateChannel)}>
+          <Plus aria-hidden="true" />
+          New channel…
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => later(onRename)}>
           <Pencil aria-hidden="true" />
           Rename section…

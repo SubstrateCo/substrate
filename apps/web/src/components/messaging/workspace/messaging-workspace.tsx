@@ -1,4 +1,5 @@
 import type { StartableConversationKind } from "@substrate/contracts/messaging/input";
+import type { SidebarSection } from "@substrate/contracts/messaging/sidebar";
 import type { PickerAgent, PickerPerson } from "@substrate/contracts/people/picker";
 import { recordTypes } from "@substrate/contracts/records";
 
@@ -149,10 +150,13 @@ export function MessagingWorkspace({
   const loading = conversations.isPending || selecting;
   const {
     value: creating,
-    open: create,
+    open: openCreate,
     close,
     restoreFocus,
-  } = useStateDialog<StartableConversationKind>(focusConversationSidebar);
+  } = useStateDialog<{ kind: StartableConversationKind; section?: SidebarSection }>(
+    focusConversationSidebar,
+  );
+  const create = (kind: StartableConversationKind) => openCreate({ kind });
   const state = resource.status;
   const sidebar = useSidebarOrganizer(organizationId, async (removedId) => {
     // Leaving or deleting the open conversation from its row also closes it, as the header does.
@@ -185,6 +189,7 @@ export function MessagingWorkspace({
           }}
           conversationLink={(id) => messageLink(organizationId, id)}
           organizer={sidebar.organizer}
+          onCreateChannel={(section) => openCreate({ kind: "channel", section })}
           renderSectionActions={(section) =>
             section === "channel" ? (
               <ChannelCreateActions onCreate={create} />
@@ -233,7 +238,8 @@ export function MessagingWorkspace({
       </PageLayout>
       {creating && (
         <CreateConversationDialog
-          kind={creating}
+          kind={creating.kind}
+          section={creating.section}
           onClose={close}
           onRestoreFocus={restoreFocus}
           onCreated={(id) => {

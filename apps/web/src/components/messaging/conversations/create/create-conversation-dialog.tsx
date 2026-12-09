@@ -6,6 +6,7 @@ import {
   isDirectConversation,
   type StartableConversationKind,
 } from "@substrate/contracts/messaging/input";
+import type { SidebarSection } from "@substrate/contracts/messaging/sidebar";
 import type { PickedRecipient } from "@substrate/contracts/people/picker";
 
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
@@ -29,6 +30,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { recipientAgentIds, recipientEmails } from "@/lib/people/people-picker";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { useCreateConversation } from "@/queries/messaging/conversations/conversations";
+import { useSidebarSectionActions } from "@/queries/messaging/sidebar";
 import { workspacePeopleQueryOptions } from "@/queries/organizations/people";
 
 const copy = {
@@ -73,11 +75,13 @@ function recipientStatus(kind: StartableConversationKind, chosen: number) {
 
 export function CreateConversationDialog({
   kind,
+  section,
   onCreated,
   onClose,
   onRestoreFocus,
 }: {
   kind: StartableConversationKind;
+  section?: SidebarSection;
   onCreated: (id: string) => void;
   onClose: () => void;
   onRestoreFocus?: () => void;
@@ -89,6 +93,7 @@ export function CreateConversationDialog({
     ? workspacePeople.data.filter((person) => person.id !== userId)
     : [];
   const create = useCreateConversation(organizationId, kind);
+  const { move } = useSidebarSectionActions(organizationId);
   const created = useRef<string | null>(null);
   const submit = useMutation({
     mutationFn: async ({ name, recipients, isPrivate }: ConversationDraft) => {
@@ -101,6 +106,8 @@ export function CreateConversationDialog({
         });
         created.current = conversation.id;
       }
+      if (section)
+        await move.mutateAsync({ conversationId: created.current, sectionId: section.id });
       return created.current;
     },
     onSuccess: onCreated,
@@ -143,7 +150,7 @@ export function CreateConversationDialog({
   return (
     <FormDialog
       title={text.title}
-      description={text.description}
+      description={section ? `Add a channel to ${section.name}.` : text.description}
       saveLabel={text.submit}
       pending={pending}
       disabled={missing > 0 && !unfinishedRecipient.pendingText.trim()}
