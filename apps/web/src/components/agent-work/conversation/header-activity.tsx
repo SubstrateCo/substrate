@@ -7,7 +7,6 @@ import { ActorAvatar } from "@/components/people/actor-avatar";
 import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { useMediaQuery } from "@/hooks/use-media-query";
 import type { WorkMood } from "@/lib/agent-work/status";
 import { ChevronDown } from "lucide-react";
 
@@ -32,7 +31,6 @@ export function HeaderActivity({
   thread?: boolean;
 }) {
   const [mode, setMode] = useState<"closed" | "hover" | "pinned">("closed");
-  const touch = useMediaQuery("(pointer: coarse)");
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(closeTimer.current), []);
   const byAgent = new Map<string, HeaderAgentActivity>();
@@ -70,8 +68,8 @@ export function HeaderActivity({
     <Popover open={mode !== "closed"} onOpenChange={(open) => setMode(open ? "pinned" : "closed")}>
       <PopoverTrigger asChild>
         <Button
-          variant="outline"
-          size={touch ? "selection" : "sm"}
+          variant="ghost"
+          size="sm"
           aria-label={label}
           onClick={(event) => {
             event.preventDefault();
