@@ -18,12 +18,14 @@ import { taskSwimlanes, type TaskSwimlane } from "./task-swimlanes";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Board, BoardCard, BoardColumn } from "@/components/layout/board";
 import { DueDate } from "@/components/time/due-date";
+import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Heading } from "@/components/ui/heading";
 import { Pressable } from "@/components/ui/pressable";
 import { hiddenTaskInline } from "@/lib/tasks/task-status";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { cn } from "cn";
-import { CornerDownRight } from "lucide-react";
+import { ChevronRight, CornerDownRight } from "lucide-react";
 
 export function TaskBoard({
   tasks,
@@ -65,49 +67,64 @@ export function TaskBoard({
         className="@container/task-board flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-auto p-6"
       >
         {taskSwimlanes(tasks, swimlane, labels, actors).map((lane) => (
-          <section
-            key={lane.id}
-            aria-label={lane.name}
-            className={cn(
-              "flex min-w-max flex-col gap-3 @2xl/task-board:min-w-0",
-              swimlane === "none" && "min-h-0 flex-1",
-            )}
+          <Collapsible
+            key={`${tasks[0]?.projectEntityId}:${swimlane}:${lane.id}`}
+            defaultOpen
+            asChild
           >
-            {swimlane !== "none" && (
-              <header className="flex items-center gap-2">
-                <Heading level={2}>{lane.name}</Heading>
-                <span className="text-xs text-muted-foreground tabular-nums">
-                  {lane.tasks.length}
-                </span>
-              </header>
-            )}
-            <Board aria-label={`${lane.name} by status`} className="overflow-visible">
-              {taskStatusValues.map((status) => {
-                const rows = lane.tasks.filter((task) => task.status === status);
-                return (
-                  <TaskBoardColumn
-                    key={status}
-                    status={status}
-                    count={rows.length}
-                    onCreate={onCreate}
-                    disabled={!onStatusChange || statusPending}
-                  >
-                    {rows.map((task) => (
-                      <TaskBoardRow
-                        key={task.entityId}
-                        task={task}
-                        {...cues(task)}
-                        selected={selectedId === task.entityId}
-                        statusPending={statusPending}
-                        onSelect={onSelect}
-                        onStatusChange={onStatusChange}
+            <section
+              aria-label={lane.name}
+              className={cn(
+                "flex min-w-max flex-col gap-3 @2xl/task-board:min-w-0",
+                swimlane === "none" && "min-h-0 flex-1",
+              )}
+            >
+              {swimlane !== "none" && (
+                <Heading level={2} variant="inherit">
+                  <CollapsibleTrigger asChild>
+                    <Button variant="disclosure" size="xs" className="group">
+                      <ChevronRight
+                        aria-hidden="true"
+                        className="group-data-[state=open]:rotate-90"
                       />
-                    ))}
-                  </TaskBoardColumn>
-                );
-              })}
-            </Board>
-          </section>
+                      {lane.name}
+                      <span className="font-normal text-muted-foreground tabular-nums">
+                        {lane.tasks.length}
+                      </span>
+                    </Button>
+                  </CollapsibleTrigger>
+                </Heading>
+              )}
+              <CollapsibleContent className="flex min-h-0 flex-1">
+                <Board aria-label={`${lane.name} by status`} className="overflow-visible">
+                  {taskStatusValues.map((status) => {
+                    const rows = lane.tasks.filter((task) => task.status === status);
+                    return (
+                      <TaskBoardColumn
+                        key={status}
+                        status={status}
+                        count={rows.length}
+                        onCreate={onCreate}
+                        disabled={!onStatusChange || statusPending}
+                      >
+                        {rows.map((task) => (
+                          <TaskBoardRow
+                            key={task.entityId}
+                            task={task}
+                            {...cues(task)}
+                            selected={selectedId === task.entityId}
+                            statusPending={statusPending}
+                            onSelect={onSelect}
+                            onStatusChange={onStatusChange}
+                          />
+                        ))}
+                      </TaskBoardColumn>
+                    );
+                  })}
+                </Board>
+              </CollapsibleContent>
+            </section>
+          </Collapsible>
         ))}
       </section>
     </TaskStatusDrag>

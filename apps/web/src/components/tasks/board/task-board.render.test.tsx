@@ -2,7 +2,7 @@ import { taskStatusValues } from "@substrate/contracts/tasks";
 
 import type { Task } from "../types";
 import { isCompiled, renderCounter } from "@/components/test-support";
-import { act, render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import { expect, mock, test } from "bun:test";
 
 const cards = renderCounter();
@@ -65,5 +65,41 @@ test("a patched task renders its own card, not all 28", () => {
   cards.reset();
   act(() => view.rerender(<Board list={patched} selectedId={tasks[3]!.entityId} />));
   expect(cards.counts()).toEqual({ [tasks[3]!.entityId]: 1 });
+  view.unmount();
+});
+
+test("collapsing one assignee leaves the other lanes open and can be reversed", () => {
+  const assigned = { ...tasks[0]!, assigneeActorEntityId: "alex" };
+  const view = render(
+    <TooltipProvider>
+      <TaskBoard
+        tasks={[assigned, tasks[1]!]}
+        swimlane="assignee"
+        actors={[
+          {
+            entityId: "alex",
+            name: "Alex",
+            image: null,
+            avatar: null,
+            type: "human",
+            assignable: true,
+            email: null,
+          },
+        ]}
+        cues={() => ({ assignee: undefined, parentTitle: undefined, blocked: false })}
+        selectedId={null}
+        onSelect={onSelect}
+        statusPending={false}
+      />
+    </TooltipProvider>,
+  );
+  const alex = view.getByRole("button", { name: "Alex 1" });
+  expect(alex.getAttribute("aria-expanded")).toBe("true");
+  fireEvent.click(alex);
+  expect(alex.getAttribute("aria-expanded")).toBe("false");
+  expect(view.queryByRole("button", { name: `Open ${assigned.title}` })).toBeNull();
+  expect(view.getByRole("button", { name: `Open ${tasks[1]!.title}` })).toBeDefined();
+  fireEvent.click(alex);
+  expect(view.getByRole("button", { name: `Open ${assigned.title}` })).toBeDefined();
   view.unmount();
 });
