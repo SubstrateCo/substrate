@@ -259,10 +259,16 @@ export function createMeetingService({
         limitIce(scope.userId);
         const issued = await ice.issue();
         try {
-          const joined = await scope.repositories.meetings
+          const { replacedParticipantIds, ...joined } = await scope.repositories.meetings
             .join(input.conversationId, issued.username, input.threadId, input.callId)
             .then(publish);
-          await cleanup({ callId: joined.snapshot.call!.id }).catch(() => undefined);
+          // Admission retires only this person's replaced endpoints. Other pending cleanup
+          // belongs to the sweeper, not the new participant's connection critical path.
+          await Promise.all(
+            replacedParticipantIds.map((endpointId) =>
+              cleanup({ endpointId }).catch(() => undefined),
+            ),
+          );
           return { ...joined, iceServers: issued.iceServers };
         } catch (error) {
           await revokeIssued(issued.username);

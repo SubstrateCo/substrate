@@ -719,10 +719,8 @@ export function createMeetingRepository(
           .where(eq(meetingEndpoints.callId, call.id));
         if (previous.some((e) => e.actorEntityId === member.actorId && e.removed))
           throw new AccessDeniedError();
-        for (const endpoint of previous.filter(
-          (e) => e.actorEntityId === member.actorId && !e.endedAt,
-        ))
-          await retireEndpoint(tx, endpoint, false, call);
+        const replaced = previous.filter((e) => e.actorEntityId === member.actorId && !e.endedAt);
+        for (const endpoint of replaced) await retireEndpoint(tx, endpoint, false, call);
         const [endpoint] = await tx
           .insert(meetingEndpoints)
           .values({
@@ -770,6 +768,7 @@ export function createMeetingRepository(
         hintCall(tx, call, !started);
         if (!started) hintCallMessage(tx, call);
         return {
+          replacedParticipantIds: replaced.map((item) => item.id),
           participantId: endpoint.id,
           snapshot: await snapshotOf(tx, conversationId, state),
         };

@@ -114,3 +114,34 @@ test("leave still succeeds during a provider outage and retains durable cleanup 
     .where(eq(meetingConnections.id, state.sender.connectionId));
   expect(finished.providerSessionId).toBeNull();
 });
+
+for (const rejoin of [false, true]) {
+  test(`${rejoin ? "rejoin" : "join after leaving"} does not retry another participant's failed media cleanup`, async () => {
+    const state = await fixture();
+    value(await state.publish());
+    value(await state.service.session(state.alice, { ...state.a, direction: "send" }, true));
+    state.failClosure(true);
+    if (!rejoin) await state.bob.repositories.meetings.leave(state.b);
+    const inspectionsBefore = state.inspections.get("session-1") ?? 0;
+    const requestsBefore = state.mediaRequests.length;
+    const joined = value(await state.service.join(state.bob, state.b));
+    expect(joined.snapshot.call?.participants.some((p) => p.id === joined.participantId)).toBe(
+      true,
+    );
+    expect(state.inspections.get("session-1") ?? 0).toBe(inspectionsBefore);
+    expect(state.mediaRequests).toHaveLength(requestsBefore);
+    const [pending] = await f.db
+      .select()
+      .from(meetingConnections)
+      .where(eq(meetingConnections.id, state.sender.connectionId));
+    expect(pending.providerSessionId).toBe("session-1");
+    state.failClosure(false);
+    await f.db.update(meetingConnections).set({ cleanupAt: new Date(0) });
+    await state.service.cleanup();
+    const [finished] = await f.db
+      .select()
+      .from(meetingConnections)
+      .where(eq(meetingConnections.id, state.sender.connectionId));
+    expect(finished.providerSessionId).toBeNull();
+  });
+}

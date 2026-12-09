@@ -107,6 +107,7 @@ the constraints below explain choices that are easy to undo by mistake.
 - Keep the in-call **15 s snapshot poll**: it detects a call ending when signaling stalls. A heartbeat and snapshot poll are not automatically redundant.
 - Meeting reads scope people to call participants and ring parties, not every channel member. During the initial 30 s ring window, eligible targets can still widen that read to the channel.
 - Human call presence comes from live meeting endpoints, with start/end hints, not a second lease renewed on every heartbeat. A crashed client can show in a call until the 20 s endpoint lifetime plus up to 5 s sweep.
+- Join cleans up only the caller's endpoints retired by that admission, never the whole call. Other pending provider cleanup stays with the existing sweeper; an unrelated SFU or TURN failure must not block a new connection. Evidence: `apps/server/src/v1/meetings/service-cleanup.test.ts`.
 - Agent conversation presence hints only lifecycle changes, not activity text. Broadcasting activity can fan out every 2 s per running turn. Evidence: `packages/database/src/features/agent-work/presence/presence.test.ts`.
 
 ## Storage, deletion, and indexes
