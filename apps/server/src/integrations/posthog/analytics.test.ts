@@ -66,12 +66,15 @@ test("creation identifies people and organization groups; events reuse the same 
     email: "owner@example.com",
     createdAt: event.timestamp,
   });
-  analytics.identifyOrganization({
-    id: "org",
-    name: "Example Workspace",
-    slug: "example",
-    createdAt: event.timestamp,
-  });
+  analytics.identifyOrganization(
+    {
+      id: "org",
+      name: "Example Workspace",
+      slug: "example",
+      createdAt: event.timestamp,
+    },
+    "owner",
+  );
   analytics.track([event, event, { ...event, organizationId: "other-org" }]);
   expect(r.users).toEqual([
     {
@@ -87,13 +90,19 @@ test("creation identifies people and organization groups; events reuse the same 
     {
       groupType: "organization",
       groupKey: "org",
+      distinctId: "owner",
       properties: {
         name: "Example Workspace",
         slug: "example",
         created_at: event.timestamp.toISOString(),
       },
     },
-    { groupType: "organization", groupKey: "other-org", properties: undefined },
+    {
+      groupType: "organization",
+      groupKey: "other-org",
+      distinctId: "owner",
+      properties: undefined,
+    },
   ]);
   expect(r.captured[0]).toMatchObject({
     distinctId: "owner",
@@ -116,7 +125,7 @@ test("ID-only tracking does not suppress later creation profiles", () => {
   const analytics = createAnalytics(r.client);
   analytics.track([event]);
   analytics.identifyUser({ id: "owner", name: "Owner", email: "owner@example.com" });
-  analytics.identifyOrganization({ id: "org", name: "Workspace", slug: "workspace" });
+  analytics.identifyOrganization({ id: "org", name: "Workspace", slug: "workspace" }, "owner");
   analytics.track([event]);
   expect(r.users).toEqual([
     { distinctId: "owner", properties: undefined },
@@ -126,10 +135,11 @@ test("ID-only tracking does not suppress later creation profiles", () => {
     },
   ]);
   expect(r.organizations).toEqual([
-    { groupType: "organization", groupKey: "org", properties: undefined },
+    { groupType: "organization", groupKey: "org", distinctId: "owner", properties: undefined },
     {
       groupType: "organization",
       groupKey: "org",
+      distinctId: "owner",
       properties: { name: "Workspace", slug: "workspace" },
     },
   ]);

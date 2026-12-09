@@ -53,12 +53,15 @@ export function createAnalytics(
     );
   }
 
-  function identifyOrganization(organization: {
-    id: string;
-    name?: string;
-    slug?: string;
-    createdAt?: Date;
-  }) {
+  function identifyOrganization(
+    organization: {
+      id: string;
+      name?: string;
+      slug?: string;
+      createdAt?: Date;
+    },
+    userId: string,
+  ) {
     const hasProfile =
       organization.name !== undefined ||
       organization.slug !== undefined ||
@@ -73,6 +76,7 @@ export function createAnalytics(
         organization.id,
         () =>
           client!.groupIdentify({
+            distinctId: userId,
             groupType: "organization",
             groupKey: organization.id,
             properties: hasProfile ? properties : undefined,
@@ -85,7 +89,7 @@ export function createAnalytics(
   function capture(event: AnalyticsEvent) {
     if (!client) return;
     identifyUser({ id: event.userId });
-    identifyOrganization({ id: event.organizationId });
+    identifyOrganization({ id: event.organizationId }, event.userId);
     safely(() => {
       // Stable, RFC 4122-shaped IDs let PostHog deduplicate repeated delivery.
       const hex = createHash("sha256").update(`${event.event}:${event.id}`).digest("hex");

@@ -199,8 +199,8 @@ test("a failed trial setup is logged and never fails creating the organization",
   const report = spyOn(console, "error").mockImplementation(() => {});
   try {
     // The fixture's database runs nothing, so the billing write fails.
-    // SAFETY: the hook reads only the organization's id.
-    await create?.({ organization: { id: "org-a" } } as never);
+    // SAFETY: the hook reads only the organization's and creator's ids.
+    await create?.({ organization: { id: "org-a" }, user: { id: "alice" } } as never);
     expect(report).toHaveBeenCalledWith("Organization billing setup failed", "TypeError");
   } finally {
     report.mockRestore();
