@@ -123,6 +123,7 @@ test("Valkey fan-out reaches both hubs, with local permission checks and recover
     () => {
       throw new Error("Unexpected publish failure");
     },
+    { record: async () => {}, finish: async () => {}, retry: () => {} },
   );
   try {
     await publisher.connect();

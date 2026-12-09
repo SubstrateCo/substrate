@@ -26,6 +26,7 @@ async function fixture(mail: Partial<MailService> = {}, blockedDomains: string[]
     throw new Error("Hook tests must not send mail.");
   };
   const auth = createAuth({
+    analytics: { identifyUser: () => {}, identifyOrganization: () => {} },
     db,
     mail: {
       resetPassword: unexpectedMail,

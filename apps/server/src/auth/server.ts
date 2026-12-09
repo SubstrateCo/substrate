@@ -51,7 +51,7 @@ const accountOwner = z.object({ userId: z.string() });
 const calendarAccountRow = z.object({ id: z.string(), providerId: z.enum(calendarProviders) });
 
 export function createAuth(deps: {
-  analytics?: Pick<Analytics, "identifyUser" | "identifyOrganization">;
+  analytics: Pick<Analytics, "identifyUser" | "identifyOrganization">;
   db: Database;
   mail: MailService;
   publish: CommittedPublisher;
@@ -149,7 +149,7 @@ export function createAuth(deps: {
       user: {
         create: {
           after: async (user) => {
-            deps.analytics?.identifyUser(user);
+            deps.analytics.identifyUser(user);
           },
           before: async (user) => {
             deps.checkEmailDomain(user.email);
@@ -272,7 +272,7 @@ export function createAuth(deps: {
           // billing in Stripe Checkout. If this hook fails, access still derives the same trial
           // from the organization's creation; the billing read repairs its missing row.
           afterCreateOrganization: async ({ organization }) => {
-            deps.analytics?.identifyOrganization(organization);
+            deps.analytics.identifyOrganization(organization);
             try {
               await ensureOrganizationBilling(db, organization.id);
             } catch (error) {

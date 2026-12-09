@@ -12,6 +12,7 @@ test("delivery failure does not turn a committed operation into an error", async
     () => {
       failures++;
     },
+    { record: async () => {}, finish: async () => {}, retry: () => {} },
   );
   await publish([{ audience: realtimeKeys.organization("org"), domain: "tasks" }]);
   expect(failures).toBe(1);
@@ -111,6 +112,7 @@ test("publishes each committed batch with fresh event IDs and no record content"
       messages.push(message);
     },
     () => {},
+    { record: async () => {}, finish: async () => {}, retry: () => {} },
   );
   const hints = [{ audience: realtimeKeys.organization("org"), domain: "tasks" as const }];
   await publish(hints);
@@ -130,6 +132,7 @@ test("routing lookup failure is isolated from the committed result", async () =>
     () => {
       failures++;
     },
+    { record: async () => {}, finish: async () => {}, retry: () => {} },
   );
   await publish(Promise.reject(new Error("lookup unavailable")));
   expect(messages).toEqual([]);

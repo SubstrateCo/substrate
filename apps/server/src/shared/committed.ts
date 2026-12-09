@@ -6,16 +6,16 @@ import type { Analytics } from "../integrations/posthog/analytics";
 export function createCommittedPublisher(dependencies: {
   publish: (hints: RealtimeHint[], stored?: Committed<unknown>["outbox"]) => Promise<void>;
   sharingMail: { trigger: () => void };
-  push?: { trigger: () => void; queueAgentWork?: (userIds: string[]) => void };
-  routines?: { wake: () => void };
-  analytics?: Pick<Analytics, "track">;
+  push: { trigger: () => void; queueAgentWork: (userIds: string[]) => void };
+  routines: { wake: () => void };
+  analytics: Pick<Analytics, "track">;
 }) {
   return async <T>(committed: Committed<T>): Promise<T> => {
-    if (committed.analytics) dependencies.analytics?.track(committed.analytics);
+    if (committed.analytics) dependencies.analytics.track(committed.analytics);
     await dependencies.publish(committed.hints, committed.outbox);
     if (committed.mail?.includes("sharing")) dependencies.sharingMail.trigger();
-    if (committed.push) dependencies.push?.trigger();
-    if (committed.routines) dependencies.routines?.wake();
+    if (committed.push) dependencies.push.trigger();
+    if (committed.routines) dependencies.routines.wake();
     // Turn progress never changes what needs the owner, so activity hints queue nothing.
     const owners = new Set(
       committed.hints.flatMap((hint) =>
@@ -24,7 +24,7 @@ export function createCommittedPublisher(dependencies: {
           : [],
       ),
     );
-    if (owners.size) dependencies.push?.queueAgentWork?.([...owners]);
+    if (owners.size) dependencies.push.queueAgentWork([...owners]);
     return committed.result;
   };
 }

@@ -9,7 +9,7 @@ import {
   unmarkComplimentary,
 } from "@substrate/database/trusted";
 
-import { createRedisPublisher } from "../src/v1/realtime/fanout/publisher";
+import { createRedisTransport } from "../src/v1/realtime/fanout/publisher";
 import { parseArgs } from "node:util";
 
 const usage = `Usage:
@@ -40,7 +40,7 @@ if (note && note.length > billingNoteMaxLength)
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) throw new Error("DATABASE_URL is required.");
 const { db, close } = createDatabase({ connectionString, maxConnections: 1 });
-const realtime = createRedisPublisher();
+const realtime = createRedisTransport();
 
 /**
  * Tells running servers now, so they forget the cached workspaces and clients refresh. If that

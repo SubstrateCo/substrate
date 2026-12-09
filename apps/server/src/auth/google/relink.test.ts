@@ -23,6 +23,7 @@ test("linking a Google account again resumes its stopped calendars and starts a 
   };
   let syncs = 0;
   const auth = createAuth({
+    analytics: { identifyUser: () => {}, identifyOrganization: () => {} },
     db: f.db,
     mail: {
       resetPassword: noMail,

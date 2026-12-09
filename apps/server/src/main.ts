@@ -93,8 +93,8 @@ const publish = createCommittedPublisher({
   },
   sharingMail: { trigger: () => sharingMail.trigger() },
   push: {
-    trigger: () => push?.trigger(),
-    queueAgentWork: (userIds) => push?.queueAgentWork(userIds),
+    trigger: () => push.trigger(),
+    queueAgentWork: (userIds) => push.queueAgentWork(userIds),
   },
   routines: { wake: () => routineScheduler.wake() },
 });
@@ -109,7 +109,11 @@ const routineScheduler = createRoutineScheduler({ db, publish });
 const leaseSweeper = createLeaseSweeper({ db, publish });
 const push = environment.push
   ? createPush({ db, config: environment.push, webURL: environment.webURL })
-  : undefined;
+  : {
+      trigger: () => {},
+      queueAgentWork: (_userIds: string[]) => {},
+      start: () => async () => {},
+    };
 const auth = createAuth({
   analytics,
   db,
@@ -190,7 +194,7 @@ const stopFreemailRefresh = freemailRefresh.start();
 await freemailRefresh.idle();
 await realtime.start();
 const stopSharingMail = sharingMail.start();
-const stopPush = push?.start() ?? (async () => {});
+const stopPush = push.start();
 const stopCalendarSync = calendarSync.start();
 const stopOutboxRelay = outboxRelay.start();
 const server = Bun.serve({

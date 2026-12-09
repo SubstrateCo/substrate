@@ -19,7 +19,13 @@ test("opening a record discussion publishes its hints and returns the conversati
     context: { ...scope.repositories.context, discussion },
   };
   const service = createContextService({
-    publish: createCommittedPublisher({ publish, sharingMail: { trigger: () => {} } }),
+    publish: createCommittedPublisher({
+      publish,
+      sharingMail: { trigger: () => {} },
+      push: { trigger: () => {}, queueAgentWork: () => {} },
+      routines: { wake: () => {} },
+      analytics: { track: () => {} },
+    }),
   });
   expect(
     await service.openDiscussion(scope, { organizationId: scope.organizationId, entityId }),

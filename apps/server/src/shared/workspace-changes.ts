@@ -21,7 +21,7 @@ export function changesIdentity(hint: Hint) {
 
 export function changesWorkspace(
   hints: Hint[],
-  forget?: (filter?: { userId?: string; organizationId?: string }) => void,
+  forget: (filter?: { userId?: string; organizationId?: string }) => void,
 ) {
   let changed = false;
   for (const hint of hints) {
@@ -29,10 +29,10 @@ export function changesWorkspace(
     changed = true;
     const audience = hint.audience;
     if (!audience || audience[0] === "conversation") {
-      forget?.();
+      forget();
       return true;
     }
-    forget?.(audience[0] === "user" ? { userId: audience[1] } : { organizationId: audience[1] });
+    forget(audience[0] === "user" ? { userId: audience[1] } : { organizationId: audience[1] });
   }
   return changed;
 }

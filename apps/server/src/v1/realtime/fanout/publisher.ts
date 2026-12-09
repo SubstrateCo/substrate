@@ -50,7 +50,7 @@ export function batchOutboxFinish(finish: (ids: string[]) => Promise<void>, dela
 export function createRefreshPublisher(
   send: (message: string) => Promise<void>,
   reportFailure: () => void,
-  outbox?: OutboxStore,
+  outbox: OutboxStore,
 ) {
   return async (hints: RealtimeHint[] | Promise<RealtimeHint[]>, stored?: OutboxBatch) => {
     let changes: RealtimeChange[];
@@ -66,15 +66,15 @@ export function createRefreshPublisher(
       await send(JSON.stringify(changes));
     } catch {
       reportFailure();
-      if (!stored) await outbox?.record(changes).catch(() => {});
-      outbox?.retry();
+      if (!stored) await outbox.record(changes).catch(() => {});
+      outbox.retry();
       return;
     }
-    if (stored) await outbox?.finish(stored.id).catch(() => {});
+    if (stored) await outbox.finish(stored.id).catch(() => {});
   };
 }
 
-export function createRedisPublisher(outbox?: OutboxStore) {
+export function createRedisTransport() {
   let client: RedisClient | undefined;
   let closed = false;
   async function send(message: string) {
@@ -87,16 +87,20 @@ export function createRedisPublisher(outbox?: OutboxStore) {
     if (!client.connected) await client.connect();
     await client.publish(environment.realtimeChannel, message);
   }
-  const publish = createRefreshPublisher(
-    send,
-    () => console.warn("Realtime publish failed; the outbox relay will retry"),
-    outbox,
-  );
-
   function close() {
     closed = true;
     client?.close();
     client = undefined;
   }
-  return { publish, send, close };
+  return { send, close };
+}
+
+export function createRedisPublisher(outbox: OutboxStore) {
+  const transport = createRedisTransport();
+  const publish = createRefreshPublisher(
+    transport.send,
+    () => console.warn("Realtime publish failed; the outbox relay will retry"),
+    outbox,
+  );
+  return { ...transport, publish };
 }
