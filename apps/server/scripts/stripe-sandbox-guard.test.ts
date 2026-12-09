@@ -152,6 +152,8 @@ test("normal discovery excludes the real suite even with inherited opt-in and li
         ...process.env,
         STRIPE_SANDBOX_E2E: "1",
         STRIPE_SECRET_KEY: "sk_live_discovery_fixture",
+        STRIPE_WEBHOOK_SECRET: "whsec_discovery_fixture",
+        STRIPE_SEAT_PRICE_ID: "price_discovery_fixture",
       },
       stdout: "pipe",
       stderr: "pipe",
@@ -160,7 +162,7 @@ test("normal discovery excludes the real suite even with inherited opt-in and li
   const output = (
     await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
   ).join("\n");
-  expect(await child.exited).toBe(0);
+  expect(await child.exited, output).toBe(0);
   expect(output).not.toContain("stripe-billing.sandbox.ts");
   expect(output).not.toContain("requires a test-mode key");
 });

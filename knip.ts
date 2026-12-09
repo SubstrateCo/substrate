@@ -25,7 +25,7 @@ export default {
         "{src,scripts}/**/*.test.ts",
         "scripts/seed-calendar-e2e.ts",
         "scripts/start-integration.ts",
-        "sandbox/run.ts",
+        "sandbox/*.sandbox.ts",
         "playwright.work-budget.config.ts",
       ],
       project: [

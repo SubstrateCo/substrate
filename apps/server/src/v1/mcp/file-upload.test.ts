@@ -10,7 +10,7 @@ import {
   storageCandidates,
   storedFiles,
 } from "../../../../../packages/database/src/schema";
-import { mcpFixture } from "../../../../../packages/database/src/testing/agent-work/mcp";
+import { agentWorkFixture } from "../../../../../packages/database/src/testing/agent-work/agent-work";
 import { dmTurn, routineTurn } from "../../../../../packages/database/src/testing/agent-work/turns";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import { scopeFixture } from "../../test-support";
@@ -23,7 +23,7 @@ import { and, eq, inArray } from "drizzle-orm";
 const f = setupDatabase();
 
 async function fixture() {
-  const base = await mcpFixture(f);
+  const base = await agentWorkFixture(f, `Research ${crypto.randomUUID()}`);
   const storage = memoryStorage();
   const service = createMcpService({
     db: f.db,
