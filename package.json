@@ -43,7 +43,6 @@
     "typecheck": "turbo run typecheck",
     "test": "bun --env-file=.env scripts/check-test-services.ts && turbo run test",
     "test:harness": "turbo run test --filter=@substrate/harness-runtime",
-    "test:desktop-signing": "python3 scripts/desktop-signing-startup.py",
     "db:generate": "bun run --filter @substrate/database db:generate",
     "db:migrate": "bun run --filter @substrate/database db:migrate",
     "db:seed": "bun --env-file=.env apps/server/scripts/seed-dev.ts",

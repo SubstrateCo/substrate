@@ -2,11 +2,6 @@ name: Desktop build
 
 on:
   workflow_dispatch:
-    inputs:
-      signed_macos:
-        description: Test macOS signing, notarization, and startup without publishing
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -21,7 +16,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.signed_macos && '[{"platform":"macos-arm64","os":"macos-15"}]' || '[{"platform":"windows-x64","os":"windows-latest"},{"platform":"macos-arm64","os":"macos-15"}]') }}
+        include:
+          - platform: windows-x64
+            os: windows-latest
+          - platform: macos-arm64
+            os: macos-15
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
@@ -65,72 +64,10 @@ jobs:
         # Test packaging, not release download size. Keep production compression unchanged.
         run: bunx electron-builder --win nsis --x64 --publish never -c.compression=store
       - name: Package macOS installers
-        if: runner.os == 'macOS' && !inputs.signed_macos
+        if: runner.os == 'macOS'
         working-directory: apps/desktop
         # Apple silicon needs an ad-hoc signature even without a release certificate.
         run: bunx electron-builder --mac --arm64 --publish never -c.mac.identity=- -c.mac.hardenedRuntime=false -c.compression=store
-      - name: Package ad-hoc startup baseline
-        if: inputs.signed_macos
-        working-directory: apps/desktop
-        run: bunx electron-builder --mac --arm64 --dir --publish never -c.mac.identity=- -c.mac.hardenedRuntime=false -c.directories.output=release-ad-hoc
-      - name: Sign and notarize test installers
-        if: inputs.signed_macos
-        working-directory: apps/desktop
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "true"
-          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          for name in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
-            if [ -z "${!name}" ]; then
-              echo "::error::Missing $name for signed test."
-              exit 1
-            fi
-          done
-          bunx electron-builder --mac --arm64 --publish never -c.forceCodeSigning=true
-      - name: Verify signing and notarization
-        if: inputs.signed_macos
-        env:
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          app=apps/desktop/release/mac-arm64/Substrate.app
-          codesign --verify --deep --strict --verbose=2 "$app"
-          codesign --display --verbose=4 "$app" 2>&1 | tee signing-details.txt
-          grep -q "Authority=Developer ID Application:" signing-details.txt
-          grep -q "TeamIdentifier=$APPLE_TEAM_ID" signing-details.txt
-          grep -q "flags=.*runtime" signing-details.txt
-          codesign --display --entitlements - --xml "$app" > signing-entitlements.plist
-          /usr/libexec/PlistBuddy -c 'Print :com.apple.security.cs.allow-jit' signing-entitlements.plist | grep -qx true
-          /usr/libexec/PlistBuddy -c 'Print :com.apple.security.device.audio-input' signing-entitlements.plist | grep -qx true
-          /usr/libexec/PlistBuddy -c 'Print :com.apple.security.device.camera' signing-entitlements.plist | grep -qx true
-          xcrun stapler validate "$app"
-          spctl --assess --type execute --verbose=4 "$app"
-          # The builder notarizes and staples the app before putting it in the DMG.
-          # Validate that shipped app, not an optional separate ticket on the container.
-          mount="$RUNNER_TEMP/substrate-signing-dmg"
-          mkdir -p "$mount"
-          hdiutil attach apps/desktop/release/Substrate-mac-arm64.dmg -readonly -nobrowse -mountpoint "$mount"
-          trap 'hdiutil detach "$mount"' EXIT
-          codesign --verify --deep --strict "$mount/Substrate.app"
-          xcrun stapler validate "$mount/Substrate.app"
-          spctl --assess --type execute --verbose=4 "$mount/Substrate.app"
-      - name: Compare packaged startup
-        if: inputs.signed_macos
-        run: bun run test:desktop-signing
-      - name: Upload signing diagnostics
-        if: always() && inputs.signed_macos
-        uses: actions/upload-artifact@v7
-        with:
-          name: macos-signing-diagnostics
-          if-no-files-found: warn
-          retention-days: 7
-          path: |
-            signing-details.txt
-            signing-entitlements.plist
-            apps/desktop/release/signing-startup/**
       - name: Upload test installers (not for production)
         uses: actions/upload-artifact@v7
         with:

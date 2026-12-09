@@ -12,9 +12,8 @@ import { realtimeChannel, realtimeMethods } from "@substrate/contracts/realtime"
 import { installationId } from "./agents/installation.ts";
 import { pickWorkspace } from "./agents/workspace-picker.ts";
 import { composeDesktop } from "./app/composition.ts";
-import { createDiagnosticLog, type DiagnosticLog } from "./app/diagnostic-log.ts";
+import { createDiagnosticLog } from "./app/diagnostic-log.ts";
 import { quitShutdownDeadlineMs, settleWithin } from "./app/lifecycle.ts";
-import { observeWindowDiagnostics } from "./app/window-diagnostics.ts";
 import { createDesktopAuthClient, sessionTokenCookie } from "./auth/auth-client.ts";
 import { clearingHttpCache } from "./auth/http-cache.ts";
 import { registerDictationBridge } from "./dictation/bridge.ts";
@@ -83,22 +82,6 @@ function main() {
     join(app.getPath("appData"), identity.directory, ...(testID ? ["tests", testID] : [])),
   );
   app.setPath("sessionData", app.getPath("userData"));
-  const startedAt = Math.round(process.getCreationTime() ?? Date.now());
-  const sinceStart = () => Date.now() - startedAt;
-  const writeTiming = createDiagnosticLog(join(app.getPath("userData"), "timing.log"));
-  const launchId = `${startedAt}-${process.pid}`;
-  const timing: DiagnosticLog = (event, fields) => writeTiming(event, { launchId, ...fields });
-  timing("launch", {
-    version: app.getVersion(),
-    startedAt: new Date(startedAt).toISOString(),
-    msSinceStart: sinceStart(),
-    platform: process.platform,
-    arch: process.arch,
-    electron: process.versions.electron,
-    packaged: app.isPackaged,
-    updated: process.argv.includes("--updated"),
-    hidden: process.argv.includes("--hidden"),
-  });
   const sessionPartition = smokeTest ? "substrate-smoke-test" : "persist:substrate";
   const publicConfig = resolvePublicConfig(process.env, {
     packaged: app.isPackaged,
@@ -128,7 +111,16 @@ function main() {
       ]
     : ["--hidden"];
   const startHidden = process.argv.includes("--hidden");
-  timing("configuration-ready", { msSinceStart: sinceStart() });
+  const timing = createDiagnosticLog(join(app.getPath("userData"), "timing.log"));
+  const startedAt = Math.round(process.getCreationTime() ?? Date.now());
+  const sinceStart = () => Date.now() - startedAt;
+  timing("launch", {
+    version: app.getVersion(),
+    startedAt: new Date(startedAt).toISOString(),
+    // The update installer starts the new version with --updated.
+    updated: process.argv.includes("--updated"),
+    hidden: startHidden,
+  });
   const appSession = () => session.fromPartition(sessionPartition);
   async function stopSession() {
     if (meetingWindow && !meetingWindow.isDestroyed()) meetingWindow.destroy();
@@ -191,6 +183,7 @@ function main() {
     mainWindow?.focus();
   });
 
+  let windowTimed = false;
   function createWindow() {
     const window = createShellWindow({
       name: identity.name,
@@ -225,7 +218,13 @@ function main() {
     });
     mainWindow = window;
     window.webContents.on("render-process-gone", () => void dictation?.cancel());
-    observeWindowDiagnostics(window, timing, sinceStart);
+    if (!windowTimed) {
+      windowTimed = true;
+      window.once("ready-to-show", () => timing("window-ready", { msSinceStart: sinceStart() }));
+      window.webContents.once("did-finish-load", () =>
+        timing("page-loaded", { msSinceStart: sinceStart() }),
+      );
+    }
     if (pendingDestinations.length) navigatePending();
     else void window.loadURL(rendererURL).catch(console.error);
   }
@@ -255,7 +254,6 @@ function main() {
   }
 
   if (!app.requestSingleInstanceLock()) {
-    timing("existing-instance", { msSinceStart: sinceStart() });
     console.log(`${identity.name} is already running. Focusing the existing window.`);
     app.quit();
   } else {
@@ -317,12 +315,7 @@ function main() {
     void app
       .whenReady()
       .then(() => {
-        timing("electron-ready", {
-          msSinceStart: sinceStart(),
-          mainRssBytes: process.memoryUsage.rss(),
-        });
         initializeSession();
-        timing("session-ready", { msSinceStart: sinceStart() });
         const attentionBadge = createNativeAttentionBadge(
           () => mainWindow,
           join(dirname(icon), "attention-badges.png"),
@@ -423,7 +416,6 @@ function main() {
           },
           pickWorkspace,
         });
-        timing("services-composed", { msSinceStart: sinceStart() });
         const composed = services;
         const clearMeetingAlert = registerMeetingAlert({
           rendererURL,
@@ -592,7 +584,6 @@ function main() {
         if (!smokeTest) createTray();
       })
       .catch((error) => {
-        timing("startup-failed", { msSinceStart: sinceStart() });
         console.error(error);
         app.exit(1);
       });
