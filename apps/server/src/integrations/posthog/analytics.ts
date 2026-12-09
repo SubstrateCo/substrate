@@ -4,6 +4,8 @@ import { createHash } from "node:crypto";
 import type { PostHog } from "posthog-node";
 
 type Client = Pick<PostHog, "capture" | "identify" | "groupIdentify">;
+type UserProperties = { name?: string; email?: string; $set_once?: { created_at: string } };
+type OrganizationProperties = { name?: string; slug?: string; created_at?: string };
 const identityCacheSize = 10_000;
 
 export function createAnalytics(
@@ -14,8 +16,8 @@ export function createAnalytics(
   const organizations = new Set<string>();
   const pending = new Set<Promise<void>>();
 
-  function once(cache: Set<string>, id: string, send: () => void) {
-    if (!client || cache.has(id)) return;
+  function once(cache: Set<string>, id: string, send: () => void, hasProfile = false) {
+    if (!client || (cache.has(id) && !hasProfile)) return;
     send();
     if (cache.size >= identityCacheSize) cache.delete(cache.values().next().value!);
     cache.add(id);
@@ -30,29 +32,52 @@ export function createAnalytics(
     }
   }
 
-  function identifyUser(user: { id: string; createdAt?: Date }) {
+  function identifyUser(user: { id: string; name?: string; email?: string; createdAt?: Date }) {
+    const hasProfile =
+      user.name !== undefined || user.email !== undefined || user.createdAt !== undefined;
+    const properties: UserProperties = {};
+    if (user.name !== undefined) properties.name = user.name;
+    if (user.email !== undefined) properties.email = user.email;
+    if (user.createdAt) properties.$set_once = { created_at: user.createdAt.toISOString() };
     safely(() =>
-      once(users, user.id, () =>
-        client!.identify({
-          distinctId: user.id,
-          properties: user.createdAt
-            ? { $set_once: { created_at: user.createdAt.toISOString() } }
-            : undefined,
-        }),
+      once(
+        users,
+        user.id,
+        () =>
+          client!.identify({
+            distinctId: user.id,
+            properties: hasProfile ? properties : undefined,
+          }),
+        hasProfile,
       ),
     );
   }
 
-  function identifyOrganization(organization: { id: string; createdAt?: Date }) {
+  function identifyOrganization(organization: {
+    id: string;
+    name?: string;
+    slug?: string;
+    createdAt?: Date;
+  }) {
+    const hasProfile =
+      organization.name !== undefined ||
+      organization.slug !== undefined ||
+      organization.createdAt !== undefined;
+    const properties: OrganizationProperties = {};
+    if (organization.name !== undefined) properties.name = organization.name;
+    if (organization.slug !== undefined) properties.slug = organization.slug;
+    if (organization.createdAt) properties.created_at = organization.createdAt.toISOString();
     safely(() =>
-      once(organizations, organization.id, () =>
-        client!.groupIdentify({
-          groupType: "organization",
-          groupKey: organization.id,
-          properties: organization.createdAt
-            ? { created_at: organization.createdAt.toISOString() }
-            : undefined,
-        }),
+      once(
+        organizations,
+        organization.id,
+        () =>
+          client!.groupIdentify({
+            groupType: "organization",
+            groupKey: organization.id,
+            properties: hasProfile ? properties : undefined,
+          }),
+        hasProfile,
       ),
     );
   }

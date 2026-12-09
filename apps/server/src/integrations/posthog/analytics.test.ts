@@ -60,20 +60,38 @@ const fact: MessageAnalyticsFact = {
 test("creation identifies people and organization groups; events reuse the same IDs across workspaces", () => {
   const r = recorder();
   const analytics = createAnalytics(r.client);
-  analytics.identifyUser({ id: "owner", createdAt: event.timestamp });
-  analytics.identifyOrganization({ id: "org", createdAt: event.timestamp });
+  analytics.identifyUser({
+    id: "owner",
+    name: "Workspace Owner",
+    email: "owner@example.com",
+    createdAt: event.timestamp,
+  });
+  analytics.identifyOrganization({
+    id: "org",
+    name: "Example Workspace",
+    slug: "example",
+    createdAt: event.timestamp,
+  });
   analytics.track([event, event, { ...event, organizationId: "other-org" }]);
   expect(r.users).toEqual([
     {
       distinctId: "owner",
-      properties: { $set_once: { created_at: event.timestamp.toISOString() } },
+      properties: {
+        name: "Workspace Owner",
+        email: "owner@example.com",
+        $set_once: { created_at: event.timestamp.toISOString() },
+      },
     },
   ]);
   expect(r.organizations).toEqual([
     {
       groupType: "organization",
       groupKey: "org",
-      properties: { created_at: event.timestamp.toISOString() },
+      properties: {
+        name: "Example Workspace",
+        slug: "example",
+        created_at: event.timestamp.toISOString(),
+      },
     },
     { groupType: "organization", groupKey: "other-org", properties: undefined },
   ]);
@@ -91,6 +109,30 @@ test("creation identifies people and organization groups; events reuse the same 
   expect(r.captured[0]!.uuid).toMatch(
     /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-a[0-9a-f]{3}-[0-9a-f]{12}$/,
   );
+});
+
+test("ID-only tracking does not suppress later creation profiles", () => {
+  const r = recorder();
+  const analytics = createAnalytics(r.client);
+  analytics.track([event]);
+  analytics.identifyUser({ id: "owner", name: "Owner", email: "owner@example.com" });
+  analytics.identifyOrganization({ id: "org", name: "Workspace", slug: "workspace" });
+  analytics.track([event]);
+  expect(r.users).toEqual([
+    { distinctId: "owner", properties: undefined },
+    {
+      distinctId: "owner",
+      properties: { name: "Owner", email: "owner@example.com" },
+    },
+  ]);
+  expect(r.organizations).toEqual([
+    { groupType: "organization", groupKey: "org", properties: undefined },
+    {
+      groupType: "organization",
+      groupKey: "org",
+      properties: { name: "Workspace", slug: "workspace" },
+    },
+  ]);
 });
 
 test("tracking returns before message enrichment finishes, and shutdown can drain it", async () => {
