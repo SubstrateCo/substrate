@@ -157,7 +157,7 @@ export const View = ({ code }: { code: string }) => <AgentAvatarView avatar={cod
 };
 const repository = {
   appTable: join(root, "apps/web/src/components/table/app-table.tsx"),
-  pendingReply: join(root, "apps/web/src/components/agent-work/turns/pending-reply.tsx"),
+  pendingReply: join(root, "apps/web/src/components/agent-work/turns/turn-work.tsx"),
 };
 const [fixtureCodes, repositoryCodes] = await Promise.all([
   lint(Object.values(fixtures), fixtureRoot, ["--config", fixtureConfig]),
