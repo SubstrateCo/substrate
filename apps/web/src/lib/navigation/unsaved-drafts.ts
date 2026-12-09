@@ -25,7 +25,7 @@ export function messageDraftText() {
   return [...sources].flatMap((source) => source.entries().map(([, text]) => text)).join("\n\n");
 }
 
-export function hasUnsavedDrafts() {
+function hasUnsavedDrafts() {
   return drafts.size > 0 || [...sources].some((source) => source.entries().length > 0);
 }
 

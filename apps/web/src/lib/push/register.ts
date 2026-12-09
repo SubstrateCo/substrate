@@ -75,7 +75,7 @@ function waitForInstallation(worker: ServiceWorker | null) {
   });
 }
 
-export function canReloadBuild(storage: Pick<Storage, "getItem">, build: string) {
+function canReloadBuild(storage: Pick<Storage, "getItem">, build: string) {
   return storage.getItem("substrate:recovery-build") !== build;
 }
 
