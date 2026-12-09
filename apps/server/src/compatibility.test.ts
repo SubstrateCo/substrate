@@ -136,6 +136,9 @@ describe.each(["/api/v1", "/api/mobile"])("%s compatibility admission", (prefix)
       "/files/pictures/project-icon/invalid",
       "/files/invalid/bytes",
       "/files/invalid/content",
+      "/files/attachments/messages/preview",
+      "/files/attachments/messages/content",
+      "/files/attachments/records/invalid/content",
       "/file-library/image",
       "/file-library/download",
       "/tasks/export",
@@ -150,7 +153,13 @@ describe.each(["/api/v1", "/api/mobile"])("%s compatibility admission", (prefix)
       const child = await app.request(`${prefix}${path}/extra`);
       expect(child.status).toBe(409);
     }
-    for (const path of ["/file-library/content", "/file-library/preview", "/files/storage"]) {
+    for (const path of [
+      "/file-library/content",
+      "/file-library/preview",
+      "/files/storage",
+      "/files/attachments/tasks/source",
+      "/files/attachments/records/invalid",
+    ]) {
       expect((await app.request(`${prefix}${path}`)).status).toBe(409);
     }
   });

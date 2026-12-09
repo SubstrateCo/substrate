@@ -76,7 +76,7 @@ export const v = <T extends keyof ValidationTargets, S extends z.ZodType>(target
 // Browser navigations cannot set headers. These routes return stable bytes, redirects,
 // or exports, not versioned application JSON. Their own access checks still apply.
 const browserNavigation =
-  /^\/api\/(?:v1|mobile)\/(?:files\/pictures\/(?:avatar|organization-logo|project-icon)\/[^/]+(?:\/bytes)?|files\/[^/]+\/(?:bytes|content)|file-library\/(?:image|download)|(?:tasks|crm|contacts)\/export|integrations\/google\/link\/start)$/;
+  /^\/api\/(?:v1|mobile)\/(?:files\/pictures\/(?:avatar|organization-logo|project-icon)\/[^/]+(?:\/bytes)?|files\/[^/]+\/(?:bytes|content)|files\/attachments\/(?:messages\/(?:preview|content)|records\/[^/]+\/content)|file-library\/(?:image|download)|(?:tasks|crm|contacts)\/export|integrations\/google\/link\/start)$/;
 
 export const requireCompatibleClient = createMiddleware(async (c, next) => {
   if (!isProductApiPath(c.req.path)) return next();
