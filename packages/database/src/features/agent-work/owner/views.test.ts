@@ -10,10 +10,10 @@ import {
 } from "../../../schema";
 import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../testing/agent-work/host";
+import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
 import { insertTurn, routineTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
-import { executeAgentTool } from "../../mcp/execution/execution";
 import { recordTurnSources } from "../turns/turn-sources";
 import { activityPageSize } from "./views";
 import { expect, spyOn, test } from "bun:test";

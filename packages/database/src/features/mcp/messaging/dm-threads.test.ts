@@ -2,8 +2,8 @@ import type { McpInput } from "@substrate/contracts/agent-tools/tools";
 
 import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../testing/agent-work/host";
+import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
 import { setupDatabase } from "../../../testing/database/database";
-import { executeAgentTool } from "../execution/execution";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();

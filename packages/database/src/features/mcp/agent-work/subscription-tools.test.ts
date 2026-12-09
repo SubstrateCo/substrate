@@ -5,9 +5,9 @@ import { AccessDeniedError, ValidationError } from "../../../errors";
 import { agentSubscriptions } from "../../../schema";
 import { hostWork } from "../../../testing/agent-work/agent-work";
 import { subscriptionFixture } from "../../../testing/agent-work/subscriptions";
+import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
-import { executeAgentTool } from "../execution/execution";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();

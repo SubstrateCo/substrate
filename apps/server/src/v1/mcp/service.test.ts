@@ -18,6 +18,7 @@ test("invalid fresh tool output rolls back its write and never reaches the publi
   let published = false;
   const service = createMcpService({
     db: f.db,
+    readOnlyDb: f.db,
     publish: async (committed) => {
       published = true;
       return committed.result;

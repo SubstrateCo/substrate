@@ -51,7 +51,7 @@ export function serverToolHandlers(
   identity: SessionIdentity,
   agent: Agent & { userName: string },
   run: ToolRun,
-  reader?: FileContentReader,
+  reader: FileContentReader,
 ): ToolHandlers {
   const actor = { id: agent.entityId, name: agent.name, type: agent.type };
   const files = mcpFileTools(ctx, identity, reader);

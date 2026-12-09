@@ -2,11 +2,11 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { AccessDeniedError } from "../../../errors";
 import { mcpFixture } from "../../../testing/agent-work/mcp";
+import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
 import { dmTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { messagingConversations } from "../../messaging/schema";
-import { executeAgentTool } from "../execution/execution";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { ZodError } from "zod";

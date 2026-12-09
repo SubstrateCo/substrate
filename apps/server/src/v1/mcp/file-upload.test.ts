@@ -27,6 +27,7 @@ async function fixture() {
   const storage = memoryStorage();
   const service = createMcpService({
     db: f.db,
+    readOnlyDb: f.db,
     storage,
     images: createSharpImageCodec(),
     publish: async (committed) => committed.result,

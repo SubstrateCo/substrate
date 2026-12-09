@@ -4,13 +4,13 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { mcpFixture } from "../../../testing/agent-work/mcp";
+import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
 import { dmTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordFixtures } from "../../../testing/records";
 import { rejection } from "../../../testing/rejection";
 import { ensureDiscussion } from "../../messaging/discussions";
 import { messagingSidebarSections } from "../../messaging/sidebar/sidebar.schema";
-import { executeAgentTool } from "../execution/execution";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();

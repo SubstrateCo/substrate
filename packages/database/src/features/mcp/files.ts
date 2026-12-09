@@ -105,7 +105,7 @@ const missing = "The file's content is missing from storage. Tell your owner.";
 export function mcpFileTools(
   ctx: RepositoryContext,
   identity: SessionIdentity,
-  reader?: FileContentReader,
+  reader: FileContentReader,
 ) {
   const { db, scope } = ctx;
 
@@ -139,11 +139,6 @@ export function mcpFileTools(
     return { file, ref: describe(file, locator), message: null };
   }
 
-  function requireReader() {
-    if (!reader) throw new ValidationError("File content is not available in this call.");
-    return reader;
-  }
-
   return {
     async attach(input: McpInput<"attach_file">): Promise<McpOutput<"attach_file">> {
       const resolved = await resolveAgentAttachments(ctx, identity, [input.file]);
@@ -161,7 +156,7 @@ export function mcpFileTools(
     },
 
     async upload(input: McpInput<"upload_file">): Promise<McpOutput<"upload_file">> {
-      const file = requireReader().upload;
+      const file = reader.upload;
       if (!file) throw new ValidationError("File upload is not available in this call.");
       if (file.filename !== input.filename || file.contentType !== input.contentType)
         throw new AccessDeniedError();
@@ -301,7 +296,7 @@ export function mcpFileTools(
 
     async read(input: McpInput<"read_file">): Promise<McpOutput<"read_file">> {
       const { file, ref } = await resolve(input.file);
-      const files = requireReader();
+      const files = reader;
       if (previewTypes.has(file.contentType.toLowerCase())) {
         const preview = await files.preview(file.objectKey);
         if (!preview)
@@ -345,7 +340,7 @@ export function mcpFileTools(
 
     async download(input: McpInput<"download_file">): Promise<McpOutput<"download_file">> {
       const { file, ref } = await resolve(input.file);
-      const bytes = await requireReader().bytes(file.objectKey);
+      const bytes = await reader.bytes(file.objectKey);
       if (!bytes) throw new ValidationError(missing);
       return { ...ref, data: base64(bytes) };
     },

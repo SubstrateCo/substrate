@@ -421,11 +421,16 @@ export async function runProposalAction(
   await bindTargets(ctx, proposed.data);
   const tool = proposableTool(action.tool);
   if (!tool) throw new ValidationError("This tool cannot wait for approval.");
-  const handlers = serverToolHandlers(ctx, identity, agent, {
-    kind: "proposal",
-    id: proposal.id,
-    turnId: proposal.turnId,
-  });
+  const noFileContent = async () => {
+    throw new Error("Proposal actions cannot read stored file content.");
+  };
+  const handlers = serverToolHandlers(
+    ctx,
+    identity,
+    agent,
+    { kind: "proposal", id: proposal.id, turnId: proposal.turnId },
+    { bytes: noFileContent, preview: noFileContent },
+  );
   // SAFETY: parseInput parses with the registry entry for `tool`, the input this handler takes.
   const handler = handlers[tool] as (input: McpInput<ServerToolName>) => Promise<object>;
   const namedType = await namedRecordType(ctx, tool, action.input);

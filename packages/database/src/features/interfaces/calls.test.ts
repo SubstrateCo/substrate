@@ -6,6 +6,7 @@ import { columnDefinition, createTable, mutateRows } from "@substrate/contracts/
 import { organizationApps } from "../../core/apps/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, AppDisabledError, ValidationError } from "../../errors";
+import { unexpectedFileReader } from "../../testing/agent-work/tool-execution";
 import { connectCalendar, providerEvent, syncCalendarEvents } from "../../testing/calendar";
 import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
@@ -88,6 +89,7 @@ async function setup() {
       f.db,
       session(userId),
       value as Parameters<typeof executeInterfaceCall>[2],
+      unexpectedFileReader,
     );
   return { table, column, row: rows[0]!, board, call, edit, run };
 }
@@ -116,6 +118,7 @@ test("a script call reads the enabled apps once", async () => {
     call("query_table_rows", { tableId: table.entityId }) as Parameters<
       typeof executeInterfaceCall
     >[2],
+    unexpectedFileReader,
   );
   expect(result.result).toMatchObject({ rows: [expect.anything()] });
   // The interfaces check and the tool's own app check share one read. Before: 2.

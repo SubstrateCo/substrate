@@ -28,7 +28,7 @@ export async function executeInterfaceCall(
   db: DatabaseExecutor,
   identity: SessionIdentity,
   raw: InterfaceCall,
-  reader?: FileContentReader,
+  reader: FileContentReader,
 ) {
   const call = interfaceCall.parse(raw);
   const viewer = { userId: identity.userId, organizationId: identity.organizationId };

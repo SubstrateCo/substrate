@@ -3,9 +3,9 @@ import { sessionKeys } from "@substrate/contracts/agent-work";
 import { agentTurns, messagingMessages, messagingParticipants } from "../../../schema";
 import { hostWork } from "../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../testing/agent-work/host";
+import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
 import { insertTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
-import { executeAgentTool } from "../execution/execution";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
