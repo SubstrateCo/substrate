@@ -122,11 +122,11 @@ export function WorkspaceTools({
         ref={container}
         data-workspace-search
         className={cn(
-          "group/search-host",
+          "group/search-host md:[&_[data-slot=command-input-wrapper]]:h-7 md:[&_[data-slot=command-input-wrapper]]:rounded-md md:[&_[data-slot=command-input-wrapper]]:border-rail-foreground/12 md:[&_[data-slot=command-input-wrapper]]:bg-surface/65 md:[&_[data-slot=command-input-wrapper]]:px-2 md:[&_[data-slot=command-input-wrapper]]:shadow-none md:dark:[&_[data-slot=command-input-wrapper]]:bg-popover md:[&_[data-slot=command-input]]:text-xs md:[&_[data-slot=command]]:bg-transparent",
           desktop
-            ? "relative z-10 min-w-0 text-sm font-normal text-foreground [&_[data-slot=command-input-wrapper]]:h-7 [&_[data-slot=command-input-wrapper]]:rounded-md [&_[data-slot=command-input-wrapper]]:border-rail-foreground/12 [&_[data-slot=command-input-wrapper]]:bg-surface/65 [&_[data-slot=command-input-wrapper]]:px-2 [&_[data-slot=command-input-wrapper]]:shadow-none dark:[&_[data-slot=command-input-wrapper]]:bg-popover [&_[data-slot=command-input]]:text-xs [&_[data-slot=command]]:bg-transparent"
+            ? "relative z-10 min-w-0 text-sm font-normal text-foreground max-md:[&_[data-slot=command-input-wrapper]]:h-7 max-md:[&_[data-slot=command-input-wrapper]]:rounded-md max-md:[&_[data-slot=command-input-wrapper]]:border-rail-foreground/12 max-md:[&_[data-slot=command-input-wrapper]]:bg-surface/65 max-md:[&_[data-slot=command-input-wrapper]]:px-2 max-md:[&_[data-slot=command-input-wrapper]]:shadow-none max-md:dark:[&_[data-slot=command-input-wrapper]]:bg-popover max-md:[&_[data-slot=command-input]]:text-xs max-md:[&_[data-slot=command]]:bg-transparent"
             : cn(
-                "relative z-30 shrink-0 border-b bg-sidebar px-4 py-2 text-sm font-normal text-foreground",
+                "relative z-30 shrink-0 border-b bg-sidebar px-4 py-2 text-sm font-normal text-foreground md:h-10 md:content-center md:py-0",
                 // Phones open search from the bottom navigation, so the bar shows only while search is open.
                 open
                   ? "max-md:fixed max-md:inset-0 max-md:z-40 max-md:border-b-0 max-md:pt-safe-2"
