@@ -255,22 +255,25 @@ test("email changes cannot bypass the domain policy; other profile edits still w
   expect(await before({ name: "Alice" })).toMatchObject({ data: { name: "Alice" } });
 });
 
-test("invitation resend is checked before Better Auth can reuse an existing invitation", async () => {
-  const { handler } = await fixture({}, ["blocked.test"]);
-  const result = await handler(
-    new Request(new URL("/api/auth/organization/invite-member", environment.apiURL), {
-      method: "POST",
-      headers: { "content-type": "application/json", origin: environment.webURL },
-      body: JSON.stringify({ email: "alice@blocked.test", role: "member", resend: true }),
-    }),
-  );
-  expect(result.status).toBe(403);
-  expect(await result.json()).toMatchObject({
-    code: "EMAIL_DOMAIN_NOT_ALLOWED",
-  });
-});
+test.each([false, true])(
+  "invitation creation/resend=%s checks the domain before creating or reusing an invitation",
+  async (resend) => {
+    const { handler } = await fixture({}, ["blocked.test"]);
+    const result = await handler(
+      new Request(new URL("/api/auth/organization/invite-member", environment.apiURL), {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: environment.webURL },
+        body: JSON.stringify({ email: "alice@blocked.test", role: "member", resend }),
+      }),
+    );
+    expect(result.status).toBe(403);
+    expect(await result.json()).toMatchObject({
+      code: "EMAIL_DOMAIN_NOT_ALLOWED",
+    });
+  },
+);
 
-test("organization invitation creation and acceptance enforce the saved domain policy", async () => {
+test("organization invitation acceptance enforces the saved domain policy", async () => {
   const { options } = await fixture({}, ["blocked.test"]);
   const plugin = options.plugins.find((plugin) => plugin.id === "organization");
   const hooks = plugin!.options.organizationHooks;
@@ -294,13 +297,10 @@ test("organization invitation creation and acceptance enforce the saved domain p
       expiresAt: new Date(),
       createdAt: new Date(),
     };
-    const create = hooks.beforeCreateInvitation({ invitation, inviter: user, organization });
     const accept = hooks.beforeAcceptInvitation({ invitation, user, organization });
     if (email === "alice@blocked.test") {
-      await rejects(create, { status: "FORBIDDEN" });
       await rejects(accept, { status: "FORBIDDEN" });
     } else {
-      await doesNotReject(create);
       await doesNotReject(accept);
     }
   }

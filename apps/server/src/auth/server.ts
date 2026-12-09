@@ -251,9 +251,6 @@ export function createAuth(deps: {
         allowUserToCreateOrganization: (user) => user.emailVerified,
         requireEmailVerificationOnInvitation: true,
         organizationHooks: {
-          beforeCreateInvitation: async ({ invitation }) => {
-            deps.checkEmailDomain(invitation.email);
-          },
           beforeAcceptInvitation: async ({ invitation }) => {
             deps.checkEmailDomain(invitation.email);
           },

@@ -16,16 +16,12 @@ const list = z
 
 type Snapshot = {
   domains: string[];
-  nextAttemptAt: Date;
-  leaseToken: string | null;
+  fetchedAt: Date | null;
 };
-
-type RefreshResult = { nextAttemptAt: Date; domains?: string[]; fetchedAt?: Date };
 
 export interface FreemailStore {
   read(): Promise<Snapshot | undefined>;
-  claim(now: Date): Promise<Snapshot | undefined>;
-  finish(token: string, result: RefreshResult): Promise<Snapshot | undefined>;
+  save(domains: string[], fetchedAt: Date): Promise<void>;
 }
 
 function retryAt(value: string | null, now: number) {
@@ -65,44 +61,39 @@ export function createFreemailRefresh(deps: {
 }) {
   const now = () => deps.timers?.now() ?? Date.now();
   const request = deps.fetch ?? fetch;
+  let nextAttemptAt = 0;
   return createWakeLoop(
     async () => {
-      const stored = await deps.store.read();
-      if (stored) deps.replace(stored.domains);
-      if (stored && stored.nextAttemptAt.getTime() > now()) return stored.nextAttemptAt.getTime();
-      const claim = await deps.store.claim(new Date(now()));
-      if (!claim?.leaseToken) return now() + retryMs;
-      let result: RefreshResult = {
-        nextAttemptAt: new Date(now() + retryMs),
-      };
+      if (nextAttemptAt > now()) return nextAttemptAt;
+      nextAttemptAt = now() + retryMs;
       try {
+        const stored = await deps.store.read();
+        if (stored) deps.replace(stored.domains);
+        const expiresAt = stored?.fetchedAt ? stored.fetchedAt.getTime() + 24 * hour : 0;
+        if (expiresAt > now()) return (nextAttemptAt = expiresAt);
         const response = await request("https://freemails.asteroid.ai/v1/domains", {
           signal: AbortSignal.timeout(15_000),
           redirect: "error",
           headers: { Accept: "application/json" },
         });
         if (!response.ok) {
-          result.nextAttemptAt = new Date(retryAt(response.headers.get("Retry-After"), now()));
+          nextAttemptAt = retryAt(response.headers.get("Retry-After"), now());
           await response.body?.cancel();
           deps.reportFailure();
         } else {
           const parsed = await readList(response);
-          result = {
-            domains: parsed.domains,
-            fetchedAt: new Date(now()),
-            nextAttemptAt: new Date(now() + 24 * hour),
-          };
+          const fetchedAt = new Date(now());
+          await deps.store.save(parsed.domains, fetchedAt);
+          deps.replace(parsed.domains);
+          nextAttemptAt = fetchedAt.getTime() + 24 * hour;
         }
       } catch {
         deps.reportFailure();
       }
-      const saved = await deps.store.finish(claim.leaseToken, result);
-      if (saved) deps.replace(saved.domains);
-      return saved?.nextAttemptAt.getTime() ?? now() + retryMs;
+      return nextAttemptAt;
     },
     {
-      // Other replicas load the saved snapshot within an hour, without calling the provider.
-      backstopMs: hour,
+      backstopMs: 24 * hour,
       timers: deps.timers,
       reportFailure: deps.reportFailure,
     },

@@ -5,8 +5,7 @@ import {
   fireReviews,
   pruneRecords,
   recordOutbox,
-  claimFreemailRefresh,
-  finishFreemailRefresh,
+  saveFreemailList,
   readFreemailList,
 } from "@substrate/database/trusted";
 
@@ -48,8 +47,7 @@ const freemail = createFreemailPolicy();
 const freemailRefresh = createFreemailRefresh({
   store: {
     read: () => readFreemailList(db),
-    claim: (now) => claimFreemailRefresh(db, now),
-    finish: (token, result) => finishFreemailRefresh(db, token, result),
+    save: (domains, fetchedAt) => saveFreemailList(db, domains, fetchedAt),
   },
   replace: freemail.replace,
   reportFailure: () => console.warn("Freemail list refresh failed; keeping the last saved list."),
