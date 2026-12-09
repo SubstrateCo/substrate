@@ -122,7 +122,7 @@ function connectionV1(
     protocolVersion: 1,
     capabilities: peerCapabilitiesV1(initialized),
     authMethods: authMethodsV1(initialized.authMethods),
-    closed: connection.closed,
+    closed: connection.closed.catch(() => {}),
     newSession: (setup, signal) =>
       call(async () => {
         const created: NewSessionResponse = await agent.request(
@@ -256,6 +256,9 @@ async function initialize(
         : requestUrl(params, request, handlers),
     );
   const connection = app.connect(ndJsonStream(transport.output, transport.input));
+  // Closing a killed sandbox can reject the SDK promise. Closure is a lifecycle
+  // notification here; pending operations still receive the native error.
+  void connection.closed.catch(() => {});
   let initialized: InitializeResponse;
   try {
     initialized = await connection.agent.request(

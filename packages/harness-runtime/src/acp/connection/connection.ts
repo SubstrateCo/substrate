@@ -27,7 +27,7 @@ export interface AcpProcess {
   stop(): Promise<void>;
 }
 
-type AcpSpawn = (launch: AcpLaunch, cwd: string) => AcpProcess;
+type AcpSpawn = (launch: AcpLaunch, cwd: string) => AcpProcess | Promise<AcpProcess>;
 
 export interface AcpConnectDeps {
   log?: AcpDiagnosticLog;
@@ -149,7 +149,11 @@ export async function connectAcp(
     });
     let child: AcpProcess;
     try {
-      child = spawn(agent, cwd);
+      child = await spawn(agent, cwd);
+      if (bounded.aborted) {
+        await child.stop();
+        bounded.throwIfAborted();
+      }
     } catch (error) {
       log("acp.connect.failed", { level: "error", ...diagnosticError(error) });
       throw error;
@@ -197,10 +201,13 @@ export async function connectAcp(
         close: () => {
           if (closed) return closed;
           closing = true;
-          connection.close();
           closed = (async () => {
             try {
-              await child.stop();
+              try {
+                await child.stop();
+              } finally {
+                connection.close();
+              }
             } catch (error) {
               log("acp.connect.close-failed", { level: "error", ...diagnosticError(error) });
               throw error;

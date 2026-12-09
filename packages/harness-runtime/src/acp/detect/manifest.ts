@@ -40,7 +40,7 @@ export const acpManifest = {
   },
   opencode: {
     registryId: "opencode",
-    minVersion: "2.3.2",
+    minVersion: "2.4.3",
     prefixChannel: "instructions",
     locate: { kind: "native", cli: "opencode", args: ["acp"] },
   },

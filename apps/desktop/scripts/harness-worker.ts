@@ -14,6 +14,9 @@ const harnessLaunchPackages = [
   "@agentclientprotocol/codex-acp",
   "skills",
 ] as const;
+// MXC loads package-relative native FFI libraries. Ship its installed graph
+// intact, outside ASAR, rather than bundling it into the worker.
+const harnessExternalPackages = ["@microsoft/mxc-sdk"] as const;
 // The worker bundles these. The ACP SDK's fromMcpServer must get an McpServer from the copy it
 // imports, and one bundle holds one copy. They are staged only for their license notices.
 const harnessWorkerPackages = [
@@ -58,12 +61,20 @@ export async function stageHarnessProductionAssets(outdir: string) {
   try {
     const staged = join(staging, "node_modules");
     const versions = await stageInstalledPackages({
-      names: [...harnessLaunchPackages, ...harnessWorkerPackages],
+      names: [...harnessLaunchPackages, ...harnessWorkerPackages, ...harnessExternalPackages],
       exclude: harnessWorkerExcludedPackages,
       fromDirectory: harnessRuntimeDirectory,
       nodeModulesDirectory: staged,
     });
     const launchVersions: Record<string, string> = {};
+    Object.assign(
+      launchVersions,
+      await stageInstalledPackages({
+        names: harnessExternalPackages,
+        fromDirectory: harnessRuntimeDirectory,
+        nodeModulesDirectory: join(outdir, "node_modules"),
+      }),
+    );
     for (const name of harnessLaunchPackages) {
       const version = await bundleLaunchPackage(
         join(staged, name),
@@ -107,8 +118,7 @@ export async function bundleHarnessWorker(
     naming: "harness-worker-entry.mjs",
     target: "node",
     format: "esm",
-    // No externals: production ships launch packages only as their bin scripts. The worker
-    // finds those by path at run time, and bundles any library it imports, such as skills.
+    external: [...harnessExternalPackages],
   });
   if (!result.success)
     throw new AggregateError(result.logs, "Desktop harness worker bundle failed.");
@@ -131,7 +141,7 @@ export async function bundleHarnessWorker(
     await mkdir(destination, { recursive: true });
     // Link resolved package roots individually: a junction around Bun's node_modules
     // changes how its relative package links resolve on Windows.
-    for (const name of harnessLaunchPackages) {
+    for (const name of [...harnessLaunchPackages, ...harnessExternalPackages]) {
       const source = await realpath(join(dependencies, name));
       const target = join(destination, name);
       await mkdir(dirname(target), { recursive: true });
