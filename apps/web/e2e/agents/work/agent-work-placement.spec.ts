@@ -8,7 +8,7 @@ import { conversation, post, test, visit } from "../../test-support/fixtures";
 import { expect } from "@playwright/test";
 import { z } from "zod";
 
-test("the pending reply stays visible while claimed work loads its sources", async ({
+test("claiming queued work keeps its header controls until a reply moves it into a thread", async ({
   account,
   client,
 }) => {

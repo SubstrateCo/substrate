@@ -101,7 +101,9 @@ test("agent answers, messages and task activity keep their state, attribution an
     const activity = user.page.getByRole("region", { name: "Task activity", exact: true });
     // Activity starts folded in record panels.
     await activity.getByRole("button", { name: "Activity", exact: true }).click();
-    await expect(activity.getByText("Agent", { exact: true }).first()).toBeVisible();
+    await expect(
+      activity.getByText(`${agent.name} on behalf of ${owner.name}`, { exact: true }).first(),
+    ).toBeVisible();
     await expect(
       user.page.getByRole("link", {
         name: `Created from a discussion · ${channel.name}`,
@@ -271,9 +273,13 @@ test("the owner approves an agent's deletion batch and its routine from the Agen
     const settings = user.page.getByRole("region", { name: "Agent settings", exact: true });
     await settings.getByRole("link", { name: "Routines", exact: true }).click();
     const routines = settings.getByRole("list", { name: "Routines", exact: true });
-    await expect(routines.getByText("Needs your approval", { exact: true })).toBeVisible();
+    await expect(
+      routines.getByText("Approval required before this routine can run", { exact: true }),
+    ).toBeVisible();
     await routines.getByRole("button", { name: `Approve ${name}`, exact: true }).click();
-    await expect(routines.getByText("Needs your approval", { exact: true })).toHaveCount(0);
+    await expect(
+      routines.getByText("Approval required before this routine can run", { exact: true }),
+    ).toHaveCount(0);
     await expect(user.page.getByText(`${name} approved.`)).toBeVisible();
 
     await user.page.getByRole("radio", { name: "Work", exact: true }).click();

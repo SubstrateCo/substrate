@@ -188,7 +188,8 @@ test("task discussion mentions notify people and backlink referenced tasks throu
   await notice.getByRole("link").click();
   await expect(
     member.page
-      .getByRole("complementary", { name: "Thread", exact: true })
+      .getByTestId("conversation-content")
+      .getByRole("log", { name: "Messages", exact: true })
       .getByText("please check", { exact: false }),
   ).toBeVisible();
   expect(new URL(member.page.url()).searchParams.get("conversationId")).toBe(conversationId);
@@ -205,7 +206,8 @@ test("task discussion mentions notify people and backlink referenced tasks throu
   await backlink.click();
   await expect(
     sender.page
-      .getByRole("complementary", { name: "Thread", exact: true })
+      .getByTestId("conversation-content")
+      .getByRole("log", { name: "Messages", exact: true })
       .getByText("please check", { exact: false }),
   ).toBeVisible();
   expect(new URL(sender.page.url()).searchParams.get("conversationId")).toBe(conversationId);

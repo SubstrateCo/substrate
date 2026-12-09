@@ -29,7 +29,10 @@ test("channels and groups add a person and owned agent together through Add peop
   ] as const) {
     await test.step(`${kind} adds a person and owned agent together through Add people`, async () => {
       await visit(user, target.id);
-      await user.page.getByRole("button", { name: "Add people and agents", exact: true }).click();
+      await user.page.getByRole("button", { name: /^Members, / }).click();
+      await user.page
+        .getByRole("button", { name: "Invite people and agents", exact: true })
+        .click();
       const dialog = user.page.getByRole("dialog");
       const picker = dialog.getByRole("combobox", { name: "People and agents", exact: true });
       await picker.press("ArrowDown");
@@ -57,9 +60,12 @@ test("channels and groups add a person and owned agent together through Add peop
         .getByRole("list", { name: `Agents of ${actors.sender.name}`, exact: true })
         .getByRole("listitem")
         .filter({ hasText: agent.name });
-      await expect(row.getByText("Agent", { exact: true })).toBeVisible();
+      await expect(row.getByText(agent.name, { exact: true })).toBeVisible();
       await user.page.keyboard.press("Escape");
-      await user.page.getByRole("button", { name: "Add people and agents", exact: true }).click();
+      await user.page.getByRole("button", { name: /^Members, / }).click();
+      await user.page
+        .getByRole("button", { name: "Invite people and agents", exact: true })
+        .click();
       await picker.fill(agent.name);
       await expect(dialog.getByRole("option").filter({ hasText: agent.name })).toHaveCount(0);
       await picker.fill(actors.member.email);
@@ -80,7 +86,8 @@ test("a partial add keeps only the failed agent selected and reports the saved p
   ]);
   const user = await client(actors.sender);
   await visit(user, channel.id);
-  await user.page.getByRole("button", { name: "Add people and agents", exact: true }).click();
+  await user.page.getByRole("button", { name: /^Members, / }).click();
+  await user.page.getByRole("button", { name: "Invite people and agents", exact: true }).click();
   const dialog = user.page.getByRole("dialog");
   const picker = dialog.getByRole("combobox", { name: "People and agents", exact: true });
   await picker.fill(actors.member.name);

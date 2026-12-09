@@ -224,6 +224,8 @@ export const test = base.extend<
           const context =
             pool.pop() ??
             (await browser.newContext({
+              // Fault-injection routes must not be bypassed by a worker's network requests.
+              serviceWorkers: "block",
               baseURL: process.env.PLAYWRIGHT_BASE_URL,
               viewport,
               ...device,
@@ -255,6 +257,7 @@ export const test = base.extend<
         let context: BrowserContext;
         if (record) {
           context = await browser.newContext({
+            serviceWorkers: "block",
             baseURL: process.env.PLAYWRIGHT_BASE_URL,
             viewport,
             hasTouch,
