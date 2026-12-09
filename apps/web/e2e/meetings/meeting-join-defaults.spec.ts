@@ -103,6 +103,12 @@ test("workspace management cannot bypass an open meeting's organization switch g
     await expect(target).toBeEnabled();
     await target.click();
     await switched;
+    await expect(
+      user.page.getByRole("button", {
+        name: "Switch workspace, current: Other meeting workspace",
+        exact: true,
+      }),
+    ).toBeVisible();
     expect(switches).toBe(1);
   } finally {
     await actor.request.post("/api/auth/organization/set-active", {
