@@ -22,10 +22,9 @@ import {
   taskFieldActivityLabels,
   taskSharedActivityLabels,
 } from "../tasks/activity.ts";
-import type { ActivityEventGroup } from "./groups.ts";
-
 import { utcTimestamp } from "../timestamps.ts";
 import { organizationId } from "../workspace.ts";
+import type { ActivityEventGroup } from "./groups.ts";
 import { z } from "zod";
 
 /** Actions that every record type can record. Each domain adds its own next to its records. */

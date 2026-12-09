@@ -69,7 +69,7 @@ the constraints below explain choices that are easy to undo by mistake.
 
 ## Realtime, client caches, and messaging
 
-- API compatibility adds one public bootstrap GET per cold renderer load, before business requests, and uses existing ready/heartbeat frames and wake checks, not a version poll. Each business request carries its protocol; incompatible requests do no session or business work. The cold-load budget includes this required admission check in `apps/web/e2e/workspace/request-budget.spec.ts`. Evidence: `apps/server/src/compatibility.test.ts` and `packages/contracts/src/realtime/connection.test.ts`.
+- API compatibility adds one public GET per cold renderer load and wake, before business requests, and uses existing ready/heartbeat frames, not a version poll. Each business request carries its protocol; incompatible requests do no session or business work. Cold-load and focus budgets include this required admission check in `apps/web/e2e/workspace/request-budget.spec.ts`. Evidence: `apps/server/src/compatibility.test.ts` and `packages/contracts/src/realtime/connection.test.ts`.
 - Resume history is bounded and instance-local. Replay checks access again; unknown, incomplete, or oversized history requires a full read. Do not add a publish-time Valkey history just to save reconnect reads without measuring the cost.
 - Returning to a still-live window avoids a full refresh until the last full read is **60 minutes** old. This relies on hint coverage, heartbeat health, and resync. See `apps/web/src/queries/realtime/sync/resume.test.ts`.
 - A meeting relay proves coverage for the meeting window's own reads. The source window being synced is not enough. See `apps/web/src/lib/realtime/relay.ts`.
