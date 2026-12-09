@@ -3,6 +3,16 @@
 This file records each performance decision: what changed, why, and the numbers before and after.
 Add an entry here in the same change as any new performance work.
 
+## 2026-12-08: Session cache isolation during organization switching
+
+The API session cache now reuses a token's entry only when the request's full cookie header also matches. A request from the old document can arrive after the switch's invalidation and refill the cache from its old `session_data` cookie. Previously the new document reused that old organization and was redirected to the workspace picker.
+
+- Measured in `apps/server/src/auth/session-cache.test.ts`: initial read, invalidation, overlapping old-cookie read, then two concurrent new-cookie reads and one warm read. Better Auth lookups: **2 before (wrong organization), 3 after (selected organization)**. Concurrent and warm requests with unchanged cookies still share one lookup.
+- The existing cold/warm workspace-request budget remains **1/0 workspace statements and 1 total session lookup**, measured in `apps/server/src/shared/scope/request-work.test.ts`.
+- The real-backend browser regression in `apps/web/e2e/organizations/organizations.spec.ts` reached the picker before the fix and opens the selected workspace after it.
+- Trade-off: any cookie-header change, including unrelated cookies, replaces the token's cached entry. Only one entry per token is kept. This favors correct reuse over parsing Better Auth's cache-cookie names and chunks.
+- Rejected: a client retry or another session read. Neither prevents the API cache from reusing a different cookie snapshot.
+
 ## 2026-12-07: Organization purge
 
 `purgeOrganization` (`packages/database/src/features/organization-purge/purge.ts`) deletes an organization and everything that names it. Better Auth's delete removed `member`, `invitation` and `organization` in one transaction and relied on cascades; it failed on the organization's rows in partner conversations and on meeting rows, and it lost upload, logo and project-icon objects. The purge is new work: it runs once per deleted organization, never on a request path except the owner's delete. Tests: `packages/database/src/features/organization-purge/purge.test.ts`, `apps/server/src/v1/organizations/purge-service.test.ts`, `apps/server/src/storage/s3.test.ts`.

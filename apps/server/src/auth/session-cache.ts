@@ -5,6 +5,7 @@ import { getSessionCookie } from "better-auth/cookies";
 const sweepSize = 5000;
 
 interface Entry {
+  cookieHeader: string | null;
   userId?: string;
   organizationId?: string | null;
   until: number;
@@ -26,10 +27,16 @@ export function cacheSessions(api: AuthSessionAPI, options: { ttlMs: number; now
     if (!cookie) return api.getSession(input);
     const at = now();
     const kept = entries.get(cookie);
-    if (kept && kept.until > at) return kept.session;
+    const cookieHeader = input.headers.get("cookie");
+    // A workspace switch changes the cached-session cookie, not the session token.
+    if (kept && kept.cookieHeader === cookieHeader && kept.until > at) return kept.session;
     if (entries.size >= sweepSize)
       for (const [other, entry] of entries) if (entry.until <= at) entries.delete(other);
-    const entry: Entry = { until: at + options.ttlMs, session: api.getSession(input) };
+    const entry: Entry = {
+      cookieHeader,
+      until: at + options.ttlMs,
+      session: api.getSession(input),
+    };
     entries.set(cookie, entry);
     entry.session.then(
       (session) => {

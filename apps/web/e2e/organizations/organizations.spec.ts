@@ -5,6 +5,57 @@ import { searches } from "../test-support/search";
 import { project } from "../test-support/tasks";
 import { expect } from "@playwright/test";
 
+test("an old-workspace request during a switch cannot send the selected workspace back to the picker", async ({
+  account,
+  client,
+}) => {
+  const firstId = account.organizationId;
+  const name = `Second ${crypto.randomUUID()}`;
+  const second = await provisionWorkspaceSession(
+    account.request,
+    name,
+    `second-${crypto.randomUUID()}`,
+  );
+  const activated = await account.request.post("/api/auth/organization/set-active", {
+    data: { organizationId: firstId },
+  });
+  expect(activated.ok()).toBe(true);
+  account.state = await account.request.storageState();
+  const user = await client(account);
+  await user.page.goto("/messages");
+  await expect(
+    user.page.getByRole("button", {
+      name: `Switch workspace, current: ${account.name}`,
+      exact: true,
+    }),
+  ).toBeVisible();
+  const oldCookie = (await user.page.context().cookies())
+    .map(({ name, value }) => `${name}=${value}`)
+    .join("; ");
+  let overlappingRequest = false;
+  await user.page.route("**/api/auth/organization/set-active", async (route) => {
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    // The old document can still send a request before the switch response reaches it.
+    const overlapping = await user.page.request.get("/api/v1/organizations/current", {
+      headers: { cookie: oldCookie },
+      params: { organizationId: firstId },
+    });
+    expect(overlapping.ok()).toBe(true);
+    overlappingRequest = true;
+    await route.fulfill({ response });
+  });
+  await user.page
+    .getByRole("button", { name: `Switch workspace, current: ${account.name}`, exact: true })
+    .click();
+  await user.page.getByRole("menuitem", { name, exact: true }).click();
+  await expect(
+    user.page.getByRole("button", { name: `Switch workspace, current: ${name}`, exact: true }),
+  ).toBeVisible();
+  expect(overlappingRequest).toBe(true);
+  await expect(user.page).toHaveURL(new RegExp(`/messages\\?workspaceId=${second.id}$`));
+});
+
 test("switching workspaces clears private messages, reconnects in the selected organization, and asks before a draft is lost", async ({
   account,
   client,
