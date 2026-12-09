@@ -11,28 +11,20 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ArrowDown, ArrowUp, Ellipsis, FolderPlus, Pencil, Plus, Trash2 } from "lucide-react";
+import { Ellipsis, Plus, Pencil, Trash2 } from "lucide-react";
 
 // Section tools stay small beside a label, but a finger needs a larger target.
 const smallAction = "pointer-coarse:size-9 [&_svg:not([class*='size-'])]:size-3.5";
 
 export function SectionHeaderMenu({
   section,
-  first,
-  last,
   onCreateChannel,
   onRename,
-  onMoveUp,
-  onMoveDown,
   onDelete,
 }: {
   section: SidebarSection;
-  first: boolean;
-  last: boolean;
   onCreateChannel: () => void;
   onRename: () => void;
-  onMoveUp: () => void;
-  onMoveDown: () => void;
   onDelete: () => void;
 }) {
   const { later, onCloseAutoFocus } = useAfterClose();
@@ -60,14 +52,6 @@ export function SectionHeaderMenu({
           <Pencil aria-hidden="true" />
           Rename section…
         </DropdownMenuItem>
-        <DropdownMenuItem disabled={first} onSelect={onMoveUp}>
-          <ArrowUp aria-hidden="true" />
-          Move section up
-        </DropdownMenuItem>
-        <DropdownMenuItem disabled={last} onSelect={onMoveDown}>
-          <ArrowDown aria-hidden="true" />
-          Move section down
-        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={() => later(onDelete)}>
           <Trash2 aria-hidden="true" />
@@ -78,10 +62,10 @@ export function SectionHeaderMenu({
   );
 }
 
-export function NewSectionAction({ onCreate }: { onCreate: () => void }) {
+export function NewConversationAction({ onCreate }: { onCreate: () => void }) {
   return (
-    <IconAction label="New section" onClick={onCreate}>
-      <FolderPlus aria-hidden="true" />
+    <IconAction label="Create channel or section" onClick={onCreate}>
+      <Plus aria-hidden="true" />
     </IconAction>
   );
 }

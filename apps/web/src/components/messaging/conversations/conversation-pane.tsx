@@ -49,7 +49,7 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageContent, PageLayout } from "@/components/layout/page-layout";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
-import { ConversationLinks, ConversationLinksSheet } from "@/components/links/conversation-links";
+import { ConversationLinksSheet } from "@/components/links/conversation-links";
 import { ChannelMeetingAction } from "@/components/meetings/conversation/channel-meeting-action";
 import { JumpToLatest } from "@/components/messaging/messages/message-history";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
@@ -185,9 +185,10 @@ export function ConversationPane({
   // Below md the conversation header keeps only the call and the More menu, so the name has room.
   const compact = !wide && !subject;
   const onLinkMessage = (id: string) => navigateConversation({ messageId: id });
-  const menuItems = compact && (
+  const menuItems = (
     <>
-      {headerMembers.length > 0 &&
+      {compact &&
+        headerMembers.length > 0 &&
         conversation.kind !== "dm" &&
         conversation.kind !== "agent_dm" && (
           <DropdownMenuItem onSelect={() => setPanel("members")}>
@@ -198,7 +199,7 @@ export function ConversationPane({
             </span>
           </DropdownMenuItem>
         )}
-      {canAddMembers && (
+      {compact && canAddMembers && ["dm", "agent_dm"].includes(conversation.kind) && (
         <DropdownMenuItem onSelect={() => dialog.open({ kind: "addMembers" })}>
           <UserPlus />
           Add people and agents
@@ -208,7 +209,7 @@ export function ConversationPane({
         <Link2 />
         Shared links
       </DropdownMenuItem>
-      {conversation.organizations.length > 1 && (
+      {compact && conversation.organizations.length > 1 && (
         <DropdownMenuItem onSelect={() => setPanel("organizations")}>
           <Globe />
           Organizations
@@ -222,31 +223,33 @@ export function ConversationPane({
       {conversation.joined && ["channel", "dm", "group"].includes(conversation.kind) && (
         <ChannelMeetingAction organizationId={organizationId} conversation={conversation} />
       )}
-      {compact ? (
-        <>
-          <MembersSheet
-            open={panel === "members"}
-            onOpenChange={closePanel}
-            members={headerMembers}
-            organizations={conversation.organizations}
-            memberRemoval={memberRemoval}
-          />
-          <OrganizationsSheet
-            open={panel === "organizations"}
-            onOpenChange={closePanel}
-            organizations={conversation.organizations}
-            members={headerMembers}
-          />
-          <ConversationLinksSheet
-            conversationId={conversation.id}
-            onMessage={onLinkMessage}
-            open={panel === "links"}
-            onOpenChange={closePanel}
-          />
-        </>
-      ) : (
-        <ConversationLinks conversationId={conversation.id} onMessage={onLinkMessage} />
-      )}
+      <MembersSheet
+        open={panel === "members"}
+        onOpenChange={closePanel}
+        members={headerMembers}
+        organizations={conversation.organizations}
+        memberRemoval={memberRemoval}
+        onInvite={
+          canAddMembers
+            ? () => {
+                setPanel(undefined);
+                dialog.open({ kind: "addMembers" });
+              }
+            : undefined
+        }
+      />
+      <OrganizationsSheet
+        open={panel === "organizations"}
+        onOpenChange={closePanel}
+        organizations={conversation.organizations}
+        members={headerMembers}
+      />
+      <ConversationLinksSheet
+        conversationId={conversation.id}
+        onMessage={onLinkMessage}
+        open={panel === "links"}
+        onOpenChange={closePanel}
+      />
       {!subject && (
         <ConversationActions
           conversation={conversation}
@@ -389,6 +392,11 @@ export function ConversationPane({
                     memberRemoval={memberRemoval}
                     organizations={conversation.organizations}
                     addMembers={canAddMembers && addMembers}
+                    onInvite={
+                      canAddMembers
+                        ? (trigger) => dialog.open({ kind: "addMembers" }, trigger)
+                        : undefined
+                    }
                     actions={actions}
                   />
                   {source && <ConversationSource source={source} />}

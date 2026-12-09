@@ -6,13 +6,16 @@ import {
   isDirectConversation,
   type StartableConversationKind,
 } from "@substrate/contracts/messaging/input";
-import type { SidebarSection } from "@substrate/contracts/messaging/sidebar";
+import {
+  createSidebarSectionInput,
+  type SidebarSection,
+} from "@substrate/contracts/messaging/sidebar";
 import type { PickedRecipient } from "@substrate/contracts/people/picker";
 
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
 import { useUnfinishedRecipient } from "../members/use-unfinished-recipient";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
@@ -26,6 +29,13 @@ import {
   FieldError,
   FieldLabel,
 } from "@/components/ui/field";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { recipientAgentIds, recipientEmails } from "@/lib/people/people-picker";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
@@ -59,6 +69,9 @@ const copy = {
     placeholder: "Search people and agents",
   },
 };
+const sectionFormSchema = createConversationFormSchema("channel").extend({
+  name: createSidebarSectionInput.shape.name,
+});
 
 const minimumRecipients: Record<StartableConversationKind, number> = {
   channel: 0,
@@ -75,20 +88,27 @@ function recipientStatus(kind: StartableConversationKind, chosen: number) {
 
 export function CreateConversationDialog({
   kind,
-  section,
+  section: targetSection,
   onCreated,
   onClose,
   onRestoreFocus,
+  allowSection = false,
 }: {
   kind: StartableConversationKind;
   section?: SidebarSection;
   onCreated: (id: string) => void;
   onClose: () => void;
   onRestoreFocus?: () => void;
+  allowSection?: boolean;
 }) {
+  const [section, setSection] = useState(false);
   const { organizationId, userId } = useWorkspaceScope();
-  const workspacePeople = useQuery(workspacePeopleQueryOptions(organizationId));
-  const catalog = useQuery(agentCatalogQueryOptions(userId));
+  const workspacePeople = useQuery({
+    ...workspacePeopleQueryOptions(organizationId),
+    enabled: !section,
+  });
+  const catalog = useQuery({ ...agentCatalogQueryOptions(userId), enabled: !section });
+  const sectionCreate = useSidebarSectionActions(organizationId).create;
   const people = workspacePeople.isSuccess
     ? workspacePeople.data.filter((person) => person.id !== userId)
     : [];
@@ -106,13 +126,13 @@ export function CreateConversationDialog({
         });
         created.current = conversation.id;
       }
-      if (section)
-        await move.mutateAsync({ conversationId: created.current, sectionId: section.id });
+      if (targetSection)
+        await move.mutateAsync({ conversationId: created.current, sectionId: targetSection.id });
       return created.current;
     },
     onSuccess: onCreated,
   });
-  const pending = submit.isPending;
+  const pending = submit.isPending || sectionCreate.isPending;
   const limit = isDirectConversation(kind)
     ? "Choose one person or agent for a direct message."
     : undefined;
@@ -121,25 +141,37 @@ export function CreateConversationDialog({
   const form = useForm({
     defaultValues: { name: "", recipients, isPrivate: false },
     validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
-    validators: { onDynamic: createConversationFormSchema(kind) },
+    validators: { onDynamic: section ? sectionFormSchema : createConversationFormSchema(kind) },
     onSubmit: ({ value }) => {
       if (pending) return;
-      submit.mutate(value);
+      if (section) sectionCreate.mutate({ name: value.name }, { onSuccess: onClose });
+      else submit.mutate(value);
     },
   });
   const text = copy[kind];
+  let description = text.description;
+  if (targetSection) description = `Add a channel to ${targetSection.name}.`;
+  if (section) description = "Only you see your sections.";
   const chosen = useSelector(form.store, (state) => state.values.recipients.length);
-  const missing = Math.max(0, minimumRecipients[kind] - chosen);
+  const missing = section ? 0 : Math.max(0, minimumRecipients[kind] - chosen);
+  let nameLabel = "Group name (optional)";
+  let namePlaceholder = "For example: Launch team";
+  if (kind === "channel") {
+    nameLabel = "Channel name";
+    namePlaceholder = "For example: product-updates";
+  }
+  if (section) {
+    nameLabel = "Section name";
+    namePlaceholder = "For example: Clients, Launch, Research";
+  }
   const nameField = !isDirectConversation(kind) && (
     <form.Field name="name">
       {(field) => (
         <FormTextField
           field={field}
           id="conversation-name"
-          label={kind === "channel" ? "Channel name" : "Group name (optional)"}
-          placeholder={
-            kind === "channel" ? "For example: product-updates" : "For example: Launch team"
-          }
+          label={nameLabel}
+          placeholder={namePlaceholder}
           maxLength={80}
           disabled={pending}
           required={kind === "channel"}
@@ -149,60 +181,87 @@ export function CreateConversationDialog({
   );
   return (
     <FormDialog
-      title={text.title}
-      description={section ? `Add a channel to ${section.name}.` : text.description}
-      saveLabel={text.submit}
+      title={section ? "New section" : text.title}
+      description={description}
+      saveLabel={section ? "Create section" : text.submit}
       pending={pending}
       disabled={missing > 0 && !unfinishedRecipient.pendingText.trim()}
       status={missing > 0 ? recipientStatus(kind, chosen) : null}
-      error={submit.error ?? catalog.error}
-      errorDescription="We couldn’t create this conversation. Check the people and try again."
+      error={section ? sectionCreate.error : (submit.error ?? catalog.error)}
+      errorDescription={
+        section
+          ? "We couldn’t create this section. Check the name and try again."
+          : "We couldn’t create this conversation. Check the people and try again."
+      }
       onClose={onClose}
       onRestoreFocus={onRestoreFocus}
       onSubmit={() => {
-        if (unfinishedRecipient.refuse()) return;
+        if (!section && unfinishedRecipient.refuse()) return;
         return form.handleSubmit();
       }}
     >
+      {allowSection && !targetSection && kind === "channel" && (
+        <Field>
+          <FieldLabel htmlFor="message-create-kind">Create</FieldLabel>
+          <Select
+            value={section ? "section" : "channel"}
+            disabled={pending}
+            onValueChange={(value) => setSection(value === "section")}
+          >
+            <SelectTrigger id="message-create-kind">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="channel">Channel</SelectItem>
+              <SelectItem value="section">Section</SelectItem>
+            </SelectContent>
+          </Select>
+        </Field>
+      )}
       {kind === "channel" && nameField}
-      <form.Field name="recipients">
-        {(field) => {
-          const unfinished = unfinishedRecipient.message;
-          const invalid = !field.state.meta.isValid || !!unfinished;
-          return (
-            <Field data-invalid={invalid}>
-              <FieldLabel htmlFor="conversation-recipients">
-                {kind === "channel" ? "Members" : "To"}
-              </FieldLabel>
-              <PeoplePicker
-                id="conversation-recipients"
-                people={kind === "agent_dm" ? [] : people}
-                agents={(catalog.data?.agents ?? []).filter((agent) => agent.enabled)}
-                allowEmail={false}
-                value={field.state.value}
-                max={isDirectConversation(kind) ? 1 : undefined}
-                limitText={limit}
-                placeholder={text.placeholder}
-                disabled={pending}
-                invalid={invalid}
-                describedBy={invalid ? "conversation-recipients-error" : undefined}
-                onValueChange={field.handleChange}
-                onPendingTextChange={unfinishedRecipient.onPendingTextChange}
-                onBlur={field.handleBlur}
-              />
-              {unfinished ? (
-                <FieldError id="conversation-recipients-error">{unfinished}</FieldError>
-              ) : (
-                invalid && (
-                  <FieldError id="conversation-recipients-error" errors={field.state.meta.errors} />
-                )
-              )}
-            </Field>
-          );
-        }}
-      </form.Field>
+      {!section && (
+        <form.Field name="recipients">
+          {(field) => {
+            const unfinished = unfinishedRecipient.message;
+            const invalid = !field.state.meta.isValid || !!unfinished;
+            return (
+              <Field data-invalid={invalid}>
+                <FieldLabel htmlFor="conversation-recipients">
+                  {kind === "channel" ? "Members" : "To"}
+                </FieldLabel>
+                <PeoplePicker
+                  id="conversation-recipients"
+                  people={kind === "agent_dm" ? [] : people}
+                  agents={(catalog.data?.agents ?? []).filter((agent) => agent.enabled)}
+                  allowEmail={false}
+                  value={field.state.value}
+                  max={isDirectConversation(kind) ? 1 : undefined}
+                  limitText={limit}
+                  placeholder={text.placeholder}
+                  disabled={pending}
+                  invalid={invalid}
+                  describedBy={invalid ? "conversation-recipients-error" : undefined}
+                  onValueChange={field.handleChange}
+                  onPendingTextChange={unfinishedRecipient.onPendingTextChange}
+                  onBlur={field.handleBlur}
+                />
+                {unfinished ? (
+                  <FieldError id="conversation-recipients-error">{unfinished}</FieldError>
+                ) : (
+                  invalid && (
+                    <FieldError
+                      id="conversation-recipients-error"
+                      errors={field.state.meta.errors}
+                    />
+                  )
+                )}
+              </Field>
+            );
+          }}
+        </form.Field>
+      )}
       {kind === "group" && nameField}
-      {kind === "channel" && (
+      {kind === "channel" && !section && (
         <form.Field name="isPrivate">
           {(field) => (
             <Field orientation="horizontal">
