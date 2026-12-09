@@ -46,9 +46,9 @@ import { crmRepository } from "./features/crm/repository";
 import { libraryRepository } from "./features/files/library/library";
 import { createAttachmentRepository } from "./features/files/repository";
 import { interfacesRepository } from "./features/interfaces/repository";
-import { createMeetingRepository } from "./features/meetings/repository";
+import { createResolvedMeetingRepository } from "./features/meetings/repository";
 import {
-  createMeetingRingRepository,
+  createResolvedMeetingRingRepository,
   hasPendingMeetingRings,
 } from "./features/meetings/rings/rings";
 import { createMessagingRepository } from "./features/messaging/service";
@@ -218,11 +218,13 @@ class WorkspaceRepositories extends ActorRepositories {
   ) {
     super(context.db, context.scope, collectedEffects(context.db) ?? null);
     this.messaging = createMessagingRepository(context.db, identity, resolved);
-    this.meetings = createMeetingRepository(context.db, identity, { resolved, inTransaction });
-    this.meetingRings = createMeetingRingRepository(context.db, identity, {
+    this.meetings = createResolvedMeetingRepository(context.db, identity, resolved, inTransaction);
+    this.meetingRings = createResolvedMeetingRingRepository(
+      context.db,
+      identity,
       resolved,
       inTransaction,
-    });
+    );
     this.resources = resourceRepository(context);
     this.context = createContextRepository(context, identity);
     this.sharing = createSharingRepository(context.db, identity, resolved);

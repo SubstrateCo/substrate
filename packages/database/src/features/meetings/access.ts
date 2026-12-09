@@ -16,18 +16,33 @@ import { meetingCalls, meetingEndpoints } from "./schema";
 import { and, eq, exists, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 
 /** Runs meeting work in the caller's transaction or a new one, for a signed-in person. */
-export function meetingSession(
-  db: DatabaseExecutor,
-  identity: SessionIdentity,
-  session?: { resolved: ResolvedWorkspace; inTransaction: boolean },
-) {
+export interface MeetingSession {
+  run: <T>(work: (tx: DatabaseExecutor) => Promise<T>) => Promise<T>;
+  workspace: (tx: DatabaseExecutor) => Promise<ResolvedWorkspace>;
+}
+
+export function meetingSession(db: DatabaseExecutor, identity: SessionIdentity): MeetingSession {
   return {
-    run: <T>(work: (tx: DatabaseExecutor) => Promise<T>) =>
-      session?.inTransaction ? work(db) : db.transaction(work),
+    run: (work) => db.transaction(work),
     /** Agents do not join meetings. */
     workspace: async (tx: DatabaseExecutor) => {
       if (identity.actorEntityId) throw new AccessDeniedError();
-      return session?.resolved ?? workspaceContext(tx, identity);
+      return workspaceContext(tx, identity);
+    },
+  };
+}
+
+export function resolvedMeetingSession(
+  db: DatabaseExecutor,
+  identity: SessionIdentity,
+  resolved: ResolvedWorkspace,
+  inTransaction: boolean,
+): MeetingSession {
+  return {
+    run: inTransaction ? (work) => work(db) : (work) => db.transaction(work),
+    workspace: async () => {
+      if (identity.actorEntityId) throw new AccessDeniedError();
+      return resolved;
     },
   };
 }

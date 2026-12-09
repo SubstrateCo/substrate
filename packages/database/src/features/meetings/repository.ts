@@ -19,7 +19,14 @@ import { threadRoot } from "../messaging/access";
 import { trackMessages } from "../messaging/messages/analytics";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
 import { messageChangeHints } from "../realtime/routing";
-import { liveCallId, meetingMembers, meetingSession, type MeetingMemberScope } from "./access";
+import {
+  liveCallId,
+  meetingMembers,
+  meetingSession,
+  resolvedMeetingSession,
+  type MeetingMemberScope,
+  type MeetingSession,
+} from "./access";
 import { demanded, receives } from "./demand";
 import { hintCallPresence, hintEndpointPresence } from "./presence";
 import {
@@ -541,12 +548,29 @@ async function snapshotOf(
   };
 }
 
-export function createMeetingRepository(
+export function createMeetingRepository(db: DatabaseExecutor, identity: SessionIdentity) {
+  return meetingRepository(db, identity, meetingSession(db, identity));
+}
+
+export function createResolvedMeetingRepository(
   db: DatabaseExecutor,
   identity: SessionIdentity,
-  session?: { resolved: ResolvedWorkspace; inTransaction: boolean },
+  resolved: ResolvedWorkspace,
+  inTransaction: boolean,
 ) {
-  const { run, workspace: resolveWorkspace } = meetingSession(db, identity, session);
+  return meetingRepository(
+    db,
+    identity,
+    resolvedMeetingSession(db, identity, resolved, inTransaction),
+  );
+}
+
+function meetingRepository(
+  db: DatabaseExecutor,
+  identity: SessionIdentity,
+  session: MeetingSession,
+) {
+  const { run, workspace: resolveWorkspace } = session;
   /**
    * The conversation and the caller's membership. `members` holds the caller and, for `call`, the
    * people its checks need; "all" holds every member, which ringing a conversation needs.
