@@ -102,12 +102,23 @@ async function admitConversationMessage(
     }));
   if (!matches.length) return [];
   const hops = await eventAgentHops(db, writer, message.originTurnId);
-  // A subscription is in its conversation's workspace, which may not be the writer's.
-  const { organizationId } = matches[0]!.subscription;
-  return admitSubscriptionMatches(db, organizationId, matches, undefined, hops, {
-    addressedAgents,
-    renewAutomatic: writer.kind === "human",
-  });
+  // A shared channel can have followers from several workspaces. Check each in its own.
+  const groups = new Map<string, typeof matches>();
+  for (const match of matches) {
+    const organizationId = match.subscription.organizationId;
+    const group = groups.get(organizationId) ?? [];
+    group.push(match);
+    groups.set(organizationId, group);
+  }
+  const hints: RealtimeHint[] = [];
+  for (const [organizationId, group] of groups)
+    hints.push(
+      ...(await admitSubscriptionMatches(db, organizationId, group, undefined, hops, {
+        addressedAgents,
+        renewAutomatic: writer.kind === "human",
+      })),
+    );
+  return hints;
 }
 
 /**

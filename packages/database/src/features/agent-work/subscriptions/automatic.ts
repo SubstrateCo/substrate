@@ -7,11 +7,13 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { commit, effectsFor } from "../../../core/effects";
 import type { Database, DatabaseExecutor } from "../../../core/executor";
+import { AccessDeniedError } from "../../../errors";
 import { setItemStatus } from "../queue/items";
 import type { AgentRef } from "../queue/sessions";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentTurns } from "../turns/turns.schema";
+import { conversationPairKey, visibleConversationPairs } from "./access";
 import type { SubscriptionRow } from "./subscriptions";
 import { agentSubscriptions } from "./subscriptions.schema";
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, notExists, or, sql } from "drizzle-orm";
@@ -66,6 +68,13 @@ export async function ensureThreadFollow(
   threadId: string,
   now = new Date(),
 ) {
+  const pair = {
+    actorEntityId: agent.agentActorEntityId,
+    ownerUserId: agent.ownerUserId,
+    conversationId,
+  };
+  const visible = await visibleConversationPairs(db, agent.organizationId, [pair]);
+  if (!visible.has(conversationPairKey(pair))) throw new AccessDeniedError();
   const expiresAt = new Date(now.getTime() + automaticThreadFollow.lifetimeMs);
   for (;;) {
     const rows = await db

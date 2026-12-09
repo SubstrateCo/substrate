@@ -76,8 +76,9 @@ export const agentSubscriptions = pgTable(
     }).onDelete("cascade"),
     foreignKey({
       name: "agent_subscriptions_scope_conversation_fk",
-      columns: [table.organizationId, table.scopeConversationId],
-      foreignColumns: [messagingConversations.organizationId, messagingConversations.id],
+      // Partner channel follows stay in the agent's workspace; sharing checks authorize access.
+      columns: [table.scopeConversationId],
+      foreignColumns: [messagingConversations.id],
     }).onDelete("cascade"),
     foreignKey({
       name: "agent_subscriptions_scope_thread_fk",

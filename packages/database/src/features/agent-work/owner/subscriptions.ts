@@ -66,12 +66,7 @@ async function scopeConversations(ctx: RepositoryContext, rows: SubscriptionRow[
         })} END`,
       })
       .from(messagingConversations)
-      .where(
-        and(
-          eq(messagingConversations.organizationId, ctx.scope.organizationId),
-          inArray(messagingConversations.id, ids),
-        ),
-      );
+      .where(inArray(messagingConversations.id, ids));
     for (const conversation of conversations) found.set(conversation.id, conversation);
   }
   return found;
