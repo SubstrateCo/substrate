@@ -232,7 +232,7 @@ test("leaving organization members or invitations aborts its Better Auth read", 
         const aborted = page.waitForEvent("requestfailed", {
           predicate: (failed) => failed === request,
         });
-        await page.getByRole("link", { name: "CRM", exact: true }).click();
+        await page.getByRole("link", { name: "CRM (Experimental)", exact: true }).click();
         expect((await aborted).failure()?.errorText).toContain("ERR_ABORTED");
       } finally {
         release.resolve();
