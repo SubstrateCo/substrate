@@ -102,13 +102,21 @@ jobs:
           grep -q "Authority=Developer ID Application:" signing-details.txt
           grep -q "TeamIdentifier=$APPLE_TEAM_ID" signing-details.txt
           grep -q "flags=.*runtime" signing-details.txt
-          codesign --display --entitlements :- "$app" > signing-entitlements.plist
+          codesign --display --entitlements - "$app" > signing-entitlements.plist
           /usr/libexec/PlistBuddy -c 'Print :com.apple.security.cs.allow-jit' signing-entitlements.plist | grep -qx true
           /usr/libexec/PlistBuddy -c 'Print :com.apple.security.device.audio-input' signing-entitlements.plist | grep -qx true
           /usr/libexec/PlistBuddy -c 'Print :com.apple.security.device.camera' signing-entitlements.plist | grep -qx true
           xcrun stapler validate "$app"
           spctl --assess --type execute --verbose=4 "$app"
-          xcrun stapler validate apps/desktop/release/Substrate-mac-arm64.dmg
+          # The builder notarizes and staples the app before putting it in the DMG.
+          # Validate that shipped app, not an optional separate ticket on the container.
+          mount="$RUNNER_TEMP/substrate-signing-dmg"
+          mkdir -p "$mount"
+          hdiutil attach apps/desktop/release/Substrate-mac-arm64.dmg -readonly -nobrowse -mountpoint "$mount"
+          trap 'hdiutil detach "$mount"' EXIT
+          codesign --verify --deep --strict "$mount/Substrate.app"
+          xcrun stapler validate "$mount/Substrate.app"
+          spctl --assess --type execute --verbose=4 "$mount/Substrate.app"
       - name: Compare packaged startup
         if: inputs.signed_macos
         run: bun run test:desktop-signing
