@@ -54,7 +54,7 @@ export function turnTone(
 
 export type WorkMood = Extract<Mood, "thinking" | "working" | "listening" | "waiting">;
 
-export const queuedMood: WorkMood = "waiting";
+const queuedMood: WorkMood = "waiting";
 
 export function turnMood(
   turn: AgentWorkTurnView,

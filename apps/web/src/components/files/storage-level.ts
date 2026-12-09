@@ -1,9 +1,9 @@
 import type { StorageUsage } from "@substrate/contracts/files/input";
 
 /** From this share of the quota the meter warns. */
-export const STORAGE_WARNING_PERCENT = 90;
+const STORAGE_WARNING_PERCENT = 90;
 
-export type StorageLevel = "normal" | "warning" | "full";
+type StorageLevel = "normal" | "warning" | "full";
 
 export interface StorageMeter {
   /** The bar's fill, 0–100. Over the quota it stays full. */

@@ -7,7 +7,7 @@ import type { DatabaseExecutor } from "../../core/executor";
 import type { TurnRow } from "./host/held-turn";
 import type { ItemRow } from "./queue/items";
 
-export function sourceMessageIds(ref: InboxSourceRef): string[] {
+function sourceMessageIds(ref: InboxSourceRef): string[] {
   switch (ref.source) {
     case "owner_message":
       return [ref.messageId];

@@ -27,7 +27,7 @@ export interface OrganizationPurge {
 }
 
 /** The organization's own object prefixes; user-owned objects live under `users/`. */
-export function organizationObjectPrefixes(organizationId: string) {
+function organizationObjectPrefixes(organizationId: string) {
   const owner = `organizations/${encodeURIComponent(organizationId)}/`;
   return [`objects/${owner}`, `temporary/${owner}`, `previews/objects/${owner}`];
 }

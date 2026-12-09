@@ -1,10 +1,10 @@
 import { z } from "zod";
 
 type Environment = Record<string, string | undefined>;
-export const stripeSandboxAccountId = "acct_1UjrIXPMNXVIy2gM";
+const stripeSandboxAccountId = "acct_1UjrIXPMNXVIy2gM";
 
 /** Local checks run before CLI authentication, database setup, or any Stripe request. */
-export function requireStripeSandboxEnvironment(env: Environment) {
+function requireStripeSandboxEnvironment(env: Environment) {
   if (env.STRIPE_SANDBOX_E2E !== "1")
     throw new Error("Real Stripe tests require explicit STRIPE_SANDBOX_E2E=1.");
   const key = env.STRIPE_SECRET_KEY ?? "";

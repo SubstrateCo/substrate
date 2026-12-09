@@ -9,9 +9,3 @@ export const agentCatalogQueryOptions = (userId: string) =>
     queryFn: ({ signal }) => listAgents(signal),
     meta: { refreshError: "Couldn’t refresh agents" },
   });
-
-export const agentAvatarQueryOptions = (userId: string, agentId: string) =>
-  queryOptions({
-    ...agentCatalogQueryOptions(userId),
-    select: (catalog) => catalog.agents.find((agent) => agent.id === agentId)?.avatar ?? null,
-  });

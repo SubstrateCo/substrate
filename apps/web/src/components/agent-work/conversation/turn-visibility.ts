@@ -6,7 +6,7 @@ export type TurnVisibilityChange = (turnId: string, element: Element, visible: b
  * Which elements of each turn are in view. Turn statuses report into it as they scroll; only the
  * readers that subscribe re-render, not the conversation around them.
  */
-export function createTurnVisibility() {
+function createTurnVisibility() {
   let visible: ReadonlyMap<string, ReadonlySet<Element>> = new Map<string, ReadonlySet<Element>>();
   const listeners = new Set<() => void>();
   const change: TurnVisibilityChange = (turnId, element, inView) => {

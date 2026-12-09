@@ -3,7 +3,7 @@ import type { KnipConfig } from "knip";
 export default {
   workspaces: {
     ".": {
-      entry: [],
+      entry: [".railway/**/*.test.ts"],
       project: ["*.{js,ts}", ".railway/*.ts"],
       // oxlint's type-aware linting uses it; no source file imports it.
       ignoreDependencies: ["tsrs"],

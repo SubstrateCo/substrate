@@ -7,7 +7,7 @@ import { indicatorPlacement, indicatorThread } from "./indicator-placement";
  * The pane that shows the work: its thread, or the top level when the work answers the thread's
  * root, which the top level lists. The owner's turns use the same rule.
  */
-export function presenceThread(entry: AgentPresenceView) {
+function presenceThread(entry: AgentPresenceView) {
   return indicatorThread(entry.threadId, entry.anchorMessageId ?? undefined);
 }
 
