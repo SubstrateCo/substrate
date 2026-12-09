@@ -17,7 +17,7 @@ export async function report(
   options: ReportFilters = {},
 ) {
   return context.db.transaction(
-    (tx) => reportRows(new RepositoryContext(tx, context.scope), from, to, options),
+    (tx) => reportRows(RepositoryContext.forRead(tx, context.scope), from, to, options),
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
 }
@@ -128,7 +128,7 @@ export async function reportDeals(context: RepositoryContext, input: DrilldownIn
     throw new ValidationError("Choose a valid close period.");
   return context.db.transaction(
     async (tx) => {
-      const ctx = new RepositoryContext(tx, context.scope);
+      const ctx = RepositoryContext.forRead(tx, context.scope);
       const query = reportQuery(ctx, value);
       const page = <Item extends { entityId: string }>(
         items: Item[],

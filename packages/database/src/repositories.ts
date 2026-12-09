@@ -163,7 +163,7 @@ export class ActorRepositories {
   constructor(
     protected readonly db: DatabaseExecutor,
     scope: ActorScope,
-    effects?: RepositoryEffects,
+    effects: RepositoryEffects | null = collectedEffects(db) ?? null,
   ) {
     this.repositoryContext = new RepositoryContext(db, scope, effects);
     this.contacts = contactApplicationRepository(this.repositoryContext);
@@ -216,7 +216,7 @@ class WorkspaceRepositories extends ActorRepositories {
     resolved: ResolvedWorkspace,
     inTransaction = false,
   ) {
-    super(context.db, context.scope, collectedEffects(context.db));
+    super(context.db, context.scope, collectedEffects(context.db) ?? null);
     this.messaging = createMessagingRepository(context.db, identity, resolved);
     this.meetings = createMeetingRepository(context.db, identity, { resolved, inTransaction });
     this.meetingRings = createMeetingRingRepository(context.db, identity, {

@@ -19,7 +19,7 @@ export function resolvedMessagingSession(
   workspace: ResolvedWorkspace,
 ) {
   const { actor, admin } = workspace;
-  const context = new RepositoryContext(db, workspace.context.scope);
+  const context = RepositoryContext.forExecutor(db, workspace.context.scope);
   return {
     context,
     actor,

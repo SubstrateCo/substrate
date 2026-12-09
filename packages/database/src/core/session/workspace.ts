@@ -61,7 +61,7 @@ export function resolvedAgentWorkspace(
     actorEntityId: actor.entityId,
     admin,
   };
-  return { context: new RepositoryContext(db, resolved), actor, userName, admin };
+  return { context: RepositoryContext.forExecutor(db, resolved), actor, userName, admin };
 }
 
 export type ResolvedWorkspace = Awaited<ReturnType<typeof workspaceContext>>;
@@ -134,7 +134,7 @@ export async function humanWorkspaceContexts(db: DatabaseExecutor, userId: strin
       admin,
     };
     workspaces.set(row.organizationId, {
-      context: new RepositoryContext(db, scope),
+      context: RepositoryContext.forExecutor(db, scope),
       actor,
       userName,
       admin,
@@ -194,7 +194,7 @@ export async function workspaceContext(db: DatabaseExecutor, scope: SessionIdent
     if (!actor) {
       const created = await ensureHumanActor(db, scope);
       actor = { entityId: created.entityId, name: userName, type: created.type };
-      await new RepositoryContext(db, {
+      await RepositoryContext.forRead(db, {
         organizationId: scope.organizationId,
         actorEntityId: actor.entityId,
       }).requireActiveActor();
@@ -206,6 +206,6 @@ export async function workspaceContext(db: DatabaseExecutor, scope: SessionIdent
     actorEntityId: actor.entityId,
     admin,
   };
-  const context = new RepositoryContext(db, resolved);
+  const context = RepositoryContext.forExecutor(db, resolved);
   return { context, actor, userName, admin, billing };
 }
