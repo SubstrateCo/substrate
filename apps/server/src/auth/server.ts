@@ -13,6 +13,7 @@ import { createStorageRepository } from "@substrate/database/trusted";
 import type { Database } from "@substrate/database/trusted";
 
 import { environment } from "../environment";
+import type { Analytics } from "../integrations/posthog/analytics";
 import type { MailService } from "../mail/service";
 import type { CommittedPublisher } from "../shared/committed";
 import { isTrustedOrigin } from "../shared/origin/check";
@@ -50,6 +51,7 @@ const accountOwner = z.object({ userId: z.string() });
 const calendarAccountRow = z.object({ id: z.string(), providerId: z.enum(calendarProviders) });
 
 export function createAuth(deps: {
+  analytics?: Pick<Analytics, "identifyUser" | "identifyOrganization">;
   db: Database;
   mail: MailService;
   publish: CommittedPublisher;
@@ -146,6 +148,9 @@ export function createAuth(deps: {
     databaseHooks: {
       user: {
         create: {
+          after: async (user) => {
+            deps.analytics?.identifyUser(user);
+          },
           before: async (user) => {
             deps.checkEmailDomain(user.email);
             return { data: protectUserPicture(normalizeUserName(user), true) };
@@ -267,6 +272,7 @@ export function createAuth(deps: {
           // billing in Stripe Checkout. If this hook fails, access still derives the same trial
           // from the organization's creation; the billing read repairs its missing row.
           afterCreateOrganization: async ({ organization }) => {
+            deps.analytics?.identifyOrganization(organization);
             try {
               await ensureOrganizationBilling(db, organization.id);
             } catch (error) {

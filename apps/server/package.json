@@ -34,6 +34,7 @@
     "mdast-util-gfm": "^3.1.0",
     "micromark-extension-gfm": "^3.0.0",
     "nodemailer": "^10.3.1",
+    "posthog-node": "^6.8.4",
     "psychoscript": "0.6.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

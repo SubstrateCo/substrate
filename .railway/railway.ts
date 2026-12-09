@@ -36,6 +36,7 @@ export default defineRailway(() => {
       NODE_ENV: "production",
       // Secrets are set with `railway variables --set` and never written here.
       BETTER_AUTH_SECRET: preserve(),
+      POSTHOG_API_KEY: preserve(),
       PORT: port,
       SERVER_PORT: port,
       SUBSTRATE_API_URL: apiURL,

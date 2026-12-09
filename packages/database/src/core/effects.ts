@@ -1,5 +1,6 @@
 import { attentionHint, realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
+import type { AnalyticsEffect } from "./analytics";
 import type { DatabaseExecutor } from "./executor";
 import { recordOutbox, type OutboxBatch } from "./outbox/outbox";
 
@@ -12,6 +13,7 @@ export interface Committed<T> {
   /** Set when a routine's next run may have moved earlier: the scheduler checks again. */
   routines?: true;
   outbox?: OutboxBatch;
+  analytics?: AnalyticsEffect[];
 }
 
 export class RepositoryEffects {
@@ -19,6 +21,11 @@ export class RepositoryEffects {
   private readonly mailKinds = new Set<"sharing">();
   private pushQueued = false;
   private routinesMoved = false;
+  private readonly analyticsEvents: AnalyticsEffect[] = [];
+
+  track(event: AnalyticsEffect) {
+    this.analyticsEvents.push(event);
+  }
 
   /**
    * Records the unread notifications a write inserted. A recipient's `userId`, when known, also
@@ -60,6 +67,7 @@ export class RepositoryEffects {
     for (const kind of effects.mailKinds) this.mail(kind);
     if (effects.pushQueued) this.pushQueued = true;
     if (effects.routinesMoved) this.routinesMoved = true;
+    this.analyticsEvents.push(...effects.analyticsEvents);
   }
 
   committed<T>(result: T): Committed<T> {
@@ -70,6 +78,7 @@ export class RepositoryEffects {
     if (this.mailKinds.size) committed.mail = [...this.mailKinds];
     if (this.pushQueued) committed.push = true;
     if (this.routinesMoved) committed.routines = true;
+    if (this.analyticsEvents.length) committed.analytics = [...this.analyticsEvents];
     return committed;
   }
 }

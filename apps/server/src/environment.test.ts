@@ -27,6 +27,13 @@ const production = {
 };
 
 describe("server environment", () => {
+  test("PostHog is optional and only needs a nonblank API key", () => {
+    expect(parse({}).posthogApiKey).toBeUndefined();
+    expect(parse({ POSTHOG_API_KEY: "" }).posthogApiKey).toBeUndefined();
+    expect(parse(production).posthogApiKey).toBeUndefined();
+    expect(parse({ POSTHOG_API_KEY: " phc_test " }).posthogApiKey).toBe("phc_test");
+    expect(() => parse({ POSTHOG_API_KEY: "   " })).toThrow("POSTHOG_API_KEY");
+  });
   test("HTTP and e2e test servers cannot enable Stripe from inherited credentials", () => {
     const inherited = {
       NODE_ENV: "test",

@@ -104,6 +104,7 @@ const variables = z
     S3_SECRET_ACCESS_KEY: z.string().optional(),
     VALKEY_URL: z.string().default("redis://localhost:6379"),
     REALTIME_CHANNEL: z.string().default("substrate:realtime:v1"),
+    POSTHOG_API_KEY: z.string().trim().min(1).optional(),
     SUBSTRATE_WINDOWS_DOWNLOAD_URL: httpsURL.optional(),
     SUBSTRATE_MAC_DOWNLOAD_URL: httpsURL.optional(),
     GOOGLE_CLIENT_ID: z.string().optional(),
@@ -280,6 +281,7 @@ const variables = z
       },
       valkeyURL: env.VALKEY_URL,
       realtimeChannel: env.REALTIME_CHANNEL,
+      posthogApiKey: env.POSTHOG_API_KEY,
       meetingSfu:
         env.CLOUDFLARE_SFU_APP_ID && env.CLOUDFLARE_SFU_APP_SECRET
           ? {

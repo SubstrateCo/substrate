@@ -64,6 +64,7 @@ the constraints below explain choices that are easy to undo by mistake.
 - Session/workspace caches have **60 s / 30 s** bounds. Only identity-changing hints clear them; record-level grant hints must not flush every member's identity cache. Writes still check access inside their transaction.
 - Socket identity rechecks have a **5-minute** recovery backstop. Membership changes must hint the affected user; an unrelated record hint is not a revocation recovery mechanism. See `apps/server/src/shared/workspace-changes.ts`.
 - Do not cache device membership checks without a transactional write recheck, or memoize access across an MCP call that can change permissions.
+- Analytics collect typed facts with committed effects; never await capture, identification, or analytics-only reads on the mutation path. Message enrichment uses one background read per message and none without `POSTHOG_API_KEY`; identity caches hold at most 10,000 users and organizations each. Delivery is best-effort, not a durable outbox. Evidence: `apps/server/src/integrations/posthog/analytics.test.ts` and `packages/database/src/features/messaging/messages/analytics.test.ts`.
 - The read-only MCP pool adds up to a quarter of the main pool, clamped to **1–4 connections per instance**, and closes idle connections after 60 s. Include it in the PostgreSQL connection budget.
 
 ## Realtime, client caches, and messaging

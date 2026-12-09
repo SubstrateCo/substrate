@@ -29,6 +29,36 @@ const agent = {
 const agents = (userId = "alice", organizationId: string | null = f.orgA) =>
   createAgentRepository(f.db, userId, undefined, organizationId);
 
+test("agent analytics record creation, real enabled changes and deletion, without instructions", async () => {
+  await f.verifyEmails();
+  const owner = (
+    await createRepositories(f.db).forOwnerSession({
+      userId: "alice",
+      organizationId: f.orgA,
+    })
+  ).agents;
+  const created = await owner.saveAgent(agent);
+  expect(created.analytics).toMatchObject([
+    {
+      event: "agent_created",
+      userId: "alice",
+      organizationId: f.orgA,
+      properties: { agent_id: created.result.id, enabled: true },
+    },
+  ]);
+  expect((await owner.saveAgent({ ...agent, id: created.result.id })).analytics).toBeUndefined();
+  expect(
+    (await owner.saveAgent({ ...agent, id: created.result.id, enabled: false })).analytics,
+  ).toMatchObject([{ event: "agent_disabled", properties: { agent_id: created.result.id } }]);
+  expect((await owner.saveAgent({ ...agent, id: created.result.id })).analytics).toMatchObject([
+    { event: "agent_enabled", properties: { agent_id: created.result.id } },
+  ]);
+  expect((await owner.deleteAgent(created.result.id)).analytics).toMatchObject([
+    { event: "agent_deleted", properties: { agent_id: created.result.id } },
+  ]);
+  expect(JSON.stringify(created.analytics)).not.toContain(agent.instructions);
+});
+
 test("saving an agent writes only its configuration fields", async () => {
   const owner = agents();
   const saved = await owner.saveAgent(agent);

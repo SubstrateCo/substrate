@@ -11,6 +11,7 @@ import {
 import { threadContextBatchLimit } from "@substrate/contracts/agent-work/control";
 
 import type { DatabaseExecutor } from "../../../core/executor";
+import { trackWorkAdmitted } from "../analytics";
 import { inStates } from "../machine-sql";
 import { agentColumns, type SessionRow } from "./sessions";
 import { agentSessions } from "./sessions.schema";
@@ -173,6 +174,7 @@ async function mergeSubscriptionEvents(
     .orderBy(asc(agentWorkItems.createdAt), asc(agentWorkItems.id))
     .limit(1);
   if (open?.sourceRef.source !== "subscription_event") return undefined;
+  const previousRef = open.sourceRef;
   const ids = subscriptionEventIds(open.sourceRef, ref);
   const sourceRef = { ...open.sourceRef, ...ids };
   if (open.sourceRef.thread && ref.thread)
@@ -196,6 +198,19 @@ async function mergeSubscriptionEvents(
       ),
     )
     .returning();
+  if (updated) {
+    const addedMessages = ref.messageIds.filter((id) => !previousRef.messageIds.includes(id));
+    const addedActivities = ref.activityIds.filter((id) => !previousRef.activityIds.includes(id));
+    if (addedMessages.length || addedActivities.length)
+      trackWorkAdmitted(
+        db,
+        {
+          ...updated,
+          sourceRef: { ...ref, messageIds: addedMessages, activityIds: addedActivities },
+        },
+        now,
+      );
+  }
   return updated ?? mergeSubscriptionEvents(db, item, ref, now);
 }
 
@@ -224,6 +239,7 @@ async function mergeThreadContext(
     );
   });
   if (open?.sourceRef.source !== "thread_context") return undefined;
+  const previousRef = open.sourceRef;
   const messageIds = [...new Set([...open.sourceRef.messageIds, ...ref.messageIds])];
   if (messageIds.length === open.sourceRef.messageIds.length) return open;
   const [updated] = await db
@@ -234,6 +250,18 @@ async function mergeThreadContext(
     })
     .where(and(eq(agentWorkItems.id, open.id), eq(agentWorkItems.status, "pending")))
     .returning();
+  if (updated)
+    trackWorkAdmitted(
+      db,
+      {
+        ...updated,
+        sourceRef: {
+          ...ref,
+          messageIds: ref.messageIds.filter((id) => !previousRef.messageIds.includes(id)),
+        },
+      },
+      now,
+    );
   return updated;
 }
 
@@ -277,6 +305,7 @@ export async function enqueue(
     })
     .onConflictDoNothing()
     .returning();
+  if (row) trackWorkAdmitted(db, row, now);
   if (!row && ref.source === "subscription_event" && ref.thread) {
     const merged = await mergeSubscriptionEvents(db, item, ref, now);
     if (merged) return merged;

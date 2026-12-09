@@ -4,6 +4,13 @@ export { BillingRequiredError } from "./core/billing/access";
 export type { PermissionLevel } from "./core/repository-context";
 export type { Committed } from "./core/effects";
 export type {
+  AnalyticsEvent,
+  AnalyticsEventProperties,
+  AnalyticsEffect,
+  MessageAnalyticsFact,
+  MessageAnalyticsProperties,
+} from "./core/analytics";
+export type {
   SessionIdentity,
   WorkspaceScope,
   OwnerSessionIdentity,

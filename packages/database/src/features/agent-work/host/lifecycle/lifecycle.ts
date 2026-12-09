@@ -9,6 +9,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
+import { turnAnalytics } from "../../analytics";
 import { inStates } from "../../machine-sql";
 import { hintPresence, hintTurnPresence, isPresent } from "../../presence/presence";
 import { setItemStatus, type ItemRow } from "../../queue/items";
@@ -160,7 +161,19 @@ export async function startTurn(
   if (input.sourceMessages?.length && (started === "running" || started === "waiting"))
     await recordTurnSources(db, turn, input.sourceMessages);
   // The turn began to run in this call: its conversations show the agent at work.
-  if (turn.status === "assigned" && status === "running") hintPresence(db, [session]);
+  if (turn.status === "assigned" && status === "running") {
+    hintPresence(db, [session]);
+    const common = turnAnalytics(turn);
+    effectsFor(db).track({
+      ...common,
+      event: "agent_turn_started",
+      timestamp: now,
+      properties: {
+        ...common.properties,
+        trigger_types: [...new Set((await submitted()).map((item) => item.source))],
+      },
+    });
+  }
   changed(db, turn, routineRun ? "host-attention" : "host");
   return { status: started };
 }

@@ -7,6 +7,7 @@ import {
   recordOutbox,
   saveFreemailList,
   readFreemailList,
+  resolveMessageAnalytics,
 } from "@substrate/database/trusted";
 
 import { createApp } from "./app";
@@ -19,6 +20,8 @@ import { createSessionApi } from "./auth/session-api";
 import { cacheSessions } from "./auth/session-cache";
 import { environment } from "./environment";
 import { createReadOnlyServerDatabase, createServerDatabase } from "./infrastructure/database";
+import { createAnalytics } from "./integrations/posthog/analytics";
+import { createPostHog } from "./integrations/posthog/client";
 import { createStripeBilling } from "./integrations/stripe/client";
 import { createSmtpMail } from "./mail/service";
 import { createServices } from "./services";
@@ -48,6 +51,8 @@ import { createRealtimeService } from "./v1/realtime/service";
 const { db, close: closeDatabase } = createServerDatabase();
 const { db: readOnlyDb, close: closeReadOnlyDatabase } = createReadOnlyServerDatabase();
 const { mail, billingMail, close: closeMail } = createSmtpMail();
+const posthog = environment.posthogApiKey ? createPostHog(environment.posthogApiKey) : undefined;
+const analytics = createAnalytics(posthog, (fact) => resolveMessageAnalytics(readOnlyDb, fact));
 const freemail = createFreemailPolicy();
 const freemailRefresh = createFreemailRefresh({
   store: {
@@ -78,6 +83,7 @@ function forgetWorkspaces(filter?: { userId?: string; organizationId?: string })
   sessions.forget(filter);
 }
 const publish = createCommittedPublisher({
+  analytics,
   publish: (hints, stored) => {
     changesWorkspace(hints, forgetWorkspaces);
     meetingSweeper.changed(hints);
@@ -105,6 +111,7 @@ const push = environment.push
   ? createPush({ db, config: environment.push, webURL: environment.webURL })
   : undefined;
 const auth = createAuth({
+  analytics,
   db,
   mail,
   publish,
@@ -275,8 +282,10 @@ function shutdown() {
     .then(() => published.flush())
     .then(() => refresh.close())
     .then(() => closeMail())
+    .then(() => analytics.drain())
     .then(() => closeDatabase())
     .then(() => closeReadOnlyDatabase())
+    .then(() => posthog?.shutdown())
     .catch(() => {
       console.error("Server shutdown failed");
       process.exitCode = 1;

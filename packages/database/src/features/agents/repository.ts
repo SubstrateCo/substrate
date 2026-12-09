@@ -173,6 +173,7 @@ export function createAgentRepository(
       // setAvatar); the update's RETURNING old.* tells whether a save changed them.
       let shown = true;
       let row: typeof userAgents.$inferSelect | undefined;
+      let enabledChanged = false;
       try {
         if (id) {
           const [updated] = await db
@@ -187,6 +188,7 @@ export function createAgentRepository(
           if (updated) {
             const { previousName, previousEnabled, ...current } = updated;
             shown = previousName !== current.name || previousEnabled !== current.enabled;
+            enabledChanged = previousEnabled !== current.enabled;
             row = current;
           }
         } else [row] = await createAgent(values);
@@ -199,6 +201,24 @@ export function createAgentRepository(
         });
       }
       if (!row) throw new AccessDeniedError();
+      const analytics = {
+        id: !id ? row.id : crypto.randomUUID(),
+        timestamp: new Date(),
+        userId,
+        organizationId: row.organizationId,
+      };
+      if (!id)
+        effectsFor(db).track({
+          ...analytics,
+          event: "agent_created",
+          properties: { agent_id: row.id, enabled: row.enabled },
+        });
+      else if (enabledChanged)
+        effectsFor(db).track({
+          ...analytics,
+          event: row.enabled ? "agent_enabled" : "agent_disabled",
+          properties: { agent_id: row.id },
+        });
       if (!row.enabled) await endAgentTurns(db, row.id);
       // An enabled agent's routines may be due already.
       else effectsFor(db).routinesChanged();
@@ -252,8 +272,16 @@ export function createAgentRepository(
           .update(userAgents)
           .set({ deletedAt: new Date(), enabled: false })
           .where(ownAgent(id))
-          .returning({ id: userAgents.id });
+          .returning({ id: userAgents.id, organizationId: userAgents.organizationId });
         if (!row) throw new AccessDeniedError();
+        effectsFor(tx).track({
+          event: "agent_deleted",
+          id: row.id,
+          timestamp: new Date(),
+          userId,
+          organizationId: row.organizationId,
+          properties: { agent_id: row.id },
+        });
         await endDeletedAgentWork(tx, id);
         await deleteAgentDirectMessages(tx, userId, id);
         await changed(tx);

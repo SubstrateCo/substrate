@@ -11,10 +11,12 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { commit, committedWrite, effectsFor } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
+import { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import type { ResolvedWorkspace } from "../../core/session/workspace";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { threadRoot } from "../messaging/access";
+import { trackMessages } from "../messaging/messages/analytics";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
 import { messageChangeHints } from "../realtime/routing";
 import { liveCallId, meetingMembers, meetingSession, type MeetingMemberScope } from "./access";
@@ -747,6 +749,16 @@ export function createMeetingRepository(
             })
             .returning();
           call.messageId = message!.id;
+          trackMessages(
+            new RepositoryContext(tx, {
+              organizationId: member.organizationId,
+              actorEntityId: member.actorId,
+            }),
+            "message_sent",
+            [message!],
+            channel,
+            { system: true },
+          );
           call.threadId = threadId ?? message!.id;
           await tx
             .update(meetingCalls)

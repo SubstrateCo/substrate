@@ -9,6 +9,7 @@ import type { Usage } from "@substrate/contracts/harness-runtime";
 
 import type { DatabaseExecutor } from "../../../../core/executor";
 import { admit } from "../../admission/admission";
+import { trackTurnFinished } from "../../analytics";
 import { inStates } from "../../machine-sql";
 import { claimableStatuses, setItemStatus } from "../../queue/items";
 import { setSessionStatus, type SessionRow } from "../../queue/sessions";
@@ -130,6 +131,18 @@ export async function finishTurn(
     .where(and(eq(agentTurns.id, turn.id), inStates(agentTurns.status, turnMachine.from(event))))
     .returning({ id: agentTurns.id });
   if (!ended.length) return undefined;
+  trackTurnFinished(
+    db,
+    turn,
+    {
+      status,
+      outcome: input.outcome,
+      attentionReason: settle.uncertain.length && !keep ? "uncertain_input" : input.attentionReason,
+      interruption: input.interruption,
+    },
+    now,
+    input.usage ?? null,
+  );
   await setItemStatus(db, settle.consumed, "consume");
   const passive = await db
     .select({ id: agentWorkItems.id })
