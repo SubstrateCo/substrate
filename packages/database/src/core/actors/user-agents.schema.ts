@@ -15,6 +15,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -44,6 +45,13 @@ export const userAgents = pgTable(
   },
   (table) => [
     unique("user_agents_owner_id_unique").on(table.userId, table.id),
+    // Match String.trim() whitespace, including non-breaking spaces and the byte-order mark.
+    uniqueIndex("user_agents_workspace_name_unique")
+      .on(
+        table.organizationId,
+        sql`lower(btrim(${table.name}, U&'\\0009\\000a\\000b\\000c\\000d\\0020\\00a0\\1680\\2000\\2001\\2002\\2003\\2004\\2005\\2006\\2007\\2008\\2009\\200a\\2028\\2029\\202f\\205f\\3000\\feff'))`,
+      )
+      .where(sql`${table.deletedAt} IS NULL`),
     foreignKey({
       name: "user_agent_home_device_owner_fk",
       columns: [table.userId, table.homeDeviceId],

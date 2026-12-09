@@ -8,8 +8,8 @@ import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
-async function claimed(start = true) {
-  const x = await hostFixture(f);
+async function claimed(start = true, name = "Research") {
+  const x = await hostFixture(f, name);
   await x.alice.sendMessage(x.dm.id, "Work");
   const [turn] = await x.claim();
   const host = await hostWork(f.db, x.agent.identity);
@@ -61,7 +61,7 @@ test("an unfinished tool call or unconfirmed steered input needs the owner", asy
     reason: "unfinished_tool",
   });
 
-  const y = await claimed();
+  const y = await claimed(true, "Second");
   const session = await y.session({ key: y.turn.session.key, kind: "dm" });
   const steered = await y.item(session, {
     source: "owner_message",
@@ -85,7 +85,7 @@ test("a stopped turn is cancelled, and a turn the owner interrupted resumes in t
     .where(eq(agentTurns.id, x.turn.turn.id));
   expect(await x.recover(1)).toEqual({ action: "cancelled" });
 
-  const y = await claimed();
+  const y = await claimed(true, "Second");
   await f.db
     .update(agentTurns)
     .set({ status: "stopping", interruption: "owner" })

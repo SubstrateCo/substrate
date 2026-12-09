@@ -6,7 +6,7 @@ import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
 import { commit } from "../../core/effects";
-import { AccessDeniedError, ValidationError } from "../../errors";
+import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { createRepositories } from "../../repositories";
 import { messagingConversations, messagingMessages, member } from "../../schema";
 import { ownedAgent } from "../../testing/agent-work/agents";
@@ -41,7 +41,7 @@ test("saving an agent writes only its configuration fields", async () => {
 
 test("a new agent gets its actor in its workspace, even when it starts disabled", async () => {
   for (const enabled of [true, false]) {
-    const saved = await agents().saveAgent({ ...agent, enabled });
+    const saved = await agents().saveAgent({ ...agent, name: `Helper ${enabled}`, enabled });
     expect(
       await f.db
         .select({ organizationId: actors.organizationId, type: actors.type })
@@ -54,6 +54,75 @@ test("a new agent gets its actor in its workspace, even when it starts disabled"
     (await userAgentActor(f.db, { organizationId: f.orgA, userId: "alice", userAgentId: owner.id }))
       .userAgentId,
   ).toBe(owner.id);
+});
+
+test("agent names are trimmed and unique across owners in a workspace", async () => {
+  const saved = await agents().saveAgent({ ...agent, name: " Jarvis " });
+  expect(saved.name).toBe("Jarvis");
+  for (const owner of ["alice", "bob"]) {
+    const error = await rejection(agents(owner).saveAgent({ ...agent, name: "\tjarvis\u00a0" }));
+    expect(error).toBeInstanceOf(ConflictError);
+    expect(error.message).toBe("Agent name already taken in this workspace.");
+  }
+  const other = await agents("bob").saveAgent({ ...agent, name: "Other" });
+  expect(
+    await rejection(agents("bob").saveAgent({ ...agent, id: other.id, name: "JARVIS" })),
+  ).toBeInstanceOf(ConflictError);
+  expect((await agents("bob").list()).agents[0]?.name).toBe("Other");
+  expect((await agents().saveAgent({ ...agent, id: saved.id, name: "jarvis" })).name).toBe(
+    "jarvis",
+  );
+});
+
+test("names can repeat across workspaces and are released only on deletion", async () => {
+  const saved = await agents().saveAgent({ ...agent, enabled: false });
+  expect(await rejection(agents("bob").saveAgent(agent))).toBeInstanceOf(ConflictError);
+  await f.db.insert(member).values({
+    id: "alice-b",
+    userId: "alice",
+    organizationId: f.orgB,
+    role: "member",
+  });
+  expect((await agents("alice", f.orgB).saveAgent(agent)).name).toBe(agent.name);
+  await agents().deleteAgent(saved.id);
+  const replacement = await agents("bob").saveAgent(agent);
+  expect(replacement.name).toBe(agent.name);
+  expect(
+    await rejection(
+      f.db.update(userAgents).set({ deletedAt: null }).where(eq(userAgents.id, saved.id)),
+    ),
+  ).toMatchObject({ cause: { code: "23505" } });
+});
+
+test("concurrent creates and renames cannot claim the same workspace name", async () => {
+  const creates = await Promise.allSettled([
+    agents().saveAgent({ ...agent, name: "Jarvis" }),
+    agents("bob").saveAgent({ ...agent, name: "jarvis" }),
+  ]);
+  expect(creates.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+  expect(creates.filter((result) => result.status === "rejected")).toEqual([
+    expect.objectContaining({ reason: expect.any(ConflictError) }),
+  ]);
+  const first = await agents().saveAgent({ ...agent, name: "First" });
+  const second = await agents("bob").saveAgent({ ...agent, name: "Second" });
+  const renames = await Promise.allSettled([
+    agents().saveAgent({ ...agent, id: first.id, name: "Renamed" }),
+    agents("bob").saveAgent({ ...agent, id: second.id, name: "renamed" }),
+  ]);
+  expect(renames.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+  expect(renames.filter((result) => result.status === "rejected")).toEqual([
+    expect.objectContaining({ reason: expect.any(ConflictError) }),
+  ]);
+});
+
+test("direct writes cannot bypass name normalization", async () => {
+  await agents().saveAgent({ ...agent, name: "Jarvis" });
+  const other = await agents("bob").saveAgent({ ...agent, name: "Other" });
+  expect(
+    await rejection(
+      f.db.update(userAgents).set({ name: "\tJARVIS\u00a0" }).where(eq(userAgents.id, other.id)),
+    ),
+  ).toMatchObject({ cause: { code: "23505" } });
 });
 
 test("a new agent gets the look generated from its ID", async () => {

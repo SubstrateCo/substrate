@@ -30,7 +30,7 @@ test("an agent DM fixes one owner and one owned agent, and reuses the pair", asy
 test("agent DM creation rejects humans, missing or extra agents, and unowned agents", async () => {
   const agent = await ownedAgent(f);
   const second = await ownedAgent(f, "alice", "Second");
-  const other = await ownedAgent(f, "bob");
+  const other = await ownedAgent(f, "bob", "Other");
   const alice = f.messaging("alice");
   for (const input of [
     { agentIds: [] },

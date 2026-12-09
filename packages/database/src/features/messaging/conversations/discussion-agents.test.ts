@@ -17,7 +17,7 @@ for (const type of ["task", "deal", "company"] as const) {
     const record = await recordFixtures[type](ctx);
     const id = await ensureDiscussion(ctx, record.entityId);
     const agent = await ownedAgent(f);
-    const other = await ownedAgent(f, "bob");
+    const other = await ownedAgent(f, "bob", "Other");
     const chat = f.messaging("alice");
     const grants = await f.db.select().from(entityGrants);
     await chat.addAgent(id, agent.agentId);

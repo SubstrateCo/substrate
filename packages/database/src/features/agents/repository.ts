@@ -18,7 +18,7 @@ import { desktopDevices } from "../../core/devices/schema";
 import { effectsFor } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
 import { member } from "../../core/organizations/schema";
-import { AccessDeniedError, ValidationError } from "../../errors";
+import { AccessDeniedError, mapPostgresError, ValidationError } from "../../errors";
 import { endMovedLeases } from "../agent-work/host/leases/lease";
 import { endAgentTurns, endDeletedAgentWork } from "../agent-work/turns/stop";
 import { deleteAgentDirectMessages } from "../messaging/conversations/direct-messages/agent-dms";
@@ -159,7 +159,7 @@ export function createAgentRepository(
     async saveAgent(input: SaveAgentValues): Promise<AgentConfiguration> {
       const { id } = input;
       const values = {
-        name: input.name,
+        name: input.name.trim(),
         instructions: input.instructions,
         harness: input.harness,
         model: input.model ?? null,
@@ -173,22 +173,31 @@ export function createAgentRepository(
       // setAvatar); the update's RETURNING old.* tells whether a save changed them.
       let shown = true;
       let row: typeof userAgents.$inferSelect | undefined;
-      if (id) {
-        const [updated] = await db
-          .update(userAgents)
-          .set(values)
-          .where(ownAgent(id))
-          .returning({
-            ...getTableColumns(userAgents),
-            previousName: sql<string>`old.name`,
-            previousEnabled: sql<boolean>`old.enabled`,
-          });
-        if (updated) {
-          const { previousName, previousEnabled, ...current } = updated;
-          shown = previousName !== current.name || previousEnabled !== current.enabled;
-          row = current;
-        }
-      } else [row] = await createAgent(values);
+      try {
+        if (id) {
+          const [updated] = await db
+            .update(userAgents)
+            .set(values)
+            .where(ownAgent(id))
+            .returning({
+              ...getTableColumns(userAgents),
+              previousName: sql<string>`old.name`,
+              previousEnabled: sql<boolean>`old.enabled`,
+            });
+          if (updated) {
+            const { previousName, previousEnabled, ...current } = updated;
+            shown = previousName !== current.name || previousEnabled !== current.enabled;
+            row = current;
+          }
+        } else [row] = await createAgent(values);
+      } catch (error) {
+        if (!(error instanceof Error)) throw error;
+        mapPostgresError(error, {
+          uniqueConstraint: {
+            user_agents_workspace_name_unique: "Agent name already taken in this workspace.",
+          },
+        });
+      }
       if (!row) throw new AccessDeniedError();
       if (!row.enabled) await endAgentTurns(db, row.id);
       // An enabled agent's routines may be due already.

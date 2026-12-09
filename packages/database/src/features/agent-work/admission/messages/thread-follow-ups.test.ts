@@ -15,8 +15,8 @@ const messageWakes = async (id: string) =>
 
 test("a general owner follow-up wakes nobody; a mention wakes only the named agent", async () => {
   const x = await agentWorkFixture(f);
-  const second = await ownedAgent(f, "alice");
-  const observer = await ownedAgent(f, "alice");
+  const second = await ownedAgent(f, "alice", "Second");
+  const observer = await ownedAgent(f, "alice", "Observer");
   const channel = await x.alice.createConversation({ kind: "channel", name: "Council" });
   for (const agent of [x.agent, second, observer])
     await x.alice.addAgent(channel.id, agent.agentId);
