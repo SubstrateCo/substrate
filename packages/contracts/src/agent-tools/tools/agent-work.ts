@@ -1,4 +1,5 @@
-import { activityFields, eventGroups } from "../../activity/activity.ts";
+import { activityFields } from "../../activity/activity.ts";
+import { eventGroups } from "../../activity/groups.ts";
 import { routineFields } from "../../agent-work/routines/routines.ts";
 import { turnOutcomes, turnStatuses } from "../../agent-work/sessions/turns.ts";
 import { agentSessionKinds } from "../../agent-work/sessions/wakes.ts";
