@@ -79,6 +79,45 @@ async function open(
 
 const httpMcp = { mcpCapabilities: { http: true } };
 
+const isolationMode = {
+  id: "mode",
+  name: "Execution profile",
+  category: "mode",
+  type: "select" as const,
+  currentValue: "agent-full-access",
+  options: [
+    { value: "agent-full-access", name: "Full access" },
+    { value: "permission-profile:managed-workspace", name: "Managed workspace" },
+  ],
+};
+
+test("required execution policy is selected and confirmed before a turn can start", async () => {
+  const f = await open(
+    { protocolVersions: [1], configOptions: [isolationMode] },
+    { requiredConfig: [{ id: "mode", value: "permission-profile:managed-workspace" }] },
+  );
+  try {
+    expect(f.calls("session/set_config_option")).toContainEqual({
+      sessionId: f.adapter.nativeSessionId,
+      configId: "mode",
+      value: "permission-profile:managed-workspace",
+    });
+    expect(f.calls("session/prompt")).toEqual([]);
+  } finally {
+    await f.adapter.disconnect();
+  }
+});
+
+test("an ignored execution policy prevents session admission instead of running full access", async () => {
+  await rejects(
+    open(
+      { protocolVersions: [1], configOptions: [isolationMode], ignoreConfigChanges: true },
+      { requiredConfig: [{ id: "mode", value: "permission-profile:managed-workspace" }] },
+    ),
+    { code: "unsupported-capability" },
+  );
+});
+
 test("session setup passes the lease, user MCP servers and the system prompt on every setup", async () => {
   const f = await open(
     {

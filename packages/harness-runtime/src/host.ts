@@ -8,6 +8,7 @@ import {
 
 import { inspectAgent, requireAgent } from "./acp/detect/detect.ts";
 import { openAcpPeer } from "./acp/index.ts";
+import { requireExecutionIsolation } from "./acp/isolation.ts";
 import { materialize } from "./agent-folder/config.ts";
 import { HarnessError } from "./errors.ts";
 import { createHostEvents } from "./host/events.ts";
@@ -122,6 +123,7 @@ export async function createHarnessHost<Binding = unknown>(
       assertOpen();
       if (!harnessKinds.includes(input.harness))
         throw new HarnessError("invalid-harness", "Unknown harness.");
+      requireExecutionIsolation(input.harness);
       return signIns.start(input);
     },
     async readSignIn(input) {
@@ -140,6 +142,7 @@ export async function createHarnessHost<Binding = unknown>(
       assertOpen();
       if (!harnessKinds.includes(input.harness))
         throw new HarnessError("invalid-harness", "Unknown harness.");
+      requireExecutionIsolation(input.harness);
       await signIns.signOut(input);
     },
     async installHarness(input) {

@@ -3,10 +3,9 @@ import { harnessInstructionsFiles, type HarnessKind } from "@substrate/contracts
 import { createAcpAdapter } from "./acp/adapter.ts";
 import type { AcpPrefixChannel } from "./acp/api.ts";
 import type { AcpDiagnosticLog } from "./acp/connection/diagnostics.ts";
-import { sandboxAcpProcess } from "./acp/connection/sandbox.ts";
 import { requireAgent } from "./acp/detect/detect.ts";
 import { acpManifest } from "./acp/detect/manifest.ts";
-import { v1Driver } from "./acp/v1/driver.ts";
+import { executionMode, isolatedCodexLaunch, requireExecutionIsolation } from "./acp/isolation.ts";
 import type { AdapterContext, NativeAdapter } from "./adapters/types.ts";
 import { prefixFilePath } from "./agent-folder/prefix-files.ts";
 import { safePath } from "./paths.ts";
@@ -90,27 +89,24 @@ export async function connectHarness(
   resumeId?: string,
   log?: AcpDiagnosticLog,
 ): Promise<NativeAdapter> {
-  const launch = await requireAgent(harness);
-  const definition: HarnessDefinition = harnessDefinitions[harness];
-  return createAcpAdapter(
-    {
-      log: context.log ?? log,
-      launch,
-      prefixChannel: definition.prefixChannel,
-      prefix,
-      resumeId,
-      context,
-      launchEnvironment: await prepareHarnessEnvironment(
-        harness,
-        context.managedDirectory || context.directory,
-        prefix,
-      ),
-    },
-    {
-      spawn: sandboxAcpProcess(context.managedDirectory || context.directory, context.model),
-      // OpenCode 2.4.3 documents ACP v1. The v2 SDK rejects its response before
-      // version negotiation can inspect it (opencode.ai/docs/acp#transport).
-      drivers: harness === "opencode" ? [v1Driver] : undefined,
-    },
+  requireExecutionIsolation(harness);
+  const launch = await isolatedCodexLaunch(
+    await requireAgent(harness),
+    context.managedDirectory || context.directory,
   );
+  const definition: HarnessDefinition = harnessDefinitions[harness];
+  return createAcpAdapter({
+    log: context.log ?? log,
+    launch,
+    prefixChannel: definition.prefixChannel,
+    prefix,
+    resumeId,
+    context,
+    requiredConfig: [{ id: "mode", value: executionMode }],
+    launchEnvironment: await prepareHarnessEnvironment(
+      harness,
+      context.managedDirectory || context.directory,
+      prefix,
+    ),
+  });
 }

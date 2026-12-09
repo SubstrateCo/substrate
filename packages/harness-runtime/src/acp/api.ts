@@ -109,6 +109,8 @@ export interface AcpConnectOptions {
   prefix: string;
   resumeId?: string;
   launchEnvironment?: Record<string, string>;
+  /** Enforced before any prompt. A missing or unconfirmed option fails closed. */
+  requiredConfig?: { id: string; value: string }[];
   context: AdapterContext;
 }
 

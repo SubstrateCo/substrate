@@ -28,6 +28,7 @@ export const acpManifest = {
   },
   codex: {
     registryId: "codex-acp",
+    minVersion: "0.175.0",
     prefixChannel: "systemPrompt",
     locate: {
       kind: "adapter",
@@ -40,7 +41,7 @@ export const acpManifest = {
   },
   opencode: {
     registryId: "opencode",
-    minVersion: "2.4.3",
+    minVersion: "2.3.2",
     prefixChannel: "instructions",
     locate: { kind: "native", cli: "opencode", args: ["acp"] },
   },
