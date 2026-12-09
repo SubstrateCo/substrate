@@ -6,9 +6,21 @@ import { expect, mock, test } from "bun:test";
 const rows = renderCounter();
 // Each list row renders one MessageItem per render; the stand-in counts them by message.
 await mock.module("../item/message-item", () => ({
-  MessageItem: ({ message, arriving = false }: { message: Message; arriving?: boolean }) => {
+  MessageItem: ({
+    message,
+    arriving = false,
+    activeThread = false,
+  }: {
+    message: Message;
+    arriving?: boolean;
+    activeThread?: boolean;
+  }) => {
     rows.hit(message.id);
-    return <article data-arriving={arriving}>{message.body}</article>;
+    return (
+      <article data-arriving={arriving} data-active-thread={activeThread}>
+        {message.body}
+      </article>
+    );
   },
 }));
 await mock.module("@/components/workspace/workspace-scope-context", () => ({
@@ -62,11 +74,13 @@ function List({
   conversationId = "conversation",
   positionReady = true,
   olderPage = false,
+  activeThreadId,
 }: {
   messages: Message[];
   conversationId?: string;
   positionReady?: boolean;
   olderPage?: boolean;
+  activeThreadId?: string;
 }) {
   return (
     <Providers>
@@ -75,6 +89,7 @@ function List({
         conversationId={conversationId}
         positionReady={positionReady}
         olderPage={olderPage}
+        activeThreadId={activeThreadId}
       />
     </Providers>
   );
@@ -86,6 +101,21 @@ test("the message list is the compiled production component", () => {
 
 const arriving = (view: ReturnType<typeof render>, body: string) =>
   view.getByText(body).getAttribute("data-arriving") === "true";
+
+test("the active thread follows selection, clears on close, and keeps settled roots reachable", () => {
+  const first = message(1);
+  const second = { ...message(2), settledAt: new Date().toISOString() };
+  const messages = [first, second];
+  const view = render(<List messages={messages} activeThreadId={first.id} />);
+  expect(view.getByText(first.body).getAttribute("data-active-thread")).toBe("true");
+  act(() => view.rerender(<List messages={messages} activeThreadId={second.id} />));
+  expect(view.getByText(first.body).getAttribute("data-active-thread")).toBe("false");
+  expect(view.getByText(second.body).getAttribute("data-active-thread")).toBe("true");
+  act(() => view.rerender(<List messages={messages} />));
+  expect(view.getByText(first.body).getAttribute("data-active-thread")).toBe("false");
+  expect(view.queryByText(second.body)).toBeNull();
+  view.unmount();
+});
 
 test("only appended live IDs arrive, equally for humans and agents even with old timestamps", () => {
   const initial = message(1);

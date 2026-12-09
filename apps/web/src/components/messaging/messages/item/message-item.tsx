@@ -72,6 +72,7 @@ export function MessageItem({
   grouped = false,
   arriving = false,
   threadRoot = false,
+  activeThread = false,
   onThread,
   unreadReplies,
   context,
@@ -82,6 +83,7 @@ export function MessageItem({
   grouped?: boolean;
   arriving?: boolean;
   threadRoot?: boolean;
+  activeThread?: boolean;
   onThread?: (id: string) => void;
   unreadReplies?: number;
   context: MessageContextState;
@@ -259,7 +261,7 @@ export function MessageItem({
                   ),
                 }
           }
-          highlighted={highlighted || inEditor}
+          highlighted={highlighted || activeThread || inEditor}
           arriving={arriving}
           onLongPress={inEditor ? undefined : onOpenActions}
           actionsOpen={sheetOpen}

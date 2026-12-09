@@ -296,6 +296,7 @@ export function ConversationPane({
         }
         openingPosition={openingPosition}
         messages={timeline}
+        activeThreadId={!turnId && messageId ? (target.data?.root.id ?? messageId) : undefined}
         header={
           timeline.length === 0 && (
             <div className="px-4 wrap-anywhere">

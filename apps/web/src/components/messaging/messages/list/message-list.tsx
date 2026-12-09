@@ -26,6 +26,7 @@ export function MessageList({
   messages,
   conversationId,
   onThread,
+  activeThreadId,
   header,
   footer,
   previousDate,
@@ -45,6 +46,7 @@ export function MessageList({
   messages: Message[];
   conversationId: string;
   onThread?: (id: string) => void;
+  activeThreadId?: string;
   header?: ReactNode;
   footer?: ReactNode;
   /** The history edges. Each loads its next page when the reader scrolls near it. */
@@ -221,9 +223,13 @@ export function MessageList({
   // A deleted message stays out of a collapsed run when it is something to reach: it has
   // thread replies, a link targets it, or the unread divider sits on it.
   const pinned = (message: Message) =>
-    message.replyCount > 0 || message.id === linkedMessageId || message.id === firstUnreadMessageId;
+    message.replyCount > 0 ||
+    message.id === linkedMessageId ||
+    message.id === activeThreadId ||
+    message.id === firstUnreadMessageId;
   // A linked settled message stays open, so the link lands on its text.
-  const settled = (message: Message) => !!message.settledAt && message.id !== linkedMessageId;
+  const settled = (message: Message) =>
+    !!message.settledAt && message.id !== linkedMessageId && message.id !== activeThreadId;
   const messageRows = useMessageRows(messages, conversationId, positionReady && !olderPage);
   const toggleRun = (id: string, open: boolean) =>
     setOpenRuns((current) => {
@@ -247,6 +253,7 @@ export function MessageList({
       message={message}
       grouped={grouped && !pendingAgentReply(messageRows.get(message.id)?.previousId ?? "")}
       arriving={messageRows.get(message.id)?.arriving ?? false}
+      activeThread={message.id === activeThreadId}
       onThread={onThread}
       unreadReplies={unreadReplies?.get(message.id)}
       canPost={canPost}
