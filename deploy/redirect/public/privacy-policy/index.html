@@ -65,6 +65,7 @@
           <li><a href="#information-we-collect">Information We Collect</a></li>
           <li><a href="#how-we-use-your-information">How We Use Your Information</a></li>
           <li><a href="#data-sharing">Data Sharing</a></li>
+          <li><a href="#google-calendar">Google Calendar Integration</a></li>
           <li><a href="#data-subject-rights">Data Subject Rights</a></li>
           <li><a href="#data-security">Data Security</a></li>
           <li><a href="#cookies-and-tracking-technology">Cookies and Tracking Technology</a></li>
@@ -261,6 +262,59 @@
             rights.
           </li>
         </ul>
+        <h2 id="google-calendar">Google Calendar Integration</h2>
+        <p>
+          This section governs information received from Google APIs and records derived from it.
+          Where it conflicts with other parts of this policy, this section takes precedence.
+        </p>
+        <h3>Information we access and use</h3>
+        <p>
+          When you connect Google Calendar, we receive your Google account identity information
+          (including your name and email address), authorization tokens, and the list of calendars
+          available to your account. For calendars you choose to connect, we store calendar metadata
+          and event information, including titles, descriptions, times, locations, meeting links,
+          organizers, attendees, and attendance responses. We use this information to synchronize,
+          display, search, and connect calendar records within Substrate. Access is read-only:
+          Substrate does not create, edit, or delete Google Calendar events. This integration does
+          not request Gmail access.
+        </p>
+        <h3>Workspace and AI features</h3>
+        <p>
+          Access to imported calendar records follows Substrate's record permissions. The optional
+          per-calendar “Create contacts and interactions” setting can create workspace-visible
+          contacts and interaction records from eligible ended meetings and external attendees. This
+          setting is on by default for newly connected calendars and can be turned off. Turning it
+          off does not delete records already created.
+        </p>
+        <p>
+          When you use agents or AI features with calendar records, relevant information may be sent
+          to the AI model providers configured for those features to fulfill your requests. Agents
+          are subject to the applicable record permissions. We share information with service
+          providers only as needed to operate these user-facing features, subject to Google's
+          Limited Use requirements below.
+        </p>
+        <h3>Storage and your controls</h3>
+        <p>
+          We retain imported information to provide your workspace features. OAuth access and
+          refresh tokens are encrypted in credential storage. You can pause synchronization,
+          disconnect calendars, or remove the linked account in Calendar settings, and revoke
+          authorization in your Google Account settings. Disconnecting or revoking access does not
+          automatically delete imported events or derived contacts and interactions. To request
+          deletion of retained information and derived records, email
+          <a href="mailto:hello@substrateco.xyz">hello@substrateco.xyz</a>. We verify your identity
+          and authority over the affected records before processing a request.
+        </p>
+        <h3>Google API Services User Data Policy</h3>
+        <p>
+          Substrate's use and transfer of information received from Google APIs will adhere to the
+          <a href="https://developers.google.com/terms/api-services-user-data-policy"
+            >Google API Services User Data Policy</a
+          >, including the Limited Use requirements. These restrictions also apply to derived
+          records. We do not sell this information, use it for advertising or creditworthiness
+          decisions, or use it to train generalized AI or machine-learning models. Transfers and
+          human access are limited to purposes permitted by that policy, including providing
+          user-facing features with appropriate consent, security, and legal obligations.
+        </p>
         <h2 id="data-subject-rights">Data Subject Rights</h2>
         <p>As a data subject, we will provide you with the following rights:</p>
         <h3 id="right-to-access">Right to Access</h3>
