@@ -292,7 +292,14 @@ test("the model is set on the config option whose category is model", async () =
 
 test("a turn emits whole text messages, labelled tool items and usage", async () => {
   const f = await open({
-    promptUsage: { totalTokens: 30, inputTokens: 20, outputTokens: 10, cachedReadTokens: 5 },
+    promptUsage: {
+      totalTokens: 30,
+      inputTokens: 20,
+      outputTokens: 10,
+      cachedReadTokens: 5,
+      cachedWriteTokens: 3,
+      thoughtTokens: 2,
+    },
     defaultTurn: [
       { text: "Hello ", messageId: "m1" },
       { text: "world", messageId: "m1" },
@@ -326,9 +333,12 @@ test("a turn emits whole text messages, labelled tool items and usage", async ()
     status: "completed",
     consumedInputIds: ["a"],
     usage: {
+      totalTokens: 30,
       inputTokens: 20,
       outputTokens: 10,
       cachedInputTokens: 5,
+      cachedWriteTokens: 3,
+      reasoningTokens: 2,
       contextUsed: 500,
       contextWindow: 1000,
     },

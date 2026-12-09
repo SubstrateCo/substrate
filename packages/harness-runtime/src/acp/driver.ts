@@ -1,4 +1,4 @@
-import type { HarnessPlan, ToolProgress } from "@substrate/contracts/harness-runtime";
+import type { HarnessPlan, ToolProgress, Usage } from "@substrate/contracts/harness-runtime";
 
 import type { JsonValue } from "../json.ts";
 import type {
@@ -112,7 +112,7 @@ type AcpConfigValue = { type: "select"; value: string } | { type: "boolean"; val
 export interface AcpPromptResult {
   /** "cancelled" means the turn ended because of session/cancel. */
   stopReason: string;
-  usage?: { inputTokens?: number; outputTokens?: number; cachedInputTokens?: number };
+  usage?: Usage;
 }
 
 /**

@@ -71,9 +71,12 @@ export interface AnalyticsEventProperties {
     interruption: TurnInterruption | null;
   };
   agent_usage_recorded: TurnAnalyticsProperties & {
+    total_tokens: number | null;
     input_tokens: number | null;
     output_tokens: number | null;
     cached_input_tokens: number | null;
+    cached_write_tokens: number | null;
+    reasoning_tokens: number | null;
     usage_source: "harness";
     usage_complete: boolean;
   };

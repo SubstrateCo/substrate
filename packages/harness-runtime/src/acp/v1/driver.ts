@@ -105,8 +105,14 @@ function promptResult(response: PromptResponse): AcpPromptResult {
   const result: AcpPromptResult = { stopReason: response.stopReason };
   const usage = response.usage;
   if (usage) {
-    result.usage = { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens };
+    result.usage = {
+      totalTokens: usage.totalTokens,
+      inputTokens: usage.inputTokens,
+      outputTokens: usage.outputTokens,
+    };
     if (usage.cachedReadTokens != null) result.usage.cachedInputTokens = usage.cachedReadTokens;
+    if (usage.cachedWriteTokens != null) result.usage.cachedWriteTokens = usage.cachedWriteTokens;
+    if (usage.thoughtTokens != null) result.usage.reasoningTokens = usage.thoughtTokens;
   }
   return result;
 }
