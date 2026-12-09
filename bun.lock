@@ -18,6 +18,7 @@
         "railway": "3.20.3",
         "tsrs": "7.1.0-beta.tsrs4",
         "turbo": "^2.11.10",
+        "zod": "catalog:",
       },
     },
     "apps/desktop": {
