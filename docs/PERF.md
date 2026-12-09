@@ -3,6 +3,13 @@
 This file records each performance decision: what changed, why, and the numbers before and after.
 Add an entry here in the same change as any new performance work.
 
+## 2026-12-09: macOS signing startup comparison
+
+- The opt-in signed Desktop build packages one source as an ad-hoc baseline and as a Developer ID app with hardened runtime and notarization. It never publishes a release. The app and helpers retain the builder's existing JIT, executable-memory, and library-loading entitlements; camera and microphone entitlements are added for hardened runtime. The entitlement contract is checked by `apps/desktop/scripts/packaging/mac-signing.test.ts`.
+- `bun run test:desktop-signing` uses existing startup logs: one warm-up and five fresh-profile, logged-out launches of each package on the same macOS runner, alternating order. It records median window-ready, page-loaded, and externally observed startup milliseconds. Before/after values are pending the first CI run, not zero. It fails if a package exits or cannot show and load its window within 30 seconds; timing differences are reported, not gated against an uncalibrated noisy-runner threshold.
+- Derived runtime work: no production instrumentation, poll, request, or background task is added. Signing and notarization run at packaging time. This does not establish zero macOS signature-verification overhead. Download quarantine/Gatekeeper first-open time, authenticated workflows, meeting capture, agent workloads, and steady-state CPU remain unmeasured and require real Electron validation.
+- Trade-off: the opt-in check packages twice and adds Apple notarization time to CI. The default build stays ad-hoc. Rejected a production profiling hook and a benchmark-only renderer because existing production startup events let the check observe the actual packaged app without adding user-facing work.
+
 ## 2026-12-08: Bounded automatic thread following
 
 - Owner mentions in channels and groups now create server-managed thread subscriptions. A human reply in that thread renews a 14-day lease only while the owner can still read it and the agent is active. Agent replies never renew it. No classifier, additional model call, poll, or maintenance timer was added.
