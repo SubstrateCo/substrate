@@ -23,7 +23,7 @@ import type { ConversationVisibility } from "@/lib/messaging/conversations";
 import { membersByOwner } from "@/lib/messaging/members-by-owner";
 import { matchesPerson, peopleFilterThreshold } from "@/lib/people/people-list";
 import { cn } from "cn";
-import { ChevronDown, Globe, Users } from "lucide-react";
+import { ChevronDown, Globe, UserPlus, Users } from "lucide-react";
 
 type ChannelOrganization = {
   id: string;
@@ -55,6 +55,7 @@ type MemberListProps = {
   members: HeaderMember[];
   organizations: ChannelOrganization[];
   memberRemoval?: (member: HeaderMember) => { label: string; onRemove: () => void } | undefined;
+  onInvite?: (trigger?: HTMLElement | null) => void;
 };
 
 const memberCountLabel = (count: number) => `${count} ${count === 1 ? "member" : "members"}`;
@@ -62,11 +63,15 @@ const memberCountLabel = (count: number) => `${count} ${count === 1 ? "member" :
 export function MembersButton(props: MemberListProps) {
   const { members } = props;
   const list = useRef<HTMLUListElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const inviting = useRef(false);
+  const [open, setOpen] = useState(false);
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <ActionTooltip label="Members">
         <PopoverTrigger asChild>
           <Button
+            ref={trigger}
             variant="disclosure"
             size="sm"
             aria-label={`Members, ${memberCountLabel(members.length)}`}
@@ -82,6 +87,11 @@ export function MembersButton(props: MemberListProps) {
         align="end"
         className="w-80"
         aria-label="Members"
+        onCloseAutoFocus={(event) => {
+          if (!inviting.current) return;
+          inviting.current = false;
+          event.preventDefault();
+        }}
         onOpenAutoFocus={(event) => {
           if (members.length > peopleFilterThreshold) return;
           event.preventDefault();
@@ -89,7 +99,19 @@ export function MembersButton(props: MemberListProps) {
         }}
       >
         {/* A sheet body scrolls itself; the popover limits the list's height. */}
-        <MemberList {...props} listRef={list} listClassName="max-h-80 overflow-y-auto" />
+        <MemberList
+          {...props}
+          onInvite={
+            props.onInvite &&
+            (() => {
+              inviting.current = true;
+              setOpen(false);
+              props.onInvite?.(trigger.current);
+            })
+          }
+          listRef={list}
+          listClassName="max-h-80 overflow-y-auto"
+        />
       </PopoverContent>
     </Popover>
   );
@@ -113,6 +135,7 @@ function MemberList({
   members,
   organizations,
   memberRemoval,
+  onInvite,
   listRef,
   listClassName,
 }: MemberListProps & { listRef?: RefObject<HTMLUListElement | null>; listClassName?: string }) {
@@ -177,6 +200,14 @@ function MemberList({
           </li>
         )}
       </ul>
+      {onInvite && (
+        <div className="border-t p-1">
+          <Button variant="ghost" className="w-full justify-start" onClick={() => onInvite()}>
+            <UserPlus aria-hidden="true" />
+            Invite people and agents
+          </Button>
+        </div>
+      )}
     </>
   );
 }
@@ -253,6 +284,7 @@ export function ConversationHeader({
   members = [],
   organizations = [],
   addMembers,
+  onInvite,
   actions,
   memberRemoval,
 }: {
@@ -262,6 +294,7 @@ export function ConversationHeader({
   members?: HeaderMember[];
   organizations?: ChannelOrganization[];
   addMembers?: ReactNode;
+  onInvite?: MemberListProps["onInvite"];
   actions?: ReactNode;
   memberRemoval?: (member: HeaderMember) => { label: string; onRemove: () => void } | undefined;
 }) {
@@ -310,9 +343,10 @@ export function ConversationHeader({
               members={members}
               organizations={organizations}
               memberRemoval={memberRemoval}
+              onInvite={onInvite}
             />
           )}
-          {wide && addMembers}
+          {wide && dm && addMembers}
           {actions}
         </>
       }
