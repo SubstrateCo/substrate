@@ -1,3 +1,4 @@
+import { apiProtocol, apiProtocolHeader } from "@substrate/contracts/compatibility";
 import type { MeetingSnapshot, meetingParticipantInput } from "@substrate/contracts/meetings";
 
 import { createReceiverDemandWriter, sourceKinds } from "./demand";
@@ -17,6 +18,7 @@ export function createMeetingMediaSignaling(
   return {
     createTracks: (iceServers, headers) => {
       headers.set("Content-Type", "application/json");
+      headers.set(apiProtocolHeader, String(apiProtocol));
       // The server lists a pushed track to others only after the heartbeat reports it sending.
       headers.set("x-substrate-media-announce", "sending");
       const params = new URLSearchParams({
