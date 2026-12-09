@@ -30,13 +30,12 @@ export interface UpdatePower {
 }
 
 /**
- * Windows NSIS builds download and install updates. Unsigned macOS builds cannot install through
- * Squirrel.Mac, so they only check and send the person to the release page.
+ * Windows NSIS and signed macOS releases download and install updates. The release workflow
+ * requires macOS signing and notarization and publishes the ZIP that Squirrel.Mac needs.
  */
 export function updateInstallMode(platform: NodeJS.Platform, packaged: boolean): UpdateInstall {
   if (!packaged) return "unavailable";
-  if (platform === "win32") return "automatic";
-  if (platform === "darwin") return "manual";
+  if (platform === "win32" || platform === "darwin") return "automatic";
   return "unavailable";
 }
 
