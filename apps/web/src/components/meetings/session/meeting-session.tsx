@@ -467,7 +467,6 @@ export function MeetingSession({
       : undefined;
   let surface = (
     <MeetingPrejoin
-      title={title}
       preview={
         media.local.camera.track && <MeetingVideo track={media.local.camera.track} local mirrored />
       }
