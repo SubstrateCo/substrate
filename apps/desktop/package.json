@@ -86,6 +86,8 @@
     "mac": {
       "icon": "assets/icon.icns",
       "category": "public.app-category.productivity",
+      "entitlements": "assets/entitlements.mac.plist",
+      "entitlementsInherit": "assets/entitlements.mac.plist",
       "extendInfo": {
         "NSCameraUsageDescription": "Use your camera in Substrate meetings.",
         "NSMicrophoneUsageDescription": "Use your microphone in Substrate meetings."
