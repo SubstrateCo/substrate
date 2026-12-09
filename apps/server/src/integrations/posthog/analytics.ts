@@ -5,7 +5,6 @@ import type { PostHog } from "posthog-node";
 
 type Client = Pick<PostHog, "capture" | "identify" | "groupIdentify">;
 type UserProperties = { name?: string; email?: string; $set_once?: { created_at: string } };
-type OrganizationProperties = { name?: string; slug?: string; created_at?: string };
 const identityCacheSize = 10_000;
 
 export function createAnalytics(
@@ -13,7 +12,6 @@ export function createAnalytics(
   resolveMessage?: (fact: MessageAnalyticsFact) => Promise<AnalyticsEvent | undefined>,
 ) {
   const users = new Set<string>();
-  const organizations = new Set<string>();
   const pending = new Set<Promise<void>>();
 
   function once(cache: Set<string>, id: string, send: () => void, hasProfile = false) {
@@ -56,40 +54,29 @@ export function createAnalytics(
   function identifyOrganization(
     organization: {
       id: string;
-      name?: string;
-      slug?: string;
-      createdAt?: Date;
+      name: string;
+      slug: string;
+      createdAt: Date;
     },
     userId: string,
   ) {
-    const hasProfile =
-      organization.name !== undefined ||
-      organization.slug !== undefined ||
-      organization.createdAt !== undefined;
-    const properties: OrganizationProperties = {};
-    if (organization.name !== undefined) properties.name = organization.name;
-    if (organization.slug !== undefined) properties.slug = organization.slug;
-    if (organization.createdAt) properties.created_at = organization.createdAt.toISOString();
     safely(() =>
-      once(
-        organizations,
-        organization.id,
-        () =>
-          client!.groupIdentify({
-            distinctId: userId,
-            groupType: "organization",
-            groupKey: organization.id,
-            properties: hasProfile ? properties : undefined,
-          }),
-        hasProfile,
-      ),
+      client?.groupIdentify({
+        distinctId: userId,
+        groupType: "organization",
+        groupKey: organization.id,
+        properties: {
+          name: organization.name,
+          slug: organization.slug,
+          created_at: organization.createdAt.toISOString(),
+        },
+      }),
     );
   }
 
   function capture(event: AnalyticsEvent) {
     if (!client) return;
     identifyUser({ id: event.userId });
-    identifyOrganization({ id: event.organizationId }, event.userId);
     safely(() => {
       // Stable, RFC 4122-shaped IDs let PostHog deduplicate repeated delivery.
       const hex = createHash("sha256").update(`${event.event}:${event.id}`).digest("hex");

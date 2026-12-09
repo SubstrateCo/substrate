@@ -97,12 +97,6 @@ test("creation identifies people and organization groups; events reuse the same 
         created_at: event.timestamp.toISOString(),
       },
     },
-    {
-      groupType: "organization",
-      groupKey: "other-org",
-      distinctId: "owner",
-      properties: undefined,
-    },
   ]);
   expect(r.captured[0]).toMatchObject({
     distinctId: "owner",
@@ -125,7 +119,10 @@ test("ID-only tracking does not suppress later creation profiles", () => {
   const analytics = createAnalytics(r.client);
   analytics.track([event]);
   analytics.identifyUser({ id: "owner", name: "Owner", email: "owner@example.com" });
-  analytics.identifyOrganization({ id: "org", name: "Workspace", slug: "workspace" }, "owner");
+  analytics.identifyOrganization(
+    { id: "org", name: "Workspace", slug: "workspace", createdAt: event.timestamp },
+    "owner",
+  );
   analytics.track([event]);
   expect(r.users).toEqual([
     { distinctId: "owner", properties: undefined },
@@ -135,13 +132,27 @@ test("ID-only tracking does not suppress later creation profiles", () => {
     },
   ]);
   expect(r.organizations).toEqual([
-    { groupType: "organization", groupKey: "org", distinctId: "owner", properties: undefined },
     {
       groupType: "organization",
       groupKey: "org",
       distinctId: "owner",
-      properties: { name: "Workspace", slug: "workspace" },
+      properties: {
+        name: "Workspace",
+        slug: "workspace",
+        created_at: event.timestamp.toISOString(),
+      },
     },
+  ]);
+});
+
+test("normal activity links organization groups without sending empty group profiles", () => {
+  const r = recorder();
+  const analytics = createAnalytics(r.client);
+  analytics.track([event, { ...event, organizationId: "other-org" }]);
+  expect(r.organizations).toEqual([]);
+  expect(r.captured.map((event) => event.groups)).toEqual([
+    { organization: "org" },
+    { organization: "other-org" },
   ]);
 });
 
@@ -192,5 +203,5 @@ test("identity cache stays bounded and falls back for identities created before 
   expect(r.users).toHaveLength(10_002);
   analytics.track([event]);
   expect(r.users.at(-1)?.distinctId).toBe("owner");
-  expect(r.organizations.at(-1)?.groupKey).toBe("org");
+  expect(r.organizations).toEqual([]);
 });
