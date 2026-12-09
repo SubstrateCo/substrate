@@ -61,6 +61,7 @@ export function createDesktopUpdater(options: {
   let pendingCheck: Promise<void> | undefined;
   let installing = false;
   let attentionVersion: string | undefined;
+  let downloadedVersion: string | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
   let started = false;
   let asleep = false;
@@ -83,9 +84,14 @@ export function createDesktopUpdater(options: {
 
   if (engine) {
     engine.autoDownload = install === "automatic";
-    engine.autoInstallOnAppQuit = install === "automatic";
+    // Every install must pass renderer draft preparation and native shutdown.
+    engine.autoInstallOnAppQuit = false;
     engine.on("update-available", ({ version }) => {
-      if (installing || state.status === "ready" || state.status === "downloading") return;
+      if (installing || state.status === "downloading") return;
+      if (version === downloadedVersion) {
+        set({ status: "ready", version });
+        return;
+      }
       set(
         install === "automatic"
           ? { status: "downloading", version, percent: 0 }
@@ -100,6 +106,7 @@ export function createDesktopUpdater(options: {
       });
     });
     engine.on("update-downloaded", ({ version }) => {
+      downloadedVersion = version;
       if (!installing) set({ status: "ready", version });
     });
     engine.on("update-not-available", () => {
@@ -136,7 +143,7 @@ export function createDesktopUpdater(options: {
 
   async function check(manual: boolean) {
     const hasUpdate = state.status === "downloading" || state.status === "ready";
-    if (engine && !installing && !hasUpdate) {
+    if (engine && !installing && (!hasUpdate || (manual && state.status === "ready"))) {
       if (!pendingCheck) checkedAt = now();
       pendingCheck ??= runCheck(manual).finally(() => {
         pendingCheck = undefined;
@@ -203,6 +210,7 @@ export function createDesktopUpdater(options: {
       // guard and start the installer twice, so `installing` stays set unless the install fails.
       if (!engine || install !== "automatic" || installing) return;
       if (state.status !== "ready") return;
+      const ready = state;
       installing = true;
       set({ status: "installing", version: state.version });
       try {
@@ -212,6 +220,9 @@ export function createDesktopUpdater(options: {
           "Desktop shutdown before update failed.",
           error instanceof Error ? error : new Error(String(error)),
         );
+        installing = false;
+        set(ready);
+        return;
       }
       // Silent, then start the new version. The installer keeps the existing install directory.
       // A failure emits the error event before this returns.

@@ -1,3 +1,4 @@
+import { compatibilityPolicySchema } from "../compatibility.ts";
 import { messagingLimits } from "../messaging/input.ts";
 import { presenceClientMessage, presenceEvent } from "../presence/index.ts";
 import { entityTypes, type EntityType } from "../records/registry.ts";
@@ -253,6 +254,7 @@ export const realtimeSilenceMs = 50_000;
 const readyEvent = z.object({
   version: z.literal(1),
   type: z.literal("ready"),
+  compatibility: compatibilityPolicySchema.optional(),
   replay: realtimeReplay.optional(),
   cursor: realtimeCursor.optional(),
   /**
@@ -294,6 +296,7 @@ export const realtimeMessage = z.discriminatedUnion("type", [
   z.object({
     version: z.literal(1),
     type: z.literal("heartbeat"),
+    compatibility: compatibilityPolicySchema.optional(),
     cursor: realtimeCursor.optional(),
   }),
 ]);

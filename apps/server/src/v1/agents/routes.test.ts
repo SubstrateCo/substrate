@@ -1,5 +1,4 @@
-import { createApp } from "../../app";
-import { appFixture, createTestScopes, scopeFixture } from "../../test-support";
+import { appFixture, createClientApp, createTestScopes, scopeFixture } from "../../test-support";
 import { expect, test } from "bun:test";
 
 test("agent avatar changes accept only stored avatar codes", async () => {
@@ -30,7 +29,7 @@ test("agent avatar changes accept only stored avatar codes", async () => {
       },
     };
   };
-  const app = createApp(deps);
+  const app = createClientApp(deps);
   const id = crypto.randomUUID();
   const change = (avatar: string | { body: string }) =>
     app.request("/api/v1/agents/actors/avatar", {

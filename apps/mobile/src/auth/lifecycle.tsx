@@ -1,10 +1,11 @@
 import { focusManager, onlineManager, useQueryClient } from "@tanstack/react-query";
 
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 
 import { authClient } from "../api/auth-client";
 import { onUnauthorized } from "../api/client";
+import { mobileCompatibility } from "../api/compatibility";
 import { createMobileRealtime } from "../api/realtime/realtime";
 import { getMessageTarget } from "../features/messaging/api/context";
 import { listMessages } from "../features/messaging/api/messages";
@@ -25,6 +26,11 @@ export function MobileLifecycle({
 }) {
   const queryClient = useQueryClient();
   const [realtime] = useState(createMobileRealtime);
+  const compatibility = useSyncExternalStore(
+    mobileCompatibility.subscribe,
+    mobileCompatibility.getSnapshot,
+    mobileCompatibility.getSnapshot,
+  );
 
   useLayoutEffect(() => {
     clearPrivateQueries(queryClient);
@@ -36,6 +42,7 @@ export function MobileLifecycle({
   }, [userId, organizationId, queryClient]);
 
   useEffect(() => {
+    if (compatibility.status !== "ready") return;
     let disposed = false;
     let generation = 0;
     let active = AppState.currentState === "active";
@@ -46,7 +53,17 @@ export function MobileLifecycle({
       loadMessages: listMessages,
       loadTarget: getMessageTarget,
     });
-    const isCurrent = (epoch: number) => !disposed && epoch === generation && active;
+    const isCurrent = (epoch: number) =>
+      !disposed &&
+      epoch === generation &&
+      active &&
+      mobileCompatibility.getSnapshot().status === "ready";
+    const unsubscribeCompatibility = mobileCompatibility.subscribe(() => {
+      if (mobileCompatibility.getSnapshot().status !== "ready") {
+        generation++;
+        void realtime.disconnect();
+      }
+    });
     function clear() {
       clearPrivateQueries(queryClient);
       resetPrivateState();
@@ -70,7 +87,7 @@ export function MobileLifecycle({
         focusManager.setFocused(true);
         await realtime.connect({ organizationId });
       } catch {
-        if (!disposed && current === generation) clear();
+        if (isCurrent(current)) clear();
       }
     }
     const unsubscribeAuth = onUnauthorized(() => {
@@ -126,9 +143,10 @@ export function MobileLifecycle({
       unsubscribeAuth();
       unsubscribeAccessFailures();
       unsubscribeRealtime();
+      unsubscribeCompatibility();
       cache.dispose();
       void realtime.disconnect();
     };
-  }, [userId, organizationId, queryClient, realtime, revalidate]);
+  }, [userId, organizationId, queryClient, realtime, revalidate, compatibility.status]);
   return null;
 }

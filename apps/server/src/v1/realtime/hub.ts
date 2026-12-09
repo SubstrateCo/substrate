@@ -1,3 +1,4 @@
+import { compatibilityPolicy } from "@substrate/contracts/compatibility";
 import { realtimeCursor, realtimeHeartbeatMs, realtimeKeys } from "@substrate/contracts/realtime";
 import type {
   RealtimeAudience,
@@ -434,6 +435,7 @@ export function createRealtimeHub(
     const ready: Extract<RealtimeMessage, { type: "ready" }> = {
       version: 1,
       type: "ready",
+      compatibility: compatibilityPolicy,
       replay: replayed,
       cursor: cursor(connection),
     };
@@ -700,7 +702,12 @@ export function createRealtimeHub(
                 connection.transport.ping();
                 // Browsers cannot see pings; clients end a socket that stays silent. The cursor
                 // keeps the client's resume point recent while no change reaches it.
-                send(connection, { version: 1, type: "heartbeat", cursor: cursor(connection) });
+                send(connection, {
+                  version: 1,
+                  type: "heartbeat",
+                  cursor: cursor(connection),
+                  compatibility: compatibilityPolicy,
+                });
               }
             } catch {
               remove(connection, 1012, "Resync required");

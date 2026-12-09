@@ -1,4 +1,10 @@
 import {
+  apiProtocolHeader,
+  compatibilityFailure,
+  isProductApiPath,
+  isSupportedApiProtocol,
+} from "@substrate/contracts/compatibility";
+import {
   failure,
   publicFailure,
   type ServiceErrorCode,
@@ -7,6 +13,7 @@ import {
 
 import { zValidator, type Hook } from "@hono/zod-validator";
 import type { Context, Env, TypedResponse, ValidationTargets } from "hono";
+import { createMiddleware } from "hono/factory";
 import type { UnofficialStatusCode } from "hono/utils/http-status";
 import type { JSONParsed } from "hono/utils/types";
 import type { z } from "zod";
@@ -20,6 +27,7 @@ const statuses = {
   BILLING_REQUIRED: 402,
   NOT_FOUND: 404,
   CONFLICT: 409,
+  CLIENT_INCOMPATIBLE: 409,
   PAYLOAD_TOO_LARGE: 413,
   // The request is valid; the organization's stored files leave no room for it.
   STORAGE_QUOTA_EXCEEDED: 409,
@@ -64,3 +72,16 @@ export const validationHook = ((result, c) => {
 
 export const v = <T extends keyof ValidationTargets, S extends z.ZodType>(target: T, schema: S) =>
   zValidator(target, schema, validationHook);
+
+// Browser navigations cannot set headers. These routes return stable bytes, redirects,
+// or exports, not versioned application JSON. Their own access checks still apply.
+const browserNavigation =
+  /^\/api\/(?:v1|mobile)\/(?:files\/pictures\/(?:avatar|organization-logo|project-icon)\/[^/]+(?:\/bytes)?|files\/[^/]+\/(?:bytes|content)|file-library\/(?:image|download)|(?:tasks|crm|contacts)\/export|integrations\/google\/link\/start)$/;
+
+export const requireCompatibleClient = createMiddleware(async (c, next) => {
+  if (!isProductApiPath(c.req.path)) return next();
+  if (c.req.method === "GET" && browserNavigation.test(c.req.path)) return next();
+  if (isSupportedApiProtocol(c.req.header(apiProtocolHeader))) return next();
+  c.header("Cache-Control", "no-store");
+  return c.json(compatibilityFailure(), 409);
+});

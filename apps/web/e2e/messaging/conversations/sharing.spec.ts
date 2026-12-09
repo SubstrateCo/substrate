@@ -1,6 +1,7 @@
 import { Mailpit } from "../../../../server/integration/test-support/mailpit";
 import { signIn, signUp, verifyEmail } from "../../test-support/auth";
 import { conversation, conversationButton, post, test, visit } from "../../test-support/fixtures";
+import { protocolRequest } from "../../test-support/protocol-request";
 import { expect, type Page } from "@playwright/test";
 
 async function chooseOrganization(page: Page, name: string) {
@@ -39,9 +40,12 @@ test("a new partner sees no channel content until the host shares the channel an
   await signIn(page, email, password);
   await expect(page).toHaveURL(/\/accept-sharing\//);
   const invitationId = new URL(page.url()).pathname.split("/").at(-1)!;
-  const invitationCheck = await page.request.get("/api/v1/messaging/sharing/invitation", {
-    params: { invitationId },
-  });
+  const invitationCheck = await protocolRequest(page.request).get(
+    "/api/v1/messaging/sharing/invitation",
+    {
+      params: { invitationId },
+    },
+  );
   expect(invitationCheck.ok(), await invitationCheck.text()).toBe(true);
   await expect(page.getByText(history, { exact: true })).toHaveCount(0);
   await page.getByRole("link", { name: "Create a workspace", exact: true }).click();
@@ -67,7 +71,7 @@ test("a new partner sees no channel content until the host shares the channel an
   );
   const memberships = await page.request.get("/api/auth/organization/list");
   expect((await memberships.json()).map((org: { id: string }) => org.id)).toEqual([organizationId]);
-  const beforeShare = await page.request.get("/api/v1/messaging/messages", {
+  const beforeShare = await protocolRequest(page.request).get("/api/v1/messaging/messages", {
     params: { organizationId, conversationId: c.id },
   });
   expect(beforeShare.status()).toBe(404);
@@ -83,7 +87,7 @@ test("a new partner sees no channel content until the host shares the channel an
     data: { organizationId: actors.sender.organizationId, conversationId: c.id, emails: [email] },
   });
   expect(added.ok(), await added.text()).toBe(true);
-  const messages = await page.request.get("/api/v1/messaging/messages", {
+  const messages = await protocolRequest(page.request).get("/api/v1/messaging/messages", {
     params: { organizationId, conversationId: c.id },
   });
   expect((await messages.json()).data).toEqual(
@@ -141,7 +145,7 @@ test("an ordinary member’s connection request waits for an admin, and approval
   await expect(
     approver.page.getByRole("heading", { name: "Your workspace is ready", exact: true }),
   ).toBeVisible();
-  const adminRead = await approver.page.request.get("/api/v1/messaging/messages", {
+  const adminRead = await protocolRequest(approver.page.request).get("/api/v1/messaging/messages", {
     params: { organizationId: actors.sender.organizationId, conversationId: c.id },
   });
   expect(adminRead.status()).toBe(404);
@@ -171,7 +175,7 @@ test("stopping sharing clears a partner’s open messages without a reload", asy
   await expect(sharing.getByRole("button", { name: "Stop sharing", exact: true })).toHaveCount(0);
   await expect(partner.page.getByText(body, { exact: true })).toHaveCount(0);
   await expect(conversationButton(partner.page, c.name)).toHaveCount(0);
-  const messages = await partner.page.request.get("/api/v1/messaging/messages", {
+  const messages = await protocolRequest(partner.page.request).get("/api/v1/messaging/messages", {
     params: { organizationId: actors.partner.organizationId, conversationId: c.id },
   });
   expect(messages.status()).toBe(404);

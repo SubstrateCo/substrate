@@ -3,6 +3,31 @@ type AskToDiscard = (names: readonly string[]) => Promise<boolean>;
 type Draft = { ask: AskToDiscard; name?: string };
 
 const drafts = new Set<Draft>();
+type DraftSource = { entries: () => readonly (readonly [string, string])[] };
+const sources = new Set<DraftSource>();
+let fallbackAsk: AskToDiscard | undefined;
+
+export function registerDraftSource(source: DraftSource) {
+  sources.add(source);
+  return () => {
+    sources.delete(source);
+  };
+}
+
+export function registerDraftConfirmation(ask: AskToDiscard) {
+  fallbackAsk = ask;
+  return () => {
+    if (fallbackAsk === ask) fallbackAsk = undefined;
+  };
+}
+
+export function messageDraftText() {
+  return [...sources].flatMap((source) => source.entries().map(([, text]) => text)).join("\n\n");
+}
+
+export function hasUnsavedDrafts() {
+  return drafts.size > 0 || [...sources].some((source) => source.entries().length > 0);
+}
 
 export function registerUnsavedDraft(ask: AskToDiscard, name?: string) {
   const draft: Draft = { ask, name };
@@ -13,12 +38,19 @@ export function registerUnsavedDraft(ask: AskToDiscard, name?: string) {
 }
 
 export function unsavedDraftNames() {
-  return [...new Set([...drafts].flatMap((draft) => (draft.name ? [draft.name] : [])))];
+  return [
+    ...new Set([
+      ...[...drafts].flatMap((draft) => (draft.name ? [draft.name] : [])),
+      ...[...sources].flatMap((source) => source.entries().map(() => "Message draft")),
+    ]),
+  ];
 }
 
 export async function confirmDiscardDrafts() {
   const first = [...drafts].at(0);
-  return first ? first.ask(unsavedDraftNames()) : true;
+  if (!hasUnsavedDrafts()) return true;
+  const ask = fallbackAsk ?? first?.ask;
+  return ask ? ask(unsavedDraftNames()) : false;
 }
 
 export async function leaveDocument(

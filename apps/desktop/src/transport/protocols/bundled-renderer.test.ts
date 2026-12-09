@@ -1,3 +1,5 @@
+import { apiProtocol, compatibilityFailure } from "@substrate/contracts/compatibility";
+
 import { bundledApplicationURL } from "../../shell/navigation.ts";
 import { assetPath, backendURL, bundledRenderer, proxyURL } from "./bundled-renderer.ts";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -5,6 +7,19 @@ import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+test("the bundled API proxy preserves an incompatible response instead of replacing it with 502", async () => {
+  const failure = compatibilityFailure({ supportedProtocols: [apiProtocol + 1] });
+  const renderer = bundledRenderer({
+    directory: ".",
+    backend: "https://api.test",
+    fetchFile: async () => new Response("not used"),
+    fetchUpstream: async () => Response.json(failure, { status: 409 }),
+  });
+  const response = await renderer(new Request(`${bundledApplicationURL}/api/v1/agents/list`));
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual(failure);
+});
 
 describe("bundled backend configuration", () => {
   test("requires an explicit backend in packaged launches", () => {

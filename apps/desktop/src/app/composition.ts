@@ -2,6 +2,7 @@ import {
   agentWorkChangeChannel,
   type AgentWorkChange,
 } from "@substrate/contracts/agent-work/desktop";
+import type { CompatibilityPolicy } from "@substrate/contracts/compatibility";
 import {
   authChangeChannel,
   skillsChangeChannel,
@@ -61,6 +62,9 @@ export function composeDesktop(options: {
   openExternal?: (url: string) => void;
   openCalendarEvent?: (target: CalendarEventTarget) => void;
   pickWorkspace?: () => Promise<string | null>;
+  blocked?: () => boolean;
+  onRealtimeIncompatible?: (policy: CompatibilityPolicy) => void;
+  onRealtimeHandshakeIncompatible?: () => void;
 }) {
   const authority = new DesktopSessionAuthority(options);
   const agentWork = createAgentWorkService({
@@ -146,6 +150,8 @@ export function composeDesktop(options: {
   const socket = createRealtimeController({
     backend: options.backend,
     getCookie: () => options.getCookie(),
+    onIncompatible: options.onRealtimeIncompatible,
+    onHandshakeIncompatible: options.onRealtimeHandshakeIncompatible,
     emit: (event) => {
       // A read that began before this socket or this settings change may not show it.
       const settingsChanged =
@@ -167,6 +173,7 @@ export function composeDesktop(options: {
   let stopPresence: (() => void) | undefined;
   const realtime = {
     connect(input: { organizationId: string | null }) {
+      if (options.blocked?.()) return;
       notificationOrganization = input.organizationId;
       notifications.disconnect();
       void meetingReminders?.connect(input.organizationId);

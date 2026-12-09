@@ -9,6 +9,7 @@ import {
 } from "./composer-draft-context";
 import { createDraftStore } from "./draft-store";
 import type { WorkspaceReference } from "@/components/messaging/references/entity-reference";
+import { registerDraftSource } from "@/lib/navigation/unsaved-drafts";
 import { subscribeDraftAccess } from "@/queries/messaging/draft-access";
 
 export function ComposerDraftProvider({
@@ -23,6 +24,7 @@ export function ComposerDraftProvider({
   const [drafts] = useState(createDraftStore);
   const [references] = useState(() => new Map<string, WorkspaceReference[]>());
   const [requests] = useState(() => new Map<string, { id: string; body: string }>());
+  useEffect(() => registerDraftSource(drafts), [drafts]);
   useEffect(() => {
     if (!organizationId) return;
     return subscribeDraftAccess(client, organizationId, (accessible) => {

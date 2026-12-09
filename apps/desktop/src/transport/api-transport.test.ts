@@ -1,5 +1,47 @@
+import {
+  apiProtocol,
+  apiProtocolHeader,
+  compatibilityFailure,
+  type CompatibilityPolicy,
+} from "@substrate/contracts/compatibility";
+
 import { desktopAPITransport } from "./api-transport.ts";
 import { expect, test } from "bun:test";
+
+test("main stamps background calls and blocks later work after an incompatible MCP response", async () => {
+  let blocked: CompatibilityPolicy | null = null;
+  let requests = 0;
+  let headers = new Headers();
+  const transport = desktopAPITransport({
+    getCookie: () => "session=main",
+    authFetch: async () => {},
+    blocked: () => blocked,
+    onIncompatible: (policy) => {
+      blocked = policy;
+    },
+    fetchUpstream: async (_url, init) => {
+      requests++;
+      headers = new Headers(init.headers);
+      return Response.json(compatibilityFailure({ supportedProtocols: [apiProtocol + 1] }), {
+        status: 409,
+      });
+    },
+  });
+  const mismatch = await transport("https://api.test/api/v1/mcp/call", {
+    method: "POST",
+    headers: { [apiProtocolHeader]: "spoofed" },
+  });
+  expect(headers.get(apiProtocolHeader)).toBe(String(apiProtocol));
+  expect(mismatch.status).toBe(409);
+  expect(await mismatch.json()).toEqual(
+    compatibilityFailure({ supportedProtocols: [apiProtocol + 1] }),
+  );
+  const claim = await transport("https://api.test/api/v1/agent-work/host/reconcile", {
+    method: "POST",
+  });
+  expect(claim.status).toBe(409);
+  expect(requests).toBe(1);
+});
 
 test("desktop auth requests stop when the API proxy aborts them", async () => {
   const controller = new AbortController();
@@ -207,6 +249,9 @@ test("kept image previews go through the session cache with only the session tok
   ]);
   // Chromium's network stack rejects a set Origin.
   expect(cached.some((request) => request.headers.has("origin"))).toBe(false);
+  expect(
+    cached.every((request) => request.headers.get(apiProtocolHeader) === String(apiProtocol)),
+  ).toBe(true);
   expect(node).toEqual([
     "/api/v1/files/attachments/messages/content",
     "/api/v1/file-library/record",

@@ -13,6 +13,26 @@ test("returns success data, including nullable session data", async () => {
   ).toEqual({ id: "task" });
 });
 
+test("preserves compatibility recovery metadata on API failures", async () => {
+  const compatibility = { supportedProtocols: [2] };
+  const error = await readResult(
+    Promise.resolve(
+      envelope(
+        {
+          success: false,
+          error: {
+            code: "CLIENT_INCOMPATIBLE",
+            message: "Incompatible API.",
+            compatibility,
+          },
+        },
+        { status: 409 },
+      ),
+    ),
+  ).catch((cause) => cause);
+  expect(error).toMatchObject({ code: "CLIENT_INCOMPATIBLE", status: 409, compatibility });
+});
+
 test("rejects error envelopes with their code, message, and HTTP status", async () => {
   const response = Promise.resolve(
     envelope(

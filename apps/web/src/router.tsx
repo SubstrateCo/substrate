@@ -7,11 +7,14 @@ import { trackPanelHistory } from "@/lib/navigation/panel-history";
 import { AppQueryClient, queryDefaults } from "@/queries/defaults";
 import { createRefreshErrorCache } from "@/queries/refresh-error-cache";
 
-export function getRouter() {
-  const queryClient = new AppQueryClient({
+export function createAppQueryClient() {
+  return new AppQueryClient({
     queryCache: createRefreshErrorCache(),
     defaultOptions: { queries: queryDefaults },
   });
+}
+
+export function getRouter(queryClient = createAppQueryClient()) {
   const router = createRouter({
     routeTree,
     context: { queryClient },

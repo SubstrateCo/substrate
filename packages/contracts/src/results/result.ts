@@ -1,3 +1,5 @@
+import type { CompatibilityPolicy } from "../compatibility";
+
 export const serviceErrorCodes = [
   "INVALID_INPUT",
   "UNAUTHENTICATED",
@@ -9,6 +11,7 @@ export const serviceErrorCodes = [
   "BILLING_REQUIRED",
   "NOT_FOUND",
   "CONFLICT",
+  "CLIENT_INCOMPATIBLE",
   "PAYLOAD_TOO_LARGE",
   /** A new file would take the organization past its pooled storage quota. */
   "STORAGE_QUOTA_EXCEEDED",
@@ -28,6 +31,7 @@ const serviceErrorKinds = {
   BILLING_REQUIRED: "access",
   NOT_FOUND: "access",
   CONFLICT: "conflict",
+  CLIENT_INCOMPATIBLE: "conflict",
   PAYLOAD_TOO_LARGE: "validation",
   STORAGE_QUOTA_EXCEEDED: "conflict",
   RATE_LIMITED: "server",
@@ -50,6 +54,7 @@ export type ServiceFailure = {
   message: string;
   userMessage?: string;
   reason?: ServiceErrorReason;
+  compatibility?: CompatibilityPolicy;
 };
 
 export function success<T>(data: T): Extract<ServiceResult<T>, { success: true }> {

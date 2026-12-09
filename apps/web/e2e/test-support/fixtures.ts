@@ -9,6 +9,7 @@ import type { TasksWrite } from "@substrate/contracts/tasks/input";
 import { provisionVerifiedAccount } from "../../../server/integration/test-support/auth";
 import { Mailpit } from "../../../server/integration/test-support/mailpit";
 import { provisionWorkspaceSession } from "../../../server/integration/test-support/organizations";
+import { protocolRequest } from "./protocol-request";
 import { expectTimeout } from "./timeouts";
 import {
   expect,
@@ -112,10 +113,12 @@ export const test = base.extend<
     async ({ playwright }, use, workerInfo) => {
       const requests: APIRequestContext[] = [];
       const account = async (role: string) => {
-        const request = await playwright.request.newContext({
-          baseURL: process.env.PLAYWRIGHT_API_URL,
-          extraHTTPHeaders: trustedOrigin(),
-        });
+        const request = protocolRequest(
+          await playwright.request.newContext({
+            baseURL: process.env.PLAYWRIGHT_API_URL,
+            extraHTTPHeaders: trustedOrigin(),
+          }),
+        );
         requests.push(request);
         return provisionActor(request, `E2E ${role} ${workerInfo.parallelIndex}`, {
           workspace: role !== "member",
@@ -149,10 +152,12 @@ export const test = base.extend<
 
   workspaceIdentity: [
     async ({ playwright }, use, workerInfo) => {
-      const request = await playwright.request.newContext({
-        baseURL: process.env.PLAYWRIGHT_API_URL,
-        extraHTTPHeaders: trustedOrigin(),
-      });
+      const request = protocolRequest(
+        await playwright.request.newContext({
+          baseURL: process.env.PLAYWRIGHT_API_URL,
+          extraHTTPHeaders: trustedOrigin(),
+        }),
+      );
       try {
         await use(
           await provisionActor(request, `Workspace owner ${workerInfo.parallelIndex}`, {
@@ -167,10 +172,12 @@ export const test = base.extend<
   ],
 
   request: async ({ playwright }, use) => {
-    const request = await playwright.request.newContext({
-      baseURL: process.env.PLAYWRIGHT_API_URL,
-      extraHTTPHeaders: trustedOrigin(),
-    });
+    const request = protocolRequest(
+      await playwright.request.newContext({
+        baseURL: process.env.PLAYWRIGHT_API_URL,
+        extraHTTPHeaders: trustedOrigin(),
+      }),
+    );
     await use(request);
     await request.dispose();
   },
@@ -183,10 +190,12 @@ export const test = base.extend<
     const requests: APIRequestContext[] = [];
     try {
       await use(async (actor) => {
-        const request = await playwright.request.newContext({
-          baseURL: process.env.PLAYWRIGHT_API_URL,
-          extraHTTPHeaders: trustedOrigin(),
-        });
+        const request = protocolRequest(
+          await playwright.request.newContext({
+            baseURL: process.env.PLAYWRIGHT_API_URL,
+            extraHTTPHeaders: trustedOrigin(),
+          }),
+        );
         requests.push(request);
         const signedIn = await request.post("/api/auth/sign-in/email", {
           data: { email: actor.email, password: actor.password },

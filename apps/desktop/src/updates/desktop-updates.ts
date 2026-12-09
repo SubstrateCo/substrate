@@ -1,12 +1,21 @@
-import { handleBridge } from "@substrate/contracts/desktop/ipc";
+import { handleBridge, type IpcValue } from "@substrate/contracts/desktop/ipc";
 import * as updatesIPC from "@substrate/contracts/desktop/updates-ipc";
 
 import type { DiagnosticLog } from "../app/diagnostic-log.ts";
 import { trustedSender } from "../shell/trusted-sender.ts";
 import { emitToRenderer } from "../transport/realtime/events.ts";
+import { createInstallPreparation } from "./install-preparation.ts";
 import { releasePageURL, releaseRepositorySchema } from "./release-repository.ts";
 import { createDesktopUpdater, updateInstallMode } from "./updater.ts";
-import { app, type BrowserWindow, ipcMain, Notification, powerMonitor, shell } from "electron";
+import {
+  app,
+  type BrowserWindow,
+  type WebContents,
+  ipcMain,
+  Notification,
+  powerMonitor,
+  shell,
+} from "electron";
 import electronUpdater from "electron-updater";
 import { readFileSync } from "node:fs";
 
@@ -29,6 +38,7 @@ function readReleaseRepository() {
 export function setupDesktopUpdates(options: {
   enabled: boolean;
   getWindow: () => BrowserWindow | undefined;
+  getWorkspaceWindows: () => BrowserWindow[];
   showWindow: () => void;
   rendererURL: string;
   prepareInstall: () => Promise<void>;
@@ -37,6 +47,38 @@ export function setupDesktopUpdates(options: {
   const repository = options.enabled && app.isPackaged ? readReleaseRepository() : undefined;
   let loggedStatus: updatesIPC.DesktopUpdateState["status"] | undefined;
   const install = repository ? updateInstallMode(process.platform, app.isPackaged) : "unavailable";
+  const preparations = new Map<WebContents, ReturnType<typeof createInstallPreparation>>();
+  async function prepareWindows() {
+    // Meeting and screen-notification windows use other preloads and hold no workspace drafts.
+    const windows = options.getWorkspaceWindows().filter((window) => !window.isDestroyed());
+    if (!windows.length) throw new Error("Open the workspace before updating.");
+    options.showWindow();
+    try {
+      await Promise.all(
+        windows.map(async (window) => {
+          const contents = window.webContents;
+          const preparation = createInstallPreparation({
+            send: (request) =>
+              emitToRenderer(window, updatesIPC.prepareChannel, request, options.rendererURL),
+          });
+          preparations.set(contents, preparation);
+          contents.once("render-process-gone", preparation.cancel);
+          contents.once("destroyed", preparation.cancel);
+          contents.once("did-start-navigation", preparation.cancel);
+          try {
+            await preparation.prepare();
+          } finally {
+            preparations.delete(contents);
+            contents.removeListener("render-process-gone", preparation.cancel);
+            contents.removeListener("destroyed", preparation.cancel);
+            contents.removeListener("did-start-navigation", preparation.cancel);
+          }
+        }),
+      );
+    } finally {
+      for (const preparation of preparations.values()) preparation.cancel();
+    }
+  }
   const updater = createDesktopUpdater({
     // The getter constructs the platform updater, so only touch it when updates can run.
     engine: install === "unavailable" ? undefined : electronUpdater.autoUpdater,
@@ -72,6 +114,7 @@ export function setupDesktopUpdates(options: {
     },
     openExternal: (url) => shell.openExternal(url),
     prepareInstall: async () => {
+      await prepareWindows();
       await options.prepareInstall();
       // The updater starts the installer and quits right after this returns.
       options.timing("installer-starting");
@@ -89,6 +132,12 @@ export function setupDesktopUpdates(options: {
     if (!trustedSender(event, options.getWindow()?.webContents, options.rendererURL))
       throw new Error("Updates unavailable.");
     return dispatch(method, value);
+  });
+  ipcMain.on(updatesIPC.prepareReplyChannel, (event, value: IpcValue) => {
+    const preparation = preparations.get(event.sender);
+    if (!preparation || !trustedSender(event, event.sender, options.rendererURL)) return;
+    const reply = updatesIPC.preparationReplySchema.safeParse(value);
+    if (reply.success) preparation.prepared(reply.data);
   });
   return updater;
 }

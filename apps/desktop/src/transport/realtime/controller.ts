@@ -1,3 +1,8 @@
+import {
+  apiProtocol,
+  apiProtocolHeader,
+  type CompatibilityPolicy,
+} from "@substrate/contracts/compatibility";
 import { desktopOrigin } from "@substrate/contracts/desktop/links";
 import { createRealtimeConnection, type RealtimeUpdate } from "@substrate/contracts/realtime";
 
@@ -25,6 +30,8 @@ export function createRealtimeController({
     new WebSocket(url, { headers, maxPayload: 64 * 1024, handshakeTimeout: 10_000 }),
   random,
   schedule,
+  onIncompatible,
+  onHandshakeIncompatible,
 }: {
   backend: string;
   getCookie: () => string;
@@ -32,18 +39,37 @@ export function createRealtimeController({
   createSocket?: (url: URL, headers: Record<string, string>) => RealtimeSocket;
   random?: () => number;
   schedule?: (callback: () => void, delay: number) => ReturnType<typeof setTimeout>;
+  onIncompatible?: (policy: CompatibilityPolicy) => void;
+  onHandshakeIncompatible?: () => void;
 }) {
-  return createRealtimeConnection({
+  const connection = createRealtimeConnection({
     origin: backend,
     presence: true,
     emit,
     random,
     schedule,
-    open(url, { message, end }) {
-      const socket = createSocket(url, { Cookie: getCookie(), Origin: desktopOrigin });
+    onIncompatible,
+    onCompatibilityUnknown: onHandshakeIncompatible,
+    open(url, { message, end, isCurrent }) {
+      const socket = createSocket(url, {
+        Cookie: getCookie(),
+        Origin: desktopOrigin,
+        [apiProtocolHeader]: String(apiProtocol),
+      });
       socket.on("message", (data) => message(data.toString("utf8")));
       socket.on("unexpected-response", (_request, response) => {
         response.resume();
+        if (!isCurrent()) {
+          socket.terminate();
+          return;
+        }
+        if (response.statusCode === 409) {
+          // No body parsing: only an authoritative policy recheck can unblock this client.
+          onHandshakeIncompatible?.();
+          if (isCurrent()) connection.disconnect();
+          socket.terminate();
+          return;
+        }
         end(response.statusCode === 401 || response.statusCode === 403);
         socket.terminate();
       });
@@ -55,4 +81,5 @@ export function createRealtimeController({
       return { close: () => socket.terminate(), send: (text) => socket.send(text) };
     },
   });
+  return connection;
 }

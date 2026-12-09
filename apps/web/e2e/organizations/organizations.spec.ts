@@ -1,6 +1,7 @@
 import { Mailpit } from "../../../server/integration/test-support/mailpit";
 import { provisionWorkspaceSession } from "../../../server/integration/test-support/organizations";
 import { conversation, conversationButton, post, test, visit } from "../test-support/fixtures";
+import { protocolRequest } from "../test-support/protocol-request";
 import { searches } from "../test-support/search";
 import { project } from "../test-support/tasks";
 import { expect } from "@playwright/test";
@@ -37,10 +38,13 @@ test("an old-workspace request during a switch cannot send the selected workspac
     const response = await route.fetch();
     expect(response.ok()).toBe(true);
     // The old document can still send a request before the switch response reaches it.
-    const overlapping = await user.page.request.get("/api/v1/organizations/current", {
-      headers: { cookie: oldCookie },
-      params: { organizationId: firstId },
-    });
+    const overlapping = await protocolRequest(user.page.request).get(
+      "/api/v1/organizations/current",
+      {
+        headers: { cookie: oldCookie },
+        params: { organizationId: firstId },
+      },
+    );
     expect(overlapping.ok()).toBe(true);
     overlappingRequest = true;
     await route.fulfill({ response });

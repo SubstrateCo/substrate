@@ -1,3 +1,4 @@
+import { apiProtocol, supportsApiProtocol, type CompatibilityPolicy } from "../compatibility.ts";
 import {
   realtimeConnectionMachine,
   type RealtimeConnectionEvent,
@@ -16,9 +17,14 @@ import {
   type RealtimeUpdate,
   type RealtimeView,
 } from "./protocol.ts";
+import { z } from "zod";
+
+const compatibilityFrame = z.object({ type: z.enum(["ready", "heartbeat"]) });
 
 /** Callbacks a transport reports through. Calls from a replaced or ended socket are ignored. */
 export interface RealtimeTransportHandlers {
+  /** Fence transport-specific asynchronous work to this socket attempt. */
+  isCurrent: () => boolean;
   /** Report one decoded text frame. */
   message: (text: string) => void;
   /** Report that the socket ended. Forbidden endings do not retry. */
@@ -41,6 +47,8 @@ export function createRealtimeConnection({
   open: openTransport,
   handshakeTimeout,
   presence = false,
+  onIncompatible,
+  onCompatibilityUnknown,
   random = Math.random,
   schedule = (callback, delay) => setTimeout(callback, delay),
 }: {
@@ -51,6 +59,8 @@ export function createRealtimeConnection({
   /** End and close a socket that has not become ready within this many milliseconds. */
   handshakeTimeout?: number;
   presence?: boolean;
+  onIncompatible?: (policy: CompatibilityPolicy) => void;
+  onCompatibilityUnknown?: () => void;
   random?: () => number;
   schedule?: (callback: () => void, delay: number) => ReturnType<typeof setTimeout>;
 }) {
@@ -176,6 +186,7 @@ efresh asks the server to resend every watched state; otherwise it sends what ch
         emit({ type: "status", status: "connecting" });
         const url = new URL("/api/v1/realtime", origin);
         url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+        url.searchParams.set("apiProtocol", String(apiProtocol));
         if (organizationId !== null) url.searchParams.set("organizationId", organizationId);
         if (presence) url.searchParams.set("presence", "1");
         if (cursor) url.searchParams.set("resume", cursor);
@@ -195,9 +206,33 @@ efresh asks the server to resend every watched state; otherwise it sends what ch
         function message(text: string) {
           if (!live() || !realtimeConnectionMachine.canFire(state, "ready")) return;
           try {
-            const result = realtimeMessage.safeParse(JSON.parse(text));
-            if (!result.success) return;
+            const frame: unknown = JSON.parse(text);
+            const result = realtimeMessage.safeParse(frame);
+            if (!result.success) {
+              if (compatibilityFrame.safeParse(frame).success) {
+                stop();
+                emit({ type: "status", status: "disconnected" });
+                onCompatibilityUnknown?.();
+              }
+              return;
+            }
             const event = result.data;
+            if ((event.type === "ready" || event.type === "heartbeat") && !event.compatibility) {
+              stop();
+              emit({ type: "status", status: "disconnected" });
+              onCompatibilityUnknown?.();
+              return;
+            }
+            if (
+              (event.type === "ready" || event.type === "heartbeat") &&
+              event.compatibility &&
+              !supportsApiProtocol(event.compatibility, apiProtocol)
+            ) {
+              stop();
+              emit({ type: "status", status: "disconnected" });
+              onIncompatible?.(event.compatibility);
+              return;
+            }
             heardAt = Date.now();
             if (event.type === "heartbeat") {
               if (event.cursor) cursor = event.cursor;
@@ -233,7 +268,7 @@ efresh asks the server to resend every watched state; otherwise it sends what ch
         }
         let current: RealtimeTransport;
         try {
-          current = openTransport(url, { message, end });
+          current = openTransport(url, { message, end, isCurrent: live });
           socket = current;
           failTransport = () => {
             if (!live()) return;

@@ -1,7 +1,10 @@
 import { pushSubscriptionInput } from "@substrate/contracts/notifications/push";
 
 import { applicationServerKey, isAppleMobile, pushState, type PushState } from "./support";
+import { compatibility } from "@/api/compatibility/client";
 import { deletePushSubscription, savePushSubscription } from "@/api/notifications/push";
+
+const compatibilityBlocked = () => compatibility.getSnapshot().status === "incompatible";
 
 /** The account that turned push on in this browser. Another account must turn it on itself. */
 const ownerKey = "substrate:push-owner";
@@ -35,9 +38,12 @@ export async function readPushState(userId: string, publicKey: string | null): P
 
 /** Asks for permission, then subscribes this browser for the account. Call it from a click. */
 export async function enablePush(userId: string, publicKey: string) {
+  if (compatibilityBlocked()) return;
   if ((await Notification.requestPermission()) !== "granted") return;
+  if (compatibilityBlocked()) return;
   const manager = await pushManager();
   if (!manager) throw new Error("This browser cannot subscribe to push.");
+  if (compatibilityBlocked()) return;
   const subscription =
     (await manager.getSubscription()) ??
     (await manager.subscribe({
@@ -49,10 +55,11 @@ export async function enablePush(userId: string, publicKey: string) {
 }
 
 export async function disablePush() {
+  if (compatibilityBlocked()) return;
   localStorage.removeItem(ownerKey);
   localStorage.removeItem(savedKey);
   const subscription = await (await pushManager())?.getSubscription();
-  if (!subscription) return;
+  if (!subscription || compatibilityBlocked()) return;
   const { endpoint } = subscription;
   await subscription.unsubscribe();
   await deletePushSubscription(endpoint);
@@ -84,9 +91,9 @@ export async function syncPush(
     storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
   } = {},
 ) {
-  if (!granted()) return;
+  if (compatibilityBlocked() || !granted()) return;
   const current = await subscription();
-  if (!current) return;
+  if (!current || compatibilityBlocked()) return;
   if (storage.getItem(ownerKey) !== userId) {
     storage.removeItem(ownerKey);
     storage.removeItem(savedKey);

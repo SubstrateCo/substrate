@@ -1,6 +1,11 @@
+import {
+  apiProtocol,
+  apiProtocolHeader,
+  isProductApiPath,
+} from "@substrate/contracts/compatibility";
 import type { Database } from "@substrate/database/trusted";
 
-import type { AppDependencies } from "./app";
+import { createApp, type AppDependencies } from "./app";
 import { sessionFixture } from "./auth/test-support";
 import { createServices } from "./services";
 import { createScopes, type ScopeDependencies } from "./shared/scope/scope";
@@ -96,4 +101,21 @@ export function appFixture(): AppDependencies {
     scopes: createTestScopes(),
     trustedOrigins: ["http://localhost:3000"],
   };
+}
+
+/** A first-party test client. Compatibility boundary tests use createApp directly. */
+export function createClientApp(dependencies: AppDependencies) {
+  const app = createApp(dependencies);
+  const request = app.request.bind(app);
+  app.request = (input, init, env, executionCtx) => {
+    const address = input instanceof Request ? input.url : String(input);
+    if (!isProductApiPath(new URL(address, "http://localhost").pathname)) {
+      return request(input, init, env, executionCtx);
+    }
+    const headers = new Headers(input instanceof Request ? input.headers : undefined);
+    new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
+    headers.set(apiProtocolHeader, String(apiProtocol));
+    return request(input, { ...init, headers }, env, executionCtx);
+  };
+  return app;
 }

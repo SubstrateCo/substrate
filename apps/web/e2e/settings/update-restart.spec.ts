@@ -15,6 +15,7 @@ test("restart feedback blocks repeat actions during shutdown and recovers from f
       state: { status: "ready", version: "0.2.0" },
     };
     const listeners = new Set<(value: DesktopUpdateStatus) => void>();
+    let prepare: (() => boolean | Promise<boolean>) | undefined;
     let installs = 0;
     Object.defineProperty(window, "substrateUpdates", {
       value: {
@@ -23,9 +24,16 @@ test("restart feedback blocks repeat actions during shutdown and recovers from f
           listeners.add(listener);
           return () => listeners.delete(listener);
         },
+        onPrepare: (callback: () => boolean | Promise<boolean>) => {
+          prepare = callback;
+          return () => {
+            prepare = undefined;
+          };
+        },
         checkForUpdates: async () => status,
         openDownloadPage: async () => {},
         installNow: async () => {
+          if (!prepare || !(await prepare())) return;
           document.documentElement.dataset.updateInstalls = String(++installs);
           status = { ...status, state: { status: "installing", version: "0.2.0" } };
           for (const listener of listeners) listener(status);
@@ -47,9 +55,9 @@ test("restart feedback blocks repeat actions during shutdown and recovers from f
   await visit(user, undefined, "/settings/user");
   await user.page.getByLabel("Full name", { exact: true }).fill("Unsaved name");
   await user.page.getByRole("button", { name: "Restart to update", exact: true }).click();
-  const discard = user.page.getByRole("dialog", { name: "Discard unsaved changes?" });
+  const discard = user.page.getByRole("dialog", { name: "Discard unsaved drafts?" });
   await expect(discard).toBeVisible();
-  await discard.getByRole("button", { name: "Keep editing" }).click();
+  await discard.getByRole("button", { name: "Keep drafts" }).click();
   await expect(user.page.locator("html")).not.toHaveAttribute("data-update-installs");
   await expect(user.page.getByLabel("Full name", { exact: true })).toHaveValue("Unsaved name");
   await user.page.getByRole("button", { name: "Discard", exact: true }).click();

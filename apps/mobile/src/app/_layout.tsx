@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { AuthProvider } from "@/auth/provider";
+import { CompatibilityGate } from "@/components/layout/compatibility-gate";
 import { AppErrorScreen } from "@/components/layout/error-screen";
 import { queryDefaults } from "@/queries/defaults";
 import { MobileThemeProvider } from "@/theme";
@@ -22,9 +23,11 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <QueryClientProvider client={client}>
           <MobileThemeProvider>
-            <AuthProvider>
-              <Stack screenOptions={{ headerShown: false, animation: "slide_from_right" }} />
-            </AuthProvider>
+            <CompatibilityGate>
+              <AuthProvider>
+                <Stack screenOptions={{ headerShown: false, animation: "slide_from_right" }} />
+              </AuthProvider>
+            </CompatibilityGate>
           </MobileThemeProvider>
         </QueryClientProvider>
       </SafeAreaProvider>

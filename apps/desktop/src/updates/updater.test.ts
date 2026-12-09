@@ -71,6 +71,46 @@ describe("updateInstallMode", () => {
 });
 
 describe("Windows updates", () => {
+  test("refused draft preparation keeps the update ready and never installs", async () => {
+    const { engine, updater } = setup("automatic", async () => {
+      throw new Error("Draft preparation refused.");
+    });
+    engine.emit("update-downloaded", { version: "0.2.0" });
+    await updater.installNow();
+    expect(engine.installs).toEqual([]);
+    expect(updater.status().state).toEqual({ status: "ready", version: "0.2.0" });
+    expect(engine.autoInstallOnAppQuit).toBe(false);
+  });
+
+  test("a manual recheck replaces an insufficient downloaded release", async () => {
+    const { engine, updater } = setup("automatic");
+    engine.emit("update-downloaded", { version: "0.2.0" });
+    engine.nextCheck = async () => {
+      engine.emit("update-available", { version: "0.3.0" });
+      return null;
+    };
+    await updater.checkForUpdates();
+    expect(engine.checks).toBe(1);
+    expect(updater.status().state).toEqual({
+      status: "downloading",
+      version: "0.3.0",
+      percent: 0,
+    });
+  });
+
+  test("a recheck of the same downloaded release stays ready without another download event", async () => {
+    const { engine, updater } = setup("automatic");
+    engine.emit("update-downloaded", { version: "0.2.0" });
+    engine.nextCheck = async () => {
+      engine.emit("update-available", { version: "0.2.0" });
+      return null;
+    };
+    await updater.checkForUpdates();
+    expect(engine.checks).toBe(1);
+    expect(updater.status().state).toEqual({ status: "ready", version: "0.2.0" });
+    await updater.installNow();
+    expect(engine.installs).toEqual([[true, true]]);
+  });
   test("announces restart while shutdown is pending and ignores late update events", async () => {
     const shutdown = Promise.withResolvers<void>();
     const { engine, updater, changes } = setup("automatic", () => shutdown.promise);
@@ -123,7 +163,7 @@ describe("Windows updates", () => {
   test("download progress leads to a ready update that installs after shutdown", async () => {
     const { engine, updater, steps, attention } = setup("automatic");
     expect(engine.autoDownload).toBe(true);
-    expect(engine.autoInstallOnAppQuit).toBe(true);
+    expect(engine.autoInstallOnAppQuit).toBe(false);
     engine.emit("update-available", { version: "0.2.0" });
     engine.emit("download-progress", { percent: 42.5 });
     expect(updater.status().state).toEqual({

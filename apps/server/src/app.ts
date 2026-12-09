@@ -1,3 +1,4 @@
+import { compatibilityPath, compatibilityPolicy } from "@substrate/contracts/compatibility";
 import { failure, publicFailure } from "@substrate/contracts/result";
 import { measureDatabaseWork } from "@substrate/database/trusted";
 
@@ -5,7 +6,7 @@ import type { Auth } from "./auth/server";
 import { createDesktopRoutes } from "./desktop/routes";
 import { createProductRoutes } from "./product-routes";
 import type { Services } from "./services";
-import { respond } from "./shared/http";
+import { requireCompatibleClient, respond } from "./shared/http";
 import { trustedOrigin } from "./shared/origin/origin";
 import type { Scopes } from "./shared/scope/scope";
 import { createStripeWebhookRoutes } from "./v1/billing/webhook-routes";
@@ -68,6 +69,11 @@ export function createApp({
           allowMethods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
         }),
       )
+      .get(compatibilityPath, (c) => {
+        c.header("Cache-Control", "no-store");
+        return c.json(compatibilityPolicy);
+      })
+      .use("/api/*", requireCompatibleClient)
       .use(
         "/api/*",
         except(

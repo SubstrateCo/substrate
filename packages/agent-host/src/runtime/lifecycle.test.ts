@@ -603,6 +603,77 @@ test("an organization switch ends live work as interrupted with its resume note"
   });
 });
 
+test("compatibility suspension closes native work and retains evidence for server recovery", async () => {
+  let available = true;
+  const f = await started({ transportAvailable: () => available });
+  const sent = await f.message();
+  available = false;
+  f.control.outage.host = true;
+  const commands = f.turns().length;
+  const claims = f.hostCalls("reconcile").length;
+  await f.runtime.sync();
+  expect(f.hostCalls("reconcile")).toHaveLength(claims);
+  await f.runtime.shutdown();
+  expect(f.closedOrganizations).toEqual([organizationId]);
+  expect(f.runtime.liveTurnIds()).toEqual([]);
+  expect(f.nativeSessions()).not.toContain(sent.sessionId);
+  expect(f.turns()).toHaveLength(commands);
+  const events = await f.runtime.turnEvents(sent.turnId);
+  expect(events.some((event) => event.kind === "turn_finished")).toBe(false);
+  f.control.outage.host = false;
+  available = true;
+  await f.restart();
+  expect(f.hostCalls("recover").some((call) => call.turnId === sent.turnId)).toBe(true);
+});
+
+test("shutdown records stop intent before a pending reconcile and prevents an unsent-answer nudge", async () => {
+  let available = true;
+  const f = await started({ transportAvailable: () => available });
+  const sent = await f.message();
+  await f.emit(sent.turnId, { type: "text", text: "An unsent answer." });
+  const entered = deferred<void>();
+  const release = deferred<void>();
+  const reconcile = f.control.api.reconcile.bind(f.control.api);
+  f.control.api.reconcile = async (...args) => {
+    entered.resolve();
+    await release.promise;
+    return reconcile(...args);
+  };
+  const cycle = f.runtime.sync();
+  await entered.promise;
+  const turns = f.turns().length;
+  available = false;
+  const shutdown = f.runtime.shutdown();
+  await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
+  expect(f.turns()).toHaveLength(turns);
+  expect(f.finished(sent.turnId)).toMatchObject({ status: "interrupted", interruption: "retire" });
+  release.resolve();
+  await Promise.all([cycle, shutdown]);
+});
+
+test("a steer waiting for source data cannot reach the native session after transport suspension", async () => {
+  let available = true;
+  const f = await started({ transportAvailable: () => available, capabilities: { steer: true } });
+  const sent = await f.message();
+  const next = f.ownerItem({ conversationId: sent.conversationId, body: "Please add this." });
+  f.control.waiting.push(next.item);
+  const entered = deferred<void>();
+  const release = deferred<void>();
+  f.hooks.sources = () => {
+    entered.resolve();
+    return release.promise;
+  };
+  const cycle = f.runtime.sync();
+  await entered.promise;
+  const steers = f.commands.filter((command) => command.type === "steer").length;
+  available = false;
+  release.resolve();
+  await cycle;
+  expect(f.commands.filter((command) => command.type === "steer")).toHaveLength(steers);
+  expect(f.control.waiting.map((item) => item.id)).toContain(next.item.id);
+  await f.runtime.shutdown();
+});
+
 test("a turn end that the server cannot take during an outage is sent again", async () => {
   const f = await started();
   const sent = await f.message();

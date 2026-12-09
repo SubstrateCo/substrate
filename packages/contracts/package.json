@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./compatibility": "./src/compatibility.ts",
+    "./desktop/compatibility-ipc": "./src/desktop/compatibility-ipc.ts",
     "./meetings": "./src/meetings/index.ts",
     "./connections": "./src/connections.ts",
     "./urls": "./src/urls/recognition.ts",

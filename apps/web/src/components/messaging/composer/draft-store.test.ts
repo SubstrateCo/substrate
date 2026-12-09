@@ -31,3 +31,16 @@ test("a draft the person lost access to is dropped and its composer is told", ()
   expect(drafts.get("org:c2:channel")).toBeUndefined();
   expect(notified).toEqual(["c2"]);
 });
+
+test("recovery includes conversation and thread drafts even with no mounted composer", () => {
+  const drafts = createDraftStore();
+  drafts.set("org:c1:channel", "Unsent message");
+  drafts.set("org:c2:t1", "Unsent reply");
+  drafts.set("org:c3:channel", " ");
+  expect(drafts.entries()).toEqual([
+    ["org:c1:channel", "Unsent message"],
+    ["org:c2:t1", "Unsent reply"],
+  ]);
+  drafts.clear("org:c1:channel", "Unsent message");
+  expect(drafts.entries()).toEqual([["org:c2:t1", "Unsent reply"]]);
+});

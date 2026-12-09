@@ -1,3 +1,4 @@
+import { compatibilityPolicy } from "@substrate/contracts/compatibility";
 import type { PresenceClientMessage } from "@substrate/contracts/presence";
 import { realtimeEvent, realtimeKeys } from "@substrate/contracts/realtime";
 import type { RealtimeEvent, RealtimeMessage } from "@substrate/contracts/realtime";
@@ -496,6 +497,7 @@ test("each heartbeat also sends a message that browsers can see", async () => {
     expect(heartbeat).toEqual({
       version: 1,
       type: "heartbeat",
+      compatibility: compatibilityPolicy,
       cursor: expect.stringMatching(/:0$/),
     });
   f.hub.stop();

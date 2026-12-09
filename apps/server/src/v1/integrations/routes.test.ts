@@ -1,5 +1,4 @@
-import { createApp } from "../../app";
-import { appFixture, createTestScopes } from "../../test-support";
+import { appFixture, createClientApp, createTestScopes } from "../../test-support";
 import { expect, test } from "bun:test";
 
 const origin = "http://localhost:3000";
@@ -34,7 +33,7 @@ function fixture() {
 }
 
 const createTicket = (
-  app: ReturnType<typeof createApp>,
+  app: ReturnType<typeof createClientApp>,
   body: { product?: string; userId?: string },
   headers = { origin },
   endpoint = "link-tickets",
@@ -48,7 +47,7 @@ const createTicket = (
 for (const endpoint of ["link-tickets", "browser-link-tickets"]) {
   test(`${endpoint} needs a verified session, a trusted origin and a known product`, async () => {
     const { deps, created } = fixture();
-    const app = createApp(deps);
+    const app = createClientApp(deps);
     const create = (
       target: typeof app,
       body: { product?: string; userId?: string },
@@ -72,7 +71,7 @@ for (const endpoint of ["link-tickets", "browser-link-tickets"]) {
       destination: endpoint === "link-tickets" ? "desktop" : "web",
     });
 
-    const anonymous = createApp({
+    const anonymous = createClientApp({
       ...deps,
       scopes: createTestScopes({
         api: { getSession: async () => null, getActiveMemberRole: async () => ({ role: "owner" }) },
@@ -93,7 +92,7 @@ test("the start page redirects to Google with the state cookie, or shows an expi
       ? { url: "https://accounts.google.com/o/oauth2/v2/auth?state=s", cookies: [state] }
       : null;
   };
-  const app = createApp(deps);
+  const app = createClientApp(deps);
 
   // A browser navigation sends no Origin and no session cookie.
   const started = await app.request(`/api/v1/integrations/google/link/start?ticket=${ticket}`);

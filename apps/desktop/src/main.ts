@@ -1,5 +1,6 @@
 import * as agentWorkIPC from "@substrate/contracts/agent-work/ipc";
 import * as attentionIPC from "@substrate/contracts/desktop/attention-ipc";
+import * as compatibilityIPC from "@substrate/contracts/desktop/compatibility-ipc";
 import { desktopIdentity } from "@substrate/contracts/desktop/identity";
 import { handleBridge } from "@substrate/contracts/desktop/ipc";
 import { resolveDesktopLink } from "@substrate/contracts/desktop/links";
@@ -33,13 +34,14 @@ import { registerWindowBridge } from "./shell/title-bar/title-bar.ts";
 import { trustedSender } from "./shell/trusted-sender.ts";
 import { createShellWindow, configurePermissions } from "./shell/window.ts";
 import { desktopAPITransport } from "./transport/api-transport.ts";
+import { createDesktopCompatibility } from "./transport/compatibility.ts";
 import { configureProtocols } from "./transport/protocols/protocols.ts";
 import { publicConfigSchema, resolvePublicConfig } from "./transport/protocols/public-config.ts";
 import { emitToRenderer } from "./transport/realtime/events.ts";
 import { setupDesktopUpdates } from "./updates/desktop-updates.ts";
 import {
   app,
-  type BrowserWindow,
+  BrowserWindow,
   ipcMain,
   Menu,
   nativeImage,
@@ -102,6 +104,23 @@ function main() {
   let tray: Tray | undefined;
   let attentionSession: ReturnType<typeof createAttentionSession> | undefined;
   let quitting = false;
+  const compatibility = createDesktopCompatibility({
+    backend,
+    fetch: (url, init) => fetch(url, init),
+    changed: (state) => {
+      for (const window of BrowserWindow.getAllWindows())
+        emitToRenderer(window, compatibilityIPC.statusChannel, state, rendererURL);
+      if (state.status === "compatible" && !smokeTest && !quitting) {
+        attentionSession?.resume();
+        agentWork?.start();
+      }
+    },
+    suspend: async () => {
+      if (meetingWindow && !meetingWindow.isDestroyed()) meetingWindow.destroy();
+      attentionSession?.suspend();
+      await Promise.all([dictation?.cancel(), services?.shutdown()]);
+    },
+  });
   const loginArguments = process.defaultApp
     ? [
         process.platform === "win32"
@@ -141,7 +160,7 @@ function main() {
     clearingHttpCache(appSession, async () => {
       await stopSession();
       attentionSession?.resume();
-      if (!smokeTest) agentWork?.start();
+      if (!smokeTest && compatibility.available()) agentWork?.start();
       const contents = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined;
       if (contents && !contents.isDestroyed() && target(contents.getURL()) === "internal")
         contents.reload();
@@ -344,6 +363,9 @@ function main() {
         const installation = installationId(app.getPath("userData"));
         const accountsDirectory = join(app.getPath("userData"), "accounts");
         const fetchAPI = desktopAPITransport({
+          onIncompatible: compatibility.block,
+          blocked: compatibility.blocked,
+          available: compatibility.available,
           getCookie: () => authClient.getCookie(),
           authFetch: (path, options) => authClient.$fetch(path, options),
           installationId: installation,
@@ -369,6 +391,12 @@ function main() {
               onWake: () => void services?.meetingReminders?.refresh(),
             });
         services = composeDesktop({
+          blocked: () => !compatibility.available(),
+          onRealtimeIncompatible: compatibility.block,
+          onRealtimeHandshakeIncompatible: () => {
+            compatibility.invalidate();
+            void compatibility.check().catch(console.error);
+          },
           backend,
           accountsDirectory,
           fetchAPI,
@@ -417,6 +445,23 @@ function main() {
           pickWorkspace,
         });
         const composed = services;
+        const dispatchCompatibility = handleBridge(
+          compatibilityIPC.channel,
+          compatibilityIPC.methods,
+          {
+            get: () => compatibility.get(),
+            check: () => compatibility.check(),
+            reportIncompatible: (policy) => {
+              compatibility.block(policy);
+              return compatibility.get();
+            },
+          },
+        );
+        ipcMain.handle(compatibilityIPC.channel, (event, method, value) => {
+          if (!trustedSender(event, mainWindow?.webContents, rendererURL))
+            throw new Error("Compatibility unavailable.");
+          return dispatchCompatibility(method, value);
+        });
         const clearMeetingAlert = registerMeetingAlert({
           rendererURL,
           backend,
@@ -439,11 +484,12 @@ function main() {
             throw new Error("Realtime unavailable.");
           return dispatchRealtime(method, value);
         });
-        if (!smokeTest) agentWork.start();
+        void compatibility.check();
         ipcMain.handle(agentWorkIPC.channel, (event, method, value) => {
           if (!trustedSender(event, mainWindow?.webContents, rendererURL))
             throw new Error("Agent work unavailable.");
           if (!agentWork) throw new Error("Agent work unavailable.");
+          if (!compatibility.available()) throw new Error("Update the app to continue.");
           return agentWork.call(method, value);
         });
         const userSettings = createUserSettingsStore(
@@ -519,6 +565,8 @@ function main() {
         ipcMain.handle(harnessIPC.channel, (event, method, value) => {
           if (!trustedSender(event, mainWindow?.webContents, rendererURL))
             throw new HarnessCommandError("harness-unavailable", "Harness unavailable.");
+          if (!compatibility.available())
+            throw new HarnessCommandError("harness-unavailable", "Update the app to continue.");
           return dispatchHarness(method, value);
         });
         configureProtocols({
@@ -572,6 +620,7 @@ function main() {
         setupDesktopUpdates({
           enabled: !smokeTest,
           getWindow: () => mainWindow,
+          getWorkspaceWindows: () => (mainWindow ? [mainWindow] : []),
           showWindow,
           rendererURL,
           prepareInstall: shutdownForUpdate,

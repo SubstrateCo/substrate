@@ -67,7 +67,7 @@ export function errorCode(cause: unknown) {
  */
 function outage(cause: unknown) {
   const code = errorCode(cause);
-  if (code !== undefined) return transientHarnessCodes.has(code);
+  if (code !== undefined) return code === "CLIENT_INCOMPATIBLE" || transientHarnessCodes.has(code);
   return cause instanceof TypeError;
 }
 
@@ -568,6 +568,7 @@ export function createTurnExecutor(
     if (native.nativeSessionId) open.nativeSessionId = native.nativeSessionId;
     let opened;
     try {
+      if (context.transportAvailable?.() === false) return;
       opened = await context.harness.execute(open);
     } catch (error) {
       if (errorCode(error) === "resume-failed")
@@ -645,6 +646,7 @@ export function createTurnExecutor(
     };
     live.set(turn.id, state);
     try {
+      if (context.transportAvailable?.() === false) return;
       await context.harness.execute({
         type: "turn",
         organizationId: org,
@@ -697,10 +699,11 @@ export function createTurnExecutor(
   }
 
   function finishedStatus(state: LiveTurn, result: TurnResult): HostFinish["status"] {
+    if (state.stopping) return endedStatus(state.stopping);
     if (result.status === "completed" && state.reflection && !state.reflection.committed)
       return "failed";
     if (result.status === "completed") return "completed";
-    if (result.status === "failed" && !state.stopping)
+    if (result.status === "failed")
       return state.handoff || state.session.kind === "memory" ? "failed" : "needs_attention";
     return endedStatus(state.stopping);
   }
@@ -753,6 +756,9 @@ export function createTurnExecutor(
     if (completed) heldSessions.add(state.sessionId);
     try {
       const finished = state.released ? null : await reportEnd(state, input);
+      // Keep the unfinished attempt and its tool evidence for server-authoritative recovery.
+      // A rejected finish is not proof that the server ended this attempt.
+      if (!finished && context.transportAvailable?.() === false) return;
       const ended: TurnEventData["turn_finished"] = {
         status: finished?.status ?? status,
         outcome: input.outcome ?? null,
@@ -816,6 +822,7 @@ export function createTurnExecutor(
   }
 
   async function nudgeUnsentAnswer(state: LiveTurn, result: TurnResult) {
+    if (context.transportAvailable?.() === false) return false;
     const unsent =
       result.status === "completed" &&
       state.kind === "interactive" &&
@@ -1063,6 +1070,10 @@ export function createTurnExecutor(
   }
 
   return {
+    markStopping(interruption: TurnInterruption) {
+      for (const state of live.values()) state.stopping ??= interruption;
+      for (const turnId of starting.keys()) stopRequests.set(turnId, interruption);
+    },
     busy(agentId: string) {
       return (
         [...starting.values()].some((turn) => turn.userAgentId === agentId) ||

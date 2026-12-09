@@ -3,6 +3,9 @@ import {
   leaveDocument,
   registerUnsavedDraft,
   unsavedDraftNames,
+  registerDraftSource,
+  registerDraftConfirmation,
+  messageDraftText,
 } from "./unsaved-drafts";
 import { describe, expect, mock, test } from "bun:test";
 
@@ -48,6 +51,33 @@ describe("unsaved drafts", () => {
     expect(await confirmDiscardDrafts()).toBe(true);
     expect(ask).not.toHaveBeenCalled();
   });
+});
+
+test("unmounted conversation drafts prevent reload unless explicitly discarded", async () => {
+  const values = new Map([
+    ["conversation", "Unsent message"],
+    ["thread", "Unsent reply"],
+  ]);
+  const stop = registerDraftSource({ entries: () => [...values] });
+  const exits: string[] = [];
+  const location = {
+    reload: () => {
+      exits.push("reload");
+    },
+    assign: () => {},
+  };
+  const refuse = registerDraftConfirmation(async () => false);
+  expect(await leaveDocument(null, undefined, location)).toBe(false);
+  expect(exits).toEqual([]);
+  expect(messageDraftText()).toBe("Unsent message\n\nUnsent reply");
+  refuse();
+  const consent = registerDraftConfirmation(async () => true);
+  expect(await leaveDocument(null, undefined, location)).toBe(true);
+  expect(exits).toEqual(["reload"]);
+  // Consent does not erase text or send state if an update fails before it closes the page.
+  expect(values.get("conversation")).toBe("Unsent message");
+  consent();
+  stop();
 });
 
 describe("leaving the document", () => {

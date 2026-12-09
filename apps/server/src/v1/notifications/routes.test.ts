@@ -1,7 +1,6 @@
 import { defaultAccountNotificationPreferences } from "@substrate/contracts/notifications/preferences";
 
-import { createApp } from "../../app";
-import { appFixture, createTestScopes, scopeFixture } from "../../test-support";
+import { appFixture, createClientApp, createTestScopes, scopeFixture } from "../../test-support";
 import { expect, test } from "bun:test";
 
 const patch = (body: string) => ({
@@ -41,7 +40,7 @@ test("account settings use the verified account without an active workspace", as
       }),
     },
   });
-  const app = createApp(deps);
+  const app = createClientApp(deps);
   const read = await app.request("/api/v1/notifications/preferences");
   expect(await read.json()).toEqual({
     success: true,
@@ -58,7 +57,7 @@ test("account settings use the verified account without an active workspace", as
 test("account settings reject unknown fields and invalid schedules before the service", async () => {
   const deps = appFixture();
   deps.services.notificationPreferences.updateAccount = unreachable;
-  const app = createApp(deps);
+  const app = createClientApp(deps);
   for (const body of [
     { userId: "someone-else" },
     { schedule: { days: [1], start: 60, end: 60, timeZone: "UTC" } },
@@ -85,7 +84,7 @@ test("conversation settings take the conversation from the path and reject other
     calls.push({ conversationId, input });
     return { success: true, data: { level: "mentions", mutedUntil: null } };
   };
-  const app = createApp(deps);
+  const app = createClientApp(deps);
   const conversationId = "00000000-0000-4000-8000-000000000001";
   const path = `/api/v1/notifications/preferences/conversations/${conversationId}`;
   const saved = await app.request(

@@ -1,8 +1,7 @@
 import type { AppSettings } from "@substrate/contracts/apps";
 import { publicFailure, success } from "@substrate/contracts/result";
 
-import { createApp } from "../../app";
-import { appFixture, createTestScopes } from "../../test-support";
+import { appFixture, createClientApp, createTestScopes } from "../../test-support";
 import { describe, expect, test } from "bun:test";
 
 describe.each(["/api/v1", "/api/mobile"])("%s app settings", (prefix) => {
@@ -10,7 +9,7 @@ describe.each(["/api/v1", "/api/mobile"])("%s app settings", (prefix) => {
     const deps = appFixture();
     const settings: AppSettings = { organizationId: "org", enabledApps: ["messages", "agents"] };
     deps.services.organizations.apps = async () => success(settings);
-    const app = createApp(deps);
+    const app = createClientApp(deps);
     const response = await app.request(`${prefix}/organizations/apps?organizationId=org`);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(success(settings));
@@ -27,7 +26,7 @@ describe.each(["/api/v1", "/api/mobile"])("%s app settings", (prefix) => {
     deps.services.organizations.apps = async () => {
       throw new Error("must not reach service");
     };
-    const response = await createApp(deps).request(
+    const response = await createClientApp(deps).request(
       `${prefix}/organizations/apps?organizationId=org`,
     );
     expect(response.status).toBe(401);
@@ -42,7 +41,7 @@ describe.each(["/api/v1", "/api/mobile"])("%s app settings", (prefix) => {
     deps.services.organizations.updateApps = async () => {
       throw new Error("must not reach service");
     };
-    const response = await createApp(deps).request(`${prefix}/organizations/apps`, {
+    const response = await createClientApp(deps).request(`${prefix}/organizations/apps`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json", Origin: "http://localhost:3000" },
       body: JSON.stringify({ organizationId: "org", enabledApps: ["tasks"] }),
@@ -58,7 +57,7 @@ describe.each(["/api/v1", "/api/mobile"])("%s app settings", (prefix) => {
     const deps = appFixture();
     deps.services.organizations.apps = async () =>
       publicFailure("APP_DISABLED", "This app is disabled for this organization.");
-    const response = await createApp(deps).request(
+    const response = await createClientApp(deps).request(
       `${prefix}/organizations/apps?organizationId=org`,
     );
     expect(response.status).toBe(403);
