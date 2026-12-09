@@ -25,9 +25,16 @@ export default {
         "{src,scripts}/**/*.test.ts",
         "scripts/seed-calendar-e2e.ts",
         "scripts/start-integration.ts",
+        "sandbox/run.ts",
         "playwright.work-budget.config.ts",
       ],
-      project: ["src/**/*.{ts,tsx}", "scripts/**/*.ts", "integration/**/*.ts", "*.config.ts"],
+      project: [
+        "src/**/*.{ts,tsx}",
+        "scripts/**/*.ts",
+        "integration/**/*.ts",
+        "sandbox/**/*.ts",
+        "*.config.ts",
+      ],
       bun: true,
     },
     "apps/web": {
