@@ -11,6 +11,7 @@ import { WorkspaceTile } from "../workspace-tile";
 import { CreateOrganizationForm } from "./create-organization-form";
 import { SignOutButton } from "@/components/auth/sign-out/sign-out-button";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
 import { useDeclineInvitationConfirm } from "@/components/organizations/invitations/accept/use-decline-invitation";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,7 @@ export function OrganizationSelection({ destination = "/messages" }: { destinati
   const invitations = useQuery(userInvitationsQueryOptions());
   const now = useExpiryTime(invitations.data?.map((item) => item.expiresAt));
   const select = useActivateOrganization(destination);
+  const meetingOrganizationId = useMeetingWorkspace()?.selection?.organizationId;
   const decline = useDeclineInvitationConfirm();
   const pending = (resourceState(invitations).data ?? []).map((item) => ({
     ...item,
@@ -62,6 +64,11 @@ export function OrganizationSelection({ destination = "/messages" }: { destinati
 
   return (
     <AuthFrame title="Choose a workspace" actions={<SignOutButton />}>
+      {meetingOrganizationId && (
+        <p className="text-sm text-muted-foreground">
+          Leave or close your meeting before switching workspaces.
+        </p>
+      )}
       <CreateWorkspace
         collapsible={collapsible}
         loading={loading}
@@ -137,6 +144,7 @@ export function OrganizationSelection({ destination = "/messages" }: { destinati
           organizations={listed}
           loading={workspaces.status === "loading"}
           openingId={select.isPending ? select.variables : undefined}
+          meetingOrganizationId={meetingOrganizationId}
           firstChoiceRef={firstChoice}
           onSelect={(id) =>
             select.mutate(id, {
@@ -159,12 +167,14 @@ function WorkspaceList({
   organizations,
   loading,
   openingId,
+  meetingOrganizationId,
   firstChoiceRef,
   onSelect,
 }: {
   organizations: Workspace[];
   loading: boolean;
   openingId?: string;
+  meetingOrganizationId?: string;
   firstChoiceRef: RefObject<HTMLButtonElement | null>;
   onSelect: (id: string) => void;
 }) {
@@ -184,6 +194,8 @@ function WorkspaceList({
       >
         {(loading ? [undefined, undefined] : organizations).map((organization, index) => {
           const opening = organization !== undefined && openingId === organization.id;
+          const meetingBlocked =
+            !!meetingOrganizationId && organization?.id !== meetingOrganizationId;
           return (
             <li key={organization?.id ?? index}>
               <Item asChild size="xs">
@@ -191,7 +203,7 @@ function WorkspaceList({
                   ref={index === 0 ? firstChoiceRef : undefined}
                   type="button"
                   className="flex-nowrap text-left font-medium hover:bg-row-hover disabled:pointer-events-none disabled:opacity-60 aria-busy:opacity-100"
-                  disabled={loading || openingId !== undefined}
+                  disabled={loading || openingId !== undefined || meetingBlocked}
                   aria-label={loading ? "Loading workspace" : undefined}
                   aria-busy={opening}
                   onClick={() => organization && onSelect(organization.id)}

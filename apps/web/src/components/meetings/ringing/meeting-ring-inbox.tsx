@@ -2,13 +2,14 @@ import type { DesktopMeetingAlertAPI } from "@substrate/contracts/desktop/meetin
 import type { MeetingRing } from "@substrate/contracts/meetings";
 import { conversationName } from "@substrate/contracts/messaging/conversations";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 
 import { respondMeetingRing } from "@/api/meetings/rings";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { FloatingNotice } from "@/components/feedback/floating-notice";
+import { sameMeetingScope } from "@/components/meetings/conversation/meeting-scope";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
 import { useRingSound } from "@/components/meetings/ringing/use-ring-sound";
 import type { MeetingSoundController } from "@/components/meetings/sounds";
@@ -17,7 +18,7 @@ import { PersonAvatar } from "@/components/people/person-avatar";
 import { Button } from "@/components/ui/button";
 import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
 import { meetingRingInboxOptions, pendingMeetingRings } from "@/queries/meetings/rings";
-import { conversationsQueryOptions, loadConversation } from "@/queries/messaging/options";
+import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
 import { PhoneIncoming } from "lucide-react";
@@ -80,7 +81,7 @@ function PendingMeetingRing({
   onResponded: () => void;
 }) {
   const workspace = useMeetingWorkspace();
-  const client = useQueryClient();
+  const attemptedOpen = useRef(false);
   // The loaded Messages list usually has the channel; otherwise read only that conversation.
   const listed = useQuery({ ...conversationsQueryOptions(organizationId), enabled: false });
   const fromList = listed.data?.find((item) => item.id === ring.conversationId);
@@ -91,14 +92,16 @@ function PendingMeetingRing({
   const channel =
     fromList ??
     (selected.error ? undefined : selected.data?.find((item) => item.id === ring.conversationId));
+  useEffect(() => {
+    const canOpen = workspace && !workspace.selection && channel;
+    if (!canOpen || attemptedOpen.current) return;
+    // Open once per notice. Closing the preview must not make the same ring reopen it.
+    attemptedOpen.current = true;
+    workspace.openMeeting(organizationId, channel, ring.threadId, ring.callId);
+  }, [channel, organizationId, ring.callId, ring.threadId, workspace]);
   const respond = useMutation({
-    mutationFn: async (response: "accepted" | "declined") => {
-      await respondMeetingRing({ data: { organizationId, ringId: ring.id, response } });
-      if (response !== "accepted") return;
-      const conversation = await loadConversation(client, organizationId, ring.conversationId);
-      if (!conversation) throw new Error("This channel is no longer available.");
-      workspace?.openMeeting(organizationId, conversation, ring.threadId, ring.callId);
-    },
+    mutationFn: () =>
+      respondMeetingRing({ data: { organizationId, ringId: ring.id, response: "declined" } }),
     onSuccess: () => {
       workspace?.sounds.setRing(null);
       onResponded();
@@ -129,16 +132,26 @@ function PendingMeetingRing({
             variant="outline"
             size="sm"
             disabled={respond.isPending}
-            onClick={() => respond.mutate("declined")}
+            onClick={() => respond.mutate()}
           >
             Decline
           </Button>
           <Button
             size="sm"
-            disabled={respond.isPending || !!workspace?.selection}
+            disabled={
+              respond.isPending ||
+              !channel ||
+              (!!workspace?.selection &&
+                !sameMeetingScope(workspace.selection, {
+                  organizationId,
+                  conversationId: ring.conversationId,
+                  threadId: ring.threadId,
+                }))
+            }
             onClick={() => {
               void sounds?.activate();
-              respond.mutate("accepted");
+              if (channel)
+                workspace?.openMeeting(organizationId, channel, ring.threadId, ring.callId);
             }}
           >
             Review and join

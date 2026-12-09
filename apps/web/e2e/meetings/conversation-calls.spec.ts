@@ -76,7 +76,19 @@ for (const theme of reviewThemes("dark")) {
     expect(bounds?.y, "Start call is in the conversation header").toBeLessThan(180);
     await captureMeetingScreen(host.page, theme, "conversation-header-start-call");
     const hostMeeting = await openMeetingWindow(host.page, start);
+    const incomingPreview = reader.page.waitForEvent("popup");
     const joined = await joinFromPreview(hostMeeting);
+    const preview = await incomingPreview;
+    await expect(
+      reader.page
+        .getByRole("group", { name: "Conversation call", exact: true })
+        .getByRole("button", { name: "Return to call", exact: true }),
+    ).toBeEnabled();
+    await preview.getByRole("button", { name: "Cancel", exact: true }).click();
+    await reader.page
+      .getByRole("region", { name: "Incoming meeting call", exact: true })
+      .getByRole("button", { name: "Decline", exact: true })
+      .click();
     const call = joined.snapshot.call!;
     expect(call.scopeThreadId).toBeFalsy();
 
@@ -157,7 +169,10 @@ for (const theme of reviewThemes("dark")) {
         host.page,
         thread.getByRole("button", { name: "Start call", exact: true }),
       );
+      const incomingPreview = reader.page.waitForEvent("popup");
       const joined = await joinFromPreview(meeting);
+      const preview = await incomingPreview;
+      await preview.getByRole("button", { name: "Cancel", exact: true }).click();
       expect(joined.snapshot.call?.threadId).toBe(root.id);
       expect(joined.snapshot.call?.scopeThreadId).toBe(root.id);
       const chat = meeting.getByRole("complementary", { name: "Meeting chat", exact: true });

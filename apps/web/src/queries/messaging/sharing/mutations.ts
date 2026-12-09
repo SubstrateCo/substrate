@@ -7,6 +7,8 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 
+import { useContext } from "react";
+
 import { queryKeys } from "../../keys";
 import { invalidateTargets } from "../../targets";
 import {
@@ -16,6 +18,7 @@ import {
   removeSharing,
   shareOrganization,
 } from "@/api/messaging/sharing";
+import { MeetingOrganizationContext } from "@/lib/meetings/meeting-organization-context";
 import { organizationActivationOptions } from "@/queries/organizations/selection-mutations";
 
 type SharingAction =
@@ -74,5 +77,6 @@ export function useDeclineSharingInvitation(invitationId: string) {
 }
 
 export function useActivateSharingOrganization() {
-  return useMutation(organizationActivationOptions().openLinked);
+  const meetingOrganizationId = useContext(MeetingOrganizationContext);
+  return useMutation(organizationActivationOptions(undefined, meetingOrganizationId).openLinked);
 }

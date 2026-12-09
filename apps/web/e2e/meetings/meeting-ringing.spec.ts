@@ -73,10 +73,28 @@ for (const theme of reviewThemes("light")) {
       caller.page,
       caller.page.getByRole("button", { name: "Start call", exact: true }),
     );
+    const previewOpened = recipient.page.waitForEvent("popup");
+    let recipientJoins = 0;
+    recipient.page.context().on("request", (request) => {
+      if (
+        new URL(request.url()).pathname === "/api/v1/meetings/join" &&
+        request.method() === "POST"
+      )
+        recipientJoins++;
+    });
     await callerMeeting
       .getByRole("button", { name: "Join meeting", exact: true })
       .filter({ hasText: /^Join meeting$/ })
       .click();
+    const preview = await previewOpened;
+    await expect(preview.getByRole("button", { name: "Join meeting", exact: true })).toBeEnabled();
+    await expect(
+      preview.getByRole("button", { name: "Mute microphone", exact: true }),
+    ).toBeVisible();
+    await expect(
+      preview.getByRole("button", { name: "Turn camera on", exact: true }),
+    ).toBeVisible();
+    expect(recipientJoins, "Opening an incoming preview does not join the call").toBe(0);
     const room = callerMeeting.getByRole("region", {
       name: "Meeting in Partner planning",
       exact: true,
@@ -129,6 +147,7 @@ for (const theme of reviewThemes("light")) {
     await expect(incoming).toHaveCount(0);
     await expect(room.getByText(`${actors.member.name} declined.`, { exact: true })).toBeVisible();
     await expect(room.getByRole("button", { name: "Call again", exact: true })).toBeVisible();
+    await preview.close();
 
     await visit(recipient, other.id);
     const recipientMeeting = await openMeetingWindow(

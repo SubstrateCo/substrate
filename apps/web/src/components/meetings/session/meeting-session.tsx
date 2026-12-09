@@ -144,6 +144,16 @@ export function MeetingSession({
   const { devices, refresh: refreshDevices } = useMediaDevices();
   const preferences = useMediaDevicePreferences(userId);
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    void controller.setIntent("microphone", true).catch((failure) => {
+      setError(
+        meetingMediaError(
+          failure instanceof Error ? failure : new Error("Couldn’t enable your microphone."),
+          "microphone",
+        ),
+      );
+    });
+  }, [controller]);
   const windowVisible = useSyncExternalStore(
     subscribeVisibility,
     () => document.visibilityState === "visible",

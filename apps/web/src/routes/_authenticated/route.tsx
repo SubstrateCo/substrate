@@ -2,6 +2,7 @@ import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
 
 import { HarnessAuthUpdates } from "@/components/agents/sign-in/harness-auth-updates";
 import { DesktopUpdateNotice } from "@/components/desktop-updates/desktop-updates";
+import { MeetingWorkspaceProvider } from "@/components/meetings/meeting-workspace-provider";
 import { useMeetingWindowRoute } from "@/components/meetings/window/use-meeting-window-route";
 import { InstallAppNotice } from "@/components/pwa/install-app-notice";
 import { RealtimeConnection } from "@/components/realtime/realtime-connection";
@@ -44,7 +45,13 @@ function AuthenticatedLayout() {
           <InstallAppNotice />
         </>
       )}
-      <Outlet />
+      {meetingWindow ? (
+        <Outlet />
+      ) : (
+        <MeetingWorkspaceProvider key={session.user.id} userId={session.user.id}>
+          <Outlet />
+        </MeetingWorkspaceProvider>
+      )}
     </RealtimeConnection>
   );
 }
