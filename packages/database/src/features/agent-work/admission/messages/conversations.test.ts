@@ -30,6 +30,7 @@ test("a person's channel message, top-level or in a thread, reaches the agent su
     {
       source: "subscription_event",
       subscriptionId: subscription.id,
+      thread: { id: root.id, root: true },
       activityIds: [],
       messageIds: [root.id, reply.id],
       more: 0,

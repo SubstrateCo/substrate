@@ -55,6 +55,11 @@ export const agentWorkItems = pgTable(
       foreignColumns: [agentSessions.organizationId, agentSessions.userAgentId, agentSessions.id],
     }).onDelete("cascade"),
     unique("agent_work_items_dedupe_unique").on(table.userAgentId, table.dedupeKey),
+    uniqueIndex("agent_work_items_pending_thread_unique")
+      .on(table.sessionId, sql`(${table.sourceRef}->'thread'->>'id')`)
+      .where(
+        sql`${table.source} = 'subscription_event' AND ${table.status} = 'pending' AND ${table.turnId} IS NULL AND ${table.sourceRef}->'thread' IS NOT NULL AND ${table.sourceRef}->'thread'->>'sealed' IS NULL`,
+      ),
     uniqueIndex("agent_work_items_live_reflect_unique")
       .on(table.organizationId, table.userAgentId)
       .where(

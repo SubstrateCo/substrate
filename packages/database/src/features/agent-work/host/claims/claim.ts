@@ -1,6 +1,7 @@
 import {
   inboxLaneAgingMs,
   inboxLanes,
+  subscriptionEarliestStart,
   subscriptionTiming,
   triggerRegistry,
 } from "@substrate/contracts/agent-work";
@@ -26,7 +27,7 @@ import { sweepExpiredLeases } from "../leases/lease";
 import { leaseUntil } from "../leases/lease-time";
 import { hostTurns } from "../views";
 import { availableSlots } from "./execution-slots";
-import { and, eq, exists, inArray, isNull, lte, ne, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, lt, lte, ne, sql } from "drizzle-orm";
 
 export const deviceTurnCap = 3;
 const turnBatchLimit = 20;
@@ -56,8 +57,17 @@ function effectiveLane(item: ItemRow, now: Date) {
 function itemOrder(a: ItemRow, b: ItemRow) {
   const front =
     Number(b.status === "confirmed_unconsumed") - Number(a.status === "confirmed_unconsumed");
+  const aTime =
+    a.sourceRef.source === "subscription_event" && a.sourceRef.thread
+      ? a.deadlineAt
+      : a.availableAt;
+  const bTime =
+    b.sourceRef.source === "subscription_event" && b.sourceRef.thread
+      ? b.deadlineAt
+      : b.availableAt;
   return (
     front ||
+    aTime.getTime() - bTime.getTime() ||
     a.availableAt.getTime() - b.availableAt.getTime() ||
     a.createdAt.getTime() - b.createdAt.getTime() ||
     a.id.localeCompare(b.id)
@@ -134,6 +144,28 @@ export function itemsWithSessions(db: DatabaseExecutor) {
     .innerJoin(userAgents, eq(userAgents.id, agentWorkItems.userAgentId));
 }
 
+async function deferSubscriptionItems(
+  db: DatabaseExecutor,
+  sessionId: string,
+  earliestStart: Date,
+) {
+  await db
+    .update(agentWorkItems)
+    .set({
+      availableAt: earliestStart,
+      deadlineAt: sql`GREATEST(${agentWorkItems.deadlineAt}, ${earliestStart.toISOString()}::timestamptz)`,
+    })
+    .where(
+      and(
+        eq(agentWorkItems.sessionId, sessionId),
+        eq(agentWorkItems.source, "subscription_event"),
+        eq(agentWorkItems.status, "pending"),
+        isNull(agentWorkItems.turnId),
+        lt(agentWorkItems.availableAt, earliestStart),
+      ),
+    );
+}
+
 async function adoptHomeless(db: DatabaseExecutor, identity: ResolvedDeviceIdentity, now: Date) {
   const adopted = await db
     .update(userAgents)
@@ -203,6 +235,26 @@ export async function claimTurnIds(
     .where(claimableItem(db, identity, now))
     .for("update", { of: agentWorkItems, skipLocked: true });
   if (!rows.length) return done();
+  const subscriptionIds = [
+    ...new Set(
+      rows.flatMap(({ item }) =>
+        item.sourceRef.source === "subscription_event" ? [item.sourceRef.subscriptionId] : [],
+      ),
+    ),
+  ];
+  const subscriptions = new Map(
+    (subscriptionIds.length
+      ? await db
+          .select({
+            id: agentSubscriptions.id,
+            scope: agentSubscriptions.scope,
+            burstFullAt: agentSubscriptions.burstFullAt,
+          })
+          .from(agentSubscriptions)
+          .where(inArray(agentSubscriptions.id, subscriptionIds))
+      : []
+    ).map((row) => [row.id, row]),
+  );
   const blocked = new Set(
     (
       await db
@@ -253,7 +305,18 @@ export async function claimTurnIds(
     const folder = folderKey(group.session);
     if (busy.has(group.session.id)) continue;
     const rotation = group.items.find((item) => item.source === "epoch");
-    const batch = rotation ? [rotation] : group.items.slice(0, limit);
+    const thread = group.items[0]?.sourceRef;
+    const subscription =
+      thread?.source === "subscription_event" && subscriptions.get(thread.subscriptionId);
+    const earliestStart =
+      subscription && subscriptionEarliestStart(subscription.scope, subscription.burstFullAt);
+    if (!rotation && earliestStart && earliestStart > now) {
+      await deferSubscriptionItems(db, group.session.id, earliestStart);
+      continue;
+    }
+    let batch = group.items.slice(0, limit);
+    if (rotation) batch = [rotation];
+    else if (thread?.source === "subscription_event" && thread.thread) batch = [group.items[0]!];
     const interactive =
       group.session.kind !== "memory" &&
       !rotation &&
@@ -342,17 +405,21 @@ export async function claimTurnIds(
       userAgentId: group.session.userAgentId,
       ...slots,
     });
+    const submitted: Parameters<typeof setItemStatus>[3] = { turnId: turn.id, held: false };
+    // A returned batch stays frozen. New events belong to the next collection.
+    if (thread?.source === "subscription_event" && thread.thread && !rotation)
+      submitted.sourceRef = { ...thread, thread: { ...thread.thread, sealed: true } };
     await setItemStatus(
       db,
       batch.map((item) => item.id),
       "submit",
-      { turnId: turn.id, held: false },
+      submitted,
     );
     await setSessionStatus(db, group.session.id, "work", now);
     const fired = batch.find((item) => item.sourceRef.source === "subscription_event")?.sourceRef;
     if (fired?.source === "subscription_event") {
       subscriptionFired = true;
-      await db
+      const [subscription] = await db
         .update(agentSubscriptions)
         .set({ lastFiredAt: now, burstFullAt: takeBurst(now) })
         .where(
@@ -360,7 +427,11 @@ export async function claimTurnIds(
             eq(agentSubscriptions.id, fired.subscriptionId),
             eq(agentSubscriptions.userAgentId, group.session.userAgentId),
           ),
-        );
+        )
+        .returning();
+      const earliestStart =
+        subscription && subscriptionEarliestStart(subscription.scope, subscription.burstFullAt);
+      if (earliestStart) await deferSubscriptionItems(db, group.session.id, earliestStart);
     }
     free--;
     claimed.push(turn.id);

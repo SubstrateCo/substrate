@@ -98,7 +98,10 @@ test("updating a thread filter changes only that filter and null restores whole-
   expect((await x.items())[0]!.sourceRef).toMatchObject({ messageIds: [reply.id] });
   await x.run((db) => updateSubscription(db, updated, { threadId: null }, "owner"));
   const top = await x.post({ userId: "bob" }, "Now watched too");
-  expect((await x.items())[0]!.sourceRef).toMatchObject({ messageIds: [reply.id, top.id] });
+  expect((await x.items()).map((item) => item.sourceRef)).toEqual([
+    expect.objectContaining({ messageIds: [reply.id], thread: { id: second.id, root: false } }),
+    expect.objectContaining({ messageIds: [top.id], thread: { id: top.id, root: true } }),
+  ]);
 });
 
 test("changing a thread filter validates the new root and refuses a target already watched", async () => {

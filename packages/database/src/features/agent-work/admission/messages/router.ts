@@ -93,7 +93,13 @@ async function admitConversationMessage(
     )
     .map((subscription) => ({
       subscription,
-      events: [{ messageId: message.id, conversationId: message.conversationId }],
+      events: [
+        {
+          messageId: message.id,
+          conversationId: message.conversationId,
+          threadId: message.threadId,
+        },
+      ],
     }));
   if (!matches.length) return [];
   const hops = await eventAgentHops(db, writer, message.originTurnId);

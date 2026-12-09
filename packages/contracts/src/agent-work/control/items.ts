@@ -44,6 +44,13 @@ const inboxSourceRefSchema = z.discriminatedUnion("source", [
   z.strictObject({
     source: z.literal("subscription_event"),
     subscriptionId: ref,
+    thread: z
+      .strictObject({
+        id: ref,
+        root: z.boolean(),
+        sealed: z.literal(true).optional(),
+      })
+      .optional(),
     activityIds: z.array(ref).max(subscriptionLimits.eventIds),
     messageIds: z.array(ref).max(subscriptionLimits.eventIds),
     more: z.number().int().min(0),

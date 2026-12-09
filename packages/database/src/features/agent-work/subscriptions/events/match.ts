@@ -20,6 +20,7 @@ import { agentWorkItems } from "../../queue/work-items.schema";
 import { conversationPairKey, pairKey, readablePairs, visibleConversationPairs } from "../access";
 import { ensureResponsibleSubscription, type SubscriptionRow } from "../subscriptions";
 import { agentSubscriptions } from "../subscriptions.schema";
+import { claimSubscriptionMessage } from "./message-receipts";
 import { and, eq, getTableName, inArray, or, sql } from "drizzle-orm";
 
 /** The record an event is about, with what decides which subscriptions cover it. */
@@ -240,7 +241,7 @@ export async function eventAgentHops(
 }
 
 /** What a matched event is about: a record, or a channel or group conversation. */
-type MatchedEvent = { activityId?: string; messageId?: string } & (
+type MatchedEvent = { activityId?: string; messageId?: string; threadId?: string | null } & (
   | { entityId: string; conversationId?: undefined }
   | { conversationId: string; entityId?: undefined }
 );
@@ -300,9 +301,24 @@ export async function admitSubscriptionMatches(
         : readable.has(pairKey({ actorEntityId, entityId: event.entityId })),
     );
     if (!visible.length) continue;
-    triggers.push({
-      count: visible.length,
-      trigger: {
+    const groups = new Map<string, MatchedEvent[]>();
+    for (const event of visible) {
+      if (
+        subscription.scope === "conversation" &&
+        event.messageId &&
+        !(await claimSubscriptionMessage(db, subscription, event.messageId))
+      )
+        continue;
+      const key =
+        subscription.scope === "conversation" && event.messageId
+          ? (event.threadId ?? event.messageId)
+          : "";
+      const group = groups.get(key) ?? [];
+      group.push(event);
+      groups.set(key, group);
+    }
+    for (const [threadId, events] of groups) {
+      const trigger: SubscriptionTrigger = {
         type: "subscription",
         subscription: {
           ...subscription,
@@ -311,11 +327,17 @@ export async function admitSubscriptionMatches(
             threadId: subscription.destinationThreadId,
           },
         },
-        activityIds: visible.flatMap((event) => event.activityId ?? []),
-        messageIds: visible.flatMap((event) => event.messageId ?? []),
+        activityIds: events.flatMap((event) => event.activityId ?? []),
+        messageIds: events.flatMap((event) => event.messageId ?? []),
         agentHops,
-      },
-    });
+      };
+      if (threadId)
+        trigger.thread = {
+          id: threadId,
+          root: events.some((event) => event.messageId === threadId),
+        };
+      triggers.push({ count: events.length, trigger });
+    }
   }
   if (!triggers.length) return [];
   const { items, hints } = await admit(

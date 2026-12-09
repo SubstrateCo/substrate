@@ -3,6 +3,15 @@
 This file records each performance decision: what changed, why, and the numbers before and after.
 Add an entry here in the same change as any new performance work.
 
+## 2026-12-08: Conversation subscription batches per watched thread
+
+Conversation subscriptions collect roots for 10 seconds of quiet, capped at one minute, and follow-up replies for 60 seconds of quiet, capped at three minutes. Each watched thread has its own batch; the reporting destination does not select the batch. Record and discussion subscriptions and explicit owner-request routing keep their existing behavior. No text classifier or extra model call decides whether to collect a reply.
+
+- Workflow: two replies in one thread at 0 and 25 seconds, with an idle agent and a full subscription burst. The old 10-second cadence allowed **2 turns** (derived from the previous timing and claim behavior); the regression test measures **0 turns at 10 and 35 seconds, then 1 turn at 85 seconds containing both IDs**. The test fails on the old implementation at its first zero-turn assertion.
+- Measured in `packages/database/src/features/agent-work/subscriptions/events/conversation-batches.test.ts`: separate threads do not postpone each other; replies cannot extend collection past three minutes; concurrent events preserve all IDs in one collecting batch; live and recovered batches stay frozen; four ready threads consume the three-turn burst and retain the fourth until refill. Rate limits and session occupancy can delay execution beyond collection deadlines.
+- Costs accepted: one request-ledger receipt per conversation subscription/message, including IDs omitted by the existing 50-ID payload cap; a partial unique index for collecting thread batches; one batched current-subscription read on claims containing subscription events; and guarded timing updates for pending batches when the burst is exhausted. Receipts use the existing ledger and organization cascade, not a new history table. The next-run view returns only the earliest pending batch per subscription.
+- Trade-off: follow-up handling is slower, and independent roots can require more turns than the old channel-wide mixed batch. This change reduces repeated follow-up activations, not all possible channel traffic. Rejected a channel-wide slowdown and semantic/keyword filtering because they delay unrelated reports or risk dropping useful evidence. Production turn savings and Electron behavior remain unmeasured.
+
 ## 2026-12-08: Session cache isolation during organization switching
 
 The API session cache now reuses a token's entry only when the request's full cookie header also matches. A request from the old document can arrive after the switch's invalidation and refill the cache from its old `session_data` cookie. Previously the new document reused that old organization and was redirected to the workspace picker.

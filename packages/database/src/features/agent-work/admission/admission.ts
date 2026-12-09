@@ -126,6 +126,7 @@ export type SubscriptionTrigger = {
   };
   activityIds: string[];
   messageIds: string[];
+  thread?: { id: string; root: boolean };
   /** The agent-to-agent hops that led to the events. 0: a person wrote them. */
   agentHops: number;
 };
@@ -380,10 +381,16 @@ function decideSubscription(trigger: SubscriptionTrigger): AdmissionDecision {
     { activityIds: [], messageIds: [], more: 0 },
     { activityIds: trigger.activityIds, messageIds: trigger.messageIds },
   );
+  const sourceRef: Extract<InboxSourceRef, { source: "subscription_event" }> = {
+    source: "subscription_event",
+    subscriptionId: subscription.id,
+    ...listed,
+  };
+  if (trigger.thread) sourceRef.thread = trigger.thread;
   return {
     type: "admit",
     source: "subscription_event",
-    sourceRef: { source: "subscription_event", subscriptionId: subscription.id, ...listed },
+    sourceRef,
     session: {
       key: sessionKeys.subscription(subscription.id),
       kind: "subscription",

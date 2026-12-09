@@ -9,7 +9,7 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentTurns } from "../turns/turns.schema";
 import type { SubscriptionRow } from "./subscriptions";
-import { and, eq, exists, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, exists, inArray, isNull, sql } from "drizzle-orm";
 
 type NextRun = SubscriptionView["nextRun"];
 
@@ -37,7 +37,7 @@ export async function subscriptionNextRuns(
   if (!heard.length) return new Map<string, NextRun>();
   const subscriptionId = sql<string>`${agentWorkItems.sourceRef}->>'subscriptionId'`;
   const pending = await db
-    .select({
+    .selectDistinctOn([subscriptionId], {
       subscriptionId,
       availableAt: agentWorkItems.availableAt,
       running: sql<boolean>`${exists(
@@ -64,7 +64,8 @@ export async function subscriptionNextRuns(
           heard.map((row) => row.id),
         ),
       ),
-    );
+    )
+    .orderBy(subscriptionId, asc(agentWorkItems.availableAt));
   const byId = new Map(heard.map((row) => [row.id, row]));
   return new Map(
     pending.map((item) => [

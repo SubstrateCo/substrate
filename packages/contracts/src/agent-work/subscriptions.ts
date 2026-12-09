@@ -60,6 +60,9 @@ export const subscriptionTiming = {
   debounceMs: 10 * second,
   /** The latest start after the batch's first event, unless the rate limit is later. */
   batchWindowMs: minute,
+  /** Follow-up messages collect longer, independently for each watched thread. */
+  replyDebounceMs: minute,
+  replyBatchWindowMs: 3 * minute,
   /** Turns a subscription may start back to back before the rate limit slows it. */
   burst: 3,
   /** The time the rate limit takes to give back one turn of the burst. */
