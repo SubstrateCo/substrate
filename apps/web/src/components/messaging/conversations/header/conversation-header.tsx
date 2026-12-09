@@ -116,7 +116,6 @@ function MemberList({
   listRef,
   listClassName,
 }: MemberListProps & { listRef?: RefObject<HTMLUListElement | null>; listClassName?: string }) {
-  const label = memberCountLabel(members.length);
   const [query, setQuery] = useState("");
   // Mounted only while the list is open, so presence is watched only then.
   const people = members
@@ -143,10 +142,11 @@ function MemberList({
   });
   return (
     <>
-      <div className="grid gap-2 border-b px-3 py-2">
-        <p className="text-xs font-medium text-muted-foreground">{label}</p>
-        {long && <PeopleFilter label="Filter members" value={query} onChange={setQuery} />}
-      </div>
+      {long && (
+        <div className="grid gap-2 border-b px-3 py-2">
+          <PeopleFilter label="Filter members" value={query} onChange={setQuery} />
+        </div>
+      )}
       <ul ref={listRef} tabIndex={-1} className={cn("p-1 outline-none", listClassName)}>
         {groups.flatMap(({ org, owners }) => [
           <li key={org.id} className="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground">
