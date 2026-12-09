@@ -1,5 +1,29 @@
-import { prepareBrowserRecovery } from "./register";
+import { browserUpdates, prepareBrowserRecovery, registerServiceWorker } from "./register";
 import { expect, mock, test } from "bun:test";
+
+test("a first worker installation is not advertised as an update to an existing app", async () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  let controller: object | null = null;
+  const serviceWorker = {
+    get controller() {
+      return controller;
+    },
+    register: async () => ({ waiting: {}, addEventListener: () => {} }),
+  };
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { serviceWorker } });
+  try {
+    registerServiceWorker();
+    await Promise.resolve();
+    expect(browserUpdates.getSnapshot()).toBe("idle");
+    controller = {};
+    registerServiceWorker();
+    await Promise.resolve();
+    expect(browserUpdates.getSnapshot()).toBe("ready");
+  } finally {
+    if (previous) Object.defineProperty(globalThis, "navigator", previous);
+    else Reflect.deleteProperty(globalThis, "navigator");
+  }
+});
 
 function recovery() {
   const values = new Map<string, string>();

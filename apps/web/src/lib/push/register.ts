@@ -27,7 +27,7 @@ export function registerServiceWorker() {
     .then((worker) => {
       registration = worker;
       const waiting = () => {
-        if (worker.waiting) publish("ready");
+        if (worker.waiting && navigator.serviceWorker.controller) publish("ready");
       };
       waiting();
       worker.addEventListener("updatefound", () => {
