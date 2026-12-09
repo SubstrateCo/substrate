@@ -1,4 +1,11 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type RefObject,
+} from "react";
 
 import type { PanelSectionId, RecordPanelType, SectionState } from "@/lib/records/panel-sections";
 
@@ -15,6 +22,9 @@ export type RecordPanel = {
   /** Where empty sections put tools that are not about adding, such as following the record. */
   toolBar: HTMLElement | null;
   setToolBar: (element: HTMLElement | null) => void;
+  menuTrigger: RefObject<HTMLButtonElement | null>;
+  discussionBar: HTMLElement | null;
+  setDiscussionBar: (element: HTMLElement | null) => void;
   fileDrop: FileDrop | null;
   registerFileDrop: (drop: FileDrop) => () => void;
 };

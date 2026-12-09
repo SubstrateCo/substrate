@@ -5,7 +5,7 @@ import { cn } from "cn";
 import { Popover as PopoverPrimitive } from "radix-ui";
 
 const popoverVariants = cva(
-  "z-50 flex origin-(--radix-popover-content-transform-origin) flex-col rounded-lg bg-popover text-sm text-popover-foreground shadow-floating ring-1 ring-foreground/10 outline-hidden duration-150 ease-out data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 data-closed:animate-out data-closed:duration-100 data-closed:fade-out-0 data-closed:zoom-out-97",
+  "z-50 flex origin-(--radix-popover-content-transform-origin) flex-col rounded-lg bg-popover text-sm text-popover-foreground shadow-floating ring-1 ring-foreground/10 outline-hidden duration-150 ease-out data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-97",
   {
     variants: {
       variant: {
@@ -32,12 +32,14 @@ function PopoverContent({
   align = "center",
   sideOffset = 4,
   variant,
+  forceMount,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content> & VariantProps<typeof popoverVariants>) {
   return (
-    <PopoverPrimitive.Portal>
+    <PopoverPrimitive.Portal forceMount={forceMount}>
       <PopoverPrimitive.Content
         data-slot="popover-content"
+        forceMount={forceMount}
         align={align}
         sideOffset={sideOffset}
         className={cn(popoverVariants({ variant }), className)}

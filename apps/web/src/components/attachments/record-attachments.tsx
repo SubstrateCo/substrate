@@ -135,7 +135,7 @@ export function RecordAttachments({
           canEdit && (
             <>
               <AttachFilesButton compact disabled={!canPick} onFiles={uploads.add} />
-              <AttachSavedFile recordId={entityId} disabled={!canPick} />
+              <AttachSavedFile compact recordId={entityId} disabled={!canPick} />
             </>
           )
         }

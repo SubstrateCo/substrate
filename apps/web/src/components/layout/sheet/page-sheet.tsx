@@ -42,11 +42,13 @@ export function PageSheet({
   onOpenChange,
   label,
   children,
+  className,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   label: string;
   children: ReactNode;
+  className?: string;
 }) {
   const suspended = useContext(PageSheetSuspendedContext);
   const open = requestedOpen && !suspended;
@@ -76,7 +78,10 @@ export function PageSheet({
             showCloseButton={false}
             aria-describedby={undefined}
             aria-modal={!wide || undefined}
-            className="@container w-full max-sm:overflow-hidden lg:w-xl lg:max-w-full"
+            className={cn(
+              "@container w-full max-sm:overflow-hidden lg:w-xl lg:max-w-full",
+              className,
+            )}
             onOpenAutoFocus={(event) => {
               opener.current = document.activeElement;
               outside.current = false;

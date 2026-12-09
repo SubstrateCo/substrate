@@ -64,6 +64,10 @@ export const preferences = {
       format: "text",
     },
   ),
+  taskDescriptionExpanded: definePreference("substrate:tasks:description-expanded", {
+    schema: z.boolean(),
+    fallback: false,
+  }),
   archivedProjectsOpen: definePreference("substrate:tasks:archived-projects-open", {
     schema: z.boolean(),
     fallback: false,

@@ -15,6 +15,7 @@ export function CopyButton({
   errorMessage = "Couldn’t copy",
   size = "xs",
   grouped = false,
+  labelled = false,
 }: {
   onCopy: () => void | Promise<void>;
   label: string;
@@ -22,6 +23,7 @@ export function CopyButton({
   errorMessage?: string;
   size?: ComponentProps<typeof Button>["size"];
   grouped?: boolean;
+  labelled?: boolean;
 }) {
   const toastId = useId();
   const [copied, setCopied] = useState(false);
@@ -66,6 +68,7 @@ export function CopyButton({
           )}
         />
       </span>
+      {labelled && label}
     </Button>
   );
 

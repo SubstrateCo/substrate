@@ -117,17 +117,18 @@ function RecordSheetLayout({
   children,
   loadingLabel,
 }: RecordLayoutProps & { label: string }) {
+  const taskPanel = useRecordPanel()?.type === "task";
   const body = (
     <PanelDropZone>
       <div className="grid min-w-0 gap-8 wrap-anywhere">
-        <div className="grid min-w-0 gap-6">
+        <div className={taskPanel ? "grid min-w-0 gap-4" : "grid min-w-0 gap-6"}>
           {title ?? (
             <RecordTitle name={name} archived={archived}>
               {summary}
             </RecordTitle>
           )}
           {properties}
-          <RecordPanelBar />
+          {!taskPanel && <RecordPanelBar />}
         </div>
         {children}
       </div>
@@ -138,21 +139,22 @@ function RecordSheetLayout({
       <PageSheetHeader
         title={headerTitle ?? label}
         actions={
-          tools && (
+          (tools || taskPanel) && (
             <>
-              {tools.edit && (
+              {taskPanel && <RecordPanelBar>{tools?.menu}</RecordPanelBar>}
+              {tools?.edit && (
                 <IconAction label="Edit" onClick={tools.edit.onEdit} disabled={tools.edit.disabled}>
                   <Pencil aria-hidden="true" />
                 </IconAction>
               )}
-              {tools.open}
-              {tools.menu}
+              {tools?.open}
+              {!taskPanel && tools?.menu}
             </>
           )
         }
       />
       {notice}
-      <PageSheetBody>
+      <PageSheetBody className={taskPanel ? "px-6 py-6 max-sm:px-4" : undefined}>
         {loadingLabel ? (
           <RecordLoadingStatus label={loadingLabel}>{body}</RecordLoadingStatus>
         ) : (

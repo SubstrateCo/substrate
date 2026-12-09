@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 
 import { RecordPanelContext, type FileDrop, type RecordPanel } from "./record-panel-context";
 import { preferences, usePreference } from "@/lib/device-preferences";
@@ -20,6 +20,8 @@ export function RecordPanelProvider({
   const saved = usePreference(preferences.recordPanelSections);
   const [addBar, setAddBar] = useState<HTMLElement | null>(null);
   const [toolBar, setToolBar] = useState<HTMLElement | null>(null);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
+  const [discussionBar, setDiscussionBar] = useState<HTMLElement | null>(null);
   const [fileDrop, setFileDrop] = useState<FileDrop | null>(null);
   const registerFileDrop = useCallback((drop: FileDrop) => {
     setFileDrop(() => drop);
@@ -35,6 +37,9 @@ export function RecordPanelProvider({
     setAddBar,
     toolBar,
     setToolBar,
+    menuTrigger,
+    discussionBar,
+    setDiscussionBar,
     fileDrop,
     registerFileDrop,
   };
