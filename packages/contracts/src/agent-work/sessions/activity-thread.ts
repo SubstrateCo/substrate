@@ -5,5 +5,5 @@ export function activityThreadId(
   source: { threadId: string | null } | null | undefined,
 ) {
   if (output) return output.threadId;
-  return source?.threadId ?? fallback;
+  return source ? source.threadId : fallback;
 }
