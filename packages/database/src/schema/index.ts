@@ -25,6 +25,7 @@ export * from "../features/messaging/schema";
 export * from "../features/messaging/sharing.schema";
 export * from "../features/messaging/discussion-agents.schema";
 export * from "../features/meetings/schema";
+export * from "../features/meetings/usage.schema";
 export * from "../features/meetings/rings/rings.schema";
 export * from "../features/projects/schema";
 export * from "../features/tasks/tasks.schema";

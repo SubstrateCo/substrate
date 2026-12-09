@@ -1,7 +1,11 @@
 import { previewObjectKey } from "@substrate/database/storage";
 import { createStorageRepository } from "@substrate/database/trusted";
 
-import { organization, storageCandidates } from "../../../../../packages/database/src/schema";
+import {
+  meetingUsageSessions,
+  organization,
+  storageCandidates,
+} from "../../../../../packages/database/src/schema";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import { organizationPurgeFixture } from "../../../../../packages/database/src/testing/organization-purge";
 import type { CommittedPublisher } from "../../shared/committed";
@@ -92,6 +96,21 @@ test("a purge releases the call media, then deletes the rows and every object", 
   expect(state.removed).not.toContain(fixture.files.fileB.objectKey);
   // Nothing is left for the storage cleanup.
   expect(await candidates()).toEqual([]);
+  expect(
+    await f.db
+      .select({
+        sessionId: meetingUsageSessions.sessionId,
+        endedAt: meetingUsageSessions.endedAt,
+      })
+      .from(meetingUsageSessions)
+      .where(eq(meetingUsageSessions.organizationId, f.orgB)),
+  ).toEqual(
+    expect.arrayContaining([
+      { sessionId: "sfu-b-in-a", endedAt: expect.any(Date) },
+      { sessionId: "sfu-b-host", endedAt: null },
+      { sessionId: "sfu-b-joins-a-start", endedAt: expect.any(Date) },
+    ]),
+  );
 });
 
 test("a release that fails stops the purge before any row goes", async () => {

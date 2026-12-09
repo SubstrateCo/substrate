@@ -124,7 +124,7 @@ export function createPartytracksService({
         try {
           const sessionId = await provider.createSession();
           await repository
-            .attachSession(reserved.connection.id, reserved.operationId, sessionId)
+            .attachSession(reserved.connection.id, reserved.operationId, sessionId, provider.appId)
             .then(publish);
           await repository
             .finish(

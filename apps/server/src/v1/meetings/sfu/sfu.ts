@@ -85,6 +85,7 @@ export function createCloudflareSfu(config: MeetingSfuConfig, request: MeetingFe
     }
   }
   return {
+    appId: config.appId,
     async createSession() {
       // Create without SDP: a lost response cannot leave an untracked media publication.
       const result = await call("new", "POST");

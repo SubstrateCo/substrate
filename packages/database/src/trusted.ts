@@ -89,6 +89,7 @@ export {
   finishMeetingTurnCleanup,
 } from "./features/meetings/repository";
 export { liveMeetingOf, usersInCall } from "./features/meetings/presence";
+export { endMeetingUsageSessions } from "./features/meetings/usage";
 export {
   endOrganizationMeetings,
   purgeOrganization,

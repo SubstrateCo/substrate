@@ -396,7 +396,12 @@ export async function organizationPurgeFixture(f: Fixture) {
     };
     const reserved = await repository.reserve(input, "connect", undefined, "send");
     providerSessionIds.push(`sfu-${label}`);
-    await repository.attachSession(reserved.connection.id, reserved.operationId, `sfu-${label}`);
+    await repository.attachSession(
+      reserved.connection.id,
+      reserved.operationId,
+      `sfu-${label}`,
+      "test",
+    );
     await repository.finish(
       { ...input, connectionId: reserved.connection.id },
       reserved.operationId,

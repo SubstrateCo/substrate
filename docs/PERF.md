@@ -89,6 +89,14 @@ the constraints below explain choices that are easy to undo by mistake.
 - Local turn transcripts are pruned after **90 days**, but live/unfinished turns and each agent's newest turn stay. Keeping the newest prevents SQLite rowid reuse from moving transcript and memory cursors backward.
 - Local transcript/cursor caches assume one store writer per account database. Do not add another writer without revisiting that assumption.
 
+### Meeting usage analytics
+
+- Run the Railway function daily at **02:00 UTC**, after a full UTC day of provider settling. Do not add an API-server analytics timer; keep the Cloudflare analytics token on the function only.
+- A settled day costs **1 SFU query**, plus **1 TURN total and 1 TURN query per organization** when configured. Catch-up is capped at seven days per invocation; an idle invocation makes no provider requests. Evidence: `.railway/functions/meeting-usage.test.ts`.
+- Preserve session-to-organization attribution after live media cleanup. Advance the leased cursor and delete ended mappings only after PostHog acknowledges every event. Failure retains attribution; stable event UUIDs make retries deduplicable.
+- Emit organization/service usage and account reconciliation separately, in batches of at most **500 events**, with UTC `usage_start`/`usage_end` bounds. Personless events use `organization_id` for breakdowns, not native group counts. SFU/TURN estimates may overlap; never sum them as invoice charges. Sampling and attribution gaps stay visible.
+- The function is a single source file with native Bun SQL/fetch and no public endpoint. Its PostgreSQL tests are in `packages/database/src/features/meetings/usage.test.ts`; Railway source-size and dependency constraints are tested in `.railway/railway.test.ts`.
+
 ## Agent host and subscriptions
 
 - With live realtime, host reconciliation uses a **120 s busy / 5-minute idle** backstop; without it, 30 s. Lost steering or work hints can wait for those backstops. Do not shorten them without measuring the idle cost.

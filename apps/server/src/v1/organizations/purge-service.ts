@@ -1,6 +1,7 @@
 import { previewObjectKey } from "@substrate/database/storage";
 import {
   endOrganizationMeetings,
+  endMeetingUsageSessions,
   purgeOrganization,
   type Database,
   type MeetingRelease,
@@ -40,7 +41,11 @@ export function createOrganizationPurgeService(deps: {
       ...(ice?.revoke ? media.turnUsernames.map((username) => ice.revoke!(username)) : []),
       // A retired session closes every track it still has; a session already gone counts.
       ...(sfu
-        ? media.providerSessionIds.map((id) => cleanupSfuConnection(sfu, id, [], true, false))
+        ? media.providerSessionIds.map(async (id) => {
+            const result = await cleanupSfuConnection(sfu, id, [], true, false);
+            if (result.sessionGone) await endMeetingUsageSessions(deps.db, [id]);
+            return result;
+          })
         : []),
     ]);
     return results.filter((result) => result.status === "rejected").length;

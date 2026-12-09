@@ -79,6 +79,40 @@ export interface AnalyticsEventProperties {
   };
 }
 
+/** Organization/provider usage from infrastructure jobs, not actions attributed to a user. */
+interface MeetingUsageWindow {
+  report_id: string;
+  usage_start: string;
+  /** Exclusive UTC end of the measured window. */
+  usage_end: string;
+  usage_source: "cloudflare";
+  is_estimated: true;
+}
+
+export interface InfrastructureAnalyticsEventProperties {
+  meeting_usage_recorded: MeetingUsageWindow & {
+    organization_id: string;
+    service: "sfu" | "turn";
+    egress_bytes: number;
+    ingress_bytes: number;
+    audio_egress_bytes: number | null;
+    video_egress_bytes: number | null;
+    other_egress_bytes: number | null;
+    estimated_cost_usd_before_allowance: number;
+    rate_usd_per_gb: number;
+  };
+  meeting_usage_reported: MeetingUsageWindow & {
+    cloudflare_account_id: string;
+    cloudflare_app_id: string;
+    cloudflare_turn_key_id: string | null;
+    sfu_total_egress_bytes: number;
+    turn_total_egress_bytes: number | null;
+    unmapped_sfu_egress_bytes: number;
+    sfu_reconciliation_gap_bytes: number;
+    turn_reconciliation_gap_bytes: number | null;
+  };
+}
+
 interface AnalyticsContext {
   id: string;
   timestamp: Date;

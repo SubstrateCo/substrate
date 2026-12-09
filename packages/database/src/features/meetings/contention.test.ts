@@ -109,6 +109,7 @@ test("twelve participants, snapshot observers, ringing and atomic revocation com
       allocation.connection.id,
       allocation.operationId,
       "cleanup-survives-contention",
+      "test",
     );
     await bob.repositories.meetings.finish(
       { ...heartbeat(bob), connectionId: allocation.connection.id },

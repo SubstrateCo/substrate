@@ -100,7 +100,7 @@ export function createMeetingService({
       if (!sessionId) {
         sessionId = await provider.createSession();
         await repository
-          .attachSession(reserved.connection.id, operationId, sessionId)
+          .attachSession(reserved.connection.id, operationId, sessionId, provider.appId)
           .then(publish);
       }
       const tracks: SfuTrack[] = reserved.allocations.map((allocation) => {
@@ -257,7 +257,7 @@ export function createMeetingService({
         await scope.repositories.meetings.verifyAccess(input.conversationId, input.threadId);
         requireSfu();
         limitIce(scope.userId);
-        const issued = await ice.issue();
+        const issued = await ice.issue(scope.organizationId);
         try {
           const { replacedParticipantIds, ...joined } = await scope.repositories.meetings
             .join(input.conversationId, issued.username, input.threadId, input.callId)
@@ -281,7 +281,7 @@ export function createMeetingService({
         await requireSfuFor(scope, input.conversationId);
         const current = await scope.repositories.meetings.ice(input).then(publish);
         limitIce(scope.userId);
-        const issued = await ice.issue();
+        const issued = await ice.issue(scope.organizationId);
         try {
           // Keep the live credential usable if replacement issuance fails.
           if (current.turnUsername) await ice.revoke?.(current.turnUsername);
@@ -311,7 +311,12 @@ export function createMeetingService({
           if (!reserved.connection.sessionId) {
             const sessionId = await provider.createSession();
             await repository
-              .attachSession(reserved.connection.id, reserved.operationId, sessionId)
+              .attachSession(
+                reserved.connection.id,
+                reserved.operationId,
+                sessionId,
+                provider.appId,
+              )
               .then(publish);
           }
           await repository

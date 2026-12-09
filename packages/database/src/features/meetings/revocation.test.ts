@@ -65,6 +65,7 @@ async function joinedPublisher(
     media.connectionId,
     reserved.operationId,
     "revoked-publisher-session",
+    "test",
   );
   await publisher.meetings.finish(media, reserved.operationId, [], false, "send");
   return media;

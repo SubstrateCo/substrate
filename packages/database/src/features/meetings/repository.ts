@@ -35,6 +35,7 @@ import {
   meetingEndpoints,
   meetingTracks,
 } from "./schema";
+import { meetingUsageSessions } from "./usage.schema";
 import {
   and,
   eq,
@@ -1287,22 +1288,44 @@ export function createMeetingRepository(
           ),
         );
     },
-    async attachSession(connectionId: string, operationId: string, sessionId: string) {
+    async attachSession(
+      connectionId: string,
+      operationId: string,
+      sessionId: string,
+      appId: string,
+    ) {
       // Persist even if revocation won. Cleanup must know every allocated session.
-      const [connection] = await db
-        .update(meetingConnections)
-        .set({
-          providerSessionId: sessionId,
-          cleanupAt: new Date(),
-        })
-        .where(
-          and(
-            eq(meetingConnections.id, connectionId),
-            eq(meetingConnections.operationId, operationId),
-            isNull(meetingConnections.providerSessionId),
-          ),
-        )
-        .returning();
+      const connection = await run(async (tx) => {
+        const [attached] = await tx
+          .update(meetingConnections)
+          .set({
+            providerSessionId: sessionId,
+            cleanupAt: new Date(),
+          })
+          .where(
+            and(
+              eq(meetingConnections.id, connectionId),
+              eq(meetingConnections.operationId, operationId),
+              isNull(meetingConnections.providerSessionId),
+            ),
+          )
+          .returning();
+        if (attached) {
+          const [endpoint] = await tx
+            .select({
+              organizationId: meetingEndpoints.actorOrganizationId,
+            })
+            .from(meetingEndpoints)
+            .where(eq(meetingEndpoints.id, attached.endpointId));
+          if (!endpoint) throw new ConflictError("The media connection changed.");
+          await tx.insert(meetingUsageSessions).values({
+            sessionId,
+            appId,
+            organizationId: endpoint.organizationId,
+          });
+        }
+        return attached;
+      });
       if (!connection || connection.retiredAt)
         throw new ConflictError("The media connection changed.");
     },
@@ -1730,6 +1753,20 @@ export const finishMeetingCleanup = committedWrite(
     const updates: Partial<typeof meetingConnections.$inferInsert> = {
       cleanupAt: new Date(Date.now() + 5_000),
     };
+    if (sessionGone)
+      await db
+        .update(meetingUsageSessions)
+        .set({ endedAt: new Date() })
+        .where(
+          and(
+            isNull(meetingUsageSessions.endedAt),
+            eq(
+              meetingUsageSessions.sessionId,
+              sql`(SELECT ${meetingConnections.providerSessionId}
+            FROM ${meetingConnections} WHERE ${meetingConnections.id} = ${connectionId})`,
+            ),
+          ),
+        );
     if (sessionGone)
       Object.assign(updates, {
         providerSessionId: null,

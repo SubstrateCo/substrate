@@ -1,6 +1,7 @@
 import {
   bucket,
   defineRailway,
+  fn,
   github,
   postgres,
   preserve,
@@ -68,6 +69,10 @@ export default defineRailway(() => {
       STRIPE_WEBHOOK_SECRET: preserve(),
       STRIPE_SEAT_PRICE_ID: preserve(),
       STRIPE_PORTAL_CONFIGURATION_ID: preserve(),
+      CLOUDFLARE_SFU_APP_ID: preserve(),
+      CLOUDFLARE_SFU_APP_SECRET: preserve(),
+      CLOUDFLARE_TURN_KEY_ID: preserve(),
+      CLOUDFLARE_TURN_KEY_API_TOKEN: preserve(),
       SUBSTRATE_WINDOWS_DOWNLOAD_URL:
         "https://github.com/SubstrateCo/substrate/releases/latest/download/Substrate-Setup.exe",
       SUBSTRATE_MAC_DOWNLOAD_URL:
@@ -109,7 +114,26 @@ export default defineRailway(() => {
     },
   });
 
+  const meetingAnalytics = fn("meeting-analytics", {
+    codeFile: new URL("./functions/meeting-usage.ts", import.meta.url),
+    replicas: { [region]: 1 },
+    deploy: {
+      cronSchedule: "0 2 * * *",
+      restartPolicyType: "ON_FAILURE",
+      restartPolicyMaxRetries: 3,
+    },
+    env: {
+      DATABASE_URL: db.env.DATABASE_URL,
+      // The function needs Account Analytics read permission, not SFU or TURN secrets.
+      CLOUDFLARE_ACCOUNT_ID: preserve(),
+      CLOUDFLARE_ANALYTICS_API_TOKEN: preserve(),
+      CLOUDFLARE_SFU_APP_ID: api.env.CLOUDFLARE_SFU_APP_ID,
+      CLOUDFLARE_TURN_KEY_ID: api.env.CLOUDFLARE_TURN_KEY_ID,
+      POSTHOG_API_KEY: api.env.POSTHOG_API_KEY,
+    },
+  });
+
   return project("substrate", {
-    resources: [db, cache, storage, api, web, redirect],
+    resources: [db, cache, storage, api, web, redirect, meetingAnalytics],
   });
 });

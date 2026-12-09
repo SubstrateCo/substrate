@@ -9,6 +9,7 @@ import { createMeetingService } from "./service";
 import { createCloudflareSfu } from "./sfu/sfu";
 import { expect, mock, test } from "bun:test";
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 
 const f = setupDatabase();
 function value<T>(result: ServiceResult<T>) {
@@ -112,6 +113,40 @@ test("join stores only the TURN username and snapshots never disclose it", async
   const serialized = JSON.stringify(snapshot);
   expect(serialized).not.toContain("turn-1");
   expect(serialized).not.toContain("private-password");
+});
+
+test("TURN tags use the participant's organization rather than the shared call's host organization", async () => {
+  await f.verifyEmails();
+  const channel = await f.messaging("alice").createConversation({
+    kind: "channel",
+    name: "Cross-org TURN",
+    private: true,
+    emails: ["outside@example.com"],
+  });
+  const tags: string[] = [];
+  const ice = createMeetingIce({ keyId: "key", apiToken: "secret" }, async (_url, init) => {
+    tags.push(JSON.parse(z.string().parse(init?.body)).customIdentifier);
+    return Response.json({
+      iceServers: [{ urls: ["turn:relay.test"], username: "cross-user", credential: "private" }],
+    });
+  });
+  const service = createMeetingService({
+    db: f.db,
+    publish: async (c) => c.result,
+    sfu: createCloudflareSfu({ appId: "test", appSecret: "secret" }),
+    ice,
+  });
+  const scope = {
+    ...scopeFixture(),
+    userId: "outsider",
+    organizationId: f.orgB,
+    repositories: await f.forSession("outsider", f.orgB),
+  };
+  const joined = value(
+    await service.join(scope, { organizationId: f.orgB, conversationId: channel.id }),
+  );
+  expect(tags).toEqual([`org:${f.orgB}`]);
+  expect(joined.snapshot.call?.id).toBeDefined();
 });
 
 test("failed admission revokes the newly issued credential without masking the error", async () => {

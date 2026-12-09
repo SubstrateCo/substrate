@@ -10,7 +10,7 @@ interface IssuedMeetingIce {
   username?: string;
 }
 export interface MeetingIce {
-  issue(this: void): Promise<IssuedMeetingIce>;
+  issue(this: void, organizationId?: string): Promise<IssuedMeetingIce>;
   revoke?(this: void, username: string): Promise<void>;
 }
 const credentials = z.object({
@@ -30,7 +30,7 @@ export function createMeetingIce(
   request: MeetingFetch = fetch,
   localSfu = false,
 ): MeetingIce {
-  async function issue(): Promise<IssuedMeetingIce> {
+  async function issue(organizationId?: string): Promise<IssuedMeetingIce> {
     if (!config)
       return { iceServers: localSfu ? [] : [{ urls: ["stun:stun.cloudflare.com:3478"] }] };
     try {
@@ -43,7 +43,10 @@ export function createMeetingIce(
             "Content-Type": "application/json",
           },
           // Cloudflare's examples and PartyTracks use 24 h; credentials may last up to 48 h.
-          body: JSON.stringify({ ttl: 86_400 }),
+          body: JSON.stringify({
+            ttl: 86_400,
+            customIdentifier: organizationId ? `org:${organizationId}` : undefined,
+          }),
           signal: AbortSignal.timeout(10_000),
           redirect: "error",
         },

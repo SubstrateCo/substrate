@@ -6,6 +6,7 @@ export type { Committed } from "./core/effects";
 export type {
   AnalyticsEvent,
   AnalyticsEventProperties,
+  InfrastructureAnalyticsEventProperties,
   AnalyticsEffect,
   MessageAnalyticsFact,
   MessageAnalyticsProperties,
