@@ -1,3 +1,4 @@
+import type { AgentAvatarCode } from "../agents/avatar.ts";
 import {
   contactActivityActions,
   contactActivityGroups,
@@ -262,6 +263,8 @@ export type ActivityActor = {
   displayName: string;
   /** A person's picture. Agents have none here. */
   image: string | null;
+  /** The acting agent's avatar, not their owner's picture. */
+  avatar?: AgentAvatarCode | null;
 };
 /** The message an event is about, shown only to readers of its conversation. */
 type ActivitySource = {

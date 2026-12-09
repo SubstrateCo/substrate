@@ -1,4 +1,5 @@
 import { actors } from "../../core/actors/schema";
+import { userAgents } from "../../core/actors/user-agents.schema";
 import { contactRepository } from "../../core/contacts/repository";
 import { commit, RepositoryEffects } from "../../core/effects";
 import { RepositoryContext } from "../../core/repository-context";
@@ -22,7 +23,7 @@ const listRecordActivity = async (
 const contact = (actorEntityId = f.alice, organizationId = f.orgA) =>
   contactRepository(ctx(actorEntityId, organizationId)).create({ displayName: "Customer" });
 
-test("human and agent attribution is distinct from responsibility and hides all private agent metadata", async () => {
+test("activity names the acting agent and avatar without exposing private work metadata", async () => {
   const agent = await ownedAgent(f, "alice", "Private strategy assistant");
   const target = await contact();
   await recordActivity(ctx(), { entityId: target.entityId, action: "created" });
@@ -36,18 +37,12 @@ test("human and agent attribution is distinct from responsibility and hides all 
   expect(actorViews).toContainEqual({ type: "human", displayName: "Alice", image: null });
   expect(actorViews).toContainEqual({
     type: "agent",
-    displayName: "Agent on behalf of Alice",
+    displayName: "Private strategy assistant on behalf of Alice",
     image: null,
+    avatar: "100000",
   });
   const serialized = JSON.stringify(page);
-  for (const secret of [
-    agent.agentId,
-    agent.actorId,
-    "Private strategy assistant",
-    "userAgentId",
-    "turn",
-    "transcript",
-  ])
+  for (const secret of [agent.agentId, agent.actorId, "userAgentId", "turn", "transcript"])
     expect(serialized).not.toContain(secret);
   const stored = await f.db
     .select()
@@ -55,6 +50,33 @@ test("human and agent attribution is distinct from responsibility and hides all 
     .where(eq(entityActivity.actorEntityId, agent.actorId));
   expect(stored).toHaveLength(1);
   expect(stored[0]!.actorEntityId).toBe(agent.actorId);
+});
+
+test("activity distinguishes agents of the same owner by their own names and avatars", async () => {
+  const first = await ownedAgent(f, "alice", "Research");
+  const second = await ownedAgent(f, "alice", "Sales");
+  await f.db
+    .update(userAgents)
+    .set({ avatarCode: "100001" })
+    .where(eq(userAgents.id, second.agentId));
+  const target = await contact();
+  for (const agent of [first, second])
+    await recordActivity(ctx(agent.actorId), { entityId: target.entityId, action: "updated" });
+  const page = await listRecordActivity(ctx(f.bob), target.entityId);
+  expect(page.items.map((item) => item.actor)).toEqual([
+    {
+      type: "agent",
+      displayName: "Sales on behalf of Alice",
+      image: null,
+      avatar: "100001",
+    },
+    {
+      type: "agent",
+      displayName: "Research on behalf of Alice",
+      image: null,
+      avatar: "100000",
+    },
+  ]);
 });
 
 test("unreadable targets and related endpoints are denied without identifiers, names, or counts", async () => {

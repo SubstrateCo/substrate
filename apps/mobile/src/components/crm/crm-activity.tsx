@@ -4,6 +4,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 
 import { View } from "react-native";
 
+import { AgentFace } from "@/components/messaging/shared/agent-face";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -66,7 +67,15 @@ export function CrmActivityLog({ scope, entityId }: { scope: QueryScope; entityI
         <View className="py-1">
           {items.map((item) => (
             <View key={item.id} className="flex-row gap-3 px-4 py-2">
-              <Icon as={History} className="mt-0.5 size-3.5 text-muted-foreground" />
+              {item.actor.type === "agent" ? (
+                <AgentFace
+                  name={item.actor.displayName}
+                  code={item.actor.avatar ?? null}
+                  size="sm"
+                />
+              ) : (
+                <Icon as={History} className="mt-0.5 size-3.5 text-muted-foreground" />
+              )}
               <View className="flex-1">
                 <Text className="text-sm">
                   <Text className="text-sm font-medium">{item.actor.displayName}</Text>{" "}

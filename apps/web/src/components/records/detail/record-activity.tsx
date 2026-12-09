@@ -57,6 +57,7 @@ export function RecordActivity({
             type: item.actor.type,
             name: item.actor.displayName,
             image: item.actor.image,
+            avatar: item.actor.avatar,
           }),
           createdAt: item.createdAt,
           source: item.source

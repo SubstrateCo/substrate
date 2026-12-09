@@ -168,7 +168,7 @@ test("closed deal text remains editable after its current stage is retired", asy
   expect(updated.stageId).toBe(deal.stageId);
 });
 
-test("shared deal history and interaction responses do not reveal private agent identity", async () => {
+test("shared history names the acting agent without exposing private identifiers", async () => {
   const a = f.forActor(f.alice);
   const b = f.forActor(f.bob);
   const agent = await ownedAgent(f, "alice", "Private strategy assistant");
@@ -200,18 +200,20 @@ test("shared deal history and interaction responses do not reveal private agent 
   expect(history.items.map((item) => item.action)).toContain("stage_changed");
   expect(history.items.map((item) => item.actor)).toContainEqual({
     type: "agent",
-    displayName: "Agent on behalf of Alice",
+    displayName: "Private strategy assistant on behalf of Alice",
     image: null,
+    avatar: "100000",
   });
   expect(interactions[0]!.actor).toEqual({
     type: "agent",
-    displayName: "Agent on behalf of Alice",
+    displayName: "Private strategy assistant on behalf of Alice",
+    avatar: "100000",
   });
   const serialized = JSON.stringify({
     history,
     interactions,
     timeline: await b.crm.timeline(contact.entityId),
   });
-  for (const secret of [agent.actorId, agent.agentId, "Private strategy assistant", "userAgentId"])
+  for (const secret of [agent.actorId, agent.agentId, "userAgentId"])
     expect(serialized).not.toContain(secret);
 });

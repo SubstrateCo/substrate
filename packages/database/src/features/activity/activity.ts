@@ -13,6 +13,7 @@ import type { EntityType } from "@substrate/contracts/records";
 import { recordTypes, type RecordType } from "@substrate/contracts/records";
 
 import { actors } from "../../core/actors/schema";
+import { userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
 import { entities } from "../../core/entities/schema";
 import { member } from "../../core/organizations/schema";
@@ -361,6 +362,8 @@ export async function listActivity(
         cursorCreatedAt: events.cursorCreatedAt,
       },
       actorType: actors.type,
+      agentName: userAgents.name,
+      agentAvatar: userAgents.avatarCode,
       personName: user.name,
       personImage: sql<
         string | null
@@ -398,7 +401,7 @@ export async function listActivity(
         changedFields: event.changedFields,
         createdAt: event.createdAt.toISOString(),
         actor: {
-          ...crmActorView(row.actorType, row.personName),
+          ...crmActorView(row.actorType, row.personName, row.agentName, row.agentAvatar),
           image: picture.success ? picture.data : null,
         },
         actorEntityId: event.actorEntityId,

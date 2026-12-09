@@ -53,12 +53,13 @@ test("CRM MCP keeps the validated agent actor separate from human responsibility
   expect(stored!.createdByActorEntityId).toBe(actor.entityId);
   expect(interaction.record.actor).toEqual({
     type: "agent",
-    displayName: "Agent on behalf of Alice",
+    displayName: "Research on behalf of Alice",
+    avatar: "100000",
   });
   expect(interaction.record).not.toHaveProperty("createdByActorEntityId");
 });
 
-test("CRM MCP interaction responses redact private agent identity for coworkers", async () => {
+test("CRM MCP interaction responses name the acting agent without private identifiers", async () => {
   const { call, actor, agentId } = await fixture();
   await f.db
     .update(userAgents)
@@ -88,7 +89,11 @@ test("CRM MCP interaction responses redact private agent identity for coworkers"
   expect(listed.items).toMatchObject([
     {
       entityId: interaction.record.entityId,
-      actor: { type: "agent", displayName: "Agent on behalf of Alice" },
+      actor: {
+        type: "agent",
+        displayName: "Private customer research agent on behalf of Alice",
+        avatar: "100000",
+      },
     },
   ]);
   for (const response of [interaction.record, listed]) {
@@ -96,11 +101,10 @@ test("CRM MCP interaction responses redact private agent identity for coworkers"
     expect(serialized).not.toContain("createdByActorEntityId");
     expect(serialized).not.toContain(actor.entityId);
     expect(serialized).not.toContain(agentId);
-    expect(serialized).not.toContain("Private customer research agent");
   }
 });
 
-test("CRM activity attributes the agent but coworkers see no private agent identity", async () => {
+test("CRM activity names the acting agent but hides private identifiers from coworkers", async () => {
   const { call, actor, agentId } = await fixture();
   await f.db
     .update(userAgents)
@@ -127,10 +131,12 @@ test("CRM activity attributes the agent but coworkers see no private agent ident
     )
   ).output;
   expect(activity.items).toMatchObject([
-    { action: "created", actor: { type: "agent", displayName: "Agent on behalf of Alice" } },
+    {
+      action: "created",
+      actor: { type: "agent", displayName: "Private sales strategist on behalf of Alice" },
+    },
   ]);
   const serialized = JSON.stringify(activity);
-  expect(serialized).not.toContain("Private sales strategist");
   expect(serialized).not.toContain(agentId);
   expect(serialized).not.toContain(actor.entityId);
 });
