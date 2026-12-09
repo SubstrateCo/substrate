@@ -23,22 +23,19 @@ import { ComposerDraftReferences, ComposerDrafts } from "./composer-draft-contex
 import { EmojiPicker } from "./emoji/emoji-picker";
 import { DictationControl } from "@/components/dictation/dictation-control";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
-import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "cn";
-import { Bold, Code, Italic, Send } from "lucide-react";
+import { Send } from "lucide-react";
 
 const messageMaxLength = 20000;
 
 const composerFormats = [
-  { label: "Bold", key: "b", icon: Bold, prefix: "**", suffix: "**" },
-  { label: "Italic", key: "i", icon: Italic, prefix: "_", suffix: "_" },
-  { label: "Code", key: "e", icon: Code, prefix: "`", suffix: "`" },
+  { key: "b", prefix: "**", suffix: "**" },
+  { key: "i", prefix: "_", suffix: "_" },
+  { key: "e", prefix: "`", suffix: "`" },
 ];
 
 export function Composer({
@@ -323,32 +320,6 @@ export function Composer({
               {attachmentDrafts}
               <InputGroupAddon align="block-end">
                 <div className="-ml-1 flex w-full min-w-0 flex-wrap items-center gap-0.5">
-                  {composerFormats.map(({ label, key, icon: Icon, prefix, suffix }) => (
-                    <Tooltip key={label}>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          size="icon-sm"
-                          variant="ghost"
-                          // Phones keep the composer's row for emoji, files, and Send; Markdown still formats.
-                          className="max-md:hidden"
-                          aria-label={label}
-                          aria-keyshortcuts={`Control+${key.toUpperCase()}`}
-                          disabled={pending}
-                          onClick={() => insert(prefix, suffix)}
-                        >
-                          <Icon />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        {label}
-                        <KbdGroup className="max-md:hidden">
-                          <Kbd>Ctrl</Kbd>
-                          <Kbd>{key.toUpperCase()}</Kbd>
-                        </KbdGroup>
-                      </TooltipContent>
-                    </Tooltip>
-                  ))}
                   <EmojiPicker onSelect={(emoji) => insert(emoji)} disabled={pending} />
                   {attachmentControls}
                   {dictation && (

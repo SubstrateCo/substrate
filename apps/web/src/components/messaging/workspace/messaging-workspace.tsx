@@ -154,6 +154,11 @@ export function MessagingWorkspace({
     restoreFocus,
   } = useStateDialog<StartableConversationKind>(focusConversationSidebar);
   const state = resource.status;
+  const [creatingFromHeader, setCreatingFromHeader] = useState(false);
+  const createConversation = (kind: StartableConversationKind) => {
+    setCreatingFromHeader(false);
+    create(kind);
+  };
   const sidebar = useSidebarOrganizer(organizationId, async (removedId) => {
     // Leaving or deleting the open conversation from its row also closes it, as the header does.
     if (removedId === selected?.id)
@@ -171,6 +176,10 @@ export function MessagingWorkspace({
         }
       >
         <ConversationSidebar
+          onCreate={() => {
+            setCreatingFromHeader(true);
+            create("channel");
+          }}
           state={state}
           invitations={<SharingInbox organizationId={organizationId} />}
           loading={loading}
@@ -187,12 +196,12 @@ export function MessagingWorkspace({
           organizer={sidebar.organizer}
           renderSectionActions={(section) =>
             section === "channel" ? (
-              <ChannelCreateActions onCreate={create} />
+              <ChannelCreateActions onCreate={createConversation} />
             ) : (
               <DirectMessageCreateMenu
                 people={people}
                 agents={agents}
-                onCreate={create}
+                onCreate={createConversation}
                 onMessagePerson={(person) => messageTarget({ kind: "person", person })}
                 onMessageAgent={(agent) => messageTarget({ kind: "agent", agent })}
                 onOpenChange={setMessageMenuOpen}
@@ -226,7 +235,7 @@ export function MessagingWorkspace({
               sheet={sheet}
               missing={!!conversationId && !selecting}
               loading={loading}
-              onCreate={create}
+              onCreate={createConversation}
             />
           )}
         </PageContent>
@@ -234,6 +243,7 @@ export function MessagingWorkspace({
       {creating && (
         <CreateConversationDialog
           kind={creating}
+          allowSection={creatingFromHeader}
           onClose={close}
           onRestoreFocus={restoreFocus}
           onCreated={(id) => {

@@ -4,7 +4,6 @@ import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { sameMeetingScope } from "@/components/meetings/conversation/meeting-scope";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
 import { Button } from "@/components/ui/button";
-import { useMediaQuery } from "@/hooks/use-media-query";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { meetingQueryOptions } from "@/queries/meetings/options";
 import { useRealtimeLive } from "@/queries/realtime/health";
@@ -25,7 +24,6 @@ export function ChannelMeetingAction({
 }) {
   const meetings = useMeetingWorkspace();
   const live = useRealtimeLive(organizationId);
-  const wide = useMediaQuery("(min-width: 768px)");
   const snapshot = useQuery(
     meetingQueryOptions(organizationId, conversation.id, undefined, threadId, live),
   );
@@ -45,19 +43,17 @@ export function ChannelMeetingAction({
       ? snapshot.data?.unavailableReason ||
         "Meetings are unavailable. Check your channel access and workspace connection."
       : null;
-  // Below md the pane headers show the button as an icon, so the name keeps the room.
-  if (!wide) tooltip ??= label;
+  tooltip ??= label;
   const trigger = (
     <span role="group" aria-label={threadHeader || threadId ? "Thread call" : "Conversation call"}>
       <Button
         variant="outline"
-        size={wide ? "sm" : "icon-sm"}
+        size="icon-sm"
         aria-label={label}
         disabled={!!otherMeeting || !!unavailable || snapshot.isPending}
         onClick={() => meetings.openMeeting(organizationId, conversation, threadId, callId)}
       >
         <Video />
-        {wide && label}
       </Button>
     </span>
   );
