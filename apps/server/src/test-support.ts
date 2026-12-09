@@ -13,6 +13,8 @@ import type { UserScope, WorkspaceScope } from "./shared/scope/types";
 import type { ObjectStorage } from "./storage/types";
 import { createCalendarProviders } from "./v1/calendar/providers";
 import type { ImageCodec } from "./v1/files/images/codec";
+import { createMeetingIce } from "./v1/meetings/ice/turn";
+import { createDisabledMeetingSfu } from "./v1/meetings/sfu/sfu";
 
 export function scopeFixture(): WorkspaceScope & UserScope {
   const session = sessionFixture({ organizationId: "org" });
@@ -93,6 +95,8 @@ export function createTestServices() {
     skillCatalogURL: "http://skills-catalog.invalid",
     // Unit tests never look up or fetch a linked page.
     fetchLinkTitles: false,
+    meetingSfu: createDisabledMeetingSfu(),
+    meetingIce: createMeetingIce(),
   });
 }
 

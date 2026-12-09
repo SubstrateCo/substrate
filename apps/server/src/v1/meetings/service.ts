@@ -29,7 +29,7 @@ import type { CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { ServiceError, serviceResult } from "../../shared/service-result";
 import { createMeetingIceLimit } from "./ice/limit";
-import { createMeetingIce, type MeetingIce } from "./ice/turn";
+import type { MeetingIce } from "./ice/turn";
 import { createPartytracksService } from "./partytracks-service";
 import { cleanupSfuConnection } from "./sfu/cleanup";
 import { validateMediaDescription, validatePublication } from "./sfu/publication";
@@ -43,28 +43,24 @@ export function createMeetingService({
   db,
   publish,
   sfu,
-  ice = createMeetingIce(),
+  ice,
   now,
 }: {
   db: Database;
   publish: CommittedPublisher;
-  sfu?: MeetingSfu;
-  ice?: MeetingIce;
+  sfu: MeetingSfu;
+  ice: MeetingIce;
   now?: () => number;
 }) {
   const limitIce = createMeetingIceLimit(now);
   async function revokeIssued(username?: string) {
-    if (username) await ice.revoke?.(username).catch(() => undefined);
-  }
-  function requireSfu() {
-    if (!sfu) throw new ServiceError("CONFLICT", "Meeting media is not configured on this server.");
-    return sfu;
+    if (username) await ice.revoke(username).catch(() => undefined);
   }
   async function requireSfuFor(scope: WorkspaceScope, conversationId: string) {
-    if (!sfu) {
+    if (!sfu.available) {
       await scope.repositories.meetings.verifyAccess(conversationId);
-      throw new ServiceError("CONFLICT", "Meeting media is not configured on this server.");
     }
+    sfu.requireAvailable();
     return sfu;
   }
   async function media(
@@ -164,7 +160,7 @@ export function createMeetingService({
     }
   }
   async function cleanup(scope?: string | { endpointId?: string; callId?: string }) {
-    if (ice.revoke) {
+    if (ice.canRevoke) {
       const processed = new Set<string>();
       for (let batch = 0; batch < 5; batch++) {
         const work = (await meetingTurnCleanupWork(db, scope, 50 + processed.size))
@@ -184,7 +180,7 @@ export function createMeetingService({
         if (work.length < 50) break;
       }
     }
-    if (!sfu) return;
+    if (!sfu.available) return;
     const processed = new Set<string>();
     for (let batch = 0; batch < 5; batch++) {
       const work = (await meetingCleanupWork(db, scope, 50 + processed.size))
@@ -242,7 +238,7 @@ export function createMeetingService({
           input.conversationId,
           input.threadId,
         );
-        return sfu
+        return sfu.available
           ? snapshot
           : {
               ...snapshot,
@@ -255,7 +251,7 @@ export function createMeetingService({
       return serviceResult(async () => {
         // Verify eligibility before issuing relay credentials, and recheck on admission.
         await scope.repositories.meetings.verifyAccess(input.conversationId, input.threadId);
-        requireSfu();
+        sfu.requireAvailable();
         limitIce(scope.userId);
         const issued = await ice.issue(scope.organizationId);
         try {
@@ -284,7 +280,7 @@ export function createMeetingService({
         const issued = await ice.issue(scope.organizationId);
         try {
           // Keep the live credential usable if replacement issuance fails.
-          if (current.turnUsername) await ice.revoke?.(current.turnUsername);
+          if (current.turnUsername) await ice.revoke(current.turnUsername);
           await scope.repositories.meetings
             .storeIce(input, current.turnUsername, issued.username)
             .then(publish);
@@ -442,7 +438,7 @@ export function createMeetingService({
     },
     /** Whether `sweep` or `cleanup` has anything to do, in one read. */
     hasWork(this: void) {
-      return hasMeetingWork(db, { turnCleanup: !!ice.revoke, mediaCleanup: !!sfu });
+      return hasMeetingWork(db, { turnCleanup: ice.canRevoke, mediaCleanup: sfu.available });
     },
     async sweep(this: void) {
       for await (const committed of sweepMeetingState(db)) await publish(committed);

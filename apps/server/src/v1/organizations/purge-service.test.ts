@@ -4,20 +4,25 @@ import { createStorageRepository } from "@substrate/database/trusted";
 import {
   meetingUsageSessions,
   organization,
+  organizationBilling,
   storageCandidates,
 } from "../../../../../packages/database/src/schema";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import { organizationPurgeFixture } from "../../../../../packages/database/src/testing/organization-purge";
 import type { CommittedPublisher } from "../../shared/committed";
-import type { MeetingIce } from "../meetings/ice/turn";
-import { createCloudflareSfu } from "../meetings/sfu/sfu";
+import { createBillingAccountRelease } from "../billing/purge";
+import { createMeetingIce, type MeetingIce } from "../meetings/ice/turn";
+import { createCloudflareSfu, createDisabledMeetingSfu } from "../meetings/sfu/sfu";
 import { createOrganizationPurgeService } from "./purge-service";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
-function harness(releaseExternalAccounts?: (organizationId: string) => Promise<void>) {
+function harness(
+  releaseExternalAccounts?: (organizationId: string) => Promise<void>,
+  missingMedia?: "sfu" | "ice",
+) {
   const removedPrefixes: string[] = [];
   const removed: string[] = [];
   const revoked: string[] = [];
@@ -31,6 +36,7 @@ function harness(releaseExternalAccounts?: (organizationId: string) => Promise<v
     closedSessions,
   };
   const ice: MeetingIce = {
+    canRevoke: true,
     issue: async () => ({ iceServers: [] }),
     revoke: async (username) => {
       if (state.failRevoke) throw new Error("Relay unavailable.");
@@ -62,9 +68,9 @@ function harness(releaseExternalAccounts?: (organizationId: string) => Promise<v
       },
     },
     candidates: createStorageRepository(f.db),
-    sfu,
-    ice,
-    releaseExternalAccounts,
+    sfu: missingMedia === "sfu" ? createDisabledMeetingSfu() : sfu,
+    ice: missingMedia === "ice" ? createMeetingIce() : ice,
+    releaseExternalAccounts: releaseExternalAccounts ?? (async () => {}),
   });
   return { state, service };
 }
@@ -130,6 +136,23 @@ test("a release that fails stops the purge before any row goes", async () => {
   expect(state.revoked.sort()).toEqual(fixture.turnUsernames.sort());
 });
 
+test.each(["sfu", "ice"] as const)(
+  "a purge retains provider references when %s configuration has been removed",
+  async (missing) => {
+    await organizationPurgeFixture(f);
+    const { state, service } = harness(undefined, missing);
+
+    expect(
+      await service.purge(f.orgA).then(
+        () => false,
+        () => true,
+      ),
+    ).toBe(true);
+    expect(await organizationExists()).toBe(true);
+    expect(state.prefixes).toEqual([]);
+  },
+);
+
 test("external accounts are released while the rows remain, and a failure stops the purge", async () => {
   await organizationPurgeFixture(f);
   const seen: boolean[] = [];
@@ -148,6 +171,47 @@ test("external accounts are released while the rows remain, and a failure stops 
   expect(await service.purge(f.orgA)).toEqual({ objectsRemoved: true });
   expect(await organizationExists()).toBe(false);
   expect(seen).toEqual([true, true]);
+});
+
+test("disabled billing cannot discard an organization's stored Stripe references", async () => {
+  await organizationPurgeFixture(f);
+  const { state, service } = harness(createBillingAccountRelease(f.db, undefined));
+
+  expect(await service.purge(f.orgA).catch((error: Error) => error.message)).toContain(
+    "Stripe must be configured",
+  );
+  expect(await organizationExists()).toBe(true);
+  expect(state.prefixes).toEqual([]);
+  const [billing] = await f.db
+    .select({
+      customer: organizationBilling.stripeCustomerId,
+      subscription: organizationBilling.stripeSubscriptionId,
+    })
+    .from(organizationBilling)
+    .where(eq(organizationBilling.organizationId, f.orgA));
+  expect(billing).toEqual({ customer: "cus_a", subscription: "sub_a" });
+});
+
+test("disabled providers permit purging an organization without external resources", async () => {
+  const removedPrefixes: string[] = [];
+  const service = createOrganizationPurgeService({
+    db: f.db,
+    publish: async (committed) => committed.result,
+    candidates: createStorageRepository(f.db),
+    storage: {
+      removeMany: async (keys) => keys,
+      removePrefix: async (prefix) => {
+        removedPrefixes.push(prefix);
+      },
+    },
+    sfu: createDisabledMeetingSfu(),
+    ice: createMeetingIce(),
+    releaseExternalAccounts: createBillingAccountRelease(f.db, undefined),
+  });
+
+  expect(await service.purge(f.orgA)).toEqual({ objectsRemoved: true });
+  expect(await organizationExists()).toBe(false);
+  expect(removedPrefixes).toEqual(prefixes);
 });
 
 test("objects that storage keeps stay recorded for the storage cleanup", async () => {

@@ -16,6 +16,7 @@ import { createWorkService } from "./v1/agent-work/work-service";
 import { createAgentService } from "./v1/agents/service";
 import { createSkillCatalogService } from "./v1/agents/skill-catalog-service";
 import { createAttentionService } from "./v1/attention/service";
+import { createBillingAccountRelease } from "./v1/billing/purge";
 import { createBillingService } from "./v1/billing/service";
 import type { StripeBillingWorkService } from "./v1/billing/stripe-billing";
 import { createCalendarService, type CalendarServiceDependencies } from "./v1/calendar/service";
@@ -61,8 +62,8 @@ export function createServices(deps: {
   calendar: CalendarServiceDependencies;
   googleLink: GoogleLinkTickets;
   pushPublicKey?: string;
-  meetingSfu?: MeetingSfu;
-  meetingIce?: MeetingIce;
+  meetingSfu: MeetingSfu;
+  meetingIce: MeetingIce;
   skillCatalogURL: string;
   fetchLinkTitles: boolean;
   /** Stripe billing; without it, organizations keep their local trial and nobody can pay. */
@@ -125,8 +126,7 @@ export function createServices(deps: {
       candidates: repository,
       sfu: deps.meetingSfu,
       ice: deps.meetingIce,
-      releaseExternalAccounts:
-        stripeWork && ((organizationId) => stripeWork.releaseBillingForPurge(organizationId)),
+      releaseExternalAccounts: createBillingAccountRelease(deps.db, stripeWork),
     }),
     notificationPreferences: createNotificationPreferencesService(deps),
     push: createPushService({ publish: deps.publish, publicKey: deps.pushPublicKey }),

@@ -13,6 +13,8 @@ import { setupDatabase } from "../../../../../packages/database/src/testing/data
 import type { WorkspaceDeletionNotice } from "../../mail/messages";
 import type { BillingMail } from "../../mail/service";
 import { fakeTimers } from "../../shared/test-support";
+import { createMeetingIce } from "../meetings/ice/turn";
+import { createDisabledMeetingSfu } from "../meetings/sfu/sfu";
 import { createOrganizationPurgeService } from "../organizations/purge-service";
 import { createOrganizationDeletion } from "./deletion";
 import { createOrganizationDeletionLoop } from "./deletion-loop";
@@ -65,6 +67,9 @@ function harness(options: { enabled?: boolean; failPurge?: Set<string> } = {}) {
     publish: async (committed) => committed.result,
     storage: { removePrefix: async () => {}, removeMany: async (keys) => keys },
     candidates: createStorageRepository(f.db),
+    sfu: createDisabledMeetingSfu(),
+    ice: createMeetingIce(),
+    releaseExternalAccounts: async () => {},
   });
   const purge = {
     async purge(organizationId: string) {

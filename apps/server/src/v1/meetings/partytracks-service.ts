@@ -59,11 +59,11 @@ export function createPartytracksService({
 }: {
   db: Database;
   publish: CommittedPublisher;
-  sfu?: MeetingSfu;
+  sfu: MeetingSfu;
 }) {
   async function providerFor(scope: WorkspaceScope, context: Context) {
     await scope.repositories.meetings.verifyAccess(context.conversationId);
-    if (!sfu) throw new ServiceError("CONFLICT", "Meeting media is not configured on this server.");
+    sfu.requireAvailable();
     return sfu;
   }
   async function connectionFor(scope: WorkspaceScope, context: Context, sessionId: string) {

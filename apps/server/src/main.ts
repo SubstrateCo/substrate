@@ -39,7 +39,7 @@ import { createCalendarProviders } from "./v1/calendar/providers";
 import { createCalendarSync } from "./v1/calendar/sync";
 import { createSharpImageCodec } from "./v1/files/images/image";
 import { createMeetingIce } from "./v1/meetings/ice/turn";
-import { createCloudflareSfu } from "./v1/meetings/sfu/sfu";
+import { createCloudflareSfu, createDisabledMeetingSfu } from "./v1/meetings/sfu/sfu";
 import { createMeetingSweeper } from "./v1/meetings/sweeper";
 import { createSharingMail } from "./v1/messaging/sharing/mail";
 import { createPush } from "./v1/notifications/push";
@@ -166,7 +166,9 @@ const services = createServices({
   skillCatalogURL: environment.skillCatalogURL,
   fetchLinkTitles: environment.fetchLinkTitles,
   stripe,
-  meetingSfu: environment.meetingSfu ? createCloudflareSfu(environment.meetingSfu) : undefined,
+  meetingSfu: environment.meetingSfu
+    ? createCloudflareSfu(environment.meetingSfu)
+    : createDisabledMeetingSfu(),
   meetingIce: createMeetingIce(
     environment.meetingTurn,
     undefined,

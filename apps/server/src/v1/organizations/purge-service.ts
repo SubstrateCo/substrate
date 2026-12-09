@@ -25,28 +25,26 @@ export function createOrganizationPurgeService(deps: {
   publish: CommittedPublisher;
   storage: Pick<ObjectStorage, "removeMany" | "removePrefix">;
   candidates: { forgetCandidates(objectKeys: string[]): Promise<void> };
-  sfu?: MeetingSfu;
-  ice?: MeetingIce;
+  sfu: MeetingSfu;
+  ice: MeetingIce;
   /**
    * Releases what the organization holds outside our systems, such as a billing customer and its
    * subscription. It runs before any row goes, so it can still read them, and a failure stops the
    * purge for a retry. It must be safe to run again.
    */
-  releaseExternalAccounts?: (organizationId: string) => Promise<void>;
+  releaseExternalAccounts: (organizationId: string) => Promise<void>;
 }) {
   /** Releases relay credentials and media sessions. Returns how many could not be released. */
   async function release(media: MeetingRelease) {
     const { sfu, ice } = deps;
     const results = await Promise.allSettled([
-      ...(ice?.revoke ? media.turnUsernames.map((username) => ice.revoke!(username)) : []),
+      ...media.turnUsernames.map((username) => ice.revoke(username)),
       // A retired session closes every track it still has; a session already gone counts.
-      ...(sfu
-        ? media.providerSessionIds.map(async (id) => {
-            const result = await cleanupSfuConnection(sfu, id, [], true, false);
-            if (result.sessionGone) await endMeetingUsageSessions(deps.db, [id]);
-            return result;
-          })
-        : []),
+      ...media.providerSessionIds.map(async (id) => {
+        const result = await cleanupSfuConnection(sfu, id, [], true, false);
+        if (result.sessionGone) await endMeetingUsageSessions(deps.db, [id]);
+        return result;
+      }),
     ]);
     return results.filter((result) => result.status === "rejected").length;
   }
@@ -83,7 +81,7 @@ export function createOrganizationPurgeService(deps: {
       const ended = await deps.publish(await endOrganizationMeetings(deps.db, organizationId));
       if (await release(ended))
         throw new Error("Meeting media of the organization could not be released.");
-      await deps.releaseExternalAccounts?.(organizationId);
+      await deps.releaseExternalAccounts(organizationId);
       const purged = await purgeOrganization(deps.db, organizationId);
       for (const committed of purged.committed) await deps.publish(committed);
       // Calls joined after the meetings ended. Their rows are gone, so this is the only release.
