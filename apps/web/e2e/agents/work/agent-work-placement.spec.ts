@@ -22,8 +22,13 @@ test("the pending reply stays visible while claimed work loads its sources", asy
   });
   const user = await client(account);
   await visit(user, channel.id);
-  const pending = user.page.getByRole("region", { name: "Reply helper reply", exact: true });
-  await expect(pending).toBeVisible();
+  const activity = user.page.getByRole("button", { name: "1 agent active", exact: true });
+  await activity.click();
+  const pending = user.page.getByRole("dialog", {
+    name: "Agents in this conversation",
+    exact: true,
+  });
+  await expect(pending.getByText("Queued", { exact: true })).toBeVisible();
   const headers = { "x-substrate-installation": agent.installationId };
   const device = { organizationId: account.organizationId, installationId: agent.installationId };
   const claimed = z.object({
@@ -79,7 +84,7 @@ test("the pending reply stays visible while claimed work loads its sources", asy
     },
   );
   // The reply is in the source's thread, so the work leaves the channel's top level.
-  await expect(pending).toHaveCount(0);
+  await expect(activity).toHaveCount(0);
   await visit(user, channel.id, "/messages", { messageId: source.id });
   await expect(
     user.page
