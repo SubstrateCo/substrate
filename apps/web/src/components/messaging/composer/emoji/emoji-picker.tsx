@@ -51,15 +51,20 @@ export function EmojiPopover({
 }) {
   const [open, setOpen] = useState(false);
   const content = useRef<HTMLDivElement>(null);
-  // Each message toolbar has a picker; the tooltip and panel mount when they first open.
-  const [panelOpened] = useOpenedOnce(open);
+  // Prepare only this trigger's overlay shell on intent; Radix keeps the grid unmounted until open.
+  const [panelOpened, preparePanel] = useOpenedOnce(open);
   const [tooltipOpened, onTooltipOpenChange] = useOpenedOnce();
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <Tooltip onOpenChange={onTooltipOpenChange}>
         {/* The popover trigger is outermost so its open state wins the trigger's data-state,
             which keeps the message toolbar visible while the panel is open. */}
-        <PopoverTrigger asChild>
+        <PopoverTrigger
+          asChild
+          onPointerEnter={() => preparePanel(true)}
+          onFocus={() => preparePanel(true)}
+          onPointerDown={() => preparePanel(true)}
+        >
           <TooltipTrigger asChild>{children}</TooltipTrigger>
         </PopoverTrigger>
         {tooltipOpened && <TooltipContent>{label}</TooltipContent>}

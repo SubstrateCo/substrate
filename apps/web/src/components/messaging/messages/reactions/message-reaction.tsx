@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { actorIdentity } from "@/lib/actors/identity";
@@ -98,15 +99,32 @@ function ReactionPreview({
         </span>
         {count === 1 ? "1 person reacted" : `${count} people reacted`}
       </p>
-      {people.isPending || people.isError ? (
-        <ReactionNotice error={people.error} onRetry={() => void people.refetch()} />
-      ) : (
-        <ul className="mt-1" aria-label="People who reacted">
-          {items?.map((person) => (
-            <ReactionPerson key={person.actorId} person={person} />
+      {people.isPending && (
+        <ul className="mt-1" aria-label="Loading reactions" aria-busy="true">
+          {Array.from({ length: Math.min(count, 3) }, (_, index) => (
+            <Item key={index} asChild size="xs">
+              <li aria-hidden="true">
+                <ItemMedia>
+                  <Skeleton className="size-6" />
+                </ItemMedia>
+                <ItemContent>
+                  <Skeleton className="h-4 w-24" />
+                </ItemContent>
+              </li>
+            </Item>
           ))}
         </ul>
       )}
+      {!people.isPending &&
+        (people.isError ? (
+          <ReactionNotice error={people.error} onRetry={() => void people.refetch()} />
+        ) : (
+          <ul className="mt-1" aria-label="People who reacted">
+            {items?.map((person) => (
+              <ReactionPerson key={person.actorId} person={person} />
+            ))}
+          </ul>
+        ))}
       {count > 3 && (
         <div className="mt-1 border-t pt-2">
           <Button variant="ghost" size="sm" className="w-full justify-between" onClick={onViewAll}>
