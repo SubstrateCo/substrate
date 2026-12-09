@@ -17,9 +17,12 @@ const statuses = {
   FORBIDDEN: 403,
   APP_DISABLED: 403,
   WORKSPACE_CHANGED: 403,
+  BILLING_REQUIRED: 402,
   NOT_FOUND: 404,
   CONFLICT: 409,
   PAYLOAD_TOO_LARGE: 413,
+  // The request is valid; the organization's stored files leave no room for it.
+  STORAGE_QUOTA_EXCEEDED: 409,
   RATE_LIMITED: 429,
   INTERNAL_ERROR: 500,
 } as const satisfies Record<ServiceErrorCode, number>;

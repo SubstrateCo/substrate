@@ -1,5 +1,7 @@
 export * from "../core/authentication/schema";
+export * from "../core/authentication/freemail.schema";
 export * from "../core/organizations/schema";
+export * from "../core/billing/schema";
 export * from "../core/connections/schema";
 export * from "../core/apps/schema";
 export * from "../core/entities/type";

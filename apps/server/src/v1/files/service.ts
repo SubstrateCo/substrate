@@ -105,6 +105,9 @@ export function createFileService(deps: FileServiceDependencies) {
         }
       });
     },
+    usage(scope: StorageScope) {
+      return serviceResult(() => repository.usage(scope));
+    },
     deleteFile(scope: StorageScope, id: string) {
       return serviceResult(async () => {
         await repository.deleteFile(scope, id);

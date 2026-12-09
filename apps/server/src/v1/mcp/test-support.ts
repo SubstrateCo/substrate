@@ -31,6 +31,7 @@ export function memoryStorage(objects = new Map<string, Uint8Array>()): ObjectSt
     signUpload: unsupported,
     signDownload: unsupported,
     removeMany: unsupported,
+    removePrefix: unsupported,
   };
 }
 

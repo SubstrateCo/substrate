@@ -1,6 +1,6 @@
 import { desktopInstallationHeader } from "@substrate/contracts/desktop/links";
 import { success } from "@substrate/contracts/result";
-import { AccessDeniedError } from "@substrate/database";
+import { AccessDeniedError, BillingRequiredError } from "@substrate/database";
 
 import { sessionFixture } from "../../auth/test-support";
 import { createTestScopes, scopeFixture } from "../../test-support";
@@ -56,6 +56,28 @@ test("removed membership fails before the workspace service", async () => {
   expect(response.status).toBe(404);
   expect(await response.json()).toMatchObject({ success: false, error: { code: "NOT_FOUND" } });
   expect(service).not.toHaveBeenCalled();
+});
+
+test("a locked workspace answers 402 before the workspace service; only billing resolves it", async () => {
+  const scopes = createTestScopes({
+    repositories: {
+      forVerifiedOwner: () => scopeFixture().owner,
+      forSession: async (_identity, access) => {
+        if (!access?.allowLocked) throw new BillingRequiredError();
+        return scopeFixture().repositories;
+      },
+    },
+  });
+  const service = mock(() => success(null));
+  const app = new Hono<ScopeEnv>()
+    .get("/workspace", scopes.workspace(), (c) => respond(c, service()))
+    .get("/billing", scopes.billing(), (c) => respond(c, service()));
+  const locked = await app.request("/workspace");
+  expect(locked.status).toBe(402);
+  expect(await locked.json()).toMatchObject({ error: { code: "BILLING_REQUIRED" } });
+  expect(service).not.toHaveBeenCalled();
+  expect((await app.request("/billing")).status).toBe(200);
+  expect(service).toHaveBeenCalledTimes(1);
 });
 
 test("workspace requests do not construct unused owner repositories", async () => {
@@ -150,7 +172,11 @@ test("member scope serves a named organization that is not the active one", asyn
   expect(await (await app.request("/?organizationId=other")).json()).toEqual({
     organizationId: "other",
   });
-  expect(forSession).toHaveBeenCalledWith({ userId: "user-1", organizationId: "other" });
+  // Agent calls are refused while the workspace is locked for billing.
+  expect(forSession).toHaveBeenCalledWith(
+    { userId: "user-1", organizationId: "other" },
+    { allowLocked: false },
+  );
   // Without a named organization nothing resolves, not even the active one.
   expect(await (await app.request("/")).json()).toMatchObject({
     success: false,

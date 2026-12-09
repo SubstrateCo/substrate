@@ -1,15 +1,21 @@
 import type { RealtimeHint } from "@substrate/contracts/realtime";
 import type { Database } from "@substrate/database/trusted";
 
+import { environment } from "../environment";
 import type { MailService } from "../mail/service";
+import { createFreemailPolicy } from "./freemail/policy";
 import { createAuthPublisher } from "./realtime/publisher";
 import { createAuth } from "./server";
 import { APIError } from "better-auth/api";
 import { expect, spyOn, test } from "bun:test";
+import { doesNotReject, rejects } from "node:assert/strict";
 
-async function fixture(mail: Partial<MailService> = {}) {
+async function fixture(mail: Partial<MailService> = {}, blockedDomains: string[] = []) {
+  const freemail = createFreemailPolicy();
+  freemail.replace(blockedDomains);
   const hints: RealtimeHint[] = [];
   const invitationChanges: { organizationId: string; email: string }[] = [];
+  const purged: string[] = [];
   // SAFETY: Only configured hooks run; this fixture never executes database operations.
   const db = {} as Database;
   const publish = async <T>(committed: { result: T; hints: RealtimeHint[] }) => {
@@ -36,9 +42,16 @@ async function fixture(mail: Partial<MailService> = {}) {
       },
     },
     calendarSync: { trigger: () => {} },
+    checkEmailDomain: freemail.check,
+    organizationPurge: {
+      purge: async (organizationId) => {
+        purged.push(organizationId);
+        return { objectsRemoved: true };
+      },
+    },
   });
   const context = await auth.$context;
-  return { options: auth.options, context, hints, invitationChanges };
+  return { options: auth.options, context, hints, invitationChanges, purged, handler: auth.handler };
 }
 
 test.each(["resetPassword", "verifyEmail"] as const)(
@@ -168,7 +181,7 @@ test("account row updates still notify their owner and empty results do not publ
   expect(hints).toEqual([]);
 });
 
-test("organization owners use member provisioning without a second organization-create hook", async () => {
+test("organization owners use member provisioning", async () => {
   const { options } = await fixture();
   const plugin = options.plugins.find((plugin) => plugin.id === "organization");
   const hooks = plugin?.options.organizationHooks;
@@ -176,7 +189,30 @@ test("organization owners use member provisioning without a second organization-
     afterAddMember: expect.any(Function),
     afterAcceptInvitation: expect.any(Function),
   });
-  expect(hooks).not.toHaveProperty("afterCreateOrganization");
+});
+
+test("a failed trial setup is logged and never fails creating the organization", async () => {
+  const { options } = await fixture();
+  const plugin = options.plugins.find((plugin) => plugin.id === "organization");
+  const create = plugin?.options.organizationHooks?.afterCreateOrganization;
+  const report = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    // The fixture's database runs nothing, so the billing write fails.
+    // SAFETY: the hook reads only the organization's id.
+    await create?.({ organization: { id: "org-a" } } as never);
+    expect(report).toHaveBeenCalledWith("Organization billing setup failed", "TypeError");
+  } finally {
+    report.mockRestore();
+  }
+});
+
+test("deleting an organization runs the purge before Better Auth's own delete", async () => {
+  const { options, purged } = await fixture();
+  const plugin = options.plugins.find((plugin) => plugin.id === "organization");
+  const before = plugin?.options.organizationHooks?.beforeDeleteOrganization;
+  // SAFETY: the hook reads only the organization's id.
+  await before?.({ organization: { id: "org-a" }, user: { id: "alice" } } as never);
+  expect(purged).toEqual(["org-a"]);
 });
 
 test("configured invite after hook publishes once without a duplicate creation hook", async () => {
@@ -215,4 +251,87 @@ test("configured invite after hook does not publish failed or malformed results"
     await options.hooks.after(input);
   }
   expect(invitationChanges).toEqual([]);
+});
+
+test("user creation blocks listed domains for password and provider signups", async () => {
+  const { options } = await fixture({}, ["blocked.test"]);
+  const before = options.databaseHooks.user.create.before;
+  const user = {
+    id: "new-user",
+    name: "  New   User  ",
+    email: "new@mail.blocked.test",
+    emailVerified: false,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+  await rejects(before(user), {
+    status: "FORBIDDEN",
+    body: {
+      code: "EMAIL_DOMAIN_NOT_ALLOWED",
+      message: "Use an email address from an allowed domain.",
+    },
+  });
+  expect(await before({ ...user, email: "new@company.test" })).toMatchObject({
+    data: { email: "new@company.test", name: "New   User" },
+  });
+});
+
+test("email changes cannot bypass the domain policy; other profile edits still work", async () => {
+  const { options } = await fixture({}, ["blocked.test"]);
+  const before = options.databaseHooks.user.update.before;
+  await rejects(before({ email: "new@blocked.test" }), {
+    status: "FORBIDDEN",
+  });
+  expect(await before({ name: "Alice" })).toMatchObject({ data: { name: "Alice" } });
+});
+
+test.each([false, true])(
+  "invitation creation/resend=%s checks the domain before creating or reusing an invitation",
+  async (resend) => {
+    const { handler } = await fixture({}, ["blocked.test"]);
+    const result = await handler(
+      new Request(new URL("/api/auth/organization/invite-member", environment.apiURL), {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: environment.webURL },
+        body: JSON.stringify({ email: "alice@blocked.test", role: "member", resend }),
+      }),
+    );
+    expect(result.status).toBe(403);
+    expect(await result.json()).toMatchObject({
+      code: "EMAIL_DOMAIN_NOT_ALLOWED",
+    });
+  },
+);
+
+test("organization invitation acceptance enforces the saved domain policy", async () => {
+  const { options } = await fixture({}, ["blocked.test"]);
+  const plugin = options.plugins.find((plugin) => plugin.id === "organization");
+  const hooks = plugin!.options.organizationHooks;
+  for (const email of ["alice@blocked.test", "alice@company.test"]) {
+    const user = {
+      id: "alice",
+      name: "Alice",
+      email,
+      emailVerified: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    const organization = { id: "org", name: "Workspace", slug: "workspace", createdAt: new Date() };
+    const invitation = {
+      id: "invite",
+      email,
+      organizationId: "org",
+      inviterId: "owner",
+      role: "member",
+      status: "pending" as const,
+      expiresAt: new Date(),
+      createdAt: new Date(),
+    };
+    const accept = hooks.beforeAcceptInvitation({ invitation, user, organization });
+    if (email === "alice@blocked.test") {
+      await rejects(accept, { status: "FORBIDDEN" });
+    } else {
+      await doesNotReject(accept);
+    }
+  }
 });

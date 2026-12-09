@@ -19,6 +19,7 @@ import {
   Bell,
   Video,
   Building2,
+  CreditCard,
   Blocks,
   Globe,
   Archive,
@@ -37,6 +38,7 @@ type SettingsPath =
   | "/settings/user/notifications"
   | "/settings/user/invitations"
   | "/settings/organization"
+  | "/settings/organization/billing"
   | "/settings/organization/apps"
   | "/settings/organization/members"
   | "/settings/organization/invitations"
@@ -79,6 +81,15 @@ export function SettingsShell({
         ? [
             { to: "/settings/organization/apps", label: "Apps", icon: Blocks },
             { to: "/settings/organization", label: "General", icon: Building2 },
+            ...(access.isOwner
+              ? [
+                  {
+                    to: "/settings/organization/billing" as const,
+                    label: "Billing",
+                    icon: CreditCard,
+                  },
+                ]
+              : []),
             { to: "/settings/organization/members", label: "Members", icon: Users },
             { to: "/settings/organization/invitations", label: "Invitations", icon: Send },
             { to: "/settings/organization/conversations", label: "Resources", icon: Archive },

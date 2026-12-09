@@ -5,6 +5,7 @@ import { user } from "../authentication/schema";
 import { organization } from "../organizations/schema";
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   check,
   foreignKey,
   index,
@@ -85,6 +86,17 @@ export const storedFiles = pgTable(
     unique("stored_file_organization_purpose").on(t.organizationId, t.id, t.purpose),
   ],
 );
+
+/**
+ * The bytes of an organization's stored files. Every insert and delete of an organization's
+ * `stored_files` row changes it in the same transaction, so a quota check reads one row.
+ */
+export const organizationStorage = pgTable("organization_storage", {
+  organizationId: text("organization_id")
+    .primaryKey()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  usedBytes: bigint("used_bytes", { mode: "number" }).notNull(),
+});
 
 export const storageCandidates = pgTable("storage_candidates", {
   objectKey: text("object_key").primaryKey(),

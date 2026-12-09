@@ -4,6 +4,7 @@ import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-q
 
 import { authClient } from "@/api/auth/client";
 import { unwrap } from "@/api/auth/result";
+import { leaveDocument } from "@/lib/navigation/unsaved-drafts";
 import { queryKeys } from "@/queries/keys";
 import { invalidateTargets } from "@/queries/targets";
 
@@ -35,6 +36,24 @@ export function organizationMutationOptions(queryClient: QueryClient, organizati
       ]),
   };
   return { rename, changeRole, removeMember };
+}
+
+/**
+ * Deletes the workspace (owners only; the server purges everything in it) and leaves it the way a
+ * workspace switch does: a new document at the workspace list, so nothing cached from the deleted
+ * workspace stays in memory.
+ */
+function deleteOrganizationMutationOptions(organizationId: string) {
+  return {
+    mutationFn: () =>
+      leaveDocument("/organizations", async () => {
+        unwrap(await authClient.organization.delete({ organizationId }));
+      }),
+  };
+}
+
+export function useDeleteOrganization(organizationId: string) {
+  return useMutation(deleteOrganizationMutationOptions(organizationId));
 }
 
 export function useOrganizationMutations(organizationId: string) {

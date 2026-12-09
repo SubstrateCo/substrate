@@ -8,7 +8,7 @@ import {
 import { resumeRelinkedCalendars } from "@substrate/database/calendar";
 import { clearMembershipSharing } from "@substrate/database/messaging";
 import * as schema from "@substrate/database/schema";
-import { ensureHumanActor } from "@substrate/database/trusted";
+import { ensureHumanActor, ensureOrganizationBilling } from "@substrate/database/trusted";
 import { createStorageRepository } from "@substrate/database/trusted";
 import type { Database } from "@substrate/database/trusted";
 
@@ -16,6 +16,7 @@ import { environment } from "../environment";
 import type { MailService } from "../mail/service";
 import type { CommittedPublisher } from "../shared/committed";
 import { isTrustedOrigin } from "../shared/origin/check";
+import type { OrganizationPurgeService } from "../v1/organizations/purge-service";
 import {
   calendarSocialProviders,
   checkGoogleGrantForStorage,
@@ -54,6 +55,9 @@ export function createAuth(deps: {
   publish: CommittedPublisher;
   realtime: ReturnType<typeof createAuthPublisher>;
   calendarSync: { trigger: () => void };
+  checkEmailDomain: (email: string) => void;
+  /** Stripe provisioning runs after the billing row exists, outside the creation request. */
+  organizationPurge: Pick<OrganizationPurgeService, "purge">;
 }) {
   const { db, mail, publish: publishCommitted } = deps;
   const {
@@ -142,10 +146,16 @@ export function createAuth(deps: {
     databaseHooks: {
       user: {
         create: {
-          before: async (user) => ({ data: protectUserPicture(normalizeUserName(user), true) }),
+          before: async (user) => {
+            deps.checkEmailDomain(user.email);
+            return { data: protectUserPicture(normalizeUserName(user), true) };
+          },
         },
         update: {
-          before: async (user) => ({ data: protectUserPicture(normalizeUserName(user)) }),
+          before: async (user) => {
+            if (user.email !== undefined) deps.checkEmailDomain(user.email);
+            return { data: protectUserPicture(normalizeUserName(user)) };
+          },
           after: publishProfileChange,
         },
       },
@@ -184,6 +194,11 @@ export function createAuth(deps: {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        // Better Auth resends pending invitations before beforeCreateInvitation runs.
+        if (ctx.path === "/organization/invite-member") {
+          const invitation = z.object({ email: z.string() }).safeParse(ctx.body);
+          if (invitation.success) deps.checkEmailDomain(invitation.data.email);
+        }
         const { provider } = requestedProvider.parse(ctx.body);
         if (isCalendarProviderSignIn(ctx.path, provider))
           throw new APIError("FORBIDDEN", {
@@ -239,11 +254,27 @@ export function createAuth(deps: {
         allowUserToCreateOrganization: (user) => user.emailVerified,
         requireEmailVerificationOnInvitation: true,
         organizationHooks: {
+          beforeAcceptInvitation: async ({ invitation }) => {
+            deps.checkEmailDomain(invitation.email);
+          },
           beforeCreateOrganization: async ({ organization }) => {
             if (organization.logo != null)
               throw new APIError("BAD_REQUEST", {
                 message: "Upload a picture after creating your organization.",
               });
+          },
+          // Every new organization starts a 14-day trial on its billing row alone; the owner sets up
+          // billing in Stripe Checkout. If this hook fails, access still derives the same trial
+          // from the organization's creation; the billing read repairs its missing row.
+          afterCreateOrganization: async ({ organization }) => {
+            try {
+              await ensureOrganizationBilling(db, organization.id);
+            } catch (error) {
+              console.error(
+                "Organization billing setup failed",
+                error instanceof Error ? error.name : "Unknown error",
+              );
+            }
           },
           beforeUpdateOrganization: async ({ organization }) => {
             if (
@@ -267,6 +298,10 @@ export function createAuth(deps: {
           },
           afterUpdateMemberRole: publishMembershipChange,
           afterUpdateOrganization: publishOrganizationChange,
+          // The purge deletes every row and object; Better Auth's own delete then finds nothing.
+          beforeDeleteOrganization: async ({ organization }) => {
+            await deps.organizationPurge.purge(organization.id);
+          },
           afterDeleteOrganization: publishOrganizationDeletion,
           afterRejectInvitation: publishInvitationChange,
           afterCancelInvitation: publishInvitationChange,

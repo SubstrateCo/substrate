@@ -1,4 +1,5 @@
 import { resetDatabase, superviseServers } from "./api-servers";
+import { offlineBillingEnvironment } from "./offline-billing";
 import { startSkillsCatalogStub } from "./skills-catalog-stub";
 
 // Starts one API server for each E2E stack, all on one database. One Bun server saturates its
@@ -26,6 +27,7 @@ const servers = apiURLs.map((apiURL, index) =>
     cwd: `${import.meta.dir}/..`,
     env: {
       ...process.env,
+      ...offlineBillingEnvironment,
       SUBSTRATE_API_URL: apiURL,
       SUBSTRATE_WEB_URL: webURLs[index],
       SKILLS_CATALOG_URL: catalog.url.origin,

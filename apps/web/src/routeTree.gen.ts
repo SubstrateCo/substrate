@@ -21,6 +21,7 @@ import { Route as PublicResetPasswordRouteImport } from './routes/_public/reset-
 import { Route as PublicVerifyEmailRouteImport } from './routes/_public/verify-email'
 import { Route as AuthenticatedFrameWorkspaceRouteRouteImport } from './routes/_authenticated/_frame/_workspace/route'
 import { Route as AuthenticatedFrameSettingsRouteRouteImport } from './routes/_authenticated/_frame/settings/route'
+import { Route as AuthenticatedStandaloneBillingLockedRouteImport } from './routes/_authenticated/_standalone/billing-locked'
 import { Route as AuthenticatedStandaloneOnboardingRouteImport } from './routes/_authenticated/_standalone/onboarding'
 import { Route as AuthenticatedStandaloneOrganizationsRouteImport } from './routes/_authenticated/_standalone/organizations'
 import { Route as PublicGuestLoginRouteImport } from './routes/_public/_guest/login'
@@ -43,6 +44,7 @@ import { Route as AuthenticatedFrameWorkspaceTablesIndexRouteImport } from './ro
 import { Route as AuthenticatedFrameWorkspaceTasksIndexRouteImport } from './routes/_authenticated/_frame/_workspace/tasks/index'
 import { Route as AuthenticatedFrameSettingsOrganizationIndexRouteImport } from './routes/_authenticated/_frame/settings/organization/index'
 import { Route as AuthenticatedFrameSettingsOrganizationAppsRouteImport } from './routes/_authenticated/_frame/settings/organization/apps'
+import { Route as AuthenticatedFrameSettingsOrganizationBillingRouteImport } from './routes/_authenticated/_frame/settings/organization/billing'
 import { Route as AuthenticatedFrameSettingsOrganizationConversationsRouteImport } from './routes/_authenticated/_frame/settings/organization/conversations'
 import { Route as AuthenticatedFrameSettingsOrganizationInvitationsRouteImport } from './routes/_authenticated/_frame/settings/organization/invitations'
 import { Route as AuthenticatedFrameSettingsOrganizationMembersRouteImport } from './routes/_authenticated/_frame/settings/organization/members'
@@ -109,6 +111,12 @@ const AuthenticatedFrameSettingsRouteRoute =
     id: '/settings',
     path: '/settings',
     getParentRoute: () => AuthenticatedFrameRouteRoute,
+  } as any)
+const AuthenticatedStandaloneBillingLockedRoute =
+  AuthenticatedStandaloneBillingLockedRouteImport.update({
+    id: '/billing-locked',
+    path: '/billing-locked',
+    getParentRoute: () => AuthenticatedStandaloneRouteRoute,
   } as any)
 const AuthenticatedStandaloneOnboardingRoute =
   AuthenticatedStandaloneOnboardingRouteImport.update({
@@ -240,6 +248,12 @@ const AuthenticatedFrameSettingsOrganizationAppsRoute =
     path: '/apps',
     getParentRoute: () => AuthenticatedFrameSettingsOrganizationRouteRoute,
   } as any)
+const AuthenticatedFrameSettingsOrganizationBillingRoute =
+  AuthenticatedFrameSettingsOrganizationBillingRouteImport.update({
+    id: '/billing',
+    path: '/billing',
+    getParentRoute: () => AuthenticatedFrameSettingsOrganizationRouteRoute,
+  } as any)
 const AuthenticatedFrameSettingsOrganizationConversationsRoute =
   AuthenticatedFrameSettingsOrganizationConversationsRouteImport.update({
     id: '/conversations',
@@ -302,6 +316,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof PublicResetPasswordRoute
   '/verify-email': typeof PublicVerifyEmailRoute
   '/settings': typeof AuthenticatedFrameSettingsRouteRouteWithChildren
+  '/billing-locked': typeof AuthenticatedStandaloneBillingLockedRoute
   '/onboarding': typeof AuthenticatedStandaloneOnboardingRoute
   '/organizations': typeof AuthenticatedStandaloneOrganizationsRoute
   '/login': typeof PublicGuestLoginRoute
@@ -315,6 +330,7 @@ export interface FileRoutesByFullPath {
   '/accept-sharing/$invitationId': typeof AuthenticatedStandaloneAcceptSharingInvitationIdRoute
   '/setup/complete': typeof AuthenticatedStandaloneSetupCompleteRoute
   '/settings/organization/apps': typeof AuthenticatedFrameSettingsOrganizationAppsRoute
+  '/settings/organization/billing': typeof AuthenticatedFrameSettingsOrganizationBillingRoute
   '/settings/organization/conversations': typeof AuthenticatedFrameSettingsOrganizationConversationsRoute
   '/settings/organization/invitations': typeof AuthenticatedFrameSettingsOrganizationInvitationsRoute
   '/settings/organization/members': typeof AuthenticatedFrameSettingsOrganizationMembersRoute
@@ -341,6 +357,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof PublicResetPasswordRoute
   '/verify-email': typeof PublicVerifyEmailRoute
   '/settings': typeof AuthenticatedFrameSettingsRouteRouteWithChildren
+  '/billing-locked': typeof AuthenticatedStandaloneBillingLockedRoute
   '/onboarding': typeof AuthenticatedStandaloneOnboardingRoute
   '/organizations': typeof AuthenticatedStandaloneOrganizationsRoute
   '/login': typeof PublicGuestLoginRoute
@@ -353,6 +370,7 @@ export interface FileRoutesByTo {
   '/accept-sharing/$invitationId': typeof AuthenticatedStandaloneAcceptSharingInvitationIdRoute
   '/setup/complete': typeof AuthenticatedStandaloneSetupCompleteRoute
   '/settings/organization/apps': typeof AuthenticatedFrameSettingsOrganizationAppsRoute
+  '/settings/organization/billing': typeof AuthenticatedFrameSettingsOrganizationBillingRoute
   '/settings/organization/conversations': typeof AuthenticatedFrameSettingsOrganizationConversationsRoute
   '/settings/organization/invitations': typeof AuthenticatedFrameSettingsOrganizationInvitationsRoute
   '/settings/organization/members': typeof AuthenticatedFrameSettingsOrganizationMembersRoute
@@ -386,6 +404,7 @@ export interface FileRoutesById {
   '/_public/': typeof PublicIndexRoute
   '/_authenticated/_frame/_workspace': typeof AuthenticatedFrameWorkspaceRouteRouteWithChildren
   '/_authenticated/_frame/settings': typeof AuthenticatedFrameSettingsRouteRouteWithChildren
+  '/_authenticated/_standalone/billing-locked': typeof AuthenticatedStandaloneBillingLockedRoute
   '/_authenticated/_standalone/onboarding': typeof AuthenticatedStandaloneOnboardingRoute
   '/_authenticated/_standalone/organizations': typeof AuthenticatedStandaloneOrganizationsRoute
   '/_public/_guest/login': typeof PublicGuestLoginRoute
@@ -399,6 +418,7 @@ export interface FileRoutesById {
   '/_authenticated/_standalone/accept-sharing/$invitationId': typeof AuthenticatedStandaloneAcceptSharingInvitationIdRoute
   '/_authenticated/_standalone/setup/complete': typeof AuthenticatedStandaloneSetupCompleteRoute
   '/_authenticated/_frame/settings/organization/apps': typeof AuthenticatedFrameSettingsOrganizationAppsRoute
+  '/_authenticated/_frame/settings/organization/billing': typeof AuthenticatedFrameSettingsOrganizationBillingRoute
   '/_authenticated/_frame/settings/organization/conversations': typeof AuthenticatedFrameSettingsOrganizationConversationsRoute
   '/_authenticated/_frame/settings/organization/invitations': typeof AuthenticatedFrameSettingsOrganizationInvitationsRoute
   '/_authenticated/_frame/settings/organization/members': typeof AuthenticatedFrameSettingsOrganizationMembersRoute
@@ -427,6 +447,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/verify-email'
     | '/settings'
+    | '/billing-locked'
     | '/onboarding'
     | '/organizations'
     | '/login'
@@ -440,6 +461,7 @@ export interface FileRouteTypes {
     | '/accept-sharing/$invitationId'
     | '/setup/complete'
     | '/settings/organization/apps'
+    | '/settings/organization/billing'
     | '/settings/organization/conversations'
     | '/settings/organization/invitations'
     | '/settings/organization/members'
@@ -466,6 +488,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/verify-email'
     | '/settings'
+    | '/billing-locked'
     | '/onboarding'
     | '/organizations'
     | '/login'
@@ -478,6 +501,7 @@ export interface FileRouteTypes {
     | '/accept-sharing/$invitationId'
     | '/setup/complete'
     | '/settings/organization/apps'
+    | '/settings/organization/billing'
     | '/settings/organization/conversations'
     | '/settings/organization/invitations'
     | '/settings/organization/members'
@@ -510,6 +534,7 @@ export interface FileRouteTypes {
     | '/_public/'
     | '/_authenticated/_frame/_workspace'
     | '/_authenticated/_frame/settings'
+    | '/_authenticated/_standalone/billing-locked'
     | '/_authenticated/_standalone/onboarding'
     | '/_authenticated/_standalone/organizations'
     | '/_public/_guest/login'
@@ -523,6 +548,7 @@ export interface FileRouteTypes {
     | '/_authenticated/_standalone/accept-sharing/$invitationId'
     | '/_authenticated/_standalone/setup/complete'
     | '/_authenticated/_frame/settings/organization/apps'
+    | '/_authenticated/_frame/settings/organization/billing'
     | '/_authenticated/_frame/settings/organization/conversations'
     | '/_authenticated/_frame/settings/organization/invitations'
     | '/_authenticated/_frame/settings/organization/members'
@@ -633,6 +659,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/settings'
       preLoaderRoute: typeof AuthenticatedFrameSettingsRouteRouteImport
       parentRoute: typeof AuthenticatedFrameRouteRoute
+    }
+    '/_authenticated/_standalone/billing-locked': {
+      id: '/_authenticated/_standalone/billing-locked'
+      path: '/billing-locked'
+      fullPath: '/billing-locked'
+      preLoaderRoute: typeof AuthenticatedStandaloneBillingLockedRouteImport
+      parentRoute: typeof AuthenticatedStandaloneRouteRoute
     }
     '/_authenticated/_standalone/onboarding': {
       id: '/_authenticated/_standalone/onboarding'
@@ -788,6 +821,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFrameSettingsOrganizationAppsRouteImport
       parentRoute: typeof AuthenticatedFrameSettingsOrganizationRouteRoute
     }
+    '/_authenticated/_frame/settings/organization/billing': {
+      id: '/_authenticated/_frame/settings/organization/billing'
+      path: '/billing'
+      fullPath: '/settings/organization/billing'
+      preLoaderRoute: typeof AuthenticatedFrameSettingsOrganizationBillingRouteImport
+      parentRoute: typeof AuthenticatedFrameSettingsOrganizationRouteRoute
+    }
     '/_authenticated/_frame/settings/organization/conversations': {
       id: '/_authenticated/_frame/settings/organization/conversations'
       path: '/conversations'
@@ -904,6 +944,7 @@ const AuthenticatedFrameWorkspaceRouteRouteWithChildren =
 
 interface AuthenticatedFrameSettingsOrganizationRouteRouteChildren {
   AuthenticatedFrameSettingsOrganizationAppsRoute: typeof AuthenticatedFrameSettingsOrganizationAppsRoute
+  AuthenticatedFrameSettingsOrganizationBillingRoute: typeof AuthenticatedFrameSettingsOrganizationBillingRoute
   AuthenticatedFrameSettingsOrganizationConversationsRoute: typeof AuthenticatedFrameSettingsOrganizationConversationsRoute
   AuthenticatedFrameSettingsOrganizationInvitationsRoute: typeof AuthenticatedFrameSettingsOrganizationInvitationsRoute
   AuthenticatedFrameSettingsOrganizationMembersRoute: typeof AuthenticatedFrameSettingsOrganizationMembersRoute
@@ -915,6 +956,8 @@ const AuthenticatedFrameSettingsOrganizationRouteRouteChildren: AuthenticatedFra
   {
     AuthenticatedFrameSettingsOrganizationAppsRoute:
       AuthenticatedFrameSettingsOrganizationAppsRoute,
+    AuthenticatedFrameSettingsOrganizationBillingRoute:
+      AuthenticatedFrameSettingsOrganizationBillingRoute,
     AuthenticatedFrameSettingsOrganizationConversationsRoute:
       AuthenticatedFrameSettingsOrganizationConversationsRoute,
     AuthenticatedFrameSettingsOrganizationInvitationsRoute:
@@ -981,6 +1024,7 @@ const AuthenticatedFrameRouteRouteWithChildren =
   )
 
 interface AuthenticatedStandaloneRouteRouteChildren {
+  AuthenticatedStandaloneBillingLockedRoute: typeof AuthenticatedStandaloneBillingLockedRoute
   AuthenticatedStandaloneOnboardingRoute: typeof AuthenticatedStandaloneOnboardingRoute
   AuthenticatedStandaloneOrganizationsRoute: typeof AuthenticatedStandaloneOrganizationsRoute
   AuthenticatedStandaloneAcceptInvitationInvitationIdRoute: typeof AuthenticatedStandaloneAcceptInvitationInvitationIdRoute
@@ -990,6 +1034,8 @@ interface AuthenticatedStandaloneRouteRouteChildren {
 
 const AuthenticatedStandaloneRouteRouteChildren: AuthenticatedStandaloneRouteRouteChildren =
   {
+    AuthenticatedStandaloneBillingLockedRoute:
+      AuthenticatedStandaloneBillingLockedRoute,
     AuthenticatedStandaloneOnboardingRoute:
       AuthenticatedStandaloneOnboardingRoute,
     AuthenticatedStandaloneOrganizationsRoute:

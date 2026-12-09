@@ -62,5 +62,10 @@ export const messagingSharingEvents = pgTable(
     targetOrganizationId: text("target_organization_id").references(() => organization.id),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
-  (t) => [index("messaging_sharing_event_conversation_idx").on(t.conversationId, t.createdAt)],
+  (t) => [
+    index("messaging_sharing_event_conversation_idx").on(t.conversationId, t.createdAt),
+    // Deleting an organization checks the events that name it, on either side.
+    index("messaging_sharing_event_organization_idx").on(t.organizationId),
+    index("messaging_sharing_event_target_idx").on(t.targetOrganizationId),
+  ],
 );

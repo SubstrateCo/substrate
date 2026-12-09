@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
+/** Each member adds this much to the organization's pooled file storage. */
+export const STORAGE_BYTES_PER_MEMBER = 10 * 1024 ** 3;
 export const filePurpose = z.enum(["file", "avatar", "organization-logo"]);
 export const createUploadInput = z
   .object({
@@ -44,6 +46,11 @@ export interface UploadTicket {
 }
 export interface CompletedUpload {
   fileId: string;
+}
+/** Bytes of the organization's stored files, and its pooled quota. */
+export interface StorageUsage {
+  usedBytes: number;
+  quotaBytes: number;
 }
 /** Private file ownership. This shape alone does not establish access. */
 export interface StorageScope {

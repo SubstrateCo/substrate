@@ -291,5 +291,7 @@ test("error hints tell the agent when to stop instead of retrying", () => {
   expect(tools.errorHint("APP_DISABLED")).toContain("Do not retry");
   expect(tools.errorHint("APPROVAL_PENDING")).toContain("Do not retry or work around it");
   expect(tools.errorHint("NO_TURN")).toContain("only while a turn is running");
+  expect(tools.errorHint("STORAGE_QUOTA_EXCEEDED")).toContain("Do not retry");
+  expect(tools.errorHint("BILLING_REQUIRED")).toContain("Do not retry");
   expect(tools.errorHint("SOMETHING_NEW")).toContain("Retry once");
 });

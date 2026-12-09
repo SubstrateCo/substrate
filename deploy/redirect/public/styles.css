@@ -386,6 +386,134 @@ view:target + .standalone-capture {
   gap: 7px;
   min-height: 36px;
 }
+.footer-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+
+/* Legal pages share the landing site's palette, header, footer and theme control. */
+.legal-document {
+  max-width: 760px;
+  padding-block: clamp(32px, 5vw, 64px);
+}
+.legal-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-bottom: 40px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.legal-tabs a {
+  padding-block: 8px;
+  border-bottom: 2px solid transparent;
+}
+.legal-tabs a[aria-current="page"] {
+  border-color: var(--primary);
+  color: var(--foreground);
+}
+.legal-heading h1 {
+  margin-block: 16px;
+  font-size: clamp(36px, 6vw, 56px);
+  line-height: 1.1;
+  letter-spacing: -0.055em;
+  font-weight: 570;
+  text-wrap: balance;
+}
+.legal-date {
+  color: var(--muted);
+  font-size: 14px;
+}
+.legal-contents {
+  margin-block: 32px;
+  padding-block: 16px;
+  border-block: 1px solid var(--border);
+  font-size: 14px;
+}
+.legal-contents summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+.legal-contents ul {
+  padding-left: 20px;
+  margin-block: 16px 0;
+  columns: 2 240px;
+}
+.legal-contents li {
+  margin-bottom: 8px;
+  break-inside: avoid;
+}
+.legal-copy {
+  font-size: 16px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+.legal-copy p,
+.legal-copy ul {
+  margin-block: 16px;
+}
+.legal-copy ul {
+  padding-left: 24px;
+}
+.legal-copy li + li {
+  margin-top: 8px;
+}
+.legal-copy h2 {
+  margin-block: 40px 16px;
+  font-size: 24px;
+  line-height: 1.3;
+  letter-spacing: -0.025em;
+  font-weight: 580;
+}
+.legal-copy h3 {
+  margin-block: 24px 12px;
+  font-size: 18px;
+  line-height: 1.4;
+  font-weight: 580;
+}
+.legal-copy a,
+.legal-related a,
+.legal-contents a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.legal-tabs a:hover {
+  color: var(--foreground);
+}
+.legal-related {
+  margin-top: 40px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+}
+@media print {
+  .legal-page .blue,
+  .legal-page .endnav,
+  .legal-tabs,
+  .legal-contents,
+  .legal-related {
+    display: none;
+  }
+  .legal-page {
+    color: black;
+    background: white;
+  }
+  .legal-document {
+    width: 100%;
+    max-width: none;
+    padding: 0;
+  }
+  .legal-copy {
+    font-size: 11pt;
+  }
+  .legal-copy h2,
+  .legal-copy h3 {
+    break-after: avoid;
+  }
+}
 
 @media (max-width: 760px) {
   .topbar,

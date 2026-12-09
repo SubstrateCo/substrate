@@ -8,6 +8,7 @@ import type { DatabaseExecutor } from "../../core/executor";
 import type { RepositoryContext } from "../../core/repository-context";
 import { containsText } from "../../core/search/matching";
 import type { SessionIdentity } from "../../core/session/identity";
+import { chargeStorage } from "../../core/storage/quota";
 import { storedFiles } from "../../core/storage/schema";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { resolveAgentAttachments } from "../files/agent-attachments";
@@ -170,6 +171,7 @@ export function mcpFileTools(
         uploadedByActorEntityId: scope.actorEntityId,
         purpose: "file",
       });
+      await chargeStorage(db, scope.organizationId, file.size);
       return {
         file: { type: "uploaded_file", fileId: file.id },
         filename: file.filename,

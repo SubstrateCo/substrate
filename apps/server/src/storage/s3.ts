@@ -6,6 +6,7 @@ import {
   PutObjectCommand,
   GetObjectCommand,
   DeleteObjectsCommand,
+  ListObjectsV2Command,
   type GetObjectCommandOutput,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
@@ -145,15 +146,30 @@ export function createS3Storage(
         { expiresIn: 60 },
       );
     },
-    async removeMany(keys) {
-      if (!keys.length) return [];
-      const result = await client.send(
-        new DeleteObjectsCommand({ Bucket, Delete: { Objects: keys.map((Key) => ({ Key })) } }),
-      );
-      const requested = new Set(keys);
-      return (result.Deleted ?? []).flatMap(({ Key }) => (Key && requested.has(Key) ? [Key] : []));
+    removeMany,
+    async removePrefix(prefix) {
+      // A page holds at most 1,000 keys, the most one batch delete accepts.
+      let ContinuationToken: string | undefined;
+      do {
+        const page = await client.send(
+          new ListObjectsV2Command({ Bucket, Prefix: prefix, ContinuationToken }),
+        );
+        const keys = (page.Contents ?? []).flatMap(({ Key }) => (Key ? [Key] : []));
+        const removed = new Set(await removeMany(keys));
+        if (keys.some((key) => !removed.has(key)))
+          throw new Error("Storage did not remove every object under the prefix.");
+        ContinuationToken = page.IsTruncated ? page.NextContinuationToken : undefined;
+      } while (ContinuationToken);
     },
   };
+  async function removeMany(keys: string[]) {
+    if (!keys.length) return [];
+    const result = await client.send(
+      new DeleteObjectsCommand({ Bucket, Delete: { Objects: keys.map((Key) => ({ Key })) } }),
+    );
+    const requested = new Set(keys);
+    return (result.Deleted ?? []).flatMap(({ Key }) => (Key && requested.has(Key) ? [Key] : []));
+  }
 }
 
 function joinChunks(chunks: Uint8Array[], length: number) {

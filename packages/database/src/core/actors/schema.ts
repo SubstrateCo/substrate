@@ -50,6 +50,10 @@ export const actors = pgTable(
       table.userId,
     ),
     index("actors_user_idx").on(table.userId),
+    // Deleting an agent checks for its actor; the unique keys above lead with the organization.
+    index("actors_user_agent_idx")
+      .on(table.userAgentId)
+      .where(sql`${table.userAgentId} IS NOT NULL`),
     check(
       "actors_identity_check",
       sql`(${table.type} = 'human' AND ${table.userId} IS NOT NULL) OR (${table.type} = 'agent' AND ${table.userId} IS NULL)`,
