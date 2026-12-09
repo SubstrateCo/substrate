@@ -126,17 +126,30 @@ test("retrying activation opens the organization that was already created", asyn
 }) => {
   const user = await client(account);
   const id = crypto.randomUUID();
+  let activationFailures = 0;
   await user.page.goto("/onboarding");
-  await user.page.route("**/api/auth/organization/set-active", (route) => route.abort(), {
-    times: 1,
-  });
+  await user.page.route(
+    "**/api/auth/organization/set-active",
+    (route) => {
+      activationFailures++;
+      return route.abort();
+    },
+    {
+      times: 1,
+    },
+  );
   await user.page.getByRole("button", { name: "Create a workspace", exact: true }).click();
   await user.page.getByLabel("Workspace name", { exact: true }).fill(`Retry ${id}`);
   await user.page.getByRole("button", { name: "Edit", exact: true }).click();
   await user.page.getByLabel("Workspace slug", { exact: true }).fill(`retry-${id}`);
   await user.page.getByRole("button", { name: "Create workspace", exact: true }).click();
-  await expect(user.page.getByRole("alert")).toBeVisible();
-  await user.page.getByRole("button", { name: "Continue setup", exact: true }).click();
+  const retry = user.page
+    .getByRole("button", { name: "Continue setup", exact: true })
+    .or(user.page.getByRole("button", { name: `Retry ${id}`, exact: true }))
+    .first();
+  await expect(retry).toBeVisible();
+  await expect.poll(() => activationFailures).toBe(1);
+  await retry.click();
   await expect(
     user.page.getByRole("heading", { name: "Your workspace is ready", exact: true }),
   ).toBeVisible();

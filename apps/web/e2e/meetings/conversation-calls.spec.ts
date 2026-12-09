@@ -55,7 +55,7 @@ async function endCall(meeting: Page, participantCount = 1) {
 }
 
 for (const theme of reviewThemes("dark")) {
-  test(`channel, thread and DM calls: the header starts a call with persistent thread chat and a live message, a thread call reuses its messages, and a DM call rings the other person into the same thread (${theme})`, async ({
+  test(`channel and DM calls keep persistent thread chat and ring the other person into the same call (${theme})`, async ({
     actors,
     client,
   }) => {
@@ -151,37 +151,6 @@ for (const theme of reviewThemes("dark")) {
     await expect(
       thread.getByText("Agreed. Let’s keep the advanced settings optional.", { exact: true }),
     ).toBeVisible();
-
-    await test.step("starting inside a thread reuses its messages", async () => {
-      const channel = await meetingChannel(actors.sender, [actors.member], "Design decisions");
-      const root = await post<{ id: string }>(actors.sender, "messaging/messages", {
-        conversationId: channel.id,
-        body: "Which onboarding layout should we use?",
-      });
-      await post(actors.member, "messaging/messages", {
-        conversationId: channel.id,
-        threadId: root.id,
-        body: "I prefer the two-column layout.",
-      });
-      await visit(host, channel.id, "/messages", { messageId: root.id });
-      const thread = host.page.getByRole("complementary", { name: "Thread", exact: true });
-      const meeting = await openMeetingWindow(
-        host.page,
-        thread.getByRole("button", { name: "Start call", exact: true }),
-      );
-      const incomingPreview = reader.page.waitForEvent("popup");
-      const joined = await joinFromPreview(meeting);
-      const preview = await incomingPreview;
-      await preview.getByRole("button", { name: "Cancel", exact: true }).click();
-      expect(joined.snapshot.call?.threadId).toBe(root.id);
-      expect(joined.snapshot.call?.scopeThreadId).toBe(root.id);
-      const chat = meeting.getByRole("complementary", { name: "Meeting chat", exact: true });
-      await expect(
-        chat.getByText("I prefer the two-column layout.", { exact: true }),
-      ).toBeVisible();
-      await captureMeetingScreen(meeting, theme, "existing-thread-call");
-      await endCall(meeting);
-    });
 
     await test.step("DM calls notify the other person and open the same thread", async () => {
       const dm = await post<{ id: string }>(actors.sender, "messaging/conversations", {

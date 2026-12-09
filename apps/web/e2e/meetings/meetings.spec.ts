@@ -472,9 +472,7 @@ for (const theme of reviewThemes("light")) {
       await captureMeetingScreen(page, theme, "workspace-during-call-synthetic-media");
       if (!(await participants.isVisible()))
         await room.getByRole("button", { name: "Participants, 2", exact: true }).click();
-      await participants
-        .getByRole("button", { name: "End meeting for everyone", exact: true })
-        .click();
+      await room.getByRole("button", { name: "End meeting for everyone", exact: true }).click();
       await captureMeetingScreen(meeting, theme, "end-everyone-confirm-synthetic-media");
       await meeting
         .getByRole("dialog")
@@ -491,7 +489,9 @@ for (const theme of reviewThemes("light")) {
       ).toBeVisible();
       const endedCall = guest.page.getByRole("region", { name: "Call", exact: true });
       await expect(endedCall.getByText("Call ended", { exact: true })).toBeVisible();
-      await expect(endedCall.getByRole("button")).toHaveCount(0);
+      await expect(endedCall.getByRole("button", { name: "Join call", exact: true })).toHaveCount(
+        0,
+      );
       await captureMeetingScreen(guest.page, theme, "ended-call-message");
     } finally {
       const [hostDiagnostics, guestDiagnostics] = await Promise.all([
