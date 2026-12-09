@@ -4,6 +4,7 @@ import type {
   AgentWorkSessionView,
   AgentWorkTurnView,
 } from "@substrate/contracts/agent-work";
+import { activityThreadId } from "@substrate/contracts/agent-work";
 
 import { isOpenRequest } from "../requests/requests";
 import { waits } from "../status";
@@ -88,12 +89,31 @@ export function turnWorkThread(
   turn: AgentWorkTurnView,
   conversationId: string,
   session: Pick<AgentWorkSessionView, "origin" | "destination"> | undefined,
-  anchor: string | undefined,
+  items: readonly AgentWorkItemView[] = [],
 ) {
   const place =
     session?.origin?.conversationId === conversationId ? session.origin : session?.destination;
-  const output = turn.outputs.find((entry) => entry.kind === "message" && entry.id === anchor);
-  return output?.kind === "message" ? output.threadId : (place?.threadId ?? null);
+  const output = newest(
+    turn.outputs.filter(
+      (entry) => entry.kind === "message" && entry.conversationId === conversationId,
+    ),
+  );
+  const source = newest(
+    turn.sourceMessages.filter((entry) => entry.conversationId === conversationId),
+  );
+  const input = newest(
+    items.filter(
+      (item) =>
+        turn.itemIds.includes(item.id) &&
+        item.sourceRef?.source === "owner_message" &&
+        item.sourceRef.conversationId === conversationId,
+    ),
+  );
+  return activityThreadId(
+    place?.threadId ?? null,
+    output?.kind === "message" ? output : null,
+    source ?? (input?.sourceRef?.source === "owner_message" ? input.sourceRef : null),
+  );
 }
 
 export function turnPlacements(

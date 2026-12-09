@@ -58,11 +58,30 @@ describe("turn conversation", () => {
 });
 
 describe("turn placement", () => {
+  test("DM thread work follows its source before it has an output, even if the source is unloaded", () => {
+    const work = turn({
+      sourceMessages: [{ ...source("reply", "2026-11-08T10:00:00Z"), threadId: "root" }],
+    });
+    const session = { origin: { conversationId, threadId: null }, destination: null };
+    const { anchors } = turnPlacements([work], conversationId, [], new Set(["unrelated"]), null);
+    expect(anchors.size).toBe(0);
+    expect(turnWorkThread(work, conversationId, session)).toBe("root");
+  });
+
+  test("claimed DM work follows its input while source loading is pending", () => {
+    const input = item({
+      status: "submitted",
+      sourceRef: { source: "owner_message", conversationId, messageId: "reply", threadId: "root" },
+    });
+    const work = turn({ status: "assigned", itemIds: [input.id] });
+    const session = { origin: { conversationId, threadId: null }, destination: null };
+    expect(turnWorkThread(work, conversationId, session, [input])).toBe("root");
+  });
+
   test("work answering an unloaded thread root belongs in its thread header, not the channel", () => {
     const work = turn({ sourceMessages: [source("root", "2026-11-08T10:00:00Z")] });
     const session = { origin: { conversationId, threadId: "root" }, destination: null };
-    const { anchors } = turnPlacements([work], conversationId);
-    expect(turnWorkThread(work, conversationId, session, anchors.get(work.id))).toBe("root");
+    expect(turnWorkThread(work, conversationId, session)).toBe("root");
     expect(turnPlacements([work], conversationId, [], new Set(["newer"]), null).anchors.size).toBe(
       0,
     );
@@ -73,11 +92,34 @@ describe("turn placement", () => {
       origin: null,
       destination: { conversationId, threadId: "destination-thread" },
     };
-    expect(turnWorkThread(turn(), conversationId, session, undefined)).toBe("destination-thread");
+    expect(turnWorkThread(turn(), conversationId, session)).toBe("destination-thread");
     const work = turn({
       outputs: [{ ...output("reply", "2026-11-08T10:01:00Z"), threadId: "reply-thread" }],
     });
-    expect(turnWorkThread(work, conversationId, session, "reply")).toBe("reply-thread");
+    expect(turnWorkThread(work, conversationId, session)).toBe("reply-thread");
+  });
+
+  test("the latest output wins over the source, even when it returns to the top level", () => {
+    const session = { origin: { conversationId, threadId: null }, destination: null };
+    const work = turn({
+      sourceMessages: [{ ...source("ask", "2026-11-08T10:00:00Z"), threadId: "source-thread" }],
+      outputs: [
+        output("latest", "2026-11-08T10:02:00Z"),
+        { ...output("earlier", "2026-11-08T10:01:00Z"), threadId: "reply-thread" },
+      ],
+    });
+    expect(turnWorkThread(work, conversationId, session)).toBeNull();
+  });
+
+  test("DM work follows its newest source rather than an earlier thread in the shared session", () => {
+    const session = { origin: { conversationId, threadId: null }, destination: null };
+    const work = turn({
+      sourceMessages: [
+        source("latest", "2026-11-08T10:02:00Z"),
+        { ...source("earlier", "2026-11-08T10:01:00Z"), threadId: "root" },
+      ],
+    });
+    expect(turnWorkThread(work, conversationId, session)).toBeNull();
   });
 
   test("thread replies do not leave completed work rows under the channel parent", () => {

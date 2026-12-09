@@ -197,7 +197,6 @@ export function ConversationAgentWork({
   const turns = work.data?.turns ?? [];
   const sessions = new Map((work.data?.sessions ?? []).map((session) => [session.id, session]));
   const items = work.data?.items ?? [];
-  const { anchors: allAnchors } = turnPlacements(turns, conversation.id, items);
   // Agents working here whose work is not in this reader's owner views: every reader gets them.
   const presence = work.data?.presence ?? [];
 
@@ -219,12 +218,7 @@ export function ConversationAgentWork({
       agents,
       turns,
       threadOf: (turn) =>
-        turnWorkThread(
-          turn,
-          conversation.id,
-          sessions.get(turn.sessionId),
-          allAnchors.get(turn.id),
-        ),
+        turnWorkThread(turn, conversation.id, sessions.get(turn.sessionId), items),
       statuses: statusByAgent,
     });
   const ownerOf = (member: (typeof conversation.members)[number] | undefined) => {
@@ -321,27 +315,7 @@ export function ConversationAgentWork({
         },
       ];
     });
-    const entries = new Map([...own, ...shared].map((entry) => [entry.id, entry]));
-    for (const entry of queued) {
-      const current = entries.get(entry.id);
-      entries.set(
-        entry.id,
-        current
-          ? {
-              ...current,
-              status: (
-                <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  {current.status}
-                  {entry.status}
-                </div>
-              ),
-            }
-          : entry,
-      );
-    }
-    return entries.size ? (
-      <HeaderActivity agents={[...entries.values()]} thread={threadId !== null} />
-    ) : null;
+    return <HeaderActivity agents={[...own, ...shared, ...queued]} thread={threadId !== null} />;
   };
   function forMessages(
     messageIds?: ReadonlySet<string>,

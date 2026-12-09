@@ -25,7 +25,7 @@ export function AgentWorkHeader({ threadId }: { threadId: string | null }) {
 }
 
 export function HeaderActivity({
-  agents,
+  agents: entries,
   thread = false,
 }: {
   agents: readonly HeaderAgentActivity[];
@@ -35,6 +35,25 @@ export function HeaderActivity({
   const touch = useMediaQuery("(pointer: coarse)");
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(closeTimer.current), []);
+  const byAgent = new Map<string, HeaderAgentActivity>();
+  for (const entry of entries) {
+    const current = byAgent.get(entry.id);
+    byAgent.set(
+      entry.id,
+      current
+        ? {
+            ...current,
+            status: (
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                {current.status}
+                {entry.status}
+              </div>
+            ),
+          }
+        : entry,
+    );
+  }
+  const agents = [...byAgent.values()];
   if (!agents.length) return null;
   const enter = () => {
     clearTimeout(closeTimer.current);

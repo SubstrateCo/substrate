@@ -35,3 +35,24 @@ test("clicking a hover-open activity pill pins its list instead of toggling it s
   await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
   expect(view.queryByRole("dialog", { name: "Agents in this conversation" })).not.toBeNull();
 });
+
+test("multiple jobs keep one entry per identity without hiding work or merging agents with the same name", async () => {
+  const agent = agents[0]!;
+  const view = render(
+    <HeaderActivity
+      thread
+      agents={[
+        { ...agent, status: <span>Reading files</span> },
+        { ...agent, status: <span>Waiting for approval</span> },
+        { ...agent, id: "another-chief", status: <span>Queued</span> },
+      ]}
+    />,
+  );
+  await act(async () => {
+    fireEvent.click(view.getByRole("button", { name: "2 agents active" }));
+  });
+  expect(view.getAllByRole("listitem")).toHaveLength(2);
+  expect(view.getByText("Reading files")).not.toBeNull();
+  expect(view.getByText("Waiting for approval")).not.toBeNull();
+  expect(view.getByText("Queued")).not.toBeNull();
+});

@@ -20,13 +20,13 @@ export function noticeLines(input: {
 }): NoticeLine[] {
   const { threadId } = input;
   return input.agents.flatMap((agent): NoticeLine[] => {
-    const current = input.turns.find(
-      (turn) =>
-        turn.userAgentId === agent.agentId &&
-        noticeTurnStatuses.has(turn.status) &&
-        input.threadOf(turn) === threadId,
+    const current = input.turns.filter(
+      (turn) => turn.userAgentId === agent.agentId && noticeTurnStatuses.has(turn.status),
     );
-    if (current) return [{ kind: "turn", agent, turn: current }];
+    if (current.length)
+      return current
+        .filter((turn) => input.threadOf(turn) === threadId)
+        .map((turn) => ({ kind: "turn", agent, turn }));
     const status = input.statuses?.get(agent.agentId);
     if (!status) return [];
     const here =
