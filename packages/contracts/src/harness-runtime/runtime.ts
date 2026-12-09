@@ -32,9 +32,12 @@ const adapterCapabilitiesSchema = z.object({
 export type AdapterCapabilities = z.infer<typeof adapterCapabilitiesSchema>;
 
 const usageSchema = z.object({
+  totalTokens: z.number().optional(),
   inputTokens: z.number().optional(),
   outputTokens: z.number().optional(),
   cachedInputTokens: z.number().optional(),
+  cachedWriteTokens: z.number().optional(),
+  reasoningTokens: z.number().optional(),
   contextUsed: z.number().optional(),
   contextWindow: z.number().optional(),
 });

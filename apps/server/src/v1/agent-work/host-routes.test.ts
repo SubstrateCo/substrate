@@ -74,6 +74,34 @@ test("a finish with a status a host cannot report is rejected before the reposit
   expect(report).not.toHaveBeenCalled();
 });
 
+test("a finish forwards all reported token counters and rejects negative usage", async () => {
+  const report = mock(async () => {
+    throw new ConflictError("This device no longer runs this turn.");
+  });
+  const routes = app(report);
+  const usage = {
+    totalTokens: 30,
+    inputTokens: 20,
+    outputTokens: 10,
+    cachedInputTokens: 5,
+    cachedWriteTokens: 3,
+    reasoningTokens: 2,
+  };
+  const accepted = await routes.request(
+    `/host/turns/${turnId}/finish`,
+    finish({ status: "completed", usage }),
+  );
+  expect(accepted.status).toBe(409);
+  expect(report).toHaveBeenCalledWith(turnId, expect.objectContaining({ usage }));
+  report.mockClear();
+  const invalid = await routes.request(
+    `/host/turns/${turnId}/finish`,
+    finish({ status: "completed", usage: { ...usage, cachedWriteTokens: -1 } }),
+  );
+  expect(invalid.status).toBe(400);
+  expect(report).not.toHaveBeenCalled();
+});
+
 test("reflect validates the host contract and submits only the agent and transcript cursor", async () => {
   const userAgentId = crypto.randomUUID();
   const submitReflect = mock(async () => ({

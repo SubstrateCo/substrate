@@ -72,8 +72,14 @@ export function stopResultV2(idle: IdleState): AcpPromptResult | HarnessError {
   const result: AcpPromptResult = { stopReason: idle.stopReason ?? "unknown" };
   const usage = idle.usage;
   if (usage) {
-    result.usage = { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens };
+    result.usage = {
+      totalTokens: usage.totalTokens,
+      inputTokens: usage.inputTokens,
+      outputTokens: usage.outputTokens,
+    };
     if (usage.cachedReadTokens != null) result.usage.cachedInputTokens = usage.cachedReadTokens;
+    if (usage.cachedWriteTokens != null) result.usage.cachedWriteTokens = usage.cachedWriteTokens;
+    if (usage.thoughtTokens != null) result.usage.reasoningTokens = usage.thoughtTokens;
   }
   return result;
 }

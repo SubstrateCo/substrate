@@ -53,7 +53,14 @@ test("admitted work links source messages; starts and final usage count once per
     interruption: null,
     consumedItemIds: [],
     stillQueuedItemIds: [],
-    usage: { inputTokens: 100, outputTokens: 20, cachedInputTokens: 40 },
+    usage: {
+      totalTokens: 120,
+      inputTokens: 100,
+      outputTokens: 20,
+      cachedInputTokens: 40,
+      cachedWriteTokens: 10,
+      reasoningTokens: 5,
+    },
   });
   expect(finished.analytics?.map((event) => event.event)).toEqual([
     "agent_turn_finished",
@@ -67,6 +74,9 @@ test("admitted work links source messages; starts and final usage count once per
         input_tokens: 100,
         output_tokens: 20,
         cached_input_tokens: 40,
+        total_tokens: 120,
+        cached_write_tokens: 10,
+        reasoning_tokens: 5,
         usage_complete: true,
         usage_source: "harness",
         attempt: 1,
@@ -74,6 +84,14 @@ test("admitted work links source messages; starts and final usage count once per
     },
   );
   expect(JSON.stringify(finished.analytics)).not.toContain("private");
+  expect((await x.turnRow(turn.id)).usage).toEqual({
+    totalTokens: 120,
+    inputTokens: 100,
+    outputTokens: 20,
+    cachedInputTokens: 40,
+    cachedWriteTokens: 10,
+    reasoningTokens: 5,
+  });
   const replayed = await commit(f.db, (tx) =>
     finishTurn(
       tx,
@@ -123,6 +141,9 @@ test("recovery ends the prior attempt with unknown usage; context size is not to
         input_tokens: null,
         output_tokens: null,
         cached_input_tokens: null,
+        total_tokens: null,
+        cached_write_tokens: null,
+        reasoning_tokens: null,
         usage_complete: false,
       },
     },

@@ -14,9 +14,12 @@ const place = z.object({ conversationId: ref, threadId: ref.nullable() });
 
 /** Token counts as the harness reported them. */
 export const turnUsageSchema = z.strictObject({
+  totalTokens: z.number().min(0).optional(),
   inputTokens: z.number().min(0).optional(),
   outputTokens: z.number().min(0).optional(),
   cachedInputTokens: z.number().min(0).optional(),
+  cachedWriteTokens: z.number().min(0).optional(),
+  reasoningTokens: z.number().min(0).optional(),
   contextUsed: z.number().min(0).optional(),
   contextWindow: z.number().min(0).optional(),
 });

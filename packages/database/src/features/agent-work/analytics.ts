@@ -102,9 +102,12 @@ export function trackTurnFinished(
     timestamp: now,
     properties: {
       ...common.properties,
+      total_tokens: usage?.totalTokens ?? null,
       input_tokens: usage?.inputTokens ?? null,
       output_tokens: usage?.outputTokens ?? null,
       cached_input_tokens: usage?.cachedInputTokens ?? null,
+      cached_write_tokens: usage?.cachedWriteTokens ?? null,
+      reasoning_tokens: usage?.reasoningTokens ?? null,
       usage_source: "harness",
       usage_complete: usage?.inputTokens !== undefined && usage.outputTokens !== undefined,
     },
