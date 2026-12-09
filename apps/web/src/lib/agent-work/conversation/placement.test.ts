@@ -78,10 +78,10 @@ describe("turn placement", () => {
     expect(turnWorkThread(work, conversationId, session, [input])).toBe("root");
   });
 
-  test("work answering an unloaded thread root belongs in its thread header, not the channel", () => {
+  test("work sourced from a channel root stays in its channel header before publishing a reply", () => {
     const work = turn({ sourceMessages: [source("root", "2026-11-08T10:00:00Z")] });
     const session = { origin: { conversationId, threadId: "root" }, destination: null };
-    expect(turnWorkThread(work, conversationId, session)).toBe("root");
+    expect(turnWorkThread(work, conversationId, session)).toBeNull();
     expect(turnPlacements([work], conversationId, [], new Set(["newer"]), null).anchors.size).toBe(
       0,
     );

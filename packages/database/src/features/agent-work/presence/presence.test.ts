@@ -87,8 +87,8 @@ async function presence() {
 test("a member sees another member's agent working in a channel, with its anchor and thread", async () => {
   const x = await presence();
   const turn = await insertTurn(f.db, x.agent, threadTurn(x.channel.id, x.root.id));
-  const earlier = await x.alice.sendMessage(x.channel.id, "First source");
-  const newest = await x.alice.sendMessage(x.channel.id, "Newest source");
+  const earlier = await x.alice.sendMessage(x.channel.id, "First source", x.root.id);
+  const newest = await x.alice.sendMessage(x.channel.id, "Newest source", x.root.id);
   const elsewhere = await x.alice.sendMessage(x.dm.id, "A newer source in another conversation");
   await recordTurnSources(f.db, turn, [
     { messageId: earlier.id, conversationId: x.channel.id },
