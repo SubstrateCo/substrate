@@ -138,6 +138,12 @@ async function fillRecordDetails(
         destination_conversation_id)
       VALUES (${org}, ${agentId}, ${actorId}, 'alice', 'conversation', ${x.hostedByA},
         '["messages"]', 'active', 'owner', ${x.hostedByA})
+    ), automatic_follow AS (
+      INSERT INTO agent_subscriptions (organization_id, user_agent_id, agent_actor_entity_id,
+        owner_user_id, scope, scope_conversation_id, scope_thread_id, groups, status, created_by,
+        destination_conversation_id, destination_thread_id, automatic_slot, expires_at)
+      VALUES (${org}, ${agentId}, ${actorId}, 'alice', 'conversation', ${x.hostedByA}, ${x.rootInA},
+        '["comments"]', 'active', 'owner', ${x.hostedByA}, ${x.rootInA}, 1, ${day})
     ), source_message AS (
       INSERT INTO agent_turn_source_messages (organization_id, turn_id, conversation_id, message_id)
       VALUES (${org}, ${turn.id}, ${x.hostedByA}, ${x.rootInA})

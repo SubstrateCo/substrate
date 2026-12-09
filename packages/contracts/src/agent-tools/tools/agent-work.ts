@@ -110,6 +110,11 @@ const subscription = z.object({
       "owner: only your owner can resume it. quiet: the server paused it because its turns kept ending without a reply.",
     ),
   createdBy: z.enum(subscriptionCreators),
+  expiresAt: timestamp
+    .nullable()
+    .describe(
+      "Automatic thread follows expire at this time unless a human replies in the thread. Null: a persistent subscription. Pause automatic follows instead of deleting them when your owner asks you to stop following.",
+    ),
   instructions: z.string(),
   destination: conversationPlace.describe(
     "Where replies without a target go for this subscription.",

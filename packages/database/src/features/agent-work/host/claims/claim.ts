@@ -249,6 +249,8 @@ export async function claimTurnIds(
             id: agentSubscriptions.id,
             scope: agentSubscriptions.scope,
             burstFullAt: agentSubscriptions.burstFullAt,
+            status: agentSubscriptions.status,
+            expiresAt: agentSubscriptions.expiresAt,
           })
           .from(agentSubscriptions)
           .where(inArray(agentSubscriptions.id, subscriptionIds))
@@ -308,6 +310,20 @@ export async function claimTurnIds(
     const thread = group.items[0]?.sourceRef;
     const subscription =
       thread?.source === "subscription_event" && subscriptions.get(thread.subscriptionId);
+    if (
+      thread?.source === "subscription_event" &&
+      (!subscription ||
+        subscription.status !== "active" ||
+        (subscription.expiresAt !== null && subscription.expiresAt <= now))
+    ) {
+      await setItemStatus(
+        db,
+        group.items.filter((item) => item.source === "subscription_event").map((item) => item.id),
+        "drop",
+        { reason: "subscription_ended" },
+      );
+      continue;
+    }
     const earliestStart =
       subscription && subscriptionEarliestStart(subscription.scope, subscription.burstFullAt);
     if (!rotation && earliestStart && earliestStart > now) {

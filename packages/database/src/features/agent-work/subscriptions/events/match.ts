@@ -18,6 +18,7 @@ import { ownerDirectMessage } from "../../admission/facts";
 import { responsibleAgent } from "../../admission/record-events";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { conversationPairKey, pairKey, readablePairs, visibleConversationPairs } from "../access";
+import { renewThreadFollows, unexpiredSubscription } from "../automatic";
 import { ensureResponsibleSubscription, type SubscriptionRow } from "../subscriptions";
 import { agentSubscriptions } from "../subscriptions.schema";
 import { claimSubscriptionMessage } from "./message-receipts";
@@ -123,6 +124,7 @@ export function conversationSubscribed() {
   return sql<boolean>`EXISTS (
     SELECT 1 FROM ${agentSubscriptions} sub
     WHERE sub.scope_conversation_id = ${id} AND sub.status = 'active'
+      AND (sub.expires_at IS NULL OR sub.expires_at > now())
   )`;
 }
 
@@ -135,6 +137,7 @@ export function conversationCandidates(db: DatabaseExecutor, conversationId: str
       and(
         eq(agentSubscriptions.scopeConversationId, conversationId),
         eq(agentSubscriptions.status, "active"),
+        unexpiredSubscription(),
       ),
     );
 }
@@ -262,6 +265,7 @@ export async function admitSubscriptionMatches(
   matches: SubscriptionMatch[],
   now = new Date(),
   agentHops = 0,
+  options: { addressedAgents?: ReadonlySet<string>; renewAutomatic?: boolean } = {},
 ): Promise<RealtimeHint[]> {
   const pairs = matches.flatMap(({ subscription, events }) =>
     events.map((event) => ({ subscription, event })),
@@ -291,6 +295,7 @@ export async function admitSubscriptionMatches(
     ),
   );
   const triggers: { trigger: SubscriptionTrigger; count: number }[] = [];
+  const renew: string[] = [];
   for (const { subscription, events } of matches) {
     const actorEntityId = subscription.agentActorEntityId;
     const visible = events.filter((event) =>
@@ -301,6 +306,8 @@ export async function admitSubscriptionMatches(
         : readable.has(pairKey({ actorEntityId, entityId: event.entityId })),
     );
     if (!visible.length) continue;
+    if (options.renewAutomatic && subscription.automaticSlot !== null) renew.push(subscription.id);
+    if (options.addressedAgents?.has(subscription.userAgentId)) continue;
     const groups = new Map<string, MatchedEvent[]>();
     for (const event of visible) {
       if (
@@ -339,6 +346,7 @@ export async function admitSubscriptionMatches(
       triggers.push({ count: events.length, trigger });
     }
   }
+  await renewThreadFollows(db, renew, now);
   if (!triggers.length) return [];
   const { items, hints } = await admit(
     db,

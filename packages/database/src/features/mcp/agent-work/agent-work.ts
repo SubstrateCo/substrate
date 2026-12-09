@@ -20,6 +20,7 @@ import {
   updateRoutine,
   type RoutineRow,
 } from "../../agent-work/routines/routines";
+import { unexpiredSubscription } from "../../agent-work/subscriptions/automatic";
 import {
   createSubscription,
   deleteSubscription,
@@ -103,6 +104,7 @@ function subscriptionResult(view: SubscriptionView): McpOutput<"update_subscript
     paused: view.status === "paused",
     pauseReason: view.pauseReason,
     createdBy: view.createdBy,
+    expiresAt: view.expiresAt ?? null,
     instructions: view.instructions,
     destination: view.destination,
     figures: view.figures,
@@ -234,6 +236,7 @@ export function mcpAgentWorkTools(
           and(
             eq(agentSubscriptions.organizationId, owner.organizationId),
             eq(agentSubscriptions.userAgentId, turn.userAgentId),
+            unexpiredSubscription(),
             olderThan(p, createdAt, agentSubscriptions.id),
           ),
         )

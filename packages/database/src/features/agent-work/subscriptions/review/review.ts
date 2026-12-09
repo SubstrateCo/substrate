@@ -102,6 +102,7 @@ export async function fireDueReviews(db: DatabaseExecutor, now = new Date()) {
       and(
         eq(userAgents.enabled, true),
         isNull(userAgents.deletedAt),
+        isNull(agentSubscriptions.automaticSlot),
         gte(agentSubscriptions.lastEventAt, since),
         notExists(
           db
@@ -125,11 +126,14 @@ export async function fireDueReviews(db: DatabaseExecutor, now = new Date()) {
     .select()
     .from(agentSubscriptions)
     .where(
-      or(
-        ...due.map((agent) =>
-          and(
-            eq(agentSubscriptions.organizationId, agent.organizationId),
-            eq(agentSubscriptions.userAgentId, agent.userAgentId),
+      and(
+        isNull(agentSubscriptions.automaticSlot),
+        or(
+          ...due.map((agent) =>
+            and(
+              eq(agentSubscriptions.organizationId, agent.organizationId),
+              eq(agentSubscriptions.userAgentId, agent.userAgentId),
+            ),
           ),
         ),
       ),

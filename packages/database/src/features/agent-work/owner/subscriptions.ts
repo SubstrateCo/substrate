@@ -17,6 +17,7 @@ import { conversationDisplayName } from "../../messaging/display-name";
 import { messagingConversations } from "../../messaging/schema";
 import { createMessagingService } from "../../messaging/service";
 import type { AgentRef } from "../queue/sessions";
+import { unexpiredSubscription } from "../subscriptions/automatic";
 import { subscriptionNextRuns } from "../subscriptions/next-run";
 import { subscriptionFigures } from "../subscriptions/review/figures";
 import { admitSetupReview } from "../subscriptions/review/review";
@@ -129,6 +130,7 @@ export async function subscriptionViews(
       status: row.status,
       pauseReason: row.pauseReason,
       createdBy: row.createdBy,
+      expiresAt: iso(row.expiresAt),
       instructions: row.instructions,
       destination: {
         conversationId: row.destinationConversationId,
@@ -176,6 +178,7 @@ export async function listOwnerSubscriptions(
         eq(agentSubscriptions.organizationId, identity.organizationId),
         eq(agentSubscriptions.ownerUserId, identity.userId),
         eq(agentSubscriptions.userAgentId, userAgentId),
+        unexpiredSubscription(),
       ),
     )
     .orderBy(desc(agentSubscriptions.createdAt), desc(agentSubscriptions.id));

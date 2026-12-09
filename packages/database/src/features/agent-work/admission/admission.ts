@@ -33,6 +33,7 @@ import {
 } from "../queue/items";
 import { ensureSession, type AgentRef, type EnsureSessionInput } from "../queue/sessions";
 import { agentWorkItems } from "../queue/work-items.schema";
+import { ensureThreadFollow } from "../subscriptions/automatic";
 import { agentTurns } from "../turns/turns.schema";
 import { messageInputs, recordInputs, requestPlace } from "./facts";
 import { wakeKind, wakeSessionKey } from "./wake-kind";
@@ -681,6 +682,21 @@ export async function admit(
         now,
       );
       if (!item) continue;
+      const channelMessage =
+        trigger.type === "message" &&
+        (trigger.conversationKind === "channel" || trigger.conversationKind === "group");
+      if (
+        channelMessage &&
+        decision.sourceRef.source === "owner_message" &&
+        decision.sourceRef.reason === "mention"
+      )
+        await ensureThreadFollow(
+          db,
+          agent,
+          trigger.message.conversationId,
+          trigger.message.threadId ?? trigger.message.id,
+          now,
+        );
       await supersedeOlderTicks(db, item);
       items.push(item);
     }

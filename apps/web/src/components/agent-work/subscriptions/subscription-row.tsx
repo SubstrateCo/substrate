@@ -164,7 +164,7 @@ export function SubscriptionRow({
                   )}
                 </RowActions>
                 <Switch
-                  aria-label={`Listen to ${name}`}
+                  aria-label={subscription.expiresAt ? `Follow ${name}` : `Listen to ${name}`}
                   checked={!paused}
                   disabled={togglingId === subscription.id}
                   onCheckedChange={(listening) => onPausedChange(subscription, !listening)}
@@ -177,6 +177,7 @@ export function SubscriptionRow({
                   ? "New messages"
                   : describeEventGroups(subscription.groups)}
                 {subscription.includeAgents && " · Includes other agents"}
+                {subscription.expiresAt && " · Automatic thread follow"}
               </p>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                 <dl className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -230,6 +231,12 @@ export function SubscriptionRow({
                       {subscription.instructions || "No additional instructions."}
                     </p>
                   </div>
+                  {subscription.expiresAt && (
+                    <p className="text-xs text-muted-foreground">
+                      Expires <Timestamp value={subscription.expiresAt} /> unless someone replies.
+                      Turn following off to stop it. Mentions can still request individual work.
+                    </p>
+                  )}
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                     <span>{scopeLabels[subscription.scope]}</span>
                     <span>{subscriptionCreatorLabel(subscription.createdBy, agentName)}</span>

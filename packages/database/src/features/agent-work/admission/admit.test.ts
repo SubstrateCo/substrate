@@ -70,10 +70,17 @@ test("other people's and other agents' thread messages join the live thread turn
   await x.item(session, { ...batch!.sourceRef }, { availableAt: new Date(0) });
   expect(await x.claim()).toEqual([]);
   const after = await x.bob.sendMessage(x.channel.id, "After the turn", x.root.id);
-  expect(JSON.stringify(await x.items())).not.toContain(after.id);
+  expect((await x.items()).filter((item) => item.source === "subscription_event")).toEqual([
+    expect.objectContaining({ sourceRef: expect.objectContaining({ messageIds: [after.id] }) }),
+  ]);
+  const [followUp] = await x.claim({}, new Date(Date.now() + 70_000));
+  expect(followUp!.session.destination).toEqual({
+    conversationId: x.channel.id,
+    threadId: x.root.id,
+  });
 });
 
-test("an owner's ordinary thread reply is passive during work and cannot restart it", async () => {
+test("an owner's ordinary reply joins active work and starts a followed-thread turn after it ends", async () => {
   const x = await liveThreadTurn();
   const reply = await x.alice.sendMessage(x.channel.id, "Thanks, Bob", x.root.id);
   const passive = await x.passive();
@@ -96,8 +103,14 @@ test("an owner's ordinary thread reply is passive during work and cannot restart
     usage: null,
   });
   const later = await x.alice.sendMessage(x.channel.id, "One more thing for Bob", x.root.id);
-  expect(JSON.stringify(await x.items())).not.toContain(later.id);
+  expect((await x.items()).filter((item) => item.source === "subscription_event")).toEqual([
+    expect.objectContaining({ sourceRef: expect.objectContaining({ messageIds: [later.id] }) }),
+  ]);
   expect(await x.claim()).toEqual([]);
+  const [followUp] = await x.claim({}, new Date(Date.now() + 70_000));
+  expect(followUp!.items.map((item) => item.sourceRef)).toEqual([
+    expect.objectContaining({ source: "subscription_event", messageIds: [later.id] }),
+  ]);
 });
 
 test("an epoch handoff is admitted only from the agent's home device, once per epoch", async () => {

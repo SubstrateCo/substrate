@@ -1,7 +1,8 @@
 import { deleteExpiredSessions } from "./core/authentication/session-retention";
-import type { DatabaseExecutor } from "./core/executor";
+import type { Database } from "./core/executor";
 import { pruneOutbox } from "./core/outbox/outbox";
 import { deleteOldRequests } from "./core/requests/retention";
+import { deleteExpiredThreadFollows } from "./features/agent-work/subscriptions/automatic";
 import { pendingProposalReceipt } from "./features/mcp/execution/tool-execution";
 import { deleteEndedCallState } from "./features/meetings/retention";
 import { deleteSettledAgentPushes } from "./features/notifications/push/agent-pushes";
@@ -14,7 +15,7 @@ import {
 const day = 24 * 60 * 60_000;
 
 export async function pruneRecords(
-  db: DatabaseExecutor,
+  db: Database,
   { batchSize = 500, maxBatches = 20, sessionBatchSize = 1_000, sessionMaxBatches = 10 } = {},
 ) {
   const now = Date.now();
@@ -39,6 +40,9 @@ export async function pruneRecords(
       deleteNotificationsOfDeletedEntities(db, limit),
     ),
     requests: await drain((limit) => deleteOldRequests(db, ago(30), pendingProposalReceipt, limit)),
+    automaticThreadFollows: await drain((limit) =>
+      deleteExpiredThreadFollows(db, new Date(now), limit),
+    ),
     endedCalls: await drain((limit) => deleteEndedCallState(db, ago(1), limit)),
     outbox: await pruneOutbox(db),
     settledAgentPushes: await deleteSettledAgentPushes(db),

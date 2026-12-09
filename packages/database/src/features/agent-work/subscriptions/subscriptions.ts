@@ -247,7 +247,8 @@ async function targetOf(
 
 /**
  * Creates a subscription, active at once. A subscription with the same agent, scope and target
- * already exists: returns it unchanged, with created false.
+ * already exists: returns it unchanged, with created false. An automatic follow becomes persistent
+ * when explicitly subscribed to, within the manual subscription budget.
  */
 export async function createSubscription(
   db: DatabaseExecutor,
@@ -281,7 +282,7 @@ export async function createSubscription(
     throw new ValidationError("Only a conversation subscription can have a threadId.");
   const target = await targetOf(db, agent, input);
   const existing = await existingSubscription(db, agent, input.scope, target);
-  if (existing) return { subscription: existing, created: false };
+  if (existing?.automaticSlot === null) return { subscription: existing, created: false };
   const [held] = await db
     .select({ count: count() })
     .from(agentSubscriptions)
@@ -289,12 +290,39 @@ export async function createSubscription(
       and(
         eq(agentSubscriptions.userAgentId, agent.userAgentId),
         ne(agentSubscriptions.scope, "responsible"),
+        isNull(agentSubscriptions.automaticSlot),
       ),
     );
   if ((held?.count ?? 0) >= subscriptionLimits.perAgent)
     throw new ValidationError(
       `An agent has at most ${subscriptionLimits.perAgent} subscriptions. Remove one first.`,
     );
+  if (existing) {
+    await updateSubscription(
+      db,
+      existing,
+      {
+        instructions: input.instructions,
+        includeAgents: input.includeAgents,
+        destination: input.destination,
+      },
+      caller,
+      now,
+    );
+    const [promoted] = await db
+      .update(agentSubscriptions)
+      .set({
+        automaticSlot: null,
+        expiresAt: null,
+        createdBy: caller,
+        updatedAt: now,
+      })
+      .where(eq(agentSubscriptions.id, existing.id))
+      .returning();
+    if (!promoted) return createSubscription(db, agent, input, caller, now);
+    changed(db, promoted);
+    return { subscription: promoted, created: false };
+  }
   const destination = await destinationOf(db, agent, input.destination);
   const [row] = await db
     .insert(agentSubscriptions)
@@ -406,6 +434,10 @@ export async function updateSubscription(
   const { paused, destination, threadId, ...fields } = changes;
   const values: Partial<typeof agentSubscriptions.$inferInsert> = { ...fields, updatedAt: now };
   if (threadId !== undefined) {
+    if (row.automaticSlot !== null && threadId !== row.scopeThreadId)
+      throw new ValidationError(
+        "An automatic follow watches its original thread. Create a manual subscription to watch another target.",
+      );
     if (row.scope !== "conversation")
       throw new ValidationError("Only a conversation subscription can have a threadId.");
     await scopeConversation(db, row, row.scopeConversationId!);

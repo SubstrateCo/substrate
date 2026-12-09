@@ -87,7 +87,6 @@ async function admitConversationMessage(
     .filter(
       (subscription) =>
         writerHeard(subscription, writer) &&
-        !addressedAgents.has(subscription.userAgentId) &&
         (subscription.scopeThreadId === null ||
           subscription.scopeThreadId === (message.threadId ?? message.id)),
     )
@@ -105,7 +104,10 @@ async function admitConversationMessage(
   const hops = await eventAgentHops(db, writer, message.originTurnId);
   // A subscription is in its conversation's workspace, which may not be the writer's.
   const { organizationId } = matches[0]!.subscription;
-  return admitSubscriptionMatches(db, organizationId, matches, undefined, hops);
+  return admitSubscriptionMatches(db, organizationId, matches, undefined, hops, {
+    addressedAgents,
+    renewAutomatic: writer.kind === "human",
+  });
 }
 
 /**
