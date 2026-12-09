@@ -150,9 +150,9 @@ test("switching workspaces clears private messages, reconnects in the selected o
     await user.page.getByRole("menuitem", { name: firstName, exact: true }).click();
   };
   await switchBack();
-  const dialog = user.page.getByRole("dialog", { name: "Discard unsaved changes?" });
+  const dialog = user.page.getByRole("dialog", { name: "Discard unsaved drafts?" });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Keep editing" }).click();
+  await dialog.getByRole("button", { name: "Keep drafts" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(user.page.getByLabel("Full name", { exact: true })).toHaveValue(
     "Unsaved profile name",
@@ -161,7 +161,7 @@ test("switching workspaces clears private messages, reconnects in the selected o
 
   await switchBack();
   const readyBeforeReturn = user.events.length;
-  await dialog.getByRole("button", { name: "Discard changes" }).click();
+  await dialog.getByRole("button", { name: "Discard drafts and continue" }).click();
   await expect.poll(activeOrganizationId).toBe(firstId);
   // The switch loads a new document; the test ends once it has opened the first workspace.
   await expect(

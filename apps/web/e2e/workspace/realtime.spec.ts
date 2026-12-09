@@ -1,3 +1,5 @@
+import { compatibilityPolicy } from "@substrate/contracts/compatibility";
+
 import {
   conversation,
   expectChange,
@@ -43,7 +45,9 @@ test("realtime recovers messages after lost hints and disconnects", async ({ act
           await recipient.page.evaluate(() => window.dispatchEvent(new Event("blur")));
           for (let seconds = 0; seconds < minutes * 60; seconds += 20) {
             await recipient.page.clock.fastForward(20_000);
-            toPage!.send(JSON.stringify({ version: 1, type: "heartbeat" }));
+            toPage!.send(
+              JSON.stringify({ version: 1, type: "heartbeat", compatibility: compatibilityPolicy }),
+            );
           }
           await recipient.page.evaluate(() => window.dispatchEvent(new Event("focus")));
         };

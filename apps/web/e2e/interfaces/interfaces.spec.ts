@@ -219,7 +219,8 @@ test("an owner deletes an interface, and it leaves the list", async ({ account, 
   const user = await client(account);
   await visit(user, undefined, "/interfaces", { interfaceId: deleted.entityId });
   await expect(user.page.getByRole("heading", { name: "Old results", exact: true })).toBeVisible();
-  await user.page.getByRole("button", { name: "Delete interface", exact: true }).click();
+  await user.page.getByRole("button", { name: "More actions", exact: true }).click();
+  await user.page.getByRole("menuitem", { name: "Delete interface", exact: true }).click();
   await user.page
     .getByRole("dialog", { name: 'Delete "Old dashboard"?' })
     .getByRole("button", { name: "Delete interface", exact: true })
