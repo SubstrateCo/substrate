@@ -9,6 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
+import { AgentHeaderStatus } from "../agent-header-status";
 import { RequestCard } from "../requests/request-card";
 import { InboxReceipt, TurnStatus, TurnWork } from "../turns/turn-work";
 import { WorkIndicator } from "../work-ui";
@@ -44,6 +45,7 @@ import { presenceStatus } from "@/lib/agent-work/conversation/presence";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
 import {
   agentStatus,
+  agentHeaderStatus,
   noDesktopLabel,
   queueAhead,
   turnMood,
@@ -59,6 +61,7 @@ import {
   needsYouOptions,
 } from "@/queries/agent-work/server";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
+import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { useRealtimeLive } from "@/queries/realtime/health";
 
 /** Keeps offscreen owner decisions in the composer notice. */
@@ -175,6 +178,7 @@ export function ConversationAgentWork({
   const { userId, organizationId } = useWorkspaceScope();
   const [defaultVisibility] = useState(createPaneVisibility);
   const { data: catalog } = useQuery(agentCatalogQueryOptions(userId));
+  const conversations = useQuery(conversationsQueryOptions(organizationId)).data ?? [];
   const { data: needsYou } = useQuery(needsYouOptions(userId, organizationId));
   const realtimeLive = useRealtimeLive(organizationId);
   const work = useQuery(conversationWorkOptions(userId, organizationId, conversation.id));
@@ -315,7 +319,15 @@ export function ConversationAgentWork({
         },
       ];
     });
-    return <HeaderActivity agents={[...own, ...shared, ...queued]} thread={threadId !== null} />;
+    const dmAgent = conversation.kind === "agent_dm" && threadId === null ? members[0] : undefined;
+    const dmStatus = dmAgent && statusByAgent?.get(dmAgent.agentId);
+    const dmHeader = dmStatus && agentHeaderStatus(dmStatus, conversation.id);
+    return (
+      <>
+        {dmHeader && <AgentHeaderStatus status={dmHeader} conversations={conversations} />}
+        <HeaderActivity agents={[...own, ...shared, ...queued]} thread={threadId !== null} />
+      </>
+    );
   };
   function forMessages(
     messageIds?: ReadonlySet<string>,

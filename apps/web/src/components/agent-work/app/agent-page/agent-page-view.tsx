@@ -3,13 +3,12 @@ import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import { agentDirectMessage } from "@substrate/contracts/messaging/conversations";
 
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
+import { AgentHeaderStatus } from "../../agent-header-status";
 import { WorkIndicator } from "../../work-ui";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
-import { toneText } from "@/components/feedback/badges/tag-styles";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { PageHeader } from "@/components/layout/page-header";
 import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
@@ -17,25 +16,15 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import type { AgentView } from "@/lib/agent-work/agent-sections";
-import { agentHeaderStatus, type AgentHeaderStatus } from "@/lib/agent-work/status";
-import { conversationTextLabel } from "@/lib/messaging/conversations";
-import { messageLink } from "@/lib/navigation/record-links";
+import { agentHeaderStatus } from "@/lib/agent-work/status";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { cn } from "cn";
-import { CircleAlert, MonitorOff } from "lucide-react";
 
 const viewOptions = [
   { value: "messages", label: "Messages" },
   { value: "work", label: "Work" },
   { value: "settings", label: "Settings" },
 ] as const satisfies readonly { value: AgentView | "settings"; label: string }[];
-
-function HeaderStatusIcon({ status }: { status: AgentHeaderStatus }) {
-  if (status.mood) return null;
-  if (status.tone === "attention")
-    return <CircleAlert aria-hidden="true" className="size-3.5 shrink-0 text-warning" />;
-  return <MonitorOff aria-hidden="true" className="size-3.5 shrink-0" />;
-}
 
 export function AgentPage({
   agentId,
@@ -70,9 +59,6 @@ export function AgentPage({
   const conversations = useQuery(conversationsQueryOptions(organizationId)).data ?? [];
   const header =
     status && agentHeaderStatus(status, agentDirectMessage(conversations, agentId)?.id);
-  const place = conversations.find(
-    (conversation) => conversation.id === header?.elsewhereConversationId,
-  );
   const desktop = useMediaQuery("(min-width: 768px)");
   const current = settingsOpen ? "settings" : view;
   const changeView = (next: string) => {
@@ -99,23 +85,7 @@ export function AgentPage({
       title={
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-md:flex-col max-md:flex-nowrap max-md:items-start max-md:gap-y-0">
           <span className="max-w-full truncate">{name}</span>
-          {header && (
-            <span className="flex max-w-full min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-              <HeaderStatusIcon status={header} />
-              <span className={cn("shrink-0", toneText[header.tone])}>{header.label}</span>
-              {place && (
-                <span className="flex min-w-0 gap-1">
-                  in
-                  <Link
-                    {...messageLink(organizationId, place.id)}
-                    className="truncate font-medium text-foreground hover:underline"
-                  >
-                    {conversationTextLabel(place)}
-                  </Link>
-                </span>
-              )}
-            </span>
-          )}
+          {header && <AgentHeaderStatus status={header} conversations={conversations} />}
         </span>
       }
       icon={
