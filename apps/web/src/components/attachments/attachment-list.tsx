@@ -29,7 +29,7 @@ export function AttachmentList({
   return (
     <ul
       aria-label="Attachments"
-      className={cn("my-2 grid", compact ? "max-w-xs gap-1" : "max-w-md gap-2")}
+      className={cn("my-2", compact ? "flex flex-wrap gap-1" : "grid max-w-md gap-2")}
     >
       {attachments.map((attachment) => {
         const video = attachment.contentType.startsWith("video/");
@@ -40,7 +40,7 @@ export function AttachmentList({
             asChild
             variant="outline"
             size={compact ? "xs" : "default"}
-            className="group/row min-w-0 flex-nowrap"
+            className={cn("group/row min-w-0 flex-nowrap", compact && "w-xs max-w-full")}
           >
             <li>
               <AttachmentLink
