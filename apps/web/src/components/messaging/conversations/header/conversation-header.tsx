@@ -226,28 +226,23 @@ export function OrganizationsSheet({
 
 function OrganizationList({ organizations, members }: OrganizationListProps) {
   return (
-    <>
-      <p className="px-4 pt-4 pb-1 text-xs font-medium text-muted-foreground">
-        Organizations in this channel
-      </p>
-      <ul className="max-h-80 space-y-1 overflow-y-auto p-2">
-        {ownOrganizationFirst(organizations).map((org) => {
-          const count = members.filter((member) => member.organizationId === org.id).length;
-          return (
-            <li key={org.id} className="px-2 py-2">
-              <div className="flex items-center gap-2 text-sm">
-                <span className="min-w-0 flex-1 font-medium wrap-break-word">{org.name}</span>
-                {org.host && <Tag>Host</Tag>}
-              </div>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {org.own ? "Your organization" : "Connected organization"} · {count}{" "}
-                {count === 1 ? "member" : "members"}
-              </p>
-            </li>
-          );
-        })}
-      </ul>
-    </>
+    <ul className="max-h-80 space-y-1 overflow-y-auto p-2">
+      {ownOrganizationFirst(organizations).map((org) => {
+        const count = members.filter((member) => member.organizationId === org.id).length;
+        return (
+          <li key={org.id} className="px-2 py-2">
+            <div className="flex items-center gap-2 text-sm">
+              <span className="min-w-0 flex-1 font-medium wrap-break-word">{org.name}</span>
+              {org.host && <Tag>Host</Tag>}
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {org.own ? "Your organization" : "Connected organization"} · {count}{" "}
+              {count === 1 ? "member" : "members"}
+            </p>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
