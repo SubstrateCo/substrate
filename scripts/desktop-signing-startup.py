@@ -75,8 +75,19 @@ def main():
                                 break
                         time.sleep(0.05)
                     else:
+                        subprocess.run(
+                            ["/usr/bin/sample", str(process.pid), "1", "1", "-file",
+                             str(output / f"{test_id}-sample.txt")],
+                            stdout=log, stderr=subprocess.STDOUT, timeout=15, check=False,
+                        )
+                        subprocess.run(
+                            ["/bin/ps", "-axo", "pid,ppid,pgid,state,etime,command"],
+                            stdout=log, stderr=subprocess.STDOUT, timeout=5, check=False,
+                        )
                         raise RuntimeError(f"{kind} did not show and load a window within 30s")
                 finally:
+                    if timing_path.exists():
+                        (output / f"{test_id}-timing.log").write_text(timing_path.read_text())
                     # Confine cleanup to this launch's process group.
                     try:
                         os.killpg(process.pid, signal.SIGTERM)
