@@ -47,6 +47,32 @@ const cached = [
 ];
 
 describe("agent-work mutation invalidation", () => {
+  test("resolving a decision refreshes Focus and its count without refreshing other accounts", async () => {
+    const client = new QueryClient();
+    const refreshed = [queryKeys.attention("user"), queryKeys.attentionFocus("user", "org")];
+    const untouched = [
+      queryKeys.attention("other-user"),
+      queryKeys.attentionFocus("other-user", "org"),
+      queryKeys.attentionFocus("user", "other-org"),
+    ];
+    for (const key of [...refreshed, ...untouched]) client.setQueryData(key, []);
+    try {
+      await new MutationObserver(
+        client,
+        requestActionMutationOptions(
+          client,
+          "user",
+          "org",
+          requests(async () => {}),
+        ),
+      ).mutate({ kind: "decline", requestId: "request" });
+      for (const key of refreshed) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+      for (const key of untouched) expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+    } finally {
+      client.clear();
+    }
+  });
+
   test("an approved task reads overlapping context targets once without canceling them", async () => {
     const client = new QueryClient();
     const keys = [
@@ -128,6 +154,8 @@ describe("agent-work mutation invalidation", () => {
     const server = [
       queryKeys.agentWorkRoutines("user", "org", "agent"),
       queryKeys.agentWorkActivity("user", "org", "agent"),
+      queryKeys.attention("user"),
+      queryKeys.attentionFocus("user", "org"),
     ];
     const untouched = [
       queryKeys.agentWorkTurnEvents("user", "org", "turn"),

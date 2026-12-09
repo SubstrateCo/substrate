@@ -75,8 +75,8 @@ export function NotificationList() {
   const feed = useInfiniteQuery({ ...options, enabled: section === "updates" });
   useFirstPageOnLeave(options.queryKey);
   const unread = useQuery(notificationUnreadOptions(organizationId));
-  const needsYou = useQuery(needsYouOptions(userId, organizationId));
   const live = useRealtimeLive(organizationId);
+  const needsYou = useQuery(needsYouOptions(userId, organizationId, live));
   const focus = useQuery(focusOptions(userId, organizationId, live));
   const attention = useQuery(attentionOptions(userId, organizationId, live));
   // Only the day is shown, so the clock moves at midnight (hourly as a backstop), not each minute.

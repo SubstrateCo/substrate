@@ -106,6 +106,7 @@ for (const layout of [{ name: "desktop", viewport: { width: 1440, height: 900 } 
         exact: true,
       });
       const panel = user.page.getByRole("dialog", { name: "Agent decision", exact: true });
+      await user.page.getByRole("button", { name: "2 agents need you", exact: true }).click();
       await review.click();
       await expect(panel.getByRole("radio", { name: "Yes", exact: true })).toBeVisible();
       await panel
@@ -130,10 +131,7 @@ for (const layout of [{ name: "desktop", viewport: { width: 1440, height: 900 } 
       await expect(panel.getByText("1 of 2", { exact: true })).toHaveCount(0);
       await panel.getByRole("radio", { name: "Yes", exact: true }).check();
       await panel.getByRole("button", { name: "Submit", exact: true }).click();
-      await expect(
-        panel.getByRole("heading", { name: "Nothing left to review", exact: true }),
-      ).toBeVisible();
-      await panel.getByRole("button", { name: "Done", exact: true }).click();
+      await expect(panel).not.toBeVisible();
       await expect(editor).toBeFocused();
       await expect(editor).toHaveText(draft);
       expect(user.page.url()).toBe(originalUrl);
@@ -152,25 +150,32 @@ test("attention pills group agents, expand accessibly, and hide decisions alread
     question(account, "Atlas", "Should I update the release checklist?"),
   ]);
   const user = await client(account);
-  const stack = user.page.getByRole("button", { name: "2 agents need you", exact: true });
+  const stack = user.page.getByRole("button", { name: /\d+ agents need you/ });
   const expanded = user.page.getByRole("group", { name: "Agents needing you", exact: true });
   const panel = user.page.getByRole("dialog", { name: "Agent decision", exact: true });
   const answer = async () => {
     await panel.getByRole("radio", { name: "Yes", exact: true }).check();
     await panel.getByRole("button", { name: "Submit", exact: true }).click();
-    await expect(panel.getByText("Nothing left to review", { exact: true })).toBeVisible();
-    await panel.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(panel).not.toBeVisible();
   };
 
   await test.step("the stack groups other agents and expands accessibly", async () => {
     await visit(user, undefined, "/agents", asked(jarvis));
     await expect(user.page.getByRole("radio", { name: "Yes", exact: true })).toBeVisible();
+    await expect(stack).toHaveText("3 agents need you");
     await expect(stack).toHaveAttribute("aria-expanded", "false");
     await stack.hover();
     await expect(expanded).toBeVisible();
     await expect(expanded.getByText("Nova", { exact: true })).toBeVisible();
     await expect(expanded.getByText("Atlas", { exact: true })).toBeVisible();
-    await expect(expanded.getByText("Jarvis", { exact: true })).toHaveCount(0);
+    // A question visible in the thread does not hide its pill in the main composer.
+    await expect(expanded.getByText("Jarvis", { exact: true })).toBeVisible();
+    await expect(
+      user.page
+        .getByRole("complementary", { name: "Thread", exact: true })
+        .getByRole("status", { name: "Agent status", exact: true })
+        .getByRole("button", { name: "Review Jarvis’s decisions", exact: true }),
+    ).toHaveCount(0);
     await user.page.mouse.move(0, 0);
     await expect(stack).toHaveAttribute("aria-expanded", "false");
     await stack.focus();
@@ -240,6 +245,7 @@ test("recovery shows no redundant pill on screen and is reviewed inline or in th
     const panel = user.page.getByRole("dialog", { name: "Agent decision", exact: true });
     await visit(user, undefined, "/agents", asked(jarvis));
     const originalUrl = user.page.url();
+    await user.page.getByRole("button", { name: "2 agents need you", exact: true }).click();
     await user.page
       .getByRole("button", { name: "Review Operations’s decisions", exact: true })
       .click();
@@ -251,14 +257,12 @@ test("recovery shows no redundant pill on screen and is reviewed inline or in th
       `turn:${operations.turn.context.turnId}`,
     );
     await user.page.goto(originalUrl);
+    await user.page.getByRole("button", { name: "2 agents need you", exact: true }).click();
     await user.page
       .getByRole("button", { name: "Review Operations’s decisions", exact: true })
       .click();
     await panel.getByRole("button", { name: "Dismiss", exact: true }).click();
-    await expect(
-      panel.getByRole("heading", { name: "Nothing left to review", exact: true }),
-    ).toBeVisible();
-    await panel.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(panel).not.toBeVisible();
     expect(user.page.url()).toBe(originalUrl);
     await expect(
       user.page.getByRole("button", { name: "Review Operations’s decisions", exact: true }),
