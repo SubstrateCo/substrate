@@ -67,6 +67,33 @@ test("another person neither sees nor changes an agent's subscriptions", async (
   expect(await x.reload(subscription)).toMatchObject({ status: "active" });
 });
 
+test("the owner creates and changes a thread filter without changing its reporting destination", async () => {
+  const x = await subscriptionFixture(f);
+  const owner = await ownerAgentWork(f.db, x.owner);
+  const channel = await f
+    .messaging("alice")
+    .createConversation({ kind: "channel", name: "launch" });
+  const root = await f.messaging("alice").sendMessage(channel.id, "Report");
+  const { result: created } = await owner.createSubscription({
+    userAgentId: x.agent.agentId,
+    scope: "conversation",
+    conversationId: channel.id,
+    threadId: root.id,
+    instructions: "Watch this report.",
+  });
+  expect(created).toMatchObject({
+    scopeThreadId: root.id,
+    destination: { conversationId: x.dm.id, threadId: null },
+  });
+  expect(await owner.listSubscriptions(x.agent.agentId)).toEqual([created]);
+  const { result: changed } = await owner.updateSubscription(created.id, { threadId: null });
+  expect(changed).toMatchObject({
+    scopeThreadId: null,
+    destination: created.destination,
+    instructions: created.instructions,
+  });
+});
+
 test("a view counts its turns and decided proposals of the last 30 days", async () => {
   const x = await subscriptionFixture(f);
   const second = await x.alice.tasks.create({ projectEntityId: x.project.entityId, title: "Two" });

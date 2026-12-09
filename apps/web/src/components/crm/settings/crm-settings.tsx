@@ -66,7 +66,7 @@ export function CrmSettings() {
                 <DealDefaultsSection>
                   <SettingsDetail title="Currency">
                     <div className="max-w-56">
-                      <SelectFieldLoading label="Default currency" />
+                      <SelectFieldLoading label="Default currency" hideLabel />
                     </div>
                   </SettingsDetail>
                 </DealDefaultsSection>
@@ -159,6 +159,7 @@ function DealDefaultsForm({ saved, canEdit }: { saved: string; canEdit: boolean 
                       {(field) => (
                         <SelectField
                           label="Default currency"
+                          hideLabel
                           value={field.state.value}
                           onChange={(next) => field.handleChange(next)}
                           options={[{ value: "", label: "Not set" }, ...currencyChoices]}

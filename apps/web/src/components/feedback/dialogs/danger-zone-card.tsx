@@ -13,14 +13,12 @@ export function DangerZoneCard({
   description,
   confirmTitle,
   confirmDescription,
-  confirmLabel = title,
   destructive = true,
   pending,
   error,
   errorDescription,
   onConfirm,
   onReset,
-  onRestoreFocus,
 }: {
   title: string;
   actionLabel?: string;
@@ -28,14 +26,12 @@ export function DangerZoneCard({
   description: ReactNode;
   confirmTitle: string;
   confirmDescription: ReactNode;
-  confirmLabel?: string;
   destructive?: boolean;
   pending: boolean;
   error?: Error | string | null;
   errorDescription: string;
   onConfirm: (onDone: () => void) => void;
   onReset: () => void;
-  onRestoreFocus?: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -64,13 +60,12 @@ export function DangerZoneCard({
           title={confirmTitle}
           description={confirmDescription}
           destructive={destructive}
-          confirmLabel={confirmLabel}
+          confirmLabel={title}
           pending={pending}
           error={error}
           errorDescription={errorDescription}
           onRestoreFocus={() => {
             if (button.current?.isConnected) focusReturn.restore();
-            else onRestoreFocus?.();
           }}
           onClose={() => {
             setConfirming(false);

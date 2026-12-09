@@ -54,6 +54,8 @@ export const entityAttachments = pgTable(
     check("entity_attachment_position", sql`${t.position} >= 0`),
     unique("entity_attachment_file_unique").on(t.entityId, t.fileId),
     index("entity_attachment_file_idx").on(t.fileId),
+    // Deleting an actor checks for the attachments it added.
+    index("entity_attachment_actor_idx").on(t.fileOrganizationId, t.addedByActorEntityId),
   ],
 );
 export const messageAttachments = pgTable(
@@ -88,5 +90,7 @@ export const messageAttachments = pgTable(
     check("message_attachment_position", sql`${t.position} >= 0`),
     unique("message_attachment_file_unique").on(t.messageId, t.fileId),
     index("message_attachment_file_idx").on(t.fileId),
+    // Deleting an actor checks for the attachments it added.
+    index("message_attachment_actor_idx").on(t.fileOrganizationId, t.addedByActorEntityId),
   ],
 );

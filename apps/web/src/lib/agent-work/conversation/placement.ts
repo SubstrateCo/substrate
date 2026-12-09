@@ -1,9 +1,11 @@
 import type {
   AgentRequestView,
   AgentWorkItemView,
+  AgentWorkSessionView,
   AgentWorkTurnView,
 } from "@substrate/contracts/agent-work";
 
+import { isOpenRequest } from "../requests/requests";
 import { waits } from "../status";
 
 const newest = <T extends { createdAt: string }>(values: readonly T[]) =>
@@ -81,6 +83,19 @@ export function turnConversation(
   return newest(turn.sourceMessages)?.conversationId;
 }
 
+/** Headers follow the work's actual thread, even when it answers the thread's root message. */
+export function turnWorkThread(
+  turn: AgentWorkTurnView,
+  conversationId: string,
+  session: Pick<AgentWorkSessionView, "origin" | "destination"> | undefined,
+  anchor: string | undefined,
+) {
+  const place =
+    session?.origin?.conversationId === conversationId ? session.origin : session?.destination;
+  const output = turn.outputs.find((entry) => entry.kind === "message" && entry.id === anchor);
+  return output?.kind === "message" ? output.threadId : (place?.threadId ?? null);
+}
+
 export function turnPlacements(
   turns: readonly AgentWorkTurnView[],
   conversationId: string,
@@ -128,19 +143,13 @@ export function requestPlacements(
   conversationId: string,
 ) {
   const cards = new Map<string, AgentRequestView[]>();
-  const backlinks = new Map<string, AgentRequestView[]>();
   for (const request of requests) {
-    const receipt = request.proposal?.outcome;
-    if (
-      receipt?.status === "executed" &&
-      receipt.receipt.kind === "message" &&
-      receipt.receipt.conversationId === conversationId
-    )
-      add(backlinks, receipt.receipt.id, request);
     const { place } = request;
+    // Closed requests leave no result here; the Agents app keeps their history.
+    if (!isOpenRequest(request)) continue;
     if (place.access !== "visible" || place.conversationId !== conversationId) continue;
     const anchor = place.anchorMessageId ?? turnAnchors.get(request.turnId);
     if (anchor) add(cards, anchor, request);
   }
-  return { cards, backlinks };
+  return cards;
 }

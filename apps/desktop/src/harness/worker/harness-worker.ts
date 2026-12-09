@@ -1,6 +1,10 @@
 import { agentToolProvider } from "@substrate/contracts/agent-tools";
 import { isHarnessErrorCode } from "@substrate/contracts/harness-runtime";
-import { createHarnessHost, type RuntimeHarnessHost } from "@substrate/harness-runtime";
+import {
+  createHarnessHost,
+  diagnosticError,
+  type RuntimeHarnessHost,
+} from "@substrate/harness-runtime";
 
 import { createDiagnosticLog } from "../../app/diagnostic-log.ts";
 import {
@@ -16,6 +20,7 @@ import {
   type LocalToolResponse,
   type WorkspaceApiResponse,
 } from "./workspace-proxy.ts";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { join } from "node:path";
 
 function errorCode(cause: unknown) {
@@ -45,15 +50,46 @@ function isImmediate(
 const port = process.parentPort;
 let host: RuntimeHarnessHost | undefined;
 let queue = Promise.resolve();
+const diagnosticContext = new AsyncLocalStorage<{ workerRequestId: number; workerId: string }>();
+let log: ReturnType<typeof createDiagnosticLog> = () => {};
 const workspaceProxy = createWorkspaceProxy((message) => port.postMessage(message));
 const localToolProxy = createLocalToolProxy((message) => port.postMessage(message));
 const credentialProxy = createCredentialProxy((message) => port.postMessage(message));
 
-function reply(id: number, task: () => Promise<HarnessWorkerResult>) {
-  return task().then(
-    (result) => port.postMessage({ id, result }),
-    (cause: unknown) =>
-      port.postMessage({ id, error: "Harness operation failed.", code: errorCode(cause) }),
+function reply(request: HarnessWorkerRequest, task: () => Promise<HarnessWorkerResult>) {
+  return diagnosticContext.run(
+    { workerRequestId: request.id, workerId: request.workerId },
+    async () => {
+      const started = Date.now();
+      try {
+        const result = await task();
+        log("harness.worker.request-completed", {
+          level: "info",
+          method: request.method,
+          ms: Date.now() - started,
+        });
+        port.postMessage({ id: request.id, result });
+      } catch (cause) {
+        const fields = {
+          level: "error",
+          method: request.method,
+          ms: Date.now() - started,
+          ...diagnosticError(cause),
+        };
+        if (request.method === "execute")
+          log("harness.worker.request-failed", {
+            ...fields,
+            command: request.value.type,
+            sessionId: request.value.sessionId,
+          });
+        else log("harness.worker.request-failed", fields);
+        port.postMessage({
+          id: request.id,
+          error: "Harness operation failed.",
+          code: errorCode(cause),
+        });
+      }
+    },
   );
 }
 
@@ -80,61 +116,63 @@ port.on(
       workspaceProxy.dispose();
       localToolProxy.dispose();
       credentialProxy.dispose();
-      void reply(data.id, async () => host?.dispose());
+      void reply(data, async () => host?.dispose());
       return;
     }
     if (data.method === "closeOrganization") {
       const current = host;
-      void reply(data.id, async () => current?.closeOrganization(data.value));
+      void reply(data, async () => current?.closeOrganization(data.value));
       return;
     }
     if (isImmediate(data)) {
       const current = host;
       if (!current) {
-        void reply(data.id, async () => {
+        void reply(data, async () => {
           throw new HarnessWorkerError("not-initialized");
         });
         return;
       }
       switch (data.method) {
         case "execute":
-          void reply(data.id, () => current.execute(data.value));
+          void reply(data, () => current.execute(data.value));
           return;
         case "listModels":
-          void reply(data.id, () => current.listModels(data.value));
+          void reply(data, () => current.listModels(data.value));
           return;
         case "signIn":
-          void reply(data.id, () => current.signIn(data.value));
+          void reply(data, () => current.signIn(data.value));
           return;
         case "readSignIn":
-          void reply(data.id, () => current.readSignIn(data.value));
+          void reply(data, () => current.readSignIn(data.value));
           return;
         case "sendSignInInput":
-          void reply(data.id, () => current.sendSignInInput(data.value));
+          void reply(data, () => current.sendSignInInput(data.value));
           return;
         case "cancelSignIn":
-          void reply(data.id, () => current.cancelSignIn(data.value));
+          void reply(data, () => current.cancelSignIn(data.value));
           return;
         case "signOut":
-          void reply(data.id, () => current.signOut(data.value));
+          void reply(data, () => current.signOut(data.value));
           return;
         case "installHarness":
-          void reply(data.id, () => current.installHarness(data.value));
+          void reply(data, () => current.installHarness(data.value));
           return;
         case "readInstall":
-          void reply(data.id, () => current.readInstall(data.value));
+          void reply(data, () => current.readInstall(data.value));
           return;
         case "cancelInstall":
-          void reply(data.id, () => current.cancelInstall(data.value));
+          void reply(data, () => current.cancelInstall(data.value));
           return;
       }
     }
     queue = queue.then(() =>
-      reply(data.id, async () => {
+      reply(data, async () => {
         if (data.method === "initialize") {
+          const write = createDiagnosticLog(join(data.value, "logs", "acp.log"));
+          log = (event, fields) => write(event, { ...diagnosticContext.getStore(), ...fields });
           const initialized = await createHarnessHost({
             accountDirectory: data.value,
-            log: createDiagnosticLog(join(data.value, "logs", "acp.log")),
+            log,
             onAuthChange: (harness) => port.postMessage({ authChanged: harness }),
             tools: agentToolProvider({
               workspace: workspaceProxy.request,

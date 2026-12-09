@@ -124,7 +124,7 @@ test("task drafts and the inspector keep unsaved work, outside clicks close it, 
     const sender = await client(actors.sender);
     await visit(sender, undefined, "/tasks", { projectId: created.entityId, taskId: first.id });
     const links = sender.page.getByRole("region", { name: "Linked tasks", exact: true });
-    await links.getByRole("button", { name: "Link a task", exact: true }).click();
+    await sender.page.getByRole("button", { name: "Link a task", exact: true }).click();
     const picker = sender.page.getByRole("dialog", { name: "Link a task", exact: true });
     await picker.getByRole("combobox", { name: "Task", exact: true }).click();
     await picker.getByPlaceholder("Search tasks", { exact: true }).fill(blocker);
@@ -139,7 +139,7 @@ test("task drafts and the inspector keep unsaved work, outside clicks close it, 
     await sender.page.getByRole("option", { name: "Scope", exact: true }).click();
     await sender.page.getByRole("option", { name: "Blocked", exact: true }).click();
     await expect(
-      sender.page.getByRole("group", { name: "Scope is Blocked", exact: true }),
+      sender.page.getByRole("group", { name: "Scope: Blocked", exact: true }),
     ).toBeVisible();
     await expect(
       sender.page.getByRole("button", { name: new RegExp(`^Not started: ${waiting}.*Blocked`) }),
@@ -182,8 +182,8 @@ test("assignment notifies a project member, whose discussion message reaches the
       .getByRole("region", { name: "Task details", exact: true })
       .getByRole("heading", { name: title, exact: true }),
   ).toBeVisible();
-  await member.page.getByRole("link", { name: "View full conversation", exact: true }).click();
-  await sender.page.getByRole("link", { name: "View full conversation", exact: true }).click();
+  await member.page.getByRole("link", { name: "Start discussion", exact: true }).click();
+  await sender.page.getByRole("link", { name: "Start discussion", exact: true }).click();
   await expect(member.page.getByRole("textbox", { name: /^Message / })).toBeVisible();
   await expect(sender.page.getByRole("textbox", { name: /^Message / })).toBeVisible();
   const conversationId = new URL(member.page.url()).searchParams.get("conversationId")!;

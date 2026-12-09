@@ -15,6 +15,7 @@ import {
 
 import { queryKeys } from "../keys";
 import { invalidateTargets, searchTargets } from "../targets";
+import { getStorageUsage } from "@/api/files/attachments";
 import {
   createFileFolder,
   deleteLibraryRecord,
@@ -46,6 +47,13 @@ export const filePreviewOptions = (organizationId: string, recordId?: string) =>
       ? ({ signal }) => getFilePreview(organizationId, recordId, signal)
       : skipToken,
     retry: false,
+  });
+
+/** The workspace's stored bytes and pooled quota. The uploader's own uploads refresh it. */
+export const fileStorageOptions = (organizationId: string) =>
+  queryOptions({
+    queryKey: queryKeys.fileStorage(organizationId),
+    queryFn: ({ signal }) => getStorageUsage(organizationId, signal),
   });
 
 /**

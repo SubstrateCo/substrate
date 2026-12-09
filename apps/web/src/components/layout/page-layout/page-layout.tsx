@@ -20,7 +20,6 @@ export function PageLayout({
   mobileView,
   onMobileBack,
   mobileNavigation = false,
-  className,
   children,
 }: {
   id: string;
@@ -28,7 +27,6 @@ export function PageLayout({
   mobileView?: "sidebar" | "content";
   onMobileBack?: () => void;
   mobileNavigation?: boolean;
-  className?: string;
   children: ReactNode;
 }) {
   const parent = useContext(PageLayoutContext);
@@ -73,7 +71,7 @@ export function PageLayout({
         data-slot="page-layout"
         data-mobile-navigation={mobileNavigation || undefined}
         aria-label={label}
-        className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden", className)}
+        className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       >
         <ResizablePanelGroup
           id={`page-layout-${id}`}

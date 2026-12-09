@@ -9,10 +9,10 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { RecordSection } from "@/components/layout/record-section";
 import { messageAuthor, messageAuthorName } from "@/components/messaging/messages/message-author";
 import { DeletedMessageBody } from "@/components/messaging/messages/message-placeholders";
 import { ActorAvatar } from "@/components/people/actor-avatar";
+import { PanelSection } from "@/components/records/panel/panel-section";
 import { Timestamp } from "@/components/time/timestamp";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { listPhase } from "@/lib/resource-state";
@@ -27,6 +27,8 @@ export function DiscussionPreview({
   error,
   onRetry,
   conversationLink,
+  add,
+  tools,
 }: {
   conversationId: string | null;
   messages: Message[];
@@ -34,6 +36,9 @@ export function DiscussionPreview({
   error: Error | null;
   onRetry: () => void;
   conversationLink: ReactNode;
+  /** What a record panel offers instead of the section while the discussion has no messages. */
+  add?: ReactNode;
+  tools?: ReactNode;
 }) {
   const { organizationId } = useWorkspaceScope();
   const latest = messages.filter((message) => !message.threadId).slice(-previewLimit);
@@ -46,7 +51,15 @@ export function DiscussionPreview({
     ),
   );
   return (
-    <RecordSection aria-label="Discussion" title="Discussion" count={latest.length || undefined}>
+    <PanelSection
+      id="discussion"
+      empty={!loading && !error && latest.length === 0}
+      add={add}
+      tools={tools}
+      aria-label="Discussion"
+      title="Discussion"
+      count={latest.length || undefined}
+    >
       <ListBody
         phase={listPhase({ items: latest, loading, error })}
         loading={<LoadingState label="Loading discussion" variant="inline" />}
@@ -87,6 +100,6 @@ export function DiscussionPreview({
         )}
       </ListBody>
       {conversationLink}
-    </RecordSection>
+    </PanelSection>
   );
 }

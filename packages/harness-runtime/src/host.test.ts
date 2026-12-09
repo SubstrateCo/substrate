@@ -6,14 +6,16 @@ import {
   type TurnResult,
 } from "@substrate/contracts/harness-runtime";
 
+import type { AcpProtocolVersion } from "./acp/api.ts";
+import type { AcpDiagnosticFields } from "./acp/connection/diagnostics.ts";
+import { openAcpPeerWith } from "./acp/connection/peer.ts";
+import { v1Driver } from "./acp/v1/driver.ts";
 import type { AdapterContext, NativeAdapter } from "./adapters/types.ts";
 import { prefixFileMinAgeMs, prefixFilePath } from "./agent-folder/prefix-files.ts";
-import {
-  createHarnessHost,
-  type ConnectNative,
-  type HarnessHostOptions,
-  type HostClock,
-} from "./host.ts";
+import { HarnessError } from "./errors.ts";
+import { createHarnessHost } from "./host.ts";
+import type { ConnectNative, HarnessHostOptions, HostClock } from "./host/types.ts";
+import { startFakeAgent } from "./testing/fake-agent.ts";
 import { testToolProvider, type TestBinding } from "./testing/tool-provider.ts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -81,7 +83,10 @@ function fakeNative(steer = false) {
   const state: FakeNative = { resumes: [] };
   const connect: ConnectNative = async (_harness, adapterContext, prefix, resumeId) => {
     state.resumes.push(resumeId);
-    if (resumeId === "lost") throw new Error("missing native session");
+    if (resumeId === "lost")
+      throw new HarnessError("native-request", "missing native session", {
+        cause: { code: -32002, data: { sessionId: resumeId } },
+      });
     state.context = adapterContext;
     state.prefix = prefix;
     let finish: ((result: TurnResult) => void) | undefined;
@@ -111,6 +116,8 @@ async function host(
     connect?: ConnectNative;
     clock?: HostClock;
     credentials?: HarnessHostOptions["credentials"];
+    log?: HarnessHostOptions["log"];
+    signIn?: HarnessHostOptions["signIn"];
   } = {},
 ) {
   const native = fakeNative(options.steer);
@@ -124,6 +131,8 @@ async function host(
     clock: options.clock,
     tools: provider.provider,
     credentials: options.credentials,
+    log: options.log,
+    signIn: options.signIn,
   });
   created.subscribe((event) => events.push(event));
   await created.configure({ organizationId: "org-a", agents: [agent()] });
@@ -146,6 +155,51 @@ function nextEvent(
 function flushMicrotasks() {
   return new Promise<void>((resolve) => setImmediate(resolve));
 }
+
+test("host disposal waits for an active terminal sign-in to stop", async () => {
+  const stopping = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const done = Promise.withResolvers<boolean>();
+  let stopped = false;
+  const f = await host({
+    signIn: {
+      requireAgent: async () => ({ harness: "codex", command: "fake", args: [], version: "1" }),
+      openPeer: (launch, options) =>
+        openAcpPeerWith(launch, options, {
+          drivers: [v1Driver],
+          cache: new Map<string, AcpProtocolVersion>(),
+          spawn: () =>
+            startFakeAgent({ authMethods: [{ id: "login", name: "Log in", type: "terminal" }] }),
+        }),
+      startTerminal: () => ({
+        done: done.promise,
+        write: () => {},
+        cancel: async () => {
+          stopping.resolve();
+          await release.promise;
+          stopped = true;
+          done.resolve(false);
+        },
+      }),
+    },
+  });
+  try {
+    await f.host.signIn({ harness: "codex", methodId: "login" });
+    let disposed = false;
+    const disposal = f.host.dispose().then(() => {
+      disposed = true;
+    });
+    await stopping.promise;
+    await flushMicrotasks();
+    expect(disposed).toBe(false);
+    release.resolve();
+    await disposal;
+    expect(stopped).toBe(true);
+  } finally {
+    release.resolve();
+    await f.host.dispose();
+  }
+});
 
 const open = {
   type: "open" as const,
@@ -461,6 +515,66 @@ test("open keeps session prefixes out of shared instructions and reports failed 
   }
 });
 
+for (const code of ["native-auth-required", "process-exit", "invalid-protocol"] as const)
+  test(`a ${code} during resume never silently starts a fresh session`, async () => {
+    const attempts: (string | undefined)[] = [];
+    const f = await host({
+      connect: async (_harness, _context, _prefix, resumeId) => {
+        attempts.push(resumeId);
+        throw new HarnessError(code, "private error");
+      },
+    });
+    try {
+      await rejects(f.host.execute({ ...open, nativeSessionId: "native-1" }), { code });
+      expect(attempts).toEqual(["native-1"]);
+    } finally {
+      await f.host.dispose();
+    }
+  });
+
+test("runtime diagnostics correlate adapter work and preserve failures without content", async () => {
+  const entries: { event: string; fields: AcpDiagnosticFields }[] = [];
+  const native = fakeNative();
+  const f = await host({
+    log: (event, fields) => entries.push({ event, fields }),
+    connect: async (...args) => {
+      const adapter = await native.connect(...args);
+      return {
+        ...adapter,
+        turn: async () => {
+          args[1].log?.("test.adapter", {});
+          throw new HarnessError("native-request", "private prompt and credentials");
+        },
+      };
+    },
+  });
+  try {
+    await f.host.execute(open);
+    const completed = nextEvent(f, (event) => event.type === "turn.completed");
+    await f.host.execute(turn);
+    await completed;
+    expect(entries).toContainEqual({
+      event: "test.adapter",
+      fields: expect.objectContaining({
+        sessionId: open.sessionId,
+        turnId,
+        generation: turn.generation,
+      }),
+    });
+    expect(entries).toContainEqual({
+      event: "harness.turn.failed",
+      fields: expect.objectContaining({
+        sessionId: open.sessionId,
+        turnId,
+        code: "native-request",
+      }),
+    });
+    expect(JSON.stringify(entries)).not.toContain("private prompt and credentials");
+  } finally {
+    await f.host.dispose();
+  }
+});
+
 test("reopening after a restart keeps the agent's own edits to its instructions file", async () => {
   const file = join(root, "orgs", "org-a", agentId, "AGENTS.md");
   const first = await host();
@@ -737,6 +851,96 @@ test("configure closes changed idle sessions at once and live ones after their t
     expect(f.events[completed]).toMatchObject({ result: { status: "completed" } });
     expect(completed).toBeLessThan(f.events.length - 1);
   } finally {
+    await f.host.dispose();
+  }
+});
+
+test("a configuration the host rejects leaves the open sessions running", async () => {
+  const f = await host();
+  try {
+    await f.host.execute(open);
+    const changed = agent({ instructions: "Changed" });
+    await rejects(f.host.configure({ organizationId: "org-a", agents: [changed, changed] }), {
+      code: "duplicate-id",
+    });
+    expect(closedEvents(f.events)).toEqual([]);
+    await f.host.execute(turn);
+    expect(f.events.at(-1)).toMatchObject({ type: "turn.started", sessionId: "session-a" });
+  } finally {
+    await f.host.dispose();
+  }
+});
+
+test("a session that was opening when its agent was disabled closes instead of opening", async () => {
+  const native = fakeNative();
+  const connecting = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let disconnected = false;
+  const f = await host({
+    connect: async (...args) => {
+      connecting.resolve();
+      await release.promise;
+      const adapter = await native.connect(...args);
+      return {
+        ...adapter,
+        disconnect: async () => {
+          disconnected = true;
+        },
+      };
+    },
+  });
+  try {
+    const opened = f.host.execute(open).catch((error: Error) => error);
+    await connecting.promise;
+    await f.host.configure({ organizationId: "org-a", agents: [agent({ enabled: false })] });
+    release.resolve();
+    expect(await opened).toMatchObject({ code: "not-connected" });
+    expect(disconnected).toBe(true);
+    expect(closedEvents(f.events)).toEqual([["session-a", "configuration"]]);
+    await rejects(f.host.execute(turn), { code: "not-connected" });
+  } finally {
+    release.resolve();
+    await f.host.dispose();
+  }
+});
+
+test("opens that wait on one pending open never open the same session twice", async () => {
+  const native = fakeNative();
+  const connecting = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const adapters: { disconnected: boolean }[] = [];
+  const f = await host({
+    connect: async (...args) => {
+      const first = !adapters.length;
+      const record = { disconnected: false };
+      adapters.push(record);
+      if (first) {
+        connecting.resolve();
+        await release.promise;
+      }
+      const adapter: NativeAdapter = {
+        ...(await native.connect(...args)),
+        disconnect: async () => {
+          record.disconnected = true;
+        },
+      };
+      // The first native process exits as soon as its session opens.
+      return first ? { ...adapter, closed: Promise.resolve() } : adapter;
+    },
+  });
+  try {
+    const first = f.host.execute(open);
+    await connecting.promise;
+    const waiting = [f.host.execute(open), f.host.execute(open)];
+    release.resolve();
+    await first;
+    await Promise.all(waiting);
+    await f.host.dispose();
+    // One replacement session, and disposal reaches every native process.
+    expect(adapters).toHaveLength(2);
+    expect(adapters.every((record) => record.disconnected)).toBe(true);
+  } finally {
+    release.resolve();
     await f.host.dispose();
   }
 });

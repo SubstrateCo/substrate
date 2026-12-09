@@ -34,6 +34,7 @@ test("linking a Google account again resumes its stopped calendars and starts a 
     realtime: createAuthPublisher(f.db, publish),
     calendarSync: { trigger: () => syncs++ },
     checkEmailDomain: () => {},
+    organizationPurge: { purge: () => Promise.reject(new Error("Unexpected purge")) },
   });
   const { calendar, credentialAccountId } = await connectCalendar(f.db, {
     userId: "alice",

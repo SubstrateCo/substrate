@@ -115,9 +115,16 @@ test("authorized partner availability updates in the member list on desktop and 
           const viewer = await client(actors.sender);
           await viewer.page.setViewportSize(viewport);
           await visit(viewer, channel.id);
-          await viewer.page
-            .getByRole("button", { name: "Members, 3 members", exact: true })
-            .click();
+          // A phone header keeps the members in its More menu.
+          if (viewport.name === "mobile-web") {
+            await viewer.page
+              .getByRole("button", { name: "Conversation actions", exact: true })
+              .click();
+            await viewer.page.getByRole("menuitem", { name: "Members 3", exact: true }).click();
+          } else
+            await viewer.page
+              .getByRole("button", { name: "Members, 3 members", exact: true })
+              .click();
           const members = viewer.page.getByRole("dialog", { name: "Members", exact: true });
           const row = members.getByRole("listitem").filter({ hasText: actors.partner.name });
           rows.set(viewport.name, row);

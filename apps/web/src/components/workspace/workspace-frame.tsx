@@ -4,14 +4,15 @@ import type { ShortcutId } from "@substrate/contracts/desktop/shortcuts";
 
 import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, type LinkProps } from "@tanstack/react-router";
+import { Link, Navigate, useNavigate, type LinkProps } from "@tanstack/react-router";
 
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { ErrorState } from "../feedback/states/error-state";
 import { notificationsApp, workspaceApps, type WorkspaceAppId } from "./apps/workspace-apps";
 import { MobileWorkspaceNav, type AppBadge } from "./mobile-workspace-nav";
-import { isAccessFailure } from "@/api/access-failure";
+import { isAccessFailure, isBillingRequired } from "@/api/access-failure";
+import { WorkspaceBillingBanner } from "@/components/billing/workspace-billing-banner";
 import {
   WorkspaceSearchProvider,
   WorkspaceTools,
@@ -29,6 +30,7 @@ import { appHotkeys } from "@/components/shortcuts/app-hotkeys";
 import { ShortcutKeys } from "@/components/shortcuts/shortcut-keys";
 import { ariaKeyShortcuts, useShortcut } from "@/components/shortcuts/use-shortcut";
 import { Button } from "@/components/ui/button";
+import { isExperimentalApp } from "@/components/workspace/apps/experimental-apps";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { UserMenu } from "@/components/workspace/user-menu";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -42,6 +44,7 @@ import { queryKeys } from "@/queries/keys";
 import { unreadCountsOptions } from "@/queries/messaging/unread/read-state";
 import { useUpdateAccountNotificationPreferences } from "@/queries/notifications/preferences";
 import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
+import { trialExpiryDelay } from "@/queries/organizations/trial-expiry";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
 import type { LucideIcon } from "lucide-react";
@@ -60,6 +63,23 @@ export function WorkspaceFrame({
   children: ReactNode;
 }) {
   const organization = useQuery(currentOrganizationQueryOptions(organizationId));
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    const delay = trialExpiryDelay(organization.data?.billing, organization.dataUpdatedAt);
+    if (delay === null || !organizationId || organization.error) return;
+    const timer = setTimeout(() => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.organizationSummary(organizationId),
+      });
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [
+    organizationId,
+    organization.data,
+    organization.dataUpdatedAt,
+    organization.error,
+    queryClient,
+  ]);
   const actorId = organization.data?.actorId;
   const presence = useActorPresence(actorId ? [actorId] : [], "self");
   // The rail shows only whether there is any; the frame re-renders when that flips.
@@ -109,6 +129,8 @@ export function WorkspaceFrame({
       OS
     </Link>
   );
+  // The workspace locked while it was open: its next read of the workspace says so.
+  if (isBillingRequired(organization.error)) return <Navigate to="/billing-locked" replace />;
   const userMenu = (
     <UserMenu
       name={name}
@@ -134,7 +156,12 @@ export function WorkspaceFrame({
               {switcher}
               <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto overscroll-contain md:contents">
                 {visibleApps.map(({ id, ...app }) => (
-                  <WorkspaceAppButton key={id} {...app} {...badges[id]} />
+                  <WorkspaceAppButton
+                    key={id}
+                    {...app}
+                    {...badges[id]}
+                    experimental={isExperimentalApp(id)}
+                  />
                 ))}
                 <div className="ml-auto flex shrink-0 items-center gap-2 md:mt-auto md:ml-0 md:flex-col md:gap-3">
                   <DesktopUpdateRail />
@@ -166,6 +193,11 @@ export function WorkspaceFrame({
                 />
               )}
               {organizationId && <MeetingRingInbox organizationId={organizationId} />}
+              <WorkspaceBillingBanner
+                organizationId={organizationId}
+                notice={organization.data?.billing}
+                owner={organization.data?.role === "owner"}
+              />
               {organization.error && (
                 <FloatingNotice className="p-3">
                   <ErrorState
@@ -193,6 +225,7 @@ function WorkspaceAppButton({
   icon: Icon,
   to,
   shortcut,
+  experimental = false,
   unread = false,
   unreadLabel = "unread notifications",
   dotTone = "primary",
@@ -201,16 +234,18 @@ function WorkspaceAppButton({
   icon: LucideIcon;
   to: NonNullable<LinkProps["to"]>;
   shortcut: ShortcutId;
+  experimental?: boolean;
   unread?: boolean;
   unreadLabel?: string;
   dotTone?: "primary" | "warning";
 }) {
   const hotkey = useShortcut(shortcut);
+  const accessibleLabel = experimental ? `${label} (Experimental)` : label;
   return (
     <ActionTooltip
       label={
         <>
-          {label}
+          {accessibleLabel}
           {hotkey && <ShortcutKeys hotkey={hotkey} />}
         </>
       }
@@ -221,7 +256,7 @@ function WorkspaceAppButton({
           to={to}
           activeOptions={{ includeSearch: false }}
           activeProps={{ "aria-current": "page" }}
-          aria-label={unread ? `${label}, ${unreadLabel}` : label}
+          aria-label={unread ? `${accessibleLabel}, ${unreadLabel}` : accessibleLabel}
           aria-keyshortcuts={hotkey ? ariaKeyShortcuts(hotkey) : undefined}
         >
           <Icon className="size-5" />

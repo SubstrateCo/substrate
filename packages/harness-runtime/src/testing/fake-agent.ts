@@ -3,6 +3,8 @@ import type { JsonValue } from "../json.ts";
 import { fakeRecorder, promptText } from "./fake-agent-record.ts";
 import {
   fakeAgentAppV2,
+  fakeGate,
+  type FakeGate,
   type FakeV2Answers,
   type FakeV2Options,
   type FakeV2Step,
@@ -85,6 +87,8 @@ export interface FakeAgentScript {
   defaultTurn?: FakeStep[];
   stopReason?: StopReason;
   promptUsage?: Usage;
+  /** v1: answer an injected steer only after the prompt response for its turn has gone out. */
+  steerReplyAfterTurn?: boolean;
   v2?: FakeV2Options;
 }
 
@@ -94,7 +98,7 @@ export interface FakeAgentRecord {
   elicitations: (CreateElicitationResponse | FakeV2Answers["elicitation"])[];
   steers: string[];
   mcp: (McpOutcome | { acpError: { code: number; message: string } })[];
-  waits: ("waitForCancel" | "waitForSteer")[];
+  waits: ("waitForCancel" | "waitForSteer" | "waitForRelease")[];
 }
 
 export type FakeRecordChanged = () => void;
@@ -125,7 +129,9 @@ function fakeAgentApp(
   let authed = !script.requireAuth;
   let sessions = 0;
   let configOptions = structuredClone(script.configOptions ?? []);
-  let running: { cancelled: boolean; cancel(): void; steer(): void } | undefined;
+  let running:
+    | { cancelled: boolean; cancel(): void; steer(): void; done: Promise<void> }
+    | undefined;
   const acpServers = new Map<string, Map<string, string>>();
   const caller = new McpOverAcpCaller({ clientInfo: { name: "fake-agent", version: "1.0.0" } });
   const declare = (sessionId: string, servers: unknown[]) =>
@@ -157,6 +163,7 @@ function fakeAgentApp(
   async function run(client: AgentContext, sessionId: string, steps: FakeStep[]) {
     const cancel = Promise.withResolvers<void>();
     let steered = Promise.withResolvers<void>();
+    const done = Promise.withResolvers<void>();
     const state = {
       cancelled: false,
       cancel: () => {
@@ -164,6 +171,7 @@ function fakeAgentApp(
         cancel.resolve();
       },
       steer: () => steered.resolve(),
+      done: done.promise,
     };
     running = state;
     try {
@@ -261,6 +269,7 @@ function fakeAgentApp(
       }
     } finally {
       running = undefined;
+      done.resolve();
     }
     return state.cancelled;
   }
@@ -383,7 +392,11 @@ function fakeAgentApp(
       if (!running) return { outcome: "promptRequired", reason: "noRunningTurn" };
       record.steers.push(promptText(params.prompt));
       running.steer();
-      return { outcome: "injected" };
+      if (!script.steerReplyAfterTurn) return { outcome: "injected" };
+      // The prompt handler answers when the run ends; a later timer lets that answer go first.
+      return running.done
+        .then(() => new Promise((resolve) => setTimeout(resolve, 10)))
+        .then(() => ({ outcome: "injected" }));
     })
     .onRequest("session/prompt", async ({ params, client }) => {
       log("session/prompt", params);
@@ -415,6 +428,7 @@ function connectFakeAgent(
   exit: (code: number) => void,
   changed: FakeRecordChanged,
   stream: Stream,
+  gate: FakeGate = fakeGate(),
 ): FakeConnection {
   const supported = script.protocolVersions ?? [1];
   if (!supported.includes(2)) return fakeAgentApp(script, record, exit, changed).connect(stream);
@@ -427,7 +441,7 @@ function connectFakeAgent(
     },
   });
   const router = agentProtocolRouter().withV2(
-    tracked(fakeAgentAppV2(script, record, exit, changed)),
+    tracked(fakeAgentAppV2(script, record, exit, changed, gate)),
   );
   if (supported.includes(1)) router.withV1(tracked(fakeAgentApp(script, record, exit, changed)));
   const routed = router.connect(stream);
@@ -437,10 +451,13 @@ function connectFakeAgent(
 export interface FakeAgent extends AcpProcess {
   record: FakeAgentRecord;
   until(check: (record: FakeAgentRecord) => boolean): Promise<void>;
+  /** Lets the v2 run waiting at a waitForRelease step continue. */
+  release(): void;
 }
 
 export function startFakeAgent(script: FakeAgentScript): FakeAgent {
   const record = newRecord();
+  const gate = fakeGate();
   const waiters = new Set<{ check(record: FakeAgentRecord): boolean; resolve(): void }>();
   const changed = () => {
     for (const waiter of waiters)
@@ -462,9 +479,11 @@ export function startFakeAgent(script: FakeAgentScript): FakeAgent {
     end,
     changed,
     ndJsonStream(toClient.writable, toAgent.readable),
+    gate,
   );
   return {
     record,
+    release: gate.release,
     until: (check) =>
       check(record) ? Promise.resolve() : new Promise((resolve) => waiters.add({ check, resolve })),
     transport: { output: toAgent.writable, input: toClient.readable },

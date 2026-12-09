@@ -253,6 +253,7 @@ export function conversationOperations(
               .select({
                 conversationId: messagingParticipants.conversationId,
                 sectionId: messagingParticipants.sidebarSectionId,
+                sortKey: messagingParticipants.sidebarSortKey,
                 hidden: sql<boolean>`(${messagingParticipants.sidebarHiddenAt} IS NOT NULL
                   AND NOT EXISTS (SELECT 1 FROM ${messagingMessages}
                     WHERE ${messagingMessages.conversationId} = ${messagingParticipants.conversationId}
@@ -316,6 +317,7 @@ export function conversationOperations(
               counts.get(row.id)?.joined ??
               members.some((participant) => participant.userId === scope.userId),
             sidebarSectionId: placement?.sectionId ?? null,
+            sidebarSortKey: placement?.sortKey ?? null,
             sidebarHidden: placement?.hidden ?? false,
             canShare: canShare(row, viewer, connectedIds.has(scope.organizationId)),
             canManage: canManage(row, viewer),

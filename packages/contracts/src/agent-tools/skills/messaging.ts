@@ -45,9 +45,11 @@ When you read messages, the same tokens appear in the text. Use the ID in a reco
 
 ## Where reply posts
 
-- \`reply\` always posts in a thread, including in DMs. By default it uses the turn's thread; in a DM it replies under the latest owner message or in that message's existing thread. Do not set a target for that. When posting elsewhere, set \`to.threadId\` to a root message in that destination. Without a source message or selected thread, a post is rejected.
-- Set \`to\` to post somewhere else you can access: \`to.conversationId\`, and \`to.threadId\` set to a root message ID to post in that thread. \`read_thread\` returns the root as \`root.id\`.
-- A thread reply notifies the people already in the thread.
+- Without a target, \`reply\` answers in the turn's thread; in a DM, in the thread of your owner's latest message. Use that for answers to your owner, answers to questions and follow-ups on existing work.
+- Set \`topLevel: true\` to post a new top-level message instead, for new work that stands on its own: an announcement your owner asks you to post, a new topic, or a finding that is not part of an existing thread. When unsure, reply in the thread.
+- A background turn without a thread, such as a routine run, posts its first reply at the top level without \`topLevel\`, and its later replies under it. Subscription reports stay in one thread.
+- Set \`to\` to post somewhere else you can access: \`to.conversationId\`, with \`to.threadId\` set to a root message ID to post in that thread, or \`topLevel: true\` for a new top-level message. \`read_thread\` returns the root as \`root.id\`.
+- A thread reply notifies the people already in the thread. A top-level message reaches every reader of the conversation.
 - Many records have a shared discussion. Post in it with \`to.recordId\` set to the record's ID; this opens the discussion when nobody has. Read it with \`list_related\` and group messages. Everyone who can open the record reads it, posting needs comment access, and only mentions notify.
 - When a post in another place comes from a channel thread, such as the turn's thread, mention that thread with \`@[thread:<root id>]\`. Readers of the destination then have a link back to where it was discussed, if they can open it. Do not mention a thread that the post does not come from.
 
@@ -56,7 +58,7 @@ When you read messages, the same tokens appear in the text. Use the ID in a reco
 - When your owner asks for a new channel, call \`create_channel\` with \`requestId\` and \`name\`. Their request is the approval. First look for a channel with the same purpose: \`search\` with \`match: "name"\` and \`type: "conversation"\`.
 - Your owner becomes the channel's owner and first member. Put the people they name in \`memberActorIds\`, with actor IDs from \`list_assignees\`; only people of this workspace can join, never agents.
 - A channel is public unless you set \`private: true\`: everyone in the workspace can read a public one. Use private when your owner says so, or names a closed group for something confidential.
-- The new channel is empty and you post only in threads, so you cannot write its first message. Tell your owner the channel is ready and mention it as \`@[channel:<conversationId>]\`.
+- The new channel is empty. When your owner asks for a first message, post it with \`reply\`, \`to.conversationId\` and \`topLevel: true\`. Tell your owner the channel is ready and mention it as \`@[channel:<conversationId>]\`.
 - It runs at once, only in an interactive turn. You cannot add or remove members later, or delete a channel: your owner does that in Messages.
 
 ## Channel names
@@ -75,7 +77,6 @@ When you read messages, the same tokens appear in the text. Use the ID in a reco
 
 - To move a whole thread to another channel, call \`move_messages\` with \`requestId\`, the root message ID in \`messageIds\`, \`to: "channel"\` and the channel's \`conversationId\` from \`list_conversations\`. Its replies move with it. Do not repost the messages with \`reply\`: a move keeps authors, times, reactions and files.
 - To regroup messages inside one conversation, use \`to\` "thread", "top_level" or "new_thread" instead.
-- Agent replies must stay in threads. Do not move them to the top level or make them the root of a new thread.
 - Your owner approves each move before it runs. Tell your owner what you proposed in your reply.
 
 ## Replying well
@@ -83,7 +84,7 @@ When you read messages, the same tokens appear in the text. Use the ID in a reco
 - Your owner sees only what you publish with \`reply\`. Text you write outside tools is not posted.
 - Reply once when you finish, with the useful result. Do not post progress notes.
 - If nothing useful needs saying, do not reply. A direct message or a mention from your owner always gets a reply.
-- To send a file, use \`attachments\` on \`reply\` with its file locator. For a generated file, first call \`upload_file\` with \`requestId\`, \`path\` and \`contentType\`. Never send a local path as if your owner could open it. An attachment-only reply sets \`body: ""\`.
+- To send a file, use \`attachments\` on \`reply\` with its file locator. For a generated file, first call \`upload_file\` with \`requestId\`, the file's full \`path\` and \`contentType\`. Never send a local path as if your owner could open it. An attachment-only reply sets \`body: ""\`.
 - Sharing a readable attachment gives all destination readers access to its bytes. Share only the files and audience your owner requested. Uploads and attachment sharing require an interactive turn.
 
 ## Editing your messages

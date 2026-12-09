@@ -7,11 +7,11 @@ import { Link } from "@tanstack/react-router";
 
 import { createContext, useContext, useId, useState, type ReactNode } from "react";
 
-import { CopyLink } from "../../context/links/copy-link";
 import { TaskContext } from "../../context/references/task-context";
 import { archivedByName, useTaskArchive } from "../archive/archive-actions";
 import { ArchivedNotice } from "../archive/archived-notice";
 import { TaskEditForm } from "../editor/task-form";
+import { TaskLabelPicker } from "../labels/task-label-picker";
 import { TaskLinks } from "../links/task-links";
 import { ProjectIcon } from "../projects/project-icon";
 import { taskPriorityOptions, taskStatusOptions } from "../task-cues/task-options";
@@ -27,6 +27,7 @@ import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { RecordDiscussion } from "@/components/context/discussions/record-discussion";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { CopyButton } from "@/components/feedback/actions/copy-button";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useFocusAfterRender } from "@/components/feedback/dialogs/use-focus-after-render";
@@ -37,7 +38,6 @@ import {
   NotSet,
   Property,
   PropertyList,
-  RecordSection,
   RecordSectionAction,
   recordRows,
 } from "@/components/layout/record-section";
@@ -49,6 +49,7 @@ import {
   RecordDetailLoading,
   RecordTitle,
 } from "@/components/records/detail/record-detail-layout";
+import { PanelAddAction, PanelSection } from "@/components/records/panel/panel-section";
 import { ActorProperty } from "@/components/records/properties/actor-property";
 import { DateProperty } from "@/components/records/properties/date-property";
 import { RelatedPanel } from "@/components/records/related/related-panel";
@@ -56,7 +57,7 @@ import { Button } from "@/components/ui/button";
 import { Item, ItemContent, ItemMedia } from "@/components/ui/item";
 import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { messageLink, workLink } from "@/lib/navigation/record-links";
+import { messageLink } from "@/lib/navigation/record-links";
 import { hiddenTask, isArchivedTask, isClosedTask } from "@/lib/tasks/task-status";
 import { useReadRecordNotifications } from "@/queries/context/notifications/mutations";
 import { taskSourceAttachmentsOptions } from "@/queries/files/attachments";
@@ -64,7 +65,7 @@ import { useRecordSectionsPending } from "@/queries/records/detail-readiness";
 import { useTaskUpdate } from "@/queries/tasks/mutations";
 import { projectTaskOptions, taskQueryOptions } from "@/queries/tasks/options";
 import { useLoadedProject } from "@/queries/tasks/use-project";
-import { ChevronRight, Pencil, Plus } from "lucide-react";
+import { ChevronRight, ListTodo, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 const TaskInspectorActive = createContext(true);
@@ -133,6 +134,10 @@ export function TaskDetail({
     taskId,
     false,
     visible && !!task,
+    {
+      discussion: true,
+      relatedContext: true,
+    },
   );
   useReadRecordNotifications(organizationId, taskId, visible && !!task);
   // The project lists tasks without descriptions; this task's own read has its description.
@@ -202,6 +207,7 @@ export function TaskDetail({
       />
       <section aria-label="Task details" className="flex min-h-0 min-w-0 flex-1 flex-col">
         <RecordDetailLayout
+          panel="task"
           name={task.title}
           archived={archived}
           notice={
@@ -261,10 +267,17 @@ export function TaskDetail({
                     </Button>
                   </ActionTooltip>
                 )}
-                <CopyLink
+                <CopyButton
+                  size="icon-sm"
                   grouped
-                  label="Copy task link"
-                  link={workLink(organizationId, detail.project.entityId, task.entityId)}
+                  label="Copy task"
+                  onCopy={() =>
+                    navigator.clipboard.writeText(
+                      description ? `# ${task.title}\n\n${description}` : task.title,
+                    )
+                  }
+                  successMessage="Task copied"
+                  errorMessage="Couldn’t copy task"
                 />
                 {canArchive && (
                   <TaskActions
@@ -289,7 +302,11 @@ export function TaskDetail({
                 {taskRead.isError ? (
                   <ContentNotice variant="inline" title="Couldn't load the description" />
                 ) : (
-                  <RecordDescription description={description} onAdd={startEditing} />
+                  <RecordDescription
+                    description={description}
+                    onAdd={startEditing}
+                    copyable={false}
+                  />
                 )}
               </RecordTitle>
             )
@@ -347,10 +364,30 @@ export function TaskDetail({
                   onChange={canEdit ? (dueDate) => updateTask({ dueDate }) : undefined}
                 />
               </Property>
+              <Property label="Labels">
+                <TaskLabelPicker
+                  labels={detail.project.taskLabels}
+                  value={task.labelIds}
+                  disabled={update.isPending}
+                  onChange={canEdit ? (labelIds) => updateTask({ labelIds }) : undefined}
+                />
+              </Property>
             </PropertyList>
           }
         >
-          <RecordSection
+          <PanelSection
+            id="subtasks"
+            empty={!subtasks.length}
+            add={
+              canEdit &&
+              onSubtask && (
+                <PanelAddAction
+                  label="Add subtask"
+                  icon={<ListTodo aria-hidden="true" />}
+                  onClick={onSubtask}
+                />
+              )
+            }
             aria-label="Subtasks"
             title="Subtasks"
             count={subtasks.length ? `${doneSubtasks}/${subtasks.length}` : undefined}
@@ -394,19 +431,8 @@ export function TaskDetail({
                 ))}
               </ul>
             )}
-          </RecordSection>
+          </PanelSection>
           <TaskLinks task={task} />
-          <RelatedPanel
-            entityId={task.entityId}
-            canEdit={canEdit}
-            structure={false}
-            excludeRelations={["blocks", "duplicates"]}
-          />
-          <RecordDiscussion
-            visible={visible}
-            entityId={task.entityId}
-            archived={!!detail.project.archivedAt || archived}
-          />
           <RecordAttachments
             key={`${organizationId}:${task.entityId}`}
             entityType="task"
@@ -423,7 +449,19 @@ export function TaskDetail({
             }}
             visible={visible}
           />
-          <TaskContext visible={visible} taskEntityId={task.entityId} />
+          <RecordDiscussion
+            visible={visible}
+            entityId={task.entityId}
+            archived={!!detail.project.archivedAt || archived}
+          />
+          <TaskContext visible={visible} taskEntityId={task.entityId}>
+            <RelatedPanel
+              entityId={task.entityId}
+              canEdit={canEdit}
+              structure={false}
+              excludeRelations={["blocks", "duplicates"]}
+            />
+          </TaskContext>
         </RecordDetailLayout>
       </section>
     </>
@@ -442,15 +480,13 @@ function SelectProperty<T extends string>({
   onChange?: (value: T) => void;
 }) {
   const selected = options.find((option) => option.value === value);
-  if (!onChange)
-    return selected ? (
-      <span className="flex items-center gap-2">
-        {selected.icon}
-        {selected.label}
-      </span>
-    ) : (
-      <NotSet />
-    );
+  const content = selected && (
+    <span className="flex min-w-0 items-center gap-2">
+      <span className="flex size-5 shrink-0 items-center justify-center">{selected.icon}</span>
+      <span className="truncate">{selected.label}</span>
+    </span>
+  );
+  if (!onChange) return content ?? <NotSet />;
   return (
     <OptionSelect
       value={value}
@@ -463,6 +499,7 @@ function SelectProperty<T extends string>({
         size: "sm",
         "aria-label": label,
         className: "-ml-2.5 max-w-full min-w-0",
+        children: content,
       }}
       content={{ position: "popper", align: "start", className: "min-w-44" }}
     />
@@ -486,7 +523,8 @@ function TaskSourceAttachments({
     attachmentId,
   });
   return (
-    <RecordSection
+    <PanelSection
+      id="sourceFiles"
       aria-label="Source message files"
       title="Source message files"
       description="Only people who can open the source message see these files."
@@ -503,6 +541,6 @@ function TaskSourceAttachments({
         href={(attachment) => messageAttachmentUrl(file(attachment.id))}
         previewHref={(attachment) => messageAttachmentPreviewUrl(file(attachment.id))}
       />
-    </RecordSection>
+    </PanelSection>
   );
 }

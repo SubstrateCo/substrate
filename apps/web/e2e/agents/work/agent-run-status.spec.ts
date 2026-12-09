@@ -53,7 +53,6 @@ test("one owner-only run status follows its source visibility and keeps run cont
   const timeline = user.page.getByRole("log", { name: "Messages", exact: true });
   const composer = user.page.getByRole("textbox", { name: /^Message / });
   await expect(inline.getByRole("button", { name: /Working ·/ })).toBeVisible();
-  await expect(inline.getByText("Working…", { exact: true })).toBeVisible();
   await expect(inline).not.toContainText(activity);
   await expect(inline.getByRole("img", { name: "Agent is working", exact: true })).toBeVisible();
   await expect(inline).toBeInViewport({ ratio: 1 });
@@ -238,7 +237,7 @@ test("finished work moves to the published result and keeps its existing transcr
     turnId: turn.context.turnId,
     text: "Checked the launch plan.",
   });
-  // Agents reply only in threads, so the work and its result show in the source's thread.
+  // Agents reply in the source's thread by default, so the work and its result show there.
   await visit(user, channel.id, "/messages", { messageId: root.id });
   const thread = user.page.getByRole("complementary", { name: "Thread", exact: true });
   const pending = thread.getByRole("region", { name: "Jarvis reply", exact: true });

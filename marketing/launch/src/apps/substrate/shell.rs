@@ -637,7 +637,6 @@ pub fn person_avatar<'a>(ctx: &FFramesContext<'a, '_>, person: &Person, x: f32, 
 // `packages/agent-avatars/src/config/presets.ts`.
 
 /// Body fill: `BODY_COLORS.slate.solid`.
-const AGENT_BODY: &str = "#3d4b5e";
 /// Eye fill: `EYE_COLORS.white`.
 const AGENT_EYE: &str = "#ffffff";
 /// The outline for dark backgrounds (`rgba(255, 255, 255, 0.32)`, 1.2 screen px).
@@ -655,6 +654,31 @@ pub fn agent_avatar<'a>(x: f32, y: f32, size: f32, status: Option<Dot>) -> Svgr<
     agent_avatar_on(x, y, size, status, SURFACE)
 }
 
+thread_local! {
+    /// The agent that agent avatars and names are drawn for.
+    static ACTING: std::cell::Cell<cast::Agent> = const { std::cell::Cell::new(cast::AGENT) };
+}
+
+/// The agent that agent avatars and names are drawn for right now.
+pub fn acting() -> cast::Agent {
+    ACTING.with(|acting| acting.get())
+}
+
+/// Draws as `agent` until the returned guard is dropped.
+pub fn act_as(agent: cast::Agent) -> Acting {
+    Acting(ACTING.with(|acting| acting.replace(agent)))
+}
+
+/// Restores the agent drawn before [`act_as`].
+#[derive(Debug)]
+pub struct Acting(cast::Agent);
+
+impl Drop for Acting {
+    fn drop(&mut self) {
+        ACTING.with(|acting| acting.set(self.0));
+    }
+}
+
 /// [`agent_avatar`] with the status dot ring in `ring` (the color behind the avatar).
 pub fn agent_avatar_on<'a>(x: f32, y: f32, size: f32, status: Option<Dot>, ring: &str) -> Svgr<'a> {
     // The web app draws the 100-unit viewBox at 1.4x the box size, centred on the box.
@@ -667,7 +691,7 @@ pub fn agent_avatar_on<'a>(x: f32, y: f32, size: f32, status: Option<Dot>, ring:
     });
     fframes::svgr!(<g>
         <g transform={format!("translate({cx} {cy}) scale({k}) translate(0 1)")}>
-            <path d={AGENT_BODY_PATH} fill={AGENT_BODY} />
+            <path d={AGENT_BODY_PATH} fill={acting().color} />
             <path d={AGENT_BODY_PATH} fill="none" stroke={AGENT_OUTLINE} stroke-opacity={AGENT_OUTLINE_OPACITY} stroke-width={outline_w} />
             <rect x="-13.75" y="-6.87" width="5.97" height="11.21" rx="2.985" fill={AGENT_EYE} />
             <rect x="7.78" y="-6.87" width="5.97" height="11.21" rx="2.985" fill={AGENT_EYE} />
@@ -1270,7 +1294,10 @@ fn sidebar_row<'a>(ctx: &FFramesContext<'a, '_>, r: &SidebarRow, x: f32, y: f32,
         RowIcon::Icon(i) => (Some(icon(i, x + 8.0, cy - 8.0, 16.0, fg, 1.0)), x + 32.0),
         RowIcon::Person(p) => (Some(person_avatar(ctx, &p, x + 6.0, cy - 10.0, 20.0)), x + 32.0),
         RowIcon::Agent(dot) => (
-            Some(agent_avatar_on(x + 6.0, cy - 10.0, 20.0, dot, if r.selected { ROW_SELECTED } else { SIDEBAR })),
+            Some({
+                let _acting = cast::agent_named(r.label).map(act_as);
+                agent_avatar_on(x + 6.0, cy - 10.0, 20.0, dot, if r.selected { ROW_SELECTED } else { SIDEBAR })
+            }),
             x + 32.0,
         ),
         RowIcon::None => (None, x + 8.0),

@@ -3,7 +3,6 @@ import { viewFormSchema } from "@substrate/contracts/tables/forms";
 import {
   canTitleRows,
   type TableColumn,
-  type TableFilter,
   type TablesWrite,
   type TableView,
 } from "@substrate/contracts/tables/input";
@@ -13,65 +12,48 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useRef, useState } from "react";
 
 import { ColumnForm } from "./column-form";
-import { fromTableFilters, tableFilterFields, toTableFilters } from "./filters";
+import { tableFilterFields, toTableFilters } from "./filters";
 import { TableGrid, type SaveCell } from "./grid/table-grid";
 import { NameDialog } from "./name-dialog";
+import { rowCountCaption, tableRowLimit } from "./row-count";
 import type { DataRow, TableDetail } from "./types";
+import { viewChanged, viewQuery, type ViewQuery } from "./view-query";
 import { mutateTables } from "@/api/tables/requests";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
-import { FilterBar, type FilterValue } from "@/components/filters";
+import { FilterBar } from "@/components/filters";
+import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
 import { PageHeader } from "@/components/layout/page-header";
-import { PageToolbar } from "@/components/layout/page-layout";
+import { PageToolbar, PageToolbarActions } from "@/components/layout/page-layout";
 import { ShareAccessSheet } from "@/components/records/management/share-access-sheet";
 import { useCursorPages } from "@/components/table";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { invalidateRowWrite, type RowsWritten } from "@/queries/tables/invalidation";
 import { tablePeopleQueryOptions, tableRowsQueryOptions } from "@/queries/tables/options";
 import { invalidateTableViews } from "@/queries/targets";
-import { Columns3, Plus, Trash2, UserPlus, Users } from "lucide-react";
+import { BetweenVerticalEnd, Columns3, Pencil, Plus, Trash2, UserPlus, Users } from "lucide-react";
 
 /** The server returns at most 100 rows per page. */
 const maxPageSize = 100;
 
-type ViewQuery = {
-  filters: FilterValue;
-  /** Saved filters the filter bar cannot show. */
-  additional: TableFilter[];
-  sort: TableView["sort"];
-  visible: string[];
-};
-
-/** The rows a saved view shows, or every row and column without one. */
-function viewQuery(columns: TableColumn[], view: TableView | undefined): ViewQuery {
-  const parsed = fromTableFilters(columns, view?.filters ?? []);
-  return {
-    filters: parsed.value,
-    additional: parsed.additional,
-    sort: view?.sort ?? null,
-    visible: view?.visibleColumnIds ?? columns.map((column) => column.id),
-  };
-}
-
-function sameQuery(columns: TableColumn[], left: ViewQuery, right: ViewQuery) {
-  const key = (query: ViewQuery) =>
-    JSON.stringify([
-      [...toTableFilters(columns, query.filters), ...query.additional],
-      query.sort,
-      query.visible,
-    ]);
-  return key(left) === key(right);
-}
-
 type PaneDialog =
   | { kind: "column"; column?: TableColumn; baseVersion: number }
   | { kind: "saveView" }
+  | { kind: "renameView"; view: TableView }
   | { kind: "delete"; row: DataRow }
   | { kind: "deleteTable" }
   | { kind: "share" };
@@ -83,6 +65,7 @@ export function TablePane({
   onViewChange,
   onOpenRow,
   onDeleted,
+  pageSize: fixedPageSize,
 }: {
   organizationId: string;
   detail: TableDetail;
@@ -92,6 +75,11 @@ export function TablePane({
   onOpenRow: (row: DataRow) => void;
   /** Leaves the deleted table. Without it, as in an embedded table, the pane offers no delete. */
   onDeleted?: () => void;
+  /**
+   * Rows on a page. Without it the pane fits its rows to its own height; an embedded table grows
+   * with its page and has no height to fit, so it names the size.
+   */
+  pageSize?: number;
 }) {
   const { table, actors } = detail;
   const editable = table.level === "edit" || table.level === "owner";
@@ -103,7 +91,9 @@ export function TablePane({
   const view = table.views.find((view) => view.id === selectedViewId);
   const [query, setQuery] = useState(() => viewQuery(table.columns, view));
   const { filters, additional, sort, visible } = query;
-  const dirty = !sameQuery(table.columns, query, viewQuery(table.columns, view));
+  const dirty = viewChanged(table.columns, query, view);
+  const mobile = useMediaQuery("(max-width: 767px)");
+  const viewSelect = useRef<HTMLSelectElement>(null);
   /** The schema version the selected view was read at; saving the view expects it. */
   const viewBaseVersion = useRef(table.schemaVersion);
   const dialog = useStateDialog<PaneDialog>();
@@ -112,7 +102,7 @@ export function TablePane({
     ...tablePeopleQueryOptions(organizationId, table.entityId),
     enabled: dialog.value?.kind === "share",
   });
-  const [pageSize, setPageSize] = useState<number>();
+  const [pageSize, setPageSize] = useState(fixedPageSize);
   const changeQuery = (change: Partial<ViewQuery>) => {
     setQuery({ ...query, ...change });
     pages.reset();
@@ -207,81 +197,110 @@ export function TablePane({
   const dialogActive = !!dialog.value;
   const editingColumn = dialog.value?.kind === "column" ? dialog.value : undefined;
   const deleting = dialog.value?.kind === "delete" ? dialog.value.row : undefined;
+  const renaming = dialog.value?.kind === "renameView" ? dialog.value.view : undefined;
   const cellWrite =
     mutation.variables?.action === "mutateRows" &&
     mutation.variables.mutations.every((mutation) => mutation.action === "update");
   const showWriteError = mutation.error && !dialogActive && !cellWrite;
+  const canDelete = table.level === "owner" && !!onDeleted;
+  // Save view shows only with unsaved changes, so renaming an unchanged view moves to the menu.
+  const renamable = editable ? view : undefined;
+  const shareLabel = table.level === "owner" ? "Share" : "View access";
+  const ShareIcon = table.level === "owner" ? UserPlus : Users;
+  const openShare = () => {
+    mutation.reset();
+    dialog.open({ kind: "share" });
+  };
+  const addColumn = () => {
+    mutation.reset();
+    dialog.open({ kind: "column", baseVersion: table.schemaVersion });
+  };
+  const addRow = () =>
+    mutation.mutate({
+      action: "mutateRows",
+      organizationId,
+      tableId: table.entityId,
+      expectedSchemaVersion: table.schemaVersion,
+      requestId: crypto.randomUUID(),
+      mutations: [{ action: "create", values: {} }],
+    });
+  const addRowDisabled = mutation.isPending || table.rowCount >= tableRowLimit;
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-4" aria-label={table.name}>
       <PageHeader
         title={table.name}
-        description={`${table.rowCount.toLocaleString()} / 10,000 rows · all columns optional`}
+        description={rowCountCaption(table.rowCount)}
         actions={
           <>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                mutation.reset();
-                dialog.open({ kind: "share" });
-              }}
-            >
-              {table.level === "owner" ? (
-                <UserPlus aria-hidden="true" />
+            {(canDelete || renamable) && (
+              <DropdownMenu>
+                <MoreActionsTrigger />
+                <DropdownMenuContent align="end">
+                  {renamable && (
+                    <DropdownMenuItem
+                      onSelect={() => {
+                        mutation.reset();
+                        dialog.open({ kind: "renameView", view: renamable });
+                      }}
+                    >
+                      <Pencil aria-hidden="true" />
+                      Rename view
+                    </DropdownMenuItem>
+                  )}
+                  {renamable && canDelete && <DropdownMenuSeparator />}
+                  {canDelete && (
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onSelect={() => {
+                        mutation.reset();
+                        dialog.open({ kind: "deleteTable" });
+                      }}
+                    >
+                      <Trash2 aria-hidden="true" />
+                      Delete table
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+            {/* Phones keep the header to one row, as the project header does: icon buttons. */}
+            {mobile ? (
+              <IconAction label={shareLabel} onClick={openShare}>
+                <ShareIcon aria-hidden="true" />
+              </IconAction>
+            ) : (
+              <Button variant="outline" size="sm" onClick={openShare}>
+                <ShareIcon aria-hidden="true" />
+                {shareLabel}
+              </Button>
+            )}
+            {editable &&
+              (mobile ? (
+                <IconAction label="Add column" onClick={addColumn}>
+                  <BetweenVerticalEnd aria-hidden="true" />
+                </IconAction>
               ) : (
-                <Users aria-hidden="true" />
-              )}
-              {table.level === "owner" ? "Share" : "View access"}
-            </Button>
-            {table.level === "owner" && onDeleted && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  mutation.reset();
-                  dialog.open({ kind: "deleteTable" });
-                }}
-              >
-                <Trash2 aria-hidden="true" />
-                Delete table
-              </Button>
-            )}
-            {editable && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  mutation.reset();
-                  dialog.open({ kind: "column", baseVersion: table.schemaVersion });
-                }}
-              >
-                Add column
-              </Button>
-            )}
-            {editable && (
-              <Button
-                size="sm"
-                disabled={mutation.isPending || table.rowCount >= 10_000}
-                onClick={() =>
-                  mutation.mutate({
-                    action: "mutateRows",
-                    organizationId,
-                    tableId: table.entityId,
-                    expectedSchemaVersion: table.schemaVersion,
-                    requestId: crypto.randomUUID(),
-                    mutations: [{ action: "create", values: {} }],
-                  })
-                }
-              >
-                <Plus aria-hidden="true" />
-                New row
-              </Button>
-            )}
+                <Button variant="outline" size="sm" onClick={addColumn}>
+                  Add column
+                </Button>
+              ))}
+            {editable &&
+              (mobile ? (
+                <IconAction label="New row" disabled={addRowDisabled} onClick={addRow}>
+                  <Plus aria-hidden="true" />
+                </IconAction>
+              ) : (
+                <Button size="sm" disabled={addRowDisabled} onClick={addRow}>
+                  <Plus aria-hidden="true" />
+                  New row
+                </Button>
+              ))}
           </>
         }
       />
       <PageToolbar>
         <NativeSelect
+          ref={viewSelect}
           aria-label="Saved view"
           value={view?.id ?? ""}
           onChange={(event) => chooseView(event.target.value)}
@@ -293,110 +312,125 @@ export function TablePane({
             </NativeSelectOption>
           ))}
         </NativeSelect>
-        <Button variant="ghost" size="sm" onClick={() => chooseView(view?.id ?? "")}>
-          Reload view
-        </Button>
-        {editable && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              mutation.reset();
-              dialog.open({ kind: "saveView" });
-            }}
-          >
-            {dirty ? "Save view changes" : "Save view"}
-          </Button>
-        )}
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button variant="outline" size="sm">
-              <Columns3 aria-hidden="true" />
-              Columns
+        <FilterBar
+          fields={tableFilterFields(table.columns, actors).filter(
+            (field) => !additional.some((filter) => filter.fieldId === field.id),
+          )}
+          value={filters}
+          onValueChange={(value) => changeQuery({ filters: value })}
+        />
+        <PageToolbarActions>
+          {dirty && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                chooseView(view?.id ?? "");
+                // The button leaves with the changes it discarded; keep focus in the toolbar.
+                viewSelect.current?.focus();
+              }}
+            >
+              Reload view
             </Button>
-          </PopoverTrigger>
-          <PopoverContent>
-            <div className="grid max-h-80 gap-3 overflow-y-auto">
-              {editable && (
-                <div className="grid gap-2">
-                  <Label htmlFor="primary-column">Row title</Label>
-                  <NativeSelect
-                    id="primary-column"
-                    value={table.primaryColumnId ?? ""}
-                    disabled={mutation.isPending}
-                    onChange={(event) => {
-                      mutation.reset();
-                      const baseVersion = table.schemaVersion;
-                      void write({
-                        action: "updateTable",
-                        organizationId,
-                        tableId: table.entityId,
-                        requestId: crypto.randomUUID(),
-                        expectedSchemaVersion: baseVersion,
-                        primaryColumnId: event.target.value || null,
-                      })
-                        .then((result) => {
-                          if (viewBaseVersion.current === baseVersion && "schemaVersion" in result)
-                            viewBaseVersion.current = result.schemaVersion;
-                        })
-                        .catch(() => {});
-                    }}
-                  >
-                    <NativeSelectOption value="">No title</NativeSelectOption>
-                    {table.columns.filter(canTitleRows).map((column) => (
-                      <NativeSelectOption key={column.id} value={column.id}>
-                        {column.name}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                  <p className="text-sm text-muted-foreground">
-                    Rows are named by this column in links, search and row details.
-                  </p>
-                </div>
-              )}
-              {table.columns.length === 0 && (
-                <p className="text-sm text-muted-foreground">No columns yet.</p>
-              )}
-              {table.columns.map((column) => (
-                <div key={column.id} className="flex items-center justify-between gap-2">
-                  <Label className="min-w-0">
-                    <Checkbox
-                      checked={visible.includes(column.id)}
-                      onCheckedChange={(checked) =>
-                        changeQuery({
-                          visible: checked
-                            ? [...visible, column.id]
-                            : visible.filter((id) => id !== column.id),
-                        })
-                      }
-                    />
-                    <span className="truncate">{column.name}</span>
-                  </Label>
-                  {editable && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
+          )}
+          {dirty && editable && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                mutation.reset();
+                dialog.open({ kind: "saveView" });
+              }}
+            >
+              {view ? "Save view changes" : "Save view"}
+            </Button>
+          )}
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="outline" size="sm">
+                <Columns3 aria-hidden="true" />
+                Columns
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent>
+              <div className="grid max-h-80 gap-3 overflow-y-auto">
+                {editable && (
+                  <div className="grid gap-2">
+                    <Label htmlFor="primary-column">Row title</Label>
+                    <NativeSelect
+                      id="primary-column"
+                      value={table.primaryColumnId ?? ""}
+                      disabled={mutation.isPending}
+                      onChange={(event) => {
                         mutation.reset();
-                        dialog.open({ kind: "column", column, baseVersion: table.schemaVersion });
+                        const baseVersion = table.schemaVersion;
+                        void write({
+                          action: "updateTable",
+                          organizationId,
+                          tableId: table.entityId,
+                          requestId: crypto.randomUUID(),
+                          expectedSchemaVersion: baseVersion,
+                          primaryColumnId: event.target.value || null,
+                        })
+                          .then((result) => {
+                            if (
+                              viewBaseVersion.current === baseVersion &&
+                              "schemaVersion" in result
+                            )
+                              viewBaseVersion.current = result.schemaVersion;
+                          })
+                          .catch(() => {});
                       }}
                     >
-                      Edit
-                    </Button>
-                  )}
-                </div>
-              ))}
-            </div>
-          </PopoverContent>
-        </Popover>
+                      <NativeSelectOption value="">No title</NativeSelectOption>
+                      {table.columns.filter(canTitleRows).map((column) => (
+                        <NativeSelectOption key={column.id} value={column.id}>
+                          {column.name}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                    <p className="text-sm text-muted-foreground">
+                      Rows are named by this column in links, search and row details.
+                    </p>
+                  </div>
+                )}
+                {table.columns.length === 0 && (
+                  <p className="text-sm text-muted-foreground">No columns yet.</p>
+                )}
+                {table.columns.map((column) => (
+                  <div key={column.id} className="flex items-center justify-between gap-2">
+                    <Label className="min-w-0">
+                      <Checkbox
+                        checked={visible.includes(column.id)}
+                        onCheckedChange={(checked) =>
+                          changeQuery({
+                            visible: checked
+                              ? [...visible, column.id]
+                              : visible.filter((id) => id !== column.id),
+                          })
+                        }
+                      />
+                      <span className="truncate">{column.name}</span>
+                    </Label>
+                    {editable && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          mutation.reset();
+                          dialog.open({ kind: "column", column, baseVersion: table.schemaVersion });
+                        }}
+                      >
+                        Edit
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </PopoverContent>
+          </Popover>
+        </PageToolbarActions>
       </PageToolbar>
-      <FilterBar
-        fields={tableFilterFields(table.columns, actors).filter(
-          (field) => !additional.some((filter) => filter.fieldId === field.id),
-        )}
-        value={filters}
-        onValueChange={(value) => changeQuery({ filters: value })}
-      />
       {additional.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-sm text-muted-foreground">
@@ -439,7 +473,7 @@ export function TablePane({
           pageIndex: pages.pageIndex,
           pageSize: pageSize ?? 1,
           hasNextPage: !!rows.data?.nextCursor,
-          onFitPageSize: fitPageSize,
+          onFitPageSize: fixedPageSize === undefined ? fitPageSize : undefined,
           onPageChange: (next) =>
             next < pages.pageIndex
               ? pages.previous()
@@ -543,6 +577,41 @@ export function TablePane({
               dialog.close();
             } catch {
               /* Keep the view draft and show the mutation error. */
+            }
+          }}
+        />
+      )}
+      {renaming && (
+        <NameDialog
+          title="Rename view"
+          description="The new name shows for everyone who can open this table. Its filters, sort and columns stay as saved."
+          saveLabel="Save"
+          field={{ id: "view-name", label: "View name", maxLength: 100 }}
+          schema={viewFormSchema}
+          name={renaming.name}
+          pending={mutation.isPending}
+          error={mutation.error}
+          onClose={dialog.close}
+          onSave={async (name) => {
+            const renamed = { ...renaming, name };
+            // The view comes from the table as read now, so it expects this schema version.
+            const baseVersion = table.schemaVersion;
+            try {
+              const result = await write({
+                action: "updateTable",
+                organizationId,
+                tableId: table.entityId,
+                requestId: crypto.randomUUID(),
+                expectedSchemaVersion: baseVersion,
+                views: table.views.map((existing) =>
+                  existing.id === renamed.id ? renamed : existing,
+                ),
+              });
+              if (viewBaseVersion.current === baseVersion && "schemaVersion" in result)
+                viewBaseVersion.current = result.schemaVersion;
+              dialog.close();
+            } catch {
+              /* Keep the name draft and show the mutation error. */
             }
           }}
         />

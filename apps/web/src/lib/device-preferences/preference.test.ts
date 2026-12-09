@@ -1,4 +1,5 @@
 import { defineScopedPreference, definePreference } from "./preference";
+import { preferences } from "./preferences";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { z } from "zod";
 
@@ -38,6 +39,19 @@ const collapsed = () =>
   });
 
 describe("device preferences", () => {
+  it("restores the saved task swimlane on this device and resets invalid choices", () => {
+    const key = "substrate:tasks:swimlane";
+    storage.items.set(key, "assignee");
+    expect(preferences.taskSwimlane.read()).toBe("assignee");
+    preferences.taskSwimlane.write("label");
+    expect(storage.items.get(key)).toBe("label");
+    storage.items.set(key, "priority");
+    expect(preferences.taskSwimlane.read()).toBe("priority");
+    storage.items.set(key, "invalid");
+    expect(preferences.taskSwimlane.read()).toBe("none");
+    preferences.taskSwimlane.write("none");
+    expect(storage.items.has(key)).toBe(false);
+  });
   it("returns the fallback for a missing, unreadable, or invalid value", () => {
     const preference = collapsed();
     expect(preference.read()).toEqual({});

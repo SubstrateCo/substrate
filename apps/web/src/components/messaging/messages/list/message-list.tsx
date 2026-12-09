@@ -15,7 +15,6 @@ import {
   HistoryEdgeContent,
   type HistoryEdge,
 } from "@/components/messaging/messages/message-history";
-import { useActorPresence } from "@/components/presence/use-presence";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { formatDayLabel, isSameDay } from "@/lib/format/date";
@@ -40,7 +39,6 @@ export function MessageList({
   onLatestVisibleChange,
   older,
   newer,
-  beginning,
   itemsLabel = "messages",
 }: {
   messages: Message[];
@@ -51,8 +49,6 @@ export function MessageList({
   /** The history edges. Each loads its next page when the reader scrolls near it. */
   older?: HistoryEdge;
   newer?: HistoryEdge;
-  /** Shown above the oldest message once no older message is left. */
-  beginning?: ReactNode;
   itemsLabel?: "messages" | "replies";
   previousDate?: Message["createdAt"];
   olderPage?: boolean;
@@ -80,11 +76,6 @@ export function MessageList({
     select: samePage,
   });
   const contextById = new Map(context.data?.map((row) => [row.messageId, row]));
-  const presence = useActorPresence(
-    messages
-      .filter((message) => message.authorType === "human")
-      .map((message) => message.authorActorEntityId),
-  );
   const pendingAgentReply = usePendingAgentReply();
   const lastId = messages.at(-1)?.id;
   const container = useRef<HTMLDivElement>(null);
@@ -255,11 +246,6 @@ export function MessageList({
   const item = ({ message, grouped }: { message: Message; grouped: boolean }) => (
     <MessageListRow
       message={message}
-      authorPresence={
-        message.authorType === "human"
-          ? (presence[message.authorActorEntityId] ?? "unknown")
-          : undefined
-      }
       grouped={grouped && !pendingAgentReply(previousIds.get(message.id) ?? "")}
       onThread={onThread}
       unreadReplies={unreadReplies?.get(message.id)}
@@ -285,9 +271,7 @@ export function MessageList({
       >
         <div ref={content}>
           {header}
-          {older && (
-            <HistoryEdgeContent edge={older} label={`older ${itemsLabel}`} end={beginning} />
-          )}
+          {older && <HistoryEdgeContent edge={older} label={`older ${itemsLabel}`} />}
           {timelineRows(messages, pinned, settled).map((entry, index) => {
             const first = entry.kind === "message" ? entry.message : entry.rows[0]!.message;
             return (

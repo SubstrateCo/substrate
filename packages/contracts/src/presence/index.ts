@@ -44,8 +44,31 @@ export const presenceEvent = z
     type: z.literal("presence"),
     organizationId,
     entries: z.array(z.tuple([z.uuid(), presenceState])).max(presenceWatchLimit),
+    /** The actors of `entries` who are in a call. Every other actor in `entries` is not. */
+    calls: z.array(z.uuid()).max(presenceWatchLimit).optional(),
   })
   .strict();
+export const presenceCallInput = presenceWorkspace.extend({ actorId: z.uuid() }).strict();
+/**
+ * Where a person's call is. `call` is null when the viewer cannot join it: they see only that the
+ * person is in a call, never which conversation.
+ */
+export type PresenceCall =
+  | { inCall: false }
+  | {
+      inCall: true;
+      call: null | {
+        conversationId: string;
+        callId: string;
+        threadId: string | null;
+        kind: "channel" | "dm" | "group";
+        /** The channel's name. Direct messages and groups have none. */
+        name: string | null;
+        private: boolean;
+        /** The other people in the call, without the person asked about. */
+        participants: string[];
+      };
+    };
 export type PresenceActivity = z.infer<typeof presenceActivity>;
 export type PresenceState = z.infer<typeof presenceState>;
 export type PresenceMode = z.infer<typeof presenceMode>;

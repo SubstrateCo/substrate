@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { ConversationAgentWork } from "@/components/agent-work/conversation/conversation-agent-work";
 import { IconAction } from "@/components/feedback/actions/icon-action";
@@ -31,6 +31,7 @@ export function MeetingParticipants({
   error,
   onRemove,
   onEnd,
+  absent,
 }: {
   participants: MeetingParticipantView[];
   canModerate: boolean;
@@ -38,6 +39,8 @@ export function MeetingParticipants({
   error?: string | null;
   onRemove: (id: string) => void;
   onEnd: () => void;
+  /** Members who are not in the call, shown below the participants. */
+  absent?: ReactNode;
 }) {
   const [confirming, setConfirming] = useState<
     { action: "remove"; participant: MeetingParticipantView } | { action: "end" } | null
@@ -45,46 +48,49 @@ export function MeetingParticipants({
   const removing = confirming?.action === "remove" ? confirming.participant : null;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <ul aria-label="Participants" className="min-h-0 flex-1 overflow-y-auto p-3">
-        {participants.map((participant) => (
-          <Item key={participant.id} asChild size="xs">
-            <li>
-              <ItemMedia>
-                <PersonAvatar name={participant.name} image={participant.image} size="md" />
-              </ItemMedia>
-              <ItemContent>
-                <ItemTitle>
-                  {participant.name}
-                  {participant.local && " (you)"}
-                </ItemTitle>
-                <ItemDescription>
-                  {[participant.host ? "Host" : undefined, participant.organizationName]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </ItemDescription>
-              </ItemContent>
-              <ItemActions>
-                {participant.microphoneEnabled === false && (
-                  <MicOff
-                    aria-label="Microphone muted"
-                    className="size-3.5 text-muted-foreground"
-                  />
-                )}
-                {canModerate && !participant.local && (
-                  <IconAction
-                    label={`Remove ${participant.name}`}
-                    variant="destructive-ghost"
-                    disabled={pending}
-                    onClick={() => setConfirming({ action: "remove", participant })}
-                  >
-                    <UserMinus />
-                  </IconAction>
-                )}
-              </ItemActions>
-            </li>
-          </Item>
-        ))}
-      </ul>
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+        <ul aria-label="Participants">
+          {participants.map((participant) => (
+            <Item key={participant.id} asChild size="xs">
+              <li>
+                <ItemMedia>
+                  <PersonAvatar name={participant.name} image={participant.image} size="md" />
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle>
+                    {participant.name}
+                    {participant.local && " (you)"}
+                  </ItemTitle>
+                  <ItemDescription>
+                    {[participant.host ? "Host" : undefined, participant.organizationName]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  {participant.microphoneEnabled === false && (
+                    <MicOff
+                      aria-label="Microphone muted"
+                      className="size-3.5 text-muted-foreground"
+                    />
+                  )}
+                  {canModerate && !participant.local && (
+                    <IconAction
+                      label={`Remove ${participant.name}`}
+                      variant="destructive-ghost"
+                      disabled={pending}
+                      onClick={() => setConfirming({ action: "remove", participant })}
+                    >
+                      <UserMinus />
+                    </IconAction>
+                  )}
+                </ItemActions>
+              </li>
+            </Item>
+          ))}
+        </ul>
+        {absent}
+      </div>
       {canModerate && (
         <div className="shrink-0 border-t p-3">
           <Button

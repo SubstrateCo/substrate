@@ -32,7 +32,7 @@ describe("recent conversations", () => {
     ]);
   });
 
-  it("returns at most five accessible joined conversations and no discussions", () => {
+  it("returns the five latest accessible joined conversations and no discussions", () => {
     const conversations = [
       { id: "discussion", kind: "discussion" as const, joined: true },
       { id: "left", kind: "channel" as const, joined: false },
@@ -61,6 +61,24 @@ describe("recent conversations", () => {
     expect(recentConversations([{ id: "unvisited", kind: "agent_dm", joined: true }], [])).toEqual(
       [],
     );
+  });
+
+  it("keeps recent visits unchanged when their sections expand or collapse", () => {
+    const conversations = [
+      { id: "filed", kind: "channel", joined: true, sidebarSectionId: "custom" },
+      { id: "human", kind: "dm", joined: true, sidebarSectionId: null },
+    ] as const;
+    const history = ["human", "filed"];
+    const ids = (): string[] => recentConversations(conversations, history).map(({ id }) => id);
+    const previous = preferences.conversationSections.read();
+    try {
+      preferences.conversationSections.write({ custom: false, dm: false });
+      expect(ids()).toEqual(history);
+      preferences.conversationSections.write({ custom: true, dm: true });
+      expect(ids()).toEqual(history);
+    } finally {
+      preferences.conversationSections.write(previous);
+    }
   });
 
   it("separates visited IDs by account and workspace", () => {

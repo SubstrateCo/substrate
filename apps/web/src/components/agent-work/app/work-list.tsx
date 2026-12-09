@@ -51,7 +51,7 @@ function WorkRow({
   onSelect: (id: string) => void;
 }) {
   return (
-    <Item asChild className="items-start">
+    <Item asChild className="min-w-0 items-start">
       <div className={`relative ${rowStateVariants({ selected: row.selected })}`}>
         <ItemMedia>
           {row.media ?? <Icon aria-hidden="true" className="size-4 text-muted-foreground" />}
@@ -82,7 +82,7 @@ function WorkRow({
             )}
           </div>
         </ItemContent>
-        <ItemActions className="shrink-0 flex-col items-end max-sm:ml-6 max-sm:basis-full max-sm:flex-row max-sm:flex-wrap max-sm:items-center">
+        <ItemActions className="shrink-0 flex-col items-end max-sm:ml-6 max-sm:shrink max-sm:basis-full max-sm:flex-row max-sm:flex-wrap max-sm:items-center">
           <WorkStatusTag status={row.status} />
           {row.actions && (
             <div className="relative z-10 flex items-center gap-2">{row.actions}</div>

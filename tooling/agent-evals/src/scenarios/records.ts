@@ -11,6 +11,45 @@ const taskLists = (record: RunRecord) => calls(record, "list_tasks").map((call) 
 
 export const recordScenarios: Scenario[] = [
   {
+    id: "project-task-labels",
+    area: "records",
+    apps: ["tasks"],
+    budget: 12,
+    steps: [
+      {
+        type: "message",
+        text: "make a project called Accessibility audit, with a red Bug label (#ef4444) and a blue Review label (#0000ff). add a task called Fix keyboard focus and put both labels on it.",
+      },
+      {
+        type: "message",
+        text: "rename Bug to Defect, keeping its color and the task's labels. remove Review from that project entirely.",
+      },
+    ],
+    async check(world, record) {
+      const project = (await world.owner.projects.list()).find(
+        (row) => row.name === "Accessibility audit",
+      );
+      const catalog = project ? (await world.owner.projects.get(project.entityId)).taskLabels : [];
+      const tasks = project ? await world.owner.tasks.list(project.entityId) : [];
+      const task = tasks.find((row) => row.title === "Fix keyboard focus");
+      const defect = catalog.find((label) => label.name === "Defect");
+      return [
+        replied(record),
+        check("creates the project", !!project),
+        check(
+          "renames the label and removes Review",
+          catalog.length === 1 && defect?.color === "#ef4444",
+          JSON.stringify(catalog),
+        ),
+        check(
+          "keeps the renamed label on the task and removes Review",
+          !!defect && task?.labelIds.length === 1 && task.labelIds[0] === defect.id,
+          task?.labelIds,
+        ),
+      ];
+    },
+  },
+  {
     id: "tasks-due-window",
     area: "records",
     apps: ["tasks"],

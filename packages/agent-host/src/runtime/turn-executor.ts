@@ -36,7 +36,6 @@ import {
 } from "../turns/envelope.ts";
 import { turnOutcome } from "../turns/outcome.ts";
 import type { LiveTurn, RuntimeContext } from "./context.ts";
-import type { Epochs } from "./epochs.ts";
 import { memoryChanges, scopedMemory } from "./memory/memory.ts";
 import { reflectInput } from "./memory/reflection.ts";
 import type { RequestBridge } from "./requests.ts";
@@ -107,7 +106,6 @@ export function createTurnExecutor(
   context: RuntimeContext,
   deps: {
     requests: RequestBridge;
-    epochs: Epochs;
     /** How many host cycles have read the live turns so far. */
     cycles: () => number;
   },
@@ -117,6 +115,7 @@ export function createTurnExecutor(
   const newerAttempt = new Set<string>();
   const ending = new Set<string>();
   const heldSessions = new Set<string>();
+  const compacting = new Map<string, { userAgentId?: string; ids: Set<string> }>();
   const backoff = new Map<string, { attempts: number; since: number }>();
   const waitUntil = new Map<string, number>();
   const stopRequests = new Map<string, TurnInterruption>();
@@ -750,8 +749,8 @@ export function createTurnExecutor(
       status === "received" ? [id] : [],
     );
     if (received.length) input.decidedRequestIds = received;
-    const compactable = status === "completed" && !state.handoff && state.session.kind !== "memory";
-    if (compactable) heldSessions.add(state.sessionId);
+    const completed = status === "completed" && !state.handoff && state.session.kind !== "memory";
+    if (completed) heldSessions.add(state.sessionId);
     try {
       const finished = state.released ? null : await reportEnd(state, input);
       const ended: TurnEventData["turn_finished"] = {
@@ -771,13 +770,8 @@ export function createTurnExecutor(
         await context.store.nativeSessions.rotate(org, state.sessionId, context.now());
       } else if (state.handoff)
         await context.store.nativeSessions.rotate(org, state.sessionId, context.now());
-      else if (compactable && finished?.status !== "needs_attention") {
-        const epoch = await context.store.nativeSessions.countTurn(
-          org,
-          state.sessionId,
-          context.now(),
-        );
-        await deps.epochs.afterTurn(state.sessionId, epoch, usage, state.capabilities);
+      else if (completed && finished?.status !== "needs_attention") {
+        await context.store.nativeSessions.countTurn(org, state.sessionId, context.now());
       }
     } finally {
       heldSessions.delete(state.sessionId);
@@ -851,7 +845,7 @@ export function createTurnExecutor(
     }
   }
 
-  async function handle(state: LiveTurn, event: HarnessEvent) {
+  async function handle(state: LiveTurn, event: Exclude<HarnessEvent, { type: "compaction" }>) {
     switch (event.type) {
       case "turn.started":
         await append(state, [{ kind: "turn_started", data: {} }]);
@@ -922,9 +916,6 @@ export function createTurnExecutor(
         state.usage = event.usage;
         report(state, { usage: event.usage });
         return;
-      case "compaction":
-        await append(state, [{ kind: "note", data: { text: "Compacted the context." } }]);
-        return;
       case "error":
         await append(state, [
           { kind: "error", data: { code: event.code, message: event.message } },
@@ -947,12 +938,41 @@ export function createTurnExecutor(
     }
   }
 
-  async function noteOutside(event: Extract<HarnessEvent, { type: "text" }>) {
-    if (!event.text) return;
-    const latest = await context.store.turnRuns.latestInSession(org, event.sessionId);
-    if (!latest) return;
-    await append(latest, [{ kind: "note", data: { text: event.text } }]);
-    context.progressed({ turnId: latest.turnId });
+  function compactionText(event: Extract<HarnessEvent, { type: "compaction" }>) {
+    return `Context compaction ${event.compactionId}: ${event.status}${event.error ? ` — ${event.error}` : ""}`;
+  }
+
+  function observeCompaction(
+    event: Extract<HarnessEvent, { type: "compaction" }>,
+    userAgentId?: string,
+  ) {
+    const previous = compacting.has(event.sessionId);
+    const current = compacting.get(event.sessionId) ?? { userAgentId, ids: new Set<string>() };
+    if (event.status === "in_progress") current.ids.add(event.compactionId);
+    else if (["completed", "failed", "cancelled"].includes(event.status))
+      current.ids.delete(event.compactionId);
+    if (current.ids.size) compacting.set(event.sessionId, current);
+    else compacting.delete(event.sessionId);
+    return previous !== compacting.has(event.sessionId);
+  }
+
+  async function noteOutside(
+    event: Extract<HarnessEvent, { type: "text" | "compaction" }>,
+    state?: LiveTurn,
+  ) {
+    if (event.type === "text" && !event.text) return;
+    const latest = state ?? (await context.store.turnRuns.latestInSession(org, event.sessionId));
+    if (latest) {
+      await append(latest, [
+        {
+          kind: "note",
+          data: { text: event.type === "text" ? event.text : compactionText(event) },
+        },
+      ]);
+      context.progressed({ turnId: latest.turnId });
+    }
+    if (event.type === "compaction" && observeCompaction(event, latest?.userAgentId) && latest)
+      context.changed({ userAgentId: latest.userAgentId });
   }
 
   let outside = Promise.resolve();
@@ -1046,7 +1066,8 @@ export function createTurnExecutor(
     busy(agentId: string) {
       return (
         [...starting.values()].some((turn) => turn.userAgentId === agentId) ||
-        [...live.values()].some((turn) => turn.userAgentId === agentId)
+        [...live.values()].some((turn) => turn.userAgentId === agentId) ||
+        [...compacting.values()].some((session) => session.userAgentId === agentId)
       );
     },
     live,
@@ -1054,6 +1075,7 @@ export function createTurnExecutor(
       return [
         ...new Set([
           ...heldSessions,
+          ...compacting.keys(),
           ...[...live.values()].map((turn) => turn.sessionId),
           ...[...starting.values()].map((turn) => turn.sessionId),
         ]),
@@ -1100,6 +1122,26 @@ export function createTurnExecutor(
         await reportEnd({ turnId, attempt }, input);
     },
     onEvent(event: HarnessEvent) {
+      // A compaction can span turn and session scopes. Keep its lifecycle on one chain so a
+      // terminal session event cannot overtake an in-progress event still being persisted.
+      if (event.type === "compaction") {
+        const state = event.turnId ? live.get(event.turnId) : undefined;
+        if (
+          event.turnId &&
+          (!state ||
+            state.sessionId !== event.sessionId ||
+            (event.generation !== null && event.generation !== state.generation))
+        )
+          return;
+        outside = outside
+          .then(() => noteOutside(event, state))
+          .catch(() => context.log("Could not record context compaction."));
+        return;
+      }
+      if (event.type === "session.closed")
+        outside = outside.then(() => {
+          compacting.delete(event.sessionId);
+        });
       let state: LiveTurn | undefined;
       if (event.turnId) state = live.get(event.turnId);
       else if (event.type === "session.closed")

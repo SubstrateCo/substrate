@@ -6,7 +6,7 @@ import {
 import { skillUpdateDue } from "./skill-updates.ts";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -98,6 +98,42 @@ test("successful updates activate the entire package, including changed referenc
     expect((await scanSkillPackages(f.directory)).updates.lastSuccessAt).toBe(day);
   } finally {
     await rm(f.directory, { recursive: true, force: true });
+  }
+});
+
+test("a frequency the owner sets while an update runs survives the update's result", async () => {
+  for (const succeeds of [true, false]) {
+    const f = await packageFixture();
+    try {
+      const update = updateSkillPackages(f.directory, "opencode", false, day, async () => {
+        await setSkillUpdateFrequency(f.directory, "weekly");
+        if (!succeeds) throw new Error("offline");
+      });
+      if (succeeds) await update;
+      else await rejects(update, { code: "process-exit" });
+      expect((await scanSkillPackages(f.directory)).updates.frequency).toBe("weekly");
+    } finally {
+      await rm(f.directory, { recursive: true, force: true });
+    }
+  }
+});
+
+test("overlapping state writes all succeed and leave no temporary file", async () => {
+  await mkdir(join(tmpdir(), "opencode"), { recursive: true });
+  const directory = await mkdtemp(join(tmpdir(), "opencode", "skill-state-"));
+  try {
+    const frequencies = ["daily", "weekly", "manual"] as const;
+    const results = await Promise.allSettled(
+      Array.from({ length: 12 }, (_, index) =>
+        setSkillUpdateFrequency(directory, frequencies[index % 3]!),
+      ),
+    );
+    expect(results.filter((result) => result.status === "rejected")).toEqual([]);
+    expect(frequencies).toContain((await scanSkillPackages(directory)).updates.frequency);
+    const left = await readdir(join(directory, ".substrate-skills"));
+    expect(left.filter((name) => name.endsWith(".tmp.json"))).toEqual([]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
   }
 });
 

@@ -88,6 +88,12 @@ export const messagingParticipants = pgTable(
     /** The participant's own sidebar section. Null keeps the conversation in a built-in one. */
     sidebarSectionId: uuid("sidebar_section_id"),
     /**
+     * The participant's own place for the conversation in its section: a fractional index that
+     * sorts by code unit, so a move writes only the moved row. Null sorts after every key, by
+     * creation time. Moving to another section clears it.
+     */
+    sidebarSortKey: text("sidebar_sort_key"),
+    /**
      * When the participant hid the conversation from their sidebar. A message after this time
      * shows it again. Hiding deletes nothing and changes nothing for other participants.
      */
@@ -114,6 +120,8 @@ export const messagingParticipants = pgTable(
       .on(table.sidebarSectionId)
       .where(sql`${table.sidebarSectionId} IS NOT NULL`),
     index("messaging_participants_actor_idx").on(table.actorEntityId),
+    // Deleting an organization checks for its participants in other organizations' conversations.
+    index("messaging_participants_organization_idx").on(table.organizationId),
   ],
 );
 

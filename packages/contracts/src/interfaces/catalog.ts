@@ -16,6 +16,20 @@ interface InterfaceComponent {
 
 const gap = z.enum(["sm", "md", "lg"]);
 const tone = z.enum(["neutral", "info", "success", "warning", "danger"]);
+/** The categorical palette. The renderer owns the colours; a spec only names one. */
+export const chartColors = [
+  "chart-1",
+  "chart-2",
+  "chart-3",
+  "chart-4",
+  "chart-5",
+  "chart-6",
+] as const;
+const chartColor = z.enum(chartColors);
+const valueFormat = z.enum(["number", "currency", "percent"]);
+const currency = z.string().length(3);
+const dataRows = z.array(z.record(z.string(), z.json())).max(500);
+const fieldKey = z.string().min(1).max(100);
 const text = z.string().max(2000);
 const label = z.string().trim().min(1).max(200);
 const httpsUrl = z.url({ protocol: /^https$/ }).max(2000);
@@ -105,14 +119,57 @@ export const interfaceCatalog = {
   },
   Metric: {
     description:
-      "A labelled number. Currency needs a currency code; percent takes a fraction (0.25 shows 25%).",
+      'A labelled key number. Currency needs a currency code; percent takes a fraction (0.25 shows 25%). delta is a short change such as "+8%" shown as a badge with the trend arrow; set tone when up is bad (rising costs: trend "up", tone "danger"). sparkline draws the recent values, oldest first.',
     props: z.strictObject({
       label,
       value: z.union([z.number(), z.string().max(200)]),
-      format: z.enum(["number", "currency", "percent"]).optional(),
-      currency: z.string().length(3).optional(),
+      format: valueFormat.optional(),
+      currency: currency.optional(),
       decimals: z.number().int().min(0).max(6).optional(),
       hint: text.optional(),
+      delta: z.string().max(40).optional(),
+      trend: z.enum(["up", "down", "flat"]).optional(),
+      tone: tone.optional(),
+      sparkline: z.array(z.number()).max(60).optional(),
+      color: chartColor.optional(),
+    }),
+    children: false,
+    events: [],
+  },
+  Chart: {
+    description:
+      'A chart of row objects. x names the category or date field; optional xLabel names it in tooltips (default: Date for ISO dates, otherwise a readable field name). series is [{ key, label?, color? }], one numeric field each; label names the series in tooltips. bar compares categories, line and area show a trend over time, donut shows parts of a whole (first series only; small slices merge into "Other"). stack applies to bar and area: "stacked" (default) adds series up, "percent" shows shares, "grouped" puts them side by side. Colours are assigned in order; set color only to keep a meaning fixed. Sort rows in the script: time oldest first.',
+    props: z.strictObject({
+      type: z.enum(["bar", "line", "area", "donut"]),
+      rows: dataRows,
+      x: fieldKey,
+      xLabel: label.optional(),
+      series: z
+        .array(
+          z.strictObject({ key: fieldKey, label: label.optional(), color: chartColor.optional() }),
+        )
+        .min(1)
+        .max(6),
+      stack: z.enum(["stacked", "percent", "grouped"]).optional(),
+      format: valueFormat.optional(),
+      currency: currency.optional(),
+      height: z.enum(["sm", "md", "lg"]).optional(),
+      emptyText: text.optional(),
+    }),
+    children: false,
+    events: [],
+  },
+  BarList: {
+    description:
+      "A ranked list of labelled bars, for a top-N or a breakdown with long names. Sort rows in the script, largest first.",
+    props: z.strictObject({
+      rows: dataRows,
+      labelKey: fieldKey,
+      valueKey: fieldKey,
+      format: valueFormat.optional(),
+      currency: currency.optional(),
+      color: chartColor.optional(),
+      emptyText: text.optional(),
     }),
     children: false,
     events: [],
@@ -125,20 +182,21 @@ export const interfaceCatalog = {
   },
   DataTable: {
     description:
-      "A read-only table of objects. Each column reads row[key]. Use RecordLink or a repeated Stack for clickable rows.",
+      'A read-only table of objects. Each column reads row[key]. A status column takes tones, which shows each value as a badge: { "At risk": "warning", "Done": "success" }. Use RecordLink or a repeated Stack for clickable rows.',
     props: z.strictObject({
       columns: z
         .array(
           z.strictObject({
-            key: z.string().min(1).max(100),
+            key: fieldKey,
             label,
             format: z.enum(dataColumnFormats).optional(),
-            currency: z.string().length(3).optional(),
+            currency: currency.optional(),
+            tones: z.record(z.string().max(100), tone).optional(),
           }),
         )
         .min(1)
         .max(20),
-      rows: z.array(z.record(z.string(), z.json())).max(500),
+      rows: dataRows,
       emptyText: text.optional(),
     }),
     children: false,

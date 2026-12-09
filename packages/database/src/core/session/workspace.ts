@@ -1,3 +1,5 @@
+import type { BillingFacts } from "@substrate/contracts/billing";
+
 import { AccessDeniedError } from "../../errors";
 import { activeActorCondition } from "../actors/access";
 import { actorDisplayName } from "../actors/display-name";
@@ -5,10 +7,12 @@ import { ensureHumanActor } from "../actors/provisioning/provisioning";
 import { actors } from "../actors/schema";
 import { userAgents } from "../actors/user-agents.schema";
 import { user } from "../authentication/schema";
+import { billingFactColumns, billingFacts } from "../billing/access";
+import { organizationBilling } from "../billing/schema";
 import { entities } from "../entities/schema";
 import type { DatabaseExecutor } from "../executor";
 import { adminRoleCondition } from "../organizations/roles";
-import { member } from "../organizations/schema";
+import { member, organization } from "../organizations/schema";
 import { RepositoryContext } from "../repository-context";
 import type { SessionIdentity, WorkspaceScope } from "./identity";
 import { and, eq, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
@@ -75,9 +79,13 @@ function humanWorkspaces(
       admin: adminSelection,
       disabledAt: actors.disabledAt,
       deletedAt: entities.deletedAt,
+      billing: billingFactColumns,
+      createdAt: organization.createdAt,
     })
     .from(user)
     .innerJoin(member, eq(member.userId, user.id))
+    .innerJoin(organization, eq(organization.id, member.organizationId))
+    .leftJoin(organizationBilling, eq(organizationBilling.organizationId, member.organizationId))
     .leftJoin(
       actors,
       and(eq(actors.organizationId, member.organizationId), eq(actors.userId, user.id)),
@@ -130,6 +138,7 @@ export async function humanWorkspaceContexts(db: DatabaseExecutor, userId: strin
       actor,
       userName,
       admin,
+      billing: billingFacts(row.billing, row.createdAt),
     });
   }
   return workspaces;
@@ -140,21 +149,34 @@ const humanWorkspaceQueries = new WeakMap<
   ReturnType<typeof prepareHumanWorkspace>
 >();
 
+/**
+ * Resolves the workspace of a session: its actor, role and billing facts, in one read. It does not
+ * decide billing access; the request gates in `repositories.ts` do, so that internal callers and
+ * the billing routes still resolve a locked workspace.
+ */
 export async function workspaceContext(db: DatabaseExecutor, scope: SessionIdentity) {
   let actor: { entityId: string; name: string; type: "human" | "agent" } | undefined;
   let userName: string;
   let admin: boolean;
+  let billing: BillingFacts | null;
   if (scope.actorEntityId) {
     const [row] = await db
-      .select(agentWorkspace.selection)
+      .select({
+        ...agentWorkspace.selection,
+        billing: billingFactColumns,
+        createdAt: organization.createdAt,
+      })
       .from(user)
       .innerJoin(member, agentWorkspace.member)
+      .innerJoin(organization, eq(organization.id, member.organizationId))
       .innerJoin(actors, agentWorkspace.actors(eq(actors.entityId, scope.actorEntityId)))
       .innerJoin(userAgents, agentWorkspace.userAgents)
       .innerJoin(entities, agentWorkspace.entities)
+      .leftJoin(organizationBilling, eq(organizationBilling.organizationId, member.organizationId))
       .where(agentWorkspace.where(scope));
     if (!row) throw new AccessDeniedError();
     ({ actor, userName, admin } = row);
+    billing = billingFacts(row.billing, row.createdAt);
   } else {
     let query = humanWorkspaceQueries.get(db);
     if (!query) {
@@ -167,6 +189,7 @@ export async function workspaceContext(db: DatabaseExecutor, scope: SessionIdent
     });
     if (!row || row.disabledAt || row.deletedAt) throw new AccessDeniedError();
     ({ userName, admin } = row);
+    billing = billingFacts(row.billing, row.createdAt);
     actor = row.actor ? { ...row.actor, name: userName } : undefined;
     if (!actor) {
       const created = await ensureHumanActor(db, scope);
@@ -184,5 +207,5 @@ export async function workspaceContext(db: DatabaseExecutor, scope: SessionIdent
     admin,
   };
   const context = new RepositoryContext(db, resolved);
-  return { context, actor, userName, admin };
+  return { context, actor, userName, admin, billing };
 }

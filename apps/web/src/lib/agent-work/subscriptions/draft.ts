@@ -7,6 +7,8 @@ import {
 } from "@substrate/contracts/agent-work";
 import type { EntityType } from "@substrate/contracts/records";
 
+import { z } from "zod";
+
 export type CreatedScope = OwnerCreateSubscriptionInput["scope"];
 
 /** The owner's form for a new or changed subscription. */
@@ -14,6 +16,7 @@ export type SubscriptionDraft = Pick<SubscriptionView, "instructions" | "include
   scope: CreatedScope;
   recordId: string;
   conversationId: string;
+  threadId: string;
   recordTypes: EntityType[];
   events: EventGroup[];
 };
@@ -21,6 +24,7 @@ export type SubscriptionDraft = Pick<SubscriptionView, "instructions" | "include
 export type SubscriptionDraftField =
   | "record"
   | "conversation"
+  | "thread"
   | "recordTypes"
   | "events"
   | "instructions";
@@ -29,6 +33,7 @@ export const blankSubscriptionDraft = (): SubscriptionDraft => ({
   scope: "record",
   recordId: "",
   conversationId: "",
+  threadId: "",
   recordTypes: [],
   events: [...eventGroups],
   instructions: "",
@@ -39,13 +44,14 @@ export const subscriptionDraft = (subscription: SubscriptionView): SubscriptionD
   scope: subscription.scope === "responsible" ? "record" : subscription.scope,
   recordId: subscription.scopeRecord?.id ?? "",
   conversationId: subscription.scopeConversation?.id ?? "",
+  threadId: subscription.scopeThreadId ?? "",
   recordTypes: subscription.entityTypes,
   events: subscription.groups,
   instructions: subscription.instructions,
   includeAgents: subscription.includeAgents,
 });
 
-/** A conversation subscription hears every new message; its event kinds are fixed. */
+/** A conversation subscription's record-event kinds are fixed. */
 export const hasEventChoice = (scope: CreatedScope) => scope !== "conversation";
 
 /** Groups in their stable order, so a changed order is not a change. */
@@ -69,6 +75,12 @@ export function subscriptionDraftErrors(
     errors.recordTypes = "Choose at least one record type.";
   if (!editing && draft.scope === "conversation" && !draft.conversationId)
     errors.conversation = "Choose a channel or group.";
+  if (
+    draft.scope === "conversation" &&
+    draft.threadId.trim() &&
+    !z.uuid().safeParse(draft.threadId.trim()).success
+  )
+    errors.thread = "Enter the root message’s ID, or leave it empty for the whole conversation.";
   if (hasEventChoice(draft.scope) && draft.events.length === 0)
     errors.events = "Choose at least one kind of change.";
   const instructions = draft.instructions.trim();
@@ -82,8 +94,11 @@ export function subscriptionDraftErrors(
 /** The create request's fields for a valid draft. */
 export function subscriptionCreateFields(draft: SubscriptionDraft) {
   const common = { instructions: draft.instructions.trim(), includeAgents: draft.includeAgents };
-  if (draft.scope === "conversation")
-    return { scope: draft.scope, conversationId: draft.conversationId, ...common };
+  if (draft.scope === "conversation") {
+    const filter: Pick<OwnerCreateSubscriptionInput, "threadId"> = {};
+    if (draft.threadId.trim()) filter.threadId = draft.threadId.trim();
+    return { scope: draft.scope, conversationId: draft.conversationId, ...filter, ...common };
+  }
   return {
     scope: draft.scope,
     ...(draft.scope === "type" ? { recordTypes: draft.recordTypes } : { recordId: draft.recordId }),
@@ -98,6 +113,11 @@ export function subscriptionChanges(
   draft: SubscriptionDraft,
 ): Partial<OwnerUpdateSubscriptionInput["changes"]> {
   const changes: Partial<OwnerUpdateSubscriptionInput["changes"]> = {};
+  if (
+    subscription.scope === "conversation" &&
+    (draft.threadId.trim() || null) !== subscription.scopeThreadId
+  )
+    changes.threadId = draft.threadId.trim() || null;
   const events = ordered(draft.events);
   if (
     subscription.scope !== "conversation" &&

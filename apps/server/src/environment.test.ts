@@ -1,3 +1,4 @@
+import { offlineBillingEnvironment } from "../scripts/offline-billing";
 import { parseServerEnvironment } from "./environment";
 import { describe, expect, test } from "bun:test";
 
@@ -19,9 +20,28 @@ const production = {
   S3_BUCKET: "private",
   S3_ACCESS_KEY_ID: "key",
   S3_SECRET_ACCESS_KEY: "secret",
+  STRIPE_SECRET_KEY: "sk_live_example",
+  STRIPE_WEBHOOK_SECRET: "whsec_example",
+  STRIPE_SEAT_PRICE_ID: "price_example",
+  STRIPE_PORTAL_CONFIGURATION_ID: "bpc_substrate",
 };
 
 describe("server environment", () => {
+  test("HTTP and e2e test servers cannot enable Stripe from inherited credentials", () => {
+    const inherited = {
+      NODE_ENV: "test",
+      STRIPE_SECRET_KEY: "sk_test_inherited",
+      STRIPE_WEBHOOK_SECRET: "whsec_inherited",
+      STRIPE_SEAT_PRICE_ID: "price_inherited",
+      STRIPE_SANDBOX_E2E: "1",
+      SUBSTRATE_DELETE_LOCKED_ORGANIZATIONS: "1",
+    };
+    const env = { ...inherited, ...offlineBillingEnvironment };
+    const config = parse(env);
+    expect(config.stripe).toBeUndefined();
+    expect(config.deleteLockedOrganizations).toBe(false);
+    expect(env.STRIPE_SANDBOX_E2E).toBe("0");
+  });
   test("meetings require credential pairs and production forbids an alternate SFU endpoint", () => {
     expect(parse({}).meetingSfu).toBeUndefined();
     expect(() => parse({ CLOUDFLARE_SFU_APP_ID: "app" })).toThrow("CLOUDFLARE_SFU_APP_SECRET");
@@ -241,6 +261,67 @@ describe("server environment", () => {
     );
     expect(() => parse({ ...vapid, VAPID_SUBJECT: "http://substrate.example" })).toThrow(
       "VAPID_SUBJECT",
+    );
+  });
+
+  test("Stripe is optional in development, required in production, and set as one group", () => {
+    const stripe = {
+      STRIPE_SECRET_KEY: "sk_test_example",
+      STRIPE_WEBHOOK_SECRET: "whsec_example",
+      STRIPE_SEAT_PRICE_ID: "price_example",
+    };
+    expect(parse({}).stripe).toBeUndefined();
+    expect(parse(stripe).stripe).toEqual({
+      secretKey: "sk_test_example",
+      webhookSecret: "whsec_example",
+      seatPriceId: "price_example",
+    });
+    for (const key of Object.keys(stripe))
+      expect(() => parse({ ...stripe, [key]: "" })).toThrow("together");
+    for (const key of Object.keys(stripe))
+      expect(() => parse({ ...production, [key]: "" })).toThrow(`${key}: Required in production`);
+    // A production start without Stripe names each missing variable once, with all three.
+    let error = "";
+    try {
+      parse({
+        ...production,
+        STRIPE_SECRET_KEY: "",
+        STRIPE_WEBHOOK_SECRET: "",
+        STRIPE_SEAT_PRICE_ID: "",
+      });
+    } catch (caught) {
+      error = String(caught);
+    }
+    const lines = error.split("\n").filter((line) => line.includes("STRIPE_"));
+    expect(lines.map((line) => line.trim().split(":")[0])).toEqual(Object.keys(stripe));
+    for (const line of lines)
+      expect(line).toContain("STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_SEAT_PRICE_ID");
+    expect(() => parse({ ...stripe, STRIPE_SECRET_KEY: "pk_test_example" })).toThrow(
+      "STRIPE_SECRET_KEY",
+    );
+  });
+
+  test("production requires a dedicated Stripe portal and passes it to the adapter", () => {
+    expect(() => parse({ ...production, STRIPE_PORTAL_CONFIGURATION_ID: "" })).toThrow(
+      "STRIPE_PORTAL_CONFIGURATION_ID: Required in production",
+    );
+    expect(parse(production).stripe?.portalConfigurationId).toBe("bpc_substrate");
+    expect(() => parse({ ...production, STRIPE_PORTAL_CONFIGURATION_ID: "price_wrong" })).toThrow(
+      "STRIPE_PORTAL_CONFIGURATION_ID",
+    );
+  });
+
+  test("automatic deletion of locked workspaces is off unless explicitly turned on, also in production", () => {
+    expect(parse({}).deleteLockedOrganizations).toBe(false);
+    expect(parse(production).deleteLockedOrganizations).toBe(false);
+    expect(parse({ SUBSTRATE_DELETE_LOCKED_ORGANIZATIONS: "0" }).deleteLockedOrganizations).toBe(
+      false,
+    );
+    expect(parse({ SUBSTRATE_DELETE_LOCKED_ORGANIZATIONS: "1" }).deleteLockedOrganizations).toBe(
+      true,
+    );
+    expect(() => parse({ SUBSTRATE_DELETE_LOCKED_ORGANIZATIONS: "true" })).toThrow(
+      "SUBSTRATE_DELETE_LOCKED_ORGANIZATIONS",
     );
   });
 

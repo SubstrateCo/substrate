@@ -1,8 +1,9 @@
 import { taskStatusLabels, taskStatusValues, type TaskStatus } from "@substrate/contracts/tasks";
 
-import { memo, type ReactNode } from "react";
+import { memo, useId, type ReactNode } from "react";
 
 import { TaskStatusDrag } from "../drag/task-status-drag";
+import { CompactTaskLabels } from "../labels/compact-task-labels";
 import {
   TaskAssigneeAvatar,
   TaskBlockedCue,
@@ -12,10 +13,12 @@ import {
 import { taskPriorityLabels } from "../task-cues/task-options";
 import { TaskPriorityIcon } from "../task-cues/task-priority-icon";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
-import type { Task } from "../types";
+import type { ProjectDetail, Task } from "../types";
+import { taskSwimlanes, type TaskSwimlane } from "./task-swimlanes";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Board, BoardCard, BoardColumn } from "@/components/layout/board";
 import { DueDate } from "@/components/time/due-date";
+import { Heading } from "@/components/ui/heading";
 import { Pressable } from "@/components/ui/pressable";
 import { hiddenTaskInline } from "@/lib/tasks/task-status";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
@@ -30,14 +33,20 @@ export function TaskBoard({
   onCreate,
   onStatusChange,
   statusPending,
+  swimlane = "none",
+  labels = [],
+  actors = [],
 }: {
   tasks: Task[];
-  cues: (task: Task) => Pick<TaskItemProps, "assignee" | "parentTitle" | "blocked">;
+  cues: (task: Task) => Pick<TaskItemProps, "assignee" | "parentTitle" | "blocked" | "labels">;
   selectedId: string | null;
   onSelect: (id: string) => void;
   onCreate?: (status?: TaskStatus) => void;
   onStatusChange?: (id: string, status: TaskStatus) => void;
   statusPending: boolean;
+  swimlane?: TaskSwimlane;
+  labels?: ProjectDetail["project"]["taskLabels"];
+  actors?: ProjectDetail["actors"];
 }) {
   return (
     <TaskStatusDrag
@@ -50,32 +59,54 @@ export function TaskBoard({
         </BoardCard>
       )}
     >
-      <Board aria-label="Task board" aria-busy={statusPending} className="p-6">
-        {taskStatusValues.map((status) => {
-          const rows = tasks.filter((task) => task.status === status);
-          return (
-            <TaskBoardColumn
-              key={status}
-              status={status}
-              count={rows.length}
-              onCreate={onCreate}
-              disabled={!onStatusChange || statusPending}
-            >
-              {rows.map((task) => (
-                <TaskBoardRow
-                  key={task.entityId}
-                  task={task}
-                  {...cues(task)}
-                  selected={selectedId === task.entityId}
-                  statusPending={statusPending}
-                  onSelect={onSelect}
-                  onStatusChange={onStatusChange}
-                />
-              ))}
-            </TaskBoardColumn>
-          );
-        })}
-      </Board>
+      <section
+        aria-label="Task board"
+        aria-busy={statusPending}
+        className="flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-auto p-6"
+      >
+        {taskSwimlanes(tasks, swimlane, labels, actors).map((lane) => (
+          <section
+            key={lane.id}
+            aria-label={lane.name}
+            className={cn("flex min-w-max flex-col gap-3", swimlane === "none" && "min-h-0 flex-1")}
+          >
+            {swimlane !== "none" && (
+              <header className="flex items-center gap-2">
+                <Heading level={2}>{lane.name}</Heading>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {lane.tasks.length}
+                </span>
+              </header>
+            )}
+            <Board aria-label={`${lane.name} by status`} className="overflow-visible">
+              {taskStatusValues.map((status) => {
+                const rows = lane.tasks.filter((task) => task.status === status);
+                return (
+                  <TaskBoardColumn
+                    key={status}
+                    status={status}
+                    count={rows.length}
+                    onCreate={onCreate}
+                    disabled={!onStatusChange || statusPending}
+                  >
+                    {rows.map((task) => (
+                      <TaskBoardRow
+                        key={task.entityId}
+                        task={task}
+                        {...cues(task)}
+                        selected={selectedId === task.entityId}
+                        statusPending={statusPending}
+                        onSelect={onSelect}
+                        onStatusChange={onStatusChange}
+                      />
+                    ))}
+                  </TaskBoardColumn>
+                );
+              })}
+            </Board>
+          </section>
+        ))}
+      </section>
     </TaskStatusDrag>
   );
 }
@@ -116,7 +147,8 @@ function TaskBoardColumn({
   disabled: boolean;
   children: ReactNode;
 }) {
-  const { setNodeRef, isOver } = useDroppable({ id: status, disabled });
+  const id = useId();
+  const { setNodeRef, isOver } = useDroppable({ id, data: { status }, disabled });
   const label = taskStatusLabels[status];
   return (
     <BoardColumn
@@ -144,10 +176,14 @@ function TaskBoardCard({
   onSelect,
   onStatusChange,
   statusPending = false,
+  labels = [],
 }: TaskItemProps) {
+  const selectedLabels = labels.filter((label) => task.labelIds?.includes(label.id));
+  const id = useId();
   // A task drags to a new status only when its status can change and no change is pending.
   const { setNodeRef, listeners, isDragging } = useDraggable({
-    id: task.entityId,
+    id,
+    data: { taskId: task.entityId },
     disabled: !onStatusChange || statusPending,
   });
   return (
@@ -185,6 +221,7 @@ function TaskBoardCard({
           <span className="truncate">{parentTitle ?? hiddenTaskInline}</span>
         </p>
       )}
+      {!!selectedLabels.length && <CompactTaskLabels labels={selectedLabels} onOpen={onSelect} />}
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <ActionTooltip label={taskPriorityLabels[task.priority]}>
           <span className="relative z-10 flex items-center">

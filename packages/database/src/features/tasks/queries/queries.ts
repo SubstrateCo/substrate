@@ -14,6 +14,7 @@ import { AccessDeniedError, ValidationError } from "../../../errors";
 import { messageEntityReferences } from "../../context/schema";
 import { visibleConversationIds } from "../../messaging/access";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
+import { appliedTaskLabels } from "../../projects/labels";
 import { projectHeader } from "../../projects/record";
 import { liveProjectTasks, liveTask } from "../access";
 import type { TaskRow } from "../record";
@@ -132,6 +133,7 @@ export async function queryTasks(
         task: taskColumns,
         assignee: assigneeColumns,
         projectName: projectHeader.title,
+        labels: appliedTaskLabels,
         updatedAt: entities.updatedAt,
         cursorUpdatedAt,
         archivedAt: entities.archivedAt,
@@ -232,6 +234,7 @@ export async function queryTaskDetail(
       .select({
         assignee: assigneeColumns,
         projectName: projectHeader.title,
+        labels: appliedTaskLabels,
         createdAt: entities.createdAt,
         updatedAt: entities.updatedAt,
         parentId: parent.entityId,

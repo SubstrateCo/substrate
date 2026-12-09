@@ -2,6 +2,7 @@ import { POLICY_VERSION } from "@substrate/contracts/agent-tools";
 import { interruptionNote } from "@substrate/contracts/agent-work/control";
 import type { HarnessCommand } from "@substrate/contracts/harness-runtime";
 
+import { handoffInstruction } from "./epochs.ts";
 import { agentId, CodeError, deferred, organizationId, runtimeFixture } from "./test-support.ts";
 import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
@@ -25,6 +26,137 @@ const opens = (f: Awaited<ReturnType<typeof started>>) =>
   f.commands.filter(
     (command): command is Extract<HarnessCommand, { type: "open" }> => command.type === "open",
   );
+
+test.each([false, true])(
+  "high context usage leaves compaction to ACP when compact command support is %s",
+  async (compact) => {
+    const f = await started({ capabilities: { compact } });
+    const sent = await f.message();
+    await f.emit(sent.turnId, {
+      type: "usage.updated",
+      usage: { contextUsed: 95, contextWindow: 100 },
+    });
+    await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
+    expect(f.commands.filter((command) => command.type === "compact")).toEqual([]);
+    expect(f.hostCalls("submitEpoch")).toEqual([]);
+    expect(await f.store.nativeSessions.get(organizationId, sent.sessionId)).toMatchObject({
+      epoch: 0,
+      rotation: null,
+    });
+    await f.message({ conversationId: sent.conversationId });
+    expect(opens(f).at(-1)).toMatchObject({ epoch: 0, nativeSessionId: "native-1" });
+  },
+);
+
+test("overlapping ACP compactions keep the session held until every ID finishes", async () => {
+  const f = await started();
+  const sent = await f.message();
+  await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
+  for (const compactionId of ["one", "two"])
+    await f.nativeOutput(sent.sessionId, {
+      type: "compaction",
+      compactionId,
+      status: "in_progress",
+    });
+  await f.nativeOutput(sent.sessionId, {
+    type: "compaction",
+    compactionId: "one",
+    status: "completed",
+  });
+  await f.hint();
+  expect(f.hostCalls("reconcile").at(-1)!.body).toMatchObject({ busySessionIds: [sent.sessionId] });
+  await f.nativeOutput(sent.sessionId, {
+    type: "compaction",
+    compactionId: "two",
+    status: "failed",
+    error: "Provider unavailable.",
+  });
+  await f.hint();
+  expect(f.hostCalls("reconcile").at(-1)!.body).toMatchObject({ busySessionIds: [] });
+  expect(
+    (await f.store.events.list(organizationId, sent.turnId))
+      .filter((event) => event.kind === "note")
+      .map((event) => event.data.text),
+  ).toContain("Context compaction two: failed — Provider unavailable.");
+});
+
+test("a closed native session clears an unfinished compaction hold", async () => {
+  const f = await started();
+  const sent = await f.message();
+  await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
+  await f.nativeOutput(sent.sessionId, {
+    type: "compaction",
+    compactionId: "one",
+    status: "in_progress",
+  });
+  await f.emit(sent.turnId, { type: "session.closed", reason: "worker_exited" });
+  await f.hint();
+  expect(f.hostCalls("reconcile").at(-1)!.body).toMatchObject({ busySessionIds: [] });
+});
+
+test("a session-scoped terminal update cannot overtake a turn-scoped compaction start", async () => {
+  const f = await started();
+  const sent = await f.message();
+  await Promise.all([
+    f.emit(sent.turnId, { type: "compaction", compactionId: "one", status: "in_progress" }),
+    f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } }),
+    f.nativeOutput(sent.sessionId, {
+      type: "compaction",
+      compactionId: "one",
+      status: "completed",
+    }),
+  ]);
+  await f.hint();
+  expect(f.hostCalls("reconcile").at(-1)!.body).toMatchObject({ busySessionIds: [] });
+  expect(
+    (await f.store.events.list(organizationId, sent.turnId))
+      .filter((event) => event.kind === "note")
+      .map((event) => event.data.text),
+  ).toEqual(["Context compaction one: in_progress", "Context compaction one: completed"]);
+});
+
+test("missing context metrics do not replace the native session after two hundred turns", async () => {
+  const f = await started();
+  const sent = await f.message();
+  for (let i = 0; i < 199; i++)
+    await f.store.nativeSessions.countTurn(organizationId, sent.sessionId, f.now());
+  await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
+  expect(f.hostCalls("submitEpoch")).toEqual([]);
+  expect(await f.store.nativeSessions.get(organizationId, sent.sessionId)).toMatchObject({
+    epoch: 0,
+    epochTurns: 200,
+    rotation: null,
+  });
+});
+
+test.each(["completed", "failed", "cancelled"])(
+  "ACP compaction between turns holds claims until %s, without rotating",
+  async (status) => {
+    const f = await started();
+    const sent = await f.message();
+    await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
+    await f.nativeOutput(sent.sessionId, {
+      type: "compaction",
+      compactionId: "compact-1",
+      status: "in_progress",
+    });
+    await f.hint();
+    expect(f.hostCalls("reconcile").at(-1)!.body).toMatchObject({
+      busySessionIds: [sent.sessionId],
+    });
+    await f.nativeOutput(sent.sessionId, { type: "compaction", compactionId: "compact-1", status });
+    await f.hint();
+    expect(f.hostCalls("reconcile").at(-1)!.body).toMatchObject({ busySessionIds: [] });
+    expect(f.hostCalls("submitEpoch")).toEqual([]);
+    const events = await f.store.events.list(organizationId, sent.turnId);
+    expect(
+      events.some((event) => event.kind === "note" && event.data.text.includes("in_progress")),
+    ).toBe(true);
+    expect(events.some((event) => event.kind === "note" && event.data.text.includes(status))).toBe(
+      true,
+    );
+  },
+);
 
 test("the owner's stop interrupts the live turn, which ends as cancelled without a resume note", async () => {
   const f = await started();
@@ -285,15 +417,18 @@ test("a reset by the owner opens a fresh native session in a new epoch", async (
   });
 });
 
-test("a full context submits an epoch handoff; its turn saves notes and the next epoch starts with them", async () => {
+test("an explicit epoch handoff saves notes and the next epoch starts with them", async () => {
   const f = await started();
   const sent = await f.message();
   const first = f.turns()[0]!;
-  await f.emit(first.turnId, {
-    type: "usage.updated",
-    usage: { contextUsed: 80, contextWindow: 100 },
-  });
   await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+  await f.store.nativeSessions.requestRotation(organizationId, sent.sessionId, "policy", f.now());
+  await f.control.api.submitEpoch(organizationId, {
+    sessionId: sent.sessionId,
+    fromEpoch: 0,
+    body: handoffInstruction,
+  });
+  await f.hint();
   expect(f.hostCalls("submitEpoch").map((call) => call.body)).toEqual([
     { sessionId: sent.sessionId, fromEpoch: 0, body: expect.stringContaining("save_handoff") },
   ]);
@@ -481,22 +616,26 @@ test("a turn end that the server cannot take during an outage is sent again", as
   expect(f.hostCalls("finish")).toHaveLength(1);
 });
 
-test("native compaction holds its session from claims until it finishes", async () => {
+test("automatic compaction crossing a turn boundary holds its session until ACP reports completion", async () => {
   const f = await started({ capabilities: { compact: true } });
   const sent = await f.message();
-  const gate = deferred<void>();
-  f.hooks.command = (command, next) =>
-    command.type === "compact" ? gate.promise.then(next) : undefined;
+  await f.emit(sent.turnId, {
+    type: "compaction",
+    compactionId: "compact-1",
+    status: "in_progress",
+  });
   await f.emit(sent.turnId, {
     type: "usage.updated",
     usage: { contextUsed: 90, contextWindow: 100 },
   });
-  const ended = f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
-  await f.settle();
+  await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
   await f.hint();
   expect(f.hostCalls("reconcile").at(-1)!.body).toMatchObject({ busySessionIds: [sent.sessionId] });
-  gate.resolve();
-  await ended;
+  await f.nativeOutput(sent.sessionId, {
+    type: "compaction",
+    compactionId: "compact-1",
+    status: "completed",
+  });
   await f.hint();
   expect(f.hostCalls("reconcile").at(-1)!.body).toMatchObject({ busySessionIds: [] });
 });

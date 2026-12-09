@@ -17,4 +17,6 @@ export interface ObjectStorage {
   putImmutable(key: string, bytes: Uint8Array, contentType: string): Promise<void>;
   signDownload(key: string, disposition: DownloadDisposition): Promise<string>;
   removeMany(keys: string[]): Promise<string[]>;
+  /** Deletes every object whose key starts with `prefix`. Fails if any object stays. */
+  removePrefix(prefix: string): Promise<void>;
 }

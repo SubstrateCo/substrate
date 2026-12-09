@@ -62,7 +62,7 @@ test("a group message reaches the agent subscribed to the group; other conversat
 
 test("the agent never hears its own messages, and another agent's only when its owner includes them", async () => {
   const x = await conversationSubscriptionFixture(f);
-  // Agents reply only in threads; the root comes before the subscription so it matches nothing.
+  // The root comes before the subscription so it matches nothing.
   const root = await x.post({ userId: "alice" }, "Status thread");
   const other = await x.sibling("Other");
   for (const agent of [x.agent, other])

@@ -346,6 +346,36 @@ test("a replacement clears removed and omitted actors, and ignores events from a
   f.queryClient.clear();
 });
 
+test("an entry without its actor in calls ends that actor's call, and a disconnect forgets every call", () => {
+  const f = fixture();
+  f.subscription.register(["alice", "bob"]);
+  f.flush();
+  f.subscription.receive({ type: "ready", version: 1 });
+  const calls = () => f.queryClient.getQueryData(queryKeys.presenceCalls("workspace"));
+  f.subscription.receive({
+    type: "presence",
+    version: 1,
+    organizationId: "workspace",
+    entries: [
+      ["alice", "active"],
+      ["bob", "away"],
+    ],
+    calls: ["alice", "bob"],
+  });
+  expect(calls()).toEqual({ alice: true, bob: true });
+  // Alice's call ended while she stayed active; Bob is not in this event and keeps his call.
+  f.subscription.receive({
+    type: "presence",
+    version: 1,
+    organizationId: "workspace",
+    entries: [["alice", "active"]],
+  });
+  expect(calls()).toEqual({ bob: true });
+  f.subscription.receive({ type: "status", status: "disconnected" });
+  expect(calls()).toEqual({});
+  f.queryClient.clear();
+});
+
 test("old desktop bridges without presence capability leave actors unknown", () => {
   const f = fixture();
   f.subscription.attach({});

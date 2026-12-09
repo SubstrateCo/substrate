@@ -24,6 +24,10 @@ import {
 } from "@/components/ui/item";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import {
+  experimentalAppsDescription,
+  isExperimentalApp,
+} from "@/components/workspace/apps/experimental-apps";
 import { contactsApp, workspaceApps } from "@/components/workspace/apps/workspace-apps";
 import { resourceState } from "@/lib/resource-state";
 import {
@@ -104,6 +108,18 @@ const catalog = [
 const orderedCatalog = [...catalog].sort(
   (a, b) => Number(isOptionalApp(a.id)) - Number(isOptionalApp(b.id)),
 );
+
+const catalogSections = [
+  {
+    title: "Workspace apps",
+    entries: orderedCatalog.filter((entry) => !isExperimentalApp(entry.id)),
+  },
+  {
+    title: "Experimental",
+    description: experimentalAppsDescription,
+    entries: orderedCatalog.filter((entry) => isExperimentalApp(entry.id)),
+  },
+];
 
 const disableCopy = {
   interfaces: {
@@ -192,7 +208,10 @@ export function OrganizationApps({
   const { data } = state;
   const onRetry = () => void settings.refetch();
   return (
-    <SettingsPanel title="Apps" description="Workspace apps apply to everyone in this workspace.">
+    <SettingsPanel
+      title="Apps"
+      description="Owners and admins choose the apps everyone in this workspace uses."
+    >
       {state.status === "loading" && <LoadingState label="Loading apps" />}
       {state.status !== "loading" && data === undefined && (
         <ErrorState
@@ -201,61 +220,70 @@ export function OrganizationApps({
           onRetry={onRetry}
         />
       )}
-      {data && (
-        <SettingsSection
-          title="Workspace apps"
-          description="Owners and admins manage these apps for everyone in this workspace."
-        >
-          <div className="min-w-0 divide-y rounded-xl border bg-card px-4 sm:px-6">
-            {orderedCatalog.map((entry) => {
-              const app =
-                entry.id === "contacts"
-                  ? contactsApp
-                  : workspaceApps.find((item) => item.id === entry.id)!;
-              const Icon = app.icon;
-              const controlId = `organization-app-${entry.id}`;
-              const mode = appCardMode({
-                entry,
-                canChange: canManage,
-                enabled: data.enabledApps.includes(entry.id),
-                pending,
-                onChange: (optionalApp, checked) => {
-                  organizationMutation.reset();
-                  if (!checked) setDisabling(optionalApp);
-                  else change(optionalApp, true);
-                },
-              });
-              return (
-                <section key={entry.id} aria-label={app.label} className="py-2">
-                  <Item>
-                    <ItemMedia>
-                      <div className="flex size-9 items-center justify-center rounded-lg bg-muted">
-                        <Icon className="size-5" aria-hidden />
-                      </div>
-                    </ItemMedia>
-                    <ItemContent className="min-w-0 basis-48">
-                      <ItemTitle>
-                        {mode.kind === "editable" ? (
-                          <Label htmlFor={controlId}>{app.label}</Label>
-                        ) : (
-                          app.label
-                        )}
-                      </ItemTitle>
-                      <p className="text-sm text-muted-foreground">{entry.description}</p>
-                    </ItemContent>
-                    <ItemActions className="ml-auto">
-                      <AppAgentSupportFooter app={app.label} support={entry.agentSupport} />
-                      <div className="flex w-20 justify-end">
-                        <AppControl id={controlId} mode={mode} />
-                      </div>
-                    </ItemActions>
-                  </Item>
-                </section>
-              );
-            })}
-          </div>
-        </SettingsSection>
-      )}
+      {data &&
+        catalogSections.map((section) => {
+          if (section.entries.length === 0) return null;
+          return (
+            <SettingsSection
+              key={section.title}
+              title={section.title}
+              description={section.description}
+            >
+              <section
+                aria-label={`${section.title} list`}
+                className="min-w-0 divide-y rounded-xl border bg-card px-4 sm:px-6"
+              >
+                {section.entries.map((entry) => {
+                  const app =
+                    entry.id === "contacts"
+                      ? contactsApp
+                      : workspaceApps.find((item) => item.id === entry.id)!;
+                  const Icon = app.icon;
+                  const controlId = `organization-app-${entry.id}`;
+                  const mode = appCardMode({
+                    entry,
+                    canChange: canManage,
+                    enabled: data.enabledApps.includes(entry.id),
+                    pending,
+                    onChange: (optionalApp, checked) => {
+                      organizationMutation.reset();
+                      if (!checked) setDisabling(optionalApp);
+                      else change(optionalApp, true);
+                    },
+                  });
+                  return (
+                    <section key={entry.id} aria-label={app.label} className="py-2">
+                      <Item>
+                        <ItemMedia>
+                          <div className="flex size-9 items-center justify-center rounded-lg bg-muted">
+                            <Icon className="size-5" aria-hidden />
+                          </div>
+                        </ItemMedia>
+                        <ItemContent className="min-w-0 basis-48">
+                          <ItemTitle>
+                            {mode.kind === "editable" ? (
+                              <Label htmlFor={controlId}>{app.label}</Label>
+                            ) : (
+                              app.label
+                            )}
+                            {isExperimentalApp(entry.id) && <Tag>Experimental</Tag>}
+                          </ItemTitle>
+                          <p className="text-sm text-muted-foreground">{entry.description}</p>
+                        </ItemContent>
+                        <ItemActions className="ml-auto">
+                          <AppAgentSupportFooter app={app.label} support={entry.agentSupport} />
+                          <div className="flex w-20 justify-end">
+                            <AppControl id={controlId} mode={mode} />
+                          </div>
+                        </ItemActions>
+                      </Item>
+                    </section>
+                  );
+                })}
+              </section>
+            </SettingsSection>
+          );
+        })}
       {disabling && (
         <ConfirmDialog
           title={`Disable ${disableCopy[disabling].label}?`}

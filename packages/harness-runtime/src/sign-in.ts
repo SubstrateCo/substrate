@@ -12,12 +12,16 @@ import {
   type AcpDiagnosticLog,
 } from "./acp/connection/diagnostics.ts";
 import { HarnessError } from "./errors.ts";
+import { runtimeLimits } from "./limits.ts";
 import { randomUUID } from "node:crypto";
 
-const outputLimit = 64 * 1024;
-const readLimit = 32 * 1024;
-const agentTimeoutMs = 10 * 60_000;
-const signOutTimeoutMs = 60_000;
+const {
+  outputMaxCharacters,
+  readMaxCharacters,
+  agentTimeoutMs,
+  signOutTimeoutMs,
+  verificationMessageMaxCharacters,
+} = runtimeLimits.auth;
 
 interface Login {
   id: string;
@@ -42,12 +46,16 @@ export interface SignInOptions {
 
 export function createSignIns(options: SignInOptions) {
   const logins = new Map<HarnessKind, Login>();
+  let disposed = false;
   const startTerminal = options.startTerminal ?? startTerminalLogin;
 
   function state(login: Login, cursor = 0): HarnessSignInState {
     const end = login.dropped + login.output.length;
     const start = Math.min(Math.max(cursor, login.dropped), end);
-    const output = login.output.slice(start - login.dropped, start - login.dropped + readLimit);
+    const output = login.output.slice(
+      start - login.dropped,
+      start - login.dropped + readMaxCharacters,
+    );
     const result: HarnessSignInState = {
       loginId: login.id,
       harness: login.harness,
@@ -62,7 +70,7 @@ export function createSignIns(options: SignInOptions) {
 
   function append(login: Login, text: string) {
     login.output += text;
-    const excess = login.output.length - outputLimit;
+    const excess = login.output.length - outputMaxCharacters;
     if (excess > 0) {
       login.output = login.output.slice(excess);
       login.dropped += excess;
@@ -86,6 +94,17 @@ export function createSignIns(options: SignInOptions) {
     finish(login, "cancelled");
     login.abort.abort();
     await login.terminal?.cancel();
+  }
+
+  /**
+   * Makes the login the harness's only reachable one. Starts that overlap, or that end after
+   * dispose, would otherwise leave a login nothing can cancel.
+   */
+  async function register(login: Login) {
+    const replaced = logins.get(login.harness);
+    logins.set(login.harness, login);
+    if (replaced && replaced !== login) await stop(replaced);
+    if (disposed) await stop(login);
   }
 
   async function withPeer<T>(
@@ -122,7 +141,10 @@ export function createSignIns(options: SignInOptions) {
           const current = login;
           const cancelled = AbortSignal.any([signal, requestSignal]);
           if (cancelled.aborted) return { action: "cancel" };
-          current.verification = { url: url.href, message: request.message.slice(0, 4000) };
+          current.verification = {
+            url: url.href,
+            message: request.message.slice(0, verificationMessageMaxCharacters),
+          };
           return new Promise((resolve) => {
             const clear = () => {
               current.verify = undefined;
@@ -157,7 +179,7 @@ export function createSignIns(options: SignInOptions) {
       };
       const active = login;
       if (method.type === "agent") {
-        logins.set(input.harness, login);
+        await register(login);
         void peer
           .authenticate(method.id, signal)
           .then(
@@ -183,7 +205,7 @@ export function createSignIns(options: SignInOptions) {
         });
         throw error;
       }
-      logins.set(input.harness, login);
+      await register(login);
       void login.terminal.done.then((succeeded) => {
         const cancelled = active.status === "cancelled";
         let status = succeeded ? "succeeded" : "failed";
@@ -223,6 +245,7 @@ export function createSignIns(options: SignInOptions) {
       });
     },
     async dispose() {
+      disposed = true;
       await Promise.allSettled([...logins.values()].map(stop));
       logins.clear();
     },

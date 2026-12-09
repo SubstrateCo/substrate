@@ -2,11 +2,27 @@ import { HarnessError } from "../../errors.ts";
 import { acpAuthRequired } from "../api.ts";
 import { z } from "zod";
 
+const authRequiredCode = -32000;
+const sessionNotFoundCode = -32002;
+const unsupportedVersionCode = -32022;
+
 const errorWithCode = z.object({ code: z.number() });
+const missingSession = z.object({
+  code: z.literal(sessionNotFoundCode),
+  data: z.object({ sessionId: z.string() }),
+});
+
+// SDK dist/core/jsonrpc.d.ts: sessionNotFound uses -32002 with data.sessionId.
+// oxlint-disable-next-line deslop/no-unknown-parameters -- Classifies caught native exceptions at the resume boundary.
+export function isMissingSession(error: unknown, sessionId: string) {
+  if (error instanceof HarnessError && error.code !== "native-request") return false;
+  const native = error instanceof HarnessError ? error.cause : error;
+  return missingSession.safeParse(native).data?.data.sessionId === sessionId;
+}
 
 /** SDK dist/core/jsonrpc.d.ts: RequestError.unsupportedProtocolVersion lists data.supported. */
 export const unsupportedVersion = z.object({
-  code: z.literal(-32022),
+  code: z.literal(unsupportedVersionCode),
   data: z.object({ supported: z.array(z.int()) }).catch({ supported: [] }),
 });
 
@@ -14,7 +30,7 @@ export const unsupportedVersion = z.object({
 export function requestError(error: unknown, message: string): HarnessError {
   if (error instanceof HarnessError) return error;
   // auth_required in both SDK versions' schema/types.gen.d.ts ErrorCode.
-  if (errorWithCode.safeParse(error).data?.code === -32000)
+  if (errorWithCode.safeParse(error).data?.code === authRequiredCode)
     return new HarnessError(acpAuthRequired, "Sign in to the agent first.", { cause: error });
   return new HarnessError("native-request", message, { cause: error });
 }

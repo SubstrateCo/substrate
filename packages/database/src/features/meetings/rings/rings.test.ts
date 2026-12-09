@@ -29,6 +29,8 @@ async function started(emails = ["bob@example.com"]) {
   });
   await meetings().enable(channel.id);
   const joined = await meetings().join(channel.id);
+  // These tests ring by hand; `conversation-calls.test.ts` covers the rings a call start sends.
+  await f.db.delete(meetingRings).where(eq(meetingRings.callId, joined.snapshot.call!.id));
   return {
     organizationId: f.orgA,
     conversationId: channel.id,
@@ -77,6 +79,7 @@ test("ring creation serializes with heartbeat contention with one ring and one r
   const input = await started();
   const before = await f.db.select().from(realtimeOutbox);
   const heartbeat = {
+    sources: { microphone: false, camera: false, screen: false },
     ...input,
     receiveAudio: false,
     receiveVideo: false,
@@ -127,7 +130,14 @@ test("ring response serializes with heartbeat contention without changing a term
   const declined = await withCompetingMeetingHeartbeat(
     f.db,
     { userId: "alice", organizationId: f.orgA },
-    { ...input, receiveAudio: false, receiveVideo: false, receiveScreen: false, demands: [] },
+    {
+      ...input,
+      sources: { microphone: false, camera: false, screen: false },
+      receiveAudio: false,
+      receiveVideo: false,
+      receiveScreen: false,
+      demands: [],
+    },
     () => rings("bob").respond(response),
   );
   expect(declined).toMatchObject({ id: ring.id, state: "declined" });
@@ -259,8 +269,12 @@ test("caller leave and rejoin cannot revive a ring from the old endpoint", async
   expect(await rings("bob").inbox()).toEqual({ rings: [] });
   const [stored] = await f.db.select().from(meetingRings).where(eq(meetingRings.id, ring.id));
   expect(stored?.state).toBe("cancelled");
-  await meetings().join(input.conversationId);
-  expect(await rings("bob").inbox()).toEqual({ rings: [] });
+  // The rejoin starts a new call, which rings Bob for that call only.
+  const rejoined = await meetings().join(input.conversationId);
+  expect((await rings("bob").inbox()).rings.map((r) => r.callId)).toEqual([
+    rejoined.snapshot.call!.id,
+  ]);
+  expect(rejoined.snapshot.call!.id).not.toBe(input.callId);
 });
 
 test("call end suppresses rings even before physical cleanup", async () => {

@@ -1,9 +1,6 @@
 import type { Message } from "@/api/messaging/requests";
 import type { ContextAction } from "@/components/layout/actions/action-context-menu";
-import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useCopyText } from "@/hooks/use-copy-text";
-import { useRecordUrl } from "@/hooks/use-record-url";
-import { messageLink } from "@/lib/navigation/record-links";
 import {
   ArrowRightLeft,
   CircleCheck,
@@ -52,8 +49,6 @@ export function useMessageActions({
   /** Moves a root message and its replies to another channel. Set only in a channel. */
   onMove?: () => void;
 }): MessageAction[][] {
-  const { organizationId } = useWorkspaceScope();
-  const recordUrl = useRecordUrl();
   const copyText = useCopyText();
   const copy = (text: string, copied: string, failed: string) =>
     copyText.mutate(text, {
@@ -86,16 +81,6 @@ export function useMessageActions({
       live &&
       !message.threadId &&
       onMove && { label: "Move to channel…", icon: ArrowRightLeft, onSelect: onMove },
-    {
-      label: "Copy message link",
-      icon: Copy,
-      onSelect: () =>
-        copy(
-          recordUrl(messageLink(organizationId, message.conversationId, message.id)),
-          "Link copied",
-          "Couldn't copy link",
-        ),
-    },
     modifiable && { label: "Edit message", icon: Pencil, onSelect: onEdit, afterClose: true },
   ];
   return [

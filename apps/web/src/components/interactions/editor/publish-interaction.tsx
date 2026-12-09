@@ -9,6 +9,7 @@ import { InteractionFormFields, type ParticipantChoice } from "./interaction-dia
 import { interactionKindOptions, useInteractionForm } from "./use-interaction-form";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { SelectField } from "@/components/forms/select-field";
+import { RecordSectionAction } from "@/components/layout/record-section";
 import { CrmResourceBoundary } from "@/components/records/record-resource-state";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -19,15 +20,16 @@ import { messageLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { useInteractionMutation } from "@/queries/context/interactions";
 import { relatedContextOptions } from "@/queries/context/links";
+import { Plus } from "lucide-react";
 
 /** Records a linked message as an interaction with this contact and anyone else in it. */
 export function PublishInteraction({ contact }: { contact: ParticipantChoice }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-        Record from discussion
-      </Button>
+      <RecordSectionAction label="Record from discussion" onClick={() => setOpen(true)}>
+        <Plus aria-hidden="true" />
+      </RecordSectionAction>
       {open && <PublicationEditor contact={contact} onClose={() => setOpen(false)} />}
     </>
   );

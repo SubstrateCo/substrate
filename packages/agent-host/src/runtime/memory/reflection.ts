@@ -13,7 +13,11 @@ import type { RuntimeContext } from "../context.ts";
 export const reflectionIdleMs = 5 * 60_000;
 export const reflectionCheckMs = 60_000;
 const reflectionBackoffMs = 30 * 60_000;
-const reflectionUnattendedTurns = 3;
+const reflectionWorkIdleMs = 15 * 60_000;
+const reflectionBackgroundIdleMs = 30 * 60_000;
+const reflectionMaxWaitMs = 2 * 60 * 60_000;
+const reflectionWorkTurns = 3;
+const reflectionBackgroundTurns = 10;
 /** Soft limit: one complete event and its envelope always fit, even when oversized. */
 export const reflectionTranscriptChars = 60_000;
 const reflectInstruction = [
@@ -54,27 +58,37 @@ async function transcript(context: ReviewContext, agentId: string, through: stri
   return { events, runs };
 }
 
-/** One line of what the agent did or said, or null for host bookkeeping the review does not need. */
+/** A published message's text beyond this is cut: the review needs its gist, not all of it. */
+const reflectionReplyChars = 4000;
+/** Details named per tool in a run's summary, such as the files it read. */
+const toolDetails = 3;
+
+/** One line of an event that stands on its own, or null for tool calls, text and bookkeeping. */
 function evidence(event: TurnEventView): string | null {
   switch (event.kind) {
-    case "text":
     case "note":
-      return `${event.kind}: ${JSON.stringify(event.data.text)}`;
-    case "tool_started":
-      return `tool: ${JSON.stringify(event.data.title)}`;
-    case "tool_completed":
-      return event.data.status === "failed" ? "tool failed" : null;
-    case "tool_updated":
-    case "plan":
-      return null;
+      return `note: ${JSON.stringify(event.data.text)}`;
     case "request":
       return `request: ${event.data.kind}`;
-    case "output":
-      return `output: ${event.data.kind === "record" ? event.data.entityType : event.data.kind} ${event.data.id}`;
+    case "output": {
+      const { data } = event;
+      const name = `${data.kind === "record" ? data.entityType : data.kind} ${data.id}`;
+      if (data.kind !== "message" || data.body === undefined) return `output: ${name}`;
+      const body =
+        data.body.length > reflectionReplyChars
+          ? `${data.body.slice(0, reflectionReplyChars - 1)}…`
+          : data.body;
+      return `replied: ${name}: ${JSON.stringify(body)}`;
+    }
     case "error":
       return `error: ${JSON.stringify(event.data)}`;
     case "turn_finished":
       return `finished: ${[event.data.status, event.data.outcome].filter(Boolean).join(", ")}`;
+    case "text":
+    case "tool_started":
+    case "tool_completed":
+    case "tool_updated":
+    case "plan":
     case "turn_started":
     case "activity":
     case "request_resolved":
@@ -83,6 +97,93 @@ function evidence(event: TurnEventView): string | null {
     case "usage":
       return null;
   }
+}
+
+/** Tool calls by verb, in first-use order, with a few distinct details each and failures in full. */
+function toolSummary(tools: Map<string, { title: string; failed: boolean }>) {
+  const verbs = new Map<string, { count: number; details: string[] }>();
+  const failed: string[] = [];
+  for (const { title, failed: failure } of tools.values()) {
+    const [verb = title, detail] = title.split(" · ");
+    const entry = verbs.get(verb) ?? { count: 0, details: [] };
+    entry.count++;
+    if (detail && !entry.details.includes(detail)) entry.details.push(detail);
+    verbs.set(verb, entry);
+    if (failure) failed.push(title);
+  }
+  const calls = [...verbs].map(([verb, { count, details }]) => {
+    const more = details.length > toolDetails ? ", …" : "";
+    const shown = details.length ? ` (${details.slice(0, toolDetails).join(", ")}${more})` : "";
+    return `${verb}${count > 1 ? ` ×${count}` : ""}${shown}`;
+  });
+  const lines = calls.length ? [`tools: ${calls.join(", ")}`] : [];
+  if (failed.length) lines.push(`failed: ${failed.join("; ")}`);
+  return lines;
+}
+
+/** Streamed text that a tool call interrupted continues without a break; a new message starts one. */
+function joinText(text: string, next: string) {
+  if (!text) return next;
+  return /\s$/.test(text) || /^\s/.test(next) ? text + next : `${text}\n\n${next}`;
+}
+
+/**
+ * The transcript as review entries. Each run of one attempt's tool calls and text becomes one
+ * entry: a tool summary with the final titles and the text joined. Other evidence stands alone.
+ * An entry covers its events through `cursor`; one without lines is only bookkeeping.
+ */
+type ToolCall = { title: string; failed: boolean };
+type Segment = { key: string; tools: Map<string, ToolCall>; text: string; cursor: string };
+/** The run of tool calls and text being collected, if any. */
+type OpenSegment = { open: Segment | null };
+
+function reviewEntries(events: (TurnEventView & { cursor: string })[]) {
+  // A call's detailed title and its end can come after a later event, such as its own output.
+  const calls = new Map<string, ToolCall>();
+  const callKey = (event: TurnEventView) =>
+    `${event.turnId}:${event.attempt}:${event.itemId ?? `#${event.seq}`}`;
+  for (const event of events) {
+    const call = calls.get(callKey(event));
+    if (event.kind === "tool_started")
+      calls.set(callKey(event), { title: event.data.title, failed: false });
+    else if (event.kind === "tool_updated" && call) call.title = event.data.title;
+    else if (event.kind === "tool_completed" && call) call.failed = event.data.status === "failed";
+  }
+  const entries: { key: string; lines: string[]; cursor: string }[] = [];
+  const segment: OpenSegment = { open: null };
+  const close = () => {
+    const { open } = segment;
+    if (!open) return;
+    const text = open.text.trim() ? [`text: ${JSON.stringify(open.text)}`] : [];
+    entries.push({
+      key: open.key,
+      lines: [...toolSummary(open.tools), ...text],
+      cursor: open.cursor,
+    });
+    segment.open = null;
+  };
+  for (const event of events) {
+    const key = `${event.turnId}:${event.attempt}`;
+    if (segment.open?.key !== key) close();
+    const line = evidence(event);
+    if (line !== null) {
+      close();
+      entries.push({ key, lines: [line], cursor: event.cursor });
+      continue;
+    }
+    const open = (segment.open ??= {
+      key,
+      tools: new Map<string, ToolCall>(),
+      text: "",
+      cursor: event.cursor,
+    });
+    open.cursor = event.cursor;
+    if (event.kind === "text") open.text = joinText(open.text, event.data.text);
+    const call = event.kind === "tool_started" && calls.get(callKey(event));
+    if (call) open.tools.set(callKey(event), call);
+  }
+  close();
+  return entries;
 }
 
 export async function reflectInput(context: ReviewContext, turn: HostTurn) {
@@ -106,12 +207,12 @@ export async function reflectInput(context: ReviewContext, turn: HostTurn) {
   let previous: string | null = null;
   /** Attempts whose input this review already shows. */
   const shown = new Set<string>();
-  for (const event of events) {
-    const key = `${event.turnId}:${event.attempt}`;
+  for (const entry of reviewEntries(events)) {
+    const { key } = entry;
     const run = attempts.get(key);
     if (!run) throw new Error("Memory review is missing a transcript attempt.");
     const { session } = envelopeKinds(run.envelope);
-    const line = evidence(event);
+    const line = entry.lines.length ? entry.lines.join("\n") : null;
     const first = !shown.has(key);
     // An attempt's input is evidence even when all of its events are bookkeeping.
     if (session !== "memory" && (line !== null || first)) {
@@ -136,7 +237,7 @@ export async function reflectInput(context: ReviewContext, turn: HostTurn) {
       chars += size;
       previous = key;
     }
-    through = event.cursor;
+    through = entry.cursor;
   }
   const entries = await context.store.memories.list(
     context.organizationId,
@@ -195,7 +296,7 @@ export function createReflection(
           check.readyAt = last.readyAt;
           continue;
         }
-        // Only the turn ends in the range and their attempts' opening tags decide the check.
+        // Classification reads trusted mode and structured evidence, never message or tool text.
         const ends = (
           await context.store.events.finishedForAgent(org, agent.id, { after, through })
         ).map((end) => ({ ...end, ...envelopeKinds(end.opening) }));
@@ -209,13 +310,28 @@ export function createReflection(
         const finished = ends.filter((end) => end.session !== null && end.session !== "memory");
         const newest = finished.at(-1);
         if (!newest) continue;
-        const interactive = finished.some((end) => end.kind === "interactive");
+        // Interactive mode comes from owner-authorized triggers, including answers and assignments.
+        const owner = finished.some((end) => end.kind === "interactive");
+        const work = new Set(
+          finished
+            .filter(
+              (end) =>
+                end.work ||
+                end.status !== "completed" ||
+                end.outcome === "asked" ||
+                end.outcome === "proposed",
+            )
+            .map((end) => end.turnId),
+        ).size;
         const backlog = completed && finished.some((end) => end.createdAt <= completed.reflectedAt);
-        if (!interactive && !backlog && finished.length < reflectionUnattendedTurns) continue;
-        if (now - newest.createdAt < reflectionIdleMs) {
-          check.readyAt = newest.createdAt + reflectionIdleMs;
-          continue;
-        }
+        let idleMs = Infinity;
+        if (owner || backlog) idleMs = reflectionIdleMs;
+        else if (work >= reflectionWorkTurns) idleMs = reflectionWorkIdleMs;
+        else if (new Set(finished.map((end) => end.turnId)).size >= reflectionBackgroundTurns)
+          idleMs = reflectionBackgroundIdleMs;
+        const oldest = Math.min(...finished.map((end) => end.createdAt));
+        check.readyAt = Math.min(newest.createdAt + idleMs, oldest + reflectionMaxWaitMs);
+        if (now < check.readyAt) continue;
         check.readyAt = now + reflectionBackoffMs;
         if (await context.host.submitReflect(org, { userAgentId: agent.id, through }))
           context.changed({ userAgentId: agent.id });

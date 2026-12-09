@@ -5,7 +5,6 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useId, useRef } from "react";
 
-import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
@@ -22,7 +21,14 @@ import { groupMemories, memoryEditError, memoryTextLimit } from "@/lib/agent-wor
 import { homedAgentsOptions, localWorkEnabled } from "@/queries/agent-work/bridge/local";
 import { memoryOptions, useMemoryActions } from "@/queries/agent-work/bridge/memory";
 import { routinesOptions, subscriptionsOptions } from "@/queries/agent-work/server";
-import { Brain, Laptop, LockKeyhole, Pencil, Trash2 } from "lucide-react";
+import { Brain, Laptop, Pencil, Trash2 } from "lucide-react";
+
+const groupDescriptions: Record<MemoryEntry["scope"]["kind"], string> = {
+  profile: "Lasting rules for how you want things done.",
+  notes: "Working state for ongoing work. Each note expires.",
+  subscription: "What it learned while it watched this subscription.",
+  routine: "What it learned while it ran this routine.",
+};
 
 export function MemoryLoading() {
   return (
@@ -140,61 +146,50 @@ export function AgentMemory({
           }
         />
       );
+    if (groups.length === 0)
+      return <ContentNotice variant="compact" icon={Brain} title="No memory yet" />;
     return (
       <div className="grid min-w-0 gap-6">
-        {groups.length === 0 ? (
-          <ContentNotice variant="compact" icon={Brain} title="No memory yet" />
-        ) : (
-          groups.map((group) => (
-            <SettingsSection key={group.key} title={group.title}>
-              <SettingsList label={group.title}>
-                {group.entries.map((entry) => (
-                  <Item key={entry.id} asChild className="group/row">
-                    <li>
-                      <ItemContent>
-                        <p className="text-sm wrap-anywhere whitespace-pre-wrap">{entry.text}</p>
-                        {entry.originPrivate && (
-                          <div className="grid gap-1">
-                            <Tag
-                              size="sm"
-                              icon={<LockKeyhole aria-hidden="true" />}
-                              className="w-fit"
-                            >
-                              Private
-                            </Tag>
-                            <p className="text-xs text-muted-foreground">
-                              Uses private context. The agent does not quote it where other people
-                              can read.
-                            </p>
-                          </div>
-                        )}
-                        {entry.expiresAt && (
-                          <p className="text-xs text-muted-foreground">
-                            Expires <Timestamp value={entry.expiresAt} format="datetime" />
-                          </p>
-                        )}
-                      </ItemContent>
-                      <ItemActions className="self-start">
-                        <RowActions label="Memory actions">
-                          <RowAction label="Edit memory" onClick={() => editor.open(entry)}>
-                            <Pencil />
-                          </RowAction>
-                          <RowAction
-                            label="Delete memory"
-                            destructive
-                            onClick={() => deletion.open(entry)}
-                          >
-                            <Trash2 />
-                          </RowAction>
-                        </RowActions>
-                      </ItemActions>
-                    </li>
-                  </Item>
-                ))}
-              </SettingsList>
-            </SettingsSection>
-          ))
-        )}
+        {groups.map((group) => (
+          <SettingsSection
+            key={group.key}
+            title={group.title}
+            description={groupDescriptions[group.kind]}
+          >
+            <SettingsList label={group.title}>
+              {group.entries.map((entry) => (
+                <Item key={entry.id} asChild className="group/row items-start">
+                  <li>
+                    <ItemContent className="min-w-0">
+                      <p className="text-sm/relaxed wrap-anywhere whitespace-pre-wrap">
+                        {entry.text}
+                      </p>
+                      {entry.expiresAt && (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Expires <Timestamp value={entry.expiresAt} format="datetime" />
+                        </p>
+                      )}
+                    </ItemContent>
+                    <ItemActions>
+                      <RowActions label="Memory actions">
+                        <RowAction label="Edit memory" onClick={() => editor.open(entry)}>
+                          <Pencil />
+                        </RowAction>
+                        <RowAction
+                          label="Delete memory"
+                          destructive
+                          onClick={() => deletion.open(entry)}
+                        >
+                          <Trash2 />
+                        </RowAction>
+                      </RowActions>
+                    </ItemActions>
+                  </li>
+                </Item>
+              ))}
+            </SettingsList>
+          </SettingsSection>
+        ))}
       </div>
     );
   }

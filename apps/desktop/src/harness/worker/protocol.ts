@@ -15,7 +15,7 @@ export type HarnessWorkerCall =
         : { value: Parameters<HostMethods[Method]>[0] });
     }[keyof HostMethods];
 
-export type HarnessWorkerRequest = { id: number } & HarnessWorkerCall;
+export type HarnessWorkerRequest = { id: number; workerId: string } & HarnessWorkerCall;
 
 export type HarnessWorkerResult = Awaited<ReturnType<HostMethods[keyof HostMethods]>>;
 

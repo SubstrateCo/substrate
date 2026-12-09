@@ -14,7 +14,7 @@ import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
-import { visibleConversations } from "../../messaging/access";
+import { requireThreadRoot, visibleConversations } from "../../messaging/access";
 import { messagingConversations } from "../../messaging/schema";
 import { createMessagingService } from "../../messaging/service";
 import { inStates } from "../machine-sql";
@@ -25,7 +25,7 @@ import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { pairKey, readablePairs } from "./access";
 import { agentSubscriptions } from "./subscriptions.schema";
-import { and, count, eq, ne } from "drizzle-orm";
+import { and, count, eq, isNull, ne } from "drizzle-orm";
 
 export type SubscriptionRow = typeof agentSubscriptions.$inferSelect;
 
@@ -42,7 +42,7 @@ const ownerPauseRefused =
 export const conversationKindRefused =
   "An agent can subscribe only to channels and groups. For a record's discussion, subscribe to the record with events comments.";
 export const conversationFilterRefused =
-  "A conversation subscription hears every message in it. Leave events and changed fields out.";
+  "A conversation subscription hears messages, not record events. Leave events and changed fields out.";
 
 export interface NewSubscription {
   scope: CreatedSubscriptionScope;
@@ -51,6 +51,8 @@ export interface NewSubscription {
   recordTypes?: EntityType[];
   /** The channel or group of a conversation scope. */
   conversationId?: string;
+  /** The watched root message. Left out: the whole conversation. */
+  threadId?: string;
   /** Left out: every group. A conversation scope takes none. */
   groups?: EventGroup[];
   changedFields?: ActivityField[];
@@ -61,6 +63,8 @@ export interface NewSubscription {
 }
 
 export interface SubscriptionChanges {
+  /** Left out: unchanged. Null: the whole conversation. */
+  threadId?: string | null;
   groups?: EventGroup[];
   changedFields?: ActivityField[];
   entityTypes?: EntityType[];
@@ -177,6 +181,7 @@ async function scopeConversation(db: DatabaseExecutor, agent: AgentRef, conversa
 type Target = {
   scopeEntityId: string | null;
   scopeConversationId: string | null;
+  scopeThreadId: string | null;
   recordTypes: EntityType[];
 };
 
@@ -186,7 +191,10 @@ async function existingSubscription(
   scope: NewSubscription["scope"],
   target: Target,
 ) {
-  const { scopeEntityId, scopeConversationId } = target;
+  const { scopeEntityId, scopeConversationId, scopeThreadId } = target;
+  const thread = scopeThreadId
+    ? eq(agentSubscriptions.scopeThreadId, scopeThreadId)
+    : isNull(agentSubscriptions.scopeThreadId);
   const rows = await db
     .select()
     .from(agentSubscriptions)
@@ -199,6 +207,7 @@ async function existingSubscription(
         scopeConversationId
           ? eq(agentSubscriptions.scopeConversationId, scopeConversationId)
           : undefined,
+        scopeConversationId ? thread : undefined,
       ),
     );
   return rows.find(
@@ -218,16 +227,21 @@ async function targetOf(
       return {
         scopeEntityId: await scopeEntity(db, agent, input.scope, input.recordId!),
         scopeConversationId: null,
+        scopeThreadId: null,
         recordTypes,
       };
     case "type":
-      return { scopeEntityId: null, scopeConversationId: null, recordTypes };
-    case "conversation":
+      return { scopeEntityId: null, scopeConversationId: null, scopeThreadId: null, recordTypes };
+    case "conversation": {
+      const conversationId = await scopeConversation(db, agent, input.conversationId!);
+      if (input.threadId) await requireThreadRoot(db, conversationId, input.threadId);
       return {
         scopeEntityId: null,
-        scopeConversationId: await scopeConversation(db, agent, input.conversationId!),
+        scopeConversationId: conversationId,
+        scopeThreadId: input.threadId ?? null,
         recordTypes,
       };
+    }
   }
 }
 
@@ -263,6 +277,8 @@ export async function createSubscription(
     );
   if (conversation && (input.groups !== undefined || input.changedFields !== undefined))
     throw new ValidationError(conversationFilterRefused);
+  if (!conversation && input.threadId !== undefined)
+    throw new ValidationError("Only a conversation subscription can have a threadId.");
   const target = await targetOf(db, agent, input);
   const existing = await existingSubscription(db, agent, input.scope, target);
   if (existing) return { subscription: existing, created: false };
@@ -290,6 +306,7 @@ export async function createSubscription(
       scope: input.scope,
       scopeEntityId: target.scopeEntityId,
       scopeConversationId: target.scopeConversationId,
+      scopeThreadId: target.scopeThreadId,
       entityTypes: target.recordTypes,
       // A conversation scope has no group filter; the column needs one group.
       groups: conversation ? ["comments"] : [...new Set(input.groups ?? eventGroups)],
@@ -386,8 +403,25 @@ export async function updateSubscription(
     (changes.groups !== undefined || changes.changedFields !== undefined)
   )
     throw new ValidationError(conversationFilterRefused);
-  const { paused, destination, ...fields } = changes;
+  const { paused, destination, threadId, ...fields } = changes;
   const values: Partial<typeof agentSubscriptions.$inferInsert> = { ...fields, updatedAt: now };
+  if (threadId !== undefined) {
+    if (row.scope !== "conversation")
+      throw new ValidationError("Only a conversation subscription can have a threadId.");
+    await scopeConversation(db, row, row.scopeConversationId!);
+    if (threadId) await requireThreadRoot(db, row.scopeConversationId!, threadId);
+    const existing = await existingSubscription(db, row, "conversation", {
+      scopeEntityId: null,
+      scopeConversationId: row.scopeConversationId,
+      scopeThreadId: threadId,
+      recordTypes: [],
+    });
+    if (existing && existing.id !== row.id)
+      throw new ValidationError(
+        "You already watch this target. Update its existing subscription instead.",
+      );
+    values.scopeThreadId = threadId;
+  }
   if (fields.groups) values.groups = [...new Set(fields.groups)];
   if (fields.changedFields) values.changedFields = [...new Set(fields.changedFields)];
   if (fields.entityTypes) values.entityTypes = [...new Set(fields.entityTypes)];

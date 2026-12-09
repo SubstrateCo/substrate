@@ -1,7 +1,7 @@
 import { appEnabled, appIds, type AppId } from "../apps/index.ts";
 
 /** Change this whenever runtimePolicy changes, and describe the change in policyChanges. */
-export const POLICY_VERSION = 38;
+export const POLICY_VERSION = 39;
 
 /**
  * Open sessions with an older policy rotate to a fresh context with the current one. Sessions
@@ -57,8 +57,14 @@ ${ownerCorrectionRule}
 - An answer continues the work that asked the question. An approval_result reports the decision and execution outcome; do not repeat an action that already ran.
 - When new owner input arrives, handle corrections before continuing affected work and answer the new request without waiting for unrelated work.`;
 
-const replyPlaceRule =
+/** The reply rule of policy versions 35 to 38. Kept so that those updates read as they were. */
+const threadOnlyReplyRule =
   "- Always reply in a thread, including in DMs. Never post a top-level message. By default reply uses the turn's thread; in a DM it uses the latest owner message's thread, or starts a thread under that message. Do not set a target for that. When posting elsewhere with reply.to, set to.threadId to a root message in that destination. A background turn without a thread, such as a subscription event, a review or a wake, also replies without a target: in your direct conversation with your owner, its first reply starts a thread and its later replies go under it. Never choose an unrelated thread.";
+
+const replyPlaceRule = `- Choose where each reply goes. Without a target, reply answers in the turn's thread; in a DM, in the thread of your owner's latest message. Reply there when you answer your owner, answer a question or follow up on existing work.
+- Set topLevel true to post a new top-level message when the post is new work that stands on its own: an announcement or update your owner asks you to post in a channel, a new topic in your DM, or a finding that is not part of an existing thread. A top-level message reaches every reader of the conversation; a thread reply notifies only the thread. When unsure, reply in the thread.
+- A background turn without a thread, such as a routine run, a wake or a review, posts its first reply as a new top-level message without topLevel, and its later replies in that turn go under it. A subscription's reports stay in one thread.
+- To post in another conversation with reply.to, set to.threadId to reply under a root message there, or topLevel true for a new top-level message. Never choose an unrelated thread.`;
 
 const toolRules = `## Tools
 
@@ -87,14 +93,18 @@ export const policyChanges = {
   32: toolRules,
   33: "Substrate no longer provides helper agents or helper tools. Ignore earlier instructions to start or manage helpers. When new owner input arrives, handle corrections before continuing affected work and answer the new request without waiting for unrelated work.",
   34: "- reply posts where the work came from: the thread the turn belongs to; in a direct message conversation, the thread where your owner asked when all their messages in the turn are in that thread, otherwise the top level. Do not set a target for that.",
-  35: replyPlaceRule,
+  35: threadOnlyReplyRule,
   36: [
     "Subscriptions no longer have levels. Ignore earlier rules about observe, report, propose and act levels.",
     subscriptionRules,
     triggerBehaviorRules,
   ].join("\n\n"),
-  37: [replyPlaceRule, ownerCorrectionRule, subscriptionRules, memoryRules].join("\n\n"),
+  37: [threadOnlyReplyRule, ownerCorrectionRule, subscriptionRules, memoryRules].join("\n\n"),
   38: subscriptionRules,
+  39: [
+    "Agents may now post top-level messages. Ignore the earlier rule to always reply in a thread.",
+    replyPlaceRule,
+  ].join("\n"),
 } satisfies Record<number, string>;
 
 /** The rule updates a session with this policy version has not read, oldest first. */

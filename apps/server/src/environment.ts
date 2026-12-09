@@ -142,8 +142,48 @@ const variables = z
         "Use a mailto: address or an HTTPS URL.",
       )
       .optional(),
+    STRIPE_SECRET_KEY: z
+      .string()
+      .regex(/^(sk|rk)_(test|live)_\w+$/, "Use a Stripe secret or restricted API key.")
+      .optional(),
+    STRIPE_WEBHOOK_SECRET: z
+      .string()
+      .regex(/^whsec_\w+$/, "Use the webhook endpoint's signing secret (whsec_…).")
+      .optional(),
+    STRIPE_SEAT_PRICE_ID: z
+      .string()
+      .regex(/^price_\w+$/, "Use the seat price's ID (price_…).")
+      .optional(),
+    STRIPE_PORTAL_CONFIGURATION_ID: z
+      .string()
+      .regex(/^bpc_\w+$/, "Use Substrate's dedicated portal configuration ID (bpc_…).")
+      .optional(),
+    // Kill switch: "1" mails owners of locked workspaces and deletes those whose lock ran out.
+    // Off by default; set it to "0" to stop every deletion and its mails at once.
+    SUBSTRATE_DELETE_LOCKED_ORGANIZATIONS: z
+      .enum(["0", "1"])
+      .default("0")
+      .transform((value) => value === "1"),
   })
   .superRefine((env, ctx) => {
+    const stripe = ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_SEAT_PRICE_ID"] as const;
+    const stripeRequired = env.NODE_ENV === "production";
+    if (stripeRequired && !env.STRIPE_PORTAL_CONFIGURATION_ID)
+      ctx.addIssue({
+        code: "custom",
+        path: ["STRIPE_PORTAL_CONFIGURATION_ID"],
+        message:
+          "Required in production. Use Substrate's dedicated portal, not the account default.",
+      });
+    if (stripeRequired || stripe.some((key) => env[key]))
+      for (const key of stripe.filter((key) => !env[key]))
+        ctx.addIssue({
+          code: "custom",
+          path: [key],
+          message: stripeRequired
+            ? `Required in production. Stripe billing needs all of ${stripe.join(", ")}; without them no workspace can pay and locked workspaces stay locked.`
+            : `Set ${stripe.join(", ")} together.`,
+        });
     const vapid = ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"] as const;
     if (vapid.some((key) => env[key]) && !vapid.every((key) => env[key]))
       for (const key of vapid.filter((key) => !env[key]))
@@ -263,6 +303,18 @@ const variables = z
               subject: env.VAPID_SUBJECT,
             }
           : undefined,
+      stripe:
+        env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET && env.STRIPE_SEAT_PRICE_ID
+          ? {
+              secretKey: env.STRIPE_SECRET_KEY,
+              webhookSecret: env.STRIPE_WEBHOOK_SECRET,
+              seatPriceId: env.STRIPE_SEAT_PRICE_ID,
+              ...(env.STRIPE_PORTAL_CONFIGURATION_ID && {
+                portalConfigurationId: env.STRIPE_PORTAL_CONFIGURATION_ID,
+              }),
+            }
+          : undefined,
+      deleteLockedOrganizations: env.SUBSTRATE_DELETE_LOCKED_ORGANIZATIONS,
       calendarProviders: {
         google:
           env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET

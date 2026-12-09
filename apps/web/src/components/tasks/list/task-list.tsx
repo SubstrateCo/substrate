@@ -6,6 +6,8 @@ import { memo, useId, type ReactNode } from "react";
 
 import { ContentNotice } from "../../feedback/content-notice";
 import { TaskBoard } from "../board/task-board";
+import { TaskSwimlaneControl } from "../board/task-swimlane-control";
+import type { TaskSwimlane } from "../board/task-swimlanes";
 import { TaskStatusDrag } from "../drag/task-status-drag";
 import { blockedTaskIds } from "../links/task-relations";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
@@ -40,6 +42,7 @@ import { Archive, ChevronRight, Columns3, ListTodo, Plus, SearchX } from "lucide
 import { toast } from "sonner";
 
 type TaskCues = (task: Task) => {
+  labels: ProjectDetail["project"]["taskLabels"];
   assignee: ProjectDetail["actors"][number] | undefined;
   parentTitle: string | undefined;
   blocked: boolean;
@@ -64,6 +67,7 @@ function useTaskListSearch() {
   const filters: TaskFilters = {
     query: search.search ?? defaultTaskFilters.query,
     assignee: search.assignee ?? defaultTaskFilters.assignee,
+    labelIds: search.taskLabelIds ?? defaultTaskFilters.labelIds,
     scope: search.show ?? defaultTaskFilters.scope,
     sort: search.order ?? defaultTaskFilters.sort,
   };
@@ -75,6 +79,7 @@ function useTaskListSearch() {
       replace({
         search: next.query || undefined,
         assignee: next.assignee === defaultTaskFilters.assignee ? undefined : next.assignee,
+        taskLabelIds: next.labelIds.length ? [...next.labelIds] : undefined,
         show: next.scope === "all" ? undefined : next.scope,
         order: next.sort === "default" ? undefined : next.sort,
       }),
@@ -99,17 +104,27 @@ export function TaskList({
 }) {
   const { organizationId } = useWorkspaceScope();
   const { view, filters, onViewChange, onFiltersChange } = useTaskListSearch();
+  const swimlane = usePreference(preferences.taskSwimlane);
   const update = useTaskUpdate(organizationId, detail.project.entityId);
   const statusPending = update.isPending;
   const mobile = useMediaQuery("(max-width: 767px)");
   const viewControl = (
-    <SegmentedControl
-      aria-label="Task view"
-      value={view}
-      options={viewOptions}
-      iconOnly={mobile}
-      onValueChange={onViewChange}
-    />
+    <>
+      {view === "board" && (
+        <TaskSwimlaneControl
+          value={swimlane}
+          onChange={preferences.taskSwimlane.write}
+          iconOnly={mobile}
+        />
+      )}
+      <SegmentedControl
+        aria-label="Task view"
+        value={view}
+        options={viewOptions}
+        iconOnly={mobile}
+        onValueChange={onViewChange}
+      />
+    </>
   );
   const sections = preferences.taskSections(detail.project.entityId);
   const collapsed = usePreference(sections);
@@ -128,6 +143,7 @@ export function TaskList({
   const blocked = blockedTaskIds(detail.links, detail.tasks);
   const tasks = filterTasks(liveTasks, filters, blocked);
   const cues: TaskCues = (task) => ({
+    labels: detail.project.taskLabels,
     assignee: task.assigneeActorEntityId ? actorsById.get(task.assigneeActorEntityId) : undefined,
     parentTitle: task.parentTaskEntityId ? parentTitles.get(task.parentTaskEntityId) : undefined,
     blocked: blocked.has(task.entityId),
@@ -161,6 +177,7 @@ export function TaskList({
               filters={filters}
               onChange={onFiltersChange}
               assignees={assignees}
+              labels={detail.project.taskLabels}
               filtered={filtered}
               shown={tasks.length}
               total={liveTasks.length}
@@ -175,6 +192,9 @@ export function TaskList({
       >
         <TaskListBody
           view={view}
+          swimlane={swimlane}
+          labels={detail.project.taskLabels}
+          actors={detail.actors}
           empty={!liveTasks.length}
           archivedCount={archivedCount}
           onShowArchived={onShowArchived}
@@ -197,6 +217,9 @@ export function TaskList({
 
 function TaskListBody({
   view,
+  swimlane,
+  labels,
+  actors,
   empty,
   archivedCount,
   onShowArchived,
@@ -209,6 +232,9 @@ function TaskListBody({
   ...rows
 }: TaskStatusGroupsProps & {
   view: "list" | "board";
+  swimlane: TaskSwimlane;
+  labels: ProjectDetail["project"]["taskLabels"];
+  actors: ProjectDetail["actors"];
   empty: boolean;
   archivedCount: number;
   onShowArchived?: () => void;
@@ -228,7 +254,17 @@ function TaskListBody({
         }
       />
     );
-  if (view === "board") return <TaskBoard tasks={tasks} onCreate={onCreate} {...rows} />;
+  if (view === "board")
+    return (
+      <TaskBoard
+        tasks={tasks}
+        onCreate={onCreate}
+        swimlane={swimlane}
+        labels={labels}
+        actors={actors}
+        {...rows}
+      />
+    );
   if (empty && archivedCount)
     return (
       <ContentNotice

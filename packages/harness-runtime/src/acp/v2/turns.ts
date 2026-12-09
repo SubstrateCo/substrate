@@ -8,18 +8,31 @@
  * the user_message update with the response's messageId: notifications keep wire order. A
  * submission inserted after the turn's idle starts more foreground work, and the turn waits
  * for that work's idle too.
+ *
+ * An idle ends foreground work only: it can list background subagents that still run
+ * (prompt-lifecycle "Background work"; IdleStateUpdate.background, types.gen.d.ts:4035). The
+ * turn stays open while a subagent is listed, so the follow-up work the agent starts when the
+ * subagent finishes joins the turn. Once the list drops its last subagent, the turn waits
+ * quietGraceMs for that follow-up before it ends. Other background work does not hold the turn.
  */
 import { HarnessError } from "../../errors.ts";
+import { runtimeLimits } from "../../limits.ts";
+import {
+  diagnosticError,
+  diagnosticLog,
+  type AcpDiagnosticLog,
+} from "../connection/diagnostics.ts";
 import type { AcpPromptResult, AcpSteerOutcome } from "../driver.ts";
 import { stopResultV2 } from "./events.ts";
 import {
   StateUpdate,
+  type BackgroundWork,
   type IdleStateUpdate,
   type PromptResponse,
 } from "@agentclientprotocol/sdk/experimental/v2/unstable";
 import { z } from "zod";
 
-const insertionGraceMs = 1_000;
+const { insertionGraceMs, quietGraceMs } = runtimeLimits.acp;
 const cancelledCode = -32800;
 const errorCode = z.object({ code: z.number() });
 
@@ -35,6 +48,13 @@ interface Submission {
 interface Turn {
   active: boolean;
   idle?: IdleStateUpdate;
+  /** Whether the latest idle lists a background subagent. */
+  subagents: boolean;
+  /** Whether a subagent was listed during the turn: its end may start a follow-up. */
+  heldForSubagents: boolean;
+  /** Whether session/cancel was sent during the turn. */
+  cancelled: boolean;
+  quiet?: ReturnType<typeof setTimeout>;
   submissions: Submission[];
   resolve(result: AcpPromptResult): void;
   reject(error: Error): void;
@@ -43,25 +63,58 @@ interface Turn {
 export type SendPrompt = (signal?: AbortSignal) => Promise<PromptResponse>;
 
 export class SessionTurns {
+  private readonly log;
   private state: "idle" | "active" | "unknown" = "idle";
   private turn: Turn | undefined;
   private readonly inserted = new Set<string>();
 
-  constructor(private readonly ended: () => void) {}
+  constructor(
+    private readonly ended: () => void,
+    log?: AcpDiagnosticLog,
+  ) {
+    this.log = diagnosticLog(log);
+  }
 
   onState(update: StateUpdate) {
     const turn = this.turn;
     if (StateUpdate.isRunning(update) || StateUpdate.isRequiresAction(update)) {
+      this.log("acp.turn.state", {
+        level: "info",
+        state: StateUpdate.isRunning(update) ? "running" : "requires-action",
+        owned: !!turn,
+      });
       this.state = "active";
       if (turn) {
         turn.active = true;
         turn.idle = undefined;
+        if (turn.quiet) {
+          this.log("acp.turn.wait-cancelled", { level: "info", reason: "background-follow-up" });
+          clearTimeout(turn.quiet);
+          turn.quiet = undefined;
+        }
+        // The follow-up started: its own idle ends the turn without another grace period.
+        if (!turn.subagents) turn.heldForSubagents = false;
       }
       return;
     }
     if (StateUpdate.isIdle(update)) {
+      this.log("acp.turn.state", {
+        level: "info",
+        state: "idle",
+        owned: !!turn,
+        subagents: listsSubagent(update.background),
+        stopReason: update.stopReason ?? "unknown",
+      });
       this.state = "idle";
-      if (!turn?.active) return;
+      if (!turn) return;
+      turn.subagents = listsSubagent(update.background);
+      if (turn.subagents) turn.heldForSubagents = true;
+      // A repeated idle reports a new background list, not another completion: the turn keeps
+      // the idle that ended its foreground work.
+      if (!turn.active) {
+        if (turn.idle) this.finish(turn);
+        return;
+      }
       turn.active = false;
       turn.idle = update;
       // A steer still held now would start a turn of its own: withdraw it.
@@ -72,6 +125,7 @@ export class SessionTurns {
     }
     // unknown and future states are not idle (prompt-lifecycle "Session states").
     this.state = "unknown";
+    this.log("acp.turn.state", { level: "warn", state: "unknown", owned: !!turn });
   }
 
   onUserMessage(messageId: string) {
@@ -79,6 +133,7 @@ export class SessionTurns {
     if (!turn) return;
     this.inserted.add(messageId);
     const match = turn.submissions.find((entry) => entry.messageId === messageId);
+    this.log("acp.prompt.inserted", { level: "info", matchedSubmission: !!match });
     if (turn.idle && (match || turn.submissions.some((entry) => !entry.acked)))
       turn.idle = undefined;
     if (match) this.settle(turn, match);
@@ -89,11 +144,15 @@ export class SessionTurns {
     const done = Promise.withResolvers<AcpPromptResult>();
     const turn: Turn = {
       active: this.state === "active",
+      subagents: false,
+      heldForSubagents: false,
+      cancelled: false,
       submissions: [],
       resolve: done.resolve,
       reject: done.reject,
     };
     this.turn = turn;
+    this.log("acp.turn.started", { level: "info" });
     const submission = this.submit(turn, false);
     send().then(
       (response) => this.ack(turn, submission, response),
@@ -117,6 +176,18 @@ export class SessionTurns {
     }
   }
 
+  /**
+   * session/cancel stops foreground work only (CancelSessionNotification). If that work had
+   * already ended, its stop reason stands and the agent sends no further idle, so the turn
+   * stops waiting for background work and ends with the idle it has.
+   */
+  cancel() {
+    const turn = this.turn;
+    if (!turn) return;
+    turn.cancelled = true;
+    this.finish(turn);
+  }
+
   fail(error: Error) {
     if (this.turn) this.end(this.turn, error);
   }
@@ -136,11 +207,24 @@ export class SessionTurns {
     if (this.turn !== turn) return;
     submission.acked = true;
     submission.messageId = response.messageId;
+    this.log("acp.prompt.acknowledged", {
+      level: "info",
+      steer: submission.steer,
+      insertionObserved: this.inserted.has(response.messageId),
+    });
     if (!turn.idle || this.inserted.has(response.messageId)) {
       this.settle(turn, submission);
       return;
     }
-    submission.timer = setTimeout(() => this.settle(turn, submission), insertionGraceMs);
+    this.log("acp.turn.waiting", {
+      level: "info",
+      reason: "insertion",
+      deadlineMs: insertionGraceMs,
+    });
+    submission.timer = setTimeout(() => {
+      this.log("acp.turn.wait-expired", { level: "warn", reason: "insertion" });
+      this.settle(turn, submission);
+    }, insertionGraceMs);
   }
 
   private settle(turn: Turn, submission: Submission) {
@@ -152,26 +236,67 @@ export class SessionTurns {
 
   private finish(turn: Turn) {
     if (this.turn !== turn || !turn.idle) return;
-    if (!turn.submissions.every((entry) => entry.settled)) return;
+    const pending = turn.submissions.filter((entry) => !entry.settled).length;
+    if (pending) {
+      this.log("acp.turn.waiting", { level: "info", reason: "submissions", pending });
+      return;
+    }
+    // A cancel does not stop listed background work (prompt-lifecycle "Cancellation"), so the
+    // turn ends at the cancelled idle, or at once with the idle's own stop reason when the
+    // cancel came after the foreground ended.
+    if (turn.idle.stopReason !== "cancelled" && !turn.cancelled) {
+      if (turn.subagents) {
+        this.log("acp.turn.waiting", { level: "info", reason: "subagents" });
+        return;
+      }
+      if (turn.heldForSubagents) {
+        clearTimeout(turn.quiet);
+        this.log("acp.turn.waiting", {
+          level: "info",
+          reason: "background-follow-up",
+          deadlineMs: quietGraceMs,
+        });
+        turn.quiet = setTimeout(() => {
+          this.log("acp.turn.wait-expired", { level: "info", reason: "background-follow-up" });
+          // A steer sent during the wait is not settled yet: its settle calls finish again.
+          if (turn.submissions.some((entry) => !entry.settled)) return;
+          this.resolve(turn);
+        }, quietGraceMs);
+        return;
+      }
+    }
+    this.resolve(turn);
+  }
+
+  private resolve(turn: Turn) {
+    if (this.turn !== turn || !turn.idle) return;
     const result = stopResultV2(turn.idle);
     if (result instanceof HarnessError) {
       this.end(turn, result);
       return;
     }
     this.clear(turn);
+    this.log("acp.turn.ended", { level: "info", stopReason: result.stopReason });
     turn.resolve(result);
   }
 
   private end(turn: Turn, error: Error) {
     if (this.turn !== turn) return;
     this.clear(turn);
+    this.log("acp.turn.failed", { level: "error", ...diagnosticError(error) });
     turn.reject(error);
   }
 
   private clear(turn: Turn) {
     this.turn = undefined;
     this.inserted.clear();
+    clearTimeout(turn.quiet);
     for (const submission of turn.submissions) clearTimeout(submission.timer);
     this.ended();
   }
+}
+
+/** A missing list means "not reported" (IdleStateUpdate.background): nothing holds the turn. */
+function listsSubagent(background: BackgroundWork[] | null | undefined) {
+  return (background ?? []).some((item) => item.type === "subagent");
 }

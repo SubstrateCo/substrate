@@ -5,7 +5,7 @@ import { expect, test } from "bun:test";
 const expiresAt = new Date("2026-01-02T00:00:00Z");
 const sessionExpiresAt = expiresAt.getTime();
 
-test("requires a live verified session with exact organization scope without renewing it", async () => {
+test("requires a verified session and exact workspace scope, with account-only access outside it", async () => {
   let current: {
     user: { id: string; emailVerified: boolean };
     session: { activeOrganizationId: string | null; expiresAt: Date };
@@ -22,7 +22,8 @@ test("requires a live verified session with exact organization scope without ren
         return current;
       },
     },
-    async (identity) => testReceiver({ ...identity, actorId: "actor" }),
+    async (identity) =>
+      testReceiver({ ...identity, actorId: identity.organizationId ? "actor" : null }),
   );
   const headers = new Headers({ cookie: "session" });
   // The hub checks the session again when it expires.
@@ -30,14 +31,19 @@ test("requires a live verified session with exact organization scope without ren
     ...testReceiver({ userId: "user", organizationId: "org", actorId: "actor" }),
     sessionExpiresAt,
   });
-  expect(await authenticate(headers, null)).toBeNull();
+  expect(await authenticate(headers, null)).toEqual({
+    ...testReceiver({ userId: "user", organizationId: null, actorId: null }),
+    sessionExpiresAt,
+  });
   expect(await authenticate(headers, "other")).toBeNull();
   current.user.emailVerified = false;
   expect(await authenticate(headers, "org")).toBeNull();
+  expect(await authenticate(headers, null)).toBeNull();
   current = null;
   expect(await authenticate(headers, "org")).toBeNull();
+  expect(await authenticate(headers, null)).toBeNull();
   expect(queries).toEqual(
-    Array.from({ length: 5 }, () => ({ disableCookieCache: true, disableRefresh: true })),
+    Array.from({ length: 7 }, () => ({ disableCookieCache: true, disableRefresh: true })),
   );
 });
 

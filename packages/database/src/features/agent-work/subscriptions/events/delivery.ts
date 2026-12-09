@@ -19,7 +19,7 @@ type EventRef = Extract<InboxSourceRef, { source: "subscription_event" }>;
 export function scopeLine(
   subscription: Pick<
     SubscriptionRow,
-    "scope" | "scopeEntityId" | "scopeConversationId" | "entityTypes"
+    "scope" | "scopeEntityId" | "scopeConversationId" | "scopeThreadId" | "entityTypes"
   >,
 ) {
   switch (subscription.scope) {
@@ -32,7 +32,7 @@ export function scopeLine(
     case "responsible":
       return "the records you are responsible for";
     case "conversation":
-      return `conversation ${subscription.scopeConversationId}`;
+      return `conversation ${subscription.scopeConversationId}${subscription.scopeThreadId ? `, thread ${subscription.scopeThreadId}` : ""}`;
   }
 }
 
@@ -209,7 +209,15 @@ export async function subscriptionEventBodies(db: DatabaseExecutor, items: ItemR
             return `- ${row.entityType} ${row.entityId}: ${label}${fields} by ${row.actorKind} ${JSON.stringify(row.actorName)}, ${row.createdAt.toISOString()}`;
           }),
         ...messages
-          .filter((row) => ref.messageIds.includes(row.id) && visible(row))
+          .filter(
+            (row) =>
+              ref.messageIds.includes(row.id) &&
+              visible(row) &&
+              (subscription.scope !== "conversation" ||
+                (row.conversationId === subscription.scopeConversationId &&
+                  (subscription.scopeThreadId === null ||
+                    subscription.scopeThreadId === (row.threadId ?? row.id)))),
+          )
           .sort((left, right) => ref.messageIds.indexOf(left.id) - ref.messageIds.indexOf(right.id))
           .map((row) =>
             row.entityId === null

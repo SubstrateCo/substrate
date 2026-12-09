@@ -42,25 +42,35 @@ export function agentActions(ctx: RepositoryContext, identity: SessionIdentity, 
     },
     /** Changes the supplied fields first, then moves the task when projectId or parentTaskId is set. */
     async updateTask({ taskId, changes }: Pick<McpInput<"update_task">, "taskId" | "changes">) {
-      const { projectId, parentTaskId, ...fields } = changes;
-      const task =
-        Object.keys(fields).length > 0
-          ? await tasks.update(taskId, {
-              ...fields,
-              assigneeActorEntityId: await resolveActor(ctx, identity, fields.assigneeActorId),
-            })
-          : await tasks.get(taskId);
-      if (projectId === undefined && parentTaskId === undefined) return task;
-      const destination = projectId ?? task.projectEntityId;
-      // A task that changes project leaves its old parent behind unless a new one is named.
-      let parent = parentTaskId;
-      if (parent === undefined)
-        parent = destination === task.projectEntityId ? task.parentTaskEntityId : null;
-      await tasks.move(taskId, task.projectEntityId, destination, parent);
-      return tasks.get(taskId);
+      return ctx.transaction(async (tx) => {
+        const tasks = taskRepository(tx);
+        const { projectId, parentTaskId, labelIds, ...fields } = changes;
+        const task =
+          Object.keys(fields).length > 0
+            ? await tasks.update(taskId, {
+                ...fields,
+                assigneeActorEntityId: await resolveActor(tx, identity, fields.assigneeActorId),
+              })
+            : await tasks.get(taskId);
+        if (projectId === undefined && parentTaskId === undefined)
+          return labelIds === undefined ? task : tasks.update(taskId, { labelIds });
+        const destination = projectId ?? task.projectEntityId;
+        // A task that changes project leaves its old parent behind unless a new one is named.
+        let parent = parentTaskId;
+        if (parent === undefined)
+          parent = destination === task.projectEntityId ? task.parentTaskEntityId : null;
+        await tasks.move(taskId, task.projectEntityId, destination, parent);
+        return labelIds === undefined
+          ? tasks.get(taskId)
+          : tasks.update(taskId, { labelIds }, destination);
+      });
     },
-    createProject({ name, description }: Omit<McpInput<"create_project">, "requestId">) {
-      return projects.create({ name, description });
+    createProject({
+      name,
+      description,
+      taskLabels,
+    }: Omit<McpInput<"create_project">, "requestId">) {
+      return projects.create({ name, description, taskLabels });
     },
     async updateProject({ projectId, changes }: Omit<McpInput<"update_project">, "requestId">) {
       return ctx.transaction(async (tx) => {
@@ -69,6 +79,7 @@ export function agentActions(ctx: RepositoryContext, identity: SessionIdentity, 
         return repository.update(projectId, {
           name: changes.name ?? current.name,
           description: changes.description ?? current.description,
+          taskLabelChanges: changes.taskLabelChanges,
         });
       });
     },
@@ -77,8 +88,6 @@ export function agentActions(ctx: RepositoryContext, identity: SessionIdentity, 
       message: {
         conversationId: string;
         threadId?: string;
-        /** Set with no threadId: the message starts the thread of a background turn. */
-        startsAgentThread?: true;
         body: string;
         requestId: string;
         originTurnId: string;

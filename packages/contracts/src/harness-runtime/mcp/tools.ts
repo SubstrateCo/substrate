@@ -47,9 +47,34 @@ export interface ToolDescriptor {
  */
 export type ToolOutputPolicy = "offload" | "inline";
 
+/** Why the runtime did not read a session file. */
+export type FileReadFailure =
+  | "not-found"
+  | "outside-folders"
+  | "not-a-file"
+  | "symlink"
+  | "empty"
+  | "too-large"
+  | "changed";
+
+/** A refused file read. `folders` are the absolute folders the session may read a file from. */
+export class FileReadError extends Error {
+  override readonly name = "FileReadError";
+  constructor(
+    readonly reason: FileReadFailure,
+    readonly folders: readonly string[],
+  ) {
+    super(`File read refused: ${reason}.`);
+  }
+}
+
 /** One tool call on a session's lease, during a bound turn. */
 export interface ToolCall<Binding> {
-  /** Reads one bounded regular file from this session's folder; never follows symlinks. */
+  /**
+   * Reads one bounded regular file from the session's working folder or its own folder; never
+   * follows symlinks. A relative path starts at the working folder. Throws FileReadError for a
+   * file it refuses.
+   */
   readFile?: (path: string, maxBytes: number) => Promise<{ filename: string; bytes: Uint8Array }>;
   tool: string;
   /** The output of the tool's input schema. */

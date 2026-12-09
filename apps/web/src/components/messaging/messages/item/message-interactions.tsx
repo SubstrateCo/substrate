@@ -101,7 +101,6 @@ export function MessageReactions({
   onViewAll: (emoji: string, trigger: HTMLButtonElement | null) => void;
 }) {
   const replies = onThread ? message.replyCount : 0;
-  const repliesLabel = `${replies} ${replies === 1 ? "reply" : "replies"}`;
   if (!message.reactions.length && !replies) return null;
   return (
     <div className="mt-1 flex flex-wrap items-center gap-1">
@@ -116,22 +115,37 @@ export function MessageReactions({
           />
         </span>
       ))}
-      {!!replies && (
-        <Button
-          type="button"
-          size="xs"
-          variant="link"
-          aria-label={unreadReplies ? `${repliesLabel}, ${unreadReplies} new` : undefined}
-          onClick={() => onThread?.(message.id)}
-        >
-          <MessageSquare aria-hidden="true" />
-          <span className="tabular-nums">{repliesLabel}</span>
-          {!!unreadReplies && (
-            <CountBadge aria-hidden>{`${badgeCount(unreadReplies)} new`}</CountBadge>
-          )}
-        </Button>
+      {onThread && (
+        <MessageRepliesLink message={message} onThread={onThread} unreadReplies={unreadReplies} />
       )}
     </div>
+  );
+}
+
+export function MessageRepliesLink({
+  message,
+  onThread,
+  unreadReplies = 0,
+}: {
+  message: ApiMessage;
+  onThread: (id: string) => void;
+  unreadReplies?: number;
+}) {
+  const replies = message.replyCount;
+  if (!replies) return null;
+  const repliesLabel = `${replies} ${replies === 1 ? "reply" : "replies"}`;
+  return (
+    <Button
+      type="button"
+      size="xs"
+      variant="link"
+      aria-label={unreadReplies ? `${repliesLabel}, ${unreadReplies} new` : undefined}
+      onClick={() => onThread(message.id)}
+    >
+      <MessageSquare aria-hidden="true" />
+      <span className="tabular-nums">{repliesLabel}</span>
+      {!!unreadReplies && <CountBadge aria-hidden>{`${badgeCount(unreadReplies)} new`}</CountBadge>}
+    </Button>
   );
 }
 

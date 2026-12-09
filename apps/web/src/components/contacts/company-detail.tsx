@@ -19,6 +19,7 @@ import {
   RecordDetailLoading,
 } from "@/components/records/detail/record-detail-view";
 import { crmResource } from "@/components/records/detail/record-resource";
+import { useFollowUpIds, useFollowUpsEnabled } from "@/components/records/detail/use-follow-ups";
 import { RelatedPanel } from "@/components/records/related/related-panel";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { companyOptions } from "@/queries/contacts/options";
@@ -29,7 +30,13 @@ import { useRecordSectionsPending } from "@/queries/records/detail-readiness";
 export function CompanyDetail({ entityId }: { entityId: string }) {
   const { organizationId } = useWorkspaceScope();
   const query = useQuery(companyOptions(organizationId, entityId));
-  const sectionsPending = useRecordSectionsPending(organizationId, entityId);
+  const followUps = useFollowUpsEnabled();
+  const sectionsPending = useRecordSectionsPending(organizationId, entityId, true, true, {
+    discussion: true,
+    relatedContext: true,
+    followUps,
+  });
+  const followUpIds = useFollowUpIds(entityId);
   const timeline = useQuery({
     ...crmTimelineOptions(organizationId, entityId, "participants", null),
     retryOnMount: false,
@@ -73,7 +80,8 @@ export function CompanyDetail({ entityId }: { entityId: string }) {
       >
         <RelatedPanel
           entityId={entityId}
-          canEdit={capabilities.canEdit}
+          show="structure"
+          structureTitle="People and deals"
           renderStructureDescription={(record) => {
             const entry = contacts.find(({ contact }) => contact.entityId === record.entityId);
             return (
@@ -94,6 +102,12 @@ export function CompanyDetail({ entityId }: { entityId: string }) {
         />
         <RecordDiscussion entityId={entityId} archived={archived} />
         <WorkDiscussions entityId={entityId} sourceType="company" />
+        <RelatedPanel
+          entityId={entityId}
+          show="links"
+          canEdit={capabilities.canEdit}
+          excludeLinkIds={followUpIds}
+        />
         <RecordActivity entityId={entityId} />
       </RecordDetailView>
       {dialog && (

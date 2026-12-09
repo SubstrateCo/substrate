@@ -7,6 +7,7 @@ import {
   type ToolServerIdentity,
 } from "@substrate/contracts/harness-runtime";
 
+import { runtimeLimits } from "../limits.ts";
 import { readSessionFile, saveDownload, type SavedDownload } from "../session-files/files.ts";
 import { offloadOutput } from "../session-files/offload.ts";
 import { closeServer, listenOnLoopback } from "./loopback.ts";
@@ -16,13 +17,29 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 
+const {
+  leaseIdleTtlMs,
+  requestTimeoutMs,
+  headersTimeoutMs,
+  requestMaxBytes,
+  errorMaxCharacters,
+  leaseTokenBytes,
+} = runtimeLimits.mcp;
+
 export interface McpLeaseOptions {
   organizationId: string;
   agentId: string;
   sessionId: string;
   tools: readonly string[];
   folder: string;
+  /**
+   * Where the session works when that is not `folder`. Tools may read files from both; the
+   * runtime writes only into `folder`.
+   */
+  workingFolder?: string;
 }
+
+type McpLog = (event: string, fields: Record<string, string | number | boolean | null>) => void;
 
 /** A tools/call result. Both MCP SDK generations accept this shape. */
 export type McpToolResult = {
@@ -87,8 +104,6 @@ function mcpToolConfig(tool: ToolDescriptor) {
   };
 }
 
-const leaseIdleTtlMs = 24 * 60 * 60 * 1000;
-
 interface LeaseState<Binding> {
   options: McpLeaseOptions;
   expires: number;
@@ -145,12 +160,28 @@ async function callTool<Binding>(
   live: () => boolean,
   name: string,
   input: JsonObject,
+  log: McpLog,
 ): Promise<McpToolResult> {
+  const started = Date.now();
+  const { organizationId, agentId, sessionId, folder, workingFolder } = lease.options;
+  // Failures only: the owner's device keeps no record of calls that worked.
+  const failed = (event: string, level: string, cause: { error: string } | { code: string }) =>
+    log(event, {
+      level,
+      tool: name,
+      turnId: lease.context?.turnId ?? null,
+      ms: Date.now() - started,
+      ...cause,
+      organizationId,
+      agentId,
+      sessionId,
+    });
   try {
     if (!live()) throw new Error("Credential revoked or expired");
     if (!lease.options.tools.includes(name)) throw new Error("Tool not offered on this lease");
     const turn = lease.context;
-    const { organizationId, agentId, sessionId, folder } = lease.options;
+    // The turn's own sequence map: a later bind must not renumber this turn's files.
+    const outputs = lease.outputs;
     if (!turn)
       return {
         isError: true,
@@ -175,11 +206,13 @@ async function callTool<Binding>(
       readFile: (path, maxBytes) => {
         if (!live() || lease.context !== turn)
           throw new Error("The file read belongs to an inactive turn.");
-        return readSessionFile(folder, path, maxBytes);
+        return readSessionFile(workingFolder ? [workingFolder, folder] : [folder], path, maxBytes);
       },
     });
     if (!live()) throw new Error("Credential revoked or expired");
-    if (!result.success)
+    if (!result.success) {
+      // The code only: a message can carry workspace content.
+      failed("mcp.tool.rejected", "warn", { code: result.error.code });
       return {
         isError: true,
         content: [
@@ -189,32 +222,45 @@ async function callTool<Binding>(
           },
         ],
       };
+    }
     const file = await fileResult(result, folder, turn.turnId);
     if (file) return file;
     const { data } = result;
     const policy = provider.outputPolicy(name);
-    const sequence = (lease.outputs.get(name) ?? 0) + 1;
+    const sequence = (outputs.get(name) ?? 0) + 1;
+    // Reserve before the write so a concurrent call of the same tool gets another file.
+    if (policy === "offload") outputs.set(name, sequence);
     const offloaded =
       policy === "offload"
         ? await offloadOutput(folder, turn.turnId, name, sequence, data, provider.pagingFields)
         : undefined;
     if (!offloaded) return jsonResult(data);
-    lease.outputs.set(name, sequence);
     // Code that calls the tool reads the whole result; a model reading text gets the summary.
     return {
       structuredContent: data,
       content: [{ type: "text", text: JSON.stringify(offloaded) }],
     };
-  } catch {
+  } catch (error) {
+    // The agent sees only "unavailable"; the cause is kept here for the owner.
+    failed("mcp.tool.failed", "error", {
+      error: (error instanceof Error ? error.message : String(error)).slice(0, errorMaxCharacters),
+    });
     return unavailable;
   }
 }
 
 export async function createStartupMcp<Binding>(
   provider: ToolProvider<Binding>,
-  options: { leaseTtlMs?: number } = {},
+  options: { leaseTtlMs?: number; log?: McpLog } = {},
 ) {
   const ttl = options.leaseTtlMs ?? leaseIdleTtlMs;
+  const log: McpLog = (event, fields) => {
+    try {
+      options.log?.(event, fields);
+    } catch {
+      // Diagnostics must never change a tool call's outcome.
+    }
+  };
   const leases = new Map<string, LeaseState<Binding>>();
   const valid = (lease: LeaseState<Binding>) =>
     lease.context !== undefined || lease.expires > Date.now();
@@ -258,7 +304,7 @@ export async function createStartupMcp<Binding>(
       // here would drain Node's stream while mcp.connect() is awaited.
       for await (const chunk of request) {
         bytes += chunk.length;
-        if (bytes > 1024 * 1024) {
+        if (bytes > requestMaxBytes) {
           response.writeHead(413).end();
           return;
         }
@@ -295,13 +341,13 @@ export async function createStartupMcp<Binding>(
       await mcp.close();
     }
   });
-  server.requestTimeout = 30_000;
-  server.headersTimeout = 10_000;
+  server.requestTimeout = requestTimeoutMs;
+  server.headersTimeout = headersTimeoutMs;
   const port = await listenOnLoopback(server, 0, "MCP loopback listener failed");
   authority = `127.0.0.1:${port}`;
   return {
     issue(options: McpLeaseOptions): McpLease<Binding> {
-      const token = randomBytes(32).toString("hex");
+      const token = randomBytes(leaseTokenBytes).toString("hex");
       const discovery = toolDiscovery(provider, options.tools);
       const tools = [...discovery.operations.keys()];
       const live = () => leases.get(token) === state && valid(state);
@@ -335,9 +381,9 @@ export async function createStartupMcp<Binding>(
                 return jsonResult(discoverTools(discovery.operations, input));
               if (name === discovery.execute) {
                 const selected = selectedOperation(discovery.operations, input);
-                return callTool(state, provider, live, selected.name, selected.input);
+                return callTool(state, provider, live, selected.name, selected.input, log);
               }
-              return callTool(state, provider, live, name, input);
+              return callTool(state, provider, live, name, input, log);
             } catch (error) {
               return toolError(
                 "INVALID_INPUT",
@@ -359,7 +405,7 @@ export async function createStartupMcp<Binding>(
         endpoint: state.endpoint,
         bind(context) {
           state.context = context;
-          state.outputs.clear();
+          state.outputs = new Map<string, number>();
         },
         unbind() {
           state.context = undefined;

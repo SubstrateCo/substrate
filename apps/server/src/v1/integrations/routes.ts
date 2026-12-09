@@ -23,6 +23,16 @@ export function createIntegrationRoutes(service: IntegrationService, scopes: Sco
             await service.createGoogleLinkTicket(c.var.scope, c.req.valid("json").product),
           ),
       )
+      .post(
+        "/google/browser-link-tickets",
+        v("json", googleLinkTicketInput),
+        scopes.identity(),
+        async (c) =>
+          respond(
+            c,
+            await service.createBrowserGoogleLinkTicket(c.var.scope, c.req.valid("json").product),
+          ),
+      )
       // A top-level browser navigation: no session cookie or Origin. The ticket is the credential.
       .get("/google/link/start", v("query", googleLinkStartQuery), async (c) => {
         setHtmlPageHeaders(c);

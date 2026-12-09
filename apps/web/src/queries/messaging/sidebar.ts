@@ -1,3 +1,5 @@
+import { compareSidebarOrder, placeInSidebarOrder } from "@substrate/contracts/messaging/sidebar";
+
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
@@ -11,6 +13,7 @@ import {
   hideConversation,
   listSidebarSections,
   moveToSidebarSection,
+  placeInSidebar,
   renameSidebarSection,
   reorderSidebarSections,
 } from "@/api/messaging/sidebar";
@@ -35,13 +38,48 @@ function placeConversation(
   sectionId: string | null,
 ) {
   client.setQueryData<Conversation[]>(queryKeys.conversationList(organizationId), (list) =>
-    list?.map((conversation) =>
-      conversation.id === conversationId
-        ? { ...conversation, sidebarSectionId: sectionId }
-        : conversation,
-    ),
+    list?.map((conversation) => {
+      if (conversation.id !== conversationId) return conversation;
+      // A conversation that changes section goes to the end of its new one.
+      const sidebarSortKey =
+        (conversation.sidebarSectionId ?? null) === sectionId ? conversation.sidebarSortKey : null;
+      return { ...conversation, sidebarSectionId: sectionId, sidebarSortKey };
+    }),
   );
 }
+
+/** Shows a conversation in its new place at once, with the keys the server writes. */
+function orderConversation(
+  client: ReturnType<typeof useQueryClient>,
+  organizationId: string,
+  { conversationId, sectionId, afterConversationId }: Placement,
+) {
+  client.setQueryData<Conversation[]>(queryKeys.conversationList(organizationId), (list) => {
+    if (!list) return list;
+    const section = list
+      .filter(
+        (conversation) =>
+          conversation.joined &&
+          !conversation.subject &&
+          (conversation.sidebarSectionId ?? null) === sectionId,
+      )
+      .sort(compareSidebarOrder);
+    const keys = placeInSidebarOrder(section, conversationId, afterConversationId);
+    if (!keys) return list;
+    return list.map((conversation) => {
+      const sidebarSortKey = keys.get(conversation.id);
+      if (conversation.id === conversationId)
+        return { ...conversation, sidebarSectionId: sectionId, sidebarSortKey: sidebarSortKey! };
+      return sidebarSortKey ? { ...conversation, sidebarSortKey } : conversation;
+    });
+  });
+}
+
+type Placement = {
+  conversationId: string;
+  sectionId: string | null;
+  afterConversationId: string | null;
+};
 
 /**
  * Every sidebar write hints the person's own devices, this one included, which then read the list
@@ -117,6 +155,11 @@ export function useSidebarSectionActions(organizationId: string) {
       placeConversation(client, organizationId, conversationId, sectionId),
     onSettled: (_result, error) => settle(error),
   });
+  const place = useMutation({
+    mutationFn: (input: Placement) => placeInSidebar({ data: { organizationId, ...input } }),
+    onMutate: (input) => orderConversation(client, organizationId, input),
+    onSettled: (_result, error) => settle(error),
+  });
   const hide = useMutation({
     mutationFn: (input: { conversationId: string; hidden: boolean }) =>
       hideConversation({ data: { organizationId, ...input } }),
@@ -143,5 +186,5 @@ export function useSidebarSectionActions(organizationId: string) {
             invalidateReadState(client, organizationId, { moved: true, cleared: true }),
           ]),
   });
-  return { create, rename, remove, reorder, move, hide };
+  return { create, rename, remove, reorder, move, place, hide };
 }

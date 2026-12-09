@@ -13,10 +13,17 @@ import {
   type AcpPeer,
   type OpenAcpPeer,
 } from "../acp/api.ts";
-import type { AcpDiagnosticLog } from "../acp/connection/diagnostics.ts";
+import {
+  diagnosticError,
+  diagnosticLog,
+  type AcpDiagnosticLog,
+} from "../acp/connection/diagnostics.ts";
 import { requireAgent } from "../acp/detect/detect.ts";
 import { openAcpPeer } from "../acp/index.ts";
 import { HarnessError } from "../errors.ts";
+import { runtimeLimits } from "../limits.ts";
+
+const { discoveryTimeoutMs, authMethodLimit } = runtimeLimits.discovery;
 
 function acpModels(options: AcpConfigOption[]): HarnessModel[] {
   const option = options.find((entry) => entry.category === "model" && entry.type === "select");
@@ -31,7 +38,7 @@ function acpModels(options: AcpConfigOption[]): HarnessModel[] {
 
 function acpAuth(peer: Pick<AcpPeer, "authMethods" | "capabilities">) {
   return {
-    methods: peer.authMethods.slice(0, 20).map((method) => {
+    methods: peer.authMethods.slice(0, authMethodLimit).map((method) => {
       const entry: HarnessAuthMethod = { id: method.id, name: method.name, type: method.type };
       if (method.description) entry.description = method.description;
       return entry;
@@ -92,21 +99,25 @@ export async function discoverAcpModels(
 export async function discoverModels(
   harness: HarnessKind,
   directory: string,
-  signal: AbortSignal = AbortSignal.timeout(30_000),
+  signal: AbortSignal = AbortSignal.timeout(discoveryTimeoutMs),
   log?: AcpDiagnosticLog,
 ): Promise<HarnessModelCatalog> {
   try {
     const catalog = await discoverAcpModels(
       harness,
       directory,
-      AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+      AbortSignal.any([signal, AbortSignal.timeout(discoveryTimeoutMs)]),
       {
         openPeer: (launch, options) => openAcpPeer(launch, { ...options, log }),
         requireAgent,
       },
     );
     return harnessModelCatalogSchema.parse({ harness, ...catalog });
-  } catch {
+  } catch (error) {
+    diagnosticLog(log, { harness })("acp.discovery.failed", {
+      level: "error",
+      ...diagnosticError(error),
+    });
     return { harness, status: "unavailable", models: [] };
   }
 }

@@ -77,7 +77,7 @@ const unknownSubscription =
   "You have no subscription with this ID. list_subscriptions shows your subscriptions.";
 
 function subscriptionResult(view: SubscriptionView): McpOutput<"update_subscription"> {
-  // A conversation subscription hears every message; it has no kinds of events.
+  // A conversation subscription has no record-event kinds.
   const kinds: readonly EventGroup[] = view.scope === "conversation" ? [] : eventGroups;
   return {
     subscriptionId: view.id,
@@ -92,6 +92,7 @@ function subscriptionResult(view: SubscriptionView): McpOutput<"update_subscript
       kind: view.scopeConversation.kind,
       name: view.scopeConversation.title,
     },
+    threadId: view.scopeThreadId,
     recordTypes: view.entityTypes,
     events: view.groups.filter((group) => kinds.includes(group)),
     notDelivered: kinds.flatMap((group) =>
@@ -103,6 +104,7 @@ function subscriptionResult(view: SubscriptionView): McpOutput<"update_subscript
     pauseReason: view.pauseReason,
     createdBy: view.createdBy,
     instructions: view.instructions,
+    destination: view.destination,
     figures: view.figures,
     lastEventAt: view.lastEventAt,
     lastFiredAt: view.lastFiredAt,
@@ -182,8 +184,8 @@ export function mcpAgentWorkTools(
       return { cancelled: true as const };
     },
     async subscribe(input: McpInput<"subscribe">): Promise<McpOutput<"subscribe">> {
-      // Agents reply only in threads: a subscription made in the owner's direct conversation
-      // reports in the thread where the owner asked, not at the conversation's top level.
+      // A subscription made in the owner's direct conversation reports in the thread where the
+      // owner asked: its reports continue that request.
       const asked = turn.sessionKind === "dm" && turn.origin?.threadId ? turn.origin : undefined;
       const { subscription, created } = await createSubscription(
         db,
@@ -193,10 +195,11 @@ export function mcpAgentWorkTools(
           recordId: input.recordId,
           recordTypes: input.recordTypes,
           conversationId: input.conversationId,
+          threadId: input.threadId,
           groups: input.events,
           changedFields: input.changedFields,
           instructions: input.instructions,
-          destination: asked,
+          destination: input.destination ?? asked,
         },
         "agent",
       );
@@ -207,7 +210,7 @@ export function mcpAgentWorkTools(
       const changes = { ...rest, groups: events };
       if (Object.values(changes).every((value) => value === undefined))
         throw new ValidationError(
-          "Supply at least one of instructions, events, changedFields and paused.",
+          "Supply at least one of instructions, events, changedFields, threadId and paused.",
         );
       const updated = await updateSubscription(
         db,

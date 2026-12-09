@@ -91,6 +91,7 @@ const ignore = () => {};
  * changed outside Substrate are read again within this time.
  */
 const skillScanBackstopMs = 60 * 60_000;
+const skillUpdateCheckIntervalMs = 60_000;
 
 export function createHarnessController(options: {
   backend: string;
@@ -367,7 +368,7 @@ export function createHarnessController(options: {
           else configured.add(configuration.organizationId);
         }
         if (!updateTimer) {
-          updateTimer = setInterval(() => void scheduledUpdates(), 60_000);
+          updateTimer = setInterval(() => void scheduledUpdates(), skillUpdateCheckIntervalMs);
           updateTimer.unref();
         }
         return { connected: true, organizationId: auth.organizationId };

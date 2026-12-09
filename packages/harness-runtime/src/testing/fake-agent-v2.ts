@@ -17,6 +17,7 @@ import {
   type SessionConfigOption,
   type ToolCallUpdate,
   type AgentContext,
+  type BackgroundWork,
   type ElicitationSchema,
   type PromptResponse,
   type SessionUpdate,
@@ -30,11 +31,29 @@ export interface FakeV2Options {
   configOptions?: SessionConfigOption[];
   holdPrompts?: boolean;
   honorCancelRequest?: boolean;
+  /** The background list on the idle that ends each run. */
+  idleBackground?: BackgroundWork[];
 }
 
 export type FakeV2Step =
   | { toolUpdate: ToolCallUpdate }
-  | { message: { id: string; text: string | null } };
+  | { message: { id: string; text: string | null } }
+  | { state: StateUpdate }
+  | { waitForRelease: true };
+
+/** Holds waitForRelease steps until the test releases them. */
+export function fakeGate() {
+  let opened = Promise.withResolvers<void>();
+  return {
+    wait: () => opened.promise,
+    release: () => {
+      opened.resolve();
+      opened = Promise.withResolvers<void>();
+    },
+  };
+}
+
+export type FakeGate = ReturnType<typeof fakeGate>;
 
 export interface FakeV2Answers {
   permission: RequestPermissionResponse;
@@ -44,6 +63,8 @@ export interface FakeV2Answers {
 interface Run {
   sessionId: string;
   cancelled: boolean;
+  /** A scripted idle ended the run's foreground work; later steps are background follow-up. */
+  foregroundIdle: boolean;
   requests: AbortController;
   cancel(): void;
   steer(): void;
@@ -81,6 +102,7 @@ export function fakeAgentAppV2(
   record: FakeAgentRecord,
   exit: (code: number) => void,
   changed: FakeRecordChanged,
+  gate: FakeGate = fakeGate(),
 ) {
   const options = script.v2 ?? {};
   let authed = !script.requireAuth;
@@ -173,7 +195,13 @@ export function fakeAgentAppV2(
       });
     else if ("notice" in entry)
       await send(client, sessionId, { sessionUpdate: "notice", ...entry.notice });
-    else if ("permission" in entry) {
+    else if ("state" in entry) {
+      run.foregroundIdle = entry.state.state === "idle";
+      await state(client, sessionId, entry.state);
+    } else if ("waitForRelease" in entry) {
+      wait("waitForRelease");
+      await Promise.race([gate.wait(), run.stopped]);
+    } else if ("permission" in entry) {
       await state(client, sessionId, { state: "requires_action" });
       try {
         record.permissions.push(
@@ -239,6 +267,7 @@ export function fakeAgentAppV2(
     const run: Run = {
       sessionId,
       cancelled: false,
+      foregroundIdle: false,
       requests: new AbortController(),
       cancel: () => {
         run.cancelled = true;
@@ -259,14 +288,12 @@ export function fakeAgentAppV2(
         });
       }
       running = undefined;
-      await state(
-        client,
-        sessionId,
-        idleState(
-          run.cancelled ? "cancelled" : (script.stopReason ?? "end_turn"),
-          script.promptUsage,
-        ),
+      const idle = idleState(
+        run.cancelled ? "cancelled" : (script.stopReason ?? "end_turn"),
+        script.promptUsage,
       );
+      if (options.idleBackground) idle.background = options.idleBackground;
+      await state(client, sessionId, idle);
       const next = options.honorCancelRequest ? undefined : held.shift();
       if (next) {
         const messageId = await insert(client, next.sessionId, next.text);
@@ -420,6 +447,7 @@ export function fakeAgentAppV2(
     .onNotification("session/cancel", ({ params }) => {
       log("session/cancel", params);
       dropHeld();
-      running?.cancel();
+      // A cancel stops foreground work only: with the foreground idle, nothing changes.
+      if (!running?.foregroundIdle) running?.cancel();
     });
 }

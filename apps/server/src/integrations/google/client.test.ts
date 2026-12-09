@@ -55,6 +55,72 @@ const reasons = (...values: string[]) => ({
   error: { errors: values.map((reason) => ({ reason })) },
 });
 
+test("a rejected access token refreshes once and retries with the new token", async () => {
+  const tokens: (string | null)[] = [];
+  let refreshes = 0;
+  const google = createGoogleClient({
+    token: "expired",
+    product: "calendar",
+    refreshToken: async () => {
+      refreshes++;
+      return "fresh";
+    },
+    fetch: async (_url, init) => {
+      tokens.push(new Headers(init.headers).get("authorization"));
+      return tokens.length === 1
+        ? Response.json(reasons("authError"), { status: 401 })
+        : Response.json({ calendars: ["work"] });
+    },
+  });
+  expect(await google.get(url, json)).toEqual({ calendars: ["work"] });
+  expect(tokens).toEqual(["Bearer expired", "Bearer fresh"]);
+  expect(refreshes).toBe(1);
+});
+
+test("a second 401 after refresh stays retryable and cannot loop or demand reconnect", async () => {
+  let requests = 0;
+  let refreshes = 0;
+  const google = createGoogleClient({
+    token: "expired",
+    product: "calendar",
+    refreshToken: async () => {
+      refreshes++;
+      return "fresh";
+    },
+    fetch: async () => {
+      requests++;
+      return Response.json(reasons("authError"), { status: 401 });
+    },
+  });
+  expect(await failure(google.get(url, json))).toMatchObject({
+    errorCode: "provider_unauthorized",
+  });
+  expect(requests).toBe(2);
+  expect(refreshes).toBe(1);
+});
+
+test("a 401 recovery preserves the difference between a refresh outage and a revoked grant", async () => {
+  for (const error of [
+    new GoogleUnavailable("credential_unavailable", "Unavailable."),
+    new GoogleReauthRequired(),
+  ]) {
+    let requests = 0;
+    const google = createGoogleClient({
+      token: "expired",
+      product: "calendar",
+      refreshToken: async () => {
+        throw error;
+      },
+      fetch: async () => {
+        requests++;
+        return Response.json(reasons("authError"), { status: 401 });
+      },
+    });
+    expect(await failure(google.get(url, json))).toBe(error);
+    expect(requests).toBe(1);
+  }
+});
+
 describe("Google failures", () => {
   const classify = async (reply: Exclude<Reply, "network">) => {
     const error = await failure(

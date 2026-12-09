@@ -28,7 +28,7 @@ export interface MotionParams {
   y: number;
 }
 
-interface MotionSpec {
+export interface MotionSpec {
   duration: number;
   delta(p: number, params: MotionParams): PoseDelta;
 }

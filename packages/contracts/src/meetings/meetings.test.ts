@@ -1,4 +1,4 @@
-import { meetingQualityInput, meetingSubscribeInput } from "./meetings";
+import { meetingHeartbeatInput, meetingQualityInput, meetingSubscribeInput } from "./meetings";
 import { expect, test } from "bun:test";
 
 const participant = {
@@ -8,6 +8,19 @@ const participant = {
   participantId: crypto.randomUUID(),
   connectionId: crypto.randomUUID(),
 };
+
+test("meeting source status is explicit and missing or invalid states cannot become enabled", () => {
+  const heartbeat = { ...participant, receiveAudio: true, receiveVideo: true, receiveScreen: true };
+  expect(meetingHeartbeatInput.safeParse(heartbeat).success).toBe(false);
+  expect(
+    meetingHeartbeatInput.safeParse({
+      ...heartbeat,
+      sources: { microphone: true, camera: "on", screen: false },
+    }).success,
+  ).toBe(false);
+  const sources = { microphone: false, camera: true, screen: false };
+  expect(meetingHeartbeatInput.parse({ ...heartbeat, sources }).sources).toEqual(sources);
+});
 
 test("subscription quality defaults to high and low tracks must be requested", () => {
   const trackId = crypto.randomUUID();

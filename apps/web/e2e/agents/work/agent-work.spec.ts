@@ -27,7 +27,7 @@ test("agent answers, messages and task activity keep their state, attribution an
   const owner = actors.sender;
   let user = await client(owner);
 
-  await test.step("an undelivered native answer stays visible after the agent stops waiting", async () => {
+  await test.step("a native answer that arrives after the agent stops waiting does not reopen the request", async () => {
     const agent = await createAgent(owner);
     const channel = await conversation(owner);
     await addAgent(owner, channel.id, agent.id);
@@ -61,7 +61,7 @@ test("agent answers, messages and task activity keep their state, attribution an
     await visit(user, channel.id);
     const card = user.page.getByRole("region", { name: "Allow reading files?", exact: true });
     await card.getByRole("button", { name: "Allow once", exact: true }).click();
-    await expect(user.page.getByText("· Answered: Allow once", { exact: true })).toBeVisible();
+    await expect(card).toHaveCount(0);
     const closed = await owner.request.post("/api/v1/agent-work/device/requests/close", {
       headers,
       data: {
@@ -71,12 +71,6 @@ test("agent answers, messages and task activity keep their state, attribution an
       },
     });
     expect(closed.ok(), await closed.text()).toBe(true);
-    await expect(
-      user.page.getByText(
-        "· Your answer arrived after the agent stopped waiting · Answered: Allow once",
-        { exact: true },
-      ),
-    ).toBeVisible();
     await expect(card).toHaveCount(0);
     await expect(user.page.getByRole("link", { name: "Agents, needs you" })).toHaveCount(0);
   });
@@ -105,6 +99,8 @@ test("agent answers, messages and task activity keep their state, attribution an
     });
     await visit(user, undefined, "/tasks", { projectId: created.entityId, taskId: task.id });
     const activity = user.page.getByRole("region", { name: "Task activity", exact: true });
+    // Activity starts folded in record panels.
+    await activity.getByRole("button", { name: "Activity", exact: true }).click();
     await expect(activity.getByText("Agent", { exact: true }).first()).toBeVisible();
     await expect(
       user.page.getByRole("link", {
@@ -190,8 +186,8 @@ test("the owner answers an agent's question from another window; members see onl
   await expect(inbox.page.getByRole("heading", { name: "Nothing needs you" })).toBeVisible();
   await expect(inbox.page.getByRole("link", { name: "Agents", exact: true })).toBeVisible();
 
-  await expect(pane.getByText("Answered: Blue")).toBeVisible();
   await expect(card).toHaveCount(0);
+  await expect(pane.getByText(/Answered:/)).toHaveCount(0);
 
   await expect(memberPane.getByText(/Answered:/)).toHaveCount(0);
 });

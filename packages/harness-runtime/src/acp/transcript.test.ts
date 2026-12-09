@@ -1,7 +1,62 @@
+import type { HarnessEventBody } from "@substrate/contracts/harness-runtime";
+
+import type { EventScope } from "../adapters/types.ts";
 import { progressSummary } from "./progress.ts";
+import { AcpTranscript } from "./transcript.ts";
 import { updateV1 } from "./v1/events.ts";
 import { SessionUpdatesV2 } from "./v2/events.ts";
 import { expect, test } from "bun:test";
+
+test("ACP compaction lifecycle and failure details survive both protocol normalizers", () => {
+  for (const version of [1, 2]) {
+    const v2 = new SessionUpdatesV2();
+    const events: HarnessEventBody[] = [];
+    const transcript = new AcpTranscript({ emit: (body) => events.push(body) }, () => "session");
+    for (const status of ["in_progress", "failed", "cancelled", "completed"]) {
+      const raw = {
+        sessionUpdate: "compaction_update" as const,
+        compactionId: "compact-1",
+        status,
+        error: status === "failed" ? "Provider unavailable." : null,
+      };
+      const update = version === 1 ? updateV1(raw) : v2.reduce(raw);
+      if (update && update.type === "compaction") transcript.update(update);
+    }
+    expect(events).toEqual(
+      ["in_progress", "failed", "cancelled", "completed"].map((status) => ({
+        type: "compaction",
+        compactionId: "compact-1",
+        status,
+        error: status === "failed" ? "Provider unavailable." : null,
+      })),
+    );
+  }
+});
+
+test("the transcript flushes text before tools and emits each tool terminal event once", () => {
+  const events: { body: HarnessEventBody; scope?: EventScope }[] = [];
+  const transcript = new AcpTranscript(
+    { emit: (body, scope) => events.push({ body, scope }) },
+    () => "session",
+  );
+  transcript.update({ type: "text", text: "Hello ", messageId: "m1" });
+  transcript.update({ type: "text", text: "world", messageId: "m1" });
+  transcript.update({
+    type: "tool",
+    toolCallId: "t1",
+    created: true,
+    title: "Read",
+    status: "pending",
+  });
+  transcript.update({ type: "tool", toolCallId: "t1", created: false, status: "completed" });
+  transcript.update({ type: "tool", toolCallId: "t1", created: false, status: "completed" });
+  transcript.flush();
+  expect(events[0]).toEqual({ body: { type: "text", text: "Hello world" }, scope: "session" });
+  expect(events.filter((event) => event.body.type === "item.started")).toHaveLength(1);
+  expect(events.filter((event) => event.body.type === "item.completed")).toEqual([
+    { body: { type: "item.completed", itemId: "t1", status: "completed" }, scope: "session" },
+  ]);
+});
 
 test("v1 tool calls retain a short result summary and target", () => {
   const update = updateV1({

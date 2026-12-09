@@ -6,3 +6,17 @@ export function relationLabel(relation: string, direction?: "none" | "incoming" 
   const words = relation.replaceAll("_", " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
+
+/**
+ * The caption under a related row. In a section of one kind the icons already show the kind, so a
+ * caption that only names the kind, or a plain link, is dropped; a real relation stays.
+ */
+export function relationCaption(
+  record: { relation: string; direction?: "none" | "incoming" | "outgoing" },
+  kindLabel: string,
+  oneKind: boolean,
+) {
+  const label = relationLabel(record.relation, record.direction);
+  if (oneKind && (record.relation === "related_to" || label === kindLabel)) return undefined;
+  return label;
+}

@@ -138,12 +138,77 @@ test("an agent's turn ends in a cursor range come with their attempt's opening t
         createdAt: 5,
         opening: '<turn session="dm" kind="interactive">',
         status: "completed",
+        outcome: null,
+        work: false,
       },
     ],
   );
   expect(
     await store.events.finishedForAgent("org-1", run.userAgentId, { after: through, through }),
   ).toEqual([]);
+});
+
+test("reflection work flags use structured events in the unreviewed attempt, with no transcript bodies", async () => {
+  const { store, measure } = fixture;
+  const first = turnRun();
+  const second = { ...first, attempt: 2 };
+  const other = { ...turnRun(), userAgentId: "other" };
+  for (const [org, run] of [
+    ["org-1", first],
+    ["org-1", second],
+    ["org-1", other],
+    ["org-2", second],
+  ] as const)
+    await store.turnRuns.begin(org, run, 0);
+  const output = {
+    kind: "output" as const,
+    data: {
+      kind: "record" as const,
+      entityType: "task" as const,
+      id: "task",
+      createdAt: new Date(1).toISOString(),
+    },
+  };
+  await store.events.append("org-1", first, [output], 1);
+  const after = await store.events.cursor("org-1", first.userAgentId);
+  await store.events.append("org-1", other, [output], 2);
+  await store.events.append("org-2", second, [output], 2);
+  const end = {
+    kind: "turn_finished" as const,
+    data: { status: "completed" as const, outcome: null },
+  };
+  await store.events.append(
+    "org-1",
+    second,
+    [{ kind: "text", data: { text: "request error output" } }, end],
+    3,
+  );
+  const through = await store.events.cursor("org-1", first.userAgentId);
+  const checked = await measure(() =>
+    store.events.finishedForAgent("org-1", first.userAgentId, { after, through }),
+  );
+  expect(checked.statements).toHaveLength(3);
+  expect(checked.result).toEqual([expect.objectContaining({ attempt: 2, work: false })]);
+  await store.events.append(
+    "org-1",
+    second,
+    [{ kind: "request", data: { requestId: "request", kind: "question" } }, end],
+    4,
+  );
+  const latest = await store.events.cursor("org-1", first.userAgentId);
+  expect(
+    (
+      await store.events.finishedForAgent("org-1", first.userAgentId, {
+        after: through,
+        through: latest,
+      })
+    ).map((row) => row.work),
+  ).toEqual([true]);
+  expect(
+    (await store.events.finishedForAgent("org-1", first.userAgentId, { after, through })).map(
+      (row) => row.work,
+    ),
+  ).toEqual([false]);
 });
 
 test("a failed append leaves the turn's numbering gapless", async () => {

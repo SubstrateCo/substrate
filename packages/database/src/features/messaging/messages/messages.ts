@@ -213,11 +213,6 @@ export async function sendMessageAs(
     requestId?: string;
     /** The agent turn that published this reply. Agents only. */
     originTurnId?: string;
-    /**
-     * A background turn with no thread starts one in the agent's own direct conversation. Only the
-     * reply tool sets it, after it checked the turn and the conversation.
-     */
-    startsAgentThread?: true;
     attachmentFileIds?: string[];
     attachmentSources?: FileSource[];
     /**
@@ -230,10 +225,6 @@ export async function sendMessageAs(
   const { db: tx } = ctx;
   const { actor, authorName } = author;
   const { conversationId, body, threadId, requestId, originTurnId } = message;
-  if (actor.type === "agent" && !threadId && !message.startsAgentThread)
-    throw new ValidationError(
-      "Agents can only reply in threads, including in DMs. Set threadId to a root message in this conversation.",
-    );
   if (message.attachmentSources && (actor.type !== "agent" || message.attachmentFileIds))
     throw new ValidationError(
       "Attachment sources are only for agent replies, without attachmentFileIds.",

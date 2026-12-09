@@ -34,15 +34,6 @@ export function proposalResultLink(organizationId: string, request: AgentRequest
   return link && { link, label: `Open the ${recordNoun(receipt.entityType)}` };
 }
 
-export function proposalSourceLink(organizationId: string, request: AgentRequestView) {
-  const { place } = request;
-  if (place.access !== "visible") return undefined;
-  return {
-    link: messageLink(organizationId, place.conversationId, place.anchorMessageId ?? undefined),
-    label: place.conversationName,
-  };
-}
-
 export function outputLink(organizationId: string, output: TurnOutputView) {
   if (output.kind === "record")
     return agentRecordLink(organizationId, output.entityType, output.id);

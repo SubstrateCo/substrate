@@ -35,9 +35,12 @@ export interface ToolDefinition {
   /** Tool input is a JSON object; the MCP servers parse calls with it. */
   input: z.ZodType<JsonObject>;
   output: z.ZodType;
-  /** Messages and requests published by a successful call, named by fields in its output. */
+  /**
+   * Messages and requests published by a successful call, named by fields in its output. A
+   * message's `body` names the input field with its text, which the host keeps as turn evidence.
+   */
   publishes?: readonly (
-    | { kind: "message"; id: string; conversationId: string; threadId: string }
+    | { kind: "message"; id: string; conversationId: string; threadId: string; body?: string }
     | { kind: "request"; id: string; requestKind: "question" | "proposal" }
   )[];
   /**

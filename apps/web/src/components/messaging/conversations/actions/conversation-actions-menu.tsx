@@ -3,6 +3,8 @@ import {
   type NotificationLevel,
 } from "@substrate/contracts/notifications/preferences";
 
+import type { ReactNode } from "react";
+
 import { hasConversationActions } from "./use-conversation-actions";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { dropdownMenuKit, type MenuKit } from "@/components/layout/actions/menu-kit";
@@ -10,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { formatDateTime } from "@/lib/format/date";
@@ -39,9 +42,16 @@ export type ConversationActionItemsProps = {
   onSharing?: () => void;
 };
 
-export function ConversationActionsMenu(props: ConversationActionItemsProps) {
+export function ConversationActionsMenu({
+  leading,
+  ...props
+}: ConversationActionItemsProps & {
+  /** Header controls that the mobile header moves into this menu, above its own actions. */
+  leading?: ReactNode;
+}) {
   const { onIntent } = props;
-  if (!hasConversationActions(props)) return null;
+  const own = hasConversationActions(props);
+  if (!leading && !own) return null;
   return (
     <DropdownMenu onOpenChange={(open) => open && onIntent?.()}>
       <ActionTooltip label="Conversation actions">
@@ -57,6 +67,8 @@ export function ConversationActionsMenu(props: ConversationActionItemsProps) {
         </DropdownMenuTrigger>
       </ActionTooltip>
       <DropdownMenuContent align="end">
+        {leading}
+        {leading && own && <DropdownMenuSeparator />}
         <ConversationActionItems {...props} />
       </DropdownMenuContent>
     </DropdownMenu>

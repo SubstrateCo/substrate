@@ -30,22 +30,44 @@ export function ConversationLinks({
       <IconAction label="Shared links" onClick={() => setOpen(true)}>
         <Link2 />
       </IconAction>
-      <PageSheet open={open} onOpenChange={setOpen} label="Shared links">
-        <PageSheetHeader title="Shared links" />
-        <PageSheetBody className="flex flex-col">
-          {open && (
-            <ConversationLinksContent
-              key={conversationId}
-              conversationId={conversationId}
-              onMessage={(id) => {
-                setOpen(false);
-                onMessage(id);
-              }}
-            />
-          )}
-        </PageSheetBody>
-      </PageSheet>
+      <ConversationLinksSheet
+        conversationId={conversationId}
+        onMessage={onMessage}
+        open={open}
+        onOpenChange={setOpen}
+      />
     </>
+  );
+}
+
+/** The shared links sheet, for a menu item that opens it without the header button. */
+export function ConversationLinksSheet({
+  conversationId,
+  onMessage,
+  open,
+  onOpenChange: setOpen,
+}: {
+  conversationId: string;
+  onMessage: (messageId: string) => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <PageSheet open={open} onOpenChange={setOpen} label="Shared links">
+      <PageSheetHeader title="Shared links" />
+      <PageSheetBody className="flex flex-col">
+        {open && (
+          <ConversationLinksContent
+            key={conversationId}
+            conversationId={conversationId}
+            onMessage={(id) => {
+              setOpen(false);
+              onMessage(id);
+            }}
+          />
+        )}
+      </PageSheetBody>
+    </PageSheet>
   );
 }
 

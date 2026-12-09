@@ -1,6 +1,10 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import { conversationName } from "@substrate/contracts/messaging/conversations";
-import { canHideConversation, type SidebarSection } from "@substrate/contracts/messaging/sidebar";
+import {
+  canHideConversation,
+  compareSidebarOrder,
+  type SidebarSection,
+} from "@substrate/contracts/messaging/sidebar";
 
 import { useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps } from "@tanstack/react-router";
@@ -12,7 +16,13 @@ import { ConversationKindIcon } from "../conversation-kind-icon";
 import { conversationPresenceActor } from "../conversation-presence";
 import { ConversationRowActions } from "./conversation-row-actions";
 import { sidebarId } from "./conversation-sidebar-focus";
-import { SectionDropZone, SidebarDrag, type SectionTarget } from "./sidebar-drag";
+import {
+  RowDropEdge,
+  SectionDropZone,
+  SidebarDrag,
+  type DropTarget,
+  type SectionTarget,
+} from "./sidebar-drag";
 import { NewSectionAction, SectionHeaderMenu } from "./sidebar-menus";
 import { useConversationDrag } from "./use-conversation-drag";
 import { WorkIndicator } from "@/components/agent-work/work-ui";
@@ -21,15 +31,16 @@ import { badgeCount } from "@/components/feedback/badges/badge-count";
 import { CountBadge } from "@/components/feedback/badges/count-badge";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
-import { emphasisVariants } from "@/components/layout/emphasis";
 import {
   PageSidebar,
   PageSidebarContent,
   PageSidebarHeader,
   PageSidebarGroupTitle,
 } from "@/components/layout/page-layout";
+import { rowTitleVariants } from "@/components/layout/row-state";
 import { ActorAvatar } from "@/components/people/actor-avatar";
-import { useActorPresence } from "@/components/presence/use-presence";
+import { CallMark } from "@/components/presence/call-mark";
+import { useActorCalls, useActorPresence } from "@/components/presence/use-presence";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -56,6 +67,12 @@ type ConversationSectionActions = (section: "channel" | "dm") => ReactNode;
 export type SidebarOrganizer = {
   sections: SidebarSection[];
   onMove: (conversationId: string, sectionId: string | null) => void;
+  /** Places a conversation right after another in a section, or first with `null`. */
+  onPlace: (
+    conversationId: string,
+    sectionId: string | null,
+    afterConversationId: string | null,
+  ) => void;
   onCreate: (conversation?: Conversation) => void;
   onRename: (section: SidebarSection) => void;
   onDelete: (section: SidebarSection) => void;
@@ -88,7 +105,10 @@ function builtInFor(conversation: Conversation): BuiltInSection {
   return conversation.partner ? "partner" : "channel";
 }
 
-/** The person's sections first, then the built-in sections with every unfiled conversation. */
+/**
+ * The person's sections first, then the built-in sections with every unfiled conversation. Each
+ * section lists its conversations in the person's order.
+ */
 function sidebarGroups(conversations: Conversation[], sections: SidebarSection[]): SidebarGroup[] {
   const known = new Set(sections.map((section) => section.id));
   const filed = (conversation: Conversation) =>
@@ -97,20 +117,43 @@ function sidebarGroups(conversations: Conversation[], sections: SidebarSection[]
     ...sections.map((section) => ({
       key: section.id,
       label: section.name,
-      items: conversations.filter((conversation) => conversation.sidebarSectionId === section.id),
+      items: conversations
+        .filter((conversation) => conversation.sidebarSectionId === section.id)
+        .sort(compareSidebarOrder),
       target: { sectionId: section.id, label: section.name },
       section,
     })),
     ...builtInSections.map((builtIn) => ({
       key: builtIn,
       label: sectionLabels[builtIn],
-      items: conversations.filter(
-        (conversation) => !filed(conversation) && builtInFor(conversation) === builtIn,
-      ),
+      items: conversations
+        .filter((conversation) => !filed(conversation) && builtInFor(conversation) === builtIn)
+        .sort(compareSidebarOrder),
       target: { sectionId: null, label: sectionLabels[builtIn] },
       builtIn,
     })),
   ];
+}
+
+/**
+ * The conversation that a dropped one goes right after, or null for first. Undefined when the drop
+ * leaves it where it is.
+ */
+function dropAfter(groups: SidebarGroup[], conversationId: string, target: DropTarget) {
+  const row = target.row;
+  const group = groups.find(
+    (candidate) =>
+      candidate.target.sectionId === target.sectionId &&
+      candidate.items.some((item) => item.id === row?.conversationId),
+  );
+  if (!row || !group) return undefined;
+  const others = group.items.filter((item) => item.id !== conversationId);
+  const at =
+    others.findIndex((item) => item.id === row.conversationId) + (row.edge === "after" ? 1 : 0);
+  const after = at ? others[at - 1]!.id : null;
+  const current = group.items.findIndex((item) => item.id === conversationId);
+  if (current !== -1 && (current ? group.items[current - 1]!.id : null) === after) return undefined;
+  return after;
 }
 
 /** A row's links: it gets whether it is selected, not the selected ID that every row would share. */
@@ -133,7 +176,7 @@ function moveBetweenConversations(event: KeyboardEvent<HTMLDivElement>) {
 
 export function ConversationSidebar({
   conversations,
-  recentConversations,
+  recentConversations: recent,
   state,
   renderSectionActions,
   loading = false,
@@ -184,7 +227,12 @@ export function ConversationSidebar({
         <SidebarDrag
           onDrop={(conversationId, target) => {
             const conversation = conversations.find((item) => item.id === conversationId);
-            if (conversation && (conversation.sidebarSectionId ?? null) !== target.sectionId)
+            if (!conversation) return;
+            if (target.row) {
+              const after = dropAfter(groups, conversationId, target);
+              if (after !== undefined)
+                links.organizer.onPlace(conversationId, target.sectionId, after);
+            } else if ((conversation.sidebarSectionId ?? null) !== target.sectionId)
               links.organizer.onMove(conversationId, target.sectionId);
           }}
           renderOverlay={(conversationId) => {
@@ -195,7 +243,7 @@ export function ConversationSidebar({
           }}
         >
           <PageSidebarContent onKeyDown={moveBetweenConversations}>
-            {recentConversations.length > 0 && (
+            {recent.length > 0 && (
               <Collapsible
                 open={!recentCollapsed}
                 onOpenChange={(open) =>
@@ -210,7 +258,7 @@ export function ConversationSidebar({
                         <span>Recent conversations</span>
                         {recentCollapsed && (
                           <span className="font-normal tabular-nums">
-                            {recentConversations.length}
+                            {recent.length}
                             <span className="sr-only"> conversations</span>
                           </span>
                         )}
@@ -223,10 +271,15 @@ export function ConversationSidebar({
                   </PageSidebarGroupTitle>
                   <CollapsibleContent>
                     <div className="flex flex-col gap-0.5">
-                      {recentConversations.map((conversation) => (
+                      {recent.map((conversation) => (
                         <ConversationSidebarItem
                           key={conversation.id}
                           conversation={conversation}
+                          filed={links.organizer.sections.some(
+                            (section) => section.id === conversation.sidebarSectionId,
+                          )}
+                          recent
+                          sectionLabel="Recent conversations"
                           {...rowLinks(links, conversation)}
                         />
                       ))}
@@ -279,7 +332,7 @@ function ConversationSection({
     <SectionDropZone id={`section:${group.key}`} target={group.target}>
       <Collapsible open={!collapsed} onOpenChange={(open) => setCollapsed(!open)} asChild>
         <section aria-label={label} className="group/section">
-          <div className="flex h-7 items-center justify-between gap-1 pr-1 pl-2">
+          <div className="flex h-7 items-center justify-between gap-1 pr-1 pl-2 max-md:pr-0">
             <Heading level={2} variant="inherit" className="min-w-0 flex-1">
               <CollapsibleTrigger asChild>
                 <Button type="button" variant="disclosure" size="xs" className="-ml-2 max-w-full">
@@ -314,6 +367,7 @@ function ConversationSection({
               <ConversationSidebarItem
                 conversation={pinned}
                 filed={!!group.section}
+                sectionLabel={label}
                 {...rowLinks(links, pinned)}
               />
             </div>
@@ -330,11 +384,14 @@ function ConversationSection({
                     <ConversationSidebarLoadingRow />
                   </div>
                 )}
-                {listed.map((conversation) => (
+                {listed.map((conversation, index) => (
                   <ConversationSidebarItem
                     key={conversation.id}
                     conversation={conversation}
                     filed={!!group.section}
+                    sectionLabel={label}
+                    moveUpAfter={index ? (listed[index - 2]?.id ?? null) : undefined}
+                    moveDownAfter={listed[index + 1]?.id}
                     {...rowLinks(links, conversation)}
                   />
                 ))}
@@ -366,7 +423,7 @@ function SidebarItemContent({
   return (
     <>
       {icon}
-      <span className={cn("min-w-0 truncate", unread && emphasisVariants({ reason: "unread" }))}>
+      <span className={cn("min-w-0 truncate", unread && rowTitleVariants({ state: "unread" }))}>
         {title}
       </span>
       {children}
@@ -400,17 +457,33 @@ const ConversationSidebarItem = memo(function ConversationSidebarItem({
   conversationLink,
   organizer,
   filed = false,
+  recent = false,
+  sectionLabel,
+  moveUpAfter,
+  moveDownAfter,
 }: Omit<ConversationLinks, "selectedId"> & {
   conversation: Conversation;
   selected: boolean;
   filed?: boolean;
+  recent?: boolean;
+  /** The label of the section that shows the row, which a drag announces. */
+  sectionLabel: string;
+  /** The row that Move up puts it after, or null for first. Undefined when it is first. */
+  moveUpAfter?: string | null;
+  /** The row that Move down puts it after. Undefined when it is last. */
+  moveDownAfter?: string;
 }) {
-  const drag = useConversationDrag(conversation.id);
+  const sectionId = filed ? (conversation.sidebarSectionId ?? null) : null;
+  const drag = useConversationDrag(conversation.id, sectionId, sectionLabel, recent);
+  const place = (after: string | null | undefined) =>
+    after === undefined ? undefined : () => organizer.onPlace(conversation.id, sectionId, after);
   return (
     <ConversationRowActions
       conversation={conversation}
       sections={organizer.sections}
-      sectionId={filed ? (conversation.sidebarSectionId ?? null) : null}
+      sectionId={sectionId}
+      onMoveUp={place(moveUpAfter)}
+      onMoveDown={place(moveDownAfter)}
       onMove={(sectionId) => organizer.onMove(conversation.id, sectionId)}
       onCreate={() => organizer.onCreate(conversation)}
       onHide={
@@ -454,6 +527,7 @@ const ConversationSidebarItem = memo(function ConversationSidebarItem({
           <div className="absolute inset-y-0 right-1 flex items-center opacity-0 transition-opacity duration-150 group-focus-within/row:opacity-100 group-hover/row:opacity-100 has-aria-expanded:opacity-100 motion-reduce:transition-none max-md:static max-md:shrink-0 max-md:opacity-100 any-pointer-coarse:opacity-100">
             {menuButton}
           </div>
+          {!recent && <RowDropEdge conversationId={conversation.id} />}
         </div>
       )}
     />
@@ -495,6 +569,7 @@ function ConversationItemContent({
       title={conversationName(conversation)}
       unread={!!conversation.unreadCount}
     >
+      <ConversationCallMark conversation={conversation} viewerId={viewerId} />
       {conversation.partner && (conversation.kind !== "channel" || filed) && (
         <ActionTooltip label="Includes people from another organization">
           <span
@@ -513,6 +588,19 @@ function ConversationItemContent({
       </span>
     </SidebarItemContent>
   );
+}
+
+/** A direct message shows when its other person is in a call. The icon watches their presence. */
+function ConversationCallMark({
+  conversation,
+  viewerId,
+}: {
+  conversation: Conversation;
+  viewerId: string;
+}) {
+  const actorId = conversationPresenceActor(conversation.kind, conversation.members, viewerId);
+  const calls = useActorCalls(actorId ? [actorId] : []);
+  return actorId && calls[actorId] ? <CallMark /> : null;
 }
 
 function ConversationSidebarIcon({

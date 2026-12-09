@@ -1,4 +1,4 @@
-import { relationLabel } from "./relation-label";
+import { relationCaption, relationLabel } from "./relation-label";
 import { describe, expect, test } from "bun:test";
 
 describe("record relation labels", () => {
@@ -12,5 +12,20 @@ describe("record relation labels", () => {
   test("names structural relations without presenting them as context links", () => {
     expect(relationLabel("parent_task", "none")).toBe("Parent task");
     expect(relationLabel("company", "none")).toBe("Company");
+  });
+
+  test("a section of one kind drops captions that only name the kind or a plain link", () => {
+    expect(relationCaption({ relation: "deal" }, "Deal", true)).toBeUndefined();
+    expect(relationCaption({ relation: "related_to" }, "Task", true)).toBeUndefined();
+    expect(relationCaption({ relation: "deal" }, "Deal", false)).toBe("Deal");
+    expect(relationCaption({ relation: "related_to" }, "Task", false)).toBe("Related record");
+  });
+
+  test("a real relation keeps its caption in a section of one kind", () => {
+    expect(relationCaption({ relation: "Blocks" }, "Task", true)).toBe("Blocks");
+    expect(relationCaption({ relation: "subtask" }, "Task", true)).toBe("Subtask");
+    expect(relationCaption({ relation: "created_from", direction: "incoming" }, "Task", true)).toBe(
+      "Created from this record",
+    );
   });
 });

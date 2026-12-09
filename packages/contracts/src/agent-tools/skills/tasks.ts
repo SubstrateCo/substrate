@@ -62,6 +62,7 @@ Set \`completed\` only when the work is really finished. If someone must check i
 
 - \`update_task\` changes only the fields you supply and returns the updated task. Check the result.
 - Null removes the assignee or the due date.
+- \`labelIds\` replaces a task's selected labels; \`[]\` clears them. Read the project's \`taskLabels\` for valid IDs. Changing project clears labels on the task and all subtasks; supplied \`labelIds\` apply to the root in the destination.
 - To move a task, set \`changes.projectId\`, \`changes.parentTaskId\` or both in \`update_task\`. Its subtasks move with it. A task moved to another project without a parent becomes a top-level task there; \`parentTaskId: null\` makes a subtask top level.
 - To add information, use the task's shared discussion. Change the description only to correct it, because \`update_task\` replaces the whole description.
 
@@ -70,7 +71,8 @@ Set \`completed\` only when the work is really finished. If someone must check i
 - \`get_record { recordId }\` returns a project's \`yourLevel\`, \`members\` and \`archived\` in \`detail\`. The write tools check access themselves and say what is missing, so do not read a project only to check access before a change.
 - An archived project and its tasks are read-only. \`list_projects\` leaves archived projects out unless you set \`archived\`.
 - \`create_project\` creates a project as yourself. Look for an existing one with \`search\` and \`type: "project"\` first.
-- \`update_project\` changes the name or description. A description replaces the whole text.
+- \`create_project\` accepts initial \`taskLabels: [{ name, color }]\`; the server assigns IDs. Colors are six-digit hex strings.
+- \`update_project\` changes the name, description or label catalog. A description replaces the whole text. Use \`changes.taskLabelChanges\` with \`add: [{ name, color }]\`, \`update: [{ id, name?, color? }]\` or \`remove: [id]\`. Renaming preserves selections; removing clears the label from all tasks. Names must be unique within the project.
 
 ## Deleting, archiving and sharing
 
@@ -111,8 +113,10 @@ export const tasksGuide: AppGuide = {
   inputs: [
     "list_tasks { projectId?, archived?, assigneeActorId?, statuses?, priorities?, dueFrom?, dueBefore?, updatedSince?, sourceRecordId? }",
     "list_assignees { projectId, query? }",
-    "create_task { requestId, projectId, title, description?, assigneeActorId?, dueDate?, priority?, parentTaskId?, sourceMessageId?, sourceRecordId? }",
-    "update_task { requestId, taskId, changes: { title?, status?, priority?, assigneeActorId?, dueDate?, description?, projectId?, parentTaskId? } }",
+    "create_task { requestId, projectId, title, description?, assigneeActorId?, dueDate?, priority?, labelIds?, parentTaskId?, sourceMessageId?, sourceRecordId? }",
+    "update_task { requestId, taskId, changes: { title?, status?, priority?, assigneeActorId?, dueDate?, description?, labelIds?, projectId?, parentTaskId? } }",
+    "create_project { requestId, name, description?, taskLabels?: [{ name, color }] }",
+    "update_project { requestId, projectId, changes: { name?, description?, taskLabelChanges?: { add?, update?, remove? } } }",
   ],
   skill: tasksSkill,
 };

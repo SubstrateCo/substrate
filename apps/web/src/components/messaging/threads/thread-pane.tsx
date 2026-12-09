@@ -15,6 +15,7 @@ import {
   AgentWorkNotice,
   AgentWorkSlot,
 } from "@/components/agent-work/conversation/agent-work-slot";
+import { AgentWorkHeader } from "@/components/agent-work/conversation/header-activity";
 import { ConversationTurnTranscript } from "@/components/agent-work/transcript/turn-transcript";
 import {
   pageMessageContext,
@@ -28,7 +29,6 @@ import { ChannelMeetingAction } from "@/components/meetings/conversation/channel
 import { threadMeetingTarget } from "@/components/meetings/conversation/meeting-scope";
 import { JumpToLatest } from "@/components/messaging/messages/message-history";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
-import { useActorPresence } from "@/components/presence/use-presence";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useFocusWhenCovered } from "@/hooks/use-focus-when-covered";
@@ -74,23 +74,12 @@ export function ThreadPane({
     threadId,
   );
   const rootContext = useRootContext(organizationId, conversationId, contextMessageIds, root);
-  const presence = useActorPresence(root?.authorType === "human" ? [root.authorActorEntityId] : []);
   const rootMessage = root && (
     <>
       <div className="border-b pb-2">
-        <MessageItem
-          threadRoot
-          message={root}
-          authorPresence={
-            root.authorType === "human"
-              ? (presence[root.authorActorEntityId] ?? "unknown")
-              : undefined
-          }
-          canPost={canPost}
-          context={rootContext}
-        />
+        <MessageItem threadRoot message={root} canPost={canPost} context={rootContext} />
       </div>
-      {/* Agents reply in the thread, so their work waits where the reply will appear. */}
+      {/* Keep owner decisions beside the message they answer. */}
       <AgentWorkSlot messageId={root.id} fromAgent={root.authorType === "agent"} />
     </>
   );
@@ -248,6 +237,7 @@ function ThreadAside({
         }
         actions={
           <>
+            {activeThreadId && <AgentWorkHeader threadId={activeThreadId} />}
             {thread &&
               conversation.joined &&
               ["channel", "dm", "group"].includes(conversation.kind) && (

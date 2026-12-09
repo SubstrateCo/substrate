@@ -47,6 +47,11 @@ export function useSidebarOrganizer(
         { conversationId, sectionId },
         { onError: failed("We couldn’t move this conversation. Try again.") },
       ),
+    onPlace: (conversationId, sectionId, afterConversationId) =>
+      actions.place.mutate(
+        { conversationId, sectionId, afterConversationId },
+        { onError: failed("We couldn’t move this conversation. Try again.") },
+      ),
     onCreate: (conversation) =>
       dialog.open({ kind: "create", conversation }, document.activeElement),
     onRename: (section) => dialog.open({ kind: "rename", section }, document.activeElement),

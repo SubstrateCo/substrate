@@ -11,6 +11,30 @@ export function pendingMeetingRings(rings: readonly MeetingRing[], now: number) 
   return rings.filter((ring) => ring.state === "pending" && Date.parse(ring.expiresAt) > now);
 }
 
+export type MeetingCallOutcome = "calling" | "declined" | "no-answer" | "answered";
+
+/**
+ * What the caller's latest ring to each person shows at `now`. A pending ring past its expiry
+ * had no answer, even before the server marks it expired. A cancelled ring shows nothing.
+ */
+export function meetingCallOutcomes(rings: readonly MeetingRing[], now: number) {
+  const latest = new Map<string, MeetingRing>();
+  for (const ring of rings) {
+    const previous = latest.get(ring.targetActorId);
+    if (!previous || Date.parse(ring.createdAt) > Date.parse(previous.createdAt))
+      latest.set(ring.targetActorId, ring);
+  }
+  const outcomes = new Map<string, MeetingCallOutcome>();
+  for (const [actorId, ring] of latest) {
+    if (ring.state === "pending")
+      outcomes.set(actorId, Date.parse(ring.expiresAt) > now ? "calling" : "no-answer");
+    else if (ring.state === "expired") outcomes.set(actorId, "no-answer");
+    else if (ring.state === "declined") outcomes.set(actorId, "declined");
+    else if (ring.state === "accepted") outcomes.set(actorId, "answered");
+  }
+  return outcomes;
+}
+
 /**
  * Moves each ring's `expiresAt` to the client clock: the ring keeps the lifetime it had at the
  * server's `serverNow`, counted from `receivedAt`. A client clock ahead of the server would

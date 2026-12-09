@@ -6,6 +6,7 @@ import {
 } from "@substrate/contracts/integrations/google";
 
 import type { ServerEnvironment } from "../../environment";
+import { googleTokenRefresh } from "../../integrations/google/refresh";
 import { APIError } from "better-auth/api";
 import { z } from "zod";
 
@@ -24,6 +25,7 @@ export function calendarSocialProviders(config: CalendarProviderConfig) {
         prompt: "consent" as const,
         disableSignUp: true,
         disableImplicitSignUp: true,
+        refreshAccessToken: googleTokenRefresh(config.google),
       },
     }),
   };

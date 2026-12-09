@@ -1,6 +1,6 @@
 import { ApiError } from "@substrate/contracts/http-result";
 
-import { isAccessFailure, isInvitationUnavailable } from "./access-failure";
+import { isAccessFailure, isBillingRequired, isInvitationUnavailable } from "./access-failure";
 import { AuthError } from "./auth/error";
 import { describe, expect, test } from "bun:test";
 
@@ -46,6 +46,15 @@ describe("request failure recovery", () => {
     ).toBe(true);
     expect(isInvitationUnavailable(new Error("Invitation not found!"))).toBe(false);
   });
+});
+
+test("only a billing lock opens the locked screen; other access loss does not", () => {
+  expect(isBillingRequired(new ApiError("BILLING_REQUIRED", "Changed copy", 402))).toBe(true);
+  expect(isBillingRequired(new ApiError("FORBIDDEN", "Changed copy", 403))).toBe(false);
+  expect(isBillingRequired(Object.assign(new Error("Payment required"), { status: 402 }))).toBe(
+    false,
+  );
+  expect(isBillingRequired(null)).toBe(false);
 });
 
 test("English access messages alone do not classify errors", () => {

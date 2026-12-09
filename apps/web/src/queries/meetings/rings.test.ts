@@ -4,6 +4,7 @@ import { advanceTimersAsync } from "@substrate/contracts/testing/timers";
 import { environmentManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import {
+  meetingCallOutcomes,
   meetingRingInboxOptions,
   meetingRingListOptions,
   pendingMeetingRings,
@@ -104,6 +105,31 @@ async function ringListReadsInFiveMinutes(live: boolean) {
     vi.useRealTimers();
   }
 }
+
+describe("meeting call outcomes", () => {
+  const expiresAt = Date.parse(ring.expiresAt);
+
+  test("a pending ring past its expiry shows no answer before the server expires it", () => {
+    expect(meetingCallOutcomes([ring], expiresAt - 1).get("target")).toBe("calling");
+    expect(meetingCallOutcomes([ring], expiresAt).get("target")).toBe("no-answer");
+  });
+
+  test("a new ring after a decline replaces the declined outcome", () => {
+    const declined = { ...ring, state: "declined" as const };
+    const again = {
+      ...ring,
+      id: "again",
+      createdAt: "2026-12-05T10:01:00.000Z",
+      expiresAt: "2026-12-05T10:01:30.000Z",
+    };
+    expect(meetingCallOutcomes([declined], expiresAt).get("target")).toBe("declined");
+    expect(meetingCallOutcomes([again, declined], expiresAt).get("target")).toBe("calling");
+  });
+
+  test("a cancelled ring shows no outcome", () => {
+    expect(meetingCallOutcomes([{ ...ring, state: "cancelled" }], 0).has("target")).toBe(false);
+  });
+});
 
 describe("meeting ring list while calling", () => {
   test("does not poll a pending ring while realtime hints keep it current", async () => {

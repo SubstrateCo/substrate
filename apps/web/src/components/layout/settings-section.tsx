@@ -208,7 +208,8 @@ export function SettingsList({
         aria-label={label}
         aria-labelledby={title ? `${id}-title` : undefined}
         aria-hidden={hidden || undefined}
-        className="divide-y overflow-hidden rounded-xl border bg-card"
+        // Item draws its own transparent border, which would hide the dividers between rows.
+        className="divide-y overflow-hidden rounded-xl border bg-card *:data-[slot=item]:rounded-none *:data-[slot=item]:not-last:border-b-border"
       >
         {children}
       </ul>

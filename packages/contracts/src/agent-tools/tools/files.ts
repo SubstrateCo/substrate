@@ -38,7 +38,7 @@ export const uploadFilePathInput = z
       .min(1)
       .max(4096)
       .describe(
-        "A regular file inside your working folder. Symlinks and paths outside it are refused.",
+        "The full path of one regular file, such as the absolute path a command printed. The file must be inside your working folder or your own agent folder. Symlinks and other folders are refused.",
       ),
     contentType: createUploadInput.shape.contentType,
   })
@@ -88,7 +88,7 @@ export const fileTools = {
   upload_file: {
     title: "Upload file",
     description:
-      "Upload a generated file from your working folder (up to 5 MiB). It stays private to this agent until you publish it with reply attachments or attach_file. Pass the returned file locator unchanged. Uploading does not send a message. Interactive turns only.",
+      "Upload a generated file (up to 5 MiB). Always give its full path; the file must be inside your working folder or your own agent folder. If it is elsewhere, copy it there first. It stays private to this agent until you publish it with reply attachments or attach_file. Pass the returned file locator unchanged. Uploading does not send a message. Interactive turns only.",
     agentOnly: true,
     liveTurnOnly: true,
     readOnly: false,

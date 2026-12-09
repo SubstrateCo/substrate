@@ -7,6 +7,7 @@ import {
 import {
   connectionFromDraft,
   draftFromConnection,
+  keepsSavedClientSecret,
   newArgRow,
   newValueRow,
   secretArgumentMessage,
@@ -86,6 +87,17 @@ describe("MCP connection drafts", () => {
       { id: "docs", existingIds: [] },
     );
     expect(result.errors?.headers).toEqual({ 1: "Enter a value.", 2: "Enter a value." });
+  });
+
+  test("a stored secret must be entered again when the URL moves to another origin", () => {
+    const draft = draftFromConnection(saved);
+    const options = { id: "docs", existingIds: ["docs"] };
+    const samePath = connectionFromDraft({ ...draft, url: "https://mcp.example.com/v2" }, options);
+    expect(samePath.errors).toBeUndefined();
+    const moved = { ...draft, url: "https://mcp.example.com:8443/mcp" };
+    expect(connectionFromDraft(moved, options).errors?.headers).toEqual({ 1: "Enter a value." });
+    expect(keepsSavedClientSecret(moved)).toBe(false);
+    expect(keepsSavedClientSecret(draft)).toBe(true);
   });
 
   test("a name that holds a secret turns its row into a secret", () => {

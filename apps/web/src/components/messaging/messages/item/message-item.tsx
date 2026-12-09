@@ -1,5 +1,3 @@
-import type { PresenceState } from "@substrate/contracts/presence";
-
 import { useSearch } from "@tanstack/react-router";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -16,6 +14,7 @@ import {
   MessageActionSheet,
   MessageActionsMenu,
   MessageReactions,
+  MessageRepliesLink,
   MessageToolbar,
 } from "./message-interactions";
 import { MoveThreadDialog } from "./move-thread-dialog";
@@ -71,7 +70,6 @@ type MessageDialog =
 
 export function MessageItem({
   message,
-  authorPresence,
   grouped = false,
   threadRoot = false,
   onThread,
@@ -81,7 +79,6 @@ export function MessageItem({
   canMoveThread = false,
 }: {
   message: Message;
-  authorPresence?: PresenceState | "unknown";
   grouped?: boolean;
   threadRoot?: boolean;
   onThread?: (id: string) => void;
@@ -185,7 +182,18 @@ export function MessageItem({
     content = (
       <>
         {message.meeting ? (
-          <CallMessage message={{ ...message, meeting: message.meeting }} />
+          <CallMessage
+            message={{ ...message, meeting: message.meeting }}
+            replies={
+              onThread && (
+                <MessageRepliesLink
+                  message={message}
+                  onThread={onThread}
+                  unreadReplies={unreadReplies}
+                />
+              )
+            }
+          />
         ) : (
           <ReferencedMessageBody context={context} body={message.body} />
         )}
@@ -232,12 +240,7 @@ export function MessageItem({
                     <span className="relative mt-0.5 h-fit shrink-0">
                       <AgentWorkMood messageId={message.id}>
                         {(mood) => (
-                          <ActorAvatar
-                            actor={author}
-                            size="lg"
-                            mood={mood ?? undefined}
-                            presence={authorPresence}
-                          />
+                          <ActorAvatar actor={author} size="lg" mood={mood ?? undefined} />
                         )}
                       </AgentWorkMood>
                       <AgentWorkBadge messageId={message.id} />
@@ -267,7 +270,9 @@ export function MessageItem({
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="size-11"
+                // A hold opens the actions, so the button shows only for keyboard focus. Screen
+                // readers still reach it: the toolbar is hidden on touch.
+                className="size-11 not-focus-visible:sr-only"
                 aria-label="Open message actions"
                 aria-haspopup="dialog"
                 onClick={onOpenActions}
@@ -293,7 +298,8 @@ export function MessageItem({
             message={message}
             onReact={onReact}
             pending={reaction.isPending}
-            onThread={onThread}
+            // A call shows its replies on the call line.
+            onThread={message.meeting ? undefined : onThread}
             unreadReplies={unreadReplies}
             onViewAll={(emoji, trigger) => open({ kind: "reactions", emoji }, trigger)}
           />

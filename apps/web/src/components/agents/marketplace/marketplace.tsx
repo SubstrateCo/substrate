@@ -8,6 +8,7 @@ import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { MarketplaceInstallDialog } from "./install-dialog";
+import { MarketplaceTile } from "./marketplace-tile";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { CatalogRow, ConfigurationList } from "@/components/agents/device/configuration-page";
 import { Tag } from "@/components/feedback/badges/tag";
@@ -23,7 +24,6 @@ import {
 } from "@/components/layout/page-layout";
 import { SettingsSection } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,7 +32,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ArrowLeft, ArrowRight, Search } from "lucide-react";
+import { ArrowLeft, Search } from "lucide-react";
 
 export function AgentMarketplace({
   agents,
@@ -69,7 +69,6 @@ export function AgentMarketplace({
         key={selected.id}
         template={selected}
         agents={agents}
-        onAdd={() => dialog.open(selected)}
         onUseRoutineDraft={onUseRoutineDraft}
       />
     );
@@ -86,47 +85,26 @@ export function AgentMarketplace({
               onChange={(event) => setQuery(event.target.value)}
             />
           </div>
+          <SegmentedControl
+            aria-label="Agent category"
+            value={category}
+            options={["All", "Team", "Personal"].map((value) => ({ value, label: value }))}
+            onValueChange={setCategory}
+          />
           <PageToolbarActions>
-            <SegmentedControl
-              aria-label="Agent category"
-              value={category}
-              options={["All", "Team", "Personal"].map((value) => ({ value, label: value }))}
-              onValueChange={setCategory}
-            />
+            <span className="text-xs text-muted-foreground">
+              {shown.length} {shown.length === 1 ? "agent" : "agents"}
+            </span>
           </PageToolbarActions>
         </PageToolbar>
         {shown.length ? (
-          <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid min-w-0 gap-4 @2xl/marketplace:grid-cols-2 @5xl/marketplace:grid-cols-3">
             {shown.map((entry) => (
-              <Card key={entry.id} size="sm">
-                <CardHeader>
-                  <div className="flex items-center gap-2">
-                    <AgentAvatarView avatar={entry.avatar} />
-                    <CardTitle>{entry.name}</CardTitle>
-                  </div>
-                  <CardDescription>{entry.summary}</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div className="grid gap-4">
-                    <p className="text-xs text-muted-foreground">
-                      {entry.skills.length} skills · {entry.routines.length} routine drafts
-                    </p>
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs text-muted-foreground">
-                        {entry.exa ? "Keyless Exa" : "No extra account"}
-                      </p>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        aria-label={`View ${entry.name}`}
-                        onClick={() => setSelectedId(entry.id)}
-                      >
-                        View <ArrowRight />
-                      </Button>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
+              <MarketplaceTile
+                key={entry.id}
+                template={entry}
+                onSelect={() => setSelectedId(entry.id)}
+              />
             ))}
           </div>
         ) : (
@@ -149,18 +127,30 @@ export function AgentMarketplace({
       </PageSection>
     );
   return (
-    <PageBody width={selected ? "reading" : "full"}>
-      <div ref={region} tabIndex={-1} className="grid min-w-0 gap-6 outline-none">
+    <PageBody width="full">
+      <div
+        ref={region}
+        tabIndex={-1}
+        className="@container/marketplace grid min-w-0 gap-6 outline-none"
+      >
+        {selected && (
+          <div>
+            <Button variant="link" size="sm" onClick={() => setSelectedId(undefined)}>
+              <ArrowLeft aria-hidden /> Back to marketplace
+            </Button>
+          </div>
+        )}
         <PageHeader
           title={selected?.name ?? "Marketplace"}
           description={
             selected?.summary ??
-            "Six first-party agents. Bring your existing model subscription; no extra accounts to connect."
+            "Find an agent for your work. Use your existing model subscription."
           }
-          leading={
+          icon={selected && <AgentAvatarView avatar={selected.avatar} size="xl" animated={false} />}
+          actions={
             selected && (
-              <Button variant="ghost" size="sm" onClick={() => setSelectedId(undefined)}>
-                <ArrowLeft /> Marketplace
+              <Button size="sm" onClick={() => dialog.open(selected)}>
+                Add agent
               </Button>
             )
           }
@@ -182,23 +172,20 @@ export function AgentMarketplace({
 function MarketplaceDetail({
   template,
   agents,
-  onAdd,
   onUseRoutineDraft,
 }: {
   template: MarketplaceTemplate;
   agents: AgentConfiguration[];
-  onAdd: () => void;
   onUseRoutineDraft: (agentId: string, draft: string) => void;
 }) {
   return (
     <div className="grid min-w-0 gap-6">
       <div className="flex flex-wrap items-center gap-2">
-        <AgentAvatarView avatar={template.avatar} />
+        <Tag>{template.category}</Tag>
         <Tag>Substrate · {template.version}</Tag>
-      </div>
-      <p className="text-sm text-muted-foreground">{template.boundary}</p>
-      <div>
-        <Button onClick={onAdd}>Add agent</Button>
+        <span className="text-xs text-muted-foreground">
+          {template.skills.length} skills · {template.routines.length} routine drafts
+        </span>
       </div>
       <Tabs defaultValue="overview">
         <div className="border-b">
@@ -209,18 +196,39 @@ function MarketplaceDetail({
           </TabsList>
         </div>
         <TabsContent value="overview">
-          <div className="grid gap-6 pt-6">
-            <SettingsSection
-              title="Try it with your own material"
-              description="Adding creates a paused agent. Enable it in its settings, then send it a message like this one."
-            >
-              <p className="text-sm">{template.firstPrompt}</p>
+          <div className="grid gap-6 pt-6 @3xl/marketplace:grid-cols-2">
+            <SettingsSection title="What this agent can do">
+              <ConfigurationList label="Agent skills">
+                {template.skills.map((skill) => (
+                  <CatalogRow
+                    key={skill.id}
+                    name={skill.name.replaceAll("-", " ")}
+                    detail={skill.description}
+                  />
+                ))}
+              </ConfigurationList>
             </SettingsSection>
+            <div className="grid content-start gap-6">
+              <SettingsSection
+                title="Try it with your own material"
+                description="Adding creates a paused agent. Enable it in its settings, then send it a message like this one."
+              >
+                <p className="rounded-lg bg-inset p-4 text-sm/relaxed">{template.firstPrompt}</p>
+              </SettingsSection>
+              <SettingsSection title="Scope and access" description={template.boundary}>
+                <p className="text-sm text-muted-foreground">
+                  Works with the material you choose. Routine drafts stay off until you review and
+                  save them.
+                </p>
+              </SettingsSection>
+            </div>
           </div>
         </TabsContent>
         <TabsContent value="included">
           <div className="grid gap-6 pt-6">
-            <SettingsSection title={`${template.skills.length} included skills`}>
+            <SettingsSection
+              title={`${template.skills.length} included ${template.skills.length === 1 ? "skill" : "skills"}`}
+            >
               <ConfigurationList label="Included skills">
                 {template.skills.map((skill) => (
                   <CatalogRow key={skill.id} name={skill.name} detail={skill.description} />
@@ -228,7 +236,7 @@ function MarketplaceDetail({
               </ConfigurationList>
             </SettingsSection>
             <SettingsSection
-              title={`${template.routines.length} routine drafts · Off`}
+              title={`${template.routines.length} routine ${template.routines.length === 1 ? "draft" : "drafts"} · Off`}
               description="Adding or enabling an agent never schedules these. Use a draft with one of your agents, then review its sources, private destination and timezone before you save it."
             >
               <ConfigurationList label="Included routine drafts">

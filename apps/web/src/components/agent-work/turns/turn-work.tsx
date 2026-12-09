@@ -5,14 +5,10 @@ import type {
 } from "@substrate/contracts/agent-work";
 import { liveTurnStatuses } from "@substrate/contracts/agent-work";
 
-import { useQuery } from "@tanstack/react-query";
-
 import { useRef, useState } from "react";
 
 import { NeedsAttention } from "../attention/needs-attention";
 import type { TurnVisibilityChange } from "../conversation/turn-visibility";
-import { TechnicalDetails } from "../work-ui";
-import { PendingReply } from "./pending-reply";
 import { useStopTurn } from "./use-stop-turn";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
@@ -26,19 +22,14 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { useNow } from "@/hooks/timing/use-now";
 import { useVisibilityReport } from "@/hooks/use-visibility-report";
 import {
-  failedWorkNote,
   itemStatus,
-  queuedMood,
-  silentLabel,
   stoppedNeedsYouLabel,
   turnLabel,
-  turnMood,
   turnTone,
   type ItemContext,
   type WorkTone,
 } from "@/lib/agent-work/status";
 import { useDiscardItem, useResendItem, useSendNow } from "@/queries/agent-work/mutations";
-import { agentAvatarQueryOptions } from "@/queries/agents/catalog";
 import { cn } from "cn";
 import { Check, ChevronRight, CircleAlert, Clock, Square, TriangleAlert, X } from "lucide-react";
 import { toast } from "sonner";
@@ -50,13 +41,7 @@ type TurnProps = {
   onVisibilityChange?: TurnVisibilityChange;
 };
 
-export function TurnLabel({ turn, openRequest }: Pick<TurnProps, "turn" | "openRequest">) {
-  const now = useNow(liveTurnStatuses.includes(turn.status));
-  return <>{turnLabel(turn, now, openRequest)}</>;
-}
-
 export function TurnStatus(props: TurnProps) {
-  if (turnTone(props.turn, props.openRequest) === "muted") return null;
   return <LiveTurnStatus {...props} />;
 }
 
@@ -87,7 +72,7 @@ function LiveTurnStatus({ turn, openRequest, onTranscript, onVisibilityChange }:
             className="group/status flex max-w-full min-w-0 items-center gap-1.5 rounded-md px-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
             <ToneIcon tone={tone} />
-            <span className={cn("whitespace-nowrap tabular-nums", toneText[tone])}>{label}</span>
+            <span className={cn("truncate tabular-nums", toneText[tone])}>{label}</span>
             <ChevronRight
               aria-hidden="true"
               className="size-3 shrink-0 opacity-0 transition-opacity group-hover/status:opacity-100 group-focus-visible/status:opacity-100"
@@ -116,11 +101,8 @@ function LiveTurnStatus({ turn, openRequest, onTranscript, onVisibilityChange }:
   );
 }
 
-function activityLine(turn: AgentWorkTurnView) {
-  return turn.status === "assigned" ? "Getting started…" : "Working…";
-}
-
-function TurnBody({
+/** Only work that needs an owner decision stays in the message log. */
+export function TurnWork({
   turn,
   agentName,
   uncertainItemIds,
@@ -129,63 +111,15 @@ function TurnBody({
   agentName: string;
   uncertainItemIds?: readonly string[];
 }) {
-  if (turn.status === "failed")
-    return (
-      <div className="mt-1 grid max-w-180 gap-1.5">
-        <p className="text-xs text-destructive">{failedWorkNote}</p>
-        {turn.error?.trim() && <TechnicalDetails>{turn.error}</TechnicalDetails>}
-      </div>
-    );
-  if (turn.status === "needs_attention")
-    return (
+  if (turn.status !== "needs_attention") return null;
+  return (
+    <div className="pr-4 pl-16">
       <MessageCard icon={TriangleAlert} tone="attention" title={stoppedNeedsYouLabel}>
         <MessageCardBody>
           <NeedsAttention turn={turn} agentName={agentName} uncertainItemIds={uncertainItemIds} />
         </MessageCardBody>
       </MessageCard>
-    );
-  return null;
-}
-
-export function TurnWork({
-  agentName,
-  underReply,
-  uncertainItemIds,
-  ...props
-}: TurnProps & {
-  agentName: string;
-  underReply: boolean;
-  uncertainItemIds?: readonly string[];
-}) {
-  const { turn, openRequest } = props;
-  const { userId } = useWorkspaceScope();
-  const { data: avatar } = useQuery(agentAvatarQueryOptions(userId, turn.userAgentId));
-  const tone = turnTone(turn, openRequest);
-  if (underReply)
-    return (
-      <div className="pr-4 pl-16">
-        {tone === "muted" ? (
-          <p className="mt-1 text-xs text-muted-foreground">{silentLabel}</p>
-        ) : (
-          <TurnBody turn={turn} agentName={agentName} uncertainItemIds={uncertainItemIds} />
-        )}
-      </div>
-    );
-  const body = <TurnBody turn={turn} agentName={agentName} uncertainItemIds={uncertainItemIds} />;
-  let line: string | undefined;
-  if (tone === "muted") line = silentLabel;
-  else if (tone === "working") line = activityLine(turn);
-  return (
-    <PendingReply
-      name={agentName}
-      avatar={avatar ?? null}
-      mood={turnMood(turn, openRequest)}
-      tone={tone}
-      status={<TurnStatus {...props} />}
-      line={line}
-    >
-      {body}
-    </PendingReply>
+    </div>
   );
 }
 
@@ -264,38 +198,12 @@ export function InboxReceiptView({
   );
 }
 
-export function InboxReceipt({
-  item,
-  agentId,
-  context,
-  asReply = false,
-}: {
-  item: AgentWorkItemView;
-  agentId: string;
-  context: ItemContext;
-  asReply?: boolean;
-}) {
+export function InboxReceipt({ item, context }: { item: AgentWorkItemView; context: ItemContext }) {
   const { userId, organizationId } = useWorkspaceScope();
   const sendNow = useSendNow(userId, organizationId);
   const resend = useResendItem(userId, organizationId);
   const discard = useDiscardItem(userId, organizationId);
   const status = itemStatus(item, context);
-  const { data: avatar } = useQuery(agentAvatarQueryOptions(userId, agentId));
-  if (asReply)
-    return (
-      <PendingReply
-        name={context.agentName}
-        avatar={avatar ?? null}
-        mood={queuedMood}
-        tone={status.tone}
-        status={
-          <span role="status" className="truncate text-xs text-muted-foreground tabular-nums">
-            {status.label}
-          </span>
-        }
-        line="Hasn’t started yet"
-      />
-    );
   return (
     <InboxReceiptView
       label={status.label}

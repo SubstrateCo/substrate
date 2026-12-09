@@ -9,7 +9,9 @@ test("operation failures retain context and codes without native error content",
     harness: "claude",
     model: "test-model",
   });
-  const error = new HarnessError("native-auth-required", "secret-token private-prompt");
+  const error = new HarnessError("native-auth-required", "secret-token private-prompt", {
+    cause: Object.assign(new Error("private native error"), { code: -32000 }),
+  });
   await rejects(
     logOperation(log, "authenticate", () => Promise.reject(error)),
     error,
@@ -17,7 +19,13 @@ test("operation failures retain context and codes without native error content",
   expect(entries).toEqual([
     {
       event: "acp.operation.started",
-      fields: { harness: "claude", model: "test-model", level: "info", operation: "authenticate" },
+      fields: {
+        harness: "claude",
+        model: "test-model",
+        level: "info",
+        operation: "authenticate",
+        operationId: expect.any(String),
+      },
     },
     {
       event: "acp.operation.failed",
@@ -27,6 +35,8 @@ test("operation failures retain context and codes without native error content",
         level: "error",
         operation: "authenticate",
         code: "native-auth-required",
+        causeCode: -32000,
+        operationId: entries[0]!.fields.operationId,
         ms: expect.any(Number),
       },
     },

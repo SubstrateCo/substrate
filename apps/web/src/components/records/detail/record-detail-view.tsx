@@ -21,12 +21,14 @@ import {
 } from "@/components/records/detail/record-detail-layout";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { directoryLink } from "@/lib/navigation/record-links";
+import type { RecordPanelType } from "@/lib/records/panel-sections";
 import { Archive, RotateCcw } from "lucide-react";
 
 export function RecordDetailView({
   entityId,
   kind,
   name,
+  subtitle,
   summary,
   archived,
   capabilities,
@@ -40,6 +42,8 @@ export function RecordDetailView({
   entityId: string;
   kind: CrmKind;
   name: string;
+  /** One line under the name that places the record, such as a contact's role and company. */
+  subtitle?: ReactNode;
   summary?: string | null;
   archived: boolean;
   capabilities: CrmRecordCapabilities;
@@ -72,8 +76,8 @@ export function RecordDetailView({
   return (
     <>
       <RecordDetailLayout
+        panel={panelTypes[kind]}
         tools={{
-          link: directoryLink(organizationId, kind, entityId),
           edit: canArchive ? { onEdit, disabled: !canEdit } : undefined,
           menu: (
             <RecordActionsMenu
@@ -92,7 +96,12 @@ export function RecordDetailView({
         }
         name={name}
         archived={archived}
-        summary={<RecordDescription description={summary} />}
+        summary={
+          <>
+            {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
+            <RecordDescription description={summary} />
+          </>
+        }
         properties={
           properties && (
             <RecordProperties>
@@ -108,6 +117,12 @@ export function RecordDetailView({
     </>
   );
 }
+
+const panelTypes: Record<CrmKind, RecordPanelType> = {
+  contacts: "contact",
+  companies: "company",
+  deals: "deal",
+};
 
 export function RecordDetailLoading({ kind }: { kind: CrmKind }) {
   return <DetailLoading label={kind} />;

@@ -1,17 +1,20 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { ConversationAvatar } from "../conversation-avatar";
 import { ConversationKindIcon } from "../conversation-kind-icon";
 import { conversationPresenceActor } from "../conversation-presence";
+import { AgentWorkHeader } from "@/components/agent-work/conversation/header-activity";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";
 import { PageHeader } from "@/components/layout/page-header";
 import { MobileBackButton } from "@/components/layout/page-layout";
+import { PageSheet, PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
 import { PeopleFilter } from "@/components/people/people-list";
 import { PersonRow } from "@/components/people/person-row";
-import { useActorPresence } from "@/components/presence/use-presence";
+import { CallMark } from "@/components/presence/call-mark";
+import { useActorCalls, useActorPresence } from "@/components/presence/use-presence";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -19,6 +22,7 @@ import { actorIdentity } from "@/lib/actors/identity";
 import type { ConversationVisibility } from "@/lib/messaging/conversations";
 import { membersByOwner } from "@/lib/messaging/members-by-owner";
 import { matchesPerson, peopleFilterThreshold } from "@/lib/people/people-list";
+import { cn } from "cn";
 import { ChevronDown, Globe, Users } from "lucide-react";
 
 type ChannelOrganization = {
@@ -47,53 +51,25 @@ export type HeaderMember = {
 
 export const membersButtonSelector = "[data-conversation-members]";
 
-export function MembersButton({
-  members,
-  organizations,
-  memberRemoval,
-}: {
+type MemberListProps = {
   members: HeaderMember[];
   organizations: ChannelOrganization[];
   memberRemoval?: (member: HeaderMember) => { label: string; onRemove: () => void } | undefined;
-}) {
-  const label = `${members.length} ${members.length === 1 ? "member" : "members"}`;
+};
+
+const memberCountLabel = (count: number) => `${count} ${count === 1 ? "member" : "members"}`;
+
+export function MembersButton(props: MemberListProps) {
+  const { members } = props;
   const list = useRef<HTMLUListElement>(null);
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const presence = useActorPresence(
-    open ? members.filter((member) => member.type === "human").map((member) => member.actorId) : [],
-    "foreground",
-  );
-  const long = members.length > peopleFilterThreshold;
-  const row = (member: HeaderMember) => (
-    <PersonRow
-      key={member.actorId}
-      actor={actorIdentity(member)}
-      presence={member.type === "human" ? (presence[member.actorId] ?? "unknown") : undefined}
-      remove={memberRemoval?.(member)}
-    />
-  );
-  const groups = ownOrganizationFirst(organizations).flatMap((org) => {
-    const owners = membersByOwner(
-      members.filter((member) => member.organizationId === org.id),
-      (member) => !long || matchesPerson(member, query),
-    );
-    return owners.length ? [{ org, owners }] : [];
-  });
   return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) setQuery("");
-      }}
-    >
+    <Popover>
       <ActionTooltip label="Members">
         <PopoverTrigger asChild>
           <Button
             variant="disclosure"
             size="sm"
-            aria-label={`Members, ${label}`}
+            aria-label={`Members, ${memberCountLabel(members.length)}`}
             data-conversation-members=""
           >
             <Users aria-hidden="true" />
@@ -107,67 +83,118 @@ export function MembersButton({
         className="w-80"
         aria-label="Members"
         onOpenAutoFocus={(event) => {
-          if (long) return;
+          if (members.length > peopleFilterThreshold) return;
           event.preventDefault();
           list.current?.focus();
         }}
       >
-        <div className="grid gap-2 border-b px-3 py-2">
-          <p className="text-xs font-medium text-muted-foreground">{label}</p>
-          {long && <PeopleFilter label="Filter members" value={query} onChange={setQuery} />}
-        </div>
-        <ul ref={list} tabIndex={-1} className="max-h-80 overflow-y-auto p-1 outline-none">
-          {groups.flatMap(({ org, owners }) => [
-            <li key={org.id} className="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground">
-              {org.name}
-              {org.own && " · Your organization"}
-            </li>,
-            ...owners.flatMap(({ member, agents }) => [
-              row(member),
-              ...(agents.length
-                ? [
-                    <li key={`${member.actorId}:agents`}>
-                      {/* Each agent hangs off an elbow from its owner's avatar; the line continues
-                          past every agent but the last. */}
-                      <ul
-                        aria-label={`Agents of ${member.name}`}
-                        className="ml-7 [&>li]:relative [&>li]:before:absolute [&>li]:before:-top-2 [&>li]:before:-left-1.5 [&>li]:before:h-7 [&>li]:before:w-3 [&>li]:before:rounded-bl-md [&>li]:before:border-b [&>li]:before:border-l [&>li]:before:border-border [&>li:not(:last-child)]:after:absolute [&>li:not(:last-child)]:after:inset-y-0 [&>li:not(:last-child)]:after:-left-1.5 [&>li:not(:last-child)]:after:border-l [&>li:not(:last-child)]:after:border-border"
-                      >
-                        {agents.map((agent) => row(agent))}
-                      </ul>
-                    </li>,
-                  ]
-                : []),
-            ]),
-          ])}
-          {!groups.length && (
-            <li role="status" className="px-2 py-3 text-sm text-muted-foreground">
-              No one matches.
-            </li>
-          )}
-        </ul>
+        {/* A sheet body scrolls itself; the popover limits the list's height. */}
+        <MemberList {...props} listRef={list} listClassName="max-h-80 overflow-y-auto" />
       </PopoverContent>
     </Popover>
   );
 }
 
-function ConversationOrganizations({
-  organizations,
+/** The member list in a sheet, for the mobile header's menu. */
+export function MembersSheet({
+  open,
+  onOpenChange,
+  ...props
+}: MemberListProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
+  return (
+    <PageSheet open={open} onOpenChange={onOpenChange} label="Members">
+      <PageSheetHeader title="Members" />
+      <PageSheetBody className="p-0">{open && <MemberList {...props} />}</PageSheetBody>
+    </PageSheet>
+  );
+}
+
+function MemberList({
   members,
-}: {
+  organizations,
+  memberRemoval,
+  listRef,
+  listClassName,
+}: MemberListProps & { listRef?: RefObject<HTMLUListElement | null>; listClassName?: string }) {
+  const label = memberCountLabel(members.length);
+  const [query, setQuery] = useState("");
+  // Mounted only while the list is open, so presence is watched only then.
+  const people = members
+    .filter((member) => member.type === "human")
+    .map((member) => member.actorId);
+  const presence = useActorPresence(people, "foreground");
+  const calls = useActorCalls(people);
+  const long = members.length > peopleFilterThreshold;
+  const row = (member: HeaderMember) => (
+    <PersonRow
+      key={member.actorId}
+      actor={actorIdentity(member)}
+      presence={member.type === "human" ? (presence[member.actorId] ?? "unknown") : undefined}
+      inCall={!!calls[member.actorId]}
+      remove={memberRemoval?.(member)}
+    />
+  );
+  const groups = ownOrganizationFirst(organizations).flatMap((org) => {
+    const owners = membersByOwner(
+      members.filter((member) => member.organizationId === org.id),
+      (member) => !long || matchesPerson(member, query),
+    );
+    return owners.length ? [{ org, owners }] : [];
+  });
+  return (
+    <>
+      <div className="grid gap-2 border-b px-3 py-2">
+        <p className="text-xs font-medium text-muted-foreground">{label}</p>
+        {long && <PeopleFilter label="Filter members" value={query} onChange={setQuery} />}
+      </div>
+      <ul ref={listRef} tabIndex={-1} className={cn("p-1 outline-none", listClassName)}>
+        {groups.flatMap(({ org, owners }) => [
+          <li key={org.id} className="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground">
+            {org.name}
+            {org.own && " · Your organization"}
+          </li>,
+          ...owners.flatMap(({ member, agents }) => [
+            row(member),
+            ...(agents.length
+              ? [
+                  <li key={`${member.actorId}:agents`}>
+                    {/* Each agent hangs off an elbow from its owner's avatar; the line continues
+                          past every agent but the last. */}
+                    <ul
+                      aria-label={`Agents of ${member.name}`}
+                      className="ml-7 [&>li]:relative [&>li]:before:absolute [&>li]:before:-top-2 [&>li]:before:-left-1.5 [&>li]:before:h-7 [&>li]:before:w-3 [&>li]:before:rounded-bl-md [&>li]:before:border-b [&>li]:before:border-l [&>li]:before:border-border [&>li:not(:last-child)]:after:absolute [&>li:not(:last-child)]:after:inset-y-0 [&>li:not(:last-child)]:after:-left-1.5 [&>li:not(:last-child)]:after:border-l [&>li:not(:last-child)]:after:border-border"
+                    >
+                      {agents.map((agent) => row(agent))}
+                    </ul>
+                  </li>,
+                ]
+              : []),
+          ]),
+        ])}
+        {!groups.length && (
+          <li role="status" className="px-2 py-3 text-sm text-muted-foreground">
+            No one matches.
+          </li>
+        )}
+      </ul>
+    </>
+  );
+}
+
+type OrganizationListProps = {
   organizations: ChannelOrganization[];
   members: { organizationId: string }[];
-}) {
-  const wide = useMediaQuery("(min-width: 768px)");
-  const ordered = ownOrganizationFirst(organizations);
+};
+
+function ConversationOrganizations(props: OrganizationListProps) {
   return (
     <Popover>
       <ActionTooltip label="Organizations">
         <PopoverTrigger asChild>
-          <Button variant="disclosure" size={wide ? "sm" : "icon-sm"} aria-label="Organizations">
+          <Button variant="disclosure" size="sm" aria-label="Organizations">
             <Globe aria-hidden="true" />
-            <span className="max-md:hidden">Organizations</span>
-            <ChevronDown aria-hidden="true" data-icon="inline-end" className="max-md:hidden" />
+            Organizations
+            <ChevronDown aria-hidden="true" data-icon="inline-end" />
           </Button>
         </PopoverTrigger>
       </ActionTooltip>
@@ -177,28 +204,50 @@ function ConversationOrganizations({
         className="w-80"
         aria-label="Organizations in this channel"
       >
-        <p className="px-4 pt-4 pb-1 text-xs font-medium text-muted-foreground">
-          Organizations in this channel
-        </p>
-        <ul className="max-h-80 space-y-1 overflow-y-auto p-2">
-          {ordered.map((org) => {
-            const count = members.filter((member) => member.organizationId === org.id).length;
-            return (
-              <li key={org.id} className="px-2 py-2">
-                <div className="flex items-center gap-2 text-sm">
-                  <span className="min-w-0 flex-1 font-medium wrap-break-word">{org.name}</span>
-                  {org.host && <Tag>Host</Tag>}
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {org.own ? "Your organization" : "Connected organization"} · {count}{" "}
-                  {count === 1 ? "member" : "members"}
-                </p>
-              </li>
-            );
-          })}
-        </ul>
+        <OrganizationList {...props} />
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** The channel's organizations in a sheet, for the mobile header's menu. */
+export function OrganizationsSheet({
+  open,
+  onOpenChange,
+  ...props
+}: OrganizationListProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
+  return (
+    <PageSheet open={open} onOpenChange={onOpenChange} label="Organizations">
+      <PageSheetHeader title="Organizations" />
+      <PageSheetBody className="p-0">{open && <OrganizationList {...props} />}</PageSheetBody>
+    </PageSheet>
+  );
+}
+
+function OrganizationList({ organizations, members }: OrganizationListProps) {
+  return (
+    <>
+      <p className="px-4 pt-4 pb-1 text-xs font-medium text-muted-foreground">
+        Organizations in this channel
+      </p>
+      <ul className="max-h-80 space-y-1 overflow-y-auto p-2">
+        {ownOrganizationFirst(organizations).map((org) => {
+          const count = members.filter((member) => member.organizationId === org.id).length;
+          return (
+            <li key={org.id} className="px-2 py-2">
+              <div className="flex items-center gap-2 text-sm">
+                <span className="min-w-0 flex-1 font-medium wrap-break-word">{org.name}</span>
+                {org.host && <Tag>Host</Tag>}
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {org.own ? "Your organization" : "Connected organization"} · {count}{" "}
+                {count === 1 ? "member" : "members"}
+              </p>
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }
 
@@ -221,22 +270,30 @@ export function ConversationHeader({
   actions?: ReactNode;
   memberRemoval?: (member: HeaderMember) => { label: string; onRemove: () => void } | undefined;
 }) {
+  // On mobile the pane moves these controls into its More menu, so the name keeps the room.
+  const wide = useMediaQuery("(min-width: 768px)");
   const dm = visibility?.kind === "dm" || visibility?.kind === "agent_dm";
   const actorId = conversationPresenceActor(visibility?.kind, members, viewerId);
   const presence = useActorPresence(actorId ? [actorId] : [], "foreground");
+  const calls = useActorCalls(actorId ? [actorId] : []);
+  let heading = title;
+  if (visibility?.kind === "agent_dm")
+    heading = (
+      <>
+        {title} <Tag>Agent DM</Tag>
+      </>
+    );
+  else if (actorId && calls[actorId])
+    heading = (
+      <>
+        {title} <CallMark />
+      </>
+    );
   return (
     <PageHeader
       variant="pane"
       leading={<MobileBackButton label="Back to conversations" />}
-      title={
-        visibility?.kind === "agent_dm" ? (
-          <>
-            {title} <Tag>Agent DM</Tag>
-          </>
-        ) : (
-          title
-        )
-      }
+      title={heading}
       icon={
         visibility && visibility.kind !== "channel" && members.length > 0 ? (
           <ConversationAvatar
@@ -255,17 +312,18 @@ export function ConversationHeader({
       }
       actions={
         <>
-          {organizations.length > 1 && (
+          <AgentWorkHeader threadId={null} />
+          {wide && organizations.length > 1 && (
             <ConversationOrganizations organizations={organizations} members={members} />
           )}
-          {members.length > 0 && !dm && (
+          {wide && members.length > 0 && !dm && (
             <MembersButton
               members={members}
               organizations={organizations}
               memberRemoval={memberRemoval}
             />
           )}
-          {addMembers}
+          {wide && addMembers}
           {actions}
         </>
       }

@@ -2,6 +2,7 @@ import { desktopHandoffURL } from "@substrate/contracts/desktop/links";
 import { googleProductScopes, type GoogleProduct } from "@substrate/contracts/integrations/google";
 import {
   googleLinkReturnPath,
+  googleLinkStartURL,
   googleLinkTicket,
   googleProduct,
   isGoogleConsentURL,
@@ -52,6 +53,7 @@ const storedTicket = z.object({
   userId: z.string().min(1),
   sessionTokenHash: z.string().min(1),
   product: googleProduct,
+  destination: z.enum(["desktop", "web"]),
 });
 
 function parseStored(value: string) {
@@ -62,9 +64,16 @@ function parseStored(value: string) {
   }
 }
 
-export function createGoogleLinkTickets(auth: GoogleLinkAuth, options: { apiURL: string }) {
+export function createGoogleLinkTickets(
+  auth: GoogleLinkAuth,
+  options: { apiURL: string; webURL: string },
+) {
   return {
-    async create(session: AuthSession["session"], product: GoogleProduct) {
+    async create(
+      session: AuthSession["session"],
+      product: GoogleProduct,
+      destination: "desktop" | "web",
+    ) {
       const context = await auth.$context;
       const ticket = randomBytes(32).toString("base64url");
       const expiresAt = new Date(Date.now() + googleLinkTicketTTL);
@@ -74,10 +83,15 @@ export function createGoogleLinkTickets(auth: GoogleLinkAuth, options: { apiURL:
           userId: session.userId,
           sessionTokenHash: digest(session.token),
           product,
+          destination,
         } satisfies z.infer<typeof storedTicket>),
         expiresAt,
       });
-      return { ticket, expiresAt: expiresAt.toISOString() };
+      return {
+        ticket,
+        expiresAt: expiresAt.toISOString(),
+        url: googleLinkStartURL(ticket, options.apiURL),
+      };
     },
 
     async start(ticket: string): Promise<GoogleLinkStart | null> {
@@ -104,7 +118,9 @@ export function createGoogleLinkTickets(auth: GoogleLinkAuth, options: { apiURL:
         `${source.token}.${signature}`,
       );
       const returnURL = (outcome: GoogleLinkOutcome) =>
-        desktopHandoffURL(googleLinkReturnPath(grant.product, outcome), options.apiURL);
+        grant.destination === "desktop"
+          ? desktopHandoffURL(googleLinkReturnPath(grant.product, outcome), options.apiURL)
+          : new URL(googleLinkReturnPath(grant.product, outcome), options.webURL).href;
       let result: Awaited<ReturnType<GoogleLinkAuth["api"]["linkSocialAccount"]>>;
       try {
         result = await auth.api.linkSocialAccount({

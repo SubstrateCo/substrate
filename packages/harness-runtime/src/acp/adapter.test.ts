@@ -180,6 +180,47 @@ test("an agent that advertises SSE gets SSE connections", async () => {
   await f.adapter.disconnect();
 });
 
+test("v2 leaves out stdio MCP servers when the agent does not advertise stdio", async () => {
+  const f = await open(
+    { protocolVersions: [2], v2: { capabilities: { session: { mcp: { http: {} } } } } },
+    {},
+    {
+      mcpServers: [
+        { name: "files", transport: "stdio", command: "files", args: [], environment: {} },
+      ],
+    },
+  );
+  try {
+    expect(f.calls("session/new")).toEqual([{ cwd: "C:/agent", mcpServers: [] }]);
+    expect(f.events).toContainEqual({
+      body: expect.objectContaining({ type: "error", code: "mcp-unsupported" }),
+      scope: "session",
+    });
+  } finally {
+    await f.adapter.disconnect();
+  }
+});
+
+test("an empty v2 command list completes readiness without waiting for another update", async () => {
+  const entries: { event: string; fields: Record<string, string | number | boolean | null> }[] = [];
+  const f = await open(
+    { protocolVersions: [2] },
+    { log: (event, fields) => entries.push({ event, fields }) },
+    {},
+    5_000,
+  );
+  try {
+    expect(f.adapter.capabilities.compact).toBe(false);
+    expect(entries.some((entry) => entry.event === "acp.session.waiting")).toBe(false);
+    expect(entries).toContainEqual({
+      event: "acp.session.ready",
+      fields: expect.objectContaining({ commandsReceived: true, commandCount: 0 }),
+    });
+  } finally {
+    await f.adapter.disconnect();
+  }
+});
+
 test("the instructions channel sends no system prompt", async () => {
   const f = await open(
     { agentCapabilities: { sessionCapabilities: { systemPrompt: {} } } },
@@ -550,6 +591,51 @@ test("steering joins the live turn through the extension and marks the input con
   await f.adapter.disconnect();
 });
 
+test("a steer the agent confirms after its turn ended is uncertain, not consumed", async () => {
+  const f = await open({
+    meta: { steering: { supported: true } },
+    steerReplyAfterTurn: true,
+    defaultTurn: [{ waitForSteer: true }, { text: "steered" }],
+  });
+  try {
+    const done = f.adapter.turn({ inputIds: ["a"], text: "go" }, { mode: "interactive" });
+    await f.agent.until((record) => record.waits.includes("waitForSteer"));
+    const steered = f.adapter.steer!({ inputId: "b", text: "also this" }).then(
+      () => undefined,
+      (error: Error) => error,
+    );
+    expect(await done).toMatchObject({ status: "completed", consumedInputIds: ["a"] });
+    // native-request is neither consumed nor undelivered: the owner's input is uncertain.
+    expect(await steered).toMatchObject({ code: "native-request" });
+    expect(f.events.some((event) => event.body.type === "input.consumed")).toBe(false);
+  } finally {
+    await f.adapter.disconnect();
+  }
+});
+
+test("an agent that never finishes initialize fails setup as a process timeout", async () => {
+  const silent = {
+    transport: {
+      output: new WritableStream<Uint8Array>(),
+      input: new ReadableStream<Uint8Array>(),
+    },
+    exited: new Promise<Error>(() => {}),
+    stop: async () => {},
+  };
+  await rejects(
+    createAcpAdapter(
+      {
+        launch,
+        prefixChannel: "instructions",
+        prefix: "",
+        context: { directory: "C:/agent", emit: () => {} },
+      },
+      { spawn: () => silent, cache: new Map<string, AcpProtocolVersion>(), setupTimeoutMs: 20 },
+    ),
+    { code: "process-timeout" },
+  );
+});
+
 test("without the steering extension the adapter cannot steer", async () => {
   const f = await open({});
   expect(f.adapter.capabilities.steer).toBe(false);
@@ -579,8 +665,84 @@ test("compact is available only when the session lists it, and reports the compa
   expect(f.calls("session/prompt")).toMatchObject([
     { prompt: [{ type: "text", text: "/compact" }] },
   ]);
-  expect(f.events).toEqual([{ body: { type: "compaction" }, scope: "session" }]);
+  expect(f.events).toEqual([
+    {
+      body: {
+        type: "compaction",
+        compactionId: "compaction-1",
+        status: "in_progress",
+        error: undefined,
+      },
+      scope: "session",
+    },
+    {
+      body: {
+        type: "compaction",
+        compactionId: "compaction-1",
+        status: "completed",
+        error: undefined,
+      },
+      scope: "session",
+    },
+  ]);
   await f.adapter.disconnect();
+});
+
+test("native compaction needs no compact command and its last usage carries into the next turn", async () => {
+  for (const protocolVersions of [[1], [2]]) {
+    const f = await open({
+      protocolVersions,
+      turns: {
+        first: [
+          { usage: { used: 900, size: 1000 } },
+          { compaction: "in_progress" },
+          { compaction: "completed" },
+          { usage: { used: 100, size: 1000 } },
+        ],
+        second: [{ text: "Continued." }],
+      },
+    });
+    try {
+      expect(f.adapter.capabilities.compact).toBe(false);
+      const first = await f.adapter.turn(
+        { inputIds: ["a"], text: "first" },
+        { mode: "interactive" },
+      );
+      const second = await f.adapter.turn(
+        { inputIds: ["b"], text: "second" },
+        { mode: "interactive" },
+      );
+      expect(first.usage).toMatchObject({ contextUsed: 100, contextWindow: 1000 });
+      expect(second.usage).toMatchObject({ contextUsed: 100, contextWindow: 1000 });
+      expect(
+        f.events.filter((event) => event.body.type === "compaction").map((event) => event.body),
+      ).toEqual([
+        {
+          type: "compaction",
+          compactionId: "compaction-1",
+          status: "in_progress",
+          error: undefined,
+        },
+        { type: "compaction", compactionId: "compaction-1", status: "completed", error: undefined },
+      ]);
+      expect(f.calls("session/prompt")).toHaveLength(2);
+    } finally {
+      await f.adapter.disconnect();
+    }
+  }
+});
+
+test("an unfinished native compaction prevents another prompt even after the turn returned", async () => {
+  const f = await open({ defaultTurn: [{ compaction: "in_progress" }] });
+  try {
+    await f.adapter.turn({ inputIds: ["a"], text: "first" }, { mode: "interactive" });
+    await rejects(f.adapter.turn({ inputIds: ["b"], text: "second" }, { mode: "interactive" }), {
+      code: "turn-active",
+    });
+    expect(f.calls("session/prompt")).toHaveLength(1);
+  } finally {
+    await f.adapter.disconnect();
+  }
 });
 
 test("disconnect closes the session when advertised and stops the agent", async () => {

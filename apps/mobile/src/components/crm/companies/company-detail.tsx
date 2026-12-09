@@ -24,7 +24,6 @@ import {
   useCreateDeal,
   useRecordScope,
 } from "@/features/records/queries";
-import { recordLinkActions } from "@/features/records/record-links/record-tools";
 import type { OnOpenConversation, OnOpenRecord } from "@/features/records/types";
 import { DetailHeader } from "@/features/records/ui/layout";
 import { Chip, DetailSection, Property, Row } from "@/features/records/ui/rows";
@@ -90,7 +89,6 @@ export function CompanyDetailView({
         onClose={onClose}
         onEdit={editable ? () => setEditing(true) : undefined}
         actions={[
-          ...recordLinkActions(organizationId, { kind: "company", id: companyId }),
           ...(editable && crm ? [{ label: "New deal", onPress: () => setCreatingDeal(true) }] : []),
           ...(access.canArchive
             ? [

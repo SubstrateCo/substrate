@@ -55,6 +55,42 @@ return { calendars, events, event, tables, table, rows, row }`,
     expect(interfaceIssues(value)).toEqual([]);
   });
 
+  test("a chart names palette colours, so a raw colour value is an issue", () => {
+    const value = definition();
+    const chart = (color: string) => ({
+      type: "Chart",
+      props: {
+        type: "bar",
+        rows: { $state: "/rows" },
+        x: "week",
+        series: [{ key: "won", label: "Won", color }],
+        stack: "percent",
+      },
+      children: [],
+    });
+    value.spec.elements.title = chart("chart-3");
+    expect(interfaceIssues(value)).toEqual([]);
+    value.spec.elements.title = chart("#22c55e");
+    expect(paths(value)).toEqual(["spec.elements.title.props.series"]);
+  });
+
+  test("chart category labels are optional, bounded text", () => {
+    const value = definition();
+    value.spec.elements.title = {
+      type: "Chart",
+      props: { type: "bar", rows: [], x: "day", series: [{ key: "total" }] },
+      children: [],
+    };
+    expect(interfaceIssues(value)).toEqual([]);
+    const props = value.spec.elements.title.props;
+    props.xLabel = "Date";
+    expect(interfaceIssues(value)).toEqual([]);
+    for (const invalid of ["", 42, "a".repeat(201)]) {
+      props.xLabel = invalid;
+      expect(paths(value)).toEqual(["spec.elements.title.props.xLabel"]);
+    }
+  });
+
   test("an unknown component names the components that exist", () => {
     const value = definition();
     value.spec.elements.title = { ...value.spec.elements.title!, type: "Hero" };

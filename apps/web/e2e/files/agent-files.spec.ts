@@ -98,9 +98,10 @@ test("an agent files a bug from a screenshot message, and the task shows the scr
   await expect(
     member.page.getByRole("heading", { name: "Make human and agent icons distinct" }),
   ).toBeVisible();
+  // The task has no attachments of its own, so the panel leaves that section out.
   await expect(
     member.page.getByRole("region", { name: "Task attachments", exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await expect(
     member.page.getByRole("region", { name: "Source message files", exact: true }),
   ).toHaveCount(0);

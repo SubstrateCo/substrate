@@ -52,6 +52,27 @@ pub const EVERYONE: [Person; 7] = [YOU, ENGINEER, SALES, SUCCESS, ACCOUNTANT, DE
 pub const COMPANY: &str = "Lumen";
 /// The agent's display name in Substrate.
 pub const AGENT_NAME: &str = "Substrate";
+
+/// An agent someone on the team has made. `color` tints its avatar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Agent {
+    pub name: &'static str,
+    pub color: &'static str,
+}
+
+/// The default agent, where a page shows only one.
+pub const AGENT: Agent = Agent { name: AGENT_NAME, color: "#3d4b5e" };
+/// The agents the team asks in the video. EDIT THESE to rename or recolor them.
+pub const AGENT_ENG: Agent = Agent { name: "Eng", color: "#3a5bb0" };
+pub const AGENT_SALES: Agent = Agent { name: "Sales", color: "#2c7d66" };
+pub const AGENT_OPS: Agent = Agent { name: "Ops", color: "#96622a" };
+pub const AGENTS: [Agent; 3] = [AGENT_ENG, AGENT_SALES, AGENT_OPS];
+
+/// The agent called `name`, if there is one.
+pub fn agent_named(name: &str) -> Option<Agent> {
+    AGENTS.into_iter().find(|agent| agent.name == name)
+}
+
 /// Client companies named in the requests. Invented; replace as needed.
 pub const CLIENT_DEAL: &str = "Halcyon Labs";
 pub const CLIENT_TALK: &str = "Northwind Freight";

@@ -110,11 +110,13 @@ pub struct Message {
     pub highlight: f32,
     /// Follow-up by the same author: no avatar, no byline.
     pub compact: bool,
+    /// The agent this row belongs to (agent rows only).
+    pub agent: cast::Agent,
 }
 
 impl Message {
     fn new(kind: MessageKind) -> Self {
-        Message { kind, enter: 1.0, highlight: 0.0, compact: false }
+        Message { kind, enter: 1.0, highlight: 0.0, compact: false, agent: cast::AGENT }
     }
     /// A person's message, settled.
     pub fn person(who: Person, time: &str, body: Vec<Span>) -> Self {
@@ -138,6 +140,11 @@ impl Message {
             approve_press: 0.0,
             fold: 0.0,
         })
+    }
+    /// Sets the agent the row belongs to.
+    pub fn by(mut self, agent: cast::Agent) -> Self {
+        self.agent = agent;
+        self
     }
     /// Sets `enter`.
     pub fn enter(mut self, e: f32) -> Self {
@@ -220,6 +227,11 @@ pub const STORY_LEN: usize = 18;
 /// The story's mention of the agent.
 pub fn agent_mention() -> Span {
     chip(ChipKind::Agent, cast::AGENT_NAME)
+}
+
+/// A mention of one of the team's agents.
+pub fn mention(agent: cast::Agent) -> Span {
+    chip(ChipKind::Agent, agent.name)
 }
 
 /// The story messages 1..=18 (index 0 is message 1).
@@ -768,7 +780,7 @@ fn byline_time<'a>(time: &str, x: f32, top: f32) -> Svgr<'a> {
 
 /// Agent name and "Agent" tag; returns them and the x after the tag.
 fn agent_byline<'a>(ctx: &FFramesContext<'a, '_>, g: &Geo, top: f32) -> (Svgr<'a>, f32) {
-    let (name, nw) = byline_name(ctx, cast::AGENT_NAME, g.cx, top, g.cw * 0.4);
+    let (name, nw) = byline_name(ctx, shell::acting().name, g.cx, top, g.cw * 0.4);
     let (tag, tw) = shell::tag(ctx, "Agent", g.cx + nw + 8.0, top + PAD_T, Tone::Neutral);
     (fframes::svgr!(<g>{name}{tag}</g>), g.cx + nw + 8.0 + tw)
 }
@@ -800,6 +812,7 @@ fn draw_row<'a>(ctx: &FFramesContext<'a, '_>, g: &Geo, m: &Message, r: &RowGeo) 
         return Svgr::empty();
     }
     let top = r.top;
+    let _acting = shell::act_as(m.agent);
     let (_, opacity, rise, scale) = enter_phases(m.enter);
     let ax = g.mx + ROW_PAD_X;
     let ay = top + PAD_T + 2.0;
@@ -1042,7 +1055,7 @@ fn draw_sidebar<'a>(ctx: &FFramesContext<'a, '_>, view: &View) -> Svgr<'a> {
     let hash = RowIcon::Icon(Icon::Hash);
     let channels = [(hash, "general", false), (hash, CHANNEL, true), (hash, "engineering", false), (hash, "sales", false)];
     let people = [cast::ENGINEER, cast::SALES, cast::SUCCESS, cast::DESIGNER];
-    let mut dms: Vec<(RowIcon, &str, bool)> = vec![(RowIcon::Agent(None), cast::AGENT_NAME, false)];
+    let mut dms: Vec<(RowIcon, &str, bool)> = cast::AGENTS.iter().map(|agent| (RowIcon::Agent(None), agent.name, false)).collect();
     dms.extend(people.iter().map(|p| (RowIcon::Person(*p), p.name, false)));
     let groups = vec![
         SidebarGroup { title: Some("Channels"), rows: sidebar_rows(view, &channels) },

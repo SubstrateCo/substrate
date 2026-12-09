@@ -1,5 +1,6 @@
 import { conversationName } from "@substrate/contracts/messaging/conversations";
 import { isDirectConversation } from "@substrate/contracts/messaging/input";
+import { compareSidebarOrder } from "@substrate/contracts/messaging/sidebar";
 
 import type { Conversation, ConversationMember } from "../types";
 
@@ -28,6 +29,13 @@ export function sidebarSections(
       },
     ];
   });
+  // The person's own order of the built-in sections. Mobile has no custom sections, and a key
+  // from one does not compare with built-in keys, so a filed conversation sorts as unordered.
+  const builtInOrder = (row: SidebarConversation) => ({
+    id: row.id,
+    sidebarSortKey: row.sidebarSectionId ? null : row.sidebarSortKey,
+  });
+  rows.sort((a, b) => compareSidebarOrder(builtInOrder(a), builtInOrder(b)));
   return {
     channels: rows.filter((row) => row.kind === "channel" && !row.partner),
     partner: rows.filter((row) => row.kind === "channel" && row.partner),

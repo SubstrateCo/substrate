@@ -1,11 +1,21 @@
 import type { McpCredentialRequest, McpCredentials } from "@substrate/contracts/harness-runtime";
 
+import { runtimeLimits } from "../limits.ts";
 import { closeServer, listenOnLoopback } from "./loopback.ts";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { Readable, Transform } from "node:stream";
 import type { ReadableStream } from "node:stream/web";
+import { StringDecoder } from "node:string_decoder";
 import { z } from "zod";
+
+const {
+  proxyMaxBodyBytes: maxBodyBytes,
+  headersTimeoutMs,
+  routeIdBytes,
+  routeTokenBytes,
+} = runtimeLimits.mcp;
+const unavailableCode = -32001;
 
 /** Returns the secret headers and environment of a connection, from the desktop's vault. */
 export type McpCredentialSource = (request: McpCredentialRequest) => Promise<McpCredentials>;
@@ -26,7 +36,6 @@ export interface McpProxyLease {
   revoke(): void;
 }
 
-const maxBodyBytes = 4 * 1024 * 1024;
 /** Request headers a harness may send through. Credentials come only from the vault. */
 const forwardedRequestHeaders = [
   "accept",
@@ -51,6 +60,8 @@ interface RouteState extends McpProxyRoute {
   id: string;
   token: string;
   cached?: Extract<McpCredentials, { status: "ready" }>;
+  /** The refresh in flight. Requests that the server rejects together share it. */
+  refreshing?: Promise<McpCredentials>;
 }
 
 /**
@@ -69,15 +80,25 @@ export async function createMcpProxy(
 
   async function credentialsFor(route: RouteState, refresh: boolean) {
     if (!refresh && route.cached) return route.cached;
+    if (refresh && route.refreshing) return route.refreshing;
     route.cached = undefined;
     const request: McpCredentialRequest = {
       organizationId: route.organizationId,
       connectionId: route.connectionId,
     };
     if (refresh) request.refresh = true;
-    const result = await credentials(request);
-    if (result.status === "ready" && routes.get(route.id) === route) route.cached = result;
-    return result;
+    const pending = credentials(request).then((result) => {
+      if (result.status === "ready" && routes.get(route.id) === route) route.cached = result;
+      return result;
+    });
+    if (refresh) {
+      route.refreshing = pending;
+      const settled = () => {
+        if (route.refreshing === pending) route.refreshing = undefined;
+      };
+      pending.then(settled, settled);
+    }
+    return pending;
   }
 
   function signInRequired(response: ServerResponse, route: RouteState, body: Buffer | undefined) {
@@ -85,7 +106,9 @@ export async function createMcpProxy(
     const id = body && jsonRpcRequestId(body);
     if (id !== undefined) {
       response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32001, message } }));
+      response.end(
+        JSON.stringify({ jsonrpc: "2.0", id, error: { code: unavailableCode, message } }),
+      );
       return;
     }
     response.writeHead(503, { "content-type": "text/plain" }).end(message);
@@ -210,14 +233,18 @@ export async function createMcpProxy(
       else response.destroy();
     });
   });
-  server.headersTimeout = 10_000;
+  server.headersTimeout = headersTimeoutMs;
   const port = await listenOnLoopback(server, 0, "MCP proxy listener failed");
   authority = `127.0.0.1:${port}`;
 
   return {
     issue(route: McpProxyRoute): McpProxyLease {
-      const id = randomBytes(16).toString("hex");
-      const state: RouteState = { ...route, id, token: randomBytes(32).toString("hex") };
+      const id = randomBytes(routeIdBytes).toString("hex");
+      const state: RouteState = {
+        ...route,
+        id,
+        token: randomBytes(routeTokenBytes).toString("hex"),
+      };
       routes.set(id, state);
       return {
         url: `http://${authority}/r/${id}`,
@@ -247,23 +274,26 @@ function jsonRpcRequestId(body: Buffer) {
 
 /** Rewrites the data of `endpoint` events in a server-sent event stream. */
 function endpointRewriter(rewrite: (data: string) => string) {
+  // Keeps a UTF-8 character that is split between chunks whole.
+  const decoder = new StringDecoder("utf8");
   let buffered = "";
   let event = "";
   const line = (text: string) => {
     if (text === "") event = "";
-    else if (text.startsWith("event:")) event = text.slice(6).trim();
+    else if (text.startsWith("event:")) event = text.slice("event:".length).trim();
     else if (event === "endpoint" && text.startsWith("data:"))
-      return `data: ${rewrite(text.slice(5))}`;
+      return `data: ${rewrite(text.slice("data:".length))}`;
     return text;
   };
   return new Transform({
     transform(chunk: Buffer, _encoding, done) {
-      buffered += chunk.toString("utf8");
+      buffered += decoder.write(chunk);
       const lines = buffered.split(/\r?\n/);
       buffered = lines.pop() ?? "";
       done(null, lines.map((text) => `${line(text)}\n`).join(""));
     },
     flush(done) {
+      buffered += decoder.end();
       done(null, buffered ? line(buffered) : "");
     },
   });

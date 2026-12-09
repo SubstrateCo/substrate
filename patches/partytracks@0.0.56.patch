@@ -1,0 +1,50 @@
+diff --git a/dist/client/index.js b/dist/client/index.js
+index 030793c98d77b71e6d32020e35a4a9624ac8eed5..e8a43388c06e65c44be1d93d0c1d676a0ce9c54f 100644
+--- a/dist/client/index.js
++++ b/dist/client/index.js
+@@ -1,4 +1,4 @@
+-import { BehaviorSubject, Observable, ReplaySubject, Subject, catchError, combineLatest, concat, defer, distinctUntilChanged, filter, forkJoin, from, fromEvent, map, merge, of, share, shareReplay, skip, switchMap, take, tap, throwError, timer, withLatestFrom } from "rxjs";
++import { BehaviorSubject, Observable, ReplaySubject, Subject, catchError, combineLatest, concat, concatMap, defer, distinctUntilChanged, filter, forkJoin, from, fromEvent, map, merge, of, share, shareReplay, skip, switchMap, take, tap, throwError, timer, withLatestFrom } from "rxjs";
+ import invariant from "tiny-invariant";
+ import { retry } from "rxjs/operators";
+ import { innerFrom } from "rxjs/internal/observable/innerFrom";
+@@ -342,22 +342,23 @@ var PartyTracks = class {
+ 		}));
+ 		return combineLatest([
+ 			transceiver$.pipe(switchMap(({ session: { peerConnection, sessionId }, transceiver, stableId }) => this.#pushTrackInBulk(peerConnection, transceiver, sessionId, stableId))),
+-			transceiver$,
+-			track$,
+-			concat(of(void 0), sendEncodings$.pipe(skip(1)))
+-		]).pipe(tap(([_trackData, { transceiver }, track, sendEncodings]) => {
+-			if (transceiver.sender.transport !== null) {
+-				logger.debug("♻︎ replacing track");
+-				transceiver.sender.replaceTrack(track);
+-			}
+-			if (sendEncodings) {
+-				const parameters = transceiver.sender.getParameters();
+-				transceiver.sender.setParameters({
+-					...parameters,
+-					encodings: sendEncodings
+-				});
+-			}
+-		}), map(([trackData]) => {
++			transceiver$.pipe(switchMap(({ transceiver }) => combineLatest([
++				track$,
++				concat(of(void 0), sendEncodings$.pipe(skip(1)))
++			]).pipe(concatMap(async ([track, sendEncodings]) => {
++				// Replacement must not wait for first sent-byte metadata: the original
++				// capture may already have ended. Await operations and surface failures.
++				if (transceiver.sender.track !== track)
++					await transceiver.sender.replaceTrack(track);
++				if (sendEncodings) {
++					const parameters = transceiver.sender.getParameters();
++					await transceiver.sender.setParameters({
++						...parameters,
++						encodings: sendEncodings
++					});
++				}
++			}))))
++		]).pipe(map(([trackData]) => {
+ 			const cleanedTrackData = { ...trackData };
+ 			delete cleanedTrackData.mid;
+ 			return cleanedTrackData;

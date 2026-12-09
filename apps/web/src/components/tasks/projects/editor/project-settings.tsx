@@ -62,6 +62,7 @@ export function ProjectForm({
           field={field}
           id={`${id}-name`}
           label="Project name"
+          hideLabel={Boolean(project)}
           autoFocus={!project}
           aria-required
           maxLength={200}
@@ -76,6 +77,7 @@ export function ProjectForm({
           field={field}
           id={`${id}-description`}
           label="Project description"
+          hideLabel={Boolean(project)}
           multiline
           maxLength={20000}
         />

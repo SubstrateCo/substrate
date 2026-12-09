@@ -11,7 +11,6 @@ export function FilterBar<Id extends string>({
   onValueChange,
   onClear,
   clearable = true,
-  clearLabel = "Clear filters",
   "aria-label": label = "Filters",
 }: {
   fields: readonly FilterField<Id>[];
@@ -19,7 +18,6 @@ export function FilterBar<Id extends string>({
   onValueChange: (value: FilterValue<Id>) => void;
   onClear?: () => void;
   clearable?: boolean;
-  clearLabel?: string;
   "aria-label"?: string;
 }) {
   const setClause = (id: Id, clause: FilterClause | undefined) =>
@@ -48,14 +46,14 @@ export function FilterBar<Id extends string>({
           type="button"
           variant="disclosure"
           size="sm"
-          aria-label={clearLabel}
+          aria-label="Clear filters"
           onClick={() => {
             onValueChange(clearFilterValue(fields, value));
             onClear?.();
           }}
         >
           <X data-icon="inline-start" aria-hidden="true" />
-          {clearLabel}
+          Clear filters
         </Button>
       )}
     </div>

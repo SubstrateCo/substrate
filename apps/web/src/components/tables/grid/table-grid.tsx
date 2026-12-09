@@ -13,7 +13,7 @@ import { createContext, useContext, useMemo, useState } from "react";
 
 import type { DataRow, TableActor } from "../types";
 import { ActorCellEditor } from "./actor-cell-editor";
-import { cellText } from "./cell-value";
+import { cellText, notSetText } from "./cell-value";
 import { RecordPicker, RecordTags } from "./record-cell";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { CopyButton } from "@/components/feedback/actions/copy-button";
@@ -229,6 +229,12 @@ function EditableCell({
     onSuccess: () => setDraft(null),
   });
   const text = cellText(column, value, actors);
+  // An empty cell reads as empty in a grid; only its accessible name says "Not set". Typed text
+  // that happens to read "Not set" still shows.
+  const empty =
+    column.type === "text" || column.type === "url"
+      ? writtenCellValue(value) === undefined
+      : text === notSetText;
   const hasLink = column.type === "url" && !!value;
   const stale = draft && (row.version !== draft.version || schemaVersion !== draft.schemaVersion);
   if (column.type === "checkbox")
@@ -267,7 +273,8 @@ function EditableCell({
           type="button"
           variant="property"
           disabled={!editable}
-          className="max-w-full justify-start"
+          // A blank cell is a whole-width target that shows on hover and focus.
+          className={empty ? "w-full" : "max-w-full justify-start"}
           aria-label={`Edit ${column.name}: ${text}`}
           onClick={() => {
             setDraft({
@@ -278,11 +285,14 @@ function EditableCell({
             save.reset();
           }}
         >
-          {column.type === "record" ? (
-            <RecordTags references={cellReferences(value)} />
-          ) : (
-            <span className="truncate">{text}</span>
-          )}
+          {/* A blank line keeps an empty cell as tall as a filled one. */}
+          {empty && <span aria-hidden="true">{" "}</span>}
+          {!empty &&
+            (column.type === "record" ? (
+              <RecordTags references={cellReferences(value)} />
+            ) : (
+              <span className="truncate">{text}</span>
+            ))}
         </Button>
       )}
       {draft && (

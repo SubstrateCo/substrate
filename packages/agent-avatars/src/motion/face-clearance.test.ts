@@ -4,7 +4,16 @@ import { AvatarController, type ControllerInput } from "./controller.ts";
 import { BODY_RADIUS } from "./frame/frame.ts";
 import { expect, test } from "bun:test";
 
-test.each(["heart", "snowflake", "crystal"] as const)(
+test.each([
+  "heart",
+  "snowflake",
+  "crystal",
+  "star",
+  "clover",
+  "flower",
+  "diamond",
+  "gear",
+] as const)(
   "%s keeps complete eyes and strokes inside its face-bearing core during states, gestures, and wide gazes",
   (body) => {
     const profile = bodyGeometry(body);

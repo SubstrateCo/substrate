@@ -15,6 +15,7 @@ async function fixture(mail: Partial<MailService> = {}, blockedDomains: string[]
   freemail.replace(blockedDomains);
   const hints: RealtimeHint[] = [];
   const invitationChanges: { organizationId: string; email: string }[] = [];
+  const purged: string[] = [];
   // SAFETY: Only configured hooks run; this fixture never executes database operations.
   const db = {} as Database;
   const publish = async <T>(committed: { result: T; hints: RealtimeHint[] }) => {
@@ -42,9 +43,15 @@ async function fixture(mail: Partial<MailService> = {}, blockedDomains: string[]
     },
     calendarSync: { trigger: () => {} },
     checkEmailDomain: freemail.check,
+    organizationPurge: {
+      purge: async (organizationId) => {
+        purged.push(organizationId);
+        return { objectsRemoved: true };
+      },
+    },
   });
   const context = await auth.$context;
-  return { options: auth.options, context, hints, invitationChanges, handler: auth.handler };
+  return { options: auth.options, context, hints, invitationChanges, purged, handler: auth.handler };
 }
 
 test.each(["resetPassword", "verifyEmail"] as const)(
@@ -174,7 +181,7 @@ test("account row updates still notify their owner and empty results do not publ
   expect(hints).toEqual([]);
 });
 
-test("organization owners use member provisioning without a second organization-create hook", async () => {
+test("organization owners use member provisioning", async () => {
   const { options } = await fixture();
   const plugin = options.plugins.find((plugin) => plugin.id === "organization");
   const hooks = plugin?.options.organizationHooks;
@@ -182,7 +189,30 @@ test("organization owners use member provisioning without a second organization-
     afterAddMember: expect.any(Function),
     afterAcceptInvitation: expect.any(Function),
   });
-  expect(hooks).not.toHaveProperty("afterCreateOrganization");
+});
+
+test("a failed trial setup is logged and never fails creating the organization", async () => {
+  const { options } = await fixture();
+  const plugin = options.plugins.find((plugin) => plugin.id === "organization");
+  const create = plugin?.options.organizationHooks?.afterCreateOrganization;
+  const report = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    // The fixture's database runs nothing, so the billing write fails.
+    // SAFETY: the hook reads only the organization's id.
+    await create?.({ organization: { id: "org-a" } } as never);
+    expect(report).toHaveBeenCalledWith("Organization billing setup failed", "TypeError");
+  } finally {
+    report.mockRestore();
+  }
+});
+
+test("deleting an organization runs the purge before Better Auth's own delete", async () => {
+  const { options, purged } = await fixture();
+  const plugin = options.plugins.find((plugin) => plugin.id === "organization");
+  const before = plugin?.options.organizationHooks?.beforeDeleteOrganization;
+  // SAFETY: the hook reads only the organization's id.
+  await before?.({ organization: { id: "org-a" }, user: { id: "alice" } } as never);
+  expect(purged).toEqual(["org-a"]);
 });
 
 test("configured invite after hook publishes once without a duplicate creation hook", async () => {

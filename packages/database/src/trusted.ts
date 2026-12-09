@@ -1,3 +1,6 @@
+import * as billing from "./core/billing/repository";
+import * as stripeBilling from "./core/billing/stripe";
+import { committedWrite } from "./core/effects";
 import type { Database } from "./core/executor";
 import * as storage from "./core/storage/repository";
 import { attachmentReferences } from "./features/files/repository";
@@ -8,6 +11,38 @@ export { saveFreemailList, readFreemailList } from "./core/authentication/freema
 export { measureDatabaseWork, type DatabaseMeasurement } from "./measurement";
 export type { Database, DatabaseExecutor, Transaction } from "./core/executor";
 export * from "./core/actors/provisioning/provisioning";
+export {
+  ensureOrganizationBilling,
+  findOrganization,
+  readOrganizationBilling,
+  organizationsDueForDeletion,
+} from "./core/billing/repository";
+/** Operator actions on an organization's billing. Each hints the organization after commit. */
+export const markComplimentary = committedWrite(billing.markComplimentary);
+export const unmarkComplimentary = committedWrite(billing.unmarkComplimentary);
+export {
+  billedSeats,
+  billingByStripeCustomer,
+  stripeBillingWork,
+  stripeCustomerDetails,
+  type StripeBillingWork,
+  type StripeSubscriptionFacts,
+} from "./core/billing/stripe";
+/** Stripe's billing facts for an organization. Each hints the organization when the row changes. */
+export const storeStripeCustomer = committedWrite(stripeBilling.storeStripeCustomer);
+export const storeStripeSubscription = committedWrite(stripeBilling.storeStripeSubscription);
+export {
+  claimDeletion,
+  deletionSchedule,
+  deletionStep,
+  finalWarningLeadMs,
+  lockNoticeDelayMs,
+  organizationOwners,
+  recordDeletionNotice,
+  releaseDeletion,
+  type DeletionRow,
+  type DeletionStep,
+} from "./core/billing/deletion";
 export { registerDevice, touchDevice } from "./core/devices/repository";
 export { projectIconAccess } from "./features/files/project-icons";
 export {
@@ -52,6 +87,13 @@ export {
   meetingTurnCleanupWork,
   finishMeetingTurnCleanup,
 } from "./features/meetings/repository";
+export { liveMeetingOf, usersInCall } from "./features/meetings/presence";
+export {
+  endOrganizationMeetings,
+  purgeOrganization,
+  type MeetingRelease,
+  type OrganizationPurge,
+} from "./features/organization-purge";
 export {
   authorizedPresencePeople,
   readPresencePreferences,

@@ -124,8 +124,6 @@ export function attentionReasonText(reason: TurnAttentionReason | null, agentNam
   return reason ? attentionReasons[reason](agentName) : attentionFallback;
 }
 
-export const failedWorkNote = "The work didn’t finish. Open the transcript to see what happened.";
-
 export interface ItemContext {
   agentName: string;
   ahead: number;

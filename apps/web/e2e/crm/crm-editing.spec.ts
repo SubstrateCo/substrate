@@ -244,6 +244,10 @@ test("members edit a shared deal and correct a published interaction without gai
     await confirm.getByRole("button", { name: "Delete interaction", exact: true }).click();
     expect((await removed).status()).toBe(200);
     await expect(ownerHistory.getByText("Corrected: twenty seats", { exact: true })).toHaveCount(0);
-    await expect(ownerHistory.getByText("No interactions recorded", { exact: true })).toBeVisible();
+    // An empty history leaves the panel; its New interaction action moves to the add bar.
+    await expect(ownerHistory).toHaveCount(0);
+    await expect(
+      owner.page.getByRole("button", { name: "New interaction", exact: true }),
+    ).toBeVisible();
   });
 });

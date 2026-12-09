@@ -140,7 +140,8 @@ test("an owner deletes a table, and it leaves the list", async ({ account, clien
   const user = await client(account);
 
   await visit(user, undefined, "/tables", { tableId: deleted.table.entityId });
-  await user.page.getByRole("button", { name: "Delete table", exact: true }).click();
+  await user.page.getByRole("button", { name: "More actions", exact: true }).click();
+  await user.page.getByRole("menuitem", { name: "Delete table", exact: true }).click();
   const dialog = user.page.getByRole("dialog", { name: `Delete "${deleted.table.name}"?` });
   await dialog.getByRole("button", { name: "Delete table", exact: true }).click();
   await expect(user.page.getByRole("link", { name: kept.table.name, exact: true })).toBeVisible();
@@ -231,7 +232,6 @@ test("source links stay hidden until explicitly referenced, and row details link
   await expect(
     sheet.getByRole("heading", { name: "Source-backed row", exact: true }),
   ).toBeVisible();
-  await expect(sheet.getByRole("button", { name: "Copy link", exact: true })).toBeVisible();
   await expect(sheet.getByRole("region", { name: "Activity", exact: true })).toBeVisible();
   await expect(
     sheet.getByText("Track this launch review in the table.", { exact: true }),
@@ -290,7 +290,6 @@ test("tables and rows keep stale data after a failed refresh, but hide it after 
     await expect(
       sheet.getByRole("heading", { name: "Review onboarding", exact: true }),
     ).toHaveCount(0);
-    await expect(sheet.getByRole("button", { name: "Copy link", exact: true })).toHaveCount(0);
     await user.page.unroute("**/api/v1/tables/row?*");
   });
 

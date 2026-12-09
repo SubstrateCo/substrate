@@ -66,20 +66,13 @@ export function MessageCard({
   );
 }
 
-export function MessageCardBody({
-  className,
-  children,
-}: {
-  className?: string;
-  children: ReactNode;
-}) {
+export function MessageCardBody({ children }: { children: ReactNode }) {
   const tone = useContext(ToneContext);
   return (
     <div
       className={cn(
         "grid min-w-0 gap-2.5 border-t p-3 text-sm",
         tone === "attention" && toneBorder.warning,
-        className,
       )}
     >
       {children}

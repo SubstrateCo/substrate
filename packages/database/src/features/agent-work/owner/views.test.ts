@@ -178,6 +178,36 @@ test("conversation work keeps its source visible when the host consumes it durin
   }
 });
 
+test("conversation history cannot displace current work or stopped work needing attention", async () => {
+  const x = await views();
+  const live = await insertTurn(f.db, x.agent, {
+    key: sessionKeys.dm(x.dm.id),
+    kind: "interactive",
+    origin: { conversationId: x.dm.id, threadId: null },
+  });
+  await f.db
+    .update(agentTurns)
+    .set({ status: "needs_attention", leaseDeviceId: null, leaseExpiresAt: null })
+    .where(eq(agentTurns.id, live.id));
+  const running = await insertTurn(
+    f.db,
+    x.agent,
+    routineTurn({ conversationId: x.dm.id, threadId: null }),
+  );
+  for (let index = 0; index < 51; index++) {
+    const history = await insertTurn(f.db, x.agent, {
+      key: sessionKeys.dm(x.dm.id),
+      kind: "interactive",
+      origin: { conversationId: x.dm.id, threadId: null },
+    });
+    await f.db.update(agentTurns).set({ status: "completed" }).where(eq(agentTurns.id, history.id));
+  }
+  const work = await x.owner.conversationWork(x.dm.id);
+  expect(work.turns.find((turn) => turn.id === live.id)?.status).toBe("needs_attention");
+  expect(work.turns.find((turn) => turn.id === running.id)?.status).toBe("running");
+  expect(work.turns.filter((turn) => turn.status === "completed")).toHaveLength(50);
+});
+
 async function views() {
   const x = await hostFixture(f);
   const owner = await ownerAgentWork(f.db, x.owner);

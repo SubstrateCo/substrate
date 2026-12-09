@@ -104,8 +104,9 @@ export function MarketplaceInstallDialog({
       />
       <p className="text-sm text-muted-foreground">{template.boundary}</p>
       <p className="text-sm text-muted-foreground">
-        {template.skills.length} skills · {template.routines.length} routine drafts, all off · No
-        extra account
+        {template.skills.length} {template.skills.length === 1 ? "skill" : "skills"} ·{" "}
+        {template.routines.length} routine {template.routines.length === 1 ? "draft" : "drafts"},
+        all off · No extra account
       </p>
       {failed ? (
         <p className="text-sm text-muted-foreground">

@@ -1,23 +1,17 @@
-//! Act 2: Substrate. The same questions arrive. The owner types only "@Substrate"; the
-//! agent does the work in linked records and answers in the channel. Calm and steady.
-use super::script::{self, Builder, Script};
+//! Act 2: the same day again, in Substrate. The same people ask the same things at the
+//! same times. Each asks the agent. The agent does the work in linked records, stops for
+//! approval on the one message that matters, and the owner leaves on time.
+use super::desktop::{self, Mode, Toast, ToastKind};
+use super::script::{self, Builder, Script, Sound};
 use crate::apps::substrate::messages::{self, MessageKind, ProposalState, Span};
 use crate::apps::substrate::shell::{self, App, Shell};
-use crate::apps::substrate::{agents, crm, mail, tasks};
+use crate::apps::substrate::{agents, mail, tasks};
 use crate::cast;
 use crate::kit::{self, CursorKind};
-use fframes::{AudioMap, Duration, FFramesContext, Frame, Overlap, Scene, Svgr};
+use fframes::{AudioMap, Duration, FFramesContext, Frame, Scene, Svgr};
 
 /// The Substrate window fills the screen at this scale.
 const S: f32 = 1.6;
-/// Seconds this scene overlaps the end of act 1 (the old desktop collapsing).
-const ENTER: f32 = 1.0;
-/// The hand-over: the tools merge into the Substrate mark, the mark opens into the app.
-const MARK_IN: f32 = 0.75;
-const MARK_OPEN: f32 = 1.7;
-const INTRO: f32 = 2.4;
-/// The colors of the old tools, which merge into one.
-const TOOL_COLORS: [&str; 7] = ["#e01e5a", "#5e6ad2", "#00a1e0", "#ea4335", "#fbbc04", "#4285f4", "#d97757"];
 
 fn at(p: (f32, f32)) -> (f32, f32) {
     (p.0 * S, p.1 * S)
@@ -28,75 +22,69 @@ const DRAFT: (f32, f32) = (330.0, 598.0);
 const APPROVE: (f32, f32) = (383.0, 523.0);
 const REST: (f32, f32) = (640.0, 250.0);
 
-const MESSAGES: usize = 18;
+const MESSAGES: usize = 17;
+/// The cost answer, the one thing the owner types.
+const JOKE: &str = "Nothing. It's all local subscriptions.";
 
-/// The conversation in Substrate, in order. The owner points the team at the agent once;
-/// after that people ask the agent themselves.
+/// The conversation in Substrate, in order. Message 5 is the approval; 16 is the agent's
+/// note at the end of the day.
 pub fn story() -> Vec<messages::Message> {
     use cast::*;
-    use messages::{Message, agent_mention, chip, text};
+    use messages::{Message, chip, mention, text};
     use shell::{ChipKind, TaskStatus};
-    let task = "Checkout retries fail after webhook timeout";
+    let client = CLIENT_TALK.split(' ').next().unwrap_or(CLIENT_TALK);
     vec![
         // 0
-        Message::person(YOU, "9:16 AM", vec![text("need something? just ask "), agent_mention()]),
+        Message::person(ENGINEER, "9:02 AM", vec![mention(AGENT_ENG), text(" what's the status of the checkout retry bug?")]),
         // 1
-        Message::person(ENGINEER, "9:17 AM", vec![agent_mention(), text(" what's the status of the checkout retry bug?")]),
-        // 2
         Message::agent(
-            "9:17 AM",
-            vec![text("Fixed and in review. I found the cause, opened the fix and moved "), chip(ChipKind::Task(TaskStatus::InReview), task), text(" to In review.")],
-        ),
-        // 3
-        Message::person(SALES, "9:18 AM", vec![agent_mention(), text(&format!(" update the {CLIENT_DEAL} deal, they signed for 40 seats"))]),
-        // 4
-        Message::proposal(
-            &format!("{AGENT_NAME} proposes"),
-            &[("Action", "Move deal"), ("Deal", CLIENT_DEAL), ("Stage", "Negotiation \u{2192} Won"), ("Amount", "$36,000 \u{2192} $48,000")],
-        ),
-        // 5
-        Message::agent("9:18 AM", vec![text("Done. "), chip(ChipKind::Deal, CLIENT_DEAL), text(" is Won at $48,000.")]),
-        // 6
-        Message::person(SUCCESS, "9:19 AM", vec![agent_mention(), text(&format!(" when did we last talk to {CLIENT_TALK}?"))]),
-        // 7
-        Message::agent(
-            "9:19 AM",
-            vec![text("Oct 14. "), chip(ChipKind::Contact, messages::CONTACT_NAME), text(" asked for SSO pricing for 120 seats: "), chip(ChipKind::Email, "Re: SSO pricing")],
-        ),
-        // 8
-        Message::person(ACCOUNTANT, "9:20 AM", vec![text("how much is all this costing us?")]),
-        // 9
-        Message::person(YOU, "9:20 AM", vec![text("Nothing. It's all local subscriptions.")]),
-        // 10: which subscriptions. The agent runs in the harness each owner already uses
-        // (packages/contracts/src/harness-runtime/kinds.ts: claude, codex, opencode).
-        Message::person(ENGINEER, "9:20 AM", vec![agent_mention(), text(" which ones? I'm on Codex")]),
-        // 11
-        Message::agent("9:20 AM", vec![text("Whichever you already have. I run on Claude Code, Codex or OpenCode.")]),
-        // 12
-        Message::person(DESIGNER, "9:21 AM", vec![agent_mention(), text(" where's the onboarding mockup file?")]),
-        // 13
-        Message::agent("9:21 AM", vec![text("Here: "), chip(ChipKind::File, "Onboarding mockups v3")]),
-        // 12
-        Message::person(FOUNDER, "9:21 AM", vec![agent_mention(), text(" move Thursday's design review to 3?")]),
-        // 13
-        Message::agent("9:21 AM", vec![text("Moved. "), chip(ChipKind::Event, "Design review"), text(" is now Thursday at 3:00 PM.")]),
-        // 14
-        Message::person(ENGINEER, "9:22 AM", vec![agent_mention(), text(" is the export bug assigned to anyone?")]),
-        // 15
-        Message::agent(
-            "9:22 AM",
+            "9:06 AM",
             vec![
-                text("Not yet. I created "),
-                chip(ChipKind::Task(TaskStatus::NotStarted), "Export fails for large tables"),
-                text(" and assigned it to "),
-                chip(ChipKind::Person, ENGINEER.first()),
-                text("."),
+                text("Fixed and in review. I found the cause, opened the fix and moved "),
+                chip(ChipKind::Task(TaskStatus::InReview), "Checkout retries fail after webhook timeout"),
+                text(" to In review."),
             ],
-        ),
+        )
+        .by(AGENT_ENG),
+        // 2
+        Message::person(SALES, "10:38 AM", vec![mention(AGENT_SALES), text(&format!(" update the {CLIENT_DEAL} deal, they signed for 40 seats"))]),
+        // 3
+        Message::agent("10:38 AM", vec![text("Done. "), chip(ChipKind::Deal, CLIENT_DEAL), text(" is Won at $48,000.")]).by(AGENT_SALES),
+        // 4: the one that matters. This time it is caught.
+        Message::person(SUCCESS, "11:55 AM", vec![mention(AGENT_SALES), text(&format!(" {client} needs the SSO pricing by 5 today or they walk"))]),
+        // 5
+        Message::proposal(
+            &format!("{} proposes", AGENT_SALES.name),
+            &[("Action", "Send email"), ("Contact", messages::CONTACT_NAME), ("Offer", "120 seats at $14 per seat"), ("Discount", "10% in year one")],
+        )
+        .by(AGENT_SALES),
+        // 6
+        Message::agent("11:57 AM", vec![text("Sent. "), chip(ChipKind::Email, "Re: SSO pricing"), text(" Pricing for 120 seats, with the year-one discount.")]).by(AGENT_SALES),
+        // 7
+        Message::person(ACCOUNTANT, "1:15 PM", vec![text("how much is all this costing us?")]),
+        // 8
+        Message::person(YOU, "1:15 PM", vec![text(JOKE)]),
+        // 9
+        Message::person(ENGINEER, "1:16 PM", vec![mention(AGENT_ENG), text(" which ones? I'm on Codex")]),
+        // 10: the agent runs in the harness each owner already uses
+        // (packages/contracts/src/harness-runtime/kinds.ts: claude, codex, opencode).
+        Message::agent("1:16 PM", vec![text("Whichever you already have. We run on Claude Code, Codex or OpenCode.")]).by(AGENT_ENG),
+        // 11
+        Message::person(DESIGNER, "2:40 PM", vec![mention(AGENT_OPS), text(" where's the onboarding mockup file?")]),
+        // 12
+        Message::agent("2:40 PM", vec![text("Here: "), chip(ChipKind::File, "Onboarding mockups v3")]).by(AGENT_OPS),
+        // 13
+        Message::person(FOUNDER, "3:10 PM", vec![mention(AGENT_OPS), text(" move Thursday's design review to 3?")]),
+        // 14
+        Message::agent("3:10 PM", vec![text("Moved. "), chip(ChipKind::Event, "Design review"), text(" is now Thursday at 3:00 PM.")]).by(AGENT_OPS),
+        // 15: the mirror of the 5:01 mail in the first telling.
+        Message::agent("4:12 PM", vec![chip(ChipKind::Company, CLIENT_TALK), text(" signed for 120 seats. I moved "), chip(ChipKind::Deal, CLIENT_TALK), text(" to Won.")]).by(AGENT_SALES),
+        // 16
+        Message::agent("6:01 PM", vec![text("Today: 6 requests answered, 1 needed you, "), text(client), text(" signed. Nothing is waiting. Go to dinner.")]).by(AGENT_OPS),
     ]
 }
 
-/// The settled conversation at the end, for the outro.
+/// The settled conversation at the end of the day.
 pub fn final_view() -> messages::View {
     let mut list = story();
     for message in &mut list {
@@ -108,14 +96,10 @@ pub fn final_view() -> messages::View {
     messages::View { messages: list, unread: Vec::new(), ..messages::View::default() }
 }
 
-/// What the owner types to point the team at the agent, before the mention.
-const HINT: &str = "need something? just ask ";
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SheetKind {
     Work,
     Task,
-    Deal,
     Email,
 }
 
@@ -126,6 +110,14 @@ struct SheetSpan {
     end: f32,
 }
 
+#[derive(Debug, Clone)]
+struct Notice {
+    at: f32,
+    kind: ToastKind,
+    title: &'static str,
+    text: &'static str,
+}
+
 #[derive(Debug)]
 pub struct Act2 {
     script: Script,
@@ -133,112 +125,142 @@ pub struct Act2 {
     arrivals: [f32; MESSAGES],
     /// When the agent's private "Working" row appears before a reply (or never).
     pending: [f32; MESSAGES],
-    /// The owner's hint: (typing starts, mention picked, sent).
-    hint: (f32, f32, f32),
     /// (typing starts, sent) of the hand-typed cost answer.
     joke: (f32, f32),
     sheets: Vec<SheetSpan>,
     /// (time, app) each time the agent touches an app.
     touches: Vec<(f32, App)>,
+    /// (script time, minutes since midnight): the day's clock, linear between points.
+    clock: Vec<(f32, f32)>,
+    notices: Vec<Notice>,
 }
 
 fn write_script() -> Act2 {
-    let mut b = Builder::new(at((760.0, 420.0)), (960.0, 540.0, 1.0));
+    let mut b = Builder::new(at(REST), (960.0, 540.0, 1.0));
     let mut arrivals = [f32::INFINITY; MESSAGES];
     let mut pending = [f32::INFINITY; MESSAGES];
     let mut sheets = Vec::new();
     let mut touches = Vec::new();
-    // The hand-over from act 1 is silent.
-    b.wait(INTRO + 0.3);
+    let mut clock: Vec<(f32, f32)> = Vec::new();
+    let mut notices: Vec<Notice> = Vec::new();
+    let time = |b: &Builder, clock: &mut Vec<(f32, f32)>, hour: u32, minute: u32| clock.push((b.t, (hour * 60 + minute) as f32));
 
-    // ---- The owner points everyone at the agent, once.
-    b.look(at((520.0, 560.0)), 1.25, 0.7);
-    b.click_at(at(DRAFT), CursorKind::Text);
-    b.pause(0.2);
-    let hint_start = b.t;
-    b.type_text("hint", HINT, 15.0);
-    b.type_text("hint", "@Sub", 9.0);
-    b.pause(0.35);
-    b.enter();
-    let picked = b.t;
-    b.pause(0.35);
-    b.enter();
-    let hint = (hint_start, picked, b.t);
-    arrivals[0] = b.t;
-    b.look((960.0, 540.0), 1.0, 0.8);
-    b.move_to(at(REST), CursorKind::Arrow);
-    b.wait(0.5);
-
-    // ---- The checkout bug again. This time the asker asks the agent.
-    arrivals[1] = b.t;
+    // ---- 9:02. The checkout bug is already asked: the rewind lands on it.
+    time(&b, &mut clock, 9, 2);
+    arrivals[0] = -1.0;
+    b.wait(0.9);
     let asked = b.t;
-    pending[2] = asked + 0.4;
-    sheets.push(SheetSpan { kind: SheetKind::Work, start: asked + 0.6, end: asked + 2.7 });
-    sheets.push(SheetSpan { kind: SheetKind::Task, start: asked + 2.7, end: asked + 5.2 });
-    touches.push((asked + 0.6, App::Agents));
-    touches.push((asked + 2.7, App::Tasks));
-    arrivals[2] = asked + 4.0;
-    b.t = asked + 5.5;
+    pending[1] = asked;
+    sheets.push(SheetSpan { kind: SheetKind::Work, start: asked + 0.3, end: asked + 2.4 });
+    sheets.push(SheetSpan { kind: SheetKind::Task, start: asked + 2.4, end: asked + 4.9 });
+    touches.push((asked + 0.3, App::Agents));
+    touches.push((asked + 2.4, App::Tasks));
+    arrivals[1] = asked + 3.7;
+    b.t = asked + 5.2;
+    time(&b, &mut clock, 9, 6);
 
-    // ---- The deal. The agent proposes; the owner approves with one click.
-    arrivals[3] = b.t;
+    // ---- 10:38. The deal.
+    b.wait(0.25);
+    time(&b, &mut clock, 10, 38);
+    arrivals[2] = b.t;
+    pending[3] = b.t + 0.4;
+    arrivals[3] = b.t + 1.5;
+    touches.push((b.t + 0.6, App::Crm));
+    b.wait(2.7);
+    time(&b, &mut clock, 10, 39);
+
+    // ---- 11:55. The customer. The agent drafts the reply and stops.
+    b.wait(0.25);
+    time(&b, &mut clock, 11, 55);
+    arrivals[4] = b.t;
     let asked = b.t;
-    pending[4] = asked + 0.4;
-    arrivals[4] = asked + 1.2;
-    b.t = asked + 1.5;
+    pending[5] = asked + 0.4;
+    touches.push((asked + 0.5, App::Mail));
+    arrivals[5] = asked + 2.0;
+    b.t = asked + 2.0;
+    b.cue("proposal");
+    b.look(at((520.0, 470.0)), 1.16, 1.4);
+    // Nothing moves. The decision is the owner's.
+    b.wait(1.5);
+    b.hurry = 0.5;
     b.move_to(at(APPROVE), CursorKind::Hand);
     b.cue("approve_hover");
-    b.pause(0.25);
+    b.wait(0.7);
     b.click();
     b.cue("approve");
+    b.hurry = 1.0;
     let click = b.t;
+    sheets.push(SheetSpan { kind: SheetKind::Email, start: asked + 0.5, end: click + 2.4 });
+    pending[6] = click + 0.5;
+    arrivals[6] = click + 1.4;
+    b.look((960.0, 540.0), 1.0, 1.0);
     b.move_to(at(REST), CursorKind::Arrow);
-    sheets.push(SheetSpan { kind: SheetKind::Deal, start: click + 0.4, end: click + 3.4 });
-    touches.push((click + 0.4, App::Crm));
-    pending[5] = click + 0.6;
-    arrivals[5] = click + 2.3;
-    b.t = click + 3.7;
+    b.t = click + 2.8;
+    time(&b, &mut clock, 11, 58);
 
-    // ---- The client. Found in mail.
-    arrivals[6] = b.t;
-    let asked = b.t;
-    pending[7] = asked + 0.4;
-    sheets.push(SheetSpan { kind: SheetKind::Email, start: asked + 0.5, end: asked + 3.5 });
-    touches.push((asked + 0.5, App::Mail));
-    arrivals[7] = asked + 2.4;
-    b.t = asked + 3.8;
-
-    // ---- The accountant. The one thing the owner types.
-    arrivals[8] = b.t;
-    b.wait(1.0);
-    b.look(at((560.0, 540.0)), 1.22, 0.6);
+    // ---- 1:15. The accountant. The one thing the owner types.
+    b.wait(0.25);
+    time(&b, &mut clock, 13, 15);
+    arrivals[7] = b.t;
+    b.wait(0.9);
+    b.look(at((560.0, 540.0)), 1.2, 0.6);
     b.click_at(at(DRAFT), CursorKind::Text);
     b.pause(0.2);
     let joke_start = b.t;
-    b.type_text("joke", "Nothing. It's all local subscriptions.", 15.0);
+    b.type_text("joke", JOKE, 15.0);
     b.pause(0.4);
     b.enter();
     let joke = (joke_start, b.t);
-    arrivals[9] = b.t;
+    arrivals[8] = b.t;
     b.look((960.0, 540.0), 1.0, 0.8);
     b.move_to(at(REST), CursorKind::Arrow);
-    b.wait(0.8);
+    arrivals[9] = b.t + 0.5;
+    arrivals[10] = b.t + 1.1;
+    b.wait(2.8);
+    time(&b, &mut clock, 13, 17);
 
-    // ---- Which subscriptions? Any of the common harnesses.
-    arrivals[10] = b.t;
-    arrivals[11] = b.t + 0.6;
-    b.wait(2.4);
-
-    // ---- The same pile-up. Nobody has to move.
-    for (question, answer, app, gap) in [(12, 13, App::Files, 0.95), (14, 15, App::Calendar, 0.85), (16, 17, App::Tasks, 0.8)] {
+    // ---- The afternoon. Nobody has to move.
+    for (hour, minute, question, answer, app, gap) in [(14, 40, 11, 12, App::Files, 1.3), (15, 10, 13, 14, App::Calendar, 1.3)] {
+        b.wait(0.2);
+        time(&b, &mut clock, hour, minute);
         arrivals[question] = b.t;
         arrivals[answer] = b.t + 0.5;
         touches.push((b.t + 0.3, app));
         b.wait(gap);
+        // The clock stands nearly still until the next jump.
+        time(&b, &mut clock, hour, minute + 1);
     }
-    b.wait(1.5);
 
-    Act2 { script: b.finish(), arrivals, pending, hint, joke, sheets, touches }
+    // ---- 4:12. The customer answers. In the first telling this was the bad news.
+    b.wait(0.2);
+    time(&b, &mut clock, 16, 12);
+    notices.push(Notice { at: b.t, kind: ToastKind::MailGood, title: "Dale Whitfield", text: "Signed. Send over the contract." });
+    touches.push((b.t, App::Mail));
+    touches.push((b.t + 0.7, App::Crm));
+    arrivals[15] = b.t + 0.8;
+    b.cue("signed");
+    b.wait(2.5);
+    time(&b, &mut clock, 16, 14);
+
+    // ---- 6:00. The same reminder. This time the owner goes.
+    b.wait(0.25);
+    time(&b, &mut clock, 18, 0);
+    notices.push(Notice { at: b.t, kind: ToastKind::Reminder, title: "Dinner, 6:30", text: "Starts in 30 minutes" });
+    b.wait(1.0);
+    b.move_to((2010.0, 150.0), CursorKind::Arrow);
+    b.cue("left");
+    time(&b, &mut clock, 18, 1);
+    arrivals[16] = b.t + 0.4;
+    b.wait(2.9);
+
+    // A new message from a teammate has its own sound here: one soft tone.
+    for (index, message) in story().iter().enumerate() {
+        let from_teammate = matches!(&message.kind, MessageKind::Person { who, .. } if who.name != cast::YOU.name);
+        if from_teammate && arrivals[index] > 0.0 && arrivals[index].is_finite() {
+            b.sound_at(arrivals[index], Sound::Chime);
+        }
+    }
+    Act2 { script: b.finish(), arrivals, pending, joke, sheets, touches, clock, notices }
 }
 
 impl Default for Act2 {
@@ -262,6 +284,18 @@ impl Act2 {
 
     pub fn script(&self) -> &Script {
         &self.script
+    }
+
+    /// Minutes since midnight at scene time `t`.
+    pub fn minutes(&self, t: f32) -> f32 {
+        let mut prev = self.clock.first().copied().unwrap_or((0.0, 9.0 * 60.0));
+        for point in &self.clock {
+            if t < point.0 {
+                return prev.1 + (point.1 - prev.1) * kit::span(t, prev.0, point.0);
+            }
+            prev = *point;
+        }
+        prev.1
     }
 
     /// The sheet shown at `t` and how far it is slid in.
@@ -306,26 +340,27 @@ impl Act2 {
             } else if t >= pending {
                 let working = t - pending;
                 let detail = match index {
-                    2 => match working {
+                    1 => match working {
                         w if w < 0.8 => "Reading task: Checkout retries fail after webhook timeout",
                         w if w < 1.5 => "Searching code for the retry handler",
                         w if w < 2.3 => "Running tests: 42 pass",
                         w if w < 3.0 => "Opening pull request #1287",
                         _ => "Moving the task to In review",
                     },
-                    4 => "Reading deal: Halcyon Labs",
-                    5 => "Moving the deal to Won",
-                    _ => match working {
-                        w if w < 1.1 => "Searching mail and interactions",
-                        _ => "Reading: Re: SSO pricing",
+                    3 => "Moving the deal to Won",
+                    5 => match working {
+                        w if w < 0.8 => "Reading: Re: SSO pricing",
+                        _ => "Drafting the reply with pricing",
                     },
+                    _ => "Sending the email",
                 };
                 // The clock runs fast: the label counts real work time.
-                let seconds = 1 + (working * if index == 2 { 12.0 } else { 3.0 }) as u32;
+                let seconds = 1 + (working * if index == 1 { 12.0 } else { 3.0 }) as u32;
                 let mut row = messages::Message::pending(&format!("Working · {seconds}s"), detail);
                 if let MessageKind::AgentPending { pulse, .. } = &mut row.kind {
                     *pulse = (t * 1.1).fract();
                 }
+                row.agent = message.agent;
                 row.enter = kit::span(t, pending, pending + 0.4);
                 list.push(row);
             }
@@ -333,25 +368,7 @@ impl Act2 {
 
         // The composer.
         let mut draft: Vec<Span> = Vec::new();
-        let mut picker = 0.0;
         let mut caret = false;
-        let (start, picked, sent) = self.hint;
-        if t >= start - 0.3 && t < sent {
-            caret = true;
-        }
-        if t >= start && t < picked {
-            let typed = s.typed("hint", t);
-            if !typed.is_empty() {
-                draft.push(Span::Text(typed.to_owned()));
-                // The picker opens when the "@" is typed.
-                if typed.len() > HINT.len() {
-                    picker = 1.0;
-                }
-            }
-        } else if t >= picked && t < sent {
-            draft.push(Span::Text(HINT.to_owned()));
-            draft.push(messages::agent_mention());
-        }
         if t >= self.joke.0 - 0.3 && t < self.joke.1 {
             caret = true;
             let typed = s.typed("joke", t);
@@ -372,7 +389,7 @@ impl Act2 {
             messages: list,
             draft,
             caret: caret && (s.typing_now(t) || (t * 1.8).fract() < 0.6),
-            mention_picker: picker,
+            mention_picker: 0.0,
             typing: typing.map(|(who, _)| who),
             typing_show: typing.map_or(0.0, |(_, show)| show),
             unread: Vec::new(),
@@ -385,6 +402,8 @@ impl Act2 {
             return (Svgr::empty(), 0.0);
         };
         let local = t - span.start;
+        // Each sheet shows the agent that is doing that work.
+        let _acting = shell::act_as(if span.kind == SheetKind::Email { cast::AGENT_SALES } else { cast::AGENT_ENG });
         let (title, body) = match span.kind {
             SheetKind::Work => {
                 let run = kit::span(local, 0.2, 1.9);
@@ -412,26 +431,11 @@ impl Act2 {
                 };
                 ("Task", tasks::sheet_body(ctx, &view))
             }
-            SheetKind::Deal => {
-                let stage = kit::span(local, 0.9, 1.3);
-                let view = crm::SheetView {
-                    amount: if local >= 0.5 { crm::AMOUNT_AFTER.to_owned() } else { crm::AMOUNT_BEFORE.to_owned() },
-                    amount_flash: flash(local, 0.5, 0.8),
-                    stage: if stage >= 1.0 { crm::TO_STAGE } else { crm::FROM_STAGE },
-                    stage_anim: if stage >= 1.0 { 0.0 } else { stage },
-                    won: stage >= 1.0,
-                    stage_flash: flash(local, 1.3, 0.8),
-                    agent_working: kit::span(local, 0.1, 0.3) * (1.0 - kit::span(local, 1.5, 1.7)),
-                    discussion: kit::span(local, 1.6, 2.0),
-                    ..crm::SheetView::story()
-                };
-                ("Deal", crm::sheet_body(ctx, &view))
-            }
             SheetKind::Email => {
                 let view = mail::View {
                     agent_reading: kit::span(local, 0.2, 1.3),
-                    date_flash: flash(local, 1.3, 1.2),
-                    linked: kit::span(local, 1.4, 2.0),
+                    date_flash: 0.0,
+                    linked: kit::span(local, 1.2, 1.9),
                     ..mail::View::story()
                 };
                 ("Email", mail::sheet_body(ctx, &view))
@@ -442,61 +446,9 @@ impl Act2 {
         let body = fframes::svgr!(<g opacity={fade}>{body}</g>);
         (shell::sheet(ctx, title, slide, body), slide)
     }
-}
 
-impl Act2 {
-    /// The tools fly into one point, the Substrate mark lands there, then it opens.
-    fn intro<'a>(&self, t: f32) -> Svgr<'a> {
-        if t > INTRO + 0.3 {
-            return Svgr::empty();
-        }
-        let dots: Vec<Svgr> = TOOL_COLORS
-            .iter()
-            .enumerate()
-            .map(|(i, color)| {
-                let start = 0.1 + i as f32 * 0.05;
-                let p = kit::smooth(t, start, MARK_IN + 0.1);
-                let angle = i as f32 / TOOL_COLORS.len() as f32 * std::f32::consts::TAU - 0.6 + p * 1.9;
-                let radius = (1.0 - p) * (520.0 + i as f32 * 26.0);
-                let show = kit::span(t, start, start + 0.2) * (1.0 - kit::span(t, MARK_IN, MARK_IN + 0.14));
-                fframes::svgr!(<circle cx={960.0 + angle.cos() * radius} cy={540.0 + angle.sin() * radius} r={(26.0 - p * 12.0).max(0.5)} fill={*color} opacity={show} />)
-            })
-            .collect();
-        // The mark lands with a small overshoot, breathes, then grows past the screen.
-        let land = kit::ease_out(t, MARK_IN, MARK_IN + 0.35);
-        let overshoot = (kit::span(t, MARK_IN, MARK_IN + 0.5) * std::f32::consts::PI).sin() * 0.12;
-        let open = kit::span(t, MARK_OPEN, INTRO);
-        let size = 190.0 * (0.4 + 0.6 * land + overshoot) * (1.0 + open * open * 22.0);
-        let ring = kit::span(t, MARK_IN + 0.05, MARK_IN + 0.9);
-        let mark_show = land * (1.0 - kit::span(t, MARK_OPEN + 0.25, MARK_OPEN + 0.6));
-        fframes::svgr!(<g>
-            <g>{dots}</g>
-            <circle cx="960" cy="540" r={(110.0 + ring * 260.0).max(0.5)} fill="none" stroke={shell::PRIMARY} stroke-width="3" opacity={(1.0 - ring) * 0.6 * land} />
-            <g opacity={mark_show}>{shell::logo_mark(960.0 - size / 2.0, 540.0 - size / 2.0, size)}</g>
-        </g>)
-    }
-}
-
-impl Scene for Act2 {
-    fn duration(&self) -> Duration<'_> {
-        // The overlap with act 1 is added on top of this.
-        Duration::Seconds(self.script.end - ENTER)
-    }
-
-    fn overlap(&self) -> Overlap {
-        Overlap::Previous(ENTER)
-    }
-
-    fn name(&self) -> &'static str {
-        "Act2"
-    }
-
-    fn audio(&self) -> AudioMap<'_> {
-        AudioMap::from(script::tracks(&self.script.sounds, true))
-    }
-
-    fn render_frame<'a>(&'a self, frame: Frame, ctx: &FFramesContext<'a, '_>) -> Svgr<'a> {
-        let t = frame.seconds();
+    /// The Substrate window at `t`, with the cursor. No clock and no notifications.
+    pub fn still<'a>(&self, ctx: &FFramesContext<'a, '_>, t: f32) -> Svgr<'a> {
         let s = &self.script;
         let (sheet, slide) = self.sheet_layer(ctx, t);
         let view = self.messages_view(t, shell::SHEET_W * slide);
@@ -511,25 +463,60 @@ impl Scene for Act2 {
 
         let (cx, cy, zoom) = s.camera(t);
         let (x, y, kind, press) = s.cursor(t);
-        // The window opens out of the mark.
-        let open = kit::ease_out(t, MARK_OPEN + 0.1, INTRO + 0.2);
-        let arrive = 0.8 + 0.2 * open;
-        let intro = self.intro(t);
         let half = (960.0 / zoom, 540.0 / zoom);
         let (cx, cy) = (cx.clamp(half.0, 1920.0 - half.0), cy.clamp(half.1, 1080.0 - half.1));
+        // Once the owner has left, the window rests.
+        let rest = s.ramp("left", t, 0.3, 1.2);
 
         fframes::svgr!(<g>
-            <g opacity={kit::span(t, MARK_OPEN + 0.1, MARK_OPEN + 0.55)} transform={format!("translate(960 540) scale({arrive}) translate(-960 -540)")}>
-                <g transform={format!("translate({} {}) scale({zoom})", 960.0 - cx * zoom, 540.0 - cy * zoom)}>
-                    <g transform={format!("scale({S})")}>
-                        {shell::frame(ctx, &shell_state)}
-                        {messages::page(ctx, &view)}
-                        {sheet}
-                    </g>
-                    {super::desktop::cursor(x, y, kind, press)}
+            <g transform={format!("translate({} {}) scale({zoom})", 960.0 - cx * zoom, 540.0 - cy * zoom)}>
+                <g transform={format!("scale({S})")}>
+                    {shell::frame(ctx, &shell_state)}
+                    {messages::page(ctx, &view)}
+                    {sheet}
                 </g>
+                {desktop::cursor(x, y, kind, press)}
             </g>
-            {intro}
+            <rect x="0" y="0" width="1920" height="1080" fill="#000000" opacity={rest * 0.22} />
+        </g>)
+    }
+
+    fn toasts(&self, t: f32) -> Vec<Toast> {
+        const HOLD: f32 = 3.2;
+        self.notices
+            .iter()
+            .filter(|notice| t >= notice.at && t <= notice.at + HOLD + 0.4)
+            .map(|notice| Toast {
+                kind: notice.kind,
+                who: None,
+                title: notice.title.to_owned(),
+                text: notice.text.to_owned(),
+                show: kit::ease_out(t, notice.at, notice.at + 0.35) * (1.0 - kit::span(t, notice.at + HOLD, notice.at + HOLD + 0.3)),
+                slot: 0.0,
+            })
+            .collect()
+    }
+}
+
+impl Scene for Act2 {
+    fn duration(&self) -> Duration<'_> {
+        Duration::Seconds(self.script.end)
+    }
+
+    fn name(&self) -> &'static str {
+        "Act2"
+    }
+
+    fn audio(&self) -> AudioMap<'_> {
+        AudioMap::from(script::tracks(&self.script.sounds, true))
+    }
+
+    fn render_frame<'a>(&'a self, frame: Frame, ctx: &FFramesContext<'a, '_>) -> Svgr<'a> {
+        let t = frame.seconds();
+        fframes::svgr!(<g>
+            {self.still(ctx, t)}
+            {desktop::toasts(ctx, &self.toasts(t))}
+            {desktop::hud(ctx, self.minutes(t), Mode::Substrate, 1.0, desktop::hud_label(t))}
         </g>)
     }
 }

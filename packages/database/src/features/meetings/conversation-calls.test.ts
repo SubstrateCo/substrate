@@ -160,8 +160,8 @@ test("call rows and chat roots cannot be edited, deleted, or moved", async () =>
   ).toBeInstanceOf(Error);
 });
 
-for (const kind of ["dm", "group"] as const)
-  test(`${kind} calls ring eligible humans only on first start`, async () => {
+for (const kind of ["channel", "dm", "group"] as const)
+  test(`${kind} calls ring eligible humans only when a call starts`, async () => {
     const channel = await conversation(kind);
     const joined = await meetings().join(channel.id);
     let rings = await fixture.db.select().from(meetingRings);
@@ -170,9 +170,14 @@ for (const kind of ["dm", "group"] as const)
     await meetings("bob").join(channel.id, undefined, undefined, joined.snapshot.call!.id);
     rings = await fixture.db.select().from(meetingRings);
     expect(rings).toHaveLength(1);
+    // A thread call is a new call, so its start rings the members again.
     const root = await fixture.messaging("alice").sendMessage(channel.id, "Thread");
-    await meetings().join(channel.id, undefined, root.id);
-    expect(await fixture.db.select().from(meetingRings)).toHaveLength(1);
+    const thread = await meetings().join(channel.id, undefined, root.id);
+    rings = await fixture.db.select().from(meetingRings);
+    expect(rings).toHaveLength(2);
+    expect(rings.find((ring) => ring.callId === thread.snapshot.call!.id)).toMatchObject({
+      targetActorEntityId: fixture.bob,
+    });
   });
 
 test("unverified humans cannot discover or start calls", async () => {

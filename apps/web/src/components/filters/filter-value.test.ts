@@ -79,6 +79,15 @@ test("one value reads as its label and several as a count", () => {
   );
 });
 
+test("a fixed is drops from the label, while a choosable or fixed other operator stays", () => {
+  expect(clauseLabel(period, { operator: "is", values: ["7d"] })).toBe("Period: Last 7 days");
+  expect(clauseLabel(assignee, { operator: "is", values: ["a", "b"] })).toBe("Assignee: 2 people");
+  const choosable = { ...assignee, operators: ["is", "is not"] as const };
+  expect(clauseLabel(choosable, { operator: "is", values: ["a"] })).toBe("Assignee is Ada");
+  const excluding = { ...assignee, operators: ["is not"] as const };
+  expect(clauseLabel(excluding, { operator: "is not", values: ["a"] })).toBe("Assignee is not Ada");
+});
+
 test("a field that ticks unchosen options ticks the options left out", () => {
   const kept = { ...assignee, checks: "unchosen" as const };
   expect(isOptionChecked(assignee, ["a"], "a")).toBe(true);

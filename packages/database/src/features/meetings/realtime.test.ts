@@ -2,7 +2,9 @@ import type { RealtimeHint } from "@substrate/contracts/realtime";
 
 import type { Committed } from "../../core/effects";
 import { realtimeOutbox } from "../../core/outbox/schema";
+import { AccessDeniedError } from "../../errors";
 import { setupDatabase } from "../../testing/database/database";
+import { rejection } from "../../testing/rejection";
 import { finishMeetingCleanup, sweepMeetingState } from "./repository";
 import { meetingRings } from "./rings/rings.schema";
 import { meetingEndpoints, meetingTracks } from "./schema";
@@ -25,7 +27,10 @@ async function started() {
   const conversationId = channel.result.id;
   await alice.meetings.enable(conversationId);
   const joined = await alice.meetings.join(conversationId);
+  // Ring tests here ring by hand; `conversation-calls.test.ts` covers the rings a call start sends.
+  await f.db.delete(meetingRings).where(eq(meetingRings.callId, joined.result.snapshot.call!.id));
   const a = {
+    sources: { microphone: false, camera: false, screen: false },
     organizationId: f.orgA,
     conversationId,
     callId: joined.result.snapshot.call!.id,
@@ -34,6 +39,11 @@ async function started() {
   return { alice, bob, joined, a };
 }
 
+/** Only the server hears it: whether the person is in a call may have changed. */
+const presenceHint = (userId: string): RealtimeHint => ({
+  audience: ["user", userId],
+  domain: "presence-calls",
+});
 const conversationHint = (conversationId: string): RealtimeHint => ({
   audience: ["conversation", conversationId],
   domain: "meetings",
@@ -64,22 +74,26 @@ test("starting and ending a call hint the conversation; joining and leaving hint
   };
   const inCall = [callHint(a.conversationId), messageHint];
   const expected = [conversationHint(a.conversationId), messageHint];
-  expect(joined.hints).toHaveLength(2);
+  // The start also rings Bob, which hints both actors.
+  expect(joined.hints).toHaveLength(5);
   expect(joined.hints).toEqual(
     expect.arrayContaining([
       conversationHint(a.conversationId),
       { ...messageHint, scope: "messages" },
+      { audience: ["actor", f.orgA, f.alice], domain: "meetings" },
+      { audience: ["actor", f.orgA, f.bob], domain: "meetings" },
+      presenceHint("alice"),
     ]),
   );
   await durable(joined);
   const second = await bob.meetings.join(a.conversationId);
-  expect(second.hints).toEqual(inCall);
+  expect(second.hints).toEqual([presenceHint("bob"), ...inCall]);
   const left = await bob.meetings.leave({ ...a, participantId: second.result.participantId });
-  expect(left.hints).toEqual(inCall);
+  expect(left.hints).toEqual([...inCall, presenceHint("bob")]);
   await durable(left);
   const ended = await alice.meetings.end(a);
   expect(ended.result.call).toBeNull();
-  expect(ended.hints).toEqual(expected);
+  expect(ended.hints).toEqual([...expected, presenceHint("alice")]);
   await durable(ended);
 });
 
@@ -118,6 +132,49 @@ test("heartbeats hint only for changed receive flags or demand, not renewal, ord
   expect((await bob.meetings.heartbeat({ ...ready, demands: [] })).hints).toEqual([
     callHint(a.conversationId),
   ]);
+});
+
+test("source status is revisioned and hinted independently of publications and receiver demand", async () => {
+  const { alice, bob, a } = await started();
+  const joined = await bob.meetings.join(a.conversationId);
+  const heartbeat = {
+    ...a,
+    receiveAudio: false,
+    receiveVideo: false,
+    receiveScreen: false,
+    demands: [],
+    sources: { microphone: true, camera: true, screen: false },
+  };
+  const enabled = await alice.meetings.heartbeat(heartbeat);
+  expect(
+    enabled.result.call?.participants.find((item) => item.id === a.participantId)?.sources,
+  ).toEqual(heartbeat.sources);
+  expect(enabled.hints).toEqual([callHint(a.conversationId)]);
+  const muted = await alice.meetings.heartbeat({
+    ...heartbeat,
+    sources: { microphone: false, camera: false, screen: false },
+  });
+  expect(muted.result.call!.revision!).toBeGreaterThan(enabled.result.call!.revision!);
+  expect(muted.result.call?.tracks).toEqual(enabled.result.call?.tracks);
+  expect(muted.hints).toEqual([callHint(a.conversationId)]);
+  expect(
+    (
+      await alice.meetings.heartbeat({
+        ...heartbeat,
+        sources: { microphone: false, camera: false, screen: false },
+      })
+    ).hints,
+  ).toEqual([]);
+  expect(await rejection(bob.meetings.heartbeat(heartbeat))).toBeInstanceOf(AccessDeniedError);
+  const other = await bob.meetings.snapshot(a.conversationId);
+  expect(other.call?.participants.find((item) => item.id === a.participantId)?.sources).toEqual({
+    microphone: false,
+    camera: false,
+    screen: false,
+  });
+  expect(other.call?.participants.some((item) => item.id === joined.result.participantId)).toBe(
+    true,
+  );
 });
 
 for (const closure of ["close", "fail", "session-gone"] as const) {
@@ -227,6 +284,7 @@ test("the sweep hints when an expired endpoint is retired", async () => {
       messageId: second.result.snapshot.call!.threadId,
       threadId: null,
     },
+    presenceHint("bob"),
   ]);
   await durable(swept[0]!);
   expect(

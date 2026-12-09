@@ -3,6 +3,7 @@ import type {
   deleteSidebarSectionInput,
   hideConversationInput,
   moveToSidebarSectionInput,
+  placeInSidebarInput,
   renameSidebarSectionInput,
   reorderSidebarSectionsInput,
 } from "@substrate/contracts/messaging/sidebar";
@@ -51,6 +52,17 @@ export function createSidebarService(publish: CommittedPublisher) {
           await scope.repositories.messaging.moveToSidebarSection(
             input.conversationId,
             input.sectionId,
+          ),
+        ),
+      );
+    },
+    place(scope: WorkspaceScope, input: z.output<typeof placeInSidebarInput>) {
+      return serviceResult(async () =>
+        publish(
+          await scope.repositories.messaging.placeInSidebar(
+            input.conversationId,
+            input.sectionId,
+            input.afterConversationId,
           ),
         ),
       );

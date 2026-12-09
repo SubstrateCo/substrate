@@ -84,6 +84,11 @@ const subscription = z.object({
     .describe(
       "The channel or group of a conversation scope. name is null when your owner can no longer open it.",
     ),
+  threadId: id
+    .nullable()
+    .describe(
+      "The watched root message. Null: the whole conversation. Not the report destination.",
+    ),
   recordTypes: z.array(z.enum(entityTypes)),
   events: z.array(z.enum(eventGroups)),
   notDelivered: z
@@ -106,6 +111,9 @@ const subscription = z.object({
     ),
   createdBy: z.enum(subscriptionCreators),
   instructions: z.string(),
+  destination: conversationPlace.describe(
+    "Where replies without a target go for this subscription.",
+  ),
   figures: z
     .object({
       turns: count,
@@ -290,7 +298,7 @@ export const agentWorkTools = {
     agentOnly: true,
     title: "Subscribe",
     description:
-      "Hear about changes to records, or new messages in a channel or group: matching events reach you later as background turns. Use it when your owner asks you to keep an eye on, watch or follow something, and on your own when your owner asks about the same record again. scope record: one record. container: the record and every record inside it. type: every record of recordTypes that your owner can open. conversation: every new message in the channel or group conversationId, top level and thread replies, by people, and by other agents only when your owner includes them; find the ID with list_conversations. A message that already reaches you as your owner's mention does not come again. Read listed messages with read_thread. It is active at once and needs no approval. Each batch of events starts a background turn where you act on your instructions as in other background work. Subscribing again to the same target returns the existing subscription unchanged; change it with update_subscription.",
+      "Hear about changes to records, or new messages in a channel or group: matching events reach you later as background turns. Use it when your owner asks you to keep an eye on, watch or follow something, and on your own when your owner asks about the same record again. scope record: one record. container: the record and every record inside it. type: every record of recordTypes that your owner can open. conversation: new messages in conversationId; set threadId to watch only that root and its replies, otherwise watch the whole channel or group. People match, and other agents only when your owner includes them; find the conversation with list_conversations. A message that already reaches you as your owner's mention does not come again. Read listed messages with read_thread. It is active at once and needs no approval. Each batch of events starts a background turn where you act on your instructions as in other background work. When your owner asks for findings in a particular thread, set destination to that conversation and root message; destination does not filter what you watch. Subscribing again to the same target, including its watched thread, returns the existing subscription unchanged; change its instructions and filters with update_subscription.",
     readOnly: false,
     idempotent: true,
     ownWork: true,
@@ -309,11 +317,22 @@ export const agentWorkTools = {
           .describe(
             "The channel or group, for scope conversation only. Direct messages and record discussions cannot be watched.",
           ),
+        threadId: id
+          .optional()
+          .describe(
+            "For scope conversation only: watch this root message and its replies. Omitted: the whole conversation. This is not destination.threadId.",
+          ),
         events: subscriptionFilter.events
           .optional()
           .describe("Left out: every kind of event. Not for a conversation scope."),
         changedFields: subscriptionFilter.changedFields.optional(),
         instructions: subscriptionFilter.instructions,
+        destination: conversationPlace
+          .strict()
+          .optional()
+          .describe(
+            "Where this subscription reports. Set conversationId and the root threadId when your owner wants replies in that thread. threadId null starts a report thread in that conversation. Omitted: the owner's request thread in your DM, or your DM when there is no such thread. This does not filter which messages you watch.",
+          ),
       })
       .strict(),
     output: subscription.extend({
@@ -324,13 +343,16 @@ export const agentWorkTools = {
     targets: [
       { field: "recordId", access: "view", type: entityTypes },
       { field: "conversationId", access: "conversation" },
+      { field: "threadId", access: "message" },
+      { field: "destination.conversationId", access: "conversation" },
+      { field: "destination.threadId", access: "message" },
     ],
   },
   update_subscription: {
     agentOnly: true,
     title: "Update subscription",
     description:
-      "Change one of your subscriptions. Only the fields you supply change, at once. Use it in the same turn when your owner says which updates they do not want: leave those kinds out of events, or limit changedFields, so that such changes stop reaching you, and put the rule in instructions. A conversation subscription has no events or changedFields: put what to skip in instructions. paused true stops its events; false resumes it, unless your owner paused it.",
+      "Change one of your subscriptions. Only the fields you supply change, at once. Use it in the same turn when your owner says which updates they do not want: leave those kinds out of events, or limit changedFields, so that such changes stop reaching you, and put the rule in instructions. For a conversation subscription, set threadId to watch only that root and its replies, or null to watch the whole conversation; it has no events or changedFields. paused true stops its events; false resumes it, unless your owner paused it.",
     readOnly: false,
     idempotent: true,
     ownWork: true,
@@ -341,10 +363,17 @@ export const agentWorkTools = {
         instructions: subscriptionFilter.instructions.optional(),
         events: subscriptionFilter.events.optional(),
         changedFields: subscriptionFilter.changedFields.optional(),
+        threadId: id
+          .nullable()
+          .optional()
+          .describe(
+            "For a conversation subscription only. Root message ID: watch that thread. Null: the whole conversation. Omitted: unchanged.",
+          ),
         paused: z.boolean().optional(),
       })
       .strict(),
     output: subscription,
+    targets: [{ field: "threadId", access: "message" }],
   },
   unsubscribe: {
     agentOnly: true,

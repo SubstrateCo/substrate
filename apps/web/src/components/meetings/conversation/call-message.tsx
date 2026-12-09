@@ -1,5 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import type { ReactNode } from "react";
+
 import type { Message } from "@/api/messaging/requests";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { sameMeetingScope } from "@/components/meetings/conversation/meeting-scope";
@@ -12,8 +14,11 @@ import { Video } from "lucide-react";
 
 export function CallMessage({
   message,
+  replies,
 }: {
   message: Message & { meeting: NonNullable<Message["meeting"]> };
+  /** The thread link. It stays on the call line, so the message stays one line tall. */
+  replies?: ReactNode;
 }) {
   const { organizationId } = useWorkspaceScope();
   const workspace = useMeetingWorkspace();
@@ -36,21 +41,17 @@ export function CallMessage({
   });
   return (
     <section aria-label="Call">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="flex min-w-0 items-start gap-2">
-          <Video aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          <div className="min-w-0">
-            <p className="text-sm font-medium">
-              {call.endedAt ? "Call ended" : "Call in progress"}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {call.participantCount} {call.participantCount === 1 ? "participant" : "participants"}
-              {call.endedAt && (
-                <> · {formatDuration(Date.parse(call.endedAt) - Date.parse(call.startedAt))}</>
-              )}
-            </p>
-          </div>
-        </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <p className="flex min-w-0 flex-wrap items-center gap-x-2 text-sm">
+          <Video aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          <span className="font-medium">{call.endedAt ? "Call ended" : "Call in progress"}</span>
+          <span className="text-muted-foreground">
+            {call.participantCount} {call.participantCount === 1 ? "participant" : "participants"}
+            {call.endedAt && (
+              <> · {formatDuration(Date.parse(call.endedAt) - Date.parse(call.startedAt))}</>
+            )}
+          </span>
+        </p>
         {/* The meeting window has no workspace meeting context: you are already in the call. */}
         {!call.endedAt && workspace && !selected && (
           <Button
@@ -62,6 +63,7 @@ export function CallMessage({
             Join call
           </Button>
         )}
+        {replies}
       </div>
       {join.error && (
         <p role="alert" className="text-sm text-destructive">

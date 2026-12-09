@@ -1,8 +1,11 @@
 import { harnessAuthAccountSchema } from "@substrate/contracts/harness-runtime";
 
+import { runtimeLimits } from "../../limits.ts";
 import { acpAuthState, type AcpAuthStatus } from "../api.ts";
 import type { AcpDriverHandlers } from "../driver.ts";
 import { z } from "zod";
+
+const { accountLimit } = runtimeLimits.auth;
 
 const statusSchema = z.object({
   state: z.string(),
@@ -30,7 +33,7 @@ export function authSnapshot(input: unknown): AcpAuthStatus {
   if (!parsed.success) return { state: "unknown" };
   const snapshot: AcpAuthStatus = { state: acpAuthState(parsed.data.state) };
   if (parsed.data.accounts) {
-    snapshot.accounts = parsed.data.accounts.slice(0, 100).flatMap((account) => {
+    snapshot.accounts = parsed.data.accounts.slice(0, accountLimit).flatMap((account) => {
       const result = harnessAuthAccountSchema.safeParse(account);
       return result.success ? [result.data] : [];
     });

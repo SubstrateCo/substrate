@@ -7,6 +7,7 @@ export interface TaskFields {
   priority: TaskPriority;
   assigneeActorEntityId: string | null;
   dueDate: string | null;
+  labelIds: string[];
 }
 
 export interface CreateTaskInput extends Partial<Omit<TaskFields, "title">> {

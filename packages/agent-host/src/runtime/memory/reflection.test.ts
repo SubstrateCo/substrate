@@ -92,10 +92,26 @@ test("reviews drain old unattended transcript segments across restart without sk
         type: "text",
         text: `${marker}${"x".repeat(35_000)}`,
       });
+      await f.store.events.append(
+        organizationId,
+        { turnId: turn.turn.id, attempt: 1 },
+        [
+          {
+            kind: "output",
+            data: {
+              kind: "record",
+              entityType: "task",
+              id: crypto.randomUUID(),
+              createdAt: new Date(f.now()).toISOString(),
+            },
+          },
+        ],
+        f.now(),
+      );
       await f.emit(turn.turn.id, { type: "turn.completed", result: { status: "completed" } });
       cursors.push(await f.store.events.cursor(organizationId, agentId));
     }
-    await f.advance(reflectionIdleMs);
+    await f.advance(15 * 60_000);
     await f.tick();
     const first = keeper(f);
     const firstInput = f.turnCommand(first.turn.id).input.text;
@@ -178,6 +194,73 @@ test("a review shows the work without host bookkeeping and still acknowledges it
     expect(
       Number((await f.store.memoryReflections.get(organizationId, agentId))?.through),
     ).toBeGreaterThanOrEqual(Number(through));
+  } finally {
+    await f.close();
+  }
+});
+
+test("a review summarizes tool calls by final title and joins text that tools interrupted", async () => {
+  const f = await runtimeFixture();
+  try {
+    await f.runtime.start();
+    const first = await f.message();
+    const call = async (itemId: string, title: string, detailed?: string) => {
+      await f.emit(first.turnId, { type: "item.started", itemId, itemType: "tool", title });
+      if (detailed)
+        await f.emit(first.turnId, {
+          type: "item.updated",
+          itemId,
+          itemType: "tool",
+          title: detailed,
+        });
+    };
+    await call("read-1", "Read", "Read · alpha.ts");
+    await call("read-2", "Read", "Read · beta.ts");
+    await f.emit(first.turnId, { type: "text", text: "Tests are" });
+    await call("run-1", "Run", "Run · bun run test");
+    await f.emit(first.turnId, { type: "item.completed", itemId: "run-1", status: "failed" });
+    await f.emit(first.turnId, { type: "text", text: " failing in beta." });
+    // Text without a reply gets one nudge; the second end finishes the turn.
+    await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+    await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+    const input = await reviewInput(f);
+    expect(input).toContain("tools: Read ×2 (alpha.ts, beta.ts), Run (bun run test)");
+    expect(input).toContain("failed: Run · bun run test");
+    expect(input).toContain('text: "Tests are failing in beta."');
+    expect(input).not.toContain('tool: "Read"');
+  } finally {
+    await f.close();
+  }
+});
+
+test("a review shows the text of what the agent replied", async () => {
+  const f = await runtimeFixture();
+  try {
+    await f.runtime.start();
+    const first = await f.message();
+    const messageId = crypto.randomUUID();
+    await f.runtime.observeToolCall(
+      {
+        tool: "reply",
+        organizationId,
+        agentId,
+        turn: { turnId: first.turnId, attempt: 1 },
+        input: { requestId: "r", body: "REPLY_BODY: the PR is open." },
+      },
+      {
+        success: true,
+        data: {
+          messageId,
+          conversationId: first.conversationId,
+          threadId: null,
+          questionId: null,
+          createdAt: new Date().toISOString(),
+        },
+      },
+    );
+    await f.emit(first.turnId, { type: "turn.completed", result: { status: "completed" } });
+    const input = await reviewInput(f);
+    expect(input).toContain(`replied: message ${messageId}: "REPLY_BODY: the PR is open."`);
   } finally {
     await f.close();
   }

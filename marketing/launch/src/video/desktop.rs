@@ -68,10 +68,25 @@ pub fn new_tab_page<'a>() -> Svgr<'a> {
     </g>)
 }
 
+/// What a notification is about. It sets the app label and the accent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToastKind {
+    /// A chat message from a teammate.
+    Chat,
+    /// An email. `bad` news is red, good news is green.
+    MailBad,
+    MailGood,
+    /// A calendar reminder.
+    Reminder,
+}
+
 /// One system notification, drawn in screen space at the top right.
 #[derive(Debug, Clone)]
 pub struct Toast {
-    pub who: Person,
+    pub kind: ToastKind,
+    /// The sender's avatar, for chat and mail from people in the cast.
+    pub who: Option<Person>,
+    pub title: String,
     pub text: String,
     /// 0.0 hidden to 1.0 shown.
     pub show: f32,
@@ -79,14 +94,23 @@ pub struct Toast {
     pub slot: f32,
 }
 
+/// Top of the first toast: below the clock and the mode pill.
+const TOAST_TOP: f32 = 104.0;
+
 pub fn toasts<'a>(ctx: &FFramesContext<'a, '_>, toasts: &[Toast]) -> Svgr<'a> {
     let items: Vec<Svgr> = toasts
         .iter()
         .filter(|toast| toast.show > 0.001)
         .map(|toast| {
-            let (w, h) = (520.0, 108.0);
+            let (w, h) = (540.0, 108.0);
             let x = 1920.0 - 28.0 - w + (1.0 - toast.show) * (w + 60.0);
-            let y = 28.0 + toast.slot * (h + 14.0);
+            let y = TOAST_TOP + toast.slot * (h + 14.0);
+            let (app, accent) = match toast.kind {
+                ToastKind::Chat => ("Slack", "#8b8e93"),
+                ToastKind::MailBad => ("Mail", "#ff6467"),
+                ToastKind::MailGood => ("Mail", "#5bc99e"),
+                ToastKind::Reminder => ("Calendar", "#f3b94c"),
+            };
             let mut text = toast.text.clone();
             while text.chars().count() > 4 && kit::tw(ctx, &text, 24.0, REGULAR) > w - 128.0 {
                 text.pop();
@@ -94,17 +118,104 @@ pub fn toasts<'a>(ctx: &FFramesContext<'a, '_>, toasts: &[Toast]) -> Svgr<'a> {
             if text.len() < toast.text.len() {
                 text.push('…');
             }
+            let icon = match toast.who {
+                Some(who) => kit::avatar(ctx, &who, 22.0, 24.0, 60.0, 14.0),
+                None => fframes::svgr!(<g>
+                    <rect x="22" y="24" width="60" height="60" rx="14" fill={accent} fill-opacity="0.18" />
+                    <rect x="38" y="42" width="28" height="26" rx="5" fill="none" stroke={accent} stroke-width="3" />
+                    <path d="M38 51 h28 M45 37 v8 M59 37 v8" stroke={accent} stroke-width="3" stroke-linecap="round" fill="none" />
+                </g>),
+            };
+            let strong = toast.kind != ToastKind::Chat;
             fframes::svgr!(<g transform={format!("translate({x} {y})")} opacity={toast.show.min(1.0)}>
                 <rect x="-4" y="6" width={w + 8.0} height={h} rx="24" fill="#000000" fill-opacity="0.35" />
-                <rect x="0" y="0" width={w} height={h} rx="22" fill="#26282c" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.5" />
-                {kit::avatar(ctx, &toast.who, 22.0, 24.0, 60.0, 14.0)}
-                <text x="100" y="46" font-family={SANS} font-weight={SEMIBOLD} font-size="25" fill="#f2f3f4">{toast.who.name}</text>
-                <text x={w - 24.0} y="44" text-anchor="end" font-family={SANS} font-weight={MEDIUM} font-size="19" fill="#8b8e93">"Slack"</text>
+                <rect x="0" y="0" width={w} height={h} rx="22" fill="#26282c" stroke={if strong { accent } else { "#ffffff" }} stroke-opacity={if strong { 0.75 } else { 0.14 }} stroke-width={if strong { 2.5 } else { 1.5 }} />
+                {icon}
+                <text x="100" y="46" font-family={SANS} font-weight={SEMIBOLD} font-size="25" fill="#f2f3f4">{toast.title.clone()}</text>
+                <text x={w - 24.0} y="44" text-anchor="end" font-family={SANS} font-weight={MEDIUM} font-size="19" fill={accent}>{app}</text>
                 <text x="100" y="82" font-family={SANS} font-weight={REGULAR} font-size="24" fill="#c3c5c8">{text}</text>
             </g>)
         })
         .collect();
     fframes::svgr!(<g>{items}</g>)
+}
+
+/// Which telling of the day this is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    OldWay,
+    Rewind,
+    Substrate,
+}
+
+/// "9:02 AM" for minutes since midnight.
+pub fn clock_label(minutes: f32) -> String {
+    let total = minutes.round().max(0.0) as u32;
+    let (hour, minute) = ((total / 60) % 24, total % 60);
+    let shown = match hour % 12 {
+        0 => 12,
+        other => other,
+    };
+    format!("{shown}:{minute:02} {}", if hour < 12 { "AM" } else { "PM" })
+}
+
+/// The day's clock in one pill at the top right of the screen: a mark for which telling
+/// this is, then the time. The clock is the timeline of the story: the same day is told
+/// twice. `label` (0.0 to 1.0) opens the pill to name the telling, at the start of each.
+pub fn hud<'a>(ctx: &FFramesContext<'a, '_>, minutes: f32, mode: Mode, show: f32, label: f32) -> Svgr<'a> {
+    if show <= 0.001 {
+        return Svgr::empty();
+    }
+    let (name, dot) = match mode {
+        Mode::OldWay => ("the old way", "#ff6467"),
+        Mode::Rewind => ("rewind", "#f3b94c"),
+        Mode::Substrate => ("with Substrate", "#7aaeef"),
+    };
+    let clock = clock_label(minutes);
+    let label = label.clamp(0.0, 1.0);
+    let clock_w = kit::tw(ctx, "12:00 PM", 30.0, SEMIBOLD);
+    let name_w = (kit::tw(ctx, name, 26.0, MEDIUM) + 34.0) * label;
+    let pill_w = 62.0 + clock_w + 28.0 + name_w;
+    let x = 1920.0 - 28.0 - pill_w;
+    let marker = if mode == Mode::Rewind {
+        fframes::svgr!(<path d={format!("M{} 60 l13 -9 v18 Z M{} 60 l13 -9 v18 Z", x + 20.0, x + 36.0)} fill={dot} />)
+    } else {
+        fframes::svgr!(<circle cx={x + 34.0} cy="60" r="8" fill={dot} />)
+    };
+    let name_x = x + 62.0 + clock_w + 26.0;
+    fframes::svgr!(<g opacity={show}>
+        <rect x={x} y="32" width={pill_w} height="56" rx="28" fill="#17181a" fill-opacity="0.94" stroke={dot} stroke-opacity="0.5" stroke-width="1.5" />
+        {marker}
+        <text x={x + 62.0 + clock_w / 2.0} y="71" text-anchor="middle" font-family={SANS} font-weight={SEMIBOLD} font-size="30" fill="#f2f3f4">{clock}</text>
+        <g opacity={((label - 0.5) * 2.0).clamp(0.0, 1.0)}>
+            <rect x={name_x - 14.0} y="46" width="1.5" height="28" fill="#ffffff" fill-opacity="0.2" />
+            <text x={name_x} y="69" font-family={SANS} font-weight={MEDIUM} font-size="26" fill="#c9cbce">{name}</text>
+        </g>
+    </g>)
+}
+
+/// How open the pill's label is at `t` seconds into a telling: open at first, then it
+/// closes to the mark and the clock.
+pub fn hud_label(t: f32) -> f32 {
+    1.0 - kit::smooth(t, 2.6, 3.3)
+}
+
+/// Tape-rewind streaks over the picture, `phase` moving with time.
+pub fn rewind_streaks<'a>(strength: f32, phase: f32) -> Svgr<'a> {
+    if strength <= 0.001 {
+        return Svgr::empty();
+    }
+    let bands: Vec<Svgr> = (0..7)
+        .map(|i| {
+            let y = ((phase * (0.7 + i as f32 * 0.23) + i as f32 * 0.171).fract()) * 1160.0 - 40.0;
+            let h = 6.0 + (i % 3) as f32 * 14.0;
+            fframes::svgr!(<rect x="0" y={y} width="1920" height={h} fill="#ffffff" opacity={0.05 + (i % 2) as f32 * 0.06} />)
+        })
+        .collect();
+    fframes::svgr!(<g opacity={strength}>
+        <rect x="0" y="0" width="1920" height="1080" fill="#0b1422" opacity="0.28" />
+        {bands}
+    </g>)
 }
 
 /// The app switcher in the middle of the screen. `selected` 0 = browser, 1 = terminal.

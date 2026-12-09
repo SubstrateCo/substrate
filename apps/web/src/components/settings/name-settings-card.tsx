@@ -17,8 +17,6 @@ export function NameSettingsCard({
   label,
   missingMessage,
   value,
-  maxLength = 100,
-  readOnlyNote,
   pending,
   error,
   errorDescription,
@@ -30,14 +28,12 @@ export function NameSettingsCard({
   label: string;
   missingMessage: string;
   value: string;
-  maxLength?: number;
-  readOnlyNote?: string;
   pending: boolean;
   error?: Error | null;
   errorDescription: string;
   onSave: (name: string, onSaved: () => void) => void;
 }) {
-  const schema = nameSettingsSchema(missingMessage, maxLength);
+  const schema = nameSettingsSchema(missingMessage, 100);
   // An untouched form follows `value`; reset() returns it to that state.
   const form = useForm({
     defaultValues: { name: value },
@@ -76,15 +72,14 @@ export function NameSettingsCard({
                     id={id}
                     name={id}
                     label={label}
-                    maxLength={maxLength}
+                    hideLabel
+                    maxLength={100}
                     autoComplete="off"
                     aria-required
-                    readOnly={Boolean(readOnlyNote)}
-                    description={readOnlyNote}
                   />
                 )}
               </form.Field>
-              {!readOnlyNote && (dirty || pending || error) && (
+              {(dirty || pending || error) && (
                 <SettingsFooter
                   dirty={dirty}
                   pending={pending}

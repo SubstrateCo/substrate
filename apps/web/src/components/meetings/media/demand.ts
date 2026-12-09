@@ -32,6 +32,10 @@ export function mediaFromSnapshot(snapshot: MeetingSnapshot, participantId: stri
       participantId: track.participantId,
       media: track.media,
       source: kindSources[track.kind],
+      enabled:
+        call?.participants.find((item) => item.id === track.participantId)?.sources[
+          kindSources[track.kind]
+        ] ?? false,
     }));
   return {
     demand: {
@@ -47,10 +51,18 @@ export function mediaFromSnapshot(snapshot: MeetingSnapshot, participantId: stri
 export function createReceiverDemandWriter(
   send: (readLatest: () => MeetingMediaDemand) => Promise<void>,
 ) {
-  let latest: MeetingMediaDemand = { receivers: [], sending: [] };
+  let latest: MeetingMediaDemand = {
+    receivers: [],
+    sending: [],
+    sources: { microphone: false, camera: false, screen: false },
+  };
   let tail: Promise<void> = Promise.resolve();
-  return (demand: ReceiverDemand[], sending: string[]): Promise<void> => {
-    latest = { receivers: [...demand], sending: [...sending] };
+  return (
+    demand: ReceiverDemand[],
+    sending: string[],
+    sources: MeetingMediaDemand["sources"],
+  ): Promise<void> => {
+    latest = { receivers: [...demand], sending: [...sending], sources: { ...sources } };
     const result = tail.then(() => send(() => latest));
     // A failed heartbeat must not poison subsequent demand updates.
     tail = result.then(

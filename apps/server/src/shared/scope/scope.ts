@@ -22,7 +22,9 @@ type Repositories = Pick<
   ReturnType<typeof createRepositories>,
   "forSession" | "forVerifiedOwner" | "forOwnerDevices" | "forDeviceSession"
 >;
-export type ScopeEnv<S = WorkspaceScope> = Env & { Variables: { scope: S } };
+export type ScopeEnv<S = WorkspaceScope> = Env & {
+  Variables: { scope: S; session?: AuthSession };
+};
 
 export interface ScopeDependencies {
   api: AuthSessionAPI;
@@ -72,16 +74,26 @@ export function createScopes(deps: ScopeDependencies) {
     result: AuthSession | null,
     expected?: string,
     anyMembership = false,
+    allowLocked = false,
   ): Promise<WorkspaceScope> {
     const scope = identity(headers, result);
     const organizationId = anyMembership
       ? namedOrganization({ organizationId: expected })
       : requireWorkspace(expected ?? scope.organizationId ?? "", scope.organizationId);
-    const repositories = await deps.repositories.forSession({
-      userId: scope.userId,
-      organizationId,
-    });
+    const repositories = await deps.repositories.forSession(
+      { userId: scope.userId, organizationId },
+      { allowLocked },
+    );
     return { ...scope, organizationId, repositories };
+  }
+  function readSession(headers: Headers) {
+    return deps.api.getSession({
+      headers,
+      query: {
+        // Better Auth's own endpoint owns renewal and delivers the updated cookies.
+        disableRefresh: true,
+      },
+    });
   }
   function middleware<S>(
     resolve: (headers: Headers, input: ScopeInput, session: AuthSession | null) => Promise<S>,
@@ -90,13 +102,7 @@ export function createScopes(deps: ScopeDependencies) {
     return createMiddleware<ScopeEnv<S>, string, ValidatedScopeInput>(async (c, next) => {
       const input = target ? c.req.valid(target) : {};
       const result = await serviceResult(async () => {
-        const session = await deps.api.getSession({
-          headers: c.req.raw.headers,
-          query: {
-            // Better Auth's own endpoint owns renewal and delivers the updated cookies.
-            disableRefresh: true,
-          },
-        });
+        const session = c.get("session") ?? (await readSession(c.req.raw.headers));
         if (input.expectedUserId && session && input.expectedUserId !== session.user.id)
           throw new ServiceError("FORBIDDEN", "The signed-in account changed.");
         return resolve(c.req.raw.headers, input, session);
@@ -107,6 +113,19 @@ export function createScopes(deps: ScopeDependencies) {
     });
   }
   return {
+    /**
+     * Rejects a request without a verified session from its headers alone, before a large body is
+     * parsed. A scope that needs body input runs after validation and reuses this session.
+     */
+    authenticated: () =>
+      createMiddleware<ScopeEnv<unknown>>(async (c, next) => {
+        const result = await serviceResult(async () =>
+          requireVerified(await readSession(c.req.raw.headers)),
+        );
+        if (!result.success) return respond(c, result);
+        c.set("session", result.data);
+        await next();
+      }),
     settings: () =>
       middleware(async (headers, _input, session): Promise<SettingsScope> => {
         const organizationId = session?.session.activeOrganizationId;
@@ -129,9 +148,19 @@ export function createScopes(deps: ScopeDependencies) {
         });
         return { ...scope, installationId, devices };
       }, target),
+    /** The active workspace. A workspace locked for billing answers `BILLING_REQUIRED`. */
     workspace: (target?: keyof ValidationTargets) =>
       middleware(
         (headers, input, session) => workspace(headers, session, input.organizationId),
+        target,
+      ),
+    /**
+     * The active workspace, also while it is locked for billing. Only the `billing` routes use
+     * it: they show the lock and let the owner pay.
+     */
+    billing: (target?: keyof ValidationTargets) =>
+      middleware(
+        (headers, input, session) => workspace(headers, session, input.organizationId, false, true),
         target,
       ),
     /** A workspace the request names, active or not, for the desktop host's agent calls. */

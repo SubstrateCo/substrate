@@ -29,6 +29,7 @@ const conversation = (id: string, createdAt: string, memberCount = 2): Conversat
   memberCount,
   joined: true,
   sidebarSectionId: null,
+  sidebarSortKey: null,
   sidebarHidden: false,
   canShare: true,
   canManage: true,

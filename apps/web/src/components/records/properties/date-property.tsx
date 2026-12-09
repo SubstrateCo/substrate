@@ -25,7 +25,9 @@ export function DateProperty({
   }
   const content = (
     <span className="flex items-center gap-2">
-      <CalendarDays aria-hidden="true" className="size-3.5 text-muted-foreground" />
+      <span className="flex size-5 shrink-0 items-center justify-center">
+        <CalendarDays aria-hidden="true" className="size-3.5 text-muted-foreground" />
+      </span>
       {dateValue}
     </span>
   );

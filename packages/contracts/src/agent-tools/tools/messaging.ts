@@ -63,7 +63,7 @@ export const messagingTools = {
     liveTurnOnly: true,
     title: "Create channel",
     description:
-      "Create a channel for your owner, who becomes its owner and first member. Use it when your owner asks for a new channel; their request is the approval. Look for an existing channel with the same purpose first: search with match name and type conversation. A public channel (the default) is open to everyone in the workspace; set private true for a channel that only its members read. Put the people your owner names in memberActorIds, with actor IDs from list_assignees: they join at once. Only people of this workspace join, never agents. The channel starts empty, and you post only in threads: your owner writes the first message. Mention the result as @[channel:<conversationId>] in your reply. Interactive turns only.",
+      "Create a channel for your owner, who becomes its owner and first member. Use it when your owner asks for a new channel; their request is the approval. Look for an existing channel with the same purpose first: search with match name and type conversation. A public channel (the default) is open to everyone in the workspace; set private true for a channel that only its members read. Put the people your owner names in memberActorIds, with actor IDs from list_assignees: they join at once. Only people of this workspace join, never agents. The channel starts empty. Post its first message with reply, to.conversationId and topLevel only when your owner asks for one. Mention the result as @[channel:<conversationId>] in your reply. Interactive turns only.",
     readOnly: false,
     idempotent: true,
     input: z.strictObject({
@@ -335,12 +335,18 @@ export const messagingTools = {
     ],
     agentOnly: true,
     publishes: [
-      { kind: "message", id: "messageId", conversationId: "conversationId", threadId: "threadId" },
+      {
+        kind: "message",
+        id: "messageId",
+        conversationId: "conversationId",
+        threadId: "threadId",
+        body: "body",
+      },
       { kind: "request", id: "questionId", requestKind: "question" },
     ],
     title: "Reply",
     description:
-      "Publish your result to your owner, always in a thread, including in DMs. By default it uses the turn's thread; in a DM it replies under the latest owner message or in that message's existing thread. Never post at the top level. Set ask to ask your owner one question, then end your turn. To post elsewhere, set to.conversationId or to.recordId and to.threadId to a root message in that destination. A record discussion is shared with everyone who can open the record, and posting needs comment access. When the post comes from a channel thread, mention that thread with @[thread:<root id>] so readers can open where it was discussed. Without a source message or selected destination thread, the post is rejected. Put files in attachments only when your owner asks to share them with this audience: all readers of the destination can open them, and only in an interactive turn.",
+      "Publish your result to your owner. Without a target it replies in the turn's thread; in a DM, in the thread of your owner's latest message. Keep answers to your owner, answers to questions and follow-ups on existing work there. Set topLevel to post a new top-level message instead, for new work that stands on its own, such as an announcement your owner asks you to post or a new topic. A background turn without a thread, such as a routine run, already posts at the top level. Set ask to ask your owner one question, then end your turn. To post elsewhere, set to.conversationId or to.recordId, and to.threadId to reply under a root message there or topLevel for a new top-level message. A record discussion is shared with everyone who can open the record, and posting needs comment access. When the post comes from a channel thread, mention that thread with @[thread:<root id>] so readers can open where it was discussed. Put files in attachments only when your owner asks to share them with this audience: all readers of the destination can open them, and only in an interactive turn.",
     readOnly: false,
     idempotent: true,
     input: z
@@ -361,6 +367,12 @@ export const messagingTools = {
             "File locators from attachment results or upload_file. Text may be empty when attaching files.",
           ),
         ask: agentAsk.optional().describe("One question for your owner, shown under the reply."),
+        topLevel: z
+          .boolean()
+          .optional()
+          .describe(
+            "True posts a new top-level message, in to's conversation or in the turn's own conversation, instead of a thread reply. Use it for new work that stands on its own. A top-level message reaches every reader of the conversation; a thread reply notifies only the thread.",
+          ),
         to: z
           .object({
             conversationId: id
@@ -371,9 +383,11 @@ export const messagingTools = {
               .describe(
                 "A record whose shared discussion gets the post. Set this or conversationId.",
               ),
-            threadId: id.describe(
-              "Required. The root message ID in the destination to reply under.",
-            ),
+            threadId: id
+              .optional()
+              .describe(
+                "The root message ID in the destination to reply under. Leave it out only with topLevel.",
+              ),
           })
           .strict()
           .optional()

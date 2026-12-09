@@ -121,6 +121,7 @@ test("presence is opt-in: legacy clients receive no new preference domain or pre
     receive: async () => {},
     reauthorize: async () => {},
     preferencesChanged: async () => {},
+    callsChanged: async () => {},
   };
   const legacy = await f.connect();
   const connection = await f.hub.reserve(new Headers({ cookie: legacy.cookie }), "org", true);

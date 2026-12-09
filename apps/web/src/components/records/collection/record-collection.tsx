@@ -14,10 +14,9 @@ import { SegmentedControl } from "@/components/forms/segmented-control";
 import { MobileSectionActions } from "@/components/layout/mobile-section-nav";
 import { PageHeader } from "@/components/layout/page-header";
 import {
+  CollectionToolbar,
   PageBody,
   PageSection,
-  PageToolbar,
-  PageToolbarActions,
   useMobileSectionActions,
 } from "@/components/layout/page-layout";
 import {
@@ -28,7 +27,6 @@ import {
 import { useCursorPages, type AppTablePagination } from "@/components/table";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
-import { Input } from "@/components/ui/input";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -220,6 +218,14 @@ export function RecordCollection({
       };
   const needed = kind === "deals" ? [queries.pipeline, queries.settings] : [];
   const neededError = needed.find((query) => query.error)?.error ?? null;
+  // The unfiltered empty state shows its own create action, so the header leaves its copy out.
+  const loaded =
+    shown.state.status === "ready" &&
+    !shown.query.isPlaceholderData &&
+    needed.every((query) => query.data !== undefined && !query.error);
+  const shownCount = showPipeline ? boardState.data?.deals.length : records.rows.length;
+  const emptyStateCreates =
+    loaded && shownCount === 0 && !filtered && search === "" && pages.pageIndex === 0;
   const actions = (
     <RecordCollectionActions
       kind={kind}
@@ -227,6 +233,7 @@ export function RecordCollection({
       search={debounced.query}
       canCreate={records.canCreate}
       onCreate={startCreating}
+      showCreate={!emptyStateCreates}
     />
   );
   return (
@@ -242,31 +249,30 @@ export function RecordCollection({
         <RecordCollectionHeader kind={kind} actions={actions} />
       )}
       <PageSection>
-        <PageToolbar>
-          <Input
-            type="search"
-            aria-label={`Search ${kind}`}
-            placeholder={`Search ${kind}`}
-            className="min-w-0 flex-1 basis-32 sm:w-72 sm:flex-none sm:basis-auto"
-            value={search}
-            maxLength={200}
-            onChange={(event) => {
-              onFiltersChange({ search: event.target.value || undefined });
+        <CollectionToolbar
+          search={{
+            label: `Search ${kind}`,
+            placeholder: `Search ${kind}`,
+            value: search,
+            onChange: (value) => {
+              onFiltersChange({ search: value || undefined });
               pages.reset();
-            }}
-          />
-          <FilterBar
-            fields={recordFilterFields}
-            value={recordFilterValue(archived)}
-            onValueChange={(value) => {
-              const next = archivedFromFilterValue(value);
-              if (next === archived) return;
-              onFiltersChange({ archived: next || undefined });
-              pages.reset();
-            }}
-          />
-          {renderPipeline && kind === "deals" && (
-            <PageToolbarActions>
+            },
+          }}
+          filters={
+            <FilterBar
+              fields={recordFilterFields}
+              value={recordFilterValue(archived)}
+              onValueChange={(value) => {
+                const next = archivedFromFilterValue(value);
+                if (next === archived) return;
+                onFiltersChange({ archived: next || undefined });
+                pages.reset();
+              }}
+            />
+          }
+          actions={
+            renderPipeline && kind === "deals" ? (
               <SegmentedControl
                 aria-label="Deal view"
                 value={view}
@@ -278,9 +284,9 @@ export function RecordCollection({
                   { value: "list", label: "List" },
                 ]}
               />
-            </PageToolbarActions>
-          )}
-        </PageToolbar>
+            ) : undefined
+          }
+        />
         <CrmResourceBoundary
           noun={kind}
           state={resourceState({
@@ -328,20 +334,24 @@ function RecordCollectionActions({
   search,
   canCreate,
   onCreate,
+  showCreate,
 }: {
   kind: CrmKind;
   archived: boolean;
   search: string;
   canCreate: boolean;
   onCreate: () => void;
+  showCreate: boolean;
 }) {
   return (
     <>
       <CrmExport kind={kind} archived={archived ? "archived" : "active"} search={search} />
-      <Button size="sm" disabled={!canCreate} onClick={onCreate}>
-        <Plus aria-hidden />
-        New {singularLabels[kind]}
-      </Button>
+      {showCreate && (
+        <Button size="sm" disabled={!canCreate} onClick={onCreate}>
+          <Plus aria-hidden />
+          New {singularLabels[kind]}
+        </Button>
+      )}
     </>
   );
 }

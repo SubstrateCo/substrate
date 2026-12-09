@@ -6,6 +6,7 @@ import {
 
 import type { GoogleLinkTickets } from "./auth/google/link";
 import { createDesktopService, type DesktopConfig } from "./desktop/service";
+import type { StripeBilling } from "./integrations/stripe/types";
 import type { CommittedPublisher } from "./shared/committed";
 import type { ObjectStorage } from "./storage/types";
 import { createDeviceService } from "./v1/agent-work/device-service";
@@ -15,6 +16,8 @@ import { createWorkService } from "./v1/agent-work/work-service";
 import { createAgentService } from "./v1/agents/service";
 import { createSkillCatalogService } from "./v1/agents/skill-catalog-service";
 import { createAttentionService } from "./v1/attention/service";
+import { createBillingService } from "./v1/billing/service";
+import type { StripeBillingWorkService } from "./v1/billing/stripe-billing";
 import { createCalendarService, type CalendarServiceDependencies } from "./v1/calendar/service";
 import { createConnectionService } from "./v1/connections/service";
 import { createContactsService } from "./v1/contacts/service";
@@ -41,6 +44,7 @@ import { createSharingService } from "./v1/messaging/sharing/service";
 import { createSidebarService } from "./v1/messaging/sidebar-service";
 import { createPushService } from "./v1/notifications/push-service";
 import { createNotificationPreferencesService } from "./v1/notifications/service";
+import { createOrganizationPurgeService } from "./v1/organizations/purge-service";
 import { createOrganizationService } from "./v1/organizations/service";
 import { createPresenceService } from "./v1/presence/service";
 import { createTablesService } from "./v1/tables/service";
@@ -62,10 +66,14 @@ export function createServices(deps: {
   meetingIce?: MeetingIce;
   skillCatalogURL: string;
   fetchLinkTitles: boolean;
+  /** Stripe billing; without it, organizations keep their local trial and nobody can pay. */
+  stripe?: { client: StripeBilling; work: StripeBillingWorkService };
 }) {
   const repository = createStorageRepository(deps.db);
+  const stripeWork = deps.stripe?.work;
   return {
     attention: createAttentionService(),
+    billing: createBillingService({ db: deps.db, apiURL: deps.apiURL, stripe: deps.stripe }),
     presence: createPresenceService(deps),
     tables: createTablesService(deps),
     interfaces: createInterfacesService(deps),
@@ -111,6 +119,16 @@ export function createServices(deps: {
     work: createWorkService(deps),
     mcp: createMcpService(deps),
     organizations: createOrganizationService(deps),
+    organizationPurge: createOrganizationPurgeService({
+      db: deps.db,
+      publish: deps.publish,
+      storage: deps.storage,
+      candidates: repository,
+      sfu: deps.meetingSfu,
+      ice: deps.meetingIce,
+      releaseExternalAccounts:
+        stripeWork && ((organizationId) => stripeWork.releaseBillingForPurge(organizationId)),
+    }),
     notificationPreferences: createNotificationPreferencesService(deps),
     push: createPushService({ publish: deps.publish, publicKey: deps.pushPublicKey }),
   };

@@ -1,5 +1,7 @@
 import type { Activity, ActivityAction } from "@substrate/contracts/activity";
 
+import type { ReactNode } from "react";
+
 import { WorkDiscussions } from "../discussions/work-discussions";
 import { RecordActivity } from "@/components/records/detail/record-activity";
 
@@ -13,10 +15,20 @@ const taskPhrasing: Partial<Record<ActivityAction, string>> = {
 
 const describeTaskActivity = (item: Activity) => taskPhrasing[item.action] ?? item.label;
 
-export function TaskContext({ taskEntityId, visible }: { taskEntityId: string; visible: boolean }) {
+/** A task's discussions elsewhere and its activity, with other context (`children`) between. */
+export function TaskContext({
+  taskEntityId,
+  visible,
+  children,
+}: {
+  taskEntityId: string;
+  visible: boolean;
+  children?: ReactNode;
+}) {
   return (
     <>
-      <WorkDiscussions entityId={taskEntityId} visible={visible} />
+      <WorkDiscussions entityId={taskEntityId} visible={visible} omitOwnDiscussion />
+      {children}
       <RecordActivity
         entityId={taskEntityId}
         label="Task activity"

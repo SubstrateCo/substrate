@@ -1,11 +1,25 @@
 import { HarnessError } from "../../errors.ts";
 import { acpAuthRequired } from "../api.ts";
-import { native } from "./request-errors.ts";
+import { isMissingSession, native } from "./request-errors.ts";
 import { expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 
 test("successful requests return their result", async () => {
   expect(await native(async () => "ready")).toBe("ready");
+});
+
+test("resume fallback requires a not-found error for the requested session", () => {
+  const missing = { code: -32002, data: { sessionId: "native-1" } };
+  expect(
+    isMissingSession(new HarnessError("native-request", "Missing", { cause: missing }), "native-1"),
+  ).toBe(true);
+  expect(isMissingSession(missing, "another-session")).toBe(false);
+  expect(isMissingSession({ code: -32002, data: { uri: "file:///missing" } }, "native-1")).toBe(
+    false,
+  );
+  expect(isMissingSession({ code: -32000, data: { sessionId: "native-1" } }, "native-1")).toBe(
+    false,
+  );
 });
 
 test("request errors preserve their cause and use the expected harness code", async () => {

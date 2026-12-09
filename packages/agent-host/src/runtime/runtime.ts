@@ -78,7 +78,7 @@ export function createAgentWorkRuntime(
   });
   const epochs = createEpochs(context);
   let cycles = 0;
-  executor = createTurnExecutor(context, { requests, epochs, cycles: () => cycles });
+  executor = createTurnExecutor(context, { requests, cycles: () => cycles });
   const receipts = createInputReceipts(context);
   const steering = createSteering(context, executor, receipts);
   const localTools = createLocalTools(context, { executor });

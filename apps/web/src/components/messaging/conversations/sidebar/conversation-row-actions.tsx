@@ -22,20 +22,17 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useRecordUrl } from "@/hooks/use-record-url";
 import type { Conversation } from "@/lib/messaging/conversations";
-import { messageLink } from "@/lib/navigation/record-links";
 import {
+  ArrowDown,
+  ArrowUp,
   Ellipsis,
   EyeOff,
   Folder,
   FolderInput,
   FolderMinus,
   FolderPlus,
-  Link2,
 } from "lucide-react";
-import { toast } from "sonner";
 
 // A small button beside the row, but a finger needs a larger target.
 const smallAction = "pointer-coarse:size-9 [&_svg:not([class*='size-'])]:size-3.5";
@@ -48,13 +45,17 @@ type RowMenu = {
   /** The person's section that holds the row, or null in a built-in section. */
   sectionId: string | null;
   onMove: (sectionId: string | null) => void;
+  /** Set when the row can move one place up in its section. */
+  onMoveUp?: () => void;
+  /** Set when the row can move one place down in its section. */
+  onMoveDown?: () => void;
   onCreate: () => void;
   /** Set when the person can hide this conversation from their sidebar. */
   onHide?: () => void;
 };
 
 /**
- * A sidebar row's menu: move it between the person's sections, copy its link, and the
+ * A sidebar row's menu: move it between the person's sections, hide it, and the
  * conversation's own actions, which the header menu also has. A right-click opens it at the
  * pointer; the row's button opens it below the button, inside the sidebar.
  */
@@ -117,10 +118,11 @@ export function ConversationRowActions({
 function RowMenuItems({
   kit,
   later,
-  conversation,
   sections,
   sectionId,
   onMove,
+  onMoveUp,
+  onMoveDown,
   onCreate,
   onHide,
   children,
@@ -131,14 +133,7 @@ function RowMenuItems({
   children: ReactNode;
 }) {
   const { Item, Label, Separator, RadioGroup, RadioItem, Sub, SubTrigger, SubContent } = kit;
-  const { organizationId } = useWorkspaceScope();
-  const recordUrl = useRecordUrl();
   const current = sections.find((section) => section.id === sectionId);
-  const copyLink = () =>
-    navigator.clipboard
-      .writeText(recordUrl(messageLink(organizationId, conversation.id)))
-      .then(() => toast.success("Link copied"))
-      .catch(() => toast.error("Couldn't copy link"));
   const choices = (
     <>
       <RadioGroup value={current?.id ?? ""} onValueChange={(id) => onMove(id)}>
@@ -189,16 +184,27 @@ function RowMenuItems({
           <span className="truncate">Remove from {current.name}</span>
         </Item>
       )}
-      <Separator />
-      <Item onSelect={() => void copyLink()}>
-        <Link2 aria-hidden="true" />
-        Copy link
-      </Item>
+      {(onMoveUp || onMoveDown) && (
+        <>
+          <Separator />
+          <Item disabled={!onMoveUp} onSelect={onMoveUp}>
+            <ArrowUp aria-hidden="true" />
+            Move up
+          </Item>
+          <Item disabled={!onMoveDown} onSelect={onMoveDown}>
+            <ArrowDown aria-hidden="true" />
+            Move down
+          </Item>
+        </>
+      )}
       {onHide && (
-        <Item onSelect={onHide}>
-          <EyeOff aria-hidden="true" />
-          Hide conversation
-        </Item>
+        <>
+          <Separator />
+          <Item onSelect={onHide}>
+            <EyeOff aria-hidden="true" />
+            Hide conversation
+          </Item>
+        </>
       )}
       {children}
     </>

@@ -3,6 +3,7 @@ import { taskStatusValues } from "@substrate/contracts/tasks";
 
 import { defineScopedPreference, definePreference } from "./preference";
 import type { CalendarViewMode } from "@/lib/calendar/events/days";
+import { sectionStates, type SavedPanelSections } from "@/lib/records/panel-sections";
 import { z } from "zod";
 
 /** A record the person last opened belongs to one user in one organization. */
@@ -55,6 +56,14 @@ export const preferences = {
     (projectEntityId: string) => `substrate:tasks:${projectEntityId}:collapsed-sections`,
     { schema: z.partialRecord(z.enum(taskStatusValues), z.boolean()), fallback: {} },
   ),
+  taskSwimlane: definePreference<"none" | "label" | "assignee" | "priority">(
+    "substrate:tasks:swimlane",
+    {
+      schema: z.enum(["none", "label", "assignee", "priority"]),
+      fallback: "none",
+      format: "text",
+    },
+  ),
   archivedProjectsOpen: definePreference("substrate:tasks:archived-projects-open", {
     schema: z.boolean(),
     fallback: false,
@@ -89,5 +98,13 @@ export const preferences = {
   filesLayout: definePreference<"list" | "grid">("substrate:files:layout", {
     schema: z.enum(["list", "grid"]),
     fallback: "list",
+  }),
+  /** Record panel sections the person folded, hid, or opened, by panel type and section. */
+  recordPanelSections: definePreference<SavedPanelSections>("substrate:records:panel-sections", {
+    schema: z.record(
+      z.string().max(64),
+      z.record(z.string().max(64), z.enum(sectionStates)).optional(),
+    ),
+    fallback: {},
   }),
 };

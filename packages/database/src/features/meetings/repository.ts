@@ -19,6 +19,7 @@ import { messagingConversations, messagingMessages } from "../messaging/schema";
 import { messageChangeHints } from "../realtime/routing";
 import { liveCallId, meetingMembers, meetingSession, type MeetingMemberScope } from "./access";
 import { demanded, receives } from "./demand";
+import { hintCallPresence, hintEndpointPresence } from "./presence";
 import {
   hasAnyPendingMeetingRings,
   reconcileMeetingRings,
@@ -239,6 +240,8 @@ async function retireEndpoint(
     else await hintEndpoint(db, endpoint.id);
   }
   if (updated && call) hintCallMessage(db, call);
+  // Only the end of a live endpoint changes whether its person is in a call, not a later removal.
+  if (updated && !endpoint.endedAt) await hintEndpointPresence(db, endpoint);
   const tracks = await db
     .select()
     .from(meetingTracks)
@@ -502,6 +505,11 @@ async function snapshotOf(
         receiveAudio: e.receiveAudio,
         receiveVideo: e.receiveVideo,
         receiveScreen: e.receiveScreen,
+        sources: {
+          microphone: e.microphoneEnabled,
+          camera: e.cameraEnabled,
+          screen: e.screenEnabled,
+        },
         publishKinds: kinds.filter((kind) => demanded(live, demands, e.id, kind)),
       })),
       tracks: tracks
@@ -696,7 +704,7 @@ export function createMeetingRepository(
           );
         if (!candidate) throw new ConflictError("The meeting changed. Try again.");
         const call = await claimCall(tx, candidate);
-        // The person who starts a call rings every member of a direct or group conversation.
+        // The person who starts a call rings every member of the conversation.
         const { channel, member, members } = await access(
           tx,
           conversationId,
@@ -727,6 +735,7 @@ export function createMeetingRepository(
           .returning();
         const state = await reconcileCall(tx, call, members);
         if (!endpoint) throw new ConflictError("The meeting changed. Try again.");
+        if (member.userId) hintCallPresence(tx, member.userId);
         const started = !call.messageId;
         if (started) {
           const [message] = await tx
@@ -755,8 +764,7 @@ export function createMeetingRepository(
             threadId: message!.threadId,
           }))
             effectsFor(tx).hint(hint);
-          if (!threadId && (channel.kind === "dm" || channel.kind === "group"))
-            await ringMeetingMembers(tx, call, endpoint, members);
+          await ringMeetingMembers(tx, call, endpoint, members);
         }
         // A started call is new to every view of the conversation; a join only to the call.
         hintCall(tx, call, !started);
@@ -800,7 +808,10 @@ export function createMeetingRepository(
           let changed =
             endpoint.receiveAudio !== input.receiveAudio ||
             endpoint.receiveVideo !== input.receiveVideo ||
-            endpoint.receiveScreen !== input.receiveScreen;
+            endpoint.receiveScreen !== input.receiveScreen ||
+            endpoint.microphoneEnabled !== input.sources.microphone ||
+            endpoint.cameraEnabled !== input.sources.camera ||
+            endpoint.screenEnabled !== input.sources.screen;
           if (changed) hintCall(tx, call);
           const [renewed] = await tx
             .update(meetingEndpoints)
@@ -809,6 +820,9 @@ export function createMeetingRepository(
               receiveAudio: input.receiveAudio,
               receiveVideo: input.receiveVideo,
               receiveScreen: input.receiveScreen,
+              microphoneEnabled: input.sources.microphone,
+              cameraEnabled: input.sources.camera,
+              screenEnabled: input.sources.screen,
             })
             .where(eq(meetingEndpoints.id, endpoint.id))
             .returning();

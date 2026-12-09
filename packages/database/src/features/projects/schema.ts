@@ -1,8 +1,10 @@
+import type { ProjectLabel } from "@substrate/contracts/tasks/labels";
+
 import { entityIdentity } from "../../core/entities/identity";
 import { entities } from "../../core/entities/schema";
 import { searchDocument } from "../../core/search/indexing";
 import { sql } from "drizzle-orm";
-import { check, foreignKey, index, pgTable, text, unique } from "drizzle-orm/pg-core";
+import { check, foreignKey, index, jsonb, pgTable, text, unique } from "drizzle-orm/pg-core";
 
 export const projects = pgTable(
   "projects",
@@ -10,6 +12,7 @@ export const projects = pgTable(
     ...entityIdentity("project"),
     description: text("description").default("").notNull(),
     image: text("image"),
+    taskLabels: jsonb("task_labels").$type<ProjectLabel[]>().default([]).notNull(),
   },
   (table) => [
     foreignKey({

@@ -13,6 +13,7 @@ import {
   requestPlacements,
   turnConversation,
   turnPlacements,
+  turnWorkThread,
 } from "./placement";
 import { describe, expect, test } from "bun:test";
 
@@ -57,6 +58,28 @@ describe("turn conversation", () => {
 });
 
 describe("turn placement", () => {
+  test("work answering an unloaded thread root belongs in its thread header, not the channel", () => {
+    const work = turn({ sourceMessages: [source("root", "2026-11-08T10:00:00Z")] });
+    const session = { origin: { conversationId, threadId: "root" }, destination: null };
+    const { anchors } = turnPlacements([work], conversationId);
+    expect(turnWorkThread(work, conversationId, session, anchors.get(work.id))).toBe("root");
+    expect(turnPlacements([work], conversationId, [], new Set(["newer"]), null).anchors.size).toBe(
+      0,
+    );
+  });
+
+  test("destination work and posted replies select their own thread", () => {
+    const session = {
+      origin: null,
+      destination: { conversationId, threadId: "destination-thread" },
+    };
+    expect(turnWorkThread(turn(), conversationId, session, undefined)).toBe("destination-thread");
+    const work = turn({
+      outputs: [{ ...output("reply", "2026-11-08T10:01:00Z"), threadId: "reply-thread" }],
+    });
+    expect(turnWorkThread(work, conversationId, session, "reply")).toBe("reply-thread");
+  });
+
   test("thread replies do not leave completed work rows under the channel parent", () => {
     const turns = ["first", "second"].map((id) =>
       turn({
@@ -252,7 +275,7 @@ describe("inbox item placement", () => {
 
 describe("request placement", () => {
   test("a request shows under its anchor, else under its turn's place", () => {
-    const { cards } = requestPlacements(
+    const cards = requestPlacements(
       [
         request({ id: "anchored" }),
         request({
@@ -273,8 +296,22 @@ describe("request placement", () => {
     expect(ids(cards)).toEqual({ reply: ["anchored"], ask: ["turn-placed"] });
   });
 
+  test("only open requests show here; closed ones leave no result in the conversation", () => {
+    const cards = requestPlacements(
+      [
+        request({ id: "open" }),
+        request({ id: "answered", status: "resolved" }),
+        request({ id: "late", status: "undelivered" }),
+        request({ id: "expired", status: "expired" }),
+      ],
+      new Map<string, string>(),
+      conversationId,
+    );
+    expect(ids(cards)).toEqual({ reply: ["open"] });
+  });
+
   test("hidden requests and requests of other conversations never show here", () => {
-    const { cards } = requestPlacements(
+    const cards = requestPlacements(
       [
         hiddenRequest({ id: "hidden" }),
         request({
@@ -292,37 +329,5 @@ describe("request placement", () => {
       conversationId,
     );
     expect(cards.size).toBe(0);
-  });
-
-  test("an executed proposal links back from the message it created", () => {
-    const { backlinks } = requestPlacements(
-      [
-        request({
-          kind: "proposal",
-          status: "executed",
-          place: {
-            access: "visible",
-            conversationId: "dm",
-            threadId: null,
-            conversationName: "DM",
-            anchorMessageId: null,
-          },
-          proposal: {
-            action: {
-              tool: "reply",
-              input: { body: "Update", to: { conversationId: crypto.randomUUID() } },
-            },
-            actionHash: "hash",
-            outcome: {
-              status: "executed",
-              receipt: { kind: "message", id: "created", conversationId, threadId: null },
-            },
-          },
-        }),
-      ],
-      new Map<string, string>(),
-      conversationId,
-    );
-    expect(ids(backlinks)).toEqual({ created: ["request"] });
   });
 });

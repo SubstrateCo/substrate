@@ -27,12 +27,14 @@
     "build": "bun run --filter @substrate/desktop build",
     "package:desktop": "bun run --filter @substrate/desktop package",
     "test:integration": "turbo run test:integration --filter=@substrate/server",
+    "test:stripe-sandbox": "bun run --filter @substrate/server test:stripe-sandbox",
     "test:e2e": "turbo run test:e2e --filter=@substrate/web",
     "test:all": "bun run test && bun run test:integration && bun run test:e2e",
     "services:up": "docker compose up -d --wait postgres mailpit s3 s3-init valkey",
     "services:test": "docker compose --profile test --profile meetings up -d --build --wait postgres-test postgres-e2e mailpit valkey s3 s3-init meeting-sfu",
     "services:meetings": "docker compose --profile meetings up -d --build --wait meeting-sfu",
     "lint": "bun run tokens:check && oxlint --type-aware --fix",
+    "lint:files": "oxlint --type-aware --fix",
     "knip": "knip",
     "dup:check": "jscpd --fail-on-new-clones --reporters ai",
     "dup:baseline": "jscpd --update-baseline --reporters silent",
@@ -40,9 +42,11 @@
     "format:files": "oxfmt --write",
     "typecheck": "turbo run typecheck",
     "test": "bun --env-file=.env scripts/check-test-services.ts && turbo run test",
+    "test:harness": "turbo run test --filter=@substrate/harness-runtime",
     "db:generate": "bun run --filter @substrate/database db:generate",
     "db:migrate": "bun run --filter @substrate/database db:migrate",
     "db:seed": "bun --env-file=.env apps/server/scripts/seed-dev.ts",
+    "billing": "bun --env-file=.env apps/server/scripts/billing.ts",
     "evals": "bun --env-file=.env tooling/agent-evals/src/cli.ts",
     "evals:evolution": "bun --env-file=.env tooling/agent-evals/src/evolution/cli.ts",
     "evals:docker": "bun tooling/agent-evals/docker/run.ts",
@@ -82,8 +86,8 @@
       "@testing-library/react": "^16.3.3",
       "@types/bun": "^1.4.4",
       "@types/node": "24.19.2",
-      "oxfmt": "^0.81.0",
-      "oxlint": "^1.96.0"
+      "oxfmt": "^0.82.0",
+      "oxlint": "^1.97.0"
     },
     "auth": {
       "@better-auth/expo": "1.7.18",
@@ -95,5 +99,8 @@
       "drizzle-kit": "^0.31.11",
       "drizzle-orm": "^0.45.4"
     }
+  },
+  "patchedDependencies": {
+    "partytracks@0.0.56": "patches/partytracks@0.0.56.patch"
   }
 }

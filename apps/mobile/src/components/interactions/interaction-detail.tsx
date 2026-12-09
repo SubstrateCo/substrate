@@ -15,7 +15,6 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { formatDateTime, interactionKindLabels } from "@/features/records/format";
 import { recordQueries, useInteractionWrite, useRecordScope } from "@/features/records/queries";
-import { recordLinkActions } from "@/features/records/record-links/record-tools";
 import { type OnOpenConversation, type OnOpenRecord } from "@/features/records/types";
 import { DetailHeader } from "@/features/records/ui/layout";
 import { DetailSection, Property, Row } from "@/features/records/ui/rows";
@@ -81,12 +80,11 @@ export function InteractionDetailView({
         icon={interactionIcons[interaction.kind]}
         onClose={onClose}
         onEdit={editable ? () => setEditing(true) : undefined}
-        actions={[
-          ...recordLinkActions(organizationId, { kind: "interaction", id: interactionId }),
-          ...(interaction.canDelete
+        actions={
+          interaction.canDelete
             ? [{ label: "Delete interaction", destructive: true, onPress: () => setDeleting(true) }]
-            : []),
-        ]}
+            : []
+        }
       />
       <ScrollView
         refreshControl={

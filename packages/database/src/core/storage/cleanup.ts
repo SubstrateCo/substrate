@@ -1,5 +1,6 @@
 import { isForeignKeyViolation } from "../../errors";
 import type { Database } from "../executor";
+import { releaseStorage } from "./quota";
 import { fileUploads, storedFiles, storageCandidates } from "./schema";
 import { and, eq, inArray, lt, not, notExists, sql, type SQL } from "drizzle-orm";
 
@@ -22,6 +23,7 @@ export function createStorageCleanup(db: Database, fileReferences: SQL) {
         .where(and(sql`(${storedFiles.id}, ${published}) IN (${batch})`, unused()))
         .returning();
       if (!deleted.length) return 0;
+      await releaseStorage(tx, deleted);
       await tx
         .insert(storageCandidates)
         .values(deleted.map((file) => ({ objectKey: file.objectKey })))

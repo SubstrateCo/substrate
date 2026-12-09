@@ -134,7 +134,8 @@ export interface TurnEventData {
   request_resolved: { requestId: string };
   input_submitted: { inputId: string };
   input_consumed: { inputId: string };
-  output: TurnOutputView;
+  /** body: a published message's text, as the agent sent it. Older events lack it. */
+  output: TurnOutputView & { body?: string };
   /** Written by older hosts only: the attempt's last usage is now in turn_finished. */
   usage: { usage: Usage };
   note: { text: string };

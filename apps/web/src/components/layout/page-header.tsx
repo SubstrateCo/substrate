@@ -35,13 +35,8 @@ const pageHeaderTitleBlockVariants = cva("min-w-0", {
       page: "flex-1 basis-60 space-y-1 max-sm:basis-auto",
       pane: "flex items-center gap-2",
     },
-    withChildren: { true: "", false: "" },
   },
-  compoundVariants: [
-    { variant: "page", withChildren: true, className: "sm:max-w-1/3" },
-    { variant: "pane", withChildren: true, className: "max-w-1/3" },
-  ],
-  defaultVariants: { variant: "page", withChildren: false },
+  defaultVariants: { variant: "page" },
 });
 
 const pageHeaderTitleVariants = cva("min-w-0", {
@@ -66,16 +61,6 @@ const pageHeaderTitleTextVariants = cva("", {
   defaultVariants: { variant: "page" },
 });
 
-const pageHeaderChildrenVariants = cva("min-w-0 flex-1", {
-  variants: {
-    variant: {
-      page: "basis-full sm:basis-0",
-      pane: "",
-    },
-  },
-  defaultVariants: { variant: "page" },
-});
-
 const pageHeaderActionsVariants = cva("flex items-center", {
   variants: {
     variant: {
@@ -95,7 +80,6 @@ export function PageHeader({
   bordered = true,
   className,
   leading,
-  children,
 }: {
   title: ReactNode;
   description?: ReactNode;
@@ -105,7 +89,6 @@ export function PageHeader({
   bordered?: boolean;
   className?: string;
   leading?: ReactNode;
-  children?: ReactNode;
 }) {
   const page = variant === "page";
   return (
@@ -114,7 +97,7 @@ export function PageHeader({
       className={cn(pageHeaderVariants({ variant, bordered }), className)}
     >
       {leading}
-      <div className={pageHeaderTitleBlockVariants({ variant, withChildren: Boolean(children) })}>
+      <div className={pageHeaderTitleBlockVariants({ variant })}>
         <Heading
           level={1}
           variant={page ? "page" : "title"}
@@ -127,7 +110,6 @@ export function PageHeader({
           <p className="text-sm wrap-anywhere text-muted-foreground">{description}</p>
         )}
       </div>
-      {children && <div className={pageHeaderChildrenVariants({ variant })}>{children}</div>}
       {actions && <div className={pageHeaderActionsVariants({ variant })}>{actions}</div>}
     </header>
   );

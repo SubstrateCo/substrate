@@ -5,7 +5,6 @@ import { SettingsPanel } from "@/components/layout/settings-page";
 import { SettingsCard, SettingsDetail } from "@/components/layout/settings-section";
 import { NameSettingsCard } from "@/components/settings/name-settings-card";
 import { PictureSettings } from "@/components/settings/profile/picture-settings";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pictureMutationProps } from "@/components/upload/picture-mutation-props";
 import { resourceState } from "@/lib/resource-state";
@@ -45,10 +44,7 @@ export function OrganizationGeneral({ organizationId }: { organizationId: string
             <SettingsDetail title="Name" description="Usually your company or team name.">
               {organization.isPending ? (
                 <div role="status" aria-label="Loading organization name" className="max-w-xl">
-                  <Field aria-hidden="true">
-                    <FieldLabel>Organization name</FieldLabel>
-                    <Skeleton className="h-8 w-full" />
-                  </Field>
+                  <Skeleton className="h-8 w-full" />
                 </div>
               ) : (
                 <ErrorState

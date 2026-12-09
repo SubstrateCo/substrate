@@ -34,12 +34,12 @@ export function createOrganizationService(deps: { apiURL: string; publish: Commi
         return access.allowed ? { organizationId, isOwner: access.isOwner } : null;
       });
     },
-    /** The workspace and its app settings: every window reads both when it starts. */
+    /** The workspace, its app settings and its billing notice: every window reads them at start. */
     current(scope: WorkspaceScope) {
       return serviceResult(async () => {
-        const { organizations } = scope.repositories;
+        const { organizations, billing } = scope.repositories;
         const [summary, apps] = await Promise.all([organizations.summary(), organizations.apps()]);
-        return { ...summary, apps };
+        return { ...summary, apps, billing: billing.notice() };
       });
     },
     people(scope: WorkspaceScope) {

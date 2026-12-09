@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
+import { CallMark } from "@/components/presence/call-mark";
 import {
   Item,
   ItemActions,
@@ -22,16 +23,16 @@ import { UserMinus } from "lucide-react";
 export function PersonRow({
   actor,
   meta,
-  you = false,
   presence,
+  inCall = false,
   level,
   remove,
   disabled = false,
 }: {
   actor: ActorIdentity;
   meta?: ReactNode;
-  you?: boolean;
   presence?: PresenceState | "unknown";
+  inCall?: boolean;
   level?: ReactNode;
   remove?: { label: string; icon?: ReactNode; onRemove: () => void };
   disabled?: boolean;
@@ -47,8 +48,8 @@ export function PersonRow({
           <ItemTitle className="max-w-full min-w-0">
             <span className="truncate" title={actorLabel(actor)}>
               {name}
-              {you && <span className="font-normal text-muted-foreground"> (you)</span>}
             </span>
+            {inCall && <CallMark />}
             <ActorKindTag actor={actor} size="sm" className="shrink-0" />
           </ItemTitle>
           {meta && (

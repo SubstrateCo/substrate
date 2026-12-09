@@ -144,11 +144,17 @@ export async function meetingFixture(
   const joinedAlice = value(await service.join(alice, target));
   const joinedBob = value(await service.join(bob, target));
   const a = {
+    sources: { microphone: false, camera: false, screen: false },
     ...target,
     callId: joinedAlice.snapshot.call!.id,
     participantId: joinedAlice.participantId,
   };
-  const b = { ...target, callId: a.callId, participantId: joinedBob.participantId };
+  const b = {
+    ...target,
+    sources: { microphone: false, camera: false, screen: false },
+    callId: a.callId,
+    participantId: joinedBob.participantId,
+  };
   const sender = value(await service.session(alice, { ...a, direction: "send" }));
   const receiver = value(await service.session(alice, { ...a, direction: "receive" }));
   const ready = {

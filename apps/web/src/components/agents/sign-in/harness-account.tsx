@@ -34,15 +34,11 @@ function SignInButton({
   label,
   methods,
   disabled,
-  size = "xs",
-  variant = "outline",
   onSignIn,
 }: {
   label: string;
   methods: HarnessAuthMethod[];
   disabled?: boolean;
-  size?: "xs" | "sm";
-  variant?: "outline" | "default";
   onSignIn: (method: HarnessAuthMethod) => void;
 }) {
   const [only] = methods;
@@ -50,8 +46,8 @@ function SignInButton({
     return (
       <Button
         type="button"
-        size={size}
-        variant={variant}
+        size="xs"
+        variant="outline"
         className="w-fit"
         disabled={disabled}
         onClick={() => onSignIn(only)}
@@ -63,7 +59,7 @@ function SignInButton({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" size={size} variant={variant} className="w-fit" disabled={disabled}>
+        <Button type="button" size="xs" variant="outline" className="w-fit" disabled={disabled}>
           <LogIn aria-hidden="true" />
           Connect {label}
           <ChevronDown aria-hidden="true" data-icon="inline-end" />
@@ -80,15 +76,7 @@ function SignInButton({
   );
 }
 
-export function PickerSignIn({
-  label,
-  methods,
-  onSignIn,
-}: {
-  label: string;
-  methods: HarnessAuthMethod[];
-  onSignIn?: (method: HarnessAuthMethod) => void;
-}) {
+export function PickerSignIn({ label }: { label: string }) {
   return (
     <div className="grid gap-3 p-4">
       <div className="flex items-start gap-3">
@@ -98,21 +86,9 @@ export function PickerSignIn({
           <p className="text-xs text-muted-foreground">Its models appear here once connected.</p>
         </div>
       </div>
-      {onSignIn && methods.length > 0 ? (
-        <div className="pl-7">
-          <SignInButton
-            label={label}
-            methods={methods}
-            size="sm"
-            variant="default"
-            onSignIn={onSignIn}
-          />
-        </div>
-      ) : (
-        <p className="pl-7 text-xs text-muted-foreground">
-          Sign in with the {label} CLI, then refresh.
-        </p>
-      )}
+      <p className="pl-7 text-xs text-muted-foreground">
+        Sign in with the {label} CLI, then refresh.
+      </p>
     </div>
   );
 }

@@ -9,11 +9,25 @@ import type { AppGuide } from "./guide.ts";
 const example = {
   spec: {
     root: "page",
-    state: { open: [], newTitle: "" },
+    state: { open: [], byWeek: [], newTitle: "" },
     elements: {
-      page: { type: "Stack", props: { gap: "lg" }, children: ["stats", "list"] },
+      page: { type: "Stack", props: { gap: "lg" }, children: ["stats", "trend", "list"] },
       stats: { type: "Grid", props: { columns: 2 }, children: ["count"] },
       count: { type: "Metric", props: { label: "Open tasks", value: { $state: "/openCount" } } },
+      trend: { type: "Card", props: { title: "Opened and closed by week" }, children: ["chart"] },
+      chart: {
+        type: "Chart",
+        props: {
+          type: "bar",
+          rows: { $state: "/byWeek" },
+          x: "week",
+          series: [
+            { key: "opened", label: "Opened" },
+            { key: "closed", label: "Closed" },
+          ],
+          stack: "grouped",
+        },
+      },
       list: {
         type: "Stack",
         repeat: { statePath: "/open", key: "id" },
@@ -28,7 +42,7 @@ const example = {
     },
   },
   scripts: {
-    load: "const page = await substrate.<list tool>({ ... })\nreturn { open: page.items, openCount: page.items.length }",
+    load: 'const page = await substrate.<list tool>({ ... })\nconst byWeek = [] // build from page.items, oldest first: [{ week: "2026-03-02", opened: 4, closed: 6 }]\nreturn { open: page.items, openCount: page.items.length, byWeek }',
     actions: {
       markDone:
         "await substrate.<update tool>({ requestId: crypto.randomUUID(), ... params.taskId ... })\nreturn { open: state.open.filter((t) => t.id !== params.taskId) }",
@@ -85,7 +99,7 @@ Scripts are plain JavaScript program bodies (no TypeScript, imports, timers or e
 - Generic reads are available in scripts: \`substrate.get_record({ recordId })\` returns a header and full type-specific \`detail\`; \`substrate.list_related({ recordId, group?, cursor? })\` pages structure, links and messages. \`substrate.search({ query, type?, match? })\` searches every searchable record kind in enabled apps. Every list pages the same way: pass \`nextCursor\` as \`cursor\` until it is null. Read the returned detail, not the wrapper, when using type-specific fields.
 - \`http.fetch(url, { method?, headers?, body? })\`: an HTTPS request to a host in network.hosts. It returns \`{ status, ok, headers, body }\` where body is text; use \`JSON.parse(response.body)\`. Never put secrets in an interface; every viewer can read the definition.
 - \`console.log\` for debugging.
-- \`Intl\` is not available. Return raw numbers and ISO dates, and let components format them: Metric and DataTable columns take format "currency" (with currency), "percent", "date" or "datetime", so values align and read like the rest of the app.
+- \`Intl\` is not available. Return raw numbers and ISO dates, and let components format them: Metric and DataTable columns take format "currency" (with currency), "percent", "date" or "datetime", so values align and read like the rest of the app. Chart and BarList take "currency" and "percent", and a Chart shows a YYYY-MM-DD x value as a short date.
 
 A script returns an object whose keys replace the same top-level state keys, or nothing. Return only the keys the script owns: the load script returns data, never a key bound to an input, or it erases what the viewer is typing. A thrown error is shown to the viewer. Limits per run: ${interfaceRunLimits.timeoutMs / 1000} s, ${interfaceRunLimits.callsPerRun} tool calls and ${interfaceRunLimits.fetchesPerRun} fetches.
 
@@ -97,9 +111,18 @@ Prefer TableView to show and edit a table; build custom rows only for a board, s
 
 Calendar data is read-only. Use the calendar app's read tools in scripts and show events with DataTable or repeated rows; there is no calendar component. Each viewer sees their own connected calendars, not the author's. The event list returns outOfDateCalendars: when it is not empty, show an Alert that names those calendars, and do not present an empty result as a free schedule. Event queries need from and until with an explicit UTC offset and a period of at most 42 days. Follow nextCursor for more events. Calendar and table tools each require their own app to be enabled.
 
-## Layout
+## Layout and style
 
-The page already shows the interface's name and description above the spec, so do not repeat them as a heading. Start with a vertical Stack (gap "lg") as the root: a Grid of Metric for key numbers first, then the main content in Cards with short titles. Keep labels short. Do not add decoration.
+The page already shows the interface's name and description above the spec, so do not repeat them as a heading. Start with a vertical Stack (gap "lg") as the root, then:
+- Key numbers first: a Grid of 2 to 4 Metric, not plain Text. Give a Metric a delta and trend when you know the earlier value, and a sparkline when you have the recent values.
+- Then the main content in Cards with short titles, side by side in a Grid where two fit. Never put a Card inside a Card: inside one, use Stack, Separator and Heading.
+- Show a series of numbers as a Chart, not as a table of numbers: line or area for a trend over time, bar to compare categories, a stacked bar or area for a total split into parts, donut for at most 5 parts of one whole, BarList for a ranking with long names. Put each Chart or BarList in a Card whose title says what it shows.
+- Give Chart series meaningful labels, such as "Token usage", for tooltips. Optional xLabel names the category in tooltips; by default ISO dates use "Date" and other categories use a readable x field name. Date tooltips include the year and numeric values are shown in full. For daily token totals, use xLabel: "Date" and series: [{ key: "total", label: "Token usage" }]; keep one total series per day.
+- Colour carries meaning. Give every status a Badge tone, or tones on its DataTable column: success for done or healthy, warning for at risk, danger for blocked or overdue, info for in progress, neutral otherwise. Keep one meaning for each colour in an interface.
+- Use an Alert for the one fact the viewer must not miss, and an EmptyState where a list can be empty.
+- Show whole lists. A DataTable pages itself at 25 rows, so load every page and pass it every row, up to 500. Cut a list to a few rows only when the owner asked for a top N.
+- Build chart rows, totals and deltas in the load script and bind them with $state. Never type data values into the spec.
+- Keep labels short and the page dense. Add no filler text.
 
 ## Example
 

@@ -7,13 +7,22 @@ import { cn } from "cn";
 export function RecordDescription({
   description,
   onAdd,
+  copyable = true,
 }: {
   description?: string | null;
   onAdd?: () => void;
+  /** Off where the record's header already copies the description with its title. */
+  copyable?: boolean;
 }) {
+  if (description && !copyable)
+    return (
+      <div className="min-w-0 wrap-anywhere">
+        <MessageMarkdown body={description} />
+      </div>
+    );
   if (description)
     return (
-      <div className={cn(actionRow, "relative min-w-0 wrap-anywhere")}>
+      <div className={cn(actionRow, "relative min-w-0 wrap-anywhere any-pointer-coarse:pr-8")}>
         <MessageMarkdown body={description} />
         <RowActions
           label="Description actions"

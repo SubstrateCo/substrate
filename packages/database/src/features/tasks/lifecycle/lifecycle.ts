@@ -160,6 +160,7 @@ export function taskLifecycle(context: RepositoryContext) {
               RETURNING entity_id
             )
             UPDATE ${tasks} SET project_entity_id = ${destinationProjectId},
+              label_ids = '{}'::uuid[],
               parent_task_entity_id = CASE WHEN entity_id = ${taskId} THEN ${parentTaskId}::uuid ELSE parent_task_entity_id END
             WHERE organization_id = ${scope.organizationId} AND entity_id IN (SELECT entity_id FROM moved_entities)
           `);

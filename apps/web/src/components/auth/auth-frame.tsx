@@ -2,31 +2,23 @@ import type { ReactNode } from "react";
 
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Heading } from "@/components/ui/heading";
-import { cn } from "cn";
 
 export function AuthFrame({
   title,
   description,
   actions,
   footer,
-  size = "default",
   children,
 }: {
   title: string;
   description?: ReactNode;
   actions?: ReactNode;
   footer?: ReactNode;
-  size?: "default" | "wide";
   children?: ReactNode;
 }) {
   return (
     <main className="fixed inset-0 overflow-y-auto bg-background [&_[data-slot=button][data-size=lg]]:min-h-11 sm:[&_[data-slot=button][data-size=lg]]:min-h-9 [&_[data-slot=input]]:h-11 sm:[&_[data-slot=input]]:h-8">
-      <div
-        className={cn(
-          "mx-auto w-full px-4 pt-16 pb-12 sm:px-6 sm:pt-24",
-          size === "wide" ? "max-w-2xl" : "max-w-md",
-        )}
-      >
+      <div className="mx-auto w-full max-w-md px-4 pt-16 pb-12 sm:px-6 sm:pt-24">
         <div className="mb-5 flex min-h-8 flex-wrap items-center justify-between gap-2">
           <span className="flex shrink-0 items-center gap-2 text-sm font-medium">
             <svg

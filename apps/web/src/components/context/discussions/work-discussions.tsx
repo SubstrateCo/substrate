@@ -11,27 +11,31 @@ import { useId, useState, type ReactNode } from "react";
 import { ReferencedMessageBody } from "../references/referenced-message-body";
 import { pageMessageContext, type MessageContextState } from "../references/use-message-references";
 import { discussionConversationName } from "./conversation-name";
+import { outsideDiscussion } from "./outside-discussion";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
-import { RecordSection } from "@/components/layout/record-section";
+import { recordRows } from "@/components/layout/record-section";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
 import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
+import { PanelSection } from "@/components/records/panel/panel-section";
 import { Timestamp } from "@/components/time/timestamp";
-import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Item, ItemContent, ItemMedia } from "@/components/ui/item";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useDelayedLoading } from "@/hooks/timing/use-delayed-loading";
 import { actorIdentity } from "@/lib/actors/identity";
 import { messageLink, type MessageSource, type RecordLink } from "@/lib/navigation/record-links";
 import { listPhase, resourceState, type ListPhase } from "@/lib/resource-state";
-import { messagePageOptions, relatedContextOptions } from "@/queries/context/links";
+import {
+  messagePageOptions,
+  recordDiscussionOptions,
+  relatedContextOptions,
+} from "@/queries/context/links";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { cn } from "cn";
-import { ChevronDown, MessageCircle, MessageSquareReply, MessagesSquare } from "lucide-react";
+import { MessageCircle, MessageSquareReply, MessagesSquare } from "lucide-react";
 
 type Discussion = {
   messageId: string;
@@ -58,29 +62,43 @@ export function WorkDiscussions({
   label = "Related discussions",
   emptyTitle = "No linked discussions",
   variant,
-  children,
+  actions,
   visible = true,
   sourceType,
+  omitOwnDiscussion = false,
 }: {
   entityId: string;
   sourceType?: MessageSource["type"];
   label?: string;
   emptyTitle?: string;
   variant?: "inspector" | "page";
-  children?: ReactNode;
+  /** The section's header action while it lists discussions. */
+  actions?: ReactNode;
   visible?: boolean;
+  /**
+   * The view shows the record's own discussion already: leave its messages out, and leave the
+   * section out while nothing else is there.
+   */
+  omitOwnDiscussion?: boolean;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const [open, setOpen] = useState<boolean>();
   const related = useQuery({
     ...relatedContextOptions(organizationId, entityId),
     enabled: visible,
+  });
+  const ownDiscussion = useQuery({
+    ...recordDiscussionOptions(organizationId, entityId),
+    enabled: visible && omitOwnDiscussion,
   });
   const conversations = useQuery({
     ...conversationsQueryOptions(organizationId),
     enabled: visible,
   });
-  const items: Discussion[] = (resourceState(related).data ?? []).map((item) => {
+  const relatedRows = resourceState(related).data ?? [];
+  const shownRows = omitOwnDiscussion
+    ? (outsideDiscussion(relatedRows, ownDiscussion.data) ?? [])
+    : relatedRows;
+  const items: Discussion[] = shownRows.map((item) => {
     const conversation = conversations.data?.find((entry) => entry.id === item.conversationId);
     return {
       ...item,
@@ -120,13 +138,20 @@ export function WorkDiscussions({
     const index = conversationIds.indexOf(item.conversationId);
     return index < 0 ? undefined : pageMessageContext(pages[index], item.messageId);
   };
-  const phase = listPhase({ items: uniqueRows, loading: related.isPending, error: related.error });
-  const onRetry = () => void related.refetch();
+  const phase = listPhase({
+    items: uniqueRows,
+    loading: related.isPending || (omitOwnDiscussion && ownDiscussion.isPending),
+    error: related.error ?? (omitOwnDiscussion ? ownDiscussion.error : null),
+  });
+  const onRetry = () => {
+    if (related.error) void related.refetch();
+    if (omitOwnDiscussion && ownDiscussion.error) void ownDiscussion.refetch();
+  };
   if (variant === "page")
     return (
       <section aria-label={label} className="flex flex-1 flex-col gap-3">
-        {children}
         <DiscussionsBody
+          variant="page"
           phase={phase}
           contextOf={contextOf}
           onRetry={onRetry}
@@ -140,54 +165,59 @@ export function WorkDiscussions({
         />
       </section>
     );
-  if (phase.status === "empty" || phase.status === "loading")
-    return (
-      <RecordSection aria-label={label} title={label}>
-        {phase.status === "loading" ? (
-          <LoadingState label="Loading discussions" variant="inline" />
-        ) : (
-          <ContentNotice variant="inline" title={emptyTitle} />
-        )}
-      </RecordSection>
+  const waiting = phase.status === "empty" || phase.status === "loading";
+  // Do not hold space for a section that may stay empty.
+  if (waiting && omitOwnDiscussion) return null;
+  let body: ReactNode;
+  if (phase.status === "loading")
+    body = <LoadingState label="Loading discussions" variant="inline" />;
+  else if (phase.status === "empty") body = <ContentNotice variant="inline" title={emptyTitle} />;
+  else
+    body = (
+      <div className="grid gap-2">
+        <DiscussionsBody
+          variant="inspector"
+          phase={phase}
+          contextOf={contextOf}
+          onRetry={onRetry}
+          empty={null}
+        />
+      </div>
     );
-  const expanded = open ?? true;
   return (
-    <Collapsible asChild open={expanded} onOpenChange={setOpen}>
-      <RecordSection
-        aria-label={label}
-        className="group/discussions"
-        title={
-          <CollapsibleTrigger asChild>
-            <Button type="button" variant="disclosure" size="xs" className="-ml-2">
-              {label}
-              {"items" in phase && (
-                <span className="font-normal tabular-nums">{phase.items.length}</span>
-              )}
-              <ChevronDown
-                aria-hidden="true"
-                className="transition-transform duration-150 ease-out group-data-[state=closed]/discussions:-rotate-90"
-              />
-            </Button>
-          </CollapsibleTrigger>
-        }
-      >
-        <CollapsibleContent>
-          <div className="grid gap-2">
-            {children}
-            <DiscussionsBody phase={phase} contextOf={contextOf} onRetry={onRetry} empty={null} />
-          </div>
-        </CollapsibleContent>
-      </RecordSection>
-    </Collapsible>
+    <PanelSection
+      id="relatedDiscussions"
+      collapsible={!waiting}
+      empty={phase.status === "empty"}
+      aria-label={label}
+      title={label}
+      count={"items" in phase ? phase.items.length : undefined}
+      actions={!waiting && actions}
+    >
+      {body}
+    </PanelSection>
   );
 }
 
+type ListVariant = "inspector" | "page";
+
+/**
+ * A sheet section lists flat record rows. A page lists them in one bordered container, split by
+ * dividers.
+ */
+const listClassName: Record<ListVariant, string> = {
+  inspector: recordRows,
+  page: "divide-y overflow-hidden rounded-xl border bg-card *:data-[slot=item]:rounded-none *:data-[slot=item]:not-last:border-b-border",
+};
+
 function DiscussionsBody({
+  variant,
   phase,
   contextOf,
   onRetry,
   empty,
 }: {
+  variant: ListVariant;
   phase: ListPhase<Discussion>;
   contextOf: (item: Discussion) => MessageContextState | undefined;
   onRetry: () => void;
@@ -196,16 +226,17 @@ function DiscussionsBody({
   return (
     <ListBody
       phase={phase}
-      loading={<DiscussionLoading />}
+      loading={<DiscussionLoading variant={variant} />}
       error={<ErrorState variant="compact" title="Couldn’t load discussions" onRetry={onRetry} />}
       empty={empty}
     >
       {(rows) =>
         rows.length > 0 && (
-          <ul className="space-y-2">
+          <ul className={listClassName[variant]}>
             {rows.map((item) => (
               <DiscussionItem
                 key={`${item.messageId}:${item.purpose}`}
+                variant={variant}
                 item={item}
                 context={contextOf(item)}
               />
@@ -217,20 +248,28 @@ function DiscussionsBody({
   );
 }
 
-function DiscussionLoading() {
+function DiscussionLoading({ variant }: { variant: ListVariant }) {
   const showLoading = useDelayedLoading(true);
   return (
     <div role="status" className={cn(!showLoading && "invisible")}>
       <span className="sr-only">Loading discussions</span>
-      <ul aria-hidden="true" className="space-y-2">
-        <DiscussionItemSkeleton />
-        <DiscussionItemSkeleton />
+      <ul aria-hidden="true" className={listClassName[variant]}>
+        <DiscussionItemSkeleton variant={variant} />
+        <DiscussionItemSkeleton variant={variant} />
       </ul>
     </div>
   );
 }
 
-function DiscussionItem({ item, context }: { item: Discussion; context?: MessageContextState }) {
+function DiscussionItem({
+  variant,
+  item,
+  context,
+}: {
+  variant: ListVariant;
+  item: Discussion;
+  context?: MessageContextState;
+}) {
   const descriptionId = useId();
   const conversation = discussionConversationName(item);
   // A record's own discussion is named after its record type, such as "Deal discussion".
@@ -257,6 +296,7 @@ function DiscussionItem({ item, context }: { item: Discussion; context?: Message
   });
   return (
     <DiscussionItemLayout
+      variant={variant}
       avatar={<ActorAvatar actor={author} className="mt-0.5" />}
       meta={
         <>
@@ -269,7 +309,7 @@ function DiscussionItem({ item, context }: { item: Discussion; context?: Message
           ) : (
             <MessageCircle aria-hidden="true" className="size-3.5 shrink-0" />
           )}
-          {/* Stretch the link over the card. A card-wide <a> would nest Markdown links. */}
+          {/* Stretch the link over the row. A row-wide <a> would nest Markdown links. */}
           <Link
             {...item.link}
             aria-label={title}
@@ -310,26 +350,35 @@ function DiscussionItem({ item, context }: { item: Discussion; context?: Message
 }
 
 function DiscussionItemLayout({
+  variant,
   avatar,
   meta,
   content,
   descriptionId,
 }: {
+  variant: ListVariant;
   avatar: ReactNode;
   meta: ReactNode;
   content: ReactNode;
   descriptionId?: string;
 }) {
   return (
-    <Item asChild variant="outline" className="relative items-start">
+    <Item
+      asChild
+      size={variant === "inspector" ? "xs" : "default"}
+      className="relative items-start"
+    >
       <li>
         <ItemMedia>{avatar}</ItemMedia>
         <ItemContent className="min-w-0">
-          <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-            {meta}
-          </div>
-          <div id={descriptionId} className="flex min-w-0 flex-col gap-1">
-            {content}
+          {/* One column, so the compact row keeps the gap under its meta line. */}
+          <div className="flex min-w-0 flex-col gap-1">
+            <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+              {meta}
+            </div>
+            <div id={descriptionId} className="flex min-w-0 flex-col gap-1">
+              {content}
+            </div>
           </div>
         </ItemContent>
       </li>
@@ -337,9 +386,10 @@ function DiscussionItemLayout({
   );
 }
 
-function DiscussionItemSkeleton() {
+function DiscussionItemSkeleton({ variant }: { variant: ListVariant }) {
   return (
     <DiscussionItemLayout
+      variant={variant}
       avatar={<SkeletonText width="1.5rem" className="mt-0.5 h-6 shrink-0 rounded-full" />}
       meta={<SkeletonText width="9rem" />}
       content={

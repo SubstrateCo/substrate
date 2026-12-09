@@ -1,13 +1,22 @@
+import { runtimeLimits } from "../../limits.ts";
 import type { AcpConfigOption } from "../api.ts";
 import type { AcpDriverConnection, AcpSessionOpened } from "../driver.ts";
 import { z } from "zod";
 
-const diagnosticCode = z.object({ code: z.union([z.string().max(128), z.number()]) });
+const { diagnosticCodeMaxCharacters: codeMaxCharacters } = runtimeLimits.acp;
+const diagnosticCode = z.object({ code: z.union([z.string().max(codeMaxCharacters), z.number()]) });
 const modelId = z.string();
 const authState = z.enum(["authenticated", "unauthenticated", "not_required", "unknown"]);
 
 export type AcpDiagnosticFields = Record<string, string | number | boolean | null>;
 export type AcpDiagnosticLog = (event: string, fields: AcpDiagnosticFields) => void;
+
+interface DiagnosticErrorFields {
+  code: string | number;
+  causeCode?: string | number;
+  cancelled?: boolean;
+  timedOut?: boolean;
+}
 
 export function updateDiagnosticModel(context: AcpDiagnosticFields, options: AcpConfigOption[]) {
   const model = options.find((option) => option.category === "model" && option.type === "select");
@@ -28,40 +37,51 @@ export function diagnosticLog(log?: AcpDiagnosticLog, context: AcpDiagnosticFiel
 // oxlint-disable-next-line deslop/no-unknown-parameters -- This boundary parses caught native exceptions for diagnostics.
 export function diagnosticError(error: unknown) {
   // Native messages and stacks can contain credentials or user content. Keep only codes.
-  return { code: diagnosticCode.safeParse(error).data?.code ?? "unknown" };
+  const fields: DiagnosticErrorFields = {
+    code: diagnosticCode.safeParse(error).data?.code ?? "unknown",
+  };
+  if (error instanceof Error) {
+    const cause = diagnosticCode.safeParse(error.cause).data?.code;
+    if (cause !== undefined) fields.causeCode = cause;
+    if (error.name === "AbortError") fields.cancelled = true;
+    if (error.name === "TimeoutError") fields.timedOut = true;
+  }
+  return fields;
 }
 
 export async function logOperation<T>(
   log: ReturnType<typeof diagnosticLog>,
   operation: string,
   run: () => Promise<T>,
+  context: AcpDiagnosticFields = {},
 ): Promise<T> {
   const started = Date.now();
-  log("acp.operation.started", { level: "info", operation });
+  const fields = { ...context, operation, operationId: crypto.randomUUID() };
+  log("acp.operation.started", { ...fields, level: "info" });
   try {
     const result = await run();
-    const fields = {
+    const completed = {
+      ...fields,
       level: "info",
-      operation,
       ms: Date.now() - started,
     };
     if (operation === "authStatus") {
       const status = z.object({ state: authState }).safeParse(result);
       if (status.success) {
         log("acp.operation.completed", {
-          ...fields,
+          ...completed,
           status: status.data.state,
           level: status.data.state === "unauthenticated" ? "warn" : "info",
         });
         return result;
       }
     }
-    log("acp.operation.completed", fields);
+    log("acp.operation.completed", completed);
     return result;
   } catch (error) {
     log("acp.operation.failed", {
       level: "error",
-      operation,
+      ...fields,
       ms: Date.now() - started,
       ...diagnosticError(error),
     });
@@ -89,13 +109,21 @@ export function observeConnection(
     newSession: (...args) =>
       logOperation(log, "newSession", () => opened(() => connection.newSession(...args))),
     loadSession: (...args) =>
-      logOperation(log, "loadSession", () => opened(() => connection.loadSession(...args))),
+      logOperation(log, "loadSession", () => opened(() => connection.loadSession(...args)), {
+        nativeSessionId: args[0],
+      }),
     resumeSession: (...args) =>
-      logOperation(log, "resumeSession", () => opened(() => connection.resumeSession(...args))),
+      logOperation(log, "resumeSession", () => opened(() => connection.resumeSession(...args)), {
+        nativeSessionId: args[0],
+      }),
     closeSession: (...args) =>
-      logOperation(log, "closeSession", () => connection.closeSession(...args)),
+      logOperation(log, "closeSession", () => connection.closeSession(...args), {
+        nativeSessionId: args[0],
+      }),
     deleteSession: (...args) =>
-      logOperation(log, "deleteSession", () => connection.deleteSession(...args)),
+      logOperation(log, "deleteSession", () => connection.deleteSession(...args), {
+        nativeSessionId: args[0],
+      }),
     sessionOptions: (...args) =>
       logOperation(log, "sessionOptions", () =>
         configured(() => connection.sessionOptions(...args)),
@@ -104,9 +132,12 @@ export function observeConnection(
       logOperation(log, "setConfigOption", () =>
         configured(() => connection.setConfigOption(...args)),
       ),
-    prompt: (...args) => logOperation(log, "prompt", () => connection.prompt(...args)),
-    cancel: (...args) => logOperation(log, "cancel", () => connection.cancel(...args)),
-    steer: (...args) => logOperation(log, "steer", () => connection.steer(...args)),
+    prompt: (...args) =>
+      logOperation(log, "prompt", () => connection.prompt(...args), { nativeSessionId: args[0] }),
+    cancel: (...args) =>
+      logOperation(log, "cancel", () => connection.cancel(...args), { nativeSessionId: args[0] }),
+    steer: (...args) =>
+      logOperation(log, "steer", () => connection.steer(...args), { nativeSessionId: args[0] }),
     authenticate: (...args) =>
       logOperation(log, "authenticate", () => connection.authenticate(...args)),
     logout: (...args) => logOperation(log, "logout", () => connection.logout(...args)),
