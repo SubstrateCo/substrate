@@ -160,6 +160,7 @@ function fixture(joined = true) {
       const pc = {
         connectionState: options.peerState,
         signalingState: "stable",
+        createOffer: async () => ({ type: "offer" as const, sdp: "" }),
         closed: false,
         // SAFETY: The controller reads and replaces only iceServers in the peer configuration.
         configuration: { iceServers: ice } as RTCConfiguration,

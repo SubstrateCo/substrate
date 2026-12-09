@@ -28,7 +28,21 @@ async function join(
         .getByRole("group", { name: "Conversation call", exact: true })
         .getByRole("button", { name: "Join call", exact: true });
   const meeting = await openMeetingWindow(user.page, trigger);
-  if (!receiveOnly) {
+  if (receiveOnly) {
+    await expect(
+      meeting.getByRole("group", { name: "Preview controls", exact: true }),
+    ).toBeVisible();
+    for (const name of ["Mute microphone", "Turn camera off"]) {
+      const disable = meeting.getByRole("button", { name, exact: true });
+      if (await disable.count()) await disable.click();
+    }
+    await expect(
+      meeting.getByRole("button", { name: "Unmute microphone", exact: true }),
+    ).toBeVisible();
+    await expect(
+      meeting.getByRole("button", { name: "Turn camera on", exact: true }),
+    ).toBeVisible();
+  } else {
     await enablePreview(meeting);
     if (cameraOnly)
       await meeting.getByRole("button", { name: "Mute microphone", exact: true }).click();
@@ -308,6 +322,7 @@ test("starting a local share while the first received screen owns the transport 
   await guest.getByRole("button", { name: "Share screen", exact: true }).click();
   await expect(guest.getByRole("button", { name: "Stop sharing", exact: true })).toBeVisible();
   await host.getByRole("button", { name: "Stop sharing", exact: true }).click();
+  await connected(host);
   await expect(host.getByText(`${actors.member.name} is sharing`, { exact: true })).toBeVisible();
   await expect
     .poll(() =>

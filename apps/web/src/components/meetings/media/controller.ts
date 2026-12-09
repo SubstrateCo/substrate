@@ -2,6 +2,7 @@ import type { DesktopMediaAPI } from "@substrate/contracts/desktop/media-ipc";
 
 import { screenCaptureError } from "./errors";
 import { createMeetingFallback, type MeetingFallback } from "./fallback";
+import { normalizeOfferExtensions } from "./offer";
 import type {
   AudioEnergySample,
   MediaRecoveryEvent,
@@ -814,6 +815,21 @@ export class MeetingMediaController {
           clearTimeout(connection.connectTimer);
           connection.connectTimer = undefined;
           connection.pc = pc;
+          const createOffer: (options?: RTCOfferOptions) => Promise<RTCSessionDescriptionInit> =
+            // oxlint-disable-next-line typescript/no-deprecated -- Only the callback overload is deprecated; the SDK uses the promise API.
+            pc.createOffer.bind(pc);
+          // The SDK uses only the promise-based offer API on this peer.
+          Object.defineProperty(pc, "createOffer", {
+            configurable: true,
+            value: async (options?: RTCOfferOptions) => {
+              const offer = await createOffer(options);
+              return {
+                type: offer.type,
+                sdp:
+                  offer.sdp && normalizeOfferExtensions(offer.sdp, pc.currentLocalDescription?.sdp),
+              };
+            },
+          });
           connection.sessionId = sessionId;
           connection.closing = [];
           clearTimeout(connection.closeTimer);
