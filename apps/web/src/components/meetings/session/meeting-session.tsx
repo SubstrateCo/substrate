@@ -28,6 +28,7 @@ import {
   MeetingIdleDialog,
 } from "@/components/meetings/session/meeting-device-dialog";
 import {
+  MeetingEndAction,
   MeetingParticipants,
   MeetingThreadChat,
 } from "@/components/meetings/session/meeting-panels";
@@ -514,6 +515,26 @@ export function MeetingSession({
         connection={connection}
         error={error || media.error || controlWarning}
         controls={controls}
+        endAction={
+          participants.some((participant) => participant.local && participant.host) && (
+            <MeetingEndAction
+              pending={actions.end.isPending}
+              error={
+                actions.end.error &&
+                actionErrorMessage(actions.end.error, "Couldn’t update this meeting.")
+              }
+              onEnd={() => {
+                if (callId)
+                  actions.end.mutate(callId, {
+                    onSuccess: () => {
+                      void controller.leave();
+                      setEndReason("ended");
+                    },
+                  });
+              }}
+            />
+          )
+        }
         chat={
           call?.threadId ? (
             <MeetingThreadChat
@@ -539,15 +560,6 @@ export function MeetingSession({
             absent={outgoing && <MeetingAbsentMembers sounds={sounds} {...outgoing} />}
             onRemove={(id) => {
               if (callId) actions.remove.mutate({ callId, participantId: id });
-            }}
-            onEnd={() => {
-              if (callId)
-                actions.end.mutate(callId, {
-                  onSuccess: () => {
-                    void controller.leave();
-                    setEndReason("ended");
-                  },
-                });
             }}
           />
         }
