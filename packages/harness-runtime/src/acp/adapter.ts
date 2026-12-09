@@ -224,6 +224,16 @@ class AcpAdapter {
       model: context.model,
       commandsWaitMs: deps.commandsWaitMs,
     });
+    for (const option of options.requiredConfig ?? []) {
+      const confirmed = await connection.setConfigOption(
+        this.client.sessionId,
+        option.id,
+        { type: "select", value: option.value },
+        AbortSignal.timeout(setupTimeoutMs),
+      );
+      if (!confirmed.some((entry) => entry.id === option.id && entry.currentValue === option.value))
+        unsupported("The agent did not confirm its required execution profile.");
+    }
     void connection.closed.then(() => this.lost());
   }
 

@@ -154,7 +154,8 @@ function connectionV2(
   const agent = connection.agent;
   const call = <T>(run: () => Promise<T>) => native(run, connection.signal);
   const disconnected = () => new HarnessError("disconnected", "The ACP connection closed.");
-  void connection.closed.then(() => sessions.failAll(disconnected()));
+  const closed = connection.closed.catch(() => {});
+  void closed.then(() => sessions.failAll(disconnected()));
   /** A setup response replaces the command list the client holds (types.gen.d.ts:3039). */
   const opened = (
     sessionId: string,
@@ -177,7 +178,7 @@ function connectionV2(
     capabilities: peerCapabilitiesV2(initialized),
     authMethods: authMethodsV2(initialized.authMethods),
     agentInfo: { name: initialized.info.name, version: initialized.info.version },
-    closed: connection.closed,
+    closed,
     newSession: (setup, signal) =>
       call(async () => {
         const created = await agent.request("session/new", setupV2(setup), bounded(signal));
@@ -315,6 +316,7 @@ async function initialize(
     }),
   );
   const connection = app.connect({ writable: wire.writable, readable });
+  void connection.closed.catch(() => {});
   let initialized: InitializeResponse;
   try {
     const snapshot = connection.agent.request(

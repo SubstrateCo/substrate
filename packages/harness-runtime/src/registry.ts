@@ -1,10 +1,11 @@
 import { harnessInstructionsFiles, type HarnessKind } from "@substrate/contracts/harness-runtime";
 
+import { createAcpAdapter } from "./acp/adapter.ts";
 import type { AcpPrefixChannel } from "./acp/api.ts";
 import type { AcpDiagnosticLog } from "./acp/connection/diagnostics.ts";
 import { requireAgent } from "./acp/detect/detect.ts";
 import { acpManifest } from "./acp/detect/manifest.ts";
-import { connectAcpAdapter } from "./acp/index.ts";
+import { executionMode, isolatedCodexLaunch, requireExecutionIsolation } from "./acp/isolation.ts";
 import type { AdapterContext, NativeAdapter } from "./adapters/types.ts";
 import { prefixFilePath } from "./agent-folder/prefix-files.ts";
 import { safePath } from "./paths.ts";
@@ -88,15 +89,20 @@ export async function connectHarness(
   resumeId?: string,
   log?: AcpDiagnosticLog,
 ): Promise<NativeAdapter> {
-  const launch = await requireAgent(harness);
+  requireExecutionIsolation(harness);
+  const launch = await isolatedCodexLaunch(
+    await requireAgent(harness),
+    context.managedDirectory || context.directory,
+  );
   const definition: HarnessDefinition = harnessDefinitions[harness];
-  return connectAcpAdapter({
+  return createAcpAdapter({
     log: context.log ?? log,
     launch,
     prefixChannel: definition.prefixChannel,
     prefix,
     resumeId,
     context,
+    requiredConfig: [{ id: "mode", value: executionMode }],
     launchEnvironment: await prepareHarnessEnvironment(
       harness,
       context.managedDirectory || context.directory,

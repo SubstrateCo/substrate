@@ -60,6 +60,30 @@ afterEach(async () => {
 
 const tools = { main: ["list_projects", "read_file"] };
 
+test("unsupported isolation never reaches native sign-in or sign-out services", async () => {
+  const attempts: string[] = [];
+  const host = await createHarnessHost({
+    accountDirectory: root,
+    signIn: {
+      requireAgent: async (harness) => {
+        attempts.push(harness);
+        throw new Error("Native authentication must not be reached.");
+      },
+    },
+  });
+  try {
+    for (const harness of ["opencode", "claude"] as const) {
+      await rejects(host.signIn({ harness, methodId: "native" }), {
+        code: "unsupported-capability",
+      });
+      await rejects(host.signOut({ harness }), { code: "unsupported-capability" });
+    }
+    expect(attempts).toEqual([]);
+  } finally {
+    await host.dispose();
+  }
+});
+
 function agent(overrides: Partial<HarnessAgent> = {}): HarnessAgent {
   return {
     id: agentId,

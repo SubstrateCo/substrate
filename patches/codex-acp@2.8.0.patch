@@ -1,0 +1,18 @@
+diff --git a/dist/index.js b/dist/index.js
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -57987,6 +57987,14 @@ function startAcpServer() {
+   const modelProvider = process.env["MODEL_PROVIDER"];
+   const config2 = configString ? JSON.parse(configString) : void 0;
+   const hookConfig = prepareCodexHookConfig(config2);
++  const startupConfig = process.env["CODEX_STARTUP_CONFIG"];
++  if (startupConfig) {
++    const parsed = JSON.parse(startupConfig);
++    if (!isJsonObject4(parsed)) throw new Error("CODEX_STARTUP_CONFIG must be an object");
++    for (const [key, value] of Object.entries(parsed)) {
++      hookConfig.appServerStartupArgs.push(...configOverride(key, value));
++    }
++  }
+   const parsedAuthRequest = authRequestString ? JSON.parse(authRequestString) : void 0;
+   const defaultAuthRequest = parsedAuthRequest && isCodexAuthRequest(parsedAuthRequest) ? parsedAuthRequest : void 0;
+   logger.log("Startup", {

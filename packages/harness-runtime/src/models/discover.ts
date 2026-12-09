@@ -20,6 +20,7 @@ import {
 } from "../acp/connection/diagnostics.ts";
 import { requireAgent } from "../acp/detect/detect.ts";
 import { openAcpPeer } from "../acp/index.ts";
+import { isolatedCodexLaunch, requireExecutionIsolation } from "../acp/isolation.ts";
 import { HarnessError } from "../errors.ts";
 import { runtimeLimits } from "../limits.ts";
 
@@ -103,13 +104,14 @@ export async function discoverModels(
   log?: AcpDiagnosticLog,
 ): Promise<HarnessModelCatalog> {
   try {
+    requireExecutionIsolation(harness);
     const catalog = await discoverAcpModels(
       harness,
       directory,
       AbortSignal.any([signal, AbortSignal.timeout(discoveryTimeoutMs)]),
       {
         openPeer: (launch, options) => openAcpPeer(launch, { ...options, log }),
-        requireAgent,
+        requireAgent: async (kind) => isolatedCodexLaunch(await requireAgent(kind)),
       },
     );
     return harnessModelCatalogSchema.parse({ harness, ...catalog });

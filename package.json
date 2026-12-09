@@ -105,6 +105,7 @@
     }
   },
   "patchedDependencies": {
+    "@agentclientprotocol/codex-acp@2.8.0": "patches/codex-acp@2.8.0.patch",
     "partytracks@0.0.56": "patches/partytracks@0.0.56.patch"
   }
 }

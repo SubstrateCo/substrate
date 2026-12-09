@@ -3,11 +3,37 @@ import type { AcpLaunch, AcpProtocolVersion } from "../api.ts";
 import type { AcpDriverHandlers, ProtocolDriver } from "../driver.ts";
 import { v1Driver } from "../v1/driver.ts";
 import { v2Driver } from "../v2/driver.ts";
-import { connectAcp, type AcpConnectDeps } from "./connection.ts";
+import { connectAcp, type AcpConnectDeps, type AcpProcess } from "./connection.ts";
 import type { AcpDiagnosticFields } from "./diagnostics.ts";
 import { expect, spyOn, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import { join } from "node:path";
+
+test("an async sandbox that starts after cancellation is stopped before ACP initialization", async () => {
+  const pending = Promise.withResolvers<AcpProcess>();
+  const launching = Promise.withResolvers<void>();
+  const abort = new AbortController();
+  let stopped = false;
+  const result = connectAcp(launch, "C:/agent", handlers, abort.signal, {
+    spawn: () => {
+      launching.resolve();
+      return pending.promise;
+    },
+  }).catch((error: Error) => error);
+  await launching.promise;
+  abort.abort();
+  const agent = startFakeAgent({ protocolVersions: [1] });
+  pending.resolve({
+    ...agent,
+    stop: async () => {
+      stopped = true;
+      await agent.stop();
+    },
+  });
+  expect(await result).toBe(abort.signal.reason);
+  expect(stopped).toBe(true);
+  expect(agent.record.calls).toEqual([]);
+});
 
 test("ACP session diagnostics include harness and model but not session content", async () => {
   const agents = spawner({ protocolVersions: [1] });
