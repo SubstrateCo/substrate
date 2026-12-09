@@ -474,14 +474,14 @@ function TaskStatusGroup({
       <TaskGroupHeaderLayout>
         <Heading level={2} variant="inherit" className="min-w-0 flex-1">
           <Pressable
-            className="flex h-8 items-center gap-1.5 rounded-md px-1.5 text-sm font-medium"
+            className="relative flex h-8 items-center gap-1.5 rounded-md px-1.5 text-sm font-medium"
             aria-expanded={open}
             aria-controls={id}
             onClick={onToggle}
           >
             <ChevronRight
               aria-hidden="true"
-              className={`size-3 text-muted-foreground transition-transform duration-150 ease-out group-focus-within/header:opacity-100 group-hover/header:opacity-100 [@media(hover:hover)]:opacity-0 ${open ? "rotate-90" : ""}`}
+              className={`absolute -left-3 size-3 text-muted-foreground transition-transform duration-150 ease-out group-focus-within/header:opacity-100 group-hover/header:opacity-100 @md:static [@media(hover:hover)]:opacity-0 ${open ? "rotate-90" : ""}`}
             />
             <TaskStatusIcon status={status} />
             <span id={`${id}-label`}>{label}</span>

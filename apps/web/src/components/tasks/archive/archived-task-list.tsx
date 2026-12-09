@@ -70,7 +70,7 @@ export function ArchivedTaskList({
               <Heading level={2} variant="inherit" className="min-w-0 flex-1">
                 <span className="flex h-8 items-center gap-1.5 px-1.5 text-sm font-medium">
                   {/* The status groups' fold chevron sits here, so the icons line up with them. */}
-                  <span aria-hidden="true" className="size-3 shrink-0" />
+                  <span aria-hidden="true" className="hidden size-3 shrink-0 @md:block" />
                   <Archive aria-hidden="true" className="size-3.5 text-muted-foreground" />
                   Archived
                   <span className="font-normal text-muted-foreground tabular-nums">
