@@ -7,6 +7,7 @@ import { agentActions } from "../agent-work/actions";
 import { responsibleRecords } from "../context/records/responsible";
 import { libraryRepository } from "../files/library/library";
 import { renameChannel } from "../messaging/conversations/channel-names";
+import { removeMessageAttachments } from "../messaging/messages/editing/attachment-removal";
 import { moveMessages } from "../messaging/messages/editing/message-moves";
 import { mcpAgentWorkTools } from "./agent-work/agent-work";
 import { mcpCalendarTools } from "./calendar";
@@ -99,6 +100,18 @@ export function serverToolHandlers(
     };
   }
   return {
+    remove_message_attachments: async (value) => {
+      const result = await removeMessageAttachments(ctx, identity, value.attachments);
+      const ids = [...new Set(value.attachments.map((item) => item.messageId))];
+      const remaining = await messageFiles(ctx.db, ids);
+      return {
+        ...result,
+        messages: ids.map((messageId) => ({
+          messageId,
+          attachments: remaining.get(messageId) ?? [],
+        })),
+      };
+    },
     list_file_records: (value) => libraryRepository(ctx).list(value),
     create_folder: (value) => libraryRepository(ctx).createFolder(value),
     save_file: (value) => libraryRepository(ctx).save(value),

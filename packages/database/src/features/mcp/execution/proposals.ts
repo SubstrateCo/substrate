@@ -30,6 +30,13 @@ export async function proposeToolCall(
     const type = recordTypes[recordType];
     summary = `Delete ${recordIds.length} ${(recordIds.length === 1 ? type.label : type.plural).toLowerCase()}`;
   }
+  if (action.tool === "remove_message_attachments") {
+    const { attachments } = mcpTools.remove_message_attachments.input.parse({
+      ...action.input,
+      requestId: crypto.randomUUID(),
+    });
+    summary = `Remove ${attachments.length} message attachment${attachments.length === 1 ? "" : "s"}`;
+  }
   const place = turnPlace(turn);
   const proposalId = await createAsyncRequest(ctx.db, {
     organizationId: identity.organizationId,

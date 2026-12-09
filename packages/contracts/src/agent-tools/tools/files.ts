@@ -85,6 +85,54 @@ const mediaType = z
   .describe('A media type or its start, such as "image/" or "application/pdf".');
 
 export const fileTools = {
+  remove_message_attachments: {
+    title: "Remove message attachments",
+    description:
+      "Detach selected attachments from messages, only after owner approval. Copy each messageId, attachmentId and filename from read_thread, read_conversation or list_files; filenames alone never select a target. Your owner must be the message author or own the agent that posted it, and still be able to post there. The approval shows the exact selection and count. Removes only these references: message text, replies, other attachments, saved Files records and shared bytes stay. Unreferenced bytes are reclaimed later by storage cleanup, not by this call. The batch is atomic: any access or validation failure removes nothing. Missing attachments on authorized messages return missing_or_removed. Returns per-target results and remaining attachments for verification. Uses requestId for safe retries. APPROVAL_PENDING means nothing was removed; wait for the owner's decision.",
+    targets: [{ field: "attachments[].messageId", access: "message" }],
+    readOnly: false,
+    idempotent: true,
+    destructive: true,
+    approval: "owner",
+    input: z
+      .object({
+        requestId,
+        attachments: z
+          .array(
+            z
+              .object({
+                messageId: id,
+                attachmentId: id,
+                filename: z
+                  .string()
+                  .min(1)
+                  .max(255)
+                  .describe("Exact filename from the tool result, for the approval display."),
+              })
+              .strict(),
+          )
+          .min(1)
+          .max(100)
+          .refine(
+            (items) =>
+              new Set(items.map((item) => `${item.messageId}:${item.attachmentId}`)).size ===
+              items.length,
+            "Select each attachment only once.",
+          ),
+      })
+      .strict(),
+    output: z.object({
+      results: z.array(
+        z.object({
+          messageId: id,
+          attachmentId: id,
+          filename: z.string(),
+          status: z.enum(["removed", "missing_or_removed"]),
+        }),
+      ),
+      messages: z.array(z.object({ messageId: id, attachments: fileRefs })),
+    }),
+  },
   upload_file: {
     title: "Upload file",
     description:

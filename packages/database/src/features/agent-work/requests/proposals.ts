@@ -31,6 +31,7 @@ import { folderSubtreeIds } from "../../files/library/folder-tree";
 import { requireProposalTargets } from "../../mcp/execution/targets";
 import { serverToolHandlers } from "../../mcp/handlers";
 import { requireMessage } from "../../messaging/access";
+import { checkAttachmentRemoval } from "../../messaging/messages/editing/attachment-removal";
 import {
   checkMessageMove,
   messageConversations,
@@ -186,6 +187,9 @@ async function precheck(
       throw new ValidationError("Background work cannot ask your owner. Reply without ask.");
     messageReferences(reply.body);
     await requirePlace(ctx.db, identity, reply.to);
+  } else if (tool === "remove_message_attachments") {
+    const value = mcpTools.remove_message_attachments.input.parse({ ...input, requestId });
+    await checkAttachmentRemoval(ctx, identity, value.attachments);
   } else if (tool === "move_messages") {
     await checkMessageMove(
       ctx,
@@ -218,6 +222,22 @@ export async function checkProposalAccess(
     });
     basis.messages = await messagePlaces(ctx.db, messageIds);
     basis.messageConversations = await messageConversations(ctx.db, messageIds);
+  }
+  if (tool === "remove_message_attachments") {
+    const { attachments } = mcpTools.remove_message_attachments.input.parse({
+      ...action.input,
+      requestId: crypto.randomUUID(),
+    });
+    const ids = [...new Set(attachments.map((item) => item.messageId))];
+    basis.messages = await messagePlaces(ctx.db, ids);
+    basis.messageConversations = await messageConversations(ctx.db, ids);
+    for (const id of ids) {
+      const { conversation } = await requireMessage(ctx.db, identity, id);
+      basis.conversations[conversation.id] = {
+        kind: conversation.kind,
+        private: conversation.private,
+      };
+    }
   }
   return basis;
 }

@@ -41,6 +41,7 @@ const typedInputs = {
   create_task: mcpTools.create_task.input.omit({ requestId: true }),
   update_task: mcpTools.update_task.input.omit({ requestId: true }),
   delete_records: mcpTools.delete_records.input.omit({ requestId: true }),
+  remove_message_attachments: mcpTools.remove_message_attachments.input.omit({ requestId: true }),
   archive_record: mcpTools.archive_record.input.omit({ requestId: true }),
   share_record: mcpTools.share_record.input.omit({ requestId: true }),
   assign_crm_owner: mcpTools.assign_crm_owner.input.omit({ requestId: true }),
@@ -68,6 +69,11 @@ export type ProposalField =
 export type RecordVerbKind = "task" | "project" | "interaction" | "record";
 
 export type ProposalTarget =
+  | {
+      type: "remove_message_attachments";
+      input: Input<"remove_message_attachments">;
+      messages: ProposalRecord[];
+    }
   | {
       type: "reply";
       input: Input<"reply">;
@@ -278,6 +284,8 @@ function namedRecords(target: ProposalTarget): (ProposalRecord | null)[] {
       return [target.conversation, target.thread];
     case "move_messages":
       return [...target.messages, target.thread, target.destination];
+    case "remove_message_attachments":
+      return target.messages;
     case "create_task":
       return [target.project, target.parentTask, target.sourceMessage, target.assignee];
     case "update_task":
@@ -328,6 +336,14 @@ function verbKind(lookups: ProposalLookups, id: string): RecordVerbKind | null |
 function typedTarget(action: TypedAction, lookups: ProposalLookups): ProposalTarget {
   const { organizationId } = lookups;
   switch (action.tool) {
+    case "remove_message_attachments":
+      return {
+        type: "remove_message_attachments",
+        input: action.input,
+        messages: action.input.attachments.map((item) =>
+          labelRecord(lookups, item.messageId, ["message"]),
+        ),
+      };
     case "reply": {
       const { conversationId = "", recordId, threadId } = action.input.to ?? {};
       if (recordId)

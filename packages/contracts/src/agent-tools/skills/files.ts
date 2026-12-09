@@ -32,6 +32,8 @@ A contextual link does not share content. attach_file explicitly shares bytes wi
 Files and folders can be mentioned with @[file:<entityId>] and @[file_folder:<entityId>].
 Share a root with share_record. Nested items inherit access; share the returned accessEntityId instead.
 Use delete_records with recordType file or file_folder and recordIds for permanent deletion with owner approval. Empty a folder before deleting it. Deleting a saved file does not remove copies attached elsewhere.
+To clean up attachments in a discussion, use remove_message_attachments with the exact messageId, attachmentId and filename from the message or list_files. This is a separate, owner-approved detach, not deletion of a saved file or shared bytes. Keep the final version out of the selection and verify the remaining attachments after approval.
+Storage cleanup prunes unreferenced stored files older than 24 hours, then queues their objects for removal after a further 24-hour grace period. Other references keep their bytes; a detach does not promise physical deletion.
 `,
   },
 };

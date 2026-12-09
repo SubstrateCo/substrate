@@ -28,7 +28,7 @@ const mentionedPeople = (body: string) =>
   );
 
 /** Whether the person in scope owns the agent whose actor wrote a message. */
-async function ownsAgentAuthor(
+export async function ownsAgentAuthor(
   tx: DatabaseExecutor,
   scope: Readonly<SessionIdentity>,
   authorActorEntityId: string,
