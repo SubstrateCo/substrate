@@ -12,7 +12,7 @@ import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
-import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
+import { ActorAvatar } from "@/components/people/actor-avatar";
 import { PanelSection } from "@/components/records/panel/panel-section";
 import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
@@ -132,7 +132,6 @@ function ActivityRow({ event }: { event: ActivityEvent }) {
         <>
           <ActorAvatar actor={event.actor} size="xs" />
           <span className="max-w-full truncate font-medium">{event.actor.name}</span>
-          <ActorKindTag actor={event.actor} size="sm" className="shrink-0" />
           <span className="max-w-full truncate text-muted-foreground">{event.text}</span>
           {event.source && (
             <Link

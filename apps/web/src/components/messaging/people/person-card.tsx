@@ -20,7 +20,7 @@ import { harnessLabel } from "@/lib/agents/harness/harness-meta";
 import { roleLabel } from "@/lib/organizations/member-policy";
 import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
 import { messagingProfileOptions } from "@/queries/messaging/profiles";
-import { Bot, LockKeyhole, MessageCircle } from "lucide-react";
+import { LockKeyhole, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
 
 export function PersonCardProvider({
@@ -205,7 +205,7 @@ type PersonCardProfile = {
 
 function agentLine(agent: NonNullable<PersonCardProfile["agent"]>) {
   if (!agent.harness) return null;
-  return ["Agent", harnessLabel(agent.harness), agent.model].filter(Boolean).join(" · ");
+  return [harnessLabel(agent.harness), agent.model].filter(Boolean).join(" · ");
 }
 
 function Header({
@@ -213,13 +213,11 @@ function Header({
   secondary,
   action,
   tags,
-  badge,
 }: {
   actor: ActorIdentity;
   secondary: ReactNode;
   action?: ReactNode;
   tags?: ReactNode;
-  badge?: ReactNode;
 }) {
   return (
     <div className="flex min-w-0 items-start gap-3">
@@ -230,7 +228,6 @@ function Header({
         {tags && <div className="mt-1 flex flex-wrap gap-1">{tags}</div>}
         {action && <div className="mt-2">{action}</div>}
       </div>
-      {badge && <div className="shrink-0">{badge}</div>}
     </div>
   );
 }
@@ -239,7 +236,11 @@ export function PersonIdentityCard({ actor }: { actor: ActorIdentity }) {
   return (
     <Header
       actor={actor}
-      secondary={<p className="text-xs text-muted-foreground">{actorKindLabel(actor)}</p>}
+      secondary={
+        <p className={actor.kind === "agent" ? "sr-only" : "text-xs text-muted-foreground"}>
+          {actorKindLabel(actor)}
+        </p>
+      }
     />
   );
 }
@@ -296,11 +297,6 @@ function PersonCard({
         actor={actor}
         action={action}
         tags={tags.length ? tags : undefined}
-        badge={
-          actor.kind === "agent" && (
-            <Tag icon={<Bot aria-hidden="true" className="size-3" />}>Agent</Tag>
-          )
-        }
         secondary={
           secondary && <p className="text-xs wrap-anywhere text-muted-foreground">{secondary}</p>
         }

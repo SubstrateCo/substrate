@@ -277,13 +277,7 @@ export function ConversationHeader({
   const presence = useActorPresence(actorId ? [actorId] : [], "foreground");
   const calls = useActorCalls(actorId ? [actorId] : []);
   let heading = title;
-  if (visibility?.kind === "agent_dm")
-    heading = (
-      <>
-        {title} <Tag>Agent DM</Tag>
-      </>
-    );
-  else if (actorId && calls[actorId])
+  if (actorId && calls[actorId])
     heading = (
       <>
         {title} <CallMark />

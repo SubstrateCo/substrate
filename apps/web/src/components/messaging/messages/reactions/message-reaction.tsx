@@ -8,7 +8,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { PersonCardTarget } from "@/components/messaging/people/person-card";
-import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
+import { ActorAvatar } from "@/components/people/actor-avatar";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -221,14 +221,13 @@ function ReactionPerson({ person, showEmojis = false }: { person: Reactor; showE
             </span>
           </PersonCardTarget>
         </ItemContent>
-        <ItemActions className="max-w-1/2">
-          <ActorKindTag actor={actor} />
-          {showEmojis && (
+        {showEmojis && (
+          <ItemActions className="max-w-1/2">
             <span className="text-right wrap-anywhere" aria-label="Reactions">
               {person.emojis.join(" ")}
             </span>
-          )}
-        </ItemActions>
+          </ItemActions>
+        )}
       </li>
     </Item>
   );

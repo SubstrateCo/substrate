@@ -3,7 +3,7 @@ import type { PresenceState } from "@substrate/contracts/presence";
 import type { ReactNode } from "react";
 
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
+import { ActorAvatar } from "@/components/people/actor-avatar";
 import { CallMark } from "@/components/presence/call-mark";
 import {
   Item,
@@ -50,7 +50,6 @@ export function PersonRow({
               {name}
             </span>
             {inCall && <CallMark />}
-            <ActorKindTag actor={actor} size="sm" className="shrink-0" />
           </ItemTitle>
           {meta && (
             <ItemDescription>

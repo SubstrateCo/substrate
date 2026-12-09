@@ -410,9 +410,9 @@ function RecipientOption({
         <ActorAvatar actor={actor} />
         <span className="grid min-w-0 flex-1">
           <span className="truncate font-medium">{actor.name}</span>
-          <span className="truncate text-xs text-muted-foreground">
-            {recipient.person ? recipient.email : "Your agent"}
-          </span>
+          {recipient.person && (
+            <span className="truncate text-xs text-muted-foreground">{recipient.email}</span>
+          )}
         </span>
       </>
     );

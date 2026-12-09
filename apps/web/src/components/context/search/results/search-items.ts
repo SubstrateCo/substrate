@@ -43,7 +43,7 @@ type PersonSearchItem = {
   id: string;
   name: string;
   actor: ActorIdentity;
-  /** The second line, such as the person's email or "Agent". */
+  /** The second line, such as the person's email. */
   detail?: string;
 };
 
@@ -94,7 +94,6 @@ export function personSearchMatches(
           id: `agent-${agent.id}`,
           name: agent.name,
           actor: actorIdentity({ ...agent, type: "agent" }),
-          detail: "Agent",
         },
       });
   return [...byName, ...byEmail].slice(0, personSearchLimit);

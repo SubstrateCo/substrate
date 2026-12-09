@@ -30,10 +30,20 @@ describe("personSearchMatches", () => {
     expect(names("sam")).toEqual(["Sam Rivera", "Jordan Lee"]);
   });
 
-  test("includes agents by name and labels them", () => {
+  test("includes agents by name with their avatar identity and no redundant detail", () => {
     expect(
-      personSearchMatches("res", people, agents).map(({ kind, item }) => [kind, item.detail]),
-    ).toEqual([["agent", "Agent"]]);
+      personSearchMatches("res", people, agents).map(({ kind, item }) => ({
+        kind,
+        actor: item.actor,
+        detail: item.detail,
+      })),
+    ).toEqual([
+      {
+        kind: "agent",
+        actor: { kind: "agent", name: "Research", avatar: "100000" },
+        detail: undefined,
+      },
+    ]);
   });
 
   test("returns nothing for a blank query", () => {

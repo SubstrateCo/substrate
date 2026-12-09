@@ -73,7 +73,6 @@ test("selecting an agent opens its existing messages and settings keep the conve
   await user.page.reload();
   await expect(thread).toBeVisible();
   await visit(user, dm.id);
-  await expect(user.page.getByText("Agent DM", { exact: true })).toBeVisible();
   await expect(
     user.page.getByRole("button", { name: "Add people and agents", exact: true }),
   ).toHaveCount(0);

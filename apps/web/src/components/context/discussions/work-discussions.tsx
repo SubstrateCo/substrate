@@ -19,7 +19,7 @@ import { LoadingState } from "@/components/feedback/states/loading-state";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { recordRows } from "@/components/layout/record-section";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
-import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
+import { ActorAvatar } from "@/components/people/actor-avatar";
 import { PanelSection } from "@/components/records/panel/panel-section";
 import { Timestamp } from "@/components/time/timestamp";
 import { Item, ItemContent, ItemMedia } from "@/components/ui/item";
@@ -327,7 +327,6 @@ function DiscussionItem({
         <>
           <div className="flex min-w-0 items-center gap-1.5 text-sm">
             <span className="truncate font-medium">{author.name}</span>
-            <ActorKindTag actor={author} className="shrink-0" />
           </div>
           {item.deletedAt ? (
             <p className="text-sm text-muted-foreground italic">Message deleted</p>
