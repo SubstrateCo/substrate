@@ -47,6 +47,7 @@ import { createOutboxRelay } from "./v1/realtime/fanout/outbox-relay";
 import { batchOutboxFinish, createRedisPublisher } from "./v1/realtime/fanout/publisher";
 import { createRealtimeRoutes } from "./v1/realtime/routes";
 import { createRealtimeService } from "./v1/realtime/service";
+import { Effect, Exit, Scope } from "effect";
 
 const { db, close: closeDatabase } = createServerDatabase();
 const { db: readOnlyDb, close: closeReadOnlyDatabase } = createReadOnlyServerDatabase();
@@ -120,7 +121,7 @@ const auth = createAuth({
   mail,
   publish,
   realtime: createAuthPublisher(db, publish),
-  calendarSync: { trigger: () => calendarSync.trigger() },
+  calendarSync: { trigger: () => Effect.runSync(calendarSync.trigger) },
   checkEmailDomain: freemail.check,
   organizationPurge: {
     purge: (organizationId) => services.organizationPurge.purge(organizationId),
@@ -128,7 +129,6 @@ const auth = createAuth({
 });
 const storage = createS3Storage();
 const calendarProviders = createCalendarProviders(environment.calendarProviders, auth);
-const calendarSync = createCalendarSync({ db, publish, providers: calendarProviders });
 const realtime = createRealtimeService({
   db,
   auth,
@@ -156,7 +156,7 @@ const services = createServices({
   },
   calendar: {
     providers: calendarProviders,
-    triggerSync: () => calendarSync.trigger(),
+    triggerSync: () => Effect.runSync(calendarSync.trigger),
   },
   googleLink: createGoogleLinkTickets(auth, {
     apiURL: environment.apiURL,
@@ -197,7 +197,13 @@ await freemailRefresh.idle();
 await realtime.start();
 const stopSharingMail = sharingMail.start();
 const stopPush = push.start();
-const stopCalendarSync = calendarSync.start();
+const calendarSyncScope = Effect.runSync(Scope.make());
+const calendarSync = Effect.runSync(
+  createCalendarSync({ db, publish, providers: calendarProviders }).pipe(
+    Effect.provideService(Scope.Scope, calendarSyncScope),
+  ),
+);
+const stopCalendarSync = () => Effect.runPromise(Scope.close(calendarSyncScope, Exit.void));
 const stopOutboxRelay = outboxRelay.start();
 const server = Bun.serve({
   port: environment.port,

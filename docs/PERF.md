@@ -84,6 +84,7 @@ the constraints below explain choices that are easy to undo by mistake.
 ## Server background work and retention
 
 - Shared wake mechanism: `apps/server/src/shared/wake-loop.ts`. Cross-instance hints wake meetings and lease sweeps; other loops can rely on the local wake plus the recovery backstop.
+- Calendar sync uses a scoped Effect fiber. Closing its scope discards pending wakes and drains the active batch; it does not cancel provider or database work. Preserve the next-due timer, **1-second** overdue guard and **5-minute** backstop. Evidence: `apps/server/src/v1/calendar/sync.test.ts` and `sync-loop.test.ts`.
 - Backstops trade idle work for recovery delay. A due-time timer does not replace recovery after a missed hint or process crash.
 - Session pruning keeps expired sessions for a day and deletes bounded batches. **Remove this prune if Better Auth's `preserveSessionInDatabase` is enabled.** No expiry index was justified by the historical 540-buffer, roughly 2 ms hourly scan.
 - Request-ledger retention is **30 days**, retaining pending proposals. Ended meeting transport rows stay for a day after cleanup; server agent work history is not pruned.

@@ -9,63 +9,87 @@ import {
 } from "../../../../../packages/database/src/testing/calendar-completion";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import { recordQueries } from "../../../../../packages/database/src/testing/queries";
-import { fakeTimers } from "../../shared/test-support";
 import type { CalendarProviders } from "./providers";
 import { createCalendarSync } from "./sync";
 import { expect, test } from "bun:test";
 import { eq, isNull } from "drizzle-orm";
-import { Effect } from "effect";
+import { Clock, Effect, Exit, Fiber, Scope } from "effect";
+import { TestClock } from "effect/testing";
 
 const f = setupDatabase();
 const minute = 60_000;
 
-function setup({
+function runTest(program: Effect.Effect<void, never, Scope.Scope>) {
+  return Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(TestClock.layer())));
+}
+
+const setup = Effect.fnUntraced(function* ({
   failRecording = false,
   providers,
 }: { failRecording?: boolean; providers?: CalendarProviders } = {}) {
   const start = Date.now();
-  const clock = fakeTimers(start, () => calendarSync.idle());
+  yield* TestClock.setTime(start);
+  const clock = yield* Clock.Clock;
   const runs: number[] = [];
   const { db } = recordQueries((query) => {
     // Each run ends by reading when calendar work is next due.
-    if (query.startsWith("SELECT LEAST")) runs.push(clock.timers.now() - start);
+    if (query.startsWith("SELECT LEAST")) runs.push(clock.currentTimeMillisUnsafe() - start);
     if (
       failRecording &&
       query.startsWith('update "calendar_events" set "interactions_recorded_at"')
     )
       throw new Error("Recording failed.");
   });
-  const calendarSync = createCalendarSync({
+  const scope = yield* Scope.fork(yield* Effect.scope);
+  const calendarSync = yield* createCalendarSync({
     db,
     publish: async <T>(committed: Committed<T>) => committed.result,
     // SAFETY: Without a provider override, no calendar is due in these tests.
     providers: providers ?? ({} as CalendarProviders),
-    timers: clock.timers,
-  });
-  return { clock, runs, calendarSync, start };
-}
-
-test("idle calendar sync runs at start and every 5 minutes, not every minute", async () => {
-  const s = setup();
-  const stop = s.calendarSync.start();
-  await s.clock.advance(10 * minute);
-  expect(s.runs).toEqual([0, 5 * minute, 10 * minute]);
-  await stop();
+  }).pipe(Effect.provideService(Scope.Scope, scope));
+  return { runs, calendarSync, start, stop: Scope.close(scope, Exit.void) };
 });
 
-test("a requested sync runs at once, and the next sync time arms a timer before the backstop", async () => {
-  const s = setup();
-  const stop = s.calendarSync.start();
-  await s.clock.settle();
-  await connectCalendar(f.db, { userId: "alice", organizationId: f.orgA });
-  await f.db.update(calendars).set({ nextSyncAt: new Date(s.start + 2 * minute) });
-  s.calendarSync.trigger();
-  await s.clock.settle();
-  expect(s.runs).toEqual([0, 0]);
-  await s.clock.advance(2 * minute);
-  expect(s.runs).toEqual([0, 0, 2 * minute]);
-  await stop();
-});
+test("idle calendar sync runs at start and every 5 minutes, not every minute", () =>
+  runTest(
+    Effect.gen(function* () {
+      const s = yield* setup();
+      yield* s.calendarSync.idle;
+      yield* TestClock.adjust(5 * minute);
+      yield* s.calendarSync.idle;
+      yield* TestClock.adjust(5 * minute);
+      yield* s.calendarSync.idle;
+      expect(s.runs).toEqual([0, 5 * minute, 10 * minute]);
+      yield* s.stop;
+      yield* TestClock.adjust(10 * minute);
+      expect(s.runs).toHaveLength(3);
+      yield* TestClock.testClockWith((clock) =>
+        Effect.sync(() => {
+          expect(clock.stateUnsafe().sleeps).toEqual([]);
+        }),
+      );
+    }),
+  ));
+
+test("a requested sync runs at once, and the next sync time arms a timer before the backstop", () =>
+  runTest(
+    Effect.gen(function* () {
+      const s = yield* setup();
+      yield* s.calendarSync.idle;
+      yield* Effect.promise(() =>
+        connectCalendar(f.db, { userId: "alice", organizationId: f.orgA }),
+      );
+      yield* Effect.promise(() =>
+        f.db.update(calendars).set({ nextSyncAt: new Date(s.start + 2 * minute) }),
+      );
+      yield* s.calendarSync.trigger;
+      yield* s.calendarSync.idle;
+      expect(s.runs).toEqual([0, 0]);
+      yield* TestClock.adjust(2 * minute);
+      yield* s.calendarSync.idle;
+      expect(s.runs).toEqual([0, 0, 2 * minute]);
+    }),
+  ));
 
 async function insertEndedMeetings(calendar: string, count: number) {
   for (let index = 0; index < count; index++)
@@ -75,27 +99,38 @@ async function insertEndedMeetings(calendar: string, count: number) {
 test("a full batch of ended meetings runs again at once until the backlog is done", async () => {
   await enableCalendar(f);
   await insertEndedMeetings(await insertCalendar(f), 60);
-  const s = setup();
-  const stop = s.calendarSync.start();
-  await s.clock.advance(10_000);
-  expect(s.runs).toEqual([0, 1_000]);
-  const open = await f.db
-    .select()
-    .from(calendarEvents)
-    .where(isNull(calendarEvents.interactionsRecordedAt));
-  expect(open).toEqual([]);
-  await stop();
+  await runTest(
+    Effect.gen(function* () {
+      const s = yield* setup();
+      yield* s.calendarSync.idle;
+      yield* TestClock.adjust(1_000);
+      yield* s.calendarSync.idle;
+      yield* TestClock.adjust(9_000);
+      expect(s.runs).toEqual([0, 1_000]);
+      const open = yield* Effect.promise(() =>
+        f.db.select().from(calendarEvents).where(isNull(calendarEvents.interactionsRecordedAt)),
+      );
+      expect(open).toEqual([]);
+    }),
+  );
 });
 
 test("a full batch of meetings that cannot be recorded waits for the backstop", async () => {
   await enableCalendar(f);
   await insertEndedMeetings(await insertCalendar(f), 50);
-  const s = setup({ failRecording: true });
-  const stop = s.calendarSync.start();
-  await s.clock.advance(10 * minute);
-  // One more run shows the batch did not change; then only the backstop runs.
-  expect(s.runs).toEqual([0, 1_000, 1_000 + 5 * minute]);
-  await stop();
+  await runTest(
+    Effect.gen(function* () {
+      const s = yield* setup({ failRecording: true });
+      yield* s.calendarSync.idle;
+      yield* TestClock.adjust(1_000);
+      yield* s.calendarSync.idle;
+      yield* TestClock.adjust(5 * minute);
+      yield* s.calendarSync.idle;
+      yield* TestClock.adjust(5 * minute - 1_000);
+      // One more run shows the batch did not change; then only the backstop runs.
+      expect(s.runs).toEqual([0, 1_000, 1_000 + 5 * minute]);
+    }),
+  );
 });
 
 function pendingProvider() {
@@ -125,46 +160,62 @@ function pendingProvider() {
 test("wakes during a provider request coalesce into one follow-up run", async () => {
   await connectCalendar(f.db, { userId: "alice", organizationId: f.orgA });
   const provider = pendingProvider();
-  const s = setup({ providers: provider.providers });
-  const stop = s.calendarSync.start();
-  try {
-    await provider.entered;
-    s.calendarSync.trigger();
-    s.calendarSync.trigger();
-    provider.release();
-    await s.calendarSync.idle();
-    expect(s.runs).toEqual([0, 0]);
-  } finally {
-    provider.release();
-    await stop();
-  }
+  await runTest(
+    Effect.gen(function* () {
+      const s = yield* setup({ providers: provider.providers });
+      try {
+        yield* Effect.promise(() => provider.entered);
+        yield* s.calendarSync.trigger;
+        yield* s.calendarSync.trigger;
+        provider.release();
+        yield* s.calendarSync.idle;
+        expect(s.runs).toEqual([0, 0]);
+      } finally {
+        provider.release();
+      }
+    }),
+  );
 });
 
 test("shutdown drains the active sync, cancels pending wakes, and starts no more work", async () => {
   const { calendar } = await connectCalendar(f.db, { userId: "alice", organizationId: f.orgA });
   const provider = pendingProvider();
-  const s = setup({ providers: provider.providers });
-  const stop = s.calendarSync.start();
-  await provider.entered;
-  s.calendarSync.trigger();
-  let stopped = false;
-  const stopping = stop().then(() => {
-    stopped = true;
-  });
-  try {
-    await Promise.resolve();
-    expect(stopped).toBe(false);
-  } finally {
-    provider.release();
-    await stopping;
-  }
-  const [saved] = await f.db
-    .select({ cursor: calendars.syncCursor })
-    .from(calendars)
-    .where(eq(calendars.entityId, calendar.entityId));
-  expect(saved.cursor).toBe("saved-cursor");
-  expect(s.clock.pending()).toEqual([]);
-  s.calendarSync.trigger();
-  await s.clock.advance(10 * minute);
-  expect(s.runs).toEqual([0]);
+  await runTest(
+    Effect.gen(function* () {
+      const s = yield* setup({ providers: provider.providers });
+      yield* Effect.promise(() => provider.entered);
+      yield* s.calendarSync.trigger;
+      let stopped = false;
+      const stopping = yield* s.stop.pipe(
+        Effect.tap(() =>
+          Effect.sync(() => {
+            stopped = true;
+          }),
+        ),
+        Effect.forkChild,
+      );
+      try {
+        yield* Effect.yieldNow;
+        expect(stopped).toBe(false);
+      } finally {
+        provider.release();
+      }
+      yield* Fiber.join(stopping);
+      const [saved] = yield* Effect.promise(() =>
+        f.db
+          .select({ cursor: calendars.syncCursor })
+          .from(calendars)
+          .where(eq(calendars.entityId, calendar.entityId)),
+      );
+      expect(saved.cursor).toBe("saved-cursor");
+      yield* TestClock.testClockWith((clock) =>
+        Effect.sync(() => {
+          expect(clock.stateUnsafe().sleeps).toEqual([]);
+        }),
+      );
+      yield* s.calendarSync.trigger;
+      yield* TestClock.adjust(10 * minute);
+      expect(s.runs).toEqual([0]);
+    }),
+  );
 });

@@ -10,23 +10,20 @@ import {
 import type { Database } from "@substrate/database/trusted";
 
 import type { CommittedPublisher } from "../../shared/committed";
-import { createWakeLoop, systemTimers, type Timers } from "../../shared/wake-loop";
 import type { CalendarProviders } from "./providers";
+import { startCalendarSyncLoop } from "./sync-loop";
 import { createCalendarSyncWorker } from "./sync-worker";
-import { Effect } from "effect";
+import { Clock, Effect } from "effect";
 
 const leaseMs = 5 * 60_000;
-/** Finds work that a lost wake or a gate change (an app or consent turned on) made due. */
-const calendarBackstopMs = 5 * 60_000;
 const endedMeetingBatch = 50;
 
-export function createCalendarSync(deps: {
+export const createCalendarSync = Effect.fn("createCalendarSync")(function* (deps: {
   db: Database;
   publish: CommittedPublisher;
   providers: CalendarProviders;
-  timers?: Timers;
 }) {
-  const { db, publish, providers, timers = systemTimers } = deps;
+  const { db, publish, providers } = deps;
   // A full batch of ended meetings may hide more. The same full batch again made no progress, so
   // it waits for the backstop instead of running again at once.
   let endedBatch = "";
@@ -43,13 +40,14 @@ export function createCalendarSync(deps: {
     claim: async () => publish(await claimCalendarSync(db, { leaseMs })),
     fetch: Effect.fn("CalendarSync.fetch")(function* (claim: CalendarSyncClaim) {
       const adapter = yield* providers.adapter(claim.provider);
+      const now = yield* Clock.currentTimeMillis;
       return yield* adapter.syncEvents(
         { userId: claim.ownerUserId, accountId: claim.credentialAccountId },
         {
           providerCalendarId: claim.providerCalendarId,
           syncCursor: claim.syncCursor,
           syncWindowStart: claim.syncWindowStart,
-          now: new Date(),
+          now: new Date(now),
         },
       );
     }),
@@ -74,13 +72,12 @@ export function createCalendarSync(deps: {
 
   // Runs when a sync is requested, when ended meetings are left over, and otherwise when the next
   // sync or meeting end is due.
-  const loop = createWakeLoop(
-    async () => {
-      await Effect.runPromise(worker);
-      const next = (await nextCalendarWorkAt(db, new Date(timers.now())))?.getTime();
-      return takeBacklog() ? timers.now() : next;
-    },
-    { backstopMs: calendarBackstopMs, timers },
+  return yield* startCalendarSyncLoop(
+    Effect.gen(function* () {
+      yield* worker;
+      const now = yield* Clock.currentTimeMillis;
+      const next = yield* Effect.tryPromise(() => nextCalendarWorkAt(db, new Date(now)));
+      return takeBacklog() ? now : next?.getTime();
+    }),
   );
-  return { start: () => loop.start(), trigger: () => loop.wake(), idle: () => loop.idle() };
-}
+});
