@@ -17,7 +17,10 @@ type Reply = { status?: number; body?: Json; headers?: Record<string, string> } 
 const url = "https://www.googleapis.com/calendar/v3/users/me/calendarList";
 const json = z.json();
 
-function client(replies: Reply[], options: { random?: () => number } = {}) {
+function client(
+  replies: Reply[],
+  options: { random?: () => number; refreshToken?: () => Promise<string> } = {},
+) {
   const requests: { url: string; init: RequestInit }[] = [];
   const sleeps: number[] = [];
   const fetch: GoogleFetch = async (target, init) => {
@@ -38,6 +41,7 @@ function client(replies: Reply[], options: { random?: () => number } = {}) {
       sleeps.push(ms);
     },
     random: options.random ?? (() => 0.5),
+    refreshToken: options.refreshToken,
   });
   return { google, requests, sleeps };
 }
@@ -193,12 +197,15 @@ describe("Google requests", () => {
     const headers = new Headers(requests[0]?.init.headers);
     expect(headers.get("authorization")).toBe("Bearer secret-token");
     expect(requests[0]?.init.method).toBe("GET");
+    expect(requests[0]?.init.redirect).toBe("error");
   });
 
   test("a response that does not match the caller's schema is rejected", async () => {
-    const { google } = client([{ body: { items: "not a list" } }]);
+    const { google, requests, sleeps } = client([{ body: { items: "not a list" } }]);
     const page = z.object({ items: z.array(z.string()) });
     expect(await failure(google.get(url, page))).toBeInstanceOf(z.ZodError);
+    expect(requests).toHaveLength(1);
+    expect(sleeps).toEqual([]);
   });
 
   test("post a JSON body", async () => {
@@ -255,6 +262,35 @@ describe("Google retries", () => {
     expect(await failure(google.get(url, json))).toMatchObject({ errorCode: "provider_http_500" });
     expect(requests).toHaveLength(googleMaxRetries + 1);
     expect(sleeps).toHaveLength(googleMaxRetries);
+  });
+
+  test("token refresh consumes an attempt without resetting the backoff or retry budget", async () => {
+    let refreshes = 0;
+    const { google, requests, sleeps } = client(
+      [{ status: 503 }, { status: 401 }, { status: 429 }, { status: 500 }, { body: {} }],
+      {
+        refreshToken: async () => {
+          refreshes++;
+          return "fresh";
+        },
+      },
+    );
+    expect(await failure(google.get(url, json))).toMatchObject({ errorCode: "provider_http_500" });
+    expect(requests).toHaveLength(4);
+    expect(sleeps).toEqual([375, 1500]);
+    expect(refreshes).toBe(1);
+    expect(new Headers(requests[2]?.init.headers).get("authorization")).toBe("Bearer fresh");
+  });
+
+  test("a first 401 on the last attempt can still refresh once", async () => {
+    const { google, requests, sleeps } = client(
+      [{ status: 503 }, { status: 503 }, { status: 503 }, { status: 401 }, { body: {} }],
+      { refreshToken: async () => "fresh" },
+    );
+    expect(await google.get(url, json)).toEqual({});
+    expect(requests).toHaveLength(5);
+    expect(sleeps).toEqual([375, 750, 1500]);
+    expect(new Headers(requests[4]?.init.headers).get("authorization")).toBe("Bearer fresh");
   });
 
   test("other failures are not retried", async () => {
