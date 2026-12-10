@@ -1,4 +1,4 @@
-import { projectCapabilities } from "@substrate/contracts/access/capabilities";
+import { taskCapabilities } from "@substrate/contracts/access/capabilities";
 import {
   taskPriorityValues,
   taskStatusValues,
@@ -150,7 +150,11 @@ function TaskInProject({
     );
 
   const archived = !!detail.project.archivedAt;
-  const editable = projectCapabilities({ level: detail.level, archived }).canEdit;
+  const { canEdit: editable, canDelete } = taskCapabilities({
+    level: detail.level,
+    archived: !!task.archivedAt,
+    projectArchived: archived,
+  });
   const description = taskRead.data?.description;
   const update = (
     fields: Partial<Pick<ProjectTask, "status" | "priority" | "assigneeActorEntityId" | "dueDate">>,
@@ -176,14 +180,14 @@ function TaskInProject({
         icon={ListTodo}
         onClose={onClose}
         onEdit={editable && description !== undefined ? () => setEditing(true) : undefined}
-        actions={
-          editable
-            ? [
-                { label: "Move to another project", onPress: () => setPicking("move") },
-                { label: "Delete task", destructive: true, onPress: () => setDeleting(true) },
-              ]
-            : []
-        }
+        actions={[
+          ...(editable
+            ? [{ label: "Move to another project", onPress: () => setPicking("move") }]
+            : []),
+          ...(canDelete
+            ? [{ label: "Delete task", destructive: true, onPress: () => setDeleting(true) }]
+            : []),
+        ]}
       />
       {archived ? (
         <Notice icon={Archive}>This task&apos;s project is archived and read-only.</Notice>

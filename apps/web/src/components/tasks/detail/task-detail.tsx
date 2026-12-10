@@ -1,4 +1,4 @@
-import { projectCapabilities } from "@substrate/contracts/access/capabilities";
+import { taskCapabilities } from "@substrate/contracts/access/capabilities";
 
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -95,10 +95,7 @@ export function TaskDetail({
 }) {
   const { organizationId } = useWorkspaceScope();
   const mobile = useMediaQuery("(max-width: 639px)");
-  const { resource, capabilities: projectAccess } = useLoadedProject(
-    organizationId,
-    projectEntityId,
-  );
+  const { resource } = useLoadedProject(organizationId, projectEntityId);
   const archive = useTaskArchive(organizationId);
   const detail = resource.data;
   const listed = detail?.tasks.find((candidate) => candidate.entityId === taskId);
@@ -152,10 +149,11 @@ export function TaskDetail({
   if (sectionsPending || descriptionPending) return <RecordDetailLoading label="task" />;
   // An archived task is read-only like a task in an archived project, until an editor restores it.
   const archived = isArchivedTask(task);
-  const { canEdit } = archived
-    ? projectCapabilities({ level: detail.level, archived: true })
-    : projectAccess;
-  const canArchive = projectAccess.canEdit;
+  const { canEdit, canArchive } = taskCapabilities({
+    level: detail.level,
+    archived,
+    projectArchived: !!detail.project.archivedAt,
+  });
   const updateTask = (patch: Partial<TaskDraft>) =>
     update.mutate(
       { taskEntityId: task.entityId, ...patch },

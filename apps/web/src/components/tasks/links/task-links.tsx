@@ -1,3 +1,4 @@
+import { taskCapabilities } from "@substrate/contracts/access/capabilities";
 import { taskLinkFormSchema } from "@substrate/contracts/tasks/forms";
 import {
   taskLinkRelations,
@@ -33,9 +34,13 @@ const initialRelation: TaskLinkRelation = "blocked_by";
 
 export function TaskLinks({ task }: { task: Task }) {
   const { organizationId } = useWorkspaceScope();
-  const { resource, capabilities } = useLoadedProject(organizationId, task.projectEntityId);
+  const { resource } = useLoadedProject(organizationId, task.projectEntityId);
   // An archived task takes no new links and keeps the ones it has until it is restored.
-  const canEdit = capabilities.canEdit && !isArchivedTask(task);
+  const { canEdit } = taskCapabilities({
+    level: resource.data?.level,
+    archived: isArchivedTask(task),
+    projectArchived: !!resource.data?.project.archivedAt,
+  });
   const write = useTasksMutation(organizationId);
   const [open, setOpen] = useState(false);
   const [removing, setRemoving] = useState<TaskRelation | null>(null);

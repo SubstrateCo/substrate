@@ -16,6 +16,20 @@ export function projectCapabilities(access: RecordAccess) {
   return { ...entityCapabilities(access), canArchive: atLeast(access.level, "owner") };
 }
 
+/** Editors may restore or delete an archived task, but an archived project blocks all changes. */
+export function taskCapabilities({
+  level,
+  archived,
+  projectArchived,
+}: RecordAccess & { projectArchived: boolean }) {
+  const canChange = !projectArchived && atLeast(level, "edit");
+  return {
+    canEdit: canChange && !archived,
+    canArchive: canChange,
+    canDelete: canChange,
+  };
+}
+
 /** Editors of a CRM record archive and restore it, and reassign responsibility while it is active. */
 export function crmRecordCapabilities(access: RecordAccess) {
   const capabilities = entityCapabilities(access);
