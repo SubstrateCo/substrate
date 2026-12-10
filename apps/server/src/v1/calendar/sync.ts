@@ -41,8 +41,9 @@ export function createCalendarSync(deps: {
     Awaited<ReturnType<typeof claimEndedMeetings>>[number]
   >({
     claim: async () => publish(await claimCalendarSync(db, { leaseMs })),
-    fetch: async (claim) =>
-      providers.adapter(claim.provider).syncEvents(
+    fetch: Effect.fn("CalendarSync.fetch")(function* (claim: CalendarSyncClaim) {
+      const adapter = yield* providers.adapter(claim.provider);
+      return yield* adapter.syncEvents(
         { userId: claim.ownerUserId, accountId: claim.credentialAccountId },
         {
           providerCalendarId: claim.providerCalendarId,
@@ -50,7 +51,8 @@ export function createCalendarSync(deps: {
           syncWindowStart: claim.syncWindowStart,
           now: new Date(),
         },
-      ),
+      );
+    }),
     commit: async (claim, result) => {
       await publish(await commitCalendarSync(db, { claim, result }));
     },

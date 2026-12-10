@@ -8,8 +8,14 @@ import {
 
 import type { ServerEnvironment } from "../../environment";
 import { googleAccessToken, type GoogleTokenSource } from "../../integrations/google";
-import { ProviderNotConfigured, ProviderNotImplemented } from "./errors";
+import {
+  ProviderNotConfigured,
+  ProviderNotImplemented,
+  type CalendarProviderError,
+} from "./errors";
 import { createGoogleCalendar } from "./google";
+import { Effect } from "effect";
+import type { z } from "zod";
 
 export interface CalendarAccountRef {
   userId: string;
@@ -17,7 +23,9 @@ export interface CalendarAccountRef {
 }
 
 export interface CalendarProviderAdapter {
-  listCalendars(account: CalendarAccountRef): Promise<ProviderCalendar[]>;
+  listCalendars(
+    account: CalendarAccountRef,
+  ): Effect.Effect<ProviderCalendar[], CalendarProviderError | z.ZodError>;
   syncEvents(
     account: CalendarAccountRef,
     input: {
@@ -26,12 +34,14 @@ export interface CalendarProviderAdapter {
       syncWindowStart: Date;
       now: Date;
     },
-  ): Promise<ProviderSyncResult>;
+  ): Effect.Effect<ProviderSyncResult, CalendarProviderError | z.ZodError>;
 }
 
 export interface CalendarProviders {
   configured: CalendarProvider[];
-  adapter(provider: CalendarProvider): CalendarProviderAdapter;
+  adapter(
+    provider: CalendarProvider,
+  ): Effect.Effect<CalendarProviderAdapter, ProviderNotConfigured | ProviderNotImplemented>;
 }
 
 export function createCalendarProviders(
@@ -52,10 +62,10 @@ export function createCalendarProviders(
     configured: calendarProviders.filter((provider) => adapters[provider] !== undefined),
     adapter(provider) {
       const adapter = adapters[provider];
-      if (adapter) return adapter;
+      if (adapter) return Effect.succeed(adapter);
       if (implementedCalendarProviders.some((implemented) => implemented === provider))
-        throw new ProviderNotConfigured();
-      throw new ProviderNotImplemented();
+        return Effect.fail(new ProviderNotConfigured());
+      return Effect.fail(new ProviderNotImplemented());
     },
   };
 }

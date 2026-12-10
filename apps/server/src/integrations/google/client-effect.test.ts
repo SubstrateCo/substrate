@@ -1,4 +1,4 @@
-import { createGoogleClientEffect } from "./client";
+import { createGoogleClient } from "./client";
 import { expect, test } from "bun:test";
 import { Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
@@ -15,7 +15,7 @@ test.each(["headers", "body"] as const)(
         let requests = 0;
         let completed = false;
         let signal: AbortSignal | undefined;
-        const google = createGoogleClientEffect({
+        const google = createGoogleClient({
           token: "secret-token",
           product: "calendar",
           fetch: async (_url, init) => {
@@ -63,7 +63,7 @@ test("interrupting an in-flight request aborts fetch without turning cancellatio
       let requests = 0;
       let completed = false;
       let signal: AbortSignal | undefined;
-      const google = createGoogleClientEffect({
+      const google = createGoogleClient({
         token: "secret-token",
         product: "calendar",
         fetch: async (_url, init) => {
@@ -97,7 +97,7 @@ test("interrupting a backoff prevents the next HTTP attempt", async () => {
   await Effect.runPromise(
     Effect.gen(function* () {
       let requests = 0;
-      const google = createGoogleClientEffect({
+      const google = createGoogleClient({
         token: "secret-token",
         product: "calendar",
         fetch: async () => {
@@ -119,7 +119,7 @@ test("Retry-After HTTP dates use the Effect clock and do not retry early", async
   await Effect.runPromise(
     Effect.gen(function* () {
       let requests = 0;
-      const google = createGoogleClientEffect({
+      const google = createGoogleClient({
         token: "secret-token",
         product: "calendar",
         random: () => 0.5,

@@ -37,7 +37,7 @@ function fixture(
   const log: Log = { committed: [], failed: [], recorded: [], failures: [] };
   const worker = createCalendarSyncWorker<string, string>({
     claim: async () => queue.shift() ?? null,
-    fetch: async () => synced,
+    fetch: () => Effect.succeed(synced),
     commit: async (claim) => {
       log.committed.push(claim);
     },
@@ -53,7 +53,7 @@ function fixture(
     },
     ...overrides,
   });
-  return { run: () => Effect.runPromise(worker), log, queue };
+  return { run: (signal?: AbortSignal) => Effect.runPromise(worker, { signal }), log, queue };
 }
 
 test("provider errors map to the calendar's failure outcome", () => {
@@ -85,11 +85,13 @@ test("provider errors map to the calendar's failure outcome", () => {
 test("a failing calendar is recorded and the rest of the batch still syncs", async () => {
   const { run, log } = fixture({
     queue: ["expired", "revoked", "crashed", "healthy"],
-    fetch: async (claim) => {
-      if (claim === "expired") throw new CalendarCursorExpired("provider_gone", "Expired.");
-      if (claim === "revoked") throw new CalendarAccessRequired("reauth_required", "Revoked.");
-      if (claim === "crashed") throw new Error("token=secret");
-      return synced;
+    fetch: (claim) => {
+      if (claim === "expired")
+        return Effect.fail(new CalendarCursorExpired("provider_gone", "Expired."));
+      if (claim === "revoked")
+        return Effect.fail(new CalendarAccessRequired("reauth_required", "Revoked."));
+      if (claim === "crashed") return Effect.die(new Error("token=secret"));
+      return Effect.succeed(synced);
     },
   });
   await run();
@@ -169,9 +171,7 @@ test("one run syncs at most 10 calendars and leaves the rest for another run", a
 test("a failure to save a provider failure ends the sync batch but still records meetings", async () => {
   const { run, log, queue } = fixture({
     queue: ["broken", "next"],
-    fetch: async () => {
-      throw new CalendarAccessRequired("reauth_required", "Revoked.");
-    },
+    fetch: () => Effect.fail(new CalendarAccessRequired("reauth_required", "Revoked.")),
     fail: async () => {
       throw new Error("Database unavailable");
     },
@@ -185,4 +185,26 @@ test("a failure to save a provider failure ends the sync batch but still records
     "Calendar sync failed: reauth_required.",
     "Calendar sync is unavailable; it will be retried.",
   ]);
+});
+
+test("interrupting a provider read neither commits nor records a provider failure", async () => {
+  const entered = Promise.withResolvers<void>();
+  const controller = new AbortController();
+  const { run, log, queue } = fixture({
+    queue: ["pending", "next"],
+    fetch: () => Effect.sync(() => entered.resolve()).pipe(Effect.andThen(Effect.never)),
+    claimEndedMeetings: async () => ["ended"],
+  });
+  const pending = run(controller.signal);
+  await entered.promise;
+  controller.abort();
+  const completed = await pending.then(
+    () => true,
+    () => false,
+  );
+  expect(completed).toBe(false);
+  expect(log.committed).toEqual([]);
+  expect(log.failed).toEqual([]);
+  expect(log.recorded).toEqual([]);
+  expect(queue).toEqual(["next"]);
 });

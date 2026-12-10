@@ -14,6 +14,7 @@ import type { CalendarProviders } from "./providers";
 import { createCalendarSync } from "./sync";
 import { expect, test } from "bun:test";
 import { eq, isNull } from "drizzle-orm";
+import { Effect } from "effect";
 
 const f = setupDatabase();
 const minute = 60_000;
@@ -102,14 +103,21 @@ function pendingProvider() {
   const release = Promise.withResolvers<void>();
   const providers: CalendarProviders = {
     configured: ["google"],
-    adapter: () => ({
-      listCalendars: async () => [],
-      syncEvents: async () => {
-        entered.resolve();
-        await release.promise;
-        return { fullSync: true, events: [], cancelledEventIds: [], nextCursor: "saved-cursor" };
-      },
-    }),
+    adapter: () =>
+      Effect.succeed({
+        listCalendars: () => Effect.succeed([]),
+        syncEvents: () =>
+          Effect.promise(async () => {
+            entered.resolve();
+            await release.promise;
+            return {
+              fullSync: true,
+              events: [],
+              cancelledEventIds: [],
+              nextCursor: "saved-cursor",
+            };
+          }),
+      }),
   };
   return { providers, entered: entered.promise, release: release.resolve };
 }

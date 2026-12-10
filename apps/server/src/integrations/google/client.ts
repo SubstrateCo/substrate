@@ -17,13 +17,8 @@ export type GoogleFetch = (url: string, init: RequestInit) => Promise<Response>;
 type GoogleJson = string | number | boolean | null | GoogleJson[] | { [key: string]: GoogleJson };
 
 export interface GoogleClient {
-  get<T>(url: string | URL, schema: z.ZodType<T>): Promise<T>;
-  /** Retries only rate limits: Google did not run a rate-limited request. */
-  post<T>(url: string | URL, body: GoogleJson, schema: z.ZodType<T>): Promise<T>;
-}
-
-export interface GoogleClientEffect {
   get<T>(url: string | URL, schema: z.ZodType<T>): Effect.Effect<T, GoogleError | z.ZodError>;
+  /** Retries only rate limits: Google did not run a rate-limited request. */
   post<T>(
     url: string | URL,
     body: GoogleJson,
@@ -124,14 +119,6 @@ function retryDelay(error: GoogleError, retry: number, random: () => number) {
 }
 
 export function createGoogleClient(options: GoogleClientOptions): GoogleClient {
-  const client = createGoogleClientEffect(options);
-  return {
-    get: (url, schema) => Effect.runPromise(client.get(url, schema)),
-    post: (url, body, schema) => Effect.runPromise(client.post(url, body, schema)),
-  };
-}
-
-export function createGoogleClientEffect(options: GoogleClientOptions): GoogleClientEffect {
   const { product, fetch: fetcher = fetch, refreshToken, sleep, random = Math.random } = options;
   let token = options.token;
 

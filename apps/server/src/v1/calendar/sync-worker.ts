@@ -2,6 +2,7 @@ import type { ProviderSyncResult } from "@substrate/contracts/calendar";
 
 import { CalendarAccessRequired, CalendarCursorExpired, CalendarProviderError } from "./errors";
 import { Effect, Result } from "effect";
+import type { z } from "zod";
 
 export interface SyncFailure {
   outcome: "retry" | "reauth_required" | "reset";
@@ -18,7 +19,7 @@ export function syncFailure(error: CalendarProviderError | undefined): SyncFailu
 
 export interface CalendarSyncDependencies<Claim, Meeting> {
   claim(): Promise<Claim | null>;
-  fetch(claim: Claim): Promise<ProviderSyncResult>;
+  fetch(claim: Claim): Effect.Effect<ProviderSyncResult, CalendarProviderError | z.ZodError>;
   commit(claim: Claim, result: ProviderSyncResult): Promise<void>;
   fail(claim: Claim, failure: SyncFailure): Promise<void>;
   claimEndedMeetings(): Promise<Meeting[]>;
@@ -38,10 +39,12 @@ export function createCalendarSyncWorker<Claim, Meeting>(
       const claim = yield* Effect.tryPromise(() => dependencies.claim());
       if (!claim) return;
       const result = yield* Effect.result(
-        Effect.tryPromise({
-          try: () => dependencies.fetch(claim),
-          catch: (error) => syncFailure(error instanceof CalendarProviderError ? error : undefined),
-        }),
+        Effect.suspend(() => dependencies.fetch(claim)).pipe(
+          Effect.mapError((error) =>
+            syncFailure(error instanceof CalendarProviderError ? error : undefined),
+          ),
+          Effect.catchDefect(() => Effect.fail(syncFailure(undefined))),
+        ),
       );
       if (Result.isFailure(result)) {
         yield* reportFailure(`Calendar sync failed: ${result.failure.errorCode}.`);

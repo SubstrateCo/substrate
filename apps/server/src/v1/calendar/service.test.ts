@@ -15,6 +15,7 @@ import {
 import type { CalendarProviderAdapter, CalendarProviders } from "./providers";
 import { createCalendarService } from "./service";
 import { expect, test } from "bun:test";
+import { Effect } from "effect";
 
 const calendarView = (providerCalendarId: string): CalendarView => ({
   entityId: `entity-${providerCalendarId}`,
@@ -52,16 +53,21 @@ function fixture(
   const connected: ProviderCalendar[][] = [];
   let triggers = 0;
   const adapter: CalendarProviderAdapter = {
-    listCalendars: async (requested) => {
-      providerRequests.push(requested);
-      if (options.listCalendars) return options.listCalendars(requested);
-      return [providerCalendar("primary", "Work"), providerCalendar("team", "Team")];
-    },
-    syncEvents: async () => {
-      throw new Error("Not used.");
-    },
+    listCalendars: (requested) =>
+      Effect.suspend(() => {
+        providerRequests.push(requested);
+        if (options.listCalendars) return options.listCalendars(requested);
+        return Effect.succeed([
+          providerCalendar("primary", "Work"),
+          providerCalendar("team", "Team"),
+        ]);
+      }),
+    syncEvents: () => Effect.die(new Error("Not used.")),
   };
-  const providers: CalendarProviders = { configured: ["google"], adapter: () => adapter };
+  const providers: CalendarProviders = {
+    configured: ["google"],
+    adapter: () => Effect.succeed(adapter),
+  };
   const scope = scopeFixture();
   const account: CalendarAccountView = {
     credentialAccountId: "account-1",
@@ -150,9 +156,7 @@ test("an account without calendar access asks the owner to reconnect", async () 
     new CalendarAccessRequired("reauth_required", "Revoked."),
   ]) {
     const rejected = fixture({
-      listCalendars: async () => {
-        throw failure;
-      },
+      listCalendars: () => Effect.fail(failure),
     });
     expect(await rejected.service.providerCalendars(rejected.scope, "account-1")).toMatchObject({
       success: false,
@@ -164,9 +168,7 @@ test("an account without calendar access asks the owner to reconnect", async () 
 test("a provider this server cannot use is unavailable input", async () => {
   for (const failure of [new ProviderNotConfigured(), new ProviderNotImplemented()]) {
     const unavailable = fixture({
-      listCalendars: async () => {
-        throw failure;
-      },
+      listCalendars: () => Effect.fail(failure),
     });
     expect(
       await unavailable.service.providerCalendars(unavailable.scope, "account-1"),
@@ -176,9 +178,8 @@ test("a provider this server cannot use is unavailable input", async () => {
 
 test("any other provider failure stays unexpected", async () => {
   const failing = fixture({
-    listCalendars: async () => {
-      throw new CalendarProviderFailure("provider_http_503", "The Google request failed.");
-    },
+    listCalendars: () =>
+      Effect.fail(new CalendarProviderFailure("provider_http_503", "The Google request failed.")),
   });
   expect(await failing.service.providerCalendars(failing.scope, "account-1")).toMatchObject({
     success: false,
