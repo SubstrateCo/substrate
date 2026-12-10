@@ -69,7 +69,7 @@ export function HeaderActivity({ agents: entries }: { agents: readonly HeaderAge
         }))}
         size="sm"
       />
-      <span className="whitespace-nowrap tabular-nums">{label}</span>
+      <span className="whitespace-nowrap tabular-nums">{agents.length} active</span>
     </span>
   );
   return (
