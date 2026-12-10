@@ -36,18 +36,21 @@ function fixture(
   const queue = [...(overrides.queue ?? [])];
   const log: Log = { committed: [], failed: [], recorded: [], failures: [] };
   const worker = createCalendarSyncWorker<string, string>({
-    claim: async () => queue.shift() ?? null,
+    claim: () => Effect.sync(() => queue.shift() ?? null),
     fetch: () => Effect.succeed(synced),
-    commit: async (claim) => {
-      log.committed.push(claim);
-    },
-    fail: async (claim, failure) => {
-      log.failed.push({ claim, ...failure });
-    },
-    claimEndedMeetings: async () => [],
-    recordMeeting: async (meeting) => {
-      log.recorded.push(meeting);
-    },
+    commit: (claim) =>
+      Effect.sync(() => {
+        log.committed.push(claim);
+      }),
+    fail: (claim, failure) =>
+      Effect.sync(() => {
+        log.failed.push({ claim, ...failure });
+      }),
+    claimEndedMeetings: () => Effect.succeed([]),
+    recordMeeting: (meeting) =>
+      Effect.sync(() => {
+        log.recorded.push(meeting);
+      }),
     reportFailure: (message) => {
       log.failures.push(message);
     },
@@ -107,9 +110,11 @@ test("a failing calendar is recorded and the rest of the batch still syncs", asy
 test("a failed commit does not record a provider failure or stop the batch", async () => {
   const { run, log } = fixture({
     queue: ["lost", "next"],
-    commit: async (claim) => {
-      if (claim === "lost") throw new Error("Database unavailable");
-      log.committed.push(claim);
+    commit: (claim) => {
+      if (claim === "lost") return Effect.fail(new Error("Database unavailable"));
+      return Effect.sync(() => {
+        log.committed.push(claim);
+      });
     },
   });
   await run();
@@ -122,16 +127,20 @@ test("ended meetings are recorded after syncing, and one failure does not stop t
   const order: string[] = [];
   const { run, log } = fixture({
     queue: ["calendar"],
-    commit: async () => {
-      order.push("commit");
-    },
-    claimEndedMeetings: async () => {
-      order.push("meetings");
-      return ["broken", "ended"];
-    },
-    recordMeeting: async (meeting) => {
-      if (meeting === "broken") throw new Error("Constraint failed");
-      log.recorded.push(meeting);
+    commit: () =>
+      Effect.sync(() => {
+        order.push("commit");
+      }),
+    claimEndedMeetings: () =>
+      Effect.sync(() => {
+        order.push("meetings");
+        return ["broken", "ended"];
+      }),
+    recordMeeting: (meeting) => {
+      if (meeting === "broken") return Effect.fail(new Error("Constraint failed"));
+      return Effect.sync(() => {
+        log.recorded.push(meeting);
+      });
     },
   });
   await run();
@@ -143,11 +152,8 @@ test("ended meetings are recorded after syncing, and one failure does not stop t
 test("a failed claim still runs the meeting step and does not block later runs", async () => {
   let fail = true;
   const { run, log } = fixture({
-    claim: async () => {
-      if (fail) throw new Error("Database unavailable");
-      return null;
-    },
-    claimEndedMeetings: async () => ["ended"],
+    claim: () => (fail ? Effect.fail(new Error("Database unavailable")) : Effect.succeed(null)),
+    claimEndedMeetings: () => Effect.succeed(["ended"]),
   });
   await run();
   expect(log.recorded).toEqual(["ended"]);
@@ -172,10 +178,8 @@ test("a failure to save a provider failure ends the sync batch but still records
   const { run, log, queue } = fixture({
     queue: ["broken", "next"],
     fetch: () => Effect.fail(new CalendarAccessRequired("reauth_required", "Revoked.")),
-    fail: async () => {
-      throw new Error("Database unavailable");
-    },
-    claimEndedMeetings: async () => ["ended"],
+    fail: () => Effect.fail(new Error("Database unavailable")),
+    claimEndedMeetings: () => Effect.succeed(["ended"]),
   });
   await run();
   expect(queue).toEqual(["next"]);
@@ -193,7 +197,7 @@ test("interrupting a provider read neither commits nor records a provider failur
   const { run, log, queue } = fixture({
     queue: ["pending", "next"],
     fetch: () => Effect.sync(() => entered.resolve()).pipe(Effect.andThen(Effect.never)),
-    claimEndedMeetings: async () => ["ended"],
+    claimEndedMeetings: () => Effect.succeed(["ended"]),
   });
   const pending = run(controller.signal);
   await entered.promise;

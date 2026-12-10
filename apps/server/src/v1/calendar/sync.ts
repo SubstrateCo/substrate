@@ -1,12 +1,5 @@
-import {
-  claimCalendarSync,
-  claimEndedMeetings,
-  commitCalendarSync,
-  failCalendarSync,
-  nextCalendarWorkAt,
-  recordMeetingInteractions,
-  type CalendarSyncClaim,
-} from "@substrate/database/calendar";
+import type { Committed } from "@substrate/database";
+import { createCalendarSyncRepository, type CalendarSyncClaim } from "@substrate/database/calendar";
 import type { Database } from "@substrate/database/trusted";
 
 import type { CommittedPublisher } from "../../shared/committed";
@@ -24,6 +17,9 @@ export const createCalendarSync = Effect.fn("createCalendarSync")(function* (dep
   providers: CalendarProviders;
 }) {
   const { db, publish, providers } = deps;
+  const repository = createCalendarSyncRepository(db);
+  const publishCommitted = <T>(committed: Committed<T>) =>
+    Effect.tryPromise(() => publish(committed));
   // A full batch of ended meetings may hide more. The same full batch again made no progress, so
   // it waits for the backstop instead of running again at once.
   let endedBatch = "";
@@ -35,9 +31,9 @@ export const createCalendarSync = Effect.fn("createCalendarSync")(function* (dep
   };
   const worker = createCalendarSyncWorker<
     CalendarSyncClaim,
-    Awaited<ReturnType<typeof claimEndedMeetings>>[number]
+    Effect.Success<ReturnType<typeof repository.claimEndedMeetings>>[number]
   >({
-    claim: async () => publish(await claimCalendarSync(db, { leaseMs })),
+    claim: () => repository.claim({ leaseMs }).pipe(Effect.flatMap(publishCommitted)),
     fetch: Effect.fn("CalendarSync.fetch")(function* (claim: CalendarSyncClaim) {
       const adapter = yield* providers.adapter(claim.provider);
       const now = yield* Clock.currentTimeMillis;
@@ -51,22 +47,21 @@ export const createCalendarSync = Effect.fn("createCalendarSync")(function* (dep
         },
       );
     }),
-    commit: async (claim, result) => {
-      await publish(await commitCalendarSync(db, { claim, result }));
-    },
-    fail: async (claim, { outcome, errorCode }) => {
-      await publish(await failCalendarSync(db, { claim, outcome, errorCode }));
-    },
-    claimEndedMeetings: async () => {
-      const meetings = await claimEndedMeetings(db, { limit: endedMeetingBatch });
+    commit: (claim, result) =>
+      repository.commit({ claim, result }).pipe(Effect.flatMap(publishCommitted), Effect.asVoid),
+    fail: (claim, { outcome, errorCode }) =>
+      repository
+        .fail({ claim, outcome, errorCode })
+        .pipe(Effect.flatMap(publishCommitted), Effect.asVoid),
+    claimEndedMeetings: Effect.fn("CalendarSync.claimEndedMeetings")(function* () {
+      const meetings = yield* repository.claimEndedMeetings({ limit: endedMeetingBatch });
       const batch = meetings.map((meeting) => meeting.eventEntityId).join();
       backlog = meetings.length >= endedMeetingBatch && batch !== endedBatch;
       endedBatch = batch;
       return meetings;
-    },
-    recordMeeting: async (meeting) => {
-      await publish(await recordMeetingInteractions(db, meeting));
-    },
+    }),
+    recordMeeting: (meeting) =>
+      repository.recordMeeting(meeting).pipe(Effect.flatMap(publishCommitted), Effect.asVoid),
     reportFailure: (message) => console.warn(message),
   });
 
@@ -75,9 +70,8 @@ export const createCalendarSync = Effect.fn("createCalendarSync")(function* (dep
   return yield* startCalendarSyncLoop(
     Effect.gen(function* () {
       yield* worker;
-      const now = yield* Clock.currentTimeMillis;
-      const next = yield* Effect.tryPromise(() => nextCalendarWorkAt(db, new Date(now)));
-      return takeBacklog() ? now : next?.getTime();
+      const next = yield* repository.nextWorkAt();
+      return takeBacklog() ? yield* Clock.currentTimeMillis : next?.getTime();
     }),
   );
 });

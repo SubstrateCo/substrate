@@ -44,8 +44,20 @@ const setup = Effect.fnUntraced(function* ({
   const calendarSync = yield* createCalendarSync({
     db,
     publish: async <T>(committed: Committed<T>) => committed.result,
-    // SAFETY: Without a provider override, no calendar is due in these tests.
-    providers: providers ?? ({} as CalendarProviders),
+    providers: providers ?? {
+      configured: ["google"],
+      adapter: () =>
+        Effect.succeed({
+          listCalendars: () => Effect.succeed([]),
+          syncEvents: () =>
+            Effect.succeed({
+              fullSync: true,
+              events: [],
+              cancelledEventIds: [],
+              nextCursor: "cursor",
+            }),
+        }),
+    },
   }).pipe(Effect.provideService(Scope.Scope, scope));
   return { runs, calendarSync, start, stop: Scope.close(scope, Exit.void) };
 });

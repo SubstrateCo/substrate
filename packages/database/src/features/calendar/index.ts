@@ -9,3 +9,4 @@ export {
   type CalendarSyncFailure,
 } from "./sync";
 export { claimEndedMeetings, recordMeetingInteractions } from "./completion/completion";
+export { createCalendarSyncRepository, CalendarSyncPersistenceError } from "./sync-repository";

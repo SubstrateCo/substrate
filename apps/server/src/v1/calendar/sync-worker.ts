@@ -18,12 +18,12 @@ export function syncFailure(error: CalendarProviderError | undefined): SyncFailu
 }
 
 export interface CalendarSyncDependencies<Claim, Meeting> {
-  claim(): Promise<Claim | null>;
+  claim(): Effect.Effect<Claim | null, unknown>;
   fetch(claim: Claim): Effect.Effect<ProviderSyncResult, CalendarProviderError | z.ZodError>;
-  commit(claim: Claim, result: ProviderSyncResult): Promise<void>;
-  fail(claim: Claim, failure: SyncFailure): Promise<void>;
-  claimEndedMeetings(): Promise<Meeting[]>;
-  recordMeeting(meeting: Meeting): Promise<void>;
+  commit(claim: Claim, result: ProviderSyncResult): Effect.Effect<void, unknown>;
+  fail(claim: Claim, failure: SyncFailure): Effect.Effect<void, unknown>;
+  claimEndedMeetings(): Effect.Effect<Meeting[], unknown>;
+  recordMeeting(meeting: Meeting): Effect.Effect<void, unknown>;
   reportFailure(message: string): void;
 }
 
@@ -36,7 +36,7 @@ export function createCalendarSyncWorker<Claim, Meeting>(
 
   const syncCalendars = Effect.gen(function* () {
     for (let i = 0; i < calendarSyncBatch; i++) {
-      const claim = yield* Effect.tryPromise(() => dependencies.claim());
+      const claim = yield* dependencies.claim();
       if (!claim) return;
       const result = yield* Effect.result(
         Effect.suspend(() => dependencies.fetch(claim)).pipe(
@@ -48,23 +48,29 @@ export function createCalendarSyncWorker<Claim, Meeting>(
       );
       if (Result.isFailure(result)) {
         yield* reportFailure(`Calendar sync failed: ${result.failure.errorCode}.`);
-        yield* Effect.tryPromise(() => dependencies.fail(claim, result.failure));
+        yield* dependencies.fail(claim, result.failure);
         continue;
       }
-      yield* Effect.tryPromise(() => dependencies.commit(claim, result.success)).pipe(
-        Effect.catch(() => reportFailure("Calendar sync could not be saved; it will be retried.")),
-      );
+      yield* dependencies
+        .commit(claim, result.success)
+        .pipe(
+          Effect.catch(() =>
+            reportFailure("Calendar sync could not be saved; it will be retried."),
+          ),
+        );
     }
   });
 
   const recordMeetings = Effect.gen(function* () {
-    const meetings = yield* Effect.tryPromise(() => dependencies.claimEndedMeetings());
+    const meetings = yield* dependencies.claimEndedMeetings();
     yield* Effect.forEach(
       meetings,
       (meeting) =>
-        Effect.tryPromise(() => dependencies.recordMeeting(meeting)).pipe(
-          Effect.catch(() => reportFailure("A meeting interaction failed; it will be retried.")),
-        ),
+        dependencies
+          .recordMeeting(meeting)
+          .pipe(
+            Effect.catch(() => reportFailure("A meeting interaction failed; it will be retried.")),
+          ),
       { concurrency: 1, discard: true },
     );
   });
