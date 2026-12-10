@@ -21,6 +21,7 @@ import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
 import { projectArchivedOptions } from "@/queries/tasks/options";
+import { useTaskIntent } from "@/queries/tasks/use-task-intent";
 import { cn } from "cn";
 import { Archive, RotateCcw } from "lucide-react";
 
@@ -38,6 +39,7 @@ export function ArchivedTaskList({
   onSelect: (id: string) => void;
 }) {
   const { organizationId } = useWorkspaceScope();
+  const intent = useTaskIntent(organizationId);
   const archive = useTaskArchive(organizationId);
   // The project detail lists open tasks; archived ones load here, newest first, a page at a time.
   const archivedOptions = projectArchivedOptions(organizationId, detail.project.entityId);
@@ -53,6 +55,7 @@ export function ArchivedTaskList({
   );
   return (
     <section
+      {...intent}
       aria-label="Archived tasks"
       className="@container flex min-h-0 min-w-0 flex-1 flex-col"
     >
@@ -159,6 +162,7 @@ function ArchivedTaskRow({
       <TaskStatusMenu status={task.status} title={task.title} />
       <Pressable
         focus="inset"
+        data-task-intent={task.entityId}
         aria-current={selected || undefined}
         onClick={onSelect}
         // oxlint-disable-next-line shadcn/require-static-classes -- The static row layout shared with the task list, so archived rows line up with active ones.

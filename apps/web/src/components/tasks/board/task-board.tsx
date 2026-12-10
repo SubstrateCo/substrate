@@ -217,6 +217,7 @@ function TaskBoardCard({
     >
       <ActionTooltip label={task.title}>
         <Pressable
+          data-task-intent={task.entityId}
           aria-label={`Open ${task.title}`}
           aria-current={selected || undefined}
           onClick={onSelect}

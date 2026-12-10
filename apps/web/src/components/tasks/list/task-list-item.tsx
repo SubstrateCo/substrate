@@ -135,6 +135,7 @@ export function TaskListItem({
       />
       <Pressable
         focus="inset"
+        data-task-intent={task.entityId}
         aria-current={selected || undefined}
         onClick={onSelect}
         // oxlint-disable-next-line shadcn/require-static-classes -- A static layout string shared with the loading rows in project-layout.tsx, so the skeleton lines up with the row.
