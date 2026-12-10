@@ -107,6 +107,7 @@ test("closing the task-link picker aborts even an empty browse query", async ({
   const { page } = user;
   await visit(user, undefined, "/tasks", { projectId: work.entityId, taskId: task.id });
   // The task detail renders before the clock stops, so a paused timer cannot hold it back.
+  await page.getByRole("button", { name: "Add to task", exact: true }).click();
   const link = page.getByRole("button", { name: "Link a task", exact: true });
   await expect(link).toBeVisible();
   await pauseClock(page);
