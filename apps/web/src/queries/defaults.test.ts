@@ -26,7 +26,7 @@ async function readsUntilFailure(error: Error) {
 }
 
 test("a denied, missing or invalid read is sent once", async () => {
-  for (const status of [400, 403, 404, 409]) {
+  for (const status of [400, 403, 404, 409, 429, 503]) {
     const error = new ApiError("NOT_FOUND", "Not found.", status);
     expect(await readsUntilFailure(error)).toEqual({ reads: 1, failure: error });
   }
@@ -34,12 +34,11 @@ test("a denied, missing or invalid read is sent once", async () => {
   expect(await readsUntilFailure(denied)).toEqual({ reads: 1, failure: denied });
 });
 
-test("a network, server, timeout or rate-limit failure is read once more", async () => {
+test("a network, server or timeout failure is read once more", async () => {
   for (const error of [
     new NetworkError(new TypeError("fetch failed")),
     new ApiError("INTERNAL_ERROR", "Failed.", 500),
     new ApiError("INTERNAL_ERROR", "Timed out.", 408),
-    new ApiError("RATE_LIMITED", "Slow down.", 429),
   ])
     expect(await readsUntilFailure(error)).toEqual({ reads: 2, failure: error });
 });

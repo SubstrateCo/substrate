@@ -340,6 +340,24 @@ test("an outage while loading messages retries later with backoff, without askin
   expect(f.turns()).toEqual([]);
 });
 
+test.each(["RATE_LIMITED", "SERVICE_UNAVAILABLE"])(
+  "server admission %s waits for the cooldown instead of failing the turn",
+  async (code) => {
+    const f = await started();
+    f.hooks.command = (command) =>
+      command.type === "open"
+        ? Promise.reject(Object.assign(new Error("Try later"), { code, retryAfterSeconds: 30 }))
+        : undefined;
+    const sent = await f.message();
+    expect(f.hostCalls("retryLater").map((call) => call.body)).toEqual([
+      { attempt: 1, delayMs: 30_000 },
+    ]);
+    expect(f.status(sent.turnId)).toBe("running");
+    expect(f.finished(sent.turnId)).toBeUndefined();
+    expect(f.turns()).toEqual([]);
+  },
+);
+
 test("a harness that is not connected after the start keeps the turn and retries its start", async () => {
   const f = await started();
   let fail = true;

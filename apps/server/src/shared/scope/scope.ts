@@ -3,6 +3,8 @@ import type { createRepositories } from "@substrate/database";
 
 import type { AuthSessionAPI } from "../../auth/session-api";
 import { respond } from "../http";
+import { userLimit } from "../rate-limit/http";
+import type { RateLimiter } from "../rate-limit/types";
 import { ServiceError, serviceResult } from "../service-result";
 import type {
   AuthSession,
@@ -14,7 +16,7 @@ import type {
   WorkspaceScope,
 } from "./types";
 import { requireVerified, requireWorkspace } from "./workspace";
-import type { Env, ValidationTargets } from "hono";
+import type { Context, Env, Input, ValidationTargets } from "hono";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 
@@ -23,18 +25,27 @@ type Repositories = Pick<
   "forSession" | "forVerifiedOwner" | "forOwnerDevices" | "forDeviceSession"
 >;
 export type ScopeEnv<S = WorkspaceScope> = Env & {
-  Variables: { scope: S; session?: AuthSession };
+  Variables: { scope: S; session?: AuthSession; rateLimitChecked?: boolean };
 };
 
 export interface ScopeDependencies {
   api: AuthSessionAPI;
   repositories: Repositories;
+  rateLimiter: RateLimiter;
 }
 
 type ScopeInput = { organizationId?: string; installationId?: string; expectedUserId?: string };
 type ValidatedScopeInput = { out: Record<keyof ValidationTargets, ScopeInput> };
 
 export function createScopes(deps: ScopeDependencies) {
+  async function admitUser<S, I extends Input>(
+    c: Context<ScopeEnv<S>, string, I>,
+    session: AuthSession | null,
+  ) {
+    if (!session || c.get("rateLimitChecked")) return;
+    await userLimit(deps.rateLimiter, c, session.user.id);
+    c.set("rateLimitChecked", true);
+  }
   function identity(headers: Headers, result: AuthSession | null): IdentityScope {
     const session = requireVerified(result);
     const installationId = z.uuid().safeParse(headers.get(desktopInstallationHeader)).data;
@@ -103,6 +114,7 @@ export function createScopes(deps: ScopeDependencies) {
       const input = target ? c.req.valid(target) : {};
       const result = await serviceResult(async () => {
         const session = c.get("session") ?? (await readSession(c.req.raw.headers));
+        await admitUser(c, session);
         if (input.expectedUserId && session && input.expectedUserId !== session.user.id)
           throw new ServiceError("FORBIDDEN", "The signed-in account changed.");
         return resolve(c.req.raw.headers, input, session);
@@ -115,15 +127,17 @@ export function createScopes(deps: ScopeDependencies) {
   return {
     operator: () =>
       createMiddleware<ScopeEnv<IdentityScope>>(async (c, next) => {
-        const result = await serviceResult(async () =>
-          identity(
+        const result = await serviceResult(async () => {
+          const scope = identity(
             c.req.raw.headers,
             await deps.api.getSession({
               headers: c.req.raw.headers,
               query: { disableRefresh: true, disableCookieCache: true },
             }),
-          ),
-        );
+          );
+          await admitUser(c, scope.session);
+          return scope;
+        });
         if (!result.success) return respond(c, result);
         c.set("scope", result.data);
         await next();
@@ -134,9 +148,11 @@ export function createScopes(deps: ScopeDependencies) {
      */
     authenticated: () =>
       createMiddleware<ScopeEnv<unknown>>(async (c, next) => {
-        const result = await serviceResult(async () =>
-          requireVerified(await readSession(c.req.raw.headers)),
-        );
+        const result = await serviceResult(async () => {
+          const session = requireVerified(await readSession(c.req.raw.headers));
+          await admitUser(c, session);
+          return session;
+        });
         if (!result.success) return respond(c, result);
         c.set("session", result.data);
         await next();

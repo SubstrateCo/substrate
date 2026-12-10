@@ -1,3 +1,5 @@
+import { ApiError } from "@substrate/contracts/http-result";
+
 import { focusManager, onlineManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import { queryDefaults } from "./defaults";
@@ -9,6 +11,35 @@ import { expect, test } from "bun:test";
 
 const scope = { userId: "user-1", organizationId: "org-1" };
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+test("admission denials do not retry reads during the server cooldown", async () => {
+  for (const status of [429, 503]) {
+    const client = new QueryClient({ defaultOptions: queryDefaults });
+    let reads = 0;
+    const error = new ApiError(
+      status === 429 ? "RATE_LIMITED" : "SERVICE_UNAVAILABLE",
+      "Try again later.",
+      status,
+      { retryAfterSeconds: 20 },
+    );
+    try {
+      expect(
+        await client
+          .query({
+            queryKey: ["limited"],
+            queryFn: async () => {
+              reads++;
+              throw error;
+            },
+          })
+          .catch((cause) => cause),
+      ).toBe(error);
+      expect(reads).toBe(1);
+    } finally {
+      client.clear();
+    }
+  }
+});
 
 test("returning to the app reads each active query once, through the realtime ready recheck", async () => {
   const client = new QueryClient({

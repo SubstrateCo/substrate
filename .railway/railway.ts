@@ -54,6 +54,7 @@ export default defineRailway(() => {
       FRONTEND_ORIGINS: `https://${adminHost}`,
       DATABASE_URL: db.env.DATABASE_URL,
       VALKEY_URL: cache.env.REDIS_URL,
+      SUBSTRATE_CLIENT_IP_SOURCE: "railway",
       S3_ENDPOINT: "${{storage.ENDPOINT}}",
       S3_REGION: "${{storage.REGION}}",
       S3_BUCKET: "${{storage.BUCKET}}",

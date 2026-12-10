@@ -7,13 +7,15 @@ import { executeInterfaceCall } from "@substrate/database/interfaces";
 import type { Database } from "@substrate/database/trusted";
 
 import type { CommittedPublisher } from "../../shared/committed";
+import { admit, admitTool } from "../../shared/rate-limit/admission";
+import { ratePolicies } from "../../shared/rate-limit/policies";
+import type { RateLimiter } from "../../shared/rate-limit/types";
 import type { WorkspaceScope } from "../../shared/scope/types";
-import { ServiceError, serviceResult } from "../../shared/service-result";
+import { serviceResult } from "../../shared/service-result";
 import type { ObjectStorage } from "../../storage/types";
 import { storageFileReader } from "../files/agent-file-reader";
 import type { ImageCodec } from "../files/images/codec";
 import { validateWorkspaceToolCall } from "../mcp/validation";
-import { createCallBudget } from "./budget";
 import { requireRunnableInterface } from "./scripts";
 import type { z } from "zod";
 
@@ -22,10 +24,9 @@ export function createInterfacesService(deps: {
   publish: CommittedPublisher;
   storage: ObjectStorage;
   images: ImageCodec;
+  rateLimiter: RateLimiter;
 }) {
   const reader = storageFileReader(deps.storage, deps.images);
-  const reads = createCallBudget({ capacity: 120, refillPerSecond: 2 });
-  const writes = createCallBudget({ capacity: 30, refillPerSecond: 0.5 });
   return {
     list: (scope: WorkspaceScope) => serviceResult(() => scope.repositories.interfaces.list()),
     get: (scope: WorkspaceScope, input: z.output<typeof interfaceRequest>) =>
@@ -63,14 +64,14 @@ export function createInterfacesService(deps: {
     /** Runs one tool call from an interface script, as the signed-in viewer. */
     call: (scope: WorkspaceScope, input: InterfaceCall) =>
       serviceResult(async () => {
-        const key = `${scope.organizationId}:${scope.userId}:${input.interfaceId}`;
-        const budget = isInterfaceWriteTool(input.tool) ? writes : reads;
-        const taken = budget.take(key);
-        if (!taken.allowed)
-          throw new ServiceError(
-            "RATE_LIMITED",
-            `This interface is making too many calls. Try again in ${taken.retryAfterSeconds} s.`,
-          );
+        await admit(
+          deps.rateLimiter,
+          isInterfaceWriteTool(input.tool)
+            ? ratePolicies.interfaceWrites
+            : ratePolicies.interfaceReads,
+          [scope.organizationId, scope.userId, input.interfaceId],
+        );
+        await admitTool(deps.rateLimiter, scope.userId, input.tool, input.input);
         const { organizationId, userId } = scope;
         validateWorkspaceToolCall(input.tool, input.input);
         return deps.publish(

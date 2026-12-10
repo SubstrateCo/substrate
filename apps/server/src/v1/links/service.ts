@@ -1,23 +1,23 @@
 import { publicFailure, success } from "@substrate/contracts/result";
 
+import { ratePolicies } from "../../shared/rate-limit/policies";
+import type { RateLimiter } from "../../shared/rate-limit/types";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { readPublicPageTitle } from "./page-title";
 import { createHash } from "node:crypto";
 
-export function createLinkMetadataService(
-  options: {
-    /** Off in test stacks: every link then has no title, as for a page without one. */
-    fetchTitles?: boolean;
-    read?: (href: string) => Promise<string | null>;
-    now?: () => number;
-  } = {},
-) {
+export function createLinkMetadataService(options: {
+  /** Off in test stacks: every link then has no title, as for a page without one. */
+  fetchTitles?: boolean;
+  read?: (href: string) => Promise<string | null>;
+  now?: () => number;
+  rateLimiter: RateLimiter;
+}) {
   const fetchTitles = options.fetchTitles ?? true;
   const read = options.read ?? readPublicPageTitle;
   const now = options.now ?? Date.now;
   const cache = new Map<string, { expires: number; title: string | null }>();
   const pending = new Map<string, Promise<string | null>>();
-  const users = new Map<string, { start: number; count: number }>();
   /** One link's title, through the cache, the per-user quota and the limit on pages fetched at once. */
   async function metadata(
     scope: Pick<WorkspaceScope, "userId" | "organizationId">,
@@ -30,17 +30,22 @@ export function createLinkMetadataService(
     const key = createHash("sha256").update(`${scope.organizationId}\0${href}`).digest("hex");
     const cached = cache.get(key);
     if (cached && cached.expires > time) return success({ title: cached.title });
-    for (const [id, state] of users) if (time - state.start >= 60_000) users.delete(id);
-    let user = users.get(scope.userId);
-    if (!user) {
-      if (users.size >= 10_000)
-        return publicFailure("RATE_LIMITED", "Link titles are temporarily unavailable.");
-      user = { start: time, count: 0 };
-      users.set(scope.userId, user);
-    }
-    if (user.count >= 120 || (!pending.has(key) && pending.size >= 32))
+    if (!pending.has(key) && pending.size >= 32)
       return publicFailure("RATE_LIMITED", "Link titles are temporarily unavailable.");
-    user.count++;
+    try {
+      const decision = await options.rateLimiter.consume(ratePolicies.linkTitles, [scope.userId]);
+      if (!decision.allowed) {
+        const result = publicFailure("RATE_LIMITED", "Link titles are temporarily unavailable.");
+        result.error.retryAfterSeconds = decision.retryAfterSeconds;
+        return result;
+      }
+    } catch {
+      // Optional previews degrade to plain links during a limiter outage.
+      return success({ title: null });
+    }
+    // Admission is asynchronous: recheck the local concurrency cap before starting work.
+    if (!pending.has(key) && pending.size >= 32)
+      return publicFailure("RATE_LIMITED", "Link titles are temporarily unavailable.");
     let work = pending.get(key);
     if (!work) {
       work = read(href)

@@ -8,6 +8,7 @@ import type { Database } from "@substrate/database/trusted";
 import { createApp, type AppDependencies } from "./app";
 import { sessionFixture } from "./auth/test-support";
 import { createServices } from "./services";
+import { allowRateLimiter } from "./shared/rate-limit/test-support";
 import { createScopes, type ScopeDependencies } from "./shared/scope/scope";
 import type { UserScope, WorkspaceScope } from "./shared/scope/types";
 import type { ObjectStorage } from "./storage/types";
@@ -37,6 +38,7 @@ export function createTestScopes(
   const scope = scopeFixture();
   const { repositories, ...dependencies } = overrides;
   return createScopes({
+    rateLimiter: allowRateLimiter,
     api: {
       getSession: async () => scope.session,
       getActiveMemberRole: async () => ({ role: "owner" }),
@@ -58,6 +60,7 @@ export function createTestScopes(
 
 export function createTestServices() {
   return createServices({
+    rateLimiter: allowRateLimiter,
     // SAFETY: Construction does no I/O. Tests replace services or repositories before calling them.
     db: {} as Database,
     // SAFETY: As above; calls that reach the database replace this sentinel.
@@ -100,6 +103,7 @@ export function createTestServices() {
 export function appFixture(): AppDependencies {
   return {
     auth: { handler: async () => new Response(null, { status: 404 }) },
+    rateLimiter: allowRateLimiter,
     services: createTestServices(),
     scopes: createTestScopes(),
     trustedOrigins: ["http://localhost:3000"],

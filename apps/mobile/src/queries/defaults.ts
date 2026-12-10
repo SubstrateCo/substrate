@@ -1,3 +1,5 @@
+import { ApiError } from "@substrate/contracts/http-result";
+
 import type { DefaultOptions } from "@tanstack/react-query";
 
 import { CompatibilityBlockedError } from "../api/compatibility-state";
@@ -10,7 +12,9 @@ export const queryDefaults = {
   queries: {
     staleTime: 15_000,
     retry: (failureCount, error) =>
-      !(error instanceof CompatibilityBlockedError) && failureCount < 1,
+      !(error instanceof CompatibilityBlockedError) &&
+      !(error instanceof ApiError && (error.status === 429 || error.status === 503)) &&
+      failureCount < 1,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   },

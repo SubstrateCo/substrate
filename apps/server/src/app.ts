@@ -8,7 +8,11 @@ import { createProductRoutes } from "./product-routes";
 import type { Services } from "./services";
 import { requireCompatibleClient, respond } from "./shared/http";
 import { trustedOrigin } from "./shared/origin/origin";
+import { ingressLimit, rateFailure, type RateLimitEnv } from "./shared/rate-limit/http";
+import { authRequest, type IpSource } from "./shared/rate-limit/identity";
+import type { RateLimiter } from "./shared/rate-limit/types";
 import type { Scopes } from "./shared/scope/scope";
+import { ServiceError } from "./shared/service-result";
 import { createStripeWebhookRoutes } from "./v1/billing/webhook-routes";
 import { partytracksErrors } from "./v1/meetings/partytracks-http";
 import { createOperatorRoutes } from "./v1/operator/routes";
@@ -29,6 +33,8 @@ export interface AppDependencies {
   trustedOrigins: string[];
   realtime?: Pick<ReturnType<typeof createRealtimeRoutes>, "app">;
   measureWork?: boolean;
+  rateLimiter: RateLimiter;
+  clientIpSource?: IpSource;
 }
 
 export function createApp({
@@ -38,8 +44,23 @@ export function createApp({
   trustedOrigins,
   realtime,
   measureWork = false,
+  rateLimiter,
+  clientIpSource = "direct",
 }: AppDependencies) {
-  const app = new Hono();
+  const app = new Hono<RateLimitEnv>();
+  app.use(
+    "/api/*",
+    except(
+      ["/api/v1/realtime", "/api/mobile/realtime"],
+      cors({
+        origin: (origin) => (trustedOrigins.includes(origin) ? origin : undefined),
+        credentials: true,
+        allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        exposeHeaders: ["Retry-After", "X-Retry-After"],
+      }),
+    ),
+  );
+  app.use("/api/*", ingressLimit(rateLimiter, clientIpSource));
   // Upgrade handlers must run before response-mutating middleware. Hono owns routing;
   // Bun only receives its websocket callbacks in main.ts.
   if (realtime) {
@@ -63,14 +84,6 @@ export function createApp({
   });
   return (
     wired
-      .use(
-        "/api/*",
-        cors({
-          origin: (origin) => (trustedOrigins.includes(origin) ? origin : undefined),
-          credentials: true,
-          allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        }),
-      )
       .get(compatibilityPath, (c) => {
         c.header("Cache-Control", "no-store");
         return c.json(compatibilityPolicy);
@@ -108,7 +121,12 @@ export function createApp({
         // must not see them. The desktop app clears its own cache: its sign-out runs in Node.
         c.header("Clear-Site-Data", '"cache"');
       })
-      .on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw))
+      .on(["GET", "POST"], "/api/auth/*", async (c) => {
+        const response = await auth.handler(authRequest(c.req.raw, c.get("rateLimitIp")));
+        const retry = response.headers.get("X-Retry-After");
+        if (retry) c.header("Retry-After", retry);
+        return response;
+      })
       .route("/desktop", createDesktopRoutes(services.desktop))
       // Outside /api/v1: Stripe sends no browser origin and no session; its signature authenticates.
       .route("/api/webhooks/stripe", createStripeWebhookRoutes(services.billing))
@@ -117,6 +135,11 @@ export function createApp({
       .route("/api/mobile", products)
       .notFound((c) => respond(c, publicFailure("NOT_FOUND", "Endpoint not found.")))
       .onError((error, c) => {
+        if (
+          error instanceof ServiceError &&
+          (error.code === "RATE_LIMITED" || error.code === "SERVICE_UNAVAILABLE")
+        )
+          return rateFailure(c, error);
         if (error instanceof HTTPException && error.status === 400) {
           return respond(c, publicFailure("INVALID_INPUT", "Invalid request body."));
         }

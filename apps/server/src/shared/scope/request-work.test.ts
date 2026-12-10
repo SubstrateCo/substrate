@@ -27,6 +27,7 @@ function scopes(userId: string, organizationId = f.orgA) {
   return {
     getSession,
     scopes: createScopes({
+      rateLimiter: { consume: async () => ({ allowed: true, retryAfterSeconds: 0 }) },
       api: sessions.api,
       repositories: createRepositories(f.db, { workspaceCacheMs: 30_000 }),
     }),

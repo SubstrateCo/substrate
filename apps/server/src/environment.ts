@@ -89,6 +89,7 @@ const variables = z
     S3_ACCESS_KEY_ID: nonblank,
     S3_SECRET_ACCESS_KEY: nonblank,
     VALKEY_URL: nonblank,
+    SUBSTRATE_CLIENT_IP_SOURCE: z.enum(["direct", "railway"]).default("direct"),
     REALTIME_CHANNEL: z.string().default("substrate:realtime:v1"),
     POSTHOG_API_KEY: z.string().trim().min(1),
     SUBSTRATE_WINDOWS_DOWNLOAD_URL: httpsURL,
@@ -249,6 +250,7 @@ const variables = z
         secretAccessKey: env.S3_SECRET_ACCESS_KEY,
       },
       valkeyURL: env.VALKEY_URL,
+      clientIpSource: env.SUBSTRATE_CLIENT_IP_SOURCE,
       realtimeChannel: env.REALTIME_CHANNEL,
       posthogApiKey: env.POSTHOG_API_KEY,
       meetingSfu: {

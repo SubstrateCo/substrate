@@ -67,7 +67,13 @@ export function errorCode(cause: unknown) {
  */
 function outage(cause: unknown) {
   const code = errorCode(cause);
-  if (code !== undefined) return code === "CLIENT_INCOMPATIBLE" || transientHarnessCodes.has(code);
+  if (code !== undefined)
+    return (
+      code === "CLIENT_INCOMPATIBLE" ||
+      code === "RATE_LIMITED" ||
+      code === "SERVICE_UNAVAILABLE" ||
+      transientHarnessCodes.has(code)
+    );
   return cause instanceof TypeError;
 }
 
@@ -260,7 +266,13 @@ export function createTurnExecutor(
       backoff.delete(turn.sessionId);
       return needsAttention(turn, "failed", "The agent's work could not start. Try again.");
     }
-    const delay = Math.min(outageBackoffMs * 2 ** (failures.attempts - 1), outageBackoffMaxMs);
+    const retryAfter =
+      z.object({ retryAfterSeconds: z.number().nonnegative() }).safeParse(cause).data
+        ?.retryAfterSeconds ?? 0;
+    const delay = Math.max(
+      Math.min(outageBackoffMs * 2 ** (failures.attempts - 1), outageBackoffMaxMs),
+      retryAfter * 1000,
+    );
     const result = await context.host
       .retryLater(org, turn.turnId, { attempt: turn.attempt, delayMs: delay })
       .catch(() => "kept" as const);

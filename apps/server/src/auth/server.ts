@@ -18,6 +18,7 @@ import type { Analytics } from "../integrations/posthog/analytics";
 import type { MailService } from "../mail/service";
 import type { CommittedPublisher } from "../shared/committed";
 import { isTrustedOrigin } from "../shared/origin/check";
+import type { RateLimiter } from "../shared/rate-limit/types";
 import type { OrganizationPurgeService } from "../v1/organizations/purge-service";
 import {
   calendarSocialProviders,
@@ -40,6 +41,7 @@ import {
   readPictureMutation,
   protectUserPicture,
 } from "./picture-policy";
+import { authAdmissionHandler, authIpOptions, authRateLimit } from "./rate-limit";
 import type { createAuthPublisher } from "./realtime/publisher";
 import { normalizeUserName } from "./user-name";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
@@ -63,6 +65,7 @@ export function createAuth(deps: {
   checkEmailDomain: (email: string) => void;
   /** Stripe provisioning runs after the billing row exists, outside the creation request. */
   organizationPurge: Pick<OrganizationPurgeService, "purge">;
+  rateLimiter: RateLimiter;
 }) {
   const { db, mail, publish: publishCommitted } = deps;
   const recordOperatorMfa = createOperatorMfaRecorder((token) => verifyOperatorMfa(db, token));
@@ -94,12 +97,14 @@ export function createAuth(deps: {
     publishInvitationChange,
   });
 
-  return betterAuth({
+  const auth = betterAuth({
     appName: "Substrate",
     baseURL: environment.apiURL,
     trustedOrigins: environment.trustedOrigins,
     secret: environment.authSecret,
     database: drizzleAdapter(db, { provider: "pg", schema }),
+    rateLimit: authRateLimit(deps.rateLimiter),
+    advanced: { ipAddress: authIpOptions },
     session: { cookieCache: { enabled: true, maxAge: 60 } },
     socialProviders: calendarSocialProviders(environment.calendarProviders),
     account: {
@@ -353,5 +358,6 @@ export function createAuth(deps: {
       }),
     ],
   });
+  return { ...auth, handler: authAdmissionHandler(auth.handler) };
 }
 export type Auth = ReturnType<typeof createAuth>;

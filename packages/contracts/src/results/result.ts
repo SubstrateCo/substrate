@@ -16,6 +16,7 @@ export const serviceErrorCodes = [
   /** A new file would take the organization past its pooled storage quota. */
   "STORAGE_QUOTA_EXCEEDED",
   "RATE_LIMITED",
+  "SERVICE_UNAVAILABLE",
   "INTERNAL_ERROR",
 ] as const;
 
@@ -35,6 +36,7 @@ const serviceErrorKinds = {
   PAYLOAD_TOO_LARGE: "validation",
   STORAGE_QUOTA_EXCEEDED: "conflict",
   RATE_LIMITED: "server",
+  SERVICE_UNAVAILABLE: "server",
   INTERNAL_ERROR: "server",
 } as const satisfies Record<ServiceErrorCode, ServiceErrorKind>;
 
@@ -55,6 +57,7 @@ export type ServiceFailure = {
   userMessage?: string;
   reason?: ServiceErrorReason;
   compatibility?: CompatibilityPolicy;
+  retryAfterSeconds?: number;
 };
 
 export function success<T>(data: T): Extract<ServiceResult<T>, { success: true }> {

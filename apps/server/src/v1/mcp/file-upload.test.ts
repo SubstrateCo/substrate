@@ -26,6 +26,7 @@ async function fixture() {
   const base = await agentWorkFixture(f, `Research ${crypto.randomUUID()}`);
   const storage = memoryStorage();
   const service = createMcpService({
+    rateLimiter: { consume: async () => ({ allowed: true, retryAfterSeconds: 0 }) },
     db: f.db,
     readOnlyDb: f.db,
     storage,

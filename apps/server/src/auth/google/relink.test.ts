@@ -23,6 +23,7 @@ test("linking a Google account again resumes its stopped calendars and starts a 
   };
   let syncs = 0;
   const auth = createAuth({
+    rateLimiter: { consume: async () => ({ allowed: true, retryAfterSeconds: 0 }) },
     analytics: { identifyUser: () => {}, identifyOrganization: () => {} },
     db: f.db,
     mail: {

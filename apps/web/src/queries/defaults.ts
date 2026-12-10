@@ -13,14 +13,14 @@ import { AuthError } from "@/api/auth/error";
 
 /**
  * Whether a failed read may succeed when sent again. A client error (4xx) from the API or the auth
- * client, such as a denial, a missing record or invalid input, returns the same answer when sent
- * again, so it is not retried. A timeout or rate limit, a server or network failure, and any other
- * error are.
+ * client, such as a denial, a missing record or invalid input, is not retried. Rate limits and
+ * admission outages also wait for a later user action instead of retrying during the cooldown.
  */
 function retriable(error: Error) {
   const status = error instanceof ApiError || error instanceof AuthError ? error.status : undefined;
+  if (status === 429 || status === 503) return false;
   if (status === undefined || status < 400 || status >= 500) return true;
-  return status === 408 || status === 429;
+  return status === 408;
 }
 
 /**

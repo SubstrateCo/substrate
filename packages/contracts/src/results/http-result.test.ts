@@ -6,6 +6,21 @@ function envelope(body: ServiceResult<unknown>, init: { status?: number } = {}) 
   return { status: init.status ?? 200, json: async () => body };
 }
 
+test("API failures preserve admission cooldowns for callers", async () => {
+  const error = await readResult(
+    Promise.resolve(
+      envelope(
+        {
+          success: false,
+          error: { code: "RATE_LIMITED", message: "Slow down.", retryAfterSeconds: 12 },
+        },
+        { status: 429 },
+      ),
+    ),
+  ).catch((cause) => cause);
+  expect(error).toMatchObject({ code: "RATE_LIMITED", status: 429, retryAfterSeconds: 12 });
+});
+
 test("returns success data, including nullable session data", async () => {
   expect(await readResult(Promise.resolve(envelope({ success: true, data: null })))).toBeNull();
   expect(

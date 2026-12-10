@@ -10,6 +10,8 @@ import {
 import type { Database } from "@substrate/database/trusted";
 
 import type { CommittedPublisher } from "../../shared/committed";
+import { admitTool } from "../../shared/rate-limit/admission";
+import type { RateLimiter } from "../../shared/rate-limit/types";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
 import type { ObjectStorage } from "../../storage/types";
@@ -29,12 +31,14 @@ export function createMcpService({
   publish,
   storage,
   images,
+  rateLimiter,
 }: {
   db: Database;
   readOnlyDb: Database;
   publish: CommittedPublisher;
   storage: ObjectStorage;
   images: ImageCodec;
+  rateLimiter: RateLimiter;
 }) {
   const reader = storageFileReader(storage, images);
   return {
@@ -43,6 +47,7 @@ export function createMcpService({
       call: WorkspaceApiRequest,
     ): Promise<ServiceResult<unknown> | { pending: ApprovalPending }> {
       const result = await serviceResult(async () => {
+        await admitTool(rateLimiter, scope.userId, call.tool, call.input);
         validateWorkspaceToolCall(call.tool, call.input);
         const { organizationId, userId, installationId } = scope;
         const owner = { organizationId, userId, userAgentId: call.agentId, installationId };

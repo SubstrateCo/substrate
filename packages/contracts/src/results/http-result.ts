@@ -6,18 +6,23 @@ export class ApiError extends Error {
   public readonly userMessage?: string;
   public readonly reason?: ServiceFailure["reason"];
   public readonly compatibility?: ServiceFailure["compatibility"];
+  public readonly retryAfterSeconds?: number;
 
   constructor(
     public readonly code: ServiceErrorCode,
     message: string,
     public readonly status: number,
-    details: Pick<ServiceFailure, "userMessage" | "reason" | "compatibility"> = {},
+    details: Pick<
+      ServiceFailure,
+      "userMessage" | "reason" | "compatibility" | "retryAfterSeconds"
+    > = {},
   ) {
     super(message);
     this.name = "ApiError";
     this.userMessage = details.userMessage;
     this.reason = details.reason;
     this.compatibility = details.compatibility;
+    this.retryAfterSeconds = details.retryAfterSeconds;
   }
 }
 

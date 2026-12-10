@@ -26,6 +26,7 @@ import { createStripeBilling } from "./integrations/stripe/client";
 import { createSmtpMail } from "./mail/service";
 import { createServices } from "./services";
 import { createCommittedPublisher } from "./shared/committed";
+import { createRateLimiter } from "./shared/rate-limit/store";
 import { createScopes } from "./shared/scope/scope";
 import { changesWorkspace } from "./shared/workspace-changes";
 import { createS3Storage } from "./storage/s3";
@@ -50,6 +51,10 @@ import { createRealtimeService } from "./v1/realtime/service";
 import { Effect, Exit, Scope } from "effect";
 
 const { db, close: closeDatabase } = createServerDatabase();
+const rateLimiter = createRateLimiter({
+  url: environment.valkeyURL,
+  prefix: `${environment.realtimeChannel}:rate:v1`,
+});
 const { db: readOnlyDb, close: closeReadOnlyDatabase } = createReadOnlyServerDatabase();
 const { mail, billingMail, close: closeMail } = createSmtpMail();
 const posthog = environment.posthogApiKey ? createPostHog(environment.posthogApiKey) : undefined;
@@ -109,6 +114,7 @@ const sharingMail = createSharingMail({ db, mail, publish });
 const routineScheduler = createRoutineScheduler({ db, publish });
 const leaseSweeper = createLeaseSweeper({ db, publish });
 const auth = createAuth({
+  rateLimiter,
   analytics,
   db,
   mail,
@@ -135,6 +141,7 @@ const realtime = createRealtimeService({
 // Only API scopes use this cache; realtime and Better Auth's own routes read sessions themselves.
 const sessions = cacheSessions(createSessionApi(auth.api), { ttlMs: 60_000 });
 const services = createServices({
+  rateLimiter,
   db,
   readOnlyDb,
   storage,
@@ -168,11 +175,14 @@ const services = createServices({
 });
 const meetingSweeper = createMeetingSweeper(services.meetings);
 const scopes = createScopes({
+  rateLimiter,
   api: sessions.api,
   repositories,
 });
 const realtimeRoutes = createRealtimeRoutes(realtime.hub, environment.trustedOrigins);
 const app = createApp({
+  rateLimiter,
+  clientIpSource: environment.clientIpSource,
   auth,
   services,
   scopes,
@@ -278,6 +288,7 @@ function shutdown() {
   void stopOrganizationDeletion();
   clearInterval(reviewTimer);
   realtime.stop();
+  rateLimiter.close();
   void server
     .stop(true)
     .then(() => stopSharingMail())

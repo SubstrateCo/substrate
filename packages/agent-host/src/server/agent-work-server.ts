@@ -24,13 +24,21 @@ const result = z.union([
   z.object({ success: z.literal(true), data: z.unknown() }),
   z.object({
     success: z.literal(false),
-    error: z.object({ code: z.string(), message: z.string().optional() }),
+    error: z.object({
+      code: z.string(),
+      message: z.string().optional(),
+      retryAfterSeconds: z.number().nonnegative().optional(),
+    }),
   }),
 ]);
 
 export class AgentWorkServerError extends Error {
   readonly code: string;
-  constructor(code: string, message?: string) {
+  constructor(
+    code: string,
+    message?: string,
+    public readonly retryAfterSeconds?: number,
+  ) {
     super(message ?? code);
     this.code = code;
   }
@@ -90,7 +98,11 @@ export function createServerCall(options: {
     if (!parsed.success) throw new AgentWorkServerError("INVALID_RESPONSE", path);
     if (!parsed.data.success) {
       if (deniedCodes.has(parsed.data.error.code)) options.onDenied?.();
-      throw new AgentWorkServerError(parsed.data.error.code, parsed.data.error.message);
+      throw new AgentWorkServerError(
+        parsed.data.error.code,
+        parsed.data.error.message,
+        parsed.data.error.retryAfterSeconds,
+      );
     }
     const data = schema.safeParse(parsed.data.data);
     if (!data.success) throw new AgentWorkServerError("INVALID_RESPONSE", path);

@@ -11,6 +11,37 @@ import { expect, spyOn, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import { z } from "zod";
 
+test("host admission errors retain cooldowns without replaying a mutation or invalidating auth", async () => {
+  let requests = 0;
+  let denied = false;
+  const call = createServerCall({
+    backend: "https://api.test",
+    onDenied: () => {
+      denied = true;
+    },
+    fetchAPI: async () => {
+      requests++;
+      return Response.json(
+        {
+          success: false,
+          error: {
+            code: "RATE_LIMITED",
+            message: "Try again later.",
+            retryAfterSeconds: 30,
+          },
+        },
+        { status: 429 },
+      );
+    },
+  });
+  await rejects(call("/agent-work/host/finish", {}, z.unknown()), {
+    code: "RATE_LIMITED",
+    retryAfterSeconds: 30,
+  });
+  expect(requests).toBe(1);
+  expect(denied).toBe(false);
+});
+
 test("host calls stamp protocol metadata and preserve mismatch without auth invalidation", async () => {
   let blocked: CompatibilityPolicy | null = null;
   let requests = 0;

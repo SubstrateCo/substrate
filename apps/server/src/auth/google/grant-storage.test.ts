@@ -15,6 +15,7 @@ test("an unsupported Google grant cannot create or overwrite a server account, e
     throw new Error("Unexpected email");
   };
   const auth = createAuth({
+    rateLimiter: { consume: async () => ({ allowed: true, retryAfterSeconds: 0 }) },
     analytics: { identifyUser: () => {}, identifyOrganization: () => {} },
     db: f.db,
     mail: {

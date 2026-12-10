@@ -1,0 +1,41 @@
+import { isIP } from "node:net";
+
+export const canonicalIpHeader = "x-substrate-client-ip";
+export type IpSource = "direct" | "railway";
+
+function normalizeIp(value: string | null | undefined): string | null {
+  if (!value || value.includes("%")) return null;
+  if (isIP(value) === 4) return value;
+  if (isIP(value) !== 6) return null;
+  const ip = new URL(`http://[${value}]/`).hostname.slice(1, -1);
+  // URL normalizes mapped addresses into hexadecimal form.
+  const mapped = /^::ffff:([0-9a-f]+):([0-9a-f]+)$/.exec(ip);
+  if (mapped) {
+    const high = parseInt(mapped[1]!, 16),
+      low = parseInt(mapped[2]!, 16);
+    return [high >> 8, high & 255, low >> 8, low & 255].join(".");
+  }
+  const [left = "", right = ""] = ip.split("::");
+  const start = left ? left.split(":") : [];
+  const end = right ? right.split(":") : [];
+  const parts = ip.includes("::")
+    ? [...start, ...Array<string>(8 - start.length - end.length).fill("0"), ...end]
+    : start;
+  return `${parts
+    .slice(0, 4)
+    .map((part) => parseInt(part, 16).toString(16))
+    .join(":")}::`;
+}
+
+export function clientIp(headers: Headers, source: IpSource, peer?: string): string | null {
+  // Railway mode trusts the environment's internal callers, not merely private IP ranges.
+  // Public edge overwrites X-Real-IP. Do not fall back to an attacker-controlled XFF chain.
+  return normalizeIp(source === "railway" ? headers.get("x-real-ip") : peer);
+}
+
+export function authRequest(request: Request, ip: string | null) {
+  const trusted = new Request(request);
+  trusted.headers.delete(canonicalIpHeader);
+  if (ip) trusted.headers.set(canonicalIpHeader, ip);
+  return trusted;
+}

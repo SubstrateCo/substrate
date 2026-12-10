@@ -32,6 +32,7 @@ const statuses = {
   // The request is valid; the organization's stored files leave no room for it.
   STORAGE_QUOTA_EXCEEDED: 409,
   RATE_LIMITED: 429,
+  SERVICE_UNAVAILABLE: 503,
   INTERNAL_ERROR: 500,
 } as const satisfies Record<ServiceErrorCode, number>;
 
@@ -39,6 +40,8 @@ export function respond<T extends ServiceResult<unknown>>(c: Context, result: T)
   // The length lets compression leave small bodies alone: compressing them only adds bytes.
   const body = JSON.stringify(result);
   const status = result.success ? 200 : statuses[result.error.code];
+  if (!result.success && result.error.retryAfterSeconds !== undefined)
+    c.header("Retry-After", String(result.error.retryAfterSeconds));
   c.header("Content-Length", String(Buffer.byteLength(body)));
   c.header("Content-Type", "application/json; charset=UTF-8");
   const response: Response = c.body(body, status);

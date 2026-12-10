@@ -3,6 +3,8 @@ import type { Database } from "@substrate/database/trusted";
 
 import { environment } from "../environment";
 import type { MailService } from "../mail/service";
+import type { RateLimiter } from "../shared/rate-limit/types";
+import { ServiceError } from "../shared/service-result";
 import { createFreemailPolicy } from "./freemail/policy";
 import { createAuthPublisher } from "./realtime/publisher";
 import { createAuth } from "./server";
@@ -10,7 +12,13 @@ import { APIError } from "better-auth/api";
 import { expect, spyOn, test } from "bun:test";
 import { doesNotReject, rejects } from "node:assert/strict";
 
-async function fixture(mail: Partial<MailService> = {}, blockedDomains: string[] = []) {
+async function fixture(
+  mail: Partial<MailService> = {},
+  blockedDomains: string[] = [],
+  rateLimiter: RateLimiter = {
+    consume: async () => ({ allowed: true, retryAfterSeconds: 0 }),
+  },
+) {
   const freemail = createFreemailPolicy();
   freemail.replace(blockedDomains);
   const hints: RealtimeHint[] = [];
@@ -26,6 +34,7 @@ async function fixture(mail: Partial<MailService> = {}, blockedDomains: string[]
     throw new Error("Hook tests must not send mail.");
   };
   const auth = createAuth({
+    rateLimiter,
     analytics: { identifyUser: () => {}, identifyOrganization: () => {} },
     db,
     mail: {
@@ -52,8 +61,37 @@ async function fixture(mail: Partial<MailService> = {}, blockedDomains: string[]
     },
   });
   const context = await auth.$context;
-  return { options: auth.options, context, hints, invitationChanges, purged, handler: auth.handler };
+  return {
+    options: auth.options,
+    context,
+    hints,
+    invitationChanges,
+    purged,
+    handler: auth.handler,
+  };
 }
+
+test("auth admission failure returns native 503 without touching the database", async () => {
+  const { handler } = await fixture({}, [], {
+    consume: async () => {
+      throw new ServiceError("SERVICE_UNAVAILABLE", "Rate limiting is unavailable.");
+    },
+  });
+  const response = await handler(new Request(`${environment.apiURL}/api/auth/ok`));
+  expect(response.status).toBe(503);
+  expect(await response.json()).toMatchObject({
+    message: "Sign-in is temporarily unavailable. Try again shortly.",
+  });
+});
+
+test("auth quota exhaustion preserves its native 429 response and cooldown", async () => {
+  const { handler } = await fixture({}, [], {
+    consume: async () => ({ allowed: false, retryAfterSeconds: 17 }),
+  });
+  const response = await handler(new Request(`${environment.apiURL}/api/auth/ok`));
+  expect(response.status).toBe(429);
+  expect(response.headers.get("X-Retry-After")).toBe("17");
+});
 
 test.each(["resetPassword", "verifyEmail"] as const)(
   "%s email failures are logged without rejecting the auth callback",

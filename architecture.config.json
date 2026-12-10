@@ -70,7 +70,11 @@
     },
     {
       "name": "middleware",
-      "files": ["apps/server/src/shared/scope/scope.ts", "apps/server/src/shared/origin/origin.ts"]
+      "files": [
+        "apps/server/src/shared/scope/scope.ts",
+        "apps/server/src/shared/origin/origin.ts",
+        "apps/server/src/shared/rate-limit/http.ts"
+      ]
     },
     {
       "name": "adapter",
