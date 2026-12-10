@@ -7,13 +7,12 @@ import {
   type TaskLabelChanges,
 } from "@substrate/contracts/tasks/labels";
 
-import type { RepositoryContext } from "../../core/repository-context";
+import type { AuthorizedAccess, RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { recordActivities, recordActivity } from "../activity/activity";
 import { workHint } from "../realtime/routing";
 import { claimProjectChange } from "../tasks/access";
 import { tasks } from "../tasks/tasks.schema";
-import { requireUnarchived } from "./archive";
 import { projects } from "./schema";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -78,11 +77,10 @@ export async function requireTaskLabels(
 
 export async function changeTaskLabels(
   ctx: RepositoryContext,
-  projectId: string,
+  project: AuthorizedAccess<"edit">,
   input: TaskLabelChanges,
 ) {
-  await ctx.requireStructuralAccess(projectId, "edit", { type: "project" });
-  await requireUnarchived(ctx, [projectId]);
+  const projectId = project.entity.entityId;
   const changes = parse(taskLabelChanges, input);
   const current = await readCatalog(ctx, projectId);
   const changedIds = [
