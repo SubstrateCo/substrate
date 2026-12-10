@@ -121,8 +121,7 @@ export function ThreadPane({
             />
           )}
           <div className="mt-auto shrink-0">
-            <AgentWorkNotice threadId={threadId} />
-            <AgentWorkFooter threadId={threadId} />
+            <AgentWorkFooter threadId={threadId} notice={<AgentWorkNotice threadId={threadId} />} />
             {canPost && (
               <Composer
                 conversationId={conversationId}

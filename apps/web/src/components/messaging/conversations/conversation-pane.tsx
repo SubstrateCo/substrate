@@ -269,8 +269,7 @@ export function ConversationPane({
   );
   const composer = (
     <>
-      <AgentWorkNotice threadId={null} />
-      <AgentWorkFooter threadId={null} />
+      <AgentWorkFooter threadId={null} notice={<AgentWorkNotice threadId={null} />} />
       {conversation.canPost ? (
         <Composer
           conversationId={conversation.id}

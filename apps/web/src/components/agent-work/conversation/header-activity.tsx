@@ -24,12 +24,21 @@ export function AgentWorkHeader({ threadId }: { threadId: string | null }) {
   return useContext(AgentWorkHeaderContext)?.(threadId);
 }
 
-/** Fixed composer chrome: additional working agents never add rows or move the draft. */
-export function AgentWorkFooter({ threadId }: { threadId: string | null }) {
+/** One desktop status row; on phones attention stays closest to the composer. */
+export function AgentWorkFooter({
+  threadId,
+  notice,
+}: {
+  threadId: string | null;
+  notice: ReactNode;
+}) {
   const activity = useContext(AgentWorkActivityContext);
   return (
-    <div className="flex h-9 shrink-0 items-center px-4 [@media(pointer:coarse)]:h-11">
-      {activity?.(threadId)}
+    <div className="flex shrink-0 flex-col md:flex-row md:items-end">
+      <div className="flex h-9 shrink-0 items-center px-4 md:order-last [@media(pointer:coarse)]:h-11">
+        {activity?.(threadId)}
+      </div>
+      <div className="min-w-0 md:flex-1">{notice}</div>
     </div>
   );
 }
@@ -115,8 +124,8 @@ export function HeaderActivity({
           variant="ghost"
           size="sm"
           aria-label={label}
-          // oxlint-disable-next-line shadcn/no-restyle -- Keep compact desktop chrome with a full touch target on phones.
-          className="[@media(pointer:coarse)]:min-h-11"
+          // oxlint-disable-next-line shadcn/no-restyle -- Extend only the touch hit area, never the original compact button background.
+          className="relative after:absolute after:inset-x-0 after:inset-y-0 [@media(pointer:coarse)]:after:-inset-y-2"
           onClick={(event) => {
             event.preventDefault();
             clearTimeout(closeTimer.current);
