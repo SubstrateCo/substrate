@@ -113,8 +113,8 @@ export function setupDesktopUpdates(options: {
       notification.show();
     },
     openExternal: (url) => shell.openExternal(url),
+    prepareWindows,
     prepareInstall: async () => {
-      await prepareWindows();
       await options.prepareInstall();
       // The updater starts the installer and quits right after this returns.
       options.timing("installer-starting");

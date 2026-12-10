@@ -17,6 +17,7 @@ test("restart feedback blocks repeat actions during shutdown and recovers from f
     const listeners = new Set<(value: DesktopUpdateStatus) => void>();
     let prepare: (() => boolean | Promise<boolean>) | undefined;
     let installs = 0;
+    let installing = false;
     Object.defineProperty(window, "substrateUpdates", {
       value: {
         get: async () => status,
@@ -33,7 +34,12 @@ test("restart feedback blocks repeat actions during shutdown and recovers from f
         checkForUpdates: async () => status,
         openDownloadPage: async () => {},
         installNow: async () => {
-          if (!prepare || !(await prepare())) return;
+          if (installing || !prepare) return;
+          installing = true;
+          if (!(await prepare())) {
+            installing = false;
+            return;
+          }
           document.documentElement.dataset.updateInstalls = String(++installs);
           status = { ...status, state: { status: "installing", version: "0.2.0" } };
           for (const listener of listeners) listener(status);
@@ -42,6 +48,7 @@ test("restart feedback blocks repeat actions during shutdown and recovers from f
               "test-install-failed",
               () => {
                 status = { ...status, state: { status: "error" } };
+                installing = false;
                 for (const listener of listeners) listener(status);
                 resolve();
               },
@@ -57,6 +64,7 @@ test("restart feedback blocks repeat actions during shutdown and recovers from f
   await user.page.getByRole("button", { name: "Restart to update", exact: true }).click();
   const discard = user.page.getByRole("dialog", { name: "Discard unsaved drafts?" });
   await expect(discard).toBeVisible();
+  await expect(user.page.getByRole("dialog", { name: "Restarting to update" })).toHaveCount(0);
   await discard.getByRole("button", { name: "Keep drafts" }).click();
   await expect(user.page.locator("html")).not.toHaveAttribute("data-update-installs");
   await expect(user.page.getByLabel("Full name", { exact: true })).toHaveValue("Unsaved name");

@@ -47,6 +47,7 @@ export function createDesktopUpdater(options: {
   onChange: (status: DesktopUpdateStatus) => void;
   onAttention?: (state: Extract<DesktopUpdateState, { status: "available" | "ready" }>) => void;
   openExternal: (url: string) => Promise<void>;
+  prepareWindows: () => Promise<void>;
   prepareInstall: () => Promise<void>;
   log: (message: string, error: Error) => void;
   /** Checks pause while the system sleeps or is locked, and catch up when it returns. */
@@ -211,8 +212,10 @@ export function createDesktopUpdater(options: {
       if (state.status !== "ready") return;
       const ready = state;
       installing = true;
-      set({ status: "installing", version: state.version });
       try {
+        // Draft consent must remain interactive before the renderer blocks on shutdown.
+        await options.prepareWindows();
+        set({ status: "installing", version: ready.version });
         await options.prepareInstall();
       } catch (error) {
         log(

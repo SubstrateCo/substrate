@@ -27,7 +27,12 @@ class FakeEngine extends EventEmitter {
   }
 }
 
-function setup(install: UpdateInstall, prepareInstall?: () => Promise<void>, power?: UpdatePower) {
+function setup(
+  install: UpdateInstall,
+  prepareInstall?: () => Promise<void>,
+  power?: UpdatePower,
+  prepareWindows: () => Promise<void> = async () => {},
+) {
   const engine = new FakeEngine();
   const changes: DesktopUpdateStatus[] = [];
   const opened: string[] = [];
@@ -43,6 +48,7 @@ function setup(install: UpdateInstall, prepareInstall?: () => Promise<void>, pow
     openExternal: async (url) => {
       opened.push(url);
     },
+    prepareWindows,
     prepareInstall: async () => {
       steps.push("shutdown");
       await prepareInstall?.();
@@ -72,6 +78,50 @@ describe("updateInstallMode", () => {
 });
 
 describe("Windows updates", () => {
+  test("draft consent completes before restart progress blocks the renderer", async () => {
+    const consent = Promise.withResolvers<void>();
+    const { engine, updater, steps, changes } = setup(
+      "automatic",
+      undefined,
+      undefined,
+      () => consent.promise,
+    );
+    engine.emit("update-downloaded", { version: "0.2.0" });
+    const installing = updater.installNow();
+    try {
+      expect(updater.status().state).toEqual({ status: "ready", version: "0.2.0" });
+      expect(steps).toEqual([]);
+      engine.emit("update-not-available");
+      await updater.installNow();
+      await updater.checkForUpdates();
+      expect(engine.installs).toEqual([]);
+      expect(engine.checks).toBe(0);
+    } finally {
+      consent.resolve();
+      await installing;
+    }
+    expect(changes.at(-1)?.state).toEqual({ status: "installing", version: "0.2.0" });
+    expect(steps).toEqual(["shutdown", "install"]);
+    expect(engine.installs).toEqual([[true, true]]);
+  });
+
+  test("refused draft consent never starts shutdown or restart progress", async () => {
+    const { engine, updater, steps, changes } = setup(
+      "automatic",
+      undefined,
+      undefined,
+      async () => {
+        throw new Error("Keep drafts.");
+      },
+    );
+    engine.emit("update-downloaded", { version: "0.2.0" });
+    await updater.installNow();
+    expect(updater.status().state).toEqual({ status: "ready", version: "0.2.0" });
+    expect(changes.some(({ state }) => state.status === "installing")).toBe(false);
+    expect(steps).toEqual([]);
+    expect(engine.installs).toEqual([]);
+  });
+
   test("refused draft preparation keeps the update ready and never installs", async () => {
     const { engine, updater } = setup("automatic", async () => {
       throw new Error("Draft preparation refused.");
@@ -118,6 +168,7 @@ describe("Windows updates", () => {
     engine.emit("update-downloaded", { version: "0.2.0" });
     const installing = updater.installNow();
     try {
+      await Promise.resolve();
       expect(changes.at(-1)?.state).toEqual({ status: "installing", version: "0.2.0" });
       expect(engine.installs).toEqual([]);
       engine.emit("update-not-available");
