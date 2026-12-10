@@ -30,6 +30,7 @@ export function canAppendNewMessages(client: QueryClient, location: MessageLocat
   const query = latestPage(client, location);
   return (
     !!query &&
+    query.isActive() &&
     query.state.status === "success" &&
     query.state.fetchStatus === "idle" &&
     !query.state.isInvalidated &&
@@ -54,6 +55,7 @@ function rootPages(
 export function replyCountUpdate(client: QueryClient, location: MessageLocation) {
   const pages = rootPages(client, location, true);
   if (!pages.length) return "none";
+  if (!pages.some((query) => query.isActive())) return "full";
   const settled = pages.every(
     (query) => query.state.fetchStatus === "idle" && !query.state.isInvalidated,
   );
@@ -69,7 +71,7 @@ export async function refreshReplyCount(
   }: { load?: typeof loadMessageSummary; shouldApply?: () => boolean } = {},
 ): Promise<boolean> {
   const { organizationId, conversationId, threadId } = location;
-  if (!threadId) return false;
+  if (!threadId || !rootPages(client, location).some((query) => query.isActive())) return false;
   let count: number;
   try {
     count = (await load(organizationId, conversationId, threadId)).replyCount;

@@ -16,6 +16,7 @@ export function canPatchConversationList(client: QueryClient, organizationId: st
   const query = listQuery(client, organizationId);
   return (
     !!query &&
+    query.isActive() &&
     query.state.status === "success" &&
     query.state.fetchStatus === "idle" &&
     !query.state.isInvalidated
@@ -42,7 +43,7 @@ export async function patchListedConversation(
   }: { load?: typeof listConversations; shouldApply?: () => boolean } = {},
 ): Promise<boolean> {
   const query = listQuery(client, organizationId);
-  if (!query) return false;
+  if (!query || !canPatchConversationList(client, organizationId)) return false;
   const patch = startRowPatch(client, query, conversationId);
   let rows: Conversation[];
   try {

@@ -21,6 +21,73 @@ function change(
   return { version: 1, type: "change", id: crypto.randomUUID(), organizationId, domain } as const;
 }
 
+for (const kind of ["append", "reply count", "reaction", "conversation list"] as const) {
+  for (const state of ["inactive", "disabled"] as const) {
+    test(`inactive patch budget: ${kind} with ${state} cache reads nothing until revisit`, async () => {
+      const client = new QueryClient();
+      const key =
+        kind === "conversation list"
+          ? queryKeys.conversationList("org")
+          : [...queryKeys.messages("org", "conversation"), {}];
+      const old = [{ id: "root", replyCount: 0, reactions: [] }];
+      const fresh = [{ id: "root", replyCount: 1, reactions: [] }];
+      client.setQueryData(key, old);
+      const reads = { patch: 0, full: 0 };
+      const cache = testRealtimeCache(client, {
+        loadMessages: async () => {
+          reads.patch++;
+          return [];
+        },
+        loadSummary: async () => {
+          reads.patch++;
+          return { replyCount: 1, reactions: [] };
+        },
+        loadConversations: async () => {
+          reads.patch++;
+          return [];
+        },
+      });
+      const disabledStop =
+        state === "disabled"
+          ? new QueryObserver(client, { queryKey: key, enabled: false }).subscribe(() => {})
+          : undefined;
+      let revisitStop: (() => void) | undefined;
+      try {
+        let scope: "messages" | "reactions" | "members" = "messages";
+        if (kind === "reaction") scope = "reactions";
+        if (kind === "conversation list") scope = "members";
+        await cache.receive({
+          ...change("messaging"),
+          conversationId: "conversation",
+          scope,
+          messageId: kind === "reaction" ? "root" : "new",
+          threadId: kind === "reply count" ? "root" : null,
+        });
+        await advanceTimersAsync(100);
+        expect(reads).toEqual({ patch: 0, full: 0 });
+        expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+        const read = async () => {
+          reads.full++;
+          return fresh;
+        };
+        revisitStop = new QueryObserver(client, {
+          queryKey: key,
+          staleTime: Infinity,
+          queryFn: () => read(),
+        }).subscribe(() => {});
+        await advanceTimersAsync(1);
+        expect(reads).toEqual({ patch: 0, full: 1 });
+        expect(client.getQueryData(key)).toEqual(fresh);
+      } finally {
+        revisitStop?.();
+        disabledStop?.();
+        cache.dispose();
+        client.clear();
+      }
+    });
+  }
+}
+
 for (const conversationId of ["conversation", undefined]) {
   test(`meeting hints refresh ${conversationId ? "only that conversation snapshot" : "only meeting rings"} without attention`, async () => {
     const client = new QueryClient();

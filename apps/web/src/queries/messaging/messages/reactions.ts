@@ -100,6 +100,13 @@ export async function patchMessageReactions(
     shouldApply = () => true,
   }: { load?: typeof loadMessageSummary; shouldApply?: () => boolean } = {},
 ): Promise<boolean> {
+  const active = pages.some((target) =>
+    client
+      .getQueryCache()
+      .findAll(queryTargetFilter(target))
+      .some((query) => query.isActive()),
+  );
+  if (!active) return false;
   const reads = reactionReads.get(client) ?? new Map<string, number>();
   reactionReads.set(client, reads);
   const read = ++reactionRead;
