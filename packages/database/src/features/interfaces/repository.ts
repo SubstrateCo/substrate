@@ -48,28 +48,35 @@ const current = and(
   eq(interfaceVersions.version, interfaces.currentVersion),
 );
 
+/** Profile fields only; the caller has checked access in this operation. */
+async function interfaceProfile(ctx: RepositoryContext, interfaceId: string) {
+  const { db, scope } = ctx;
+  const [row] = await db
+    .select({
+      entityId: interfaces.entityId,
+      description: interfaces.description,
+      version: interfaces.currentVersion,
+      definition: interfaceVersions.definition,
+      updatedAt: interfaceVersions.createdAt,
+    })
+    .from(interfaces)
+    .innerJoin(interfaceVersions, current)
+    .where(
+      and(
+        eq(interfaces.organizationId, scope.organizationId),
+        eq(interfaces.entityId, interfaceId),
+      ),
+    );
+  if (!row) throw new AccessDeniedError();
+  return row;
+}
+
 export function interfacesRepository(ctx: RepositoryContext) {
   const { db, scope } = ctx;
 
   async function get(interfaceId: string) {
     const access = await ctx.requireAccess(interfaceId, "view", { type: "interface" });
-    const [row] = await db
-      .select({
-        entityId: interfaces.entityId,
-        description: interfaces.description,
-        version: interfaces.currentVersion,
-        definition: interfaceVersions.definition,
-        updatedAt: interfaceVersions.createdAt,
-      })
-      .from(interfaces)
-      .innerJoin(interfaceVersions, current)
-      .where(
-        and(
-          eq(interfaces.organizationId, scope.organizationId),
-          eq(interfaces.entityId, interfaceId),
-        ),
-      );
-    if (!row) throw new AccessDeniedError();
+    const row = await interfaceProfile(ctx, interfaceId);
     const members = await containerGrants(db, scope.organizationId, interfaceId);
     return { ...row, name: access.entity.title, level: access.level, members };
   }
@@ -163,7 +170,7 @@ export function interfacesRepository(ctx: RepositoryContext) {
     if (input.definition) requireValidInterface(input.definition);
     return ctx.transaction(async (tx) => {
       const repo = interfacesRepository(tx);
-      await tx.requireAccess(input.interfaceId, "edit", { type: "interface" });
+      const access = await tx.requireAccess(input.interfaceId, "edit", { type: "interface" });
       const previous = await previousRequest(
         tx,
         "update_interface",
@@ -171,7 +178,7 @@ export function interfacesRepository(ctx: RepositoryContext) {
         requestFingerprint(input),
       );
       if (previous) return repo.get(previous);
-      const before = await repo.get(input.interfaceId);
+      const before = await interfaceProfile(tx, input.interfaceId);
       const version = input.expectedVersion + 1;
       const [claimed] = await tx.db
         .update(interfaces)
@@ -198,7 +205,7 @@ export function interfacesRepository(ctx: RepositoryContext) {
         definition: input.definition ?? before.definition,
         actorEntityId: scope.actorEntityId,
       });
-      await tx.updateHeader(input.interfaceId, { title: input.name ?? before.name });
+      await tx.updateHeader(input.interfaceId, { title: input.name ?? access.entity.title });
       await recordRequest(tx, "update_interface", input.requestId, input.interfaceId);
       changed(tx, input.interfaceId);
       return repo.get(input.interfaceId);
