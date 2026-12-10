@@ -159,7 +159,7 @@ export function createMeetingService({
       throw error;
     }
   }
-  async function cleanup(scope?: string | { endpointId?: string; callId?: string }) {
+  async function cleanupTurn(scope?: string | { endpointId?: string; callId?: string }) {
     if (ice.canRevoke) {
       const processed = new Set<string>();
       for (let batch = 0; batch < 5; batch++) {
@@ -180,6 +180,8 @@ export function createMeetingService({
         if (work.length < 50) break;
       }
     }
+  }
+  async function cleanupSfu(scope?: string | { endpointId?: string; callId?: string }) {
     if (!sfu.available) return;
     const processed = new Set<string>();
     for (let batch = 0; batch < 5; batch++) {
@@ -224,6 +226,11 @@ export function createMeetingService({
       if (failed?.status === "rejected") throw failed.reason;
       if (work.length < 50) break;
     }
+  }
+  async function cleanup(scope?: string | { endpointId?: string; callId?: string }) {
+    const results = await Promise.allSettled([cleanupTurn(scope), cleanupSfu(scope)]);
+    const failed = results.find((result) => result.status === "rejected");
+    if (failed?.status === "rejected") throw failed.reason;
   }
   return {
     partytracks: createPartytracksService({ db, publish, sfu }),
@@ -445,6 +452,12 @@ export function createMeetingService({
     },
     async cleanup(this: void) {
       await cleanup();
+    },
+    async cleanupSfu(this: void) {
+      await cleanupSfu();
+    },
+    async cleanupTurn(this: void) {
+      await cleanupTurn();
     },
   };
 }

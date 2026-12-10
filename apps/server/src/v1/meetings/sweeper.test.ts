@@ -4,12 +4,13 @@ import { fakeTimers } from "../../shared/test-support";
 import { createMeetingSweeper } from "./sweeper";
 import { expect, test } from "bun:test";
 
-function setup() {
+function setup(turnCleanup?: () => Promise<void>) {
   const clock = fakeTimers();
   let work = false;
   const probes: number[] = [];
   const sweeps: number[] = [];
   const cleanups: number[] = [];
+  const turnCleanups: number[] = [];
   const sweeper = createMeetingSweeper(
     {
       hasWork: async () => {
@@ -19,8 +20,12 @@ function setup() {
       sweep: async () => {
         sweeps.push(clock.timers.now());
       },
-      cleanup: async () => {
+      cleanupSfu: async () => {
         cleanups.push(clock.timers.now());
+      },
+      cleanupTurn: async () => {
+        turnCleanups.push(clock.timers.now());
+        await turnCleanup?.();
       },
     },
     clock.timers,
@@ -31,6 +36,7 @@ function setup() {
     probes,
     sweeps,
     cleanups,
+    turnCleanups,
     setWork: (value: boolean) => (work = value),
   };
 }
@@ -58,6 +64,7 @@ test("a meetings hint starts the 5 s sweep, which runs while work remains", asyn
   await s.clock.advance(15_000);
   expect(s.sweeps).toEqual([15_000, 20_000, 25_000]);
   expect(s.cleanups).toEqual(s.sweeps);
+  expect(s.turnCleanups).toEqual(s.sweeps);
   // Hints during a live call do not add runs.
   s.sweeper.changed([meetingHint]);
   s.sweeper.changed([meetingHint]);
@@ -68,4 +75,18 @@ test("a meetings hint starts the 5 s sweep, which runs while work remains", asyn
   expect(s.probes).toEqual([0, 15_000, 20_000, 25_000, 30_000]);
   await s.clock.advance(5_000);
   expect(s.probes.at(-1)).toBe(90_000);
+});
+
+test("a blocked relay pass cannot hold later SFU cleanup passes behind it", async () => {
+  const release = Promise.withResolvers<void>();
+  const s = setup(() => release.promise);
+  s.setWork(true);
+  s.sweeper.start();
+  try {
+    await s.clock.advance(15_000);
+    expect(s.cleanups).toEqual([0, 5_000, 10_000, 15_000]);
+    expect(s.turnCleanups).toEqual([0]);
+  } finally {
+    release.resolve();
+  }
 });

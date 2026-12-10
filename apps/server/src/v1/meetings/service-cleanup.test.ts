@@ -1,4 +1,4 @@
-import { meetingConnections } from "../../../../../packages/database/src/schema";
+import { meetingConnections, meetingEndpoints } from "../../../../../packages/database/src/schema";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import { meetingFixture, offer, value } from "./test-support";
 import { expect, test } from "bun:test";
@@ -6,6 +6,47 @@ import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 const fixture = (options?: Parameters<typeof meetingFixture>[1]) => meetingFixture(f, options);
+
+test("a stalled TURN revoke does not block SFU cleanup and a failed revoke stays pending", async () => {
+  const revoke = Promise.withResolvers<void>();
+  const closing = Promise.withResolvers<void>();
+  let issued = 0;
+  const state = await fixture({
+    ice: {
+      canRevoke: true,
+      issue: async () => {
+        const username = `turn-${++issued}`;
+        return { iceServers: [], username };
+      },
+      revoke: async () => revoke.promise,
+    },
+  });
+  value(await state.publish());
+  await state.alice.repositories.meetings.leave(state.a);
+  state.interceptNext("/tracks/close", async () => {
+    closing.resolve();
+    return undefined;
+  });
+  const cleanup = state.service.cleanup();
+  try {
+    const progressed = await Promise.race([
+      closing.promise.then(() => true),
+      Bun.sleep(1_000).then(() => false),
+    ]);
+    expect(progressed).toBe(true);
+  } finally {
+    revoke.reject(new Error("TURN unavailable"));
+    await cleanup;
+  }
+  const [endpoint] = await f.db
+    .select()
+    .from(meetingEndpoints)
+    .where(eq(meetingEndpoints.id, state.a.participantId));
+  expect(endpoint.turnUsername).toBe("turn-1");
+  expect([...state.sessions.values()].flat().every((track) => track.status === "inactive")).toBe(
+    true,
+  );
+});
 
 for (const action of ["leave", "end", "remove"] as const) {
   test(`${action} closes the participant's SFU media before returning`, async () => {
