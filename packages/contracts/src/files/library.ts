@@ -81,4 +81,17 @@ export const libraryRecord = z.object({
 export type LibraryRecord = z.output<typeof libraryRecord>;
 export type ListLibrary = z.output<typeof listLibrary>;
 
+/** The library's supported preview formats. Content reads still check access on the server. */
+export function filePreviewKind(contentType: string | null | undefined): "text" | "image" | "none" {
+  if (!contentType) return "none";
+  if (
+    contentType.startsWith("text/") ||
+    ["application/json", "application/xml"].includes(contentType)
+  )
+    return "text";
+  return ["image/png", "image/jpeg", "image/webp", "image/gif"].includes(contentType)
+    ? "image"
+    : "none";
+}
+
 export const fileNameFormSchema = z.object({ name: fileEntryName });
