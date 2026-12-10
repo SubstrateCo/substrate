@@ -283,8 +283,9 @@ export function createAgentWorkRuntime(
       void refreshSettings();
     },
     /** Reconnects and session or app changes run the cycle, and deliver answers, at once. */
-    async sync() {
+    async sync(options: { agentsChanged?: boolean } = {}) {
       if (!active()) return;
+      if (options.agentsChanged) executor.unsynchronize();
       await refreshSettings();
       pump();
       await cycling;

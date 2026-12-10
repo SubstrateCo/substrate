@@ -422,10 +422,7 @@ export function createAgentWorkService(options: {
       const resync = async (current?: Active) => {
         if (!available(current)) return;
         await Promise.all(
-          runtimesOf(current).map((runtime) => {
-            runtime.agentsChanged();
-            return runtime.sync();
-          }),
+          runtimesOf(current).map((runtime) => runtime.sync({ agentsChanged: true })),
         );
       };
       if (event.type === "ready") {
