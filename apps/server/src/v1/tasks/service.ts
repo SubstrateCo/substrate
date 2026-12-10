@@ -60,8 +60,7 @@ export function createTasksService(deps: { publish: ReturnType<typeof createComm
   function getTaskLocation(scope: WorkspaceScope, input: z.output<typeof taskLocationRequest>) {
     return serviceResult(async () => {
       const { repositories } = scope;
-      const task = await repositories.tasks.get(input.taskEntityId);
-      return { projectEntityId: task.projectEntityId };
+      return repositories.tasks.getLocation(input.taskEntityId);
     });
   }
 

@@ -150,6 +150,15 @@ export function taskRepository(context: RepositoryContext) {
     ...taskLifecycle(context),
     assigned: () => assignedTasks(context),
     get: requireTask,
+    /** A task link needs only its current project, not the task's description or archive state. */
+    async getLocation(entityId: string) {
+      const [row] = await db
+        .select({ projectEntityId: tasks.projectEntityId })
+        .from(tasks)
+        .where(and(taskWhere(entityId), context.readable(tasks.entityId, "view", "task")));
+      if (!row) return context.deny(entityId, "view", { type: "task" });
+      return row;
+    },
     /** A readable task with its archive state, for writes that check it in their own order. */
     getWithArchiveState: (entityId: string) => readTask(entityId, "view"),
     async exportPage(projectEntityId: string, afterEntityId?: string) {

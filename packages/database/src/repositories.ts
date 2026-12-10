@@ -376,7 +376,7 @@ function standalone(
       "list",
       "exportStart",
     ]),
-    tasks: domain("tasks", ["get", "list", "listLinks", "exportPage", "assigned"]),
+    tasks: domain("tasks", ["get", "getLocation", "list", "listLinks", "exportPage", "assigned"]),
     messaging: domain("messaging", [
       "listConversations",
       "listMembers",
