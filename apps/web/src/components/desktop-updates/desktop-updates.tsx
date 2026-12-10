@@ -129,7 +129,7 @@ export function DesktopUpdateRail() {
     <ActionTooltip label={label} side="right">
       <Button variant="rail" size="icon-lg" className="relative" asChild>
         <Link to="/settings/user/preferences" hash="updates" aria-label={label}>
-          <CircleArrowUp aria-hidden="true" className="size-5" />
+          <CircleArrowUp aria-hidden="true" className="size-4" />
           <span
             aria-hidden="true"
             className="absolute top-2 right-2 size-2 rounded-full bg-warning ring-2 ring-rail"

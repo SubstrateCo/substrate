@@ -35,8 +35,8 @@ export function WorkspaceBillingBanner({
         notice && (
           <Button
             type="button"
-            size="sm"
-            variant="outline"
+            size="xs"
+            variant="ghost"
             disabled={payment.isPending}
             onClick={() => payment.mutate()}
           >

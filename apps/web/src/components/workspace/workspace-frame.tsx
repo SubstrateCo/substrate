@@ -13,6 +13,7 @@ import { notificationsApp, workspaceApps, type WorkspaceAppId } from "./apps/wor
 import { MobileWorkspaceNav, type AppBadge } from "./mobile-workspace-nav";
 import { isAccessFailure, isBillingRequired } from "@/api/access-failure";
 import { WorkspaceBillingBanner } from "@/components/billing/workspace-billing-banner";
+import { useWorkspaceSearch } from "@/components/context/search/workspace-search-request";
 import {
   WorkspaceSearchProvider,
   WorkspaceTools,
@@ -33,7 +34,7 @@ import { isExperimentalApp } from "@/components/workspace/apps/experimental-apps
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { UserMenu } from "@/components/workspace/user-menu";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { attentionBridge, desktopPlatform } from "@/lib/desktop/bridges";
+import { attentionBridge } from "@/lib/desktop/bridges";
 import { localTimeZone } from "@/lib/format/date";
 import { applyAppBadge } from "@/lib/push/app-badge";
 import { useAgentWorkBridgeSync } from "@/queries/agent-work/bridge/sync";
@@ -47,6 +48,7 @@ import { trialExpiryDelay } from "@/queries/organizations/trial-expiry";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
 import type { LucideIcon } from "lucide-react";
+import { Search } from "lucide-react";
 
 export function WorkspaceFrame({
   userId,
@@ -162,6 +164,7 @@ export function WorkspaceFrame({
                 />
               ))}
               <div className="ml-auto flex shrink-0 items-center gap-2 md:mt-auto md:ml-0 md:flex-col md:gap-3">
+                {showSearch && <WorkspaceSearchButton />}
                 <DesktopUpdateRail />
                 <WorkspaceAppButton {...notificationsApp} {...inboxBadge} />
               </div>
@@ -175,7 +178,7 @@ export function WorkspaceFrame({
             inboxBadge={inboxBadge}
             switcher={switcher}
             userMenu={userMenu}
-            searchable={showSearch && !desktopPlatform()}
+            searchable={showSearch}
           />
         )}
         <div
@@ -256,7 +259,7 @@ function WorkspaceAppButton({
           aria-label={unread ? `${accessibleLabel}, ${unreadLabel}` : accessibleLabel}
           aria-keyshortcuts={hotkey ? ariaKeyShortcuts(hotkey) : undefined}
         >
-          <Icon className="size-5" />
+          <Icon className="size-4" />
           {unread && (
             <span
               aria-hidden="true"
@@ -267,6 +270,32 @@ function WorkspaceAppButton({
             />
           )}
         </Link>
+      </Button>
+    </ActionTooltip>
+  );
+}
+
+function WorkspaceSearchButton() {
+  const search = useWorkspaceSearch();
+  const hotkey = useShortcut("search.open");
+  return (
+    <ActionTooltip
+      label={
+        <>
+          Search
+          {hotkey && <ShortcutKeys hotkey={hotkey} />}
+        </>
+      }
+      side="right"
+    >
+      <Button
+        variant="rail"
+        size="icon-lg"
+        aria-label="Search"
+        aria-keyshortcuts={hotkey ? ariaKeyShortcuts(hotkey) : undefined}
+        onClick={() => search.openSearch("all")}
+      >
+        <Search aria-hidden="true" className="size-4" />
       </Button>
     </ActionTooltip>
   );

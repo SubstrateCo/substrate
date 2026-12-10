@@ -107,7 +107,6 @@ export function MobileWorkspaceNav({
   inboxBadge: AppBadge;
   switcher: ReactNode;
   userMenu: ReactNode;
-  /** Shows Search in the phone navigation. The Electron title bar keeps its own search field. */
   searchable: boolean;
 }) {
   const workspaceSearch = useWorkspaceSearch();
@@ -148,10 +147,9 @@ export function MobileWorkspaceNav({
         size="selection"
         className={inSheet ? "min-w-0 flex-col" : "min-w-0 flex-1 flex-col"}
         aria-label="Search"
-        data-workspace-search-trigger
         onClick={openSearch}
       >
-        <Search aria-hidden="true" className="size-5" />
+        <Search aria-hidden="true" className="size-4" />
         <span className="mt-1 text-xs">Search</span>
       </Button>
     );
@@ -173,8 +171,8 @@ export function MobileWorkspaceNav({
           search={searchFor(app.to)}
         />
       ))}
-      {searchButton(false)}
 
+      {searchButton(false)}
       <Destination
         app={notificationsApp}
         label="Inbox"
