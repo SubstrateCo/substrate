@@ -10,6 +10,7 @@ import { requireCompatibleClient, respond } from "./shared/http";
 import { trustedOrigin } from "./shared/origin/origin";
 import type { Scopes } from "./shared/scope/scope";
 import { createStripeWebhookRoutes } from "./v1/billing/webhook-routes";
+import { partytracksErrors } from "./v1/meetings/partytracks-http";
 import type { createRealtimeRoutes } from "./v1/realtime/routes";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -66,13 +67,17 @@ export function createApp({
         cors({
           origin: (origin) => (trustedOrigins.includes(origin) ? origin : undefined),
           credentials: true,
-          allowMethods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+          allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         }),
       )
       .get(compatibilityPath, (c) => {
         c.header("Cache-Control", "no-store");
         return c.json(compatibilityPolicy);
       })
+      .use("/api/v1/*", compress())
+      .use("/api/mobile/*", compress())
+      .use("/api/v1/meetings/partytracks/*", partytracksErrors)
+      .use("/api/mobile/meetings/partytracks/*", partytracksErrors)
       .use("/api/*", requireCompatibleClient)
       .use(
         "/api/*",
@@ -94,8 +99,6 @@ export function createApp({
         c.header("Cache-Control", "no-store");
         await next();
       })
-      .use("/api/v1/*", compress())
-      .use("/api/mobile/*", compress())
       .use("/api/v1/*", trustedOrigin(trustedOrigins))
       .use("/api/mobile/*", trustedOrigin(trustedOrigins))
       .use("/api/auth/sign-out", async (c, next) => {
