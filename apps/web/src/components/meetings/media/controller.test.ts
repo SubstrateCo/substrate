@@ -728,8 +728,17 @@ test("one remote publication that never delivers replaces the connection at most
   await badScreenCall(f);
   expect(f.instances).toHaveLength(2);
   expect(states.has("error")).toBe(false);
-  expect(f.controller.getSnapshot()).toMatchObject({ connection: "connected", error: null });
-  expect(openPulls(f, remoteScreen)).toHaveLength(1);
+  expect(f.controller.getSnapshot()).toMatchObject({
+    connection: "connected",
+    receptionErrors: [remoteScreen.id],
+  });
+  expect(openPulls(f, remoteScreen)).toHaveLength(0);
+  const pulls = f.instances[1]!.pulls.length;
+  for (let step = 0; step < 10; step++) {
+    await elapse(f, 60_000);
+    await f.controller.setSubscriptions([remoteCamera, remoteScreen], [remoteCamera, remoteScreen]);
+  }
+  expect(f.instances[1]!.pulls).toHaveLength(pulls);
 });
 
 test("a receive-only call on a broken connection gives up instead of showing connected", async () => {
@@ -746,7 +755,7 @@ test("a receive-only call on a broken connection gives up instead of showing con
   expect(states.has("connected")).toBe(false);
 });
 
-test("a bad reception left alone on the connection replaces it", async () => {
+test("a terminal publication left alone closes the idle peer instead of retrying forever", async () => {
   jest.useFakeTimers();
   const f = fixture();
   await badScreenCall(f);
@@ -754,7 +763,8 @@ test("a bad reception left alone on the connection replaces it", async () => {
   await elapse(f, 14_000);
   expect(f.instances).toHaveLength(2);
   await elapse(f, 2_000);
-  expect(f.instances).toHaveLength(3);
+  expect(f.instances).toHaveLength(2);
+  expect(f.instances[1]!.pc.closed).toBe(true);
 });
 
 test("a bad mark is forgotten when the publication changes", async () => {
@@ -1094,6 +1104,30 @@ test("send policy lowers the high layer during screen sharing without replacing 
   expect(f.captures).toHaveLength(1);
 });
 
+test("unchanged effective camera profiles spend zero encoding updates across 360 snapshots", async () => {
+  const f = fixture();
+  await publishCamera(f);
+  f.controller.setParticipantCount(4);
+  const push = f.instances[0]!.pushes[0]!;
+  const updates = push.encodings.length;
+  for (let snapshot = 0; snapshot < 360; snapshot++) {
+    f.controller.setParticipantCount(snapshot % 2 ? 3 : 4);
+    f.controller.setScreenSharing(false);
+  }
+  expect(push.encodings).toHaveLength(updates);
+  expect(push.encodings.at(-1)?.[1]).toMatchObject({
+    maxBitrate: 550_000,
+    active: true,
+  });
+  f.controller.setParticipantCount(6);
+  expect(push.encodings).toHaveLength(updates + 1);
+  expect(push.encodings.at(-1)?.[1]).toMatchObject({ maxBitrate: 300_000 });
+  f.controller.setScreenSharing(true);
+  expect(push.encodings).toHaveLength(updates + 2);
+  expect(push.encodings.at(-1)?.[1]).toMatchObject({ active: false });
+  expect(f.captures).toHaveLength(1);
+});
+
 test("an idle audio sample reads the connection's stats once for both directions", async () => {
   const f = fixture();
   await f.controller.setIntent("camera", true);
@@ -1130,6 +1164,92 @@ test("an idle audio sample reads the connection's stats once for both directions
     { id: "receive:in", energy: 3, duration: 4 },
   ]);
   expect(getStats).toHaveBeenCalledTimes(1);
+});
+
+test("concurrent media consumers share one in-flight stats collection", async () => {
+  const f = fixture();
+  await publishCamera(f);
+  const report = deferred<RTCStatsReport>();
+  const getStats = mock(() => report.promise);
+  Object.assign(f.instances[0]!.pc, { getStats });
+  const first = f.controller.sampleAudioEnergy();
+  const second = f.controller.sampleAudioEnergy();
+  report.resolve(new Map<string, never>());
+  expect(await Promise.all([first, second])).toEqual([[], []]);
+  expect(f.controller.getSnapshot()).toMatchObject({ metrics: { tracks: [] } });
+  expect(getStats).toHaveBeenCalledTimes(1);
+});
+
+test("sustained packet loss warns without treating one bad interval as an outage", async () => {
+  const f = fixture();
+  const microphone = { ...remoteCamera, source: "microphone" as const };
+  await f.controller.setSubscriptions([microphone], [microphone]);
+  const track = new Track("audio");
+  f.instances[0]!.pulls[0]!.output.next(track.asTrack());
+  let interval = 0;
+  Object.assign(f.instances[0]!.pc, {
+    getStats: async () =>
+      new Map([
+        [
+          "audio",
+          {
+            id: "audio",
+            timestamp: ++interval * 5_000,
+            type: "inbound-rtp",
+            kind: "audio",
+            trackIdentifier: track.id,
+            bytesReceived: interval * 10_000,
+            packetsReceived: interval * 90,
+            packetsLost: interval * 10,
+          },
+        ],
+      ]),
+  });
+  await f.controller.sampleAudioEnergy();
+  await f.controller.sampleAudioEnergy();
+  expect(f.controller.getSnapshot()).not.toMatchObject({ metrics: { quality: "bad" } });
+  await f.controller.sampleAudioEnergy();
+  await f.controller.sampleAudioEnergy();
+  expect(f.controller.getSnapshot()).toMatchObject({
+    connection: "connected",
+    metrics: { quality: "bad", inboundBitrate: 16_000 },
+  });
+  expect(f.instances).toHaveLength(1);
+});
+
+test("audio that stops arriving on a connected peer retries only that reception", async () => {
+  jest.useFakeTimers();
+  const f = fixture();
+  await publishCamera(f);
+  const microphone = { ...remoteCamera, source: "microphone" as const };
+  await f.controller.setSubscriptions([microphone], [microphone]);
+  const track = new Track("audio");
+  f.instances[0]!.pulls[0]!.output.next(track.asTrack());
+  Object.assign(f.instances[0]!.pc, {
+    getStats: async () =>
+      new Map([
+        [
+          "audio",
+          {
+            id: "audio",
+            type: "inbound-rtp",
+            timestamp: Date.now(),
+            kind: "audio",
+            trackIdentifier: track.id,
+            bytesReceived: 1_000,
+          },
+        ],
+      ]),
+  });
+  await f.controller.sampleAudioEnergy();
+  for (let sample = 0; sample < 6; sample++) {
+    await elapse(f, 5_000);
+    await f.controller.sampleAudioEnergy();
+  }
+  await f.controller.setSubscriptions([microphone], [microphone]);
+  expect(f.instances).toHaveLength(1);
+  expect(f.instances[0]!.pulls).toHaveLength(2);
+  expect(f.instances[0]!.pulls[0]!.closed).toBe(true);
 });
 
 test("a remote track still on its way does not turn a connected transport into connecting", async () => {

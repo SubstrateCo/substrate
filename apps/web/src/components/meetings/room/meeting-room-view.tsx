@@ -122,6 +122,7 @@ export function MeetingRoomView({
   onRetry,
   notice,
   onStageVisibleChange,
+  retryMedia = false,
   ...stage
 }: ComponentProps<typeof MeetingStage> & {
   title: string;
@@ -134,6 +135,7 @@ export function MeetingRoomView({
   onRetry: () => void;
   notice?: ReactNode;
   onStageVisibleChange?: (visible: boolean) => void;
+  retryMedia?: boolean;
 }) {
   const { participants } = stage;
   const [panel, setPanel] = useState<"chat" | "people" | null>(() =>
@@ -179,7 +181,7 @@ export function MeetingRoomView({
           (connection === "error" ? "Meeting media connection lost. Reconnect to try again." : null)
         }
         action={
-          connection === "error" && (
+          (connection === "error" || retryMedia) && (
             <Button variant="outline" size="sm" onClick={onRetry}>
               Reconnect
             </Button>

@@ -3,6 +3,7 @@ import type { DesktopMediaAPI } from "@substrate/contracts/desktop/media-ipc";
 import { screenCaptureError } from "./errors";
 import { createMeetingFallback, type MeetingFallback } from "./fallback";
 import { normalizeOfferExtensions } from "./offer";
+import { MeetingMediaStats, type MediaStatsBinding } from "./stats";
 import type {
   AudioEnergySample,
   MediaRecoveryEvent,
@@ -101,6 +102,8 @@ interface Connection {
   connectTimer?: ReturnType<typeof setTimeout>;
   /** Withdrawn receptions whose close waits for a stable peer and a safe transport tag. */
   deferredReceptions: Map<string, Reception>;
+  stats: MeetingMediaStats;
+  statsRead?: Promise<AudioEnergySample[]>;
 }
 function closable(pc: RTCPeerConnection | undefined) {
   // The SDK sends a close only while connected, and a negotiated close needs no open exchange.
@@ -352,7 +355,7 @@ export class MeetingMediaController {
     this.updateCameraEncoding();
   }
   private encoding(source: MediaSource): RTCRtpEncodingParameters[] {
-    if (source === "microphone") return [{ maxBitrate: 32_000 }];
+    if (source === "microphone") return [{ maxBitrate: 32_000, priority: "high" }];
     if (source === "screen") return [{ maxBitrate: 1_500_000, maxFramerate: 15 }];
     let high: RTCRtpEncodingParameters;
     if (this.screenSharing || this.participantCount > 9)
@@ -368,7 +371,11 @@ export class MeetingMediaController {
     ];
   }
   private updateCameraEncoding() {
-    this.publishing.get("camera")?.encodings.next(this.encoding("camera"));
+    const slot = this.publishing.get("camera");
+    if (!slot) return;
+    const encodings = this.encoding("camera");
+    if (JSON.stringify(slot.encodings.value) !== JSON.stringify(encodings))
+      slot.encodings.next(encodings);
   }
   async setIntent(source: "microphone" | "camera", enabled: boolean) {
     if (this.isLeft()) return;
@@ -431,6 +438,16 @@ export class MeetingMediaController {
     }
     this.receiverDemand = [...demand];
     this.publications = [...publications];
+    for (const [key, stall] of this.stalls)
+      if (
+        !publications.some(
+          (publication) =>
+            publicationKey(publication) === key &&
+            publication.id === stall.id &&
+            locator(publication) === stall.locator,
+        )
+      )
+        this.stalls.delete(key);
     this.state.remote = this.state.remote.map((entry) => {
       const publication = publications.find((item) => item.id === entry.publication.id);
       if (!publication) return entry;
@@ -765,6 +782,7 @@ export class MeetingMediaController {
       subscriptions: new Subscription(),
       closing: [],
       deferredReceptions: new Map<string, Reception>(),
+      stats: new MeetingMediaStats(),
     };
     this.connection = connection;
     // The SDK emits this before it reads request headers, after assigning native MIDs.
@@ -815,6 +833,8 @@ export class MeetingMediaController {
           clearTimeout(connection.connectTimer);
           connection.connectTimer = undefined;
           connection.pc = pc;
+          connection.stats = new MeetingMediaStats();
+          this.state.metrics = undefined;
           const createOffer: (options?: RTCOfferOptions) => Promise<RTCSessionDescriptionInit> =
             // oxlint-disable-next-line typescript/no-deprecated -- Only the callback overload is deprecated; the SDK uses the promise API.
             pc.createOffer.bind(pc);
@@ -894,7 +914,13 @@ export class MeetingMediaController {
     else
       this.state.connection =
         this.recovering || connection.connected ? "reconnecting" : "connecting";
-    if (this.state.connection === "connected") this.state.error = null;
+    this.state.receptionErrors = [...this.stalls.values()].flatMap((stall) =>
+      stall.stage === "bad" ? [stall.id] : [],
+    );
+    if (this.state.connection === "connected")
+      this.state.error = this.state.receptionErrors.length
+        ? "Some meeting media could not be received. Reconnect to try again."
+        : null;
     if (connection) this.watchConnect(connection);
     this.watchHealth();
     this.emit();
@@ -1002,8 +1028,9 @@ export class MeetingMediaController {
     const stage = this.stallStage(slot.publication);
     if (stage === "bad") return;
     if (stage === "replaced") {
-      // It also stalled on a fresh, working connection: the publication is at fault. The SDK keeps retrying it.
+      // It also stalled on a fresh, working connection: stop the SDK's otherwise unbounded retries.
       this.markStall(slot.publication, "bad");
+      this.removeReception(key, slot);
       this.updateConnectionState();
       return;
     }
@@ -1045,6 +1072,7 @@ export class MeetingMediaController {
   private reset() {
     const connection = this.connection;
     this.connection = undefined;
+    this.state.metrics = undefined;
     clearTimeout(this.recoveryTimer);
     this.recoveryTimer = undefined;
     // A muted capture must not start a push on the next connection.
@@ -1213,6 +1241,7 @@ export class MeetingMediaController {
       const key = publicationKey(publication);
       if (!this.wantsPublication(publication) || this.receiving.has(key) || !publication.media)
         continue;
+      if (this.stallStage(publication) === "bad") continue;
       if (this.recoveryTimer || this.recoveryFailed) continue;
       // New pulls need the receiver demand the server accepted.
       if (!demandCommitted) continue;
@@ -1302,14 +1331,56 @@ export class MeetingMediaController {
   async sampleAudioEnergy(): Promise<AudioEnergySample[]> {
     const connection = this.connection;
     if (!connection?.pc || this.isLeft()) return [];
-    // One report holds both directions; each getStats call gathers every stat of the connection.
+    connection.statsRead ??= this.sampleConnectionStats(connection).finally(() => {
+      connection.statsRead = undefined;
+    });
+    return connection.statsRead;
+  }
+  private async sampleConnectionStats(connection: Connection): Promise<AudioEnergySample[]> {
+    const pc = connection.pc!;
+    // One report serves idle detection, quality, bandwidth, speaker state and continued-flow checks.
     let report: RTCStatsReport;
     try {
-      report = await connection.pc.getStats();
+      report = await pc.getStats();
     } catch {
       return [];
     }
-    if (this.isLeft() || this.connection !== connection) return [];
+    if (this.isLeft() || this.connection !== connection || connection.pc !== pc) return [];
+    const bindings: MediaStatsBinding[] = [
+      ...[...this.publishing].map(([source, slot]) => ({
+        trackId: slot.track.value.id,
+        direction: "send" as const,
+        source,
+        expected: this.sourceState()[source] && this.demand[source],
+        muted: slot.track.value.muted,
+      })),
+      ...[...this.receiving.values()].flatMap((slot) =>
+        slot.track
+          ? [
+              {
+                trackId: slot.track.id,
+                direction: "receive" as const,
+                source: slot.publication.source,
+                participantId: slot.publication.participantId,
+                expected: slot.publication.enabled !== false,
+                muted: slot.track.muted,
+              },
+            ]
+          : [],
+      ),
+    ];
+    const { metrics, stalled } = connection.stats.sample(report, bindings, Date.now());
+    this.state.metrics = metrics;
+    this.emit();
+    for (const binding of stalled) {
+      if (this.connection !== connection) break;
+      if (binding.direction === "send") {
+        this.recover(connection, "publication-stall");
+        break;
+      }
+      const entry = [...this.receiving].find(([, slot]) => slot.track?.id === binding.trackId);
+      if (entry) this.receptionStalled(connection, ...entry);
+    }
     return (["send", "receive"] as const).flatMap((direction) => {
       const entries: AudioEnergySample[] = [];
       report.forEach(

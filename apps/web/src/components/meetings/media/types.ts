@@ -2,6 +2,7 @@ import type { ScreenCaptureFailure } from "@substrate/contracts/desktop/media-ip
 import type { MeetingSourceState } from "@substrate/contracts/meetings";
 
 import type { MeetingFallback } from "./fallback";
+import type { MeetingMediaMetrics } from "./stats";
 import type { PartyTracks } from "partytracks/client";
 
 export type MediaSource = "microphone" | "camera" | "screen";
@@ -51,6 +52,8 @@ interface LocalMediaState {
   published: boolean;
 }
 export interface MeetingMediaState {
+  metrics?: MeetingMediaMetrics;
+  receptionErrors?: string[];
   local: Record<MediaSource, LocalMediaState>;
   /** `stale` keeps the last media of a participant's source until its replacement arrives. */
   remote: { publication: RemotePublication; track: MediaStreamTrack; stale?: boolean }[];

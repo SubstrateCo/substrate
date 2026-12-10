@@ -378,6 +378,11 @@ export function MeetingSession({
       local,
       host: participant.isHost,
       microphoneEnabled,
+      speaking: media.metrics?.tracks.some(
+        (track) =>
+          track.speaking &&
+          (local ? track.direction === "send" : track.participantId === participant.id),
+      ),
       connection: participantConnection(
         participant.id,
         participantId,
@@ -513,7 +518,15 @@ export function MeetingSession({
         screenShare={screenShare}
         notice={outgoing && <MeetingCallStatus sounds={sounds} {...outgoing} />}
         connection={connection}
-        error={error || media.error || controlWarning}
+        retryMedia={Boolean(media.receptionErrors?.length)}
+        error={
+          error ||
+          media.error ||
+          controlWarning ||
+          (media.metrics?.quality === "bad" || media.metrics?.quality === "unhealthy"
+            ? "Your connection is losing media packets. Call quality may be affected."
+            : null)
+        }
         controls={controls}
         endAction={
           participants.some((participant) => participant.local && participant.host) && (
