@@ -116,11 +116,11 @@ export default defineConfig({
       rules: { "typescript/no-require-imports": "off" },
     },
     {
-      files: ["apps/web/**"],
+      files: ["apps/{web,admin}/**"],
       rules: designConfig.rules,
     },
     {
-      files: ["apps/web/src/**"],
+      files: ["apps/{web,admin}/src/**"],
       rules: {
         // Pedantic and style React rules that the correctness category does not turn on. They run
         // only on the renderer: Playwright fixtures and desktop services call unrelated `use` APIs.
@@ -145,6 +145,11 @@ export default defineConfig({
         "react/exhaustive-effect-dependencies": "error",
         // Files that export components export only components, so Fast Refresh keeps their state.
         "react/only-export-components": ["error", { allowConstantExport: true }],
+      },
+    },
+    {
+      files: ["apps/web/src/**"],
+      rules: {
         "no-restricted-properties": [
           "error",
           ...[
@@ -167,14 +172,14 @@ export default defineConfig({
     },
     {
       // TanStack Router's autoCodeSplitting moves route components into their own modules.
-      files: ["apps/web/src/routes/**"],
+      files: ["apps/{web,admin}/src/routes/**"],
       rules: { "react/only-export-components": "off" },
     },
     {
       files: [
-        "apps/web/src/components/ui/input.tsx",
-        "apps/web/src/components/ui/textarea.tsx",
-        "apps/web/src/components/ui/select.tsx",
+        "apps/{web,admin}/src/components/ui/input.tsx",
+        "apps/{web,admin}/src/components/ui/textarea.tsx",
+        "apps/{web,admin}/src/components/ui/select.tsx",
       ],
       rules: {
         "shadcn/no-arbitrary-values": [
@@ -184,9 +189,11 @@ export default defineConfig({
       },
     },
     {
-      files: ["apps/web/src/components/ui/**"],
+      files: ["apps/{web,admin}/src/components/ui/**"],
       rules: {
         "shadcn/no-restyle": "off",
+        // Each browser app owns a copy of the shadcn primitives and their component contracts.
+        "deslop/no-duplicate-types": "off",
         // Generated shadcn code, such as the react-day-picker component map in calendar.tsx.
         "react/no-unstable-nested-components": "off",
         // Generated shadcn code exports helpers such as buttonVariants beside components.
@@ -194,13 +201,13 @@ export default defineConfig({
       },
     },
     {
-      files: ["apps/web/src/components/ui/alert.tsx"],
+      files: ["apps/{web,admin}/src/components/ui/alert.tsx"],
       rules: {
         "shadcn/no-arbitrary-values": ["error", { allow: ["grid-cols-[auto_1fr]"] }],
       },
     },
     {
-      files: ["apps/web/src/components/ui/card.tsx"],
+      files: ["apps/{web,admin}/src/components/ui/card.tsx"],
       rules: {
         "shadcn/no-arbitrary-values": [
           "error",

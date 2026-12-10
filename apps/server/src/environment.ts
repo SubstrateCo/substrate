@@ -219,7 +219,15 @@ const variables = z
       trustedOrigins: [
         "substrate-mobile://",
         `${desktopScheme}:/`,
-        ...new Set([env.SUBSTRATE_WEB_URL, desktopOrigin, ...env.FRONTEND_ORIGINS]),
+        ...new Set([
+          env.SUBSTRATE_WEB_URL,
+          env.SUBSTRATE_API_URL,
+          desktopOrigin,
+          ...(env.NODE_ENV === "production"
+            ? []
+            : ["http://localhost:3002", "http://127.0.0.1:3002"]),
+          ...env.FRONTEND_ORIGINS,
+        ]),
       ],
       authSecret: env.BETTER_AUTH_SECRET,
       databaseURL: env.DATABASE_URL,

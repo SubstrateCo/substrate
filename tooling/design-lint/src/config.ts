@@ -2,6 +2,7 @@ import { DESIGN_DOC } from "./design-doc.ts";
 import type { OxlintConfig } from "oxlint";
 
 const WEB = "apps/web/src";
+const BROWSER = "apps/{web,admin}/src";
 const DIALOG_INSETS =
   "Dialog parts own the insets: DialogHeader px-5 pt-5 pb-4, DialogBody px-5 pb-5 gap-4, DialogFooter px-5 py-3.";
 
@@ -28,7 +29,7 @@ export const designConfig = {
     shadcn: {
       ui: "@/components/ui",
       componentImports: SHARED_BLOCKS.map((path) => `^@/components/${escape(path)}$`),
-      note: `Design contract: ${DESIGN_DOC}. Add a variant or size in ${WEB}/components/ui (shadcn CLI) only when the contract calls for one.`,
+      note: `Design contract: ${DESIGN_DOC}. Add a variant or size in the app's src/components/ui (shadcn CLI) only when the contract calls for one.`,
     },
   },
   rules: {
@@ -175,7 +176,7 @@ export const designConfig = {
   },
   overrides: [
     {
-      files: [`${WEB}/**`],
+      files: [`${BROWSER}/**`],
       rules: {
         "design/icon-button-name": ["error", { nameProps: { CopyButton: "label" } }],
         "design/no-adhoc-date-format": "error",
@@ -193,7 +194,8 @@ export const designConfig = {
               {
                 name: "radix-ui",
                 allowImportNames: ["Slot"],
-                message: `Use the primitive in ${WEB}/components/ui that wraps this Radix part. Add one with the shadcn CLI if it is missing.`,
+                message:
+                  "Use the primitive in src/components/ui that wraps this Radix part. Add one with the shadcn CLI if it is missing.",
               },
               {
                 name: "sonner",
@@ -249,7 +251,8 @@ export const designConfig = {
               },
               {
                 group: ["@radix-ui/*", "@base-ui/*", "cmdk", "react-day-picker", "vaul"],
-                message: `Use the primitive in ${WEB}/components/ui that wraps this library. Add one with the shadcn CLI if it is missing.`,
+                message:
+                  "Use the primitive in src/components/ui that wraps this library. Add one with the shadcn CLI if it is missing.",
               },
             ],
           },
@@ -269,11 +272,11 @@ export const designConfig = {
       rules: { "design/no-direct-actor-avatar": "off" },
     },
     {
-      files: [`${WEB}/components/table/app-table.tsx`, `${WEB}/components/ui/**`],
+      files: [`${BROWSER}/components/table/app-table.tsx`, `${BROWSER}/components/ui/**`],
       rules: { "no-restricted-imports": "off" },
     },
     {
-      files: [`${WEB}/components/ui/**`],
+      files: [`${BROWSER}/components/ui/**`],
       rules: {
         "design/icon-button-name": "off",
         "design/no-native-element": "off",
@@ -282,13 +285,13 @@ export const designConfig = {
       },
     },
     {
-      files: [`${WEB}/**/*.test.ts`, `${WEB}/**/*.test.tsx`],
+      files: [`${BROWSER}/**/*.test.ts`, `${BROWSER}/**/*.test.tsx`],
       rules: {
         "design/no-adhoc-date-format": "off",
       },
     },
     {
-      files: [`${WEB}/lib/format/**`],
+      files: [`${BROWSER}/lib/format/**`],
       rules: { "design/no-adhoc-date-format": "off" },
     },
   ],

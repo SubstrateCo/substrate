@@ -23,6 +23,7 @@ export function cacheSessions(api: AuthSessionAPI, options: { ttlMs: number; now
   const now = options.now ?? Date.now;
   const entries = new Map<string, Entry>();
   const getSession: AuthSessionAPI["getSession"] = (input) => {
+    if (input.query.disableCookieCache) return api.getSession(input);
     const cookie = getSessionCookie(input.headers);
     if (!cookie) return api.getSession(input);
     const at = now();

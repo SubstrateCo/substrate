@@ -3,8 +3,8 @@ import type { KnipConfig } from "knip";
 export default {
   workspaces: {
     ".": {
-      entry: [".railway/**/*.test.ts"],
-      project: ["*.{js,ts}", ".railway/*.ts"],
+      entry: [".railway/**/*.test.ts", "deploy/**/*.test.ts"],
+      project: ["*.{js,ts}", ".railway/*.ts", "deploy/**/*.test.ts"],
       // oxlint's type-aware linting uses it; no source file imports it.
       ignoreDependencies: ["tsrs"],
     },
@@ -41,6 +41,11 @@ export default {
       // Vite, TanStack Router, and Playwright discover renderer and test entries.
       entry: ["e2e/test-support/screenshots.ts"],
       project: ["src/**/*.{ts,tsx,css}", "e2e/**/*.ts", "scripts/**/*.ts", "*.config.ts"],
+    },
+    "apps/admin": {
+      project: ["src/**/*.{ts,tsx,css}", "*.config.ts"],
+      // Keep the copied shadcn catalog available as the operator UI grows.
+      ignore: ["src/components/ui/**"],
     },
     "apps/mobile": {
       // Metro picks `.web` files over their native siblings when it bundles for web.

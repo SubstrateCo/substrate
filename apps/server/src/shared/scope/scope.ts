@@ -113,6 +113,21 @@ export function createScopes(deps: ScopeDependencies) {
     });
   }
   return {
+    operator: () =>
+      createMiddleware<ScopeEnv<IdentityScope>>(async (c, next) => {
+        const result = await serviceResult(async () =>
+          identity(
+            c.req.raw.headers,
+            await deps.api.getSession({
+              headers: c.req.raw.headers,
+              query: { disableRefresh: true, disableCookieCache: true },
+            }),
+          ),
+        );
+        if (!result.success) return respond(c, result);
+        c.set("scope", result.data);
+        await next();
+      }),
     /**
      * Rejects a request without a verified session from its headers alone, before a large body is
      * parsed. A scope that needs body input runs after validation and reuses this session.

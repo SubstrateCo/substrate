@@ -10,6 +10,7 @@ import { clearMembershipSharing } from "@substrate/database/messaging";
 import * as schema from "@substrate/database/schema";
 import { ensureHumanActor, ensureOrganizationBilling } from "@substrate/database/trusted";
 import { createStorageRepository } from "@substrate/database/trusted";
+import { clearOperatorMfa, verifyOperatorMfa } from "@substrate/database/trusted";
 import type { Database } from "@substrate/database/trusted";
 
 import { environment } from "../environment";
@@ -25,6 +26,8 @@ import {
   isCalendarProviderSignIn,
   requestedProvider,
 } from "./google/calendar-accounts";
+import { createOperatorMfaRecorder } from "./operator-mfa";
+import { operatorAccess, operatorRoles } from "./operator-permissions";
 import { createOrganizationLifecycle } from "./organizations/lifecycle";
 import {
   organizationBody,
@@ -44,7 +47,7 @@ import { electron } from "@better-auth/electron";
 import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
-import { organization } from "better-auth/plugins";
+import { admin, organization, twoFactor } from "better-auth/plugins";
 import { z } from "zod";
 
 const accountOwner = z.object({ userId: z.string() });
@@ -62,6 +65,7 @@ export function createAuth(deps: {
   organizationPurge: Pick<OrganizationPurgeService, "purge">;
 }) {
   const { db, mail, publish: publishCommitted } = deps;
+  const recordOperatorMfa = createOperatorMfaRecorder((token) => verifyOperatorMfa(db, token));
   const {
     publishSessionChange,
     publishProfileChange,
@@ -199,6 +203,10 @@ export function createAuth(deps: {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/two-factor/enable" || ctx.path === "/two-factor/disable") {
+          const current = await getSessionFromCtx(ctx, { disableCookieCache: true });
+          if (current) await clearOperatorMfa(db, current.user.id);
+        }
         // Better Auth resends pending invitations before beforeCreateInvitation runs.
         if (ctx.path === "/organization/invite-member") {
           const invitation = z.object({ email: z.string() }).safeParse(ctx.body);
@@ -226,6 +234,15 @@ export function createAuth(deps: {
         await authorizePictureMutation(mutation, session, createStorageRepository(db));
       }),
       after: createAuthMiddleware(async (ctx) => {
+        if (
+          ctx.path === "/two-factor/verify-totp" ||
+          ctx.path === "/two-factor/verify-backup-code"
+        ) {
+          await recordOperatorMfa({
+            returned: ctx.context.returned,
+            newSession: ctx.context.newSession,
+          });
+        }
         if (ctx.context.returned instanceof APIError)
           rethrowInvitationLookupError(ctx.path, ctx.context.returned);
         await handleOrganizationLifecycle({
@@ -245,6 +262,13 @@ export function createAuth(deps: {
       }),
     },
     plugins: [
+      admin({
+        ac: operatorAccess,
+        roles: operatorRoles,
+        adminRoles: ["operator"],
+        defaultRole: "user",
+      }),
+      twoFactor({ issuer: "Substrate" }),
       electron(),
       {
         ...expo({ disableOriginOverride: true }),

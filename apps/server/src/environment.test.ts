@@ -223,7 +223,7 @@ describe("server environment", () => {
     );
   });
 
-  test("trusts the desktop scheme, the web app, the bundled renderer and extra origins once each", () => {
+  test("trusts the app origins and local admin origins once each", () => {
     expect(
       parse({
         SUBSTRATE_WEB_URL: "https://app.example.com",
@@ -233,9 +233,22 @@ describe("server environment", () => {
       "substrate-mobile://",
       "substrate-dev:/",
       "https://app.example.com",
+      "http://localhost:3001",
       "https://desktop.substrate.local",
+      "http://localhost:3002",
+      "http://127.0.0.1:3002",
       "https://admin.example.com",
     ]);
+  });
+
+  test("production trusts the explicit admin frontend origin without trusting local admin servers", () => {
+    const origins = parse({
+      ...production,
+      FRONTEND_ORIGINS: "https://admin.substrateco.xyz",
+    }).trustedOrigins;
+    expect(origins).toContain("https://admin.substrateco.xyz");
+    expect(origins).not.toContain("http://localhost:3002");
+    expect(origins).not.toContain("http://127.0.0.1:3002");
   });
 
   test("production trusts only production desktop callbacks", () => {

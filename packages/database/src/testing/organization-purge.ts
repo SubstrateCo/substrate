@@ -2,6 +2,7 @@ import { pictureObjectKey } from "@substrate/contracts/files/pictures";
 import { entityTypes } from "@substrate/contracts/records";
 
 import { session, user } from "../core/authentication/schema";
+import { operatorBillingAudit } from "../core/billing/operator-audit.schema";
 import { organizationBilling } from "../core/billing/schema";
 import { organization } from "../core/organizations/schema";
 import { RepositoryContext } from "../core/repository-context";
@@ -187,6 +188,24 @@ async function fillBilling(f: Fixture) {
     { organizationId: f.orgA, usedBytes: 10 },
     { organizationId: f.orgB, usedBytes: 20 },
   ]);
+  const facts = {
+    complimentary: false,
+    complimentaryUntil: null,
+    complimentaryNote: null,
+    trialEndsAt: trialEndsAt.toISOString(),
+    subscriptionStatus: null,
+  };
+  await f.db.insert(operatorBillingAudit).values(
+    [f.orgA, f.orgB].map((organizationId) => ({
+      organizationId,
+      operatorUserId: "alice",
+      operatorEmail: "alice@example.com",
+      action: "uncomp" as const,
+      reason: "Grant ended",
+      before: facts,
+      after: facts,
+    })),
+  );
 }
 
 /** What A's people leave in B's conversation and call: a sidebar place, read state, media. */

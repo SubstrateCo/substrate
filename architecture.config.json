@@ -4,6 +4,7 @@
   "include": [
     "apps/server/src/**",
     "apps/web/src/**",
+    "apps/admin/src/**",
     "packages/database/src/**",
     "packages/contracts/src/**"
   ],
@@ -119,25 +120,25 @@
     },
     {
       "name": "renderer-api",
-      "files": ["apps/web/src/api/**"],
+      "files": ["apps/{web,admin}/src/api/**"],
       "specifiers": ["^@/api/"],
       "mayImport": ["contracts", "renderer-desktop"]
     },
     {
       "name": "renderer-lib",
-      "files": ["apps/web/src/lib/**"],
+      "files": ["apps/{web,admin}/src/lib/**"],
       "specifiers": ["^@/lib/"],
       "mayImport": ["contracts", "renderer-desktop", "renderer-api"]
     },
     {
       "name": "renderer-queries",
-      "files": ["apps/web/src/queries/**"],
+      "files": ["apps/{web,admin}/src/queries/**"],
       "specifiers": ["^@/queries/"],
       "mayImport": ["contracts", "renderer-desktop", "renderer-api", "renderer-lib"]
     },
     {
       "name": "renderer",
-      "files": ["apps/web/src/**"],
+      "files": ["apps/{web,admin}/src/**"],
       "specifiers": ["^@/"],
       "mayImport": [
         "contracts",

@@ -7,6 +7,12 @@ import { attachmentReferences } from "./features/files/repository";
 import { sharesConversation } from "./features/messaging/access";
 
 export { createDatabase } from "./client";
+export {
+  readOperatorSession,
+  verifyOperatorMfa,
+  clearOperatorMfa,
+} from "./core/authentication/operator";
+export { changeOperatorBilling, readOperatorBillingAudit } from "./core/billing/operator";
 export { resolveMessageAnalytics } from "./features/messaging/messages/analytics-read";
 export { saveFreemailList, readFreemailList } from "./core/authentication/freemail";
 export { measureDatabaseWork, type DatabaseMeasurement } from "./measurement";

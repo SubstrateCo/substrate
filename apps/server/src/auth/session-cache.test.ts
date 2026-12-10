@@ -9,6 +9,23 @@ const query = { disableRefresh: true } as const;
 const headers = (cookie = "better-auth.session_token=test-token.signature") =>
   new Headers({ cookie });
 
+test("operator session reads bypass a warmed cache and observe revocation immediately", async () => {
+  let revoked = false;
+  const getSession = mock(async () => (revoked ? null : sessionFixture()));
+  const sessions = cacheSessions(
+    { getSession, getActiveMemberRole: async () => ({ role: "owner" }) },
+    { ttlMs: 60_000 },
+  );
+  expect(await sessions.api.getSession({ headers: headers(), query })).not.toBeNull();
+  revoked = true;
+  expect(
+    await sessions.api.getSession({
+      headers: headers(),
+      query: { disableRefresh: true, disableCookieCache: true },
+    }),
+  ).toBeNull();
+});
+
 function setup(session = sessionFixture()) {
   let now = Date.parse("2026-01-01T00:00:00Z");
   // Each lookup returns a new object, so a kept session is recognised by identity.

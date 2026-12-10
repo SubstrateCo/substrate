@@ -45,6 +45,7 @@ import { createSharingService } from "./v1/messaging/sharing/service";
 import { createSidebarService } from "./v1/messaging/sidebar-service";
 import { createPushService } from "./v1/notifications/push-service";
 import { createNotificationPreferencesService } from "./v1/notifications/service";
+import { createOperatorService } from "./v1/operator/service";
 import { createOrganizationPurgeService } from "./v1/organizations/purge-service";
 import { createOrganizationService } from "./v1/organizations/service";
 import { createPresenceService } from "./v1/presence/service";
@@ -72,6 +73,7 @@ export function createServices(deps: {
   const repository = createStorageRepository(deps.db);
   const stripeWork = deps.stripe?.work;
   return {
+    operator: createOperatorService(deps),
     attention: createAttentionService(),
     billing: createBillingService({ db: deps.db, apiURL: deps.apiURL, stripe: deps.stripe }),
     presence: createPresenceService(deps),

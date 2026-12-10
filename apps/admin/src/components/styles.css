@@ -1,0 +1,438 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
+/* Component layers load here, after Tailwind declares the layer order. A stylesheet imported from
+   a component can load first and push "components" below "base". */
+@import "./typeset.css";
+@import "./desktop/desktop-frame.css";
+
+@source "./**/*.{ts,tsx}";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Arial sized to Geist Variable until it loads, so swapped text keeps its place. size-adjust is
+   Geist's kerned width of the app's UI copy over Arial's (Geist at 400, 500 and 600; Arial Bold
+   for 600). The overrides are Geist's hhea ascender 1005, descender -295 and line gap 0 per
+   1000 units, divided by size-adjust. */
+@font-face {
+  font-family: "Geist Fallback";
+  font-weight: 100 499;
+  src: local("Arial"), local("ArialMT");
+  size-adjust: 102.58%;
+  ascent-override: 97.98%;
+  descent-override: 28.76%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Geist Fallback";
+  font-weight: 500 599;
+  src: local("Arial"), local("ArialMT");
+  size-adjust: 105.11%;
+  ascent-override: 95.61%;
+  descent-override: 28.07%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Geist Fallback";
+  font-weight: 600 900;
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  size-adjust: 99.84%;
+  ascent-override: 100.67%;
+  descent-override: 29.55%;
+  line-gap-override: 0%;
+}
+
+@theme inline {
+  --font-heading: var(--font-sans);
+  --font-sans: "Geist Variable", "Geist Fallback", sans-serif;
+  --text-compact: 0.8125rem;
+  --text-compact--line-height: 1.25rem;
+  --text-micro: 0.6875rem;
+  --text-micro--line-height: 0.9375rem;
+  --text-calendar-period: clamp(1.875rem, 3vw, 2.75rem);
+  --text-calendar-period--line-height: 1.1;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-control-border: var(--control-border);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-overlay: var(--overlay);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-inset: var(--inset);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-warning-text: var(--warning-text);
+  --color-rail: var(--rail);
+  --color-rail-foreground: var(--rail-foreground);
+  --color-destructive-solid: var(--destructive-solid);
+  --color-row-hover: var(--row-hover);
+  --color-row-highlight: var(--row-highlight);
+  --color-row-selected: var(--row-selected);
+  --color-row-selected-foreground: var(--row-selected-foreground);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --animate-collapsible-down: collapsible-down 180ms var(--ease-out);
+  --animate-collapsible-up: collapsible-up 150ms var(--ease-out);
+  --shadow-surface: var(--elevation-surface);
+  --shadow-raised: var(--elevation-raised);
+  --shadow-floating: var(--elevation-floating);
+  --spacing-overlay-width: calc(100% - 2rem);
+  --spacing-overlay-height: calc(100dvh - 2rem);
+  --spacing-dialog-top: min(12dvh, 6rem);
+  --spacing-dialog-height: calc(100dvh - min(12dvh, 6rem) - 1rem);
+  --spacing-crop-preview: min(20rem, max(5rem, calc(100dvh - 22rem)));
+  --spacing-search-panel: min(32rem, calc(100vw - 24px));
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  --app-height: 100dvh;
+  --background: oklch(0.975 0.002 255);
+  --foreground: oklch(0.25 0.004 255);
+  --card: oklch(1 0 0);
+  --card-foreground: var(--foreground);
+  --popover: oklch(1 0 0);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.48 0.14 255);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.945 0.003 255);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.95 0.003 255);
+  --muted-foreground: oklch(0.49 0.008 255);
+  --accent: oklch(0.95 0.014 255);
+  --accent-foreground: oklch(0.42 0.12 255);
+  --destructive: oklch(0.52 0.22 27.325);
+  --destructive-foreground: oklch(1 0 0);
+  --overlay: oklch(0 0 0 / 40%);
+  --border: oklch(0.9 0.004 255);
+  --input: oklch(0.64 0.006 255);
+  --control-border: oklch(0.82 0.005 255);
+  --ring: oklch(0.6 0.12 255);
+  --chart-1: oklch(0.55 0.14 255);
+  --chart-2: oklch(0.61 0.09 180);
+  --chart-3: oklch(0.62 0.1 145);
+  --chart-4: oklch(0.66 0.11 40);
+  --chart-5: oklch(0.73 0.11 80);
+  --chart-6: oklch(0.66 0.004 255);
+  --ts-chart-tooltip-background: var(--popover);
+  --ts-chart-tooltip-color: var(--popover-foreground);
+  --ts-chart-tooltip-border: 1px solid var(--border);
+  --ts-chart-tooltip-border-radius: var(--radius);
+  --ts-chart-tooltip-shadow: var(--elevation-floating);
+  --radius: 0.5rem;
+  --sidebar: oklch(0.963 0.003 255);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --surface: oklch(0.994 0.001 255);
+  --inset: oklch(0.968 0.003 255);
+  --success: oklch(0.43 0.1 165);
+  --warning: oklch(0.6 0.15 62);
+  --warning-text: oklch(0.5 0.12 60);
+  --rail: oklch(0.94 0.004 255);
+  --rail-foreground: oklch(0.38 0.01 255);
+  --destructive-solid: oklch(0.54 0.21 27);
+  --row-hover: oklch(0.25 0.01 255 / 5%);
+  --row-highlight: oklch(0.25 0.01 255 / 8%);
+  --row-selected: oklch(0.93 0.03 255);
+  --row-selected-foreground: oklch(0.38 0.12 255);
+  --surface-highlight: oklch(1 0 0 / 25%);
+  --agent-avatar-outline: oklch(1 0 0 / 0%);
+  --elevation-surface: 0 1px 2px oklch(0.2 0.01 255 / 5%);
+  --elevation-raised: 0 1px 3px oklch(0.2 0.01 255 / 6%), 0 4px 12px -4px oklch(0.2 0.01 255 / 8%);
+  --elevation-floating:
+    0 4px 8px -2px oklch(0.2 0.01 255 / 8%), 0 16px 40px -8px oklch(0.2 0.01 255 / 18%);
+}
+
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.18 0.004 255);
+  --foreground: oklch(0.91 0.003 255);
+  --card: oklch(0.235 0.005 255);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.265 0.006 255);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.74 0.11 255);
+  --primary-foreground: oklch(0.2 0.03 255);
+  --secondary: oklch(0.285 0.005 255);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.27 0.004 255);
+  --muted-foreground: oklch(0.7 0.007 255);
+  --accent: oklch(0.3 0.025 255);
+  --accent-foreground: oklch(0.96 0.01 255);
+  --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: oklch(1 0 0);
+  --overlay: oklch(0 0 0 / 40%);
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(0.52 0.006 255);
+  --control-border: oklch(0.4 0.005 255);
+  --ring: oklch(0.7 0.1 255);
+  /*
+   * Light text on a dark ground looks heavier, and Windows ignores font smoothing, so every
+   * weight steps down by about 60 and the text colour sits a little below white.
+   */
+  --font-weight-normal: 340;
+  --font-weight-medium: 430;
+  --font-weight-semibold: 520;
+  --font-weight-bold: 620;
+  --chart-1: oklch(0.72 0.11 255);
+  --chart-2: oklch(0.72 0.1 180);
+  --chart-3: oklch(0.74 0.09 145);
+  --chart-4: oklch(0.76 0.1 40);
+  --chart-5: oklch(0.8 0.11 80);
+  --chart-6: oklch(0.7 0.004 255);
+  --sidebar: oklch(0.195 0.004 255);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: oklch(0.34 0.02 255);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --surface: oklch(0.215 0.005 255);
+  --inset: oklch(0.19 0.004 255);
+  --success: oklch(0.76 0.12 165);
+  --warning: oklch(0.82 0.14 80);
+  --warning-text: oklch(0.82 0.14 80);
+  --rail: oklch(0.155 0.005 255);
+  --rail-foreground: oklch(0.94 0.004 255);
+  --destructive-solid: oklch(0.56 0.2 25);
+  --row-hover: oklch(1 0 0 / 5%);
+  --row-highlight: oklch(1 0 0 / 9%);
+  --row-selected: oklch(0.32 0.05 255);
+  --row-selected-foreground: oklch(0.97 0.01 255);
+  --surface-highlight: oklch(1 0 0 / 2%);
+  --agent-avatar-outline: oklch(1 0 0 / 42%);
+  --elevation-surface: 0 1px 2px oklch(0 0 0 / 12%);
+  --elevation-raised: 0 2px 6px oklch(0 0 0 / 16%), 0 8px 20px -8px oklch(0 0 0 / 25%);
+  --elevation-floating: 0 4px 12px oklch(0 0 0 / 20%), 0 20px 48px -12px oklch(0 0 0 / 45%);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  [data-chart-input="pointer"] .ts-chart:focus {
+    outline: none;
+  }
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background: transparent;
+    background-clip: padding-box;
+  }
+  [data-scrolling]::-webkit-scrollbar-thumb {
+    background-color: color-mix(in oklch, var(--muted-foreground) 45%, transparent);
+  }
+  [data-page-outlet] {
+    anchor-name: --page-outlet;
+  }
+  [data-slot="calendar"] {
+    --cell-radius: var(--radius-md);
+    --cell-size: calc(var(--spacing) * 7);
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-weight: var(--font-weight-normal, 400);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  html {
+    @apply font-sans;
+    /* A double tap must not zoom the app on phones. Pinch zoom and scrolling stay. */
+    touch-action: manipulation;
+    font-optical-sizing: auto;
+    color-scheme: light;
+  }
+  @media (display-mode: standalone), (display-mode: fullscreen) {
+    html {
+      touch-action: pan-x pan-y;
+    }
+  }
+}
+
+@keyframes collapsible-down {
+  from {
+    height: 0;
+    opacity: 0;
+  }
+  to {
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+  }
+}
+
+@keyframes collapsible-up {
+  from {
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+  }
+  to {
+    height: 0;
+    opacity: 0;
+  }
+}
+
+@utility inset-x-page-outlet {
+  left: calc(anchor(--page-outlet left, 0px) + 0.75rem);
+  right: calc(anchor(--page-outlet right, 0px) + 0.75rem);
+}
+
+/* Spacing that never falls below the device safe area, such as the phone's status bar or home indicator. */
+@utility pt-safe-* {
+  padding-top: max(calc(var(--spacing) * --value(integer)), env(safe-area-inset-top));
+}
+
+@utility pb-safe-* {
+  padding-bottom: max(calc(var(--spacing) * --value(integer)), env(safe-area-inset-bottom));
+}
+
+@utility bottom-safe-* {
+  bottom: max(calc(var(--spacing) * --value(integer)), env(safe-area-inset-bottom));
+}
+
+/* Stops the iOS link and image callout, so a hold can open the app's own actions. */
+@utility touch-callout-none {
+  -webkit-touch-callout: none;
+}
+
+/* The router snapshots only the phone workspace, not the surrounding app chrome.
+   Snapshots let the outgoing pane leave without mounting duplicate live content. */
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  [data-mobile-navigation] {
+    view-transition-name: mobile-navigation;
+  }
+
+  html:active-view-transition-type(mobile-forward),
+  html:active-view-transition-type(mobile-back) {
+    &::view-transition-old(root),
+    &::view-transition-new(root) {
+      animation: none;
+    }
+
+    &::view-transition-group(mobile-navigation) {
+      animation-duration: 300ms;
+      animation-timing-function: var(--ease-drawer);
+    }
+
+    &::view-transition-old(mobile-navigation),
+    &::view-transition-new(mobile-navigation) {
+      height: 100%;
+      mix-blend-mode: normal;
+      animation: 300ms var(--ease-drawer) both;
+    }
+  }
+
+  html:active-view-transition-type(mobile-forward) {
+    &::view-transition-old(mobile-navigation) {
+      animation-name: mobile-pane-recede;
+    }
+    &::view-transition-new(mobile-navigation) {
+      animation-name: mobile-pane-enter;
+    }
+  }
+
+  html:active-view-transition-type(mobile-back) {
+    &::view-transition-old(mobile-navigation) {
+      z-index: 1;
+      animation-name: mobile-pane-leave;
+    }
+    &::view-transition-new(mobile-navigation) {
+      animation-name: mobile-pane-return;
+    }
+  }
+}
+
+@keyframes mobile-pane-enter {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@keyframes mobile-pane-recede {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-20%);
+  }
+}
+@keyframes mobile-pane-leave {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes mobile-pane-return {
+  from {
+    transform: translateX(-20%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

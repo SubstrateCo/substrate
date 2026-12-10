@@ -1,5 +1,4 @@
-# The API runs its TypeScript sources on Bun; there is no build step. The pre-deploy
-# command (bun packages/database/src/migrate.ts) runs in this same image.
+# The API and pre-deploy migration run TypeScript on Bun. Static SPAs live in the web image.
 FROM oven/bun:1.4.4-slim
 WORKDIR /app
 ENV NODE_ENV=production \

@@ -1,3 +1,4 @@
+import { checkBrowserStyles } from "./browser-styles.ts";
 import { checkFiles, generateFiles } from "./generate.ts";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -24,7 +25,14 @@ if (process.argv.includes("--check")) {
     ),
   );
   checkFiles(expected, actual);
-  console.log("Design tokens match the web source.");
+  const admin = await readFile(new URL("apps/admin/src/components/styles.css", root), "utf8").catch(
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return undefined;
+      throw error;
+    },
+  );
+  checkBrowserStyles(source, admin);
+  console.log("Design tokens and admin styles match the web source.");
 } else {
   for (const [path, content] of Object.entries(expected)) {
     const target = new URL(path, output);

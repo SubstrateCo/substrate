@@ -11,6 +11,7 @@ import { trustedOrigin } from "./shared/origin/origin";
 import type { Scopes } from "./shared/scope/scope";
 import { createStripeWebhookRoutes } from "./v1/billing/webhook-routes";
 import { partytracksErrors } from "./v1/meetings/partytracks-http";
+import { createOperatorRoutes } from "./v1/operator/routes";
 import type { createRealtimeRoutes } from "./v1/realtime/routes";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -112,6 +113,7 @@ export function createApp({
       // Outside /api/v1: Stripe sends no browser origin and no session; its signature authenticates.
       .route("/api/webhooks/stripe", createStripeWebhookRoutes(services.billing))
       .route("/api/v1", products)
+      .route("/api/v1/operator", createOperatorRoutes(services.operator, scopes))
       .route("/api/mobile", products)
       .notFound((c) => respond(c, publicFailure("NOT_FOUND", "Endpoint not found.")))
       .onError((error, c) => {
