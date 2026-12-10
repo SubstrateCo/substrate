@@ -14,7 +14,7 @@ function Slot({ agent = false, children }: { agent?: boolean; children: ReactNod
   return (
     <span
       className={cn(
-        "inline-flex bg-background ring-2 ring-background",
+        "inline-flex bg-surface ring-2 ring-surface",
         agent ? "rounded-md" : "rounded-full",
       )}
     >
