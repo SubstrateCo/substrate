@@ -51,7 +51,7 @@ export function TaskProperties({
           action={
             canEdit &&
             currentActor?.assignable &&
-            currentActor.entityId !== task.assigneeActorEntityId ? (
+            !task.assigneeActorEntityId ? (
               <Button
                 type="button"
                 variant="outline"
