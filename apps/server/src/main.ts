@@ -5,14 +5,10 @@ import {
   fireReviews,
   pruneRecords,
   recordOutbox,
-  saveFreemailList,
-  readFreemailList,
   resolveMessageAnalytics,
 } from "@substrate/database/trusted";
 
 import { createApp } from "./app";
-import { createFreemailPolicy } from "./auth/freemail/policy";
-import { createFreemailRefresh } from "./auth/freemail/refresh";
 import { createGoogleLinkTickets } from "./auth/google/link";
 import { createAuthPublisher } from "./auth/realtime/publisher";
 import { createAuth } from "./auth/server";
@@ -59,15 +55,6 @@ const { db: readOnlyDb, close: closeReadOnlyDatabase } = createReadOnlyServerDat
 const { mail, billingMail, close: closeMail } = createSmtpMail();
 const posthog = environment.posthogApiKey ? createPostHog(environment.posthogApiKey) : undefined;
 const analytics = createAnalytics(posthog, (fact) => resolveMessageAnalytics(readOnlyDb, fact));
-const freemail = createFreemailPolicy();
-const freemailRefresh = createFreemailRefresh({
-  store: {
-    read: () => readFreemailList(db),
-    save: (domains, fetchedAt) => saveFreemailList(db, domains, fetchedAt),
-  },
-  replace: freemail.replace,
-  reportFailure: () => console.warn("Freemail list refresh failed; keeping the last saved list."),
-});
 const published = batchOutboxFinish((ids) => finishOutbox(db, ids));
 const refresh = createRedisPublisher({
   record: async (hints) => {
@@ -121,7 +108,6 @@ const auth = createAuth({
   publish,
   realtime: createAuthPublisher(db, publish),
   calendarSync: { trigger: () => Effect.runSync(calendarSync.trigger) },
-  checkEmailDomain: freemail.check,
   organizationPurge: {
     purge: (organizationId) => services.organizationPurge.purge(organizationId),
   },
@@ -197,8 +183,6 @@ const push = Effect.runSync(
   ),
 );
 const stopPush = () => Effect.runPromise(Scope.close(pushScope, Exit.void));
-const stopFreemailRefresh = freemailRefresh.start();
-await freemailRefresh.idle();
 await realtime.start();
 const stopSharingMail = sharingMail.start();
 const calendarSyncScope = Effect.runSync(Scope.make());
@@ -295,7 +279,6 @@ function shutdown() {
     .then(() => stopPush())
     .then(() => stopCalendarSync())
     .then(() => stopOutboxRelay())
-    .then(() => stopFreemailRefresh())
     .then(() => published.flush())
     .then(() => refresh.close())
     .then(() => closeMail())
