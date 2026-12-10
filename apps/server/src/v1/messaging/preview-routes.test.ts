@@ -1,0 +1,42 @@
+import { appFixture, createClientApp, createTestScopes, scopeFixture } from "../../test-support";
+import { expect, test } from "bun:test";
+
+test("message preview uses a bounded read without changing the normal history endpoint", async () => {
+  const deps = appFixture();
+  const scope = scopeFixture();
+  const conversationId = crypto.randomUUID();
+  const previewReads: string[] = [];
+  const historyReads: string[] = [];
+  const reads = { preview: previewReads, history: historyReads };
+  deps.scopes = createTestScopes({
+    repositories: {
+      forSession: async () => ({
+        ...scope.repositories,
+        messaging: {
+          ...scope.repositories.messaging,
+          listMessagePreview: async (id) => {
+            reads.preview.push(id);
+            return [];
+          },
+          listMessages: async (id) => {
+            reads.history.push(id);
+            return [];
+          },
+        },
+      }),
+    },
+  });
+  const app = createClientApp(deps);
+  const query = `organizationId=${scope.organizationId}&conversationId=${conversationId}`;
+  const preview = await app.request(`/api/v1/messaging/messages/preview?${query}`);
+  expect(preview.status).toBe(200);
+  expect(await preview.json()).toEqual({ success: true, data: [] });
+  expect(reads).toEqual({ preview: [conversationId], history: [] });
+  const history = await app.request(`/api/v1/messaging/messages?${query}`);
+  expect(history.status).toBe(200);
+  expect(await history.json()).toEqual({ success: true, data: [] });
+  expect(reads).toEqual({ preview: [conversationId], history: [conversationId] });
+  const invalid = await app.request("/api/v1/messaging/messages/preview?organizationId=org");
+  expect(invalid.status).toBe(400);
+  expect(reads).toEqual({ preview: [conversationId], history: [conversationId] });
+});

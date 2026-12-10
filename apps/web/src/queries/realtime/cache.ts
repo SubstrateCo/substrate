@@ -150,6 +150,7 @@ function refreshedBySender(client: QueryClient, event: Change, userId: string): 
     });
   if (!sent) return [];
   return [
+    queryKeys.discussionPreview(organizationId, conversationId),
     queryKeys.conversationLinks(organizationId, conversationId),
     queryKeys.messageTargets(organizationId, conversationId),
     ...queryKeys.searches(organizationId),

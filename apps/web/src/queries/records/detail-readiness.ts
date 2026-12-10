@@ -7,7 +7,7 @@ import { contactMeetingsOptions } from "@/queries/calendar/options";
 import { recordDiscussionOptions, relatedContextOptions } from "@/queries/context/links";
 import { followUpsOptions } from "@/queries/crm/options";
 import { recordAttachmentsOptions } from "@/queries/files/attachments";
-import { messagesQueryOptions } from "@/queries/messaging/options";
+import { discussionPreviewOptions } from "@/queries/messaging/options";
 import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
 
 /**
@@ -48,7 +48,7 @@ export function useRecordSectionsPending(
   });
   const conversationId = discussion.data?.conversationId ?? null;
   const messages = useQuery({
-    ...messagesQueryOptions(organizationId, conversationId),
+    ...discussionPreviewOptions(organizationId, conversationId),
     enabled: enabled && !!hiding.discussion && !!conversationId,
   });
   const relatedContext = useQuery({

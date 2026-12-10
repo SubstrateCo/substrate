@@ -43,6 +43,11 @@ export const listConversations = ({
   readResult(api.messaging.conversations.$get({ query: data }, { init: { signal } }));
 export const listMessages = ({ data, signal }: ApiInput<z.input<typeof messageListInput>>) =>
   readResult(api.messaging.messages.$get({ query: data }, { init: { signal } }));
+export const listMessagePreview = ({
+  data,
+  signal,
+}: ApiInput<z.input<typeof conversationTargetInput>>) =>
+  readResult(api.messaging.messages.preview.$get({ query: data }, { init: { signal } }));
 export const createConversation = ({ data, signal }: ApiInput<z.input<typeof conversationInput>>) =>
   readResult(api.messaging.conversations.$post({ json: data }, { init: { signal } }));
 export const sendMessage = ({ data, signal }: ApiInput<z.input<typeof messageInput>>) =>

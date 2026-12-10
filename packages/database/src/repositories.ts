@@ -386,6 +386,7 @@ function standalone(
       "listManagedConversations",
       "listManagedMembers",
       "listMessages",
+      "listMessagePreview",
       "sentMessageRow",
       "listMessageTimes",
       "messageSummary",

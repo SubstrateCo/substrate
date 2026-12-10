@@ -55,6 +55,8 @@ export function invalidateSentMessage(
       "messages",
       messageId ? { messageId, threadId: threadId ?? null } : {},
     ).filter(({ queryKey }) => !replaced.some((prefix) => partialMatchKey(queryKey, prefix))),
+    // The bounded preview is not the latest history page that the sender patched above.
+    { queryKey: queryKeys.discussionPreview(organizationId, conversationId) },
     ...(threadId
       ? [
           {

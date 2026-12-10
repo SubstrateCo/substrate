@@ -616,6 +616,8 @@ export function messageOperations(
       );
   }
   return {
+    /** A record discussion's newest roots, bounded before author, attachment and summary joins. */
+    listMessagePreview: (conversationId: string) => readPage(conversationId, undefined, {}, 5),
     listMessages: (conversationId: string, threadId?: string, options: PageOptions = {}) =>
       readPage(conversationId, threadId, options),
     /**

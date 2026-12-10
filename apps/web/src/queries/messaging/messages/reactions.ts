@@ -5,6 +5,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 
+import { startHistoryPatch } from "./history-patches";
 import {
   listReactions,
   loadMessageSummary,
@@ -111,22 +112,29 @@ export async function patchMessageReactions(
   reactionReads.set(client, reads);
   const read = ++reactionRead;
   reads.set(messageId, read);
-  let reactions: Message["reactions"];
+  const finish = startHistoryPatch(
+    pages.flatMap((target) => client.getQueryCache().findAll(queryTargetFilter(target))),
+  );
   try {
-    reactions = (await load(organizationId, conversationId, messageId)).reactions;
-  } catch {
-    if (reads.get(messageId) === read) reads.delete(messageId);
-    return false;
+    let reactions: Message["reactions"];
+    try {
+      reactions = (await load(organizationId, conversationId, messageId)).reactions;
+    } catch {
+      if (reads.get(messageId) === read) reads.delete(messageId);
+      return false;
+    }
+    if (!shouldApply()) {
+      if (reads.get(messageId) === read) reads.delete(messageId);
+      return false;
+    }
+    // A newer read of this message applies its own, newer reactions.
+    if (reads.get(messageId) !== read) return true;
+    reads.delete(messageId);
+    writeReactions(client, messageId, pages, reactions);
+    return true;
+  } finally {
+    finish();
   }
-  if (!shouldApply()) {
-    if (reads.get(messageId) === read) reads.delete(messageId);
-    return false;
-  }
-  // A newer read of this message applies its own, newer reactions.
-  if (reads.get(messageId) !== read) return true;
-  reads.delete(messageId);
-  writeReactions(client, messageId, pages, reactions);
-  return true;
 }
 
 function writeReactions(

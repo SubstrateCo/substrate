@@ -107,6 +107,15 @@ export function createMessagingService({
         scope.repositories.messaging.listMessages(input.conversationId, input.threadId, input),
       );
     },
+    listMessagePreview(
+      this: void,
+      scope: WorkspaceScope,
+      input: z.output<typeof conversationTargetInput>,
+    ) {
+      return serviceResult(() =>
+        scope.repositories.messaging.listMessagePreview(input.conversationId),
+      );
+    },
     /** The host compares only IDs and times with its session's cursor; it reads bodies as sources. */
     listMessageTimes(this: void, scope: WorkspaceScope, input: z.output<typeof messageListInput>) {
       return serviceResult(() =>

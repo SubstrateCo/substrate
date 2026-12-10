@@ -2,7 +2,7 @@ import { QueryClient, type QueryKey } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
 import { createRealtimeHealth } from "./health";
-import { createRealtimeStaleTime } from "./stale-time";
+import { createRealtimeStaleTime, realtimeGcTime } from "./stale-time";
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 
 afterEach(() => {
@@ -34,6 +34,7 @@ const covered = [
   queryKeys.conversationList("org", "conversation"),
   queryKeys.messageUnread("org"),
   queryKeys.messages("org", "conversation"),
+  queryKeys.discussionPreview("org", "conversation"),
   queryKeys.conversationLinks("org", "conversation"),
   queryKeys.projects("org"),
   queryKeys.project("org", "project"),
@@ -98,5 +99,13 @@ describe("realtime stale time", () => {
 
   test("a hint's invalidation still makes a covered query read again while live", async () => {
     expect(await revisitReads(queryKeys.messageUnread("org"), true, true)).toBe(1);
+    expect(await revisitReads(queryKeys.discussionPreview("org", "conversation"), true, true)).toBe(
+      1,
+    );
+  });
+
+  test("discussion previews retain the normal short message-history lifetime", () => {
+    expect(realtimeGcTime(queryKeys.discussionPreview("org", "conversation"))).toBeUndefined();
+    expect(realtimeGcTime(queryKeys.messages("org", "conversation"))).toBeUndefined();
   });
 });
