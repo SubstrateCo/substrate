@@ -34,7 +34,7 @@ export const preferences = {
   ),
   quickReactions: definePreference("substrate:quick-reactions", {
     schema: z.array(z.string()),
-    fallback: [],
+    fallback: ["😂", "👍", "🙌"],
   }),
   conversationOpening: definePreference<"unread" | "latest">(
     "substrate:messaging:conversation-opening",
