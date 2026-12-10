@@ -1,0 +1,1 @@
+ALTER TABLE "meeting_calls" ADD COLUMN "ends_at" timestamp with time zone;

@@ -29,6 +29,7 @@ export const meetingCalls = pgTable(
     hostActorEntityId: uuid("host_actor_entity_id").notNull(),
     hostOrganizationId: text("host_organization_id").notNull(),
     startedAt: timestamp("started_at", { withTimezone: true }).defaultNow().notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }),
     endedAt: timestamp("ended_at", { withTimezone: true }),
     version: integer("version").default(0).notNull(),
   },

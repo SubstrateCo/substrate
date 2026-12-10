@@ -406,7 +406,7 @@ export async function organizationPurgeFixture(f: Fixture) {
   async function joinWithMedia(organizationId: string, conversationId: string, label: string) {
     const repository = organizationId === f.orgA ? meetingsA : meetingsB;
     turnUsernames.push(`turn-${label}`);
-    const joined = await repository.join(conversationId, `turn-${label}`);
+    const joined = await repository.join(conversationId, `turn-${label}`, undefined, undefined, 15);
     const input = {
       organizationId,
       conversationId,

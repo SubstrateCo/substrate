@@ -70,7 +70,7 @@ for (const theme of reviewThemes("dark")) {
     for (const user of [host, reader]) await setMeetingTheme(user.page, theme);
     await visit(reader, channel.id);
     await visit(host, channel.id);
-    const start = host.page.getByRole("button", { name: "Start call", exact: true });
+    const start = host.page.getByRole("button", { name: "Start video call", exact: true });
     await expect(start).toBeEnabled();
     const bounds = await start.boundingBox();
     expect(bounds?.y, "Start call is in the conversation header").toBeLessThan(180);
@@ -124,7 +124,9 @@ for (const theme of reviewThemes("dark")) {
     await expect(
       thread.getByRole("button", { name: "Join call", exact: true }).first(),
     ).toBeEnabled();
-    await expect(thread.getByRole("button", { name: "Start call", exact: true })).toHaveCount(0);
+    await expect(thread.getByRole("button", { name: "Start video call", exact: true })).toHaveCount(
+      0,
+    );
     await expect(
       thread.getByText("Keep the first step short. I’ll update the prototype.", { exact: true }),
     ).toBeVisible();
@@ -162,7 +164,7 @@ for (const theme of reviewThemes("dark")) {
       await visit(host, dm.id);
       const hostMeeting = await openMeetingWindow(
         host.page,
-        host.page.getByRole("button", { name: "Start call", exact: true }),
+        host.page.getByRole("button", { name: "Start video call", exact: true }),
       );
       const started = await joinFromPreview(hostMeeting);
       const incoming = recipient.page.getByRole("region", {

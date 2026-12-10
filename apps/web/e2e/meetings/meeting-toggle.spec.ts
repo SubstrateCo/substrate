@@ -23,7 +23,7 @@ async function join(
   await installSyntheticScreen(user.page);
   await visit(user, channelId);
   const trigger = host
-    ? user.page.getByRole("button", { name: "Start call", exact: true })
+    ? user.page.getByRole("button", { name: "Start video call", exact: true })
     : user.page
         .getByRole("group", { name: "Conversation call", exact: true })
         .getByRole("button", { name: "Join call", exact: true });

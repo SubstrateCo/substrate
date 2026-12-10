@@ -1,4 +1,5 @@
 import { meetingWindowName, meetingWindowPath } from "@substrate/contracts/desktop/links";
+import type { MeetingDurationMinutes } from "@substrate/contracts/meetings";
 
 import type { MessageLocation } from "@/queries/messaging/messages/new-messages";
 
@@ -31,12 +32,15 @@ export function openMeetingWindowChannel(onMessage: (message: MeetingWindowMessa
   };
 }
 
-export function meetingWindowURL(scope: MessageLocation & { callId?: string }) {
+export function meetingWindowURL(
+  scope: MessageLocation & { callId?: string; durationMinutes?: MeetingDurationMinutes },
+) {
   const url = new URL(meetingWindowPath, window.location.origin);
   url.searchParams.set("workspaceId", scope.organizationId);
   url.searchParams.set("conversationId", scope.conversationId);
   if (scope.threadId) url.searchParams.set("threadId", scope.threadId);
   if (scope.callId) url.searchParams.set("callId", scope.callId);
+  if (scope.durationMinutes) url.searchParams.set("durationMinutes", String(scope.durationMinutes));
   return url.href;
 }
 

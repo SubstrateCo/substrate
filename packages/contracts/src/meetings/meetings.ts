@@ -7,6 +7,17 @@ export const meetingTargetInput = z.object({
   threadId: z.uuid().optional(),
   callId: z.uuid().optional(),
 });
+export const meetingDurationMinutes = z.union([
+  z.literal(5),
+  z.literal(10),
+  z.literal(15),
+  z.literal(30),
+  z.literal(60),
+]);
+export type MeetingDurationMinutes = z.infer<typeof meetingDurationMinutes>;
+export const meetingJoinInput = meetingTargetInput.extend({
+  durationMinutes: meetingDurationMinutes.optional(),
+});
 export const meetingParticipantInput = meetingTargetInput.extend({
   callId: z.uuid(),
   participantId: z.uuid(),
@@ -117,6 +128,7 @@ export type MeetingSnapshot = {
     scopeThreadId?: string;
     hostActorId: string;
     startedAt: string;
+    endsAt?: string;
     /** Grows with every change to the call. A snapshot with a lower revision is older. */
     revision?: number;
     participants: MeetingParticipant[];

@@ -31,7 +31,7 @@ export function createMeetingIce(
   request: MeetingFetch = fetch,
   localSfu = false,
 ): MeetingIce {
-  if (!config)
+  if (localSfu || !config)
     return {
       canRevoke: false,
       issue: async () => ({

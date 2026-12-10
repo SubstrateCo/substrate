@@ -4,10 +4,18 @@ import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { sameMeetingScope } from "@/components/meetings/conversation/meeting-scope";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
 import { Button } from "@/components/ui/button";
+import { ButtonGroup } from "@/components/ui/button-group";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { meetingQueryOptions } from "@/queries/meetings/options";
 import { useRealtimeLive } from "@/queries/realtime/health";
-import { Video } from "lucide-react";
+import { ChevronDown, Video } from "lucide-react";
 
 export function ChannelMeetingAction({
   organizationId,
@@ -35,7 +43,7 @@ export function ChannelMeetingAction({
   const otherMeeting = selected && !sameScope;
   const unavailable = snapshot.error || snapshot.data?.availability === "unavailable";
   const cannotStart = conversation.archived && !snapshot.data?.call && !sameScope;
-  let label = snapshot.data?.call ? "Join call" : "Start call";
+  let label = snapshot.data?.call ? "Join call" : "Start video call";
   if (cannotStart) label = "Channel archived";
   if (sameScope) label = "Return to call";
   if (unavailable) label = "Meetings are unavailable";
@@ -48,18 +56,49 @@ export function ChannelMeetingAction({
   tooltip ??= label;
   if (cannotStart && !unavailable && !otherMeeting)
     tooltip = "Restore the channel to start a new call. Existing calls can continue.";
-  const trigger = (
-    <span role="group" aria-label={threadHeader || threadId ? "Thread call" : "Conversation call"}>
-      <Button
-        variant="outline"
-        size="icon-sm"
-        aria-label={label}
-        disabled={!!otherMeeting || !!unavailable || snapshot.isPending || cannotStart}
-        onClick={() => meetings.openMeeting(organizationId, conversation, threadId, callId)}
-      >
-        <Video />
-      </Button>
-    </span>
+  const disabled = !!otherMeeting || !!unavailable || snapshot.isPending || cannotStart;
+  const canStart = !snapshot.data?.call && !sameScope;
+  return (
+    <ButtonGroup aria-label={threadHeader || threadId ? "Thread call" : "Conversation call"}>
+      <ActionTooltip label={tooltip}>
+        <Button
+          variant="outline"
+          size={canStart ? "sm" : "icon-sm"}
+          aria-label={label}
+          disabled={disabled}
+          onClick={() => meetings.openMeeting(organizationId, conversation, threadId, callId)}
+        >
+          <Video />
+          {canStart && "Start video call"}
+        </Button>
+      </ActionTooltip>
+      {canStart && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="outline"
+              size="icon-sm"
+              aria-label="Start a timed call"
+              disabled={disabled}
+            >
+              <ChevronDown />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuLabel>Start a call for</DropdownMenuLabel>
+            {([5, 10, 15, 30, 60] as const).map((minutes) => (
+              <DropdownMenuItem
+                key={minutes}
+                onSelect={() =>
+                  meetings.openMeeting(organizationId, conversation, threadId, callId, minutes)
+                }
+              >
+                {minutes === 60 ? "1 hour" : `${minutes} minutes`}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </ButtonGroup>
   );
-  return tooltip ? <ActionTooltip label={tooltip}>{trigger}</ActionTooltip> : trigger;
 }

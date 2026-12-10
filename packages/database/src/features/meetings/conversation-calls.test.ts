@@ -8,9 +8,9 @@ import { agentWorkItems } from "../agent-work/queue/work-items.schema";
 import { moveMessages } from "../messaging/messages/editing/message-moves";
 import { messagingMessages } from "../messaging/schema";
 import { messageMeetings } from "./messages";
-import { createMeetingRepository } from "./repository";
+import { createMeetingRepository, sweepMeetingState } from "./repository";
 import { meetingRings } from "./rings/rings.schema";
-import { meetingCalls } from "./schema";
+import { meetingCalls, meetingConnections, meetingEndpoints, meetingTracks } from "./schema";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -27,6 +27,76 @@ async function conversation(kind: "channel" | "dm" | "group" = "channel") {
     emails: kind === "group" ? ["bob@example.com", "outside@example.com"] : ["bob@example.com"],
   });
 }
+
+test("a time limit belongs to the call and later joins cannot replace or reset its deadline", async () => {
+  const channel = await conversation();
+  const started = await meetings().join(channel.id, undefined, undefined, undefined, 5);
+  const call = started.snapshot.call!;
+  expect(Date.parse(call.endsAt!) - Date.parse(call.startedAt)).toBe(300_000);
+  const joined = await meetings("bob").join(channel.id, undefined, undefined, call.id, 60);
+  expect(joined.snapshot.call!.endsAt).toBe(call.endsAt);
+  const rejoined = await meetings().join(channel.id, undefined, undefined, call.id);
+  expect(rejoined.snapshot.call!.endsAt).toBe(call.endsAt);
+});
+
+test("untimed calls stay untimed when another participant asks for a time limit", async () => {
+  const channel = await conversation();
+  const started = await meetings().join(channel.id);
+  expect(started.snapshot.call!.endsAt).toBeUndefined();
+  const joined = await meetings("bob").join(channel.id, undefined, undefined, undefined, 5);
+  expect(joined.snapshot.call!.endsAt).toBeUndefined();
+});
+
+test("the server ends an expired call and every endpoint without the host being online", async () => {
+  const channel = await conversation();
+  const started = await meetings().join(channel.id, undefined, undefined, undefined, 5);
+  const callId = started.snapshot.call!.id;
+  const joined = await meetings("bob").join(channel.id);
+  const connections = await fixture.db
+    .insert(meetingConnections)
+    .values(
+      [started.participantId, joined.participantId].map((endpointId) => ({
+        organizationId: fixture.orgA,
+        endpointId,
+        direction: "duplex" as const,
+        providerSessionId: crypto.randomUUID(),
+      })),
+    )
+    .returning();
+  await fixture.db.insert(meetingTracks).values(
+    connections.map((connection) => ({
+      organizationId: fixture.orgA,
+      endpointId: connection.endpointId,
+      connectionId: connection.id,
+      kind: "video" as const,
+      state: "active" as const,
+      providerTrackName: crypto.randomUUID(),
+    })),
+  );
+  const endsAt = new Date(Date.now() - 1);
+  await fixture.db.update(meetingCalls).set({ endsAt }).where(eq(meetingCalls.id, callId));
+  expect(
+    await rejection(meetings("bob").join(channel.id, undefined, undefined, callId)),
+  ).toBeInstanceOf(ConflictError);
+  for await (const _ of sweepMeetingState(fixture.db)) {
+    // The normal server sweep owns expiry, even with no renderer requests.
+  }
+  const [ended] = await fixture.db.select().from(meetingCalls).where(eq(meetingCalls.id, callId));
+  expect(ended!.endedAt).toEqual(endsAt);
+  const endpoints = await fixture.db
+    .select()
+    .from(meetingEndpoints)
+    .where(eq(meetingEndpoints.callId, callId));
+  expect(endpoints).toHaveLength(2);
+  expect(endpoints.every((endpoint) => endpoint.endedAt !== null)).toBe(true);
+  const retired = await fixture.db.select().from(meetingConnections);
+  expect(retired).toHaveLength(2);
+  expect(retired.every((connection) => connection.retiredAt && connection.cleanupAt)).toBe(true);
+  const tracks = await fixture.db.select().from(meetingTracks);
+  expect(tracks).toHaveLength(2);
+  expect(tracks.every((track) => track.state === "closing")).toBe(true);
+  expect((await meetings().snapshot(channel.id)).call).toBeNull();
+});
 
 test("concurrent first joins create one call and one ordinary chat root without registration", async () => {
   const channel = await conversation();

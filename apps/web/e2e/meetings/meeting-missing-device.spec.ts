@@ -28,7 +28,7 @@ for (const theme of reviewThemes("light")) {
     await visit(host, channel.id);
     const meeting = await openMeetingWindow(
       host.page,
-      host.page.getByRole("button", { name: "Start call", exact: true }),
+      host.page.getByRole("button", { name: "Start video call", exact: true }),
     );
     await meeting.getByRole("button", { name: "Turn camera on", exact: true }).click();
     await expect(meeting.getByRole("alert")).toContainText(/not found|unavailable/i);

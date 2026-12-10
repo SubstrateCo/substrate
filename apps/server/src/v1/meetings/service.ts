@@ -12,6 +12,7 @@ import type {
   meetingSubscribeInput,
   meetingQualityInput,
   meetingTargetInput,
+  meetingJoinInput,
 } from "@substrate/contracts/meetings";
 import { ConflictError } from "@substrate/database";
 import {
@@ -254,7 +255,7 @@ export function createMeetingService({
             };
       });
     },
-    join(this: void, scope: WorkspaceScope, input: Target) {
+    join(this: void, scope: WorkspaceScope, input: z.output<typeof meetingJoinInput>) {
       return serviceResult(async () => {
         // Verify eligibility before issuing relay credentials, and recheck on admission.
         await scope.repositories.meetings.verifyAccess(input.conversationId, input.threadId);
@@ -263,7 +264,13 @@ export function createMeetingService({
         const issued = await ice.issue(scope.organizationId);
         try {
           const { replacedParticipantIds, ...joined } = await scope.repositories.meetings
-            .join(input.conversationId, issued.username, input.threadId, input.callId)
+            .join(
+              input.conversationId,
+              issued.username,
+              input.threadId,
+              input.callId,
+              input.durationMinutes,
+            )
             .then(publish);
           // Admission retires only this person's replaced endpoints. Other pending cleanup
           // belongs to the sweeper, not the new participant's connection critical path.

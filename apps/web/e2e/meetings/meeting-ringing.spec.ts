@@ -71,7 +71,7 @@ for (const theme of reviewThemes("light")) {
     await visit(caller, channel.id);
     const callerMeeting = await openMeetingWindow(
       caller.page,
-      caller.page.getByRole("button", { name: "Start call", exact: true }),
+      caller.page.getByRole("button", { name: "Start video call", exact: true }),
     );
     const previewOpened = recipient.page.waitForEvent("popup");
     let recipientJoins = 0;
@@ -152,7 +152,7 @@ for (const theme of reviewThemes("light")) {
     await visit(recipient, other.id);
     const recipientMeeting = await openMeetingWindow(
       recipient.page,
-      recipient.page.getByRole("button", { name: "Start call", exact: true }),
+      recipient.page.getByRole("button", { name: "Start video call", exact: true }),
     );
     await recipientMeeting
       .getByRole("button", { name: "Join meeting", exact: true })

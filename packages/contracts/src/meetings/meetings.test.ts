@@ -1,4 +1,9 @@
-import { meetingHeartbeatInput, meetingQualityInput, meetingSubscribeInput } from "./meetings";
+import {
+  meetingHeartbeatInput,
+  meetingJoinInput,
+  meetingQualityInput,
+  meetingSubscribeInput,
+} from "./meetings";
 import { expect, test } from "bun:test";
 
 const participant = {
@@ -8,6 +13,16 @@ const participant = {
   participantId: crypto.randomUUID(),
   connectionId: crypto.randomUUID(),
 };
+
+test("only the five offered time limits can create a timed call; omission starts an untimed call", () => {
+  for (const durationMinutes of [0, -5, 1, 5.5, 61, "5", null])
+    expect(meetingJoinInput.safeParse({ ...participant, durationMinutes }).success).toBe(false);
+  for (const durationMinutes of [5, 10, 15, 30, 60] as const)
+    expect(meetingJoinInput.parse({ ...participant, durationMinutes }).durationMinutes).toBe(
+      durationMinutes,
+    );
+  expect(meetingJoinInput.parse(participant).durationMinutes).toBeUndefined();
+});
 
 test("meeting source status is explicit and missing or invalid states cannot become enabled", () => {
   const heartbeat = { ...participant, receiveAudio: true, receiveVideo: true, receiveScreen: true };

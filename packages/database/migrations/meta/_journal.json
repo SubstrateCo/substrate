@@ -421,6 +421,13 @@
       "when": 1796919751447,
       "tag": "0059_channel_resources",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796932930916,
+      "tag": "0060_tiresome_virginia_dare",
+      "breakpoints": true
     }
   ]
 }

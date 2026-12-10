@@ -10,6 +10,7 @@ import {
   meetingSubscribeInput,
   meetingQualityInput,
   meetingTargetInput,
+  meetingJoinInput,
 } from "@substrate/contracts/meetings";
 
 import { respond, v } from "../../shared/http";
@@ -27,7 +28,7 @@ export function createMeetingRoutes(service: MeetingService, scopes: Scopes) {
     .post("/channels/enable", v("json", meetingTargetInput), scopes.workspace("json"), async (c) =>
       respond(c, await service.enable(c.var.scope, c.req.valid("json"))),
     )
-    .post("/join", v("json", meetingTargetInput), scopes.workspace("json"), async (c) =>
+    .post("/join", v("json", meetingJoinInput), scopes.workspace("json"), async (c) =>
       respond(c, await service.join(c.var.scope, c.req.valid("json"))),
     )
     .post("/ice", v("json", meetingParticipantInput), scopes.workspace("json"), async (c) =>

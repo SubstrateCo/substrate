@@ -45,7 +45,7 @@ async function joinWithMedia(host: Client, guest: Client, channelId: string) {
   await visit(host, channelId);
   const hostMeeting = await openMeetingWindow(
     host.page,
-    host.page.getByRole("button", { name: "Start call", exact: true }),
+    host.page.getByRole("button", { name: "Start video call", exact: true }),
   );
   await enablePreview(hostMeeting);
   await hostMeeting

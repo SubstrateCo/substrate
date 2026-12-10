@@ -113,6 +113,7 @@ function MeetingStatusRow({
 
 export function MeetingRoomView({
   title,
+  timer,
   connection,
   error,
   controls,
@@ -126,6 +127,7 @@ export function MeetingRoomView({
   ...stage
 }: ComponentProps<typeof MeetingStage> & {
   title: string;
+  timer?: ReactNode;
   connection: "connecting" | "connected" | "reconnecting" | "error";
   error?: string | null;
   controls: MeetingControlsProps;
@@ -156,6 +158,7 @@ export function MeetingRoomView({
         icon={<Video />}
         actions={
           <>
+            {timer}
             <IconAction
               label="Meeting chat"
               aria-pressed={panel === "chat"}

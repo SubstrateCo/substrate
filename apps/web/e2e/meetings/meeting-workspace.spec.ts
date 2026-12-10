@@ -63,7 +63,7 @@ for (const theme of reviewThemes("light")) {
     await visit(host, channel.id);
     const meeting = await openMeetingWindow(
       page,
-      page.getByRole("button", { name: "Start call", exact: true }),
+      page.getByRole("button", { name: "Start video call", exact: true }),
     );
     await meeting.getByRole("button", { name: "Device settings", exact: true }).click();
     const settings = meeting.getByRole("dialog", { name: "Device settings", exact: true });
@@ -171,7 +171,7 @@ for (const theme of reviewThemes("light")) {
     await expect(
       page
         .getByRole("group", { name: "Conversation call", exact: true })
-        .getByRole("button", { name: "Start call", exact: true }),
+        .getByRole("button", { name: "Start video call", exact: true }),
     ).toBeEnabled();
     await Promise.all([
       guestMeeting.waitForEvent("close"),

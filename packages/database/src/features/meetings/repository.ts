@@ -1,5 +1,6 @@
 import type {
   MeetingDirection,
+  MeetingDurationMinutes,
   MeetingSnapshot,
   MeetingTrackKind,
   meetingHeartbeatInput,
@@ -394,14 +395,16 @@ export async function reconcileCall(
   }
   await closeTracks(db, closing);
   let ended = false;
+  const timedOut = call.endsAt !== null && call.endsAt.getTime() <= Date.now();
   if (
     !call.endedAt &&
-    (!live.length || !members.some((m) => m.actorId === call.hostActorEntityId))
+    (timedOut || !live.length || !members.some((m) => m.actorId === call.hostActorEntityId))
   ) {
-    await db.update(meetingCalls).set({ endedAt: new Date() }).where(eq(meetingCalls.id, call.id));
+    const endedAt = timedOut ? call.endsAt! : new Date();
+    await db.update(meetingCalls).set({ endedAt }).where(eq(meetingCalls.id, call.id));
     hintCall(db, call, false);
     // Set first, so the endpoints it retires hint the ended call without a scope.
-    call.endedAt = new Date();
+    call.endedAt = endedAt;
     for (const endpoint of live) await retireEndpoint(db, endpoint, false, call);
     hintCallMessage(db, call);
     ended = true;
@@ -506,6 +509,7 @@ async function snapshotOf(
       scopeThreadId: call.scopeThreadId ?? undefined,
       hostActorId: call.hostActorEntityId,
       startedAt: call.startedAt.toISOString(),
+      endsAt: call.endsAt?.toISOString(),
       // Read before the state below: an unclaimed snapshot may be newer than this, never older.
       revision: call.version,
       participants: live.map((e) => ({
@@ -702,6 +706,7 @@ function meetingRepository(
       turnUsername?: string,
       threadId?: string,
       expectedCallId?: string,
+      durationMinutes?: MeetingDurationMinutes,
     ) {
       return run(async (tx) => {
         const initial = await access(tx, conversationId, threadId);
@@ -725,6 +730,7 @@ function meetingRepository(
             await requireActiveChannel(tx, initial.channel);
           }
         }
+        const startedAt = new Date();
         if (!expectedCallId && !existing)
           await tx
             .insert(meetingCalls)
@@ -734,6 +740,10 @@ function meetingRepository(
               scopeThreadId: threadId,
               hostActorEntityId: initial.member.actorId,
               hostOrganizationId: initial.member.organizationId,
+              startedAt,
+              endsAt: durationMinutes
+                ? new Date(startedAt.getTime() + durationMinutes * 60_000)
+                : null,
             })
             .onConflictDoNothing();
         const [candidate] = await tx
@@ -758,7 +768,8 @@ function meetingRepository(
           threadId,
           call.messageId ? { callId: call.id } : "all",
         );
-        if (call.endedAt) throw new ConflictError("This meeting has ended.");
+        if (call.endedAt || (call.endsAt && call.endsAt.getTime() <= Date.now()))
+          throw new ConflictError("This meeting has ended.");
         // Do not expire a just-created empty call before its first endpoint is inserted.
         const previous = await tx
           .select()

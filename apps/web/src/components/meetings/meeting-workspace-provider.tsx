@@ -85,7 +85,7 @@ export function MeetingWorkspaceProvider({
         userId,
         selection,
         sounds,
-        openMeeting: (organizationId, conversation, threadId, callId) => {
+        openMeeting: (organizationId, conversation, threadId, callId, durationMinutes) => {
           const scope = { organizationId, conversationId: conversation.id, threadId };
           // Keep a live call until the person explicitly leaves it.
           if (selection && !sameMeetingScope(selection, scope)) return;
@@ -94,7 +94,7 @@ export function MeetingWorkspaceProvider({
             (meetingWindow.current ?? window.open("", meetingWindowName))?.focus();
             return;
           }
-          const opened = openMeetingWindow(meetingWindowURL({ ...scope, callId }));
+          const opened = openMeetingWindow(meetingWindowURL({ ...scope, callId, durationMinutes }));
           if (!opened) {
             toast.error("Couldn’t open the meeting window. Allow pop-up windows and try again.");
             return;

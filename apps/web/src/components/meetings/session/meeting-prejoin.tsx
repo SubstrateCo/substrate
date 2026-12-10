@@ -7,17 +7,23 @@ import { InlineNotice } from "@/components/feedback/inline-notice";
 import type { MeetingControlsProps } from "@/components/meetings/room/meeting-room-view";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
+import { useNow } from "@/hooks/timing/use-now";
 import { Mic, MicOff, Settings, TriangleAlert, Video, VideoOff } from "lucide-react";
 
 export function MeetingEnded({
   removed,
   idle,
+  timedOut,
+  endsAt,
   onClose,
 }: {
   removed: boolean;
   idle?: boolean;
+  timedOut?: boolean;
+  endsAt?: string;
   onClose: () => void;
 }) {
+  const endedAt = useNow(false);
   let title = removed ? "You were removed from this meeting" : "This meeting has ended";
   let description = removed
     ? "Your microphone, camera, and screen sharing have stopped. Channel access is checked separately."
@@ -26,6 +32,11 @@ export function MeetingEnded({
     title = "You left this idle meeting";
     description =
       "Nobody spoke for a while, so you left automatically. Your microphone, camera, and screen sharing have stopped.";
+  }
+  if (!removed && !idle && (timedOut || (endsAt && endedAt >= Date.parse(endsAt)))) {
+    title = "Time’s up. This meeting has ended.";
+    description =
+      "The selected time limit was reached. Your microphone, camera, and screen sharing have stopped.";
   }
   return (
     <ContentNotice
@@ -50,6 +61,7 @@ export function MeetingPrejoin({
   onCancel,
   cameraStatus,
   joinDisabled,
+  durationMinutes,
 }: {
   preview: ReactNode;
   controls: MeetingControlsProps;
@@ -59,6 +71,7 @@ export function MeetingPrejoin({
   onCancel: () => void;
   cameraStatus: "off" | "starting" | "blocked" | "unavailable";
   joinDisabled: boolean;
+  durationMinutes?: number;
 }) {
   let cameraLabel = "Your camera is off";
   if (cameraStatus === "starting") cameraLabel = "Starting your camera…";
@@ -71,6 +84,12 @@ export function MeetingPrejoin({
           <Heading level={2} variant="record">
             Ready to join?
           </Heading>
+          {durationMinutes && (
+            <p className="text-sm text-muted-foreground">
+              This call will end for everyone after{" "}
+              {durationMinutes === 60 ? "1 hour" : `${durationMinutes} minutes`}.
+            </p>
+          )}
         </div>
         <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-xl border bg-inset [&_video]:h-full [&_video]:w-full [&_video]:object-cover">
           {preview || (

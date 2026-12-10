@@ -1,4 +1,5 @@
 import { meetingWindowPath } from "@substrate/contracts/desktop/links";
+import type { MeetingDurationMinutes } from "@substrate/contracts/meetings";
 
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
@@ -31,12 +32,14 @@ export function MeetingWindow({
   conversationId,
   threadId,
   callId,
+  durationMinutes,
 }: {
   userId: string;
   organizationId: string;
   conversationId: string;
   threadId?: string;
   callId?: string;
+  durationMinutes?: MeetingDurationMinutes;
 }) {
   const router = useRouter();
   const conversations = useQuery(conversationsQueryOptions(organizationId, conversationId));
@@ -81,6 +84,7 @@ export function MeetingWindow({
         conversation={conversation}
         threadId={threadId}
         callId={callId}
+        durationMinutes={durationMinutes}
         onClose={closeWindow}
       />
     );

@@ -124,11 +124,13 @@ for (const theme of reviewThemes("light")) {
       await expect(
         page.getByRole("textbox", { name: `Message ${channel.name}`, exact: true }),
       ).toBeVisible();
-      await expect(page.getByRole("button", { name: "Start call", exact: true })).toBeEnabled();
+      await expect(
+        page.getByRole("button", { name: "Start video call", exact: true }),
+      ).toBeEnabled();
       await captureMeetingScreen(page, theme, "private-channel-call-entry");
       meeting = await openMeetingWindow(
         page,
-        page.getByRole("button", { name: "Start call", exact: true }),
+        page.getByRole("button", { name: "Start video call", exact: true }),
       );
       await expect(
         meeting.getByRole("heading", { name: "Ready to join?", exact: true }),
@@ -546,7 +548,7 @@ for (const theme of reviewThemes("dark")) {
       await expect(
         host.page
           .getByRole("group", { name: "Conversation call", exact: true })
-          .getByRole("button", { name: "Start call", exact: true }),
+          .getByRole("button", { name: "Start video call", exact: true }),
       ).toBeEnabled();
       await captureMeetingScreen(host.page, theme, "new-private-channel-call-entry");
     });
@@ -560,7 +562,7 @@ for (const theme of reviewThemes("dark")) {
       });
       await visit(host, channel.id);
       await expect(
-        host.page.getByRole("button", { name: "Start call", exact: true }),
+        host.page.getByRole("button", { name: "Start video call", exact: true }),
       ).toBeEnabled();
       await expect(
         host.page.getByRole("textbox", { name: `Message #${channel.name}`, exact: true }),
@@ -568,7 +570,7 @@ for (const theme of reviewThemes("dark")) {
       await captureMeetingScreen(host.page, theme, "public-channel-call-entry");
       const meeting = await openMeetingWindow(
         host.page,
-        host.page.getByRole("button", { name: "Start call", exact: true }),
+        host.page.getByRole("button", { name: "Start video call", exact: true }),
       );
       await expect(
         meeting.getByRole("heading", { name: "Ready to join?", exact: true }),
@@ -584,7 +586,7 @@ for (const theme of reviewThemes("dark")) {
       await visit(host, channel.id);
       const meeting = await openMeetingWindow(
         host.page,
-        host.page.getByRole("button", { name: "Start call", exact: true }),
+        host.page.getByRole("button", { name: "Start video call", exact: true }),
       );
       await meeting.getByRole("button", { name: "Turn camera on", exact: true }).click();
       await expect(meeting.getByRole("alert")).toContainText(/denied|permission|not allowed/i);

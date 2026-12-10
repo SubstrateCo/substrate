@@ -1,4 +1,8 @@
-import type { MeetingJoinResult, MeetingSnapshot } from "@substrate/contracts/meetings";
+import type {
+  MeetingDurationMinutes,
+  MeetingJoinResult,
+  MeetingSnapshot,
+} from "@substrate/contracts/meetings";
 import { conversationName } from "@substrate/contracts/messaging/conversations";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -23,6 +27,7 @@ import {
   type MeetingControlsProps,
 } from "@/components/meetings/room/meeting-room-view";
 import type { MeetingParticipantView } from "@/components/meetings/room/meeting-stage";
+import { MeetingTimer } from "@/components/meetings/room/meeting-timer";
 import {
   MeetingDeviceDialog,
   MeetingIdleDialog,
@@ -97,6 +102,7 @@ export function MeetingSession({
   conversation,
   threadId,
   callId: expectedCallId,
+  durationMinutes,
   onClose,
 }: {
   userId: string;
@@ -105,6 +111,7 @@ export function MeetingSession({
   conversation: Conversation;
   threadId?: string;
   callId?: string;
+  durationMinutes?: MeetingDurationMinutes;
   onClose: () => void;
 }) {
   const client = useQueryClient();
@@ -133,14 +140,22 @@ export function MeetingSession({
     void controller.attachSignaling(signaling, result.iceServers);
   };
   const media = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
-  const actions = useMeetingActions(organizationId, conversation.id, threadId, expectedCallId);
+  const actions = useMeetingActions(
+    organizationId,
+    conversation.id,
+    threadId,
+    expectedCallId,
+    durationMinutes,
+  );
   const joined = actions.join.data;
   const live = useRealtimeLive(organizationId);
   const members = useConversationMembers(organizationId, conversation);
   const snapshot = useQuery(
     meetingQueryOptions(organizationId, conversation.id, joined?.participantId, threadId, live),
   );
-  const [endReason, setEndReason] = useState<null | "ended" | "idle" | "removed">(null);
+  const [endReason, setEndReason] = useState<null | "ended" | "idle" | "removed" | "timed-out">(
+    null,
+  );
   const [deviceSettings, setDeviceSettings] = useState(false);
   const { devices, refresh: refreshDevices } = useMediaDevices();
   const preferences = useMediaDevicePreferences(userId);
@@ -241,6 +256,32 @@ export function MeetingSession({
   const missing = presence === "absent" || (presence === "unproven" && confirmedAbsent);
   const accessLost = !!joined && isAccessFailure(snapshot.error);
   const ended = endReason !== null || missing || accessLost;
+  const endsAt = joined?.snapshot.call?.endsAt;
+  const leaveTimedCall = actions.leave.mutate;
+  useEffect(() => {
+    const active = participantId && callId && !ended;
+    if (!endsAt || !active) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const check = () => {
+      clearTimeout(timer);
+      const remaining = Date.parse(endsAt) - Date.now();
+      if (remaining > 0) {
+        timer = setTimeout(check, remaining);
+        return;
+      }
+      setEndReason("timed-out");
+      void controller.leave();
+      leaveTimedCall({ participantId, callId });
+    };
+    check();
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("focus", check);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("focus", check);
+    };
+  }, [callId, controller, ended, endsAt, leaveTimedCall, participantId]);
   const unproven = presence === "unproven" && !confirmedAbsent && !ended;
   const refetchSnapshot = snapshot.refetch;
   useEffect(() => {
@@ -267,7 +308,9 @@ export function MeetingSession({
     if (participantId && callId) actions.leave.mutate({ participantId, callId });
   });
   const removed =
-    endReason === "removed" || accessLost || (missing && snapshot.data?.call?.id === callId);
+    endReason === "removed" ||
+    accessLost ||
+    (endReason !== "timed-out" && missing && snapshot.data?.call?.id === callId);
   const previousParticipants = useRef<Set<string> | null>(null);
   // Only the media transport shows on your tile. Control-plane failures show in the status row.
   let connection: "connecting" | "connected" | "reconnecting" | "error" = "connected";
@@ -477,6 +520,7 @@ export function MeetingSession({
         media.local.camera.track && <MeetingVideo track={media.local.camera.track} local mirrored />
       }
       controls={controls}
+      durationMinutes={snapshot.data?.call ? undefined : durationMinutes}
       cameraStatus={
         !media.local.camera.intended
           ? "off"
@@ -507,11 +551,20 @@ export function MeetingSession({
     />
   );
   if (ended)
-    surface = <MeetingEnded removed={removed} idle={endReason === "idle"} onClose={onClose} />;
+    surface = (
+      <MeetingEnded
+        removed={removed}
+        idle={endReason === "idle"}
+        timedOut={endReason === "timed-out"}
+        endsAt={endsAt}
+        onClose={onClose}
+      />
+    );
   else if (joined)
     surface = (
       <MeetingRoomView
         title={title}
+        timer={call && <MeetingTimer startedAt={call.startedAt} endsAt={call.endsAt} />}
         participants={participants}
         onVisibleParticipantsChange={onVisibleParticipantsChange}
         onStageVisibleChange={setStageVisible}

@@ -49,7 +49,7 @@ for (const theme of reviewThemes("dark")) {
       member.page.getByRole("textbox", { name: `Message ${channel.name}`, exact: true }),
     ).toBeVisible();
     await expect(
-      member.page.getByRole("button", { name: "Start call", exact: true }),
+      member.page.getByRole("button", { name: "Start video call", exact: true }),
     ).toBeEnabled();
     await captureMeetingScreen(member.page, theme, "invited-member-channel-entry");
   });

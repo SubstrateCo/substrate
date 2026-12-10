@@ -1,4 +1,4 @@
-import type { MeetingSnapshot } from "@substrate/contracts/meetings";
+import type { MeetingDurationMinutes, MeetingSnapshot } from "@substrate/contracts/meetings";
 
 import {
   mutationOptions,
@@ -23,6 +23,7 @@ export function meetingMutationOptions(
   conversationId: string,
   threadId?: string,
   callId?: string,
+  durationMinutes?: MeetingDurationMinutes,
 ) {
   const target = { organizationId, conversationId, threadId };
   const queryKey = queryKeys.meeting(organizationId, conversationId, threadId);
@@ -49,7 +50,7 @@ export function meetingMutationOptions(
     return invalidateTargets(client, [{ queryKey: ringsKey }]);
   };
   const join = mutationOptions({
-    mutationFn: () => joinMeeting({ data: { ...target, callId } }),
+    mutationFn: () => joinMeeting({ data: { ...target, callId, durationMinutes } }),
     onSuccess: (result) => writeMeetingSnapshot(client, queryKey, result.snapshot),
   });
   const leave = mutationOptions({
@@ -77,6 +78,7 @@ export function useMeetingActions(
   conversationId: string,
   threadId?: string,
   callId?: string,
+  durationMinutes?: MeetingDurationMinutes,
 ) {
   const options = meetingMutationOptions(
     useQueryClient(),
@@ -84,6 +86,7 @@ export function useMeetingActions(
     conversationId,
     threadId,
     callId,
+    durationMinutes,
   );
   return {
     join: useMutation(options.join),
