@@ -64,10 +64,11 @@ import {
 import { messageThreadId } from "@/lib/messaging/message-navigation";
 import { messageLink, type MessageSource } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
-import { messageLocationOptions, messageTargetOptions } from "@/queries/context/links";
+import { messageLocationOptions } from "@/queries/context/links";
 import { useConversationMembers } from "@/queries/messaging/conversations/conversations";
 import { useConversationManagement } from "@/queries/messaging/conversations/management";
 import { useConversationRead, useOpeningUnread } from "@/queries/messaging/unread/read-state";
+import { useConversationTarget } from "@/queries/messaging/use-conversation-target";
 import { Globe, Hash, Link2, UserPlus, Users } from "lucide-react";
 
 export function ConversationPane({
@@ -110,7 +111,7 @@ export function ConversationPane({
   };
   const { join } = useConversationManagement(organizationId);
   const { subject } = conversation;
-  const target = useQuery(messageTargetOptions(organizationId, conversation.id, messageId));
+  const target = useConversationTarget(organizationId, conversation.id, messageId);
   const threadMessageId = messageThreadId(messageId, messageView, target.data);
   // A link names the channel a thread was in when the link was copied. Find where it is now.
   const location = useQuery(

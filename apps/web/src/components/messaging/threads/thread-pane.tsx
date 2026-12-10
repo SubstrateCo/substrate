@@ -167,7 +167,7 @@ export function ConversationAside({
   conversation: Conversation;
   messageId?: string;
   turnId?: string;
-  target: UseQueryResult<MessageTarget>;
+  target: Pick<UseQueryResult<MessageTarget>, "data" | "error">;
   timeline: Message[];
   onTranscriptClose: () => void;
   onThreadClose: () => void;
