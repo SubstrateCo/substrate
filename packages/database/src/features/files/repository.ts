@@ -9,7 +9,7 @@ import { AccessDeniedError, ValidationError } from "../../errors";
 import { loadConversation, requireMessage } from "../messaging/access";
 import { messagingMessages } from "../messaging/schema";
 import { recordChangeHints } from "../realtime/routing";
-import { queryTaskDetail } from "../tasks/queries/queries";
+import { queryTaskSource } from "../tasks/queries/queries";
 import { taskRepository } from "../tasks/repository";
 import { hintFileRecords } from "./library/hints";
 import { libraryFiles } from "./library/library.schema";
@@ -111,9 +111,9 @@ export function createAttachmentRepository(context: RepositoryContext) {
      * reader who cannot open the source message gets no source and no files.
      */
     async listTaskSource(input: { taskEntityId: string; projectEntityId: string }) {
-      const task = await taskRepository(context).get(input.taskEntityId);
+      const task = await taskRepository(context).getLocation(input.taskEntityId);
       if (task.projectEntityId !== input.projectEntityId) throw new AccessDeniedError();
-      const { source } = await queryTaskDetail(context, identity, task);
+      const source = await queryTaskSource(context, identity, input.taskEntityId);
       if (!source) return { source: null, attachments: [] };
       const attachments = await messageAttachmentMetadata(db, [source.id]);
       return {

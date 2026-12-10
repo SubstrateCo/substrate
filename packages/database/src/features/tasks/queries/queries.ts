@@ -198,6 +198,39 @@ async function queryTaskRows<T extends SelectedFieldsFlat>(
   return input.limit === undefined ? query : query.limit(input.limit);
 }
 
+function taskSourceQuery(ctx: RepositoryContext, identity: SessionIdentity, taskId: string) {
+  const { db, scope } = ctx;
+  const references = and(
+    eq(messageEntityReferences.organizationId, scope.organizationId),
+    eq(messageEntityReferences.entityId, taskId),
+    inArray(messageEntityReferences.conversationId, visibleConversationIds(db, identity)),
+  );
+  return db
+    .select({
+      message: sql<{
+        id: string;
+        conversationId: string;
+        threadId: string | null;
+      }>`json_build_object('id', ${messagingMessages.id},
+        'conversationId', ${messagingMessages.conversationId}, 'threadId', ${messagingMessages.threadId})`,
+    })
+    .from(messageEntityReferences)
+    .innerJoin(messagingMessages, eq(messagingMessages.id, messageEntityReferences.messageId))
+    .where(and(references, eq(messageEntityReferences.purpose, "source")))
+    .orderBy(asc(messageEntityReferences.createdAt))
+    .limit(1);
+}
+
+/** The first visible source of a task whose access the caller already checked. */
+export async function queryTaskSource(
+  ctx: RepositoryContext,
+  identity: SessionIdentity,
+  taskId: string,
+) {
+  const [row] = await taskSourceQuery(ctx, identity, taskId);
+  return row?.message;
+}
+
 export async function queryTaskDetail(
   ctx: RepositoryContext,
   identity: SessionIdentity,
@@ -227,21 +260,7 @@ export async function queryTaskDetail(
         eq(messagingConversations.subjectEntityId, tasks.entityId),
       ),
     );
-  const references = and(
-    eq(messageEntityReferences.organizationId, scope.organizationId),
-    eq(messageEntityReferences.entityId, taskId),
-    inArray(messageEntityReferences.conversationId, visibleConversationIds(db, identity)),
-  );
-  const source = db
-    .select({
-      message: sql`json_build_object('id', ${messagingMessages.id},
-        'conversationId', ${messagingMessages.conversationId}, 'threadId', ${messagingMessages.threadId})`,
-    })
-    .from(messageEntityReferences)
-    .innerJoin(messagingMessages, eq(messagingMessages.id, messageEntityReferences.messageId))
-    .where(and(references, eq(messageEntityReferences.purpose, "source")))
-    .orderBy(asc(messageEntityReferences.createdAt))
-    .limit(1);
+  const source = taskSourceQuery(ctx, identity, taskId);
   const [row] = await joinActorAccount(
     db
       .select({
