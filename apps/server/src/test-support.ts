@@ -70,19 +70,16 @@ export function createTestServices() {
     apiURL: "http://localhost:3001",
     desktop: { desktopScheme: "substrate-dev", webURL: "http://localhost:3000" },
     calendar: {
-      providers: createCalendarProviders(
-        { google: undefined, microsoft: undefined },
-        {
-          api: {
-            getAccessToken: async () => {
-              throw new Error("Tests that reach provider tokens must provide their own fake.");
-            },
-            refreshToken: async () => {
-              throw new Error("Tests that reach provider tokens must provide their own fake.");
-            },
+      providers: createCalendarProviders({
+        api: {
+          getAccessToken: async () => {
+            throw new Error("Tests that reach provider tokens must provide their own fake.");
+          },
+          refreshToken: async () => {
+            throw new Error("Tests that reach provider tokens must provide their own fake.");
           },
         },
-      ),
+      }),
       triggerSync: () => {},
     },
     googleLink: {

@@ -39,7 +39,7 @@ import { createCalendarProviders } from "./v1/calendar/providers";
 import { createCalendarSync } from "./v1/calendar/sync";
 import { createSharpImageCodec } from "./v1/files/images/image";
 import { createMeetingIce } from "./v1/meetings/ice/turn";
-import { createCloudflareSfu, createDisabledMeetingSfu } from "./v1/meetings/sfu/sfu";
+import { createCloudflareSfu } from "./v1/meetings/sfu/sfu";
 import { createMeetingSweeper } from "./v1/meetings/sweeper";
 import { createSharingMail } from "./v1/messaging/sharing/mail";
 import { createPush } from "./v1/notifications/push";
@@ -121,7 +121,7 @@ const auth = createAuth({
   },
 });
 const storage = createS3Storage();
-const calendarProviders = createCalendarProviders(environment.calendarProviders, auth);
+const calendarProviders = createCalendarProviders(auth);
 const realtime = createRealtimeService({
   db,
   auth,
@@ -155,20 +155,15 @@ const services = createServices({
     apiURL: environment.apiURL,
     webURL: environment.webURL,
   }),
-  pushPublicKey: environment.push?.publicKey,
+  pushPublicKey: environment.push.publicKey,
   skillCatalogURL: environment.skillCatalogURL,
   fetchLinkTitles: environment.fetchLinkTitles,
   stripe,
-  meetingSfu: environment.meetingSfu
-    ? createCloudflareSfu(environment.meetingSfu)
-    : createDisabledMeetingSfu(),
+  meetingSfu: createCloudflareSfu(environment.meetingSfu),
   meetingIce: createMeetingIce(
     environment.meetingTurn,
     undefined,
-    Boolean(
-      environment.meetingSfu &&
-      environment.meetingSfu.apiURL !== "https://rtc.live.cloudflare.com/v1",
-    ),
+    environment.meetingSfu.apiURL !== "https://rtc.live.cloudflare.com/v1",
   ),
 });
 const meetingSweeper = createMeetingSweeper(services.meetings);
@@ -186,13 +181,11 @@ const app = createApp({
   measureWork: environment.measureWork,
 });
 const pushScope = Effect.runSync(Scope.make());
-const push = environment.push
-  ? Effect.runSync(
-      createPush({ db, config: environment.push, webURL: environment.webURL }).pipe(
-        Effect.provideService(Scope.Scope, pushScope),
-      ),
-    )
-  : { trigger: Effect.void, queueAgentWork: (_userIds: string[]) => Effect.void };
+const push = Effect.runSync(
+  createPush({ db, config: environment.push, webURL: environment.webURL }).pipe(
+    Effect.provideService(Scope.Scope, pushScope),
+  ),
+);
 const stopPush = () => Effect.runPromise(Scope.close(pushScope, Exit.void));
 const stopFreemailRefresh = freemailRefresh.start();
 await freemailRefresh.idle();

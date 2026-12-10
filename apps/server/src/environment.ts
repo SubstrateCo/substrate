@@ -46,26 +46,12 @@ const httpsURL = required().refine((value) => {
   return url?.protocol === "https:" && !url.username && !url.password;
 }, "Use an HTTPS URL without credentials.");
 
-const storageKeys = [
-  "S3_ENDPOINT",
-  "S3_REGION",
-  "S3_BUCKET",
-  "S3_ACCESS_KEY_ID",
-  "S3_SECRET_ACCESS_KEY",
-] as const;
-const developmentStorage: Record<(typeof storageKeys)[number], string> = {
-  S3_ENDPOINT: "http://localhost:4566",
-  S3_REGION: "us-east-1",
-  S3_BUCKET: "substrate-private",
-  S3_ACCESS_KEY_ID: "substrate",
-  S3_SECRET_ACCESS_KEY: "substrate_storage",
-};
-
+const nonblank = required().refine((value) => value.trim().length > 0, "Required.");
 const variables = z
   .object({
     NODE_ENV: z.string().optional(),
     SUBSTRATE_API_URL: origin.default("http://localhost:3001"),
-    SERVER_PORT: port.optional(),
+    SERVER_PORT: port,
     SUBSTRATE_WEB_URL: origin.default("http://localhost:3000"),
     FRONTEND_ORIGINS: z
       .string()
@@ -94,22 +80,22 @@ const variables = z
       .enum(["true", "false"], { error: "Use true or false." })
       .default("false")
       .transform((value) => value === "true"),
-    SMTP_USER: z.string().optional(),
-    SMTP_PASSWORD: z.string().optional(),
+    SMTP_USER: nonblank,
+    SMTP_PASSWORD: nonblank,
     EMAIL_FROM: required(),
-    S3_ENDPOINT: z.url().optional(),
-    S3_REGION: z.string().optional(),
-    S3_BUCKET: z.string().optional(),
-    S3_ACCESS_KEY_ID: z.string().optional(),
-    S3_SECRET_ACCESS_KEY: z.string().optional(),
-    VALKEY_URL: z.string().default("redis://localhost:6379"),
+    S3_ENDPOINT: z.url(),
+    S3_REGION: nonblank,
+    S3_BUCKET: nonblank,
+    S3_ACCESS_KEY_ID: nonblank,
+    S3_SECRET_ACCESS_KEY: nonblank,
+    VALKEY_URL: nonblank,
     REALTIME_CHANNEL: z.string().default("substrate:realtime:v1"),
-    POSTHOG_API_KEY: z.string().trim().min(1).optional(),
-    SUBSTRATE_WINDOWS_DOWNLOAD_URL: httpsURL.optional(),
-    SUBSTRATE_MAC_DOWNLOAD_URL: httpsURL.optional(),
-    GOOGLE_CLIENT_ID: z.string().optional(),
-    CLOUDFLARE_SFU_APP_ID: z.string().min(1).optional(),
-    CLOUDFLARE_SFU_APP_SECRET: z.string().min(1).optional(),
+    POSTHOG_API_KEY: z.string().trim().min(1),
+    SUBSTRATE_WINDOWS_DOWNLOAD_URL: httpsURL,
+    SUBSTRATE_MAC_DOWNLOAD_URL: httpsURL,
+    GOOGLE_CLIENT_ID: nonblank,
+    CLOUDFLARE_SFU_APP_ID: nonblank,
+    CLOUDFLARE_SFU_APP_SECRET: nonblank,
     CLOUDFLARE_SFU_API_URL: z
       .url()
       .refine((value) => {
@@ -125,24 +111,21 @@ const variables = z
       }, "Use an HTTP(S) SFU API base URL without credentials, query, fragment or trailing slash.")
       .default("https://rtc.live.cloudflare.com/v1"),
     SKILLS_CATALOG_URL: origin.default("https://skills.sh"),
-    CLOUDFLARE_TURN_KEY_ID: z.string().min(1).optional(),
-    CLOUDFLARE_TURN_KEY_API_TOKEN: z.string().min(1).optional(),
-    GOOGLE_CLIENT_SECRET: z.string().optional(),
+    CLOUDFLARE_TURN_KEY_ID: nonblank,
+    CLOUDFLARE_TURN_KEY_API_TOKEN: nonblank,
+    GOOGLE_CLIENT_SECRET: nonblank,
     MICROSOFT_CLIENT_ID: z.string().optional(),
     MICROSOFT_CLIENT_SECRET: z.string().optional(),
     MICROSOFT_TENANT_ID: z
       .string()
       .regex(/^[A-Za-z0-9.-]{1,64}$/, "Use a tenant ID, a domain, or common.")
       .default("common"),
-    VAPID_PUBLIC_KEY: z.string().optional(),
-    VAPID_PRIVATE_KEY: z.string().optional(),
-    VAPID_SUBJECT: z
-      .string()
-      .refine(
-        (value) => value.startsWith("mailto:") || URL.parse(value)?.protocol === "https:",
-        "Use a mailto: address or an HTTPS URL.",
-      )
-      .optional(),
+    VAPID_PUBLIC_KEY: nonblank,
+    VAPID_PRIVATE_KEY: nonblank,
+    VAPID_SUBJECT: required().refine(
+      (value) => value.startsWith("mailto:") || URL.parse(value)?.protocol === "https:",
+      "Use a mailto: address or an HTTPS URL.",
+    ),
     STRIPE_SECRET_KEY: z
       .string()
       .regex(/^(sk|rk)_(test|live)_\w+$/, "Use a Stripe secret or restricted API key.")
@@ -185,21 +168,7 @@ const variables = z
             ? `Required in production. Stripe billing needs all of ${stripe.join(", ")}; without them no workspace can pay and locked workspaces stay locked.`
             : `Set ${stripe.join(", ")} together.`,
         });
-    const vapid = ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"] as const;
-    if (vapid.some((key) => env[key]) && !vapid.every((key) => env[key]))
-      for (const key of vapid.filter((key) => !env[key]))
-        ctx.addIssue({
-          code: "custom",
-          path: [key],
-          message: `Set ${vapid.join(", ")} together.`,
-        });
-    for (const [user, password] of [
-      ["SMTP_USER", "SMTP_PASSWORD"],
-      ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
-      ["CLOUDFLARE_SFU_APP_ID", "CLOUDFLARE_SFU_APP_SECRET"],
-      ["CLOUDFLARE_TURN_KEY_ID", "CLOUDFLARE_TURN_KEY_API_TOKEN"],
-      ["MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET"],
-    ] as const)
+    for (const [user, password] of [["MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET"]] as const)
       if (Boolean(env[user]) !== Boolean(env[password]))
         ctx.addIssue({
           code: "custom",
@@ -238,19 +207,14 @@ const variables = z
           path: ["FRONTEND_ORIGINS"],
           message: "Use HTTPS origins without localhost or loopback in production.",
         });
-      for (const key of storageKeys)
-        if (!env[key])
-          ctx.addIssue({ code: "custom", path: [key], message: "Required in production." });
     }
   })
   .transform((env) => {
-    const storage = (key: (typeof storageKeys)[number]) => env[key] ?? developmentStorage[key];
-    const api = new URL(env.SUBSTRATE_API_URL);
     const { scheme: desktopScheme } = desktopIdentity(env.NODE_ENV === "production");
     return {
       desktopScheme,
       apiURL: env.SUBSTRATE_API_URL,
-      port: env.SERVER_PORT ?? (Number(api.port) || (api.protocol === "https:" ? 443 : 80)),
+      port: env.SERVER_PORT,
       webURL: env.SUBSTRATE_WEB_URL,
       trustedOrigins: [
         "substrate-mobile://",
@@ -266,45 +230,36 @@ const variables = z
         host: env.SMTP_HOST,
         port: env.SMTP_PORT,
         secure: env.SMTP_SECURE,
-        auth:
-          env.SMTP_USER && env.SMTP_PASSWORD
-            ? { user: env.SMTP_USER, pass: env.SMTP_PASSWORD }
-            : undefined,
+        auth: { user: env.SMTP_USER, pass: env.SMTP_PASSWORD },
       },
       emailFrom: env.EMAIL_FROM,
       storage: {
-        endpoint: storage("S3_ENDPOINT"),
-        region: storage("S3_REGION"),
-        bucket: storage("S3_BUCKET"),
-        accessKeyId: storage("S3_ACCESS_KEY_ID"),
-        secretAccessKey: storage("S3_SECRET_ACCESS_KEY"),
+        endpoint: env.S3_ENDPOINT,
+        region: env.S3_REGION,
+        bucket: env.S3_BUCKET,
+        accessKeyId: env.S3_ACCESS_KEY_ID,
+        secretAccessKey: env.S3_SECRET_ACCESS_KEY,
       },
       valkeyURL: env.VALKEY_URL,
       realtimeChannel: env.REALTIME_CHANNEL,
       posthogApiKey: env.POSTHOG_API_KEY,
-      meetingSfu:
-        env.CLOUDFLARE_SFU_APP_ID && env.CLOUDFLARE_SFU_APP_SECRET
-          ? {
-              appId: env.CLOUDFLARE_SFU_APP_ID,
-              appSecret: env.CLOUDFLARE_SFU_APP_SECRET,
-              apiURL: env.CLOUDFLARE_SFU_API_URL,
-            }
-          : undefined,
-      meetingTurn:
-        env.CLOUDFLARE_TURN_KEY_ID && env.CLOUDFLARE_TURN_KEY_API_TOKEN
-          ? { keyId: env.CLOUDFLARE_TURN_KEY_ID, apiToken: env.CLOUDFLARE_TURN_KEY_API_TOKEN }
-          : undefined,
+      meetingSfu: {
+        appId: env.CLOUDFLARE_SFU_APP_ID,
+        appSecret: env.CLOUDFLARE_SFU_APP_SECRET,
+        apiURL: env.CLOUDFLARE_SFU_API_URL,
+      },
+      meetingTurn: {
+        keyId: env.CLOUDFLARE_TURN_KEY_ID,
+        apiToken: env.CLOUDFLARE_TURN_KEY_API_TOKEN,
+      },
       skillCatalogURL: env.SKILLS_CATALOG_URL,
       windowsDownloadURL: env.SUBSTRATE_WINDOWS_DOWNLOAD_URL,
       macDownloadURL: env.SUBSTRATE_MAC_DOWNLOAD_URL,
-      push:
-        env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT
-          ? {
-              publicKey: env.VAPID_PUBLIC_KEY,
-              privateKey: env.VAPID_PRIVATE_KEY,
-              subject: env.VAPID_SUBJECT,
-            }
-          : undefined,
+      push: {
+        publicKey: env.VAPID_PUBLIC_KEY,
+        privateKey: env.VAPID_PRIVATE_KEY,
+        subject: env.VAPID_SUBJECT,
+      },
       stripe:
         env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET && env.STRIPE_SEAT_PRICE_ID
           ? {
@@ -318,10 +273,7 @@ const variables = z
           : undefined,
       deleteLockedOrganizations: env.SUBSTRATE_DELETE_LOCKED_ORGANIZATIONS,
       calendarProviders: {
-        google:
-          env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
-            ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }
-            : undefined,
+        google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET },
         microsoft:
           env.MICROSOFT_CLIENT_ID && env.MICROSOFT_CLIENT_SECRET
             ? {

@@ -1,6 +1,7 @@
 import { resetDatabase, superviseServers } from "./api-servers";
 import { offlineBillingEnvironment } from "./offline-billing";
 import { startSkillsCatalogStub } from "./skills-catalog-stub";
+import { testEnvironment } from "./test-environment";
 
 // Starts one API server for each E2E stack, all on one database. One Bun server saturates its
 // single JavaScript thread under the suite's load, so Playwright workers spread over the stacks.
@@ -27,7 +28,9 @@ const servers = apiURLs.map((apiURL, index) =>
     cwd: `${import.meta.dir}/..`,
     env: {
       ...process.env,
+      ...testEnvironment,
       ...offlineBillingEnvironment,
+      SERVER_PORT: new URL(apiURL).port,
       SUBSTRATE_API_URL: apiURL,
       SUBSTRATE_WEB_URL: webURLs[index],
       SKILLS_CATALOG_URL: catalog.url.origin,

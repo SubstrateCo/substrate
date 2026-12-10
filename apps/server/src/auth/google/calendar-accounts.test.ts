@@ -5,8 +5,7 @@ import {
 } from "./calendar-accounts";
 import { expect, test } from "bun:test";
 
-test("Google is offered only when configured, with identity scopes, offline access, and no sign-up", () => {
-  expect(calendarSocialProviders({ google: undefined, microsoft: undefined })).toEqual({});
+test("Google is offered with identity scopes, offline access, and no sign-up", () => {
   const providers = calendarSocialProviders({
     google: { clientId: "id", clientSecret: "secret" },
     microsoft: { clientId: "id", clientSecret: "secret", tenantId: "common" },

@@ -19,7 +19,6 @@ async function fixture(refresh: (token: string) => Promise<OAuth2Tokens>) {
     google: { clientId: "id", clientSecret: "secret" },
     microsoft: undefined,
   });
-  if (!providers.google) throw new Error("Google was not configured.");
   const auth = betterAuth({
     baseURL: "https://api.example.test",
     secret: "google-refresh-test-secret-with-32-characters",

@@ -1,8 +1,10 @@
 import { offlineBillingEnvironment } from "../scripts/offline-billing";
+import { testEnvironment } from "../scripts/test-environment";
 import { parseServerEnvironment } from "./environment";
 import { describe, expect, test } from "bun:test";
 
 const base = {
+  ...testEnvironment,
   BETTER_AUTH_SECRET: "test-secret-with-at-least-32-characters",
   DATABASE_URL: "postgres://localhost/test",
   SMTP_HOST: "localhost",
@@ -13,6 +15,7 @@ const parse = (env: Record<string, string | undefined>) =>
 
 const production = {
   NODE_ENV: "production",
+  CLOUDFLARE_SFU_API_URL: "https://rtc.live.cloudflare.com/v1",
   SUBSTRATE_API_URL: "https://api.example.com",
   SUBSTRATE_WEB_URL: "https://app.example.com",
   S3_ENDPOINT: "https://storage.example.com",
@@ -24,13 +27,91 @@ const production = {
   STRIPE_WEBHOOK_SECRET: "whsec_example",
   STRIPE_SEAT_PRICE_ID: "price_example",
   STRIPE_PORTAL_CONFIGURATION_ID: "bpc_substrate",
+  SERVER_PORT: "8080",
+  VALKEY_URL: "redis://valkey.internal:6379",
+  SMTP_USER: "user",
+  SMTP_PASSWORD: "password",
+  POSTHOG_API_KEY: "phc_test",
+  SUBSTRATE_WINDOWS_DOWNLOAD_URL: "https://downloads.example.com/setup.exe",
+  SUBSTRATE_MAC_DOWNLOAD_URL: "https://downloads.example.com/setup.dmg",
+  GOOGLE_CLIENT_ID: "google-id",
+  GOOGLE_CLIENT_SECRET: "google-secret",
+  CLOUDFLARE_SFU_APP_ID: "app",
+  CLOUDFLARE_SFU_APP_SECRET: "secret",
+  CLOUDFLARE_TURN_KEY_ID: "key",
+  CLOUDFLARE_TURN_KEY_API_TOKEN: "token",
+  VAPID_PUBLIC_KEY: "public",
+  VAPID_PRIVATE_KEY: "private",
+  VAPID_SUBJECT: "mailto:ops@example.com",
 };
 
 describe("server environment", () => {
-  test("PostHog is optional and only needs a nonblank API key", () => {
-    expect(parse({}).posthogApiKey).toBeUndefined();
-    expect(parse({ POSTHOG_API_KEY: "" }).posthogApiKey).toBeUndefined();
-    expect(parse(production).posthogApiKey).toBeUndefined();
+  test.each([
+    "SERVER_PORT",
+    "VALKEY_URL",
+    "SMTP_USER",
+    "SMTP_PASSWORD",
+    "POSTHOG_API_KEY",
+    "SUBSTRATE_WINDOWS_DOWNLOAD_URL",
+    "SUBSTRATE_MAC_DOWNLOAD_URL",
+    "GOOGLE_CLIENT_ID",
+    "GOOGLE_CLIENT_SECRET",
+    "CLOUDFLARE_SFU_APP_ID",
+    "CLOUDFLARE_SFU_APP_SECRET",
+    "CLOUDFLARE_TURN_KEY_ID",
+    "CLOUDFLARE_TURN_KEY_API_TOKEN",
+    "VAPID_PUBLIC_KEY",
+    "VAPID_PRIVATE_KEY",
+    "VAPID_SUBJECT",
+    "S3_REGION",
+    "S3_BUCKET",
+    "S3_ACCESS_KEY_ID",
+    "S3_SECRET_ACCESS_KEY",
+    "S3_ENDPOINT",
+  ])("rejects missing or blank %s in every runtime", (key) => {
+    for (const NODE_ENV of ["development", "test", "production"])
+      for (const value of [undefined, "", "   "])
+        expect(() => parse({ ...production, NODE_ENV, [key]: value })).toThrow(key);
+  });
+  test("production enables configured integrations without requiring Microsoft or extra origins", () => {
+    const config = parse(production);
+    expect(config.smtp.auth).toEqual({ user: "user", pass: "password" });
+    expect(config.posthogApiKey).toBe("phc_test");
+    expect(config.meetingSfu.appId).toBe("app");
+    expect(config.meetingTurn.keyId).toBe("key");
+    expect(config.push.publicKey).toBe("public");
+    expect(config.calendarProviders.google.clientId).toBe("google-id");
+    expect(config.calendarProviders.microsoft).toBeUndefined();
+    expect(config.windowsDownloadURL).toBe(production.SUBSTRATE_WINDOWS_DOWNLOAD_URL);
+    expect(config.macDownloadURL).toBe(production.SUBSTRATE_MAC_DOWNLOAD_URL);
+    expect(config.valkeyURL).toBe(production.VALKEY_URL);
+    expect(config.port).toBe(8080);
+  });
+  test("production reports every missing integration even when whole credential groups are absent", () => {
+    const keys = [
+      "SMTP_USER",
+      "SMTP_PASSWORD",
+      "GOOGLE_CLIENT_ID",
+      "GOOGLE_CLIENT_SECRET",
+      "CLOUDFLARE_SFU_APP_ID",
+      "CLOUDFLARE_SFU_APP_SECRET",
+      "CLOUDFLARE_TURN_KEY_ID",
+      "CLOUDFLARE_TURN_KEY_API_TOKEN",
+      "VAPID_PUBLIC_KEY",
+      "VAPID_PRIVATE_KEY",
+      "VAPID_SUBJECT",
+    ];
+    const missing = Object.fromEntries(keys.map((key) => [key, undefined]));
+    let error = "";
+    try {
+      parse({ ...production, ...missing });
+    } catch (caught) {
+      error = String(caught);
+    }
+    for (const key of keys) expect(error).toContain(`${key}: Required.`);
+  });
+  test("PostHog trims its API key", () => {
+    expect(parse(production).posthogApiKey).toBe("phc_test");
     expect(parse({ POSTHOG_API_KEY: " phc_test " }).posthogApiKey).toBe("phc_test");
     expect(() => parse({ POSTHOG_API_KEY: "   " })).toThrow("POSTHOG_API_KEY");
   });
@@ -49,16 +130,13 @@ describe("server environment", () => {
     expect(config.deleteLockedOrganizations).toBe(false);
     expect(env.STRIPE_SANDBOX_E2E).toBe("0");
   });
-  test("meetings require credential pairs and production forbids an alternate SFU endpoint", () => {
-    expect(parse({}).meetingSfu).toBeUndefined();
-    expect(() => parse({ CLOUDFLARE_SFU_APP_ID: "app" })).toThrow("CLOUDFLARE_SFU_APP_SECRET");
-    expect(() => parse({ CLOUDFLARE_TURN_KEY_ID: "key" })).toThrow("CLOUDFLARE_TURN_KEY_API_TOKEN");
+  test("production forbids an alternate SFU endpoint", () => {
     expect(
       parse({
         CLOUDFLARE_SFU_APP_ID: "local",
         CLOUDFLARE_SFU_APP_SECRET: "local",
         CLOUDFLARE_SFU_API_URL: "http://localhost:8788/v1",
-      }).meetingSfu?.apiURL,
+      }).meetingSfu.apiURL,
     ).toBe("http://localhost:8788/v1");
     expect(() =>
       parse({ ...production, CLOUDFLARE_SFU_API_URL: "http://localhost:8788/v1" }),
@@ -145,24 +223,6 @@ describe("server environment", () => {
     );
   });
 
-  test("production must name every storage setting; development uses local storage", () => {
-    let error = "";
-    try {
-      parse({ NODE_ENV: "production" });
-    } catch (caught) {
-      error = String(caught);
-    }
-    for (const key of [
-      "S3_ENDPOINT",
-      "S3_REGION",
-      "S3_BUCKET",
-      "S3_ACCESS_KEY_ID",
-      "S3_SECRET_ACCESS_KEY",
-    ])
-      expect(error).toContain(`${key}: Required in production.`);
-    expect(parse({}).storage.endpoint).toStartWith("http://localhost");
-  });
-
   test("trusts the desktop scheme, the web app, the bundled renderer and extra origins once each", () => {
     expect(
       parse({
@@ -192,9 +252,7 @@ describe("server environment", () => {
     expect(parse({}).trustedOrigins).not.toContain("substrate:/");
   });
 
-  test("binds the API origin's port unless SERVER_PORT names another", () => {
-    expect(parse({ SUBSTRATE_API_URL: "http://localhost:3101" }).port).toBe(3101);
-    expect(parse({ SUBSTRATE_API_URL: "https://api.example.com" }).port).toBe(443);
+  test("binds the explicit server port independently of the public API origin", () => {
     expect(parse({ SUBSTRATE_API_URL: "https://api.example.com", SERVER_PORT: "8080" }).port).toBe(
       8080,
     );
@@ -219,20 +277,15 @@ describe("server environment", () => {
     );
   });
 
-  test("SMTP credentials come as a pair, and empty values count as unset", () => {
-    expect(() => parse({ SMTP_USER: "user" })).toThrow("together");
-    expect(() => parse({ SMTP_PASSWORD: "pass" })).toThrow("together");
-    expect(parse({ SMTP_USER: "", SMTP_PASSWORD: "" }).smtp.auth).toBeUndefined();
+  test("passes SMTP credentials to the transport", () => {
     expect(parse({ SMTP_USER: "user", SMTP_PASSWORD: "pass" }).smtp.auth).toEqual({
       user: "user",
       pass: "pass",
     });
   });
 
-  test("calendar provider credentials come as pairs and enable only a complete provider", () => {
-    expect(parse({}).calendarProviders).toEqual({ google: undefined, microsoft: undefined });
-    for (const key of ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"])
-      expect(() => parse({ [key]: "value" })).toThrow("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET");
+  test("Microsoft remains optional but needs both credentials when configured", () => {
+    expect(parse({}).calendarProviders.microsoft).toBeUndefined();
     for (const key of ["MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET"])
       expect(() => parse({ [key]: "value" })).toThrow(
         "MICROSOFT_CLIENT_ID and MICROSOFT_CLIENT_SECRET",
@@ -249,21 +302,18 @@ describe("server environment", () => {
     );
   });
 
-  test("Web Push keys come as a set and enable push only when complete", () => {
+  test("passes Web Push credentials and validates its subject", () => {
     const vapid = {
       VAPID_PUBLIC_KEY: "public",
       VAPID_PRIVATE_KEY: "private",
       VAPID_SUBJECT: "https://substrate.example",
     };
-    expect(parse({}).push).toBeUndefined();
-    for (const key of Object.keys(vapid))
-      expect(() => parse({ ...vapid, [key]: "" })).toThrow("together");
     expect(parse(vapid).push).toEqual({
       publicKey: "public",
       privateKey: "private",
       subject: "https://substrate.example",
     });
-    expect(parse({ ...vapid, VAPID_SUBJECT: "mailto:ops@substrate.example" }).push?.subject).toBe(
+    expect(parse({ ...vapid, VAPID_SUBJECT: "mailto:ops@substrate.example" }).push.subject).toBe(
       "mailto:ops@substrate.example",
     );
     expect(() => parse({ ...vapid, VAPID_SUBJECT: "http://substrate.example" })).toThrow(
@@ -336,7 +386,6 @@ describe("server environment", () => {
     ["SUBSTRATE_WINDOWS_DOWNLOAD_URL", "windowsDownloadURL"],
     ["SUBSTRATE_MAC_DOWNLOAD_URL", "macDownloadURL"],
   ] as const)("the %s installer link must be HTTPS without credentials", (key, field) => {
-    expect(parse({})[field]).toBeUndefined();
     expect(parse({ [key]: "https://downloads.example.test/Substrate" })[field]).toBe(
       "https://downloads.example.test/Substrate",
     );

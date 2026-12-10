@@ -2,6 +2,7 @@ import { createDatabase } from "@substrate/database/trusted";
 
 import { resetDatabase, superviseServers } from "./api-servers";
 import { offlineBillingEnvironment } from "./offline-billing";
+import { testEnvironment } from "./test-environment";
 import { sql } from "drizzle-orm";
 
 // Starts several API servers on one dedicated database for the request-only integration suite.
@@ -42,7 +43,9 @@ const servers = origins.map((origin) =>
     // Integration servers never call live third-party hosts.
     env: {
       ...process.env,
+      ...testEnvironment,
       ...offlineBillingEnvironment,
+      SERVER_PORT: new URL(origin).port,
       SUBSTRATE_API_URL: origin,
       SKILLS_CATALOG_URL: "http://skills-catalog.invalid",
       SUBSTRATE_FETCH_LINK_TITLES: "0",

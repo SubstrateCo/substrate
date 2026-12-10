@@ -6,7 +6,6 @@ import {
   type ProviderSyncResult,
 } from "@substrate/contracts/calendar";
 
-import type { ServerEnvironment } from "../../environment";
 import { googleAccessToken, type GoogleTokenSource } from "../../integrations/google";
 import {
   ProviderNotConfigured,
@@ -43,18 +42,13 @@ export interface CalendarProviders {
   ): Effect.Effect<CalendarProviderAdapter, ProviderNotConfigured | ProviderNotImplemented>;
 }
 
-export function createCalendarProviders(
-  config: ServerEnvironment["calendarProviders"],
-  auth: GoogleTokenSource,
-): CalendarProviders {
+export function createCalendarProviders(auth: GoogleTokenSource): CalendarProviders {
   const adapters: Record<CalendarProvider, CalendarProviderAdapter | undefined> = {
-    google:
-      config.google &&
-      createGoogleCalendar({
-        accessToken: (account) => googleAccessToken({ auth, ...account, product: "calendar" }),
-        refreshToken: (account) =>
-          googleAccessToken({ auth, ...account, product: "calendar", forceRefresh: true }),
-      }),
+    google: createGoogleCalendar({
+      accessToken: (account) => googleAccessToken({ auth, ...account, product: "calendar" }),
+      refreshToken: (account) =>
+        googleAccessToken({ auth, ...account, product: "calendar", forceRefresh: true }),
+    }),
     microsoft: undefined,
   };
   return {
