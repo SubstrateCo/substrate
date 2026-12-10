@@ -6,7 +6,6 @@ prototypes/
 prototype/
 coverage/
 /docs/*
-!/docs/PERF.md
 .tanstack/
 .runtime/
 playwright-report/

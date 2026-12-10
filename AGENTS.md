@@ -41,11 +41,8 @@ Substrate is an Electron workspace for email, messages, docs, tasks, agents, and
 
 ## Performance
 
-- `docs/PERF.md` is a compact guide to shared patterns and lasting performance constraints, not a change log. Read its patterns and the relevant domain before performance work or adding polls, server loops, broad hints or invalidations, or lists with every child row.
-- Update it in the same change only when you add or change a shared pattern, a lasting constraint, or a non-obvious trade-off that future work must preserve. Routine optimizations, dependency updates, and removed experiments do not need entries.
-- Group decisions by domain. Update or replace the existing decision; do not append dated reports. Use at most five short bullets per decision: rule and reason, key evidence or test path, and any important cost or freshness bound. Keep the file within 200 lines; consolidate before adding.
-- Put per-change results in the PR description or commit body: workflow and conditions, metric, before → after, and evidence labeled measured, derived from code, or unverified. Keep full benchmark runs, test totals, temporary paths, deploy checklists, and completed work out of `docs/PERF.md`. Record a rejected idea only when its reason prevents a likely mistake.
-- Prove a reduction with a test that states the work budget and the behaviour and fails on the old code. Do not loosen an existing work budget without recording why in `docs/PERF.md`.
+- Put per-change results in the PR description or commit body: workflow and conditions, metric, before → after, and evidence labeled measured, derived from code, or unverified.
+- Prove a reduction with a test that states the work budget and the behaviour and fails on the old code.
 - Use the `reducing-physical-work` skill for the method.
 
 ## Scripts
