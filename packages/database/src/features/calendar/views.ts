@@ -33,7 +33,20 @@ export function presentCalendar(row: CalendarRow): CalendarView {
 }
 
 export function presentEventSummary(
-  event: EventRow,
+  event: Pick<
+    EventRow,
+    | "entityId"
+    | "calendarEntityId"
+    | "title"
+    | "startsAt"
+    | "endsAt"
+    | "allDay"
+    | "status"
+    | "kind"
+    | "location"
+    | "conferenceUrl"
+    | "icalUid"
+  >,
   calendar: Pick<CalendarRow, "name" | "color">,
   attendeeCount: number,
   selfResponseStatus: AttendeeResponseStatus | null,

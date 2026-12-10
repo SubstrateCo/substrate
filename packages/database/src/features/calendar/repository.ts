@@ -219,7 +219,19 @@ export function calendarRepository(context: RepositoryContext) {
   async function summaries(where: SQL | undefined, order: SQL[], limit?: number) {
     const query = db
       .select({
-        event: eventRecord,
+        event: {
+          entityId: calendarEvents.entityId,
+          calendarEntityId: calendarEvents.calendarEntityId,
+          title: eventHeader.title,
+          startsAt: calendarEvents.startsAt,
+          endsAt: calendarEvents.endsAt,
+          allDay: calendarEvents.allDay,
+          status: calendarEvents.status,
+          kind: calendarEvents.kind,
+          location: calendarEvents.location,
+          conferenceUrl: calendarEvents.conferenceUrl,
+          icalUid: calendarEvents.icalUid,
+        },
         calendar: { name: calendarHeader.title, color: calendars.color },
         attendeeCount: attendeeCount(),
         selfResponseStatus: selfResponseStatus(),
