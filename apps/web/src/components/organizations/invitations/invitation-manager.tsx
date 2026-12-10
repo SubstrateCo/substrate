@@ -44,7 +44,6 @@ type InvitationListItem = {
 type InvitationRoleOption = (typeof organizationRoles)[number];
 
 const emailFailedMessage = "Copy the invite link to share it.";
-const inviteDescription = "Invite people by email. They join with the role you pick.";
 
 export function InvitationManager({
   organizationId,
@@ -141,14 +140,13 @@ export function InvitationManager({
           <Heading level={2} id="invite-team-title">
             Invite your team
           </Heading>
-          <p className="text-sm text-muted-foreground">{inviteDescription}</p>
         </header>
         {form}
       </section>
     );
   return (
     <>
-      <SettingsCard title="Invite people" description={inviteDescription}>
+      <SettingsCard title="Invite people">
         {form}
       </SettingsCard>
       <section aria-labelledby="sent-invitations-title" className="space-y-3">
@@ -345,16 +343,18 @@ function InvitationForm({
                     trigger={{
                       id: `${id}-role`,
                       className: "w-full",
-                      "aria-describedby": `${id}-role-description`,
+                      "aria-describedby": roleOption.description ? `${id}-role-description` : undefined,
                     }}
                   />
                 </Field>
-                <FieldDescription
-                  id={`${id}-role-description`}
-                  className="@2xl:col-span-12 @2xl:row-start-4"
-                >
-                  {roleOption.description}
-                </FieldDescription>
+                {roleOption.description && (
+                  <FieldDescription
+                    id={`${id}-role-description`}
+                    className="@2xl:col-span-12 @2xl:row-start-4"
+                  >
+                    {roleOption.description}
+                  </FieldDescription>
+                )}
               </>
             );
           }}
