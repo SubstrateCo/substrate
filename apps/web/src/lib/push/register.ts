@@ -1,3 +1,5 @@
+import { desktopOrigin } from "@substrate/contracts/desktop/links";
+
 import { confirmDiscardDrafts } from "@/lib/navigation/unsaved-drafts";
 
 type WorkerUpdateState = "idle" | "ready" | "updating" | "unavailable";
@@ -21,6 +23,8 @@ export const browserUpdates = {
 
 /** Never activate or reload a waiting update without the person's consent. */
 export function registerServiceWorker() {
+  // Meeting windows have no auth bridge, but still load the bundled desktop origin.
+  if (typeof location !== "undefined" && location.origin === desktopOrigin) return;
   if (!("serviceWorker" in navigator)) return;
   void navigator.serviceWorker
     .register("/sw.js", { updateViaCache: "none" })

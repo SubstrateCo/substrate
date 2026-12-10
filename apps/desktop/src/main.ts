@@ -333,7 +333,7 @@ function main() {
     });
     void app
       .whenReady()
-      .then(() => {
+      .then(async () => {
         initializeSession();
         const attentionBadge = createNativeAttentionBadge(
           () => mainWindow,
@@ -360,6 +360,12 @@ function main() {
         registerWindowBridge(rendererURL, backend, () => mainWindow);
         registerInterfacesBridge(rendererURL, () => mainWindow);
         const desktopSession = session.fromPartition(sessionPartition);
+        // A meeting window in an older release could register the browser's caching worker.
+        // Remove it before any renderer loads, without clearing cookies or other app storage.
+        await desktopSession.clearStorageData({
+          origin: rendererURL,
+          storages: ["serviceworkers"],
+        });
         const installation = installationId(app.getPath("userData"));
         const accountsDirectory = join(app.getPath("userData"), "accounts");
         const fetchAPI = desktopAPITransport({
