@@ -27,7 +27,11 @@ export function AgentWorkHeader({ threadId }: { threadId: string | null }) {
 /** Fixed composer chrome: additional working agents never add rows or move the draft. */
 export function AgentWorkFooter({ threadId }: { threadId: string | null }) {
   const activity = useContext(AgentWorkActivityContext);
-  return <div className="flex h-9 shrink-0 items-center px-4">{activity?.(threadId)}</div>;
+  return (
+    <div className="flex h-9 shrink-0 items-center px-4 [@media(pointer:coarse)]:h-11">
+      {activity?.(threadId)}
+    </div>
+  );
 }
 
 export function ThreadWorkingSummary({
@@ -111,6 +115,8 @@ export function HeaderActivity({
           variant="ghost"
           size="sm"
           aria-label={label}
+          // oxlint-disable-next-line shadcn/no-restyle -- Keep compact desktop chrome with a full touch target on phones.
+          className="[@media(pointer:coarse)]:min-h-11"
           onClick={(event) => {
             event.preventDefault();
             clearTimeout(closeTimer.current);
@@ -132,7 +138,7 @@ export function HeaderActivity({
         side="top"
         align="start"
         collisionPadding={12}
-        className="w-96"
+        className="max-h-(--radix-popover-content-available-height) w-96"
         aria-label={thread ? "Agents in this thread" : "Agents in this conversation"}
         onPointerEnter={enter}
         onFocusCapture={() => setMode("pinned")}
@@ -143,22 +149,24 @@ export function HeaderActivity({
           if (mode === "hover") event.preventDefault();
         }}
       >
-        <ul className="max-h-80 overflow-y-auto p-1">
+        <ul className="max-h-80 min-h-0 overflow-y-auto overscroll-contain p-1">
           {agents.map((agent) => (
             <Item key={agent.id} asChild size="xs">
               <li>
-                <ItemMedia>
+                <ItemMedia className="self-start">
                   <ActorAvatar
                     actor={{ kind: "agent", name: agent.name, avatar: agent.avatar }}
                     mood={agent.mood ?? undefined}
                   />
                 </ItemMedia>
-                <ItemContent className="min-w-0">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <ItemTitle className="min-w-0 flex-1">
-                      <span className="truncate">{agent.name}</span>
+                <ItemContent className="@container min-w-0">
+                  <div className="flex min-w-0 flex-wrap items-start gap-x-2 gap-y-1 @max-xs:flex-col">
+                    <ItemTitle className="min-w-24 flex-1">
+                      <span className="wrap-anywhere">{agent.name}</span>
                     </ItemTitle>
-                    <ItemActions className="max-w-44 min-w-0">{agent.status}</ItemActions>
+                    <ItemActions className="max-w-full min-w-0 shrink-0">
+                      {agent.status}
+                    </ItemActions>
                   </div>
                   {agent.owner && (
                     <p title={agent.owner} className="truncate text-xs text-muted-foreground">
@@ -166,7 +174,7 @@ export function HeaderActivity({
                     </p>
                   )}
                   {agent.activity && (
-                    <p className="truncate text-xs text-muted-foreground">{agent.activity}</p>
+                    <p className="text-xs wrap-anywhere text-muted-foreground">{agent.activity}</p>
                   )}
                 </ItemContent>
               </li>

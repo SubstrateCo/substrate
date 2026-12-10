@@ -34,15 +34,12 @@ function DestinationComposer({ conversationId, threadId, label }: ComposerProps)
   const draftKey = composerDraftKey(organizationId, conversationId, threadId);
   const send = useSendMessage(organizationId, conversationId, threadId, () => uploads.clear());
   return (
-    <div
-      className="relative h-28 shrink-0 peer-data-[slot=agent-notice]/agent-notice:h-auto peer-data-[slot=agent-notice]/agent-notice:[&>div]:static"
-      onKeyDownCapture={prefetchReferences}
-    >
+    <div className="shrink-0" onKeyDownCapture={prefetchReferences}>
       <FileDropZone
         label="Message attachments"
         disabled={send.isPending}
         onFiles={uploads.add}
-        className="absolute inset-x-0 bottom-0 z-10"
+        className="relative z-10"
       >
         <UnsavedChangesGuard
           dirty={uploads.items.length > 0}
