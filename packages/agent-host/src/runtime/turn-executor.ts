@@ -36,7 +36,7 @@ import {
 } from "../turns/envelope.ts";
 import { turnOutcome } from "../turns/outcome.ts";
 import type { LiveTurn, RuntimeContext } from "./context.ts";
-import { memoryChanges, scopedMemory } from "./memory/memory.ts";
+import { createScopedMemory, memoryChanges } from "./memory/memory.ts";
 import { reflectInput } from "./memory/reflection.ts";
 import type { RequestBridge } from "./requests.ts";
 import { inaccessibleItems, sourceRequest } from "./source-check.ts";
@@ -402,16 +402,13 @@ export function createTurnExecutor(
     const messages = new Map(sources.messages.map((message) => [message.id, message]));
     const inaccessible = inaccessibleItems(batch, sources);
     const remaining = sortItems(batch.filter((item) => !inaccessible.includes(item)));
+    const scopedMemory = createScopedMemory(context, turn.userAgentId);
     const items = (
       await Promise.all(
         remaining.map(async (item) => {
           const rendered = envelopeItem(item, { sessionKind: session.kind, messages });
           return rendered
-            ? [
-                session.kind === "memory"
-                  ? rendered
-                  : await scopedMemory(context, turn.userAgentId, item, rendered),
-              ]
+            ? [session.kind === "memory" ? rendered : await scopedMemory(item, rendered)]
             : [];
         }),
       )
