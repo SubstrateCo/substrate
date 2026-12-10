@@ -63,13 +63,12 @@ export function ChannelMeetingAction({
       <ActionTooltip label={tooltip}>
         <Button
           variant="outline"
-          size={canStart ? "sm" : "icon-sm"}
+          size="icon-sm"
           aria-label={label}
           disabled={disabled}
           onClick={() => meetings.openMeeting(organizationId, conversation, threadId, callId)}
         >
           <Video />
-          {canStart && "Start video call"}
         </Button>
       </ActionTooltip>
       {canStart && (
