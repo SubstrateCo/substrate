@@ -10,9 +10,7 @@ import { useOrganizationApps } from "@/components/workspace/apps/organization-ap
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { messageLink, recordLink, type MessageSource } from "@/lib/navigation/record-links";
-import { companyOptions, contactOptions } from "@/queries/contacts/options";
-import { relatedContextOptions } from "@/queries/context/links";
-import { dealOptions } from "@/queries/crm/options";
+import { recordLabelsOptions, relatedContextOptions } from "@/queries/context/links";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { MessagesSquare } from "lucide-react";
 
@@ -76,21 +74,8 @@ function SourceLink({ source, name }: { source: MessageSource; name: string }) {
 
 function useSourceName(source: MessageSource, enabled: boolean) {
   const { organizationId } = useWorkspaceScope();
-  const deal = useQuery({
-    ...dealOptions(organizationId, source.entityId),
-    enabled: enabled && source.type === "deal",
-  });
-  const company = useQuery({
-    ...companyOptions(organizationId, source.entityId),
-    enabled: enabled && source.type === "company",
-  });
-  const contact = useQuery({
-    ...contactOptions(organizationId, source.entityId),
-    enabled: enabled && source.type === "contact",
-  });
-  if (source.type === "deal") return deal.data?.deal.title;
-  if (source.type === "company") return company.data?.company.name;
-  return contact.data?.profile.displayName;
+  const labels = useQuery(recordLabelsOptions(organizationId, enabled ? [source.entityId] : []));
+  return labels.data?.find((label) => label.id === source.entityId)?.title;
 }
 
 type Subject = NonNullable<Conversation["subject"]>;
