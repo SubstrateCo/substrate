@@ -96,6 +96,8 @@ export default defineConfig({
         "apps/server/src/integrations/google/client.ts",
         "apps/server/src/v1/calendar/{google,sync,sync-worker,sync-loop}.ts",
         "packages/database/src/features/calendar/sync-repository.ts",
+        "apps/server/src/v1/notifications/push{,-client,-loop,-worker}.ts",
+        "packages/database/src/features/notifications/push/delivery-repository.ts",
       ],
       rules: {
         "effecttsgo/global-date-in-effect": "error",

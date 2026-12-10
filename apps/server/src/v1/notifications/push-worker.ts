@@ -1,18 +1,31 @@
-import type { ClaimedPush, PushDelivery } from "@substrate/database/trusted";
+import type { ClaimedPush, PushDelivery, PushPersistenceError } from "@substrate/database/trusted";
+
+import type { PushTransportError } from "./push-errors";
+import { Effect, Result } from "effect";
 
 type Subscription = PushDelivery["subscriptions"][number];
 
 interface Dependencies {
-  claim: () => Promise<ClaimedPush[]>;
-  load: (claimed: ClaimedPush) => Promise<PushDelivery | null>;
-  /** Sends one push and returns the push service's HTTP status. Throws when it is unreachable. */
-  send: (subscription: Subscription, delivery: PushDelivery) => Promise<number>;
-  forget: (endpoint: string) => Promise<void>;
-  finish: (claimed: ClaimedPush, retry: boolean) => Promise<void>;
-  reportFailure: (message: string) => void;
+  claim(): Effect.Effect<ClaimedPush[], PushPersistenceError>;
+  load(claimed: ClaimedPush): Effect.Effect<PushDelivery | null, PushPersistenceError>;
+  send(
+    subscription: Subscription,
+    delivery: PushDelivery,
+  ): Effect.Effect<number, PushTransportError>;
+  forget(endpoint: string): Effect.Effect<void, PushPersistenceError>;
+  finish(
+    claimed: ClaimedPush,
+    retry: boolean,
+  ): Effect.Effect<number | undefined, PushPersistenceError>;
+  reportFailure(message: string): void;
 }
 
 type Outcome = "sent" | "gone" | "retry" | "rejected";
+
+export interface PushRunResult {
+  retryAt?: number;
+  backlog: boolean;
+}
 
 function outcomeOf(status: number): Outcome {
   if (status >= 200 && status < 300) return "sent";
@@ -22,61 +35,60 @@ function outcomeOf(status: number): Outcome {
 }
 
 /**
- * Sends claimed Web Push deliveries. A retry sends to every live subscription again, so a device
- * that already received the alert can receive it twice.
+ * A retry sends to every live subscription again, so a device that already received the alert can
+ * receive it twice. Returns the earliest retry and whether the batch cap may hide more work.
  */
-export class PushWorker {
-  private running: Promise<void> | undefined;
+export function createPushWorker(dependencies: Dependencies): Effect.Effect<PushRunResult> {
+  const unavailable = Effect.sync(() =>
+    dependencies.reportFailure("Web Push is unavailable; pending alerts will be retried."),
+  );
+  const deliver = Effect.fn("Push.deliver")(function* (claimed: ClaimedPush) {
+    const retry = yield* Effect.gen(function* () {
+      const delivery = yield* dependencies.load(claimed);
+      if (!delivery) return false;
+      const outcomes = yield* Effect.forEach(
+        delivery.subscriptions,
+        (subscription) =>
+          dependencies.send(subscription, delivery).pipe(
+            Effect.map(outcomeOf),
+            Effect.catchTag("PushTransportError", () => Effect.succeed("retry" as const)),
+          ),
+        { concurrency: "unbounded" },
+      );
+      yield* Effect.forEach(
+        delivery.subscriptions.filter((_, index) => outcomes[index] === "gone"),
+        (subscription) => dependencies.forget(subscription.endpoint),
+        { concurrency: "unbounded", discard: true },
+      );
+      return outcomes.includes("retry");
+    }).pipe(Effect.catchTag("PushPersistenceError", () => Effect.succeed(true)));
+    if (retry)
+      yield* Effect.sync(() =>
+        dependencies.reportFailure("A Web Push delivery failed; it will be retried."),
+      );
+    return yield* dependencies.finish(claimed, retry);
+  });
 
-  constructor(private readonly dependencies: Dependencies) {}
-
-  trigger() {
-    this.running ??= this.flush()
-      .catch(() =>
-        this.dependencies.reportFailure("Web Push is unavailable; pending alerts will be retried."),
-      )
-      .finally(() => {
-        this.running = undefined;
-      });
-  }
-
-  async idle() {
-    await this.running;
-  }
-
-  private async flush() {
+  return Effect.gen(function* () {
+    let next: number | undefined;
     for (let batch = 0; batch < 10; batch++) {
-      const claimed = await this.dependencies.claim();
-      if (!claimed.length) return;
-      for (const push of claimed) await this.deliver(push);
-    }
-  }
-
-  private async deliver(claimed: ClaimedPush) {
-    let retry = false;
-    try {
-      const delivery = await this.dependencies.load(claimed);
-      if (delivery) {
-        const outcomes = await Promise.all(
-          delivery.subscriptions.map(async (subscription): Promise<Outcome> => {
-            try {
-              return outcomeOf(await this.dependencies.send(subscription, delivery));
-            } catch {
-              return "retry";
-            }
-          }),
-        );
-        await Promise.all(
-          delivery.subscriptions
-            .filter((_, index) => outcomes[index] === "gone")
-            .map((subscription) => this.dependencies.forget(subscription.endpoint)),
-        );
-        retry = outcomes.includes("retry");
+      const result = yield* Effect.result(dependencies.claim());
+      if (Result.isFailure(result)) {
+        yield* unavailable;
+        return { retryAt: next, backlog: false };
       }
-    } catch {
-      retry = true;
+      const claimed = result.success;
+      if (!claimed.length) return { retryAt: next, backlog: false };
+      for (const push of claimed) {
+        const delivered = yield* Effect.result(deliver(push));
+        if (Result.isFailure(delivered)) {
+          yield* unavailable;
+          return { retryAt: next, backlog: false };
+        }
+        const due = delivered.success;
+        if (due !== undefined) next = Math.min(next ?? Infinity, due);
+      }
     }
-    if (retry) this.dependencies.reportFailure("A Web Push delivery failed; it will be retried.");
-    await this.dependencies.finish(claimed, retry);
-  }
+    return { retryAt: next, backlog: true };
+  });
 }

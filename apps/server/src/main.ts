@@ -94,8 +94,8 @@ const publish = createCommittedPublisher({
   },
   sharingMail: { trigger: () => sharingMail.trigger() },
   push: {
-    trigger: () => push.trigger(),
-    queueAgentWork: (userIds) => push.queueAgentWork(userIds),
+    trigger: () => Effect.runSync(push.trigger),
+    queueAgentWork: (userIds) => Effect.runSync(push.queueAgentWork(userIds)),
   },
   routines: { wake: () => routineScheduler.wake() },
 });
@@ -108,13 +108,6 @@ const stripeBillingLoop = stripe && createStripeBillingLoop({ db, work: stripe.w
 const sharingMail = createSharingMail({ db, mail, publish });
 const routineScheduler = createRoutineScheduler({ db, publish });
 const leaseSweeper = createLeaseSweeper({ db, publish });
-const push = environment.push
-  ? createPush({ db, config: environment.push, webURL: environment.webURL })
-  : {
-      trigger: () => {},
-      queueAgentWork: (_userIds: string[]) => {},
-      start: () => async () => {},
-    };
 const auth = createAuth({
   analytics,
   db,
@@ -192,11 +185,19 @@ const app = createApp({
   realtime: realtimeRoutes,
   measureWork: environment.measureWork,
 });
+const pushScope = Effect.runSync(Scope.make());
+const push = environment.push
+  ? Effect.runSync(
+      createPush({ db, config: environment.push, webURL: environment.webURL }).pipe(
+        Effect.provideService(Scope.Scope, pushScope),
+      ),
+    )
+  : { trigger: Effect.void, queueAgentWork: (_userIds: string[]) => Effect.void };
+const stopPush = () => Effect.runPromise(Scope.close(pushScope, Exit.void));
 const stopFreemailRefresh = freemailRefresh.start();
 await freemailRefresh.idle();
 await realtime.start();
 const stopSharingMail = sharingMail.start();
-const stopPush = push.start();
 const calendarSyncScope = Effect.runSync(Scope.make());
 const calendarSync = Effect.runSync(
   createCalendarSync({ db, publish, providers: calendarProviders }).pipe(

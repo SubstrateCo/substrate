@@ -72,6 +72,10 @@ export {
 } from "./features/notifications/push/push";
 export { queueAgentPushes } from "./features/notifications/push/agent-pushes";
 export {
+  createPushDeliveryRepository,
+  PushPersistenceError,
+} from "./features/notifications/push/delivery-repository";
+export {
   nextAgentSweepAt,
   sweepAgentLeases,
   sweepOfflineDevices,

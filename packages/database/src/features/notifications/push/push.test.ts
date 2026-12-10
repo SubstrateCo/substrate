@@ -1,14 +1,18 @@
 import { session } from "../../../core/authentication/schema";
+import type { DatabaseExecutor } from "../../../core/executor";
 import { AccessDeniedError } from "../../../errors";
 import { createRepositories } from "../../../repositories";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { notificationWorkspacePreferences } from "../preferences/preferences.schema";
 import { notifications } from "../schema";
+import { createPushDeliveryRepository, PushPersistenceError } from "./delivery-repository";
 import { claimPushes, finishPush, loadPushDelivery, pushAttemptLimit } from "./push";
 import { pushSubscriptions } from "./push.schema";
 import { expect, test } from "bun:test";
-import { eq, sql } from "drizzle-orm";
+import { eq, sql, type SQL } from "drizzle-orm";
+import { Effect } from "effect";
+import { TestClock } from "effect/testing";
 
 const f = setupDatabase();
 const webURL = "https://app.example.com/";
@@ -118,5 +122,118 @@ test("a browser belongs to the last account that saved it, and signing out remov
     await rejection((await push("bob")).save(aliceSession, { endpoint: endpoint("x"), keys })),
   ).toBeInstanceOf(AccessDeniedError);
   await f.db.delete(session).where(eq(session.id, aliceSession));
+  expect(await f.db.select().from(pushSubscriptions)).toEqual([]);
+});
+
+test("the Effect retry deadline matches the stored due time and stops at the attempt limit", async () => {
+  await messageBob();
+  const repository = createPushDeliveryRepository(f.db, webURL);
+  const [claimed] = await Effect.runPromise(repository.claim());
+  const now = Date.now() + 10_000;
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* TestClock.setTime(now);
+      expect(yield* repository.finish(claimed!, true)).toBe(now + 60_000);
+      const [stored] = yield* Effect.promise(() => f.db.select().from(notifications));
+      expect(stored!.pushDueAt!.getTime()).toBe(now + 60_000);
+      yield* Effect.promise(() =>
+        f.db.update(notifications).set({ pushAttempts: pushAttemptLimit }),
+      );
+      expect(
+        yield* repository.finish({ ...claimed!, attempt: pushAttemptLimit }, true),
+      ).toBeUndefined();
+      const [finished] = yield* Effect.promise(() => f.db.select().from(notifications));
+      expect(finished!.pushDueAt).toBeNull();
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+});
+
+test("a PostgreSQL failure becomes a typed push persistence failure", async () => {
+  const db = new Proxy(f.db, {
+    get(target, property: keyof DatabaseExecutor) {
+      if (property !== "delete") return target[property];
+      return (table: typeof pushSubscriptions) => ({
+        where: () => target.delete(table).where(sql`missing_push_column IS NULL`),
+      });
+    },
+  });
+  const error = await Effect.runPromise(
+    Effect.flip(createPushDeliveryRepository(db, webURL).forget(endpoint("bob"))),
+  );
+  expect(error).toBeInstanceOf(PushPersistenceError);
+  expect(error.operation).toBe("forget");
+  expect(error.cause).toBeDefined();
+});
+
+test.each([TypeError, ReferenceError])(
+  "a %s at the persistence boundary remains a defect",
+  async (ErrorConstructor) => {
+    const cause = new ErrorConstructor("unexpected implementation error");
+    const db = new Proxy(f.db, {
+      get(target, property: keyof DatabaseExecutor) {
+        if (property !== "delete") return target[property];
+        return () => {
+          throw cause;
+        };
+      },
+    });
+    const failure = await Effect.runPromise(
+      Effect.result(createPushDeliveryRepository(db, webURL).forget(endpoint("bob"))),
+    ).catch((error) => error);
+    expect(failure).toBe(cause);
+  },
+);
+
+test("interruption waits for a subscription removal to settle", async () => {
+  await f.verifyEmails();
+  await (await push("bob")).save(await signIn("bob"), { endpoint: endpoint("bob"), keys });
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const db = new Proxy(f.db, {
+    get(target, property: keyof DatabaseExecutor) {
+      if (property !== "delete") return target[property];
+      return (table: typeof pushSubscriptions) => ({
+        where: async (condition: SQL | undefined) => {
+          entered.resolve();
+          await release.promise;
+          return target.delete(table).where(condition);
+        },
+      });
+    },
+  });
+  const controller = new AbortController();
+  let settled = false;
+  let continued = false;
+  const pending = Effect.runPromise(
+    createPushDeliveryRepository(db, webURL)
+      .forget(endpoint("bob"))
+      .pipe(
+        Effect.tap(() =>
+          Effect.sync(() => {
+            continued = true;
+          }),
+        ),
+      ),
+    { signal: controller.signal },
+  ).then(
+    () => {
+      settled = true;
+    },
+    () => {
+      settled = true;
+    },
+  );
+  try {
+    await entered.promise;
+    controller.abort();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(settled).toBe(false);
+    expect(await f.db.select().from(pushSubscriptions)).toHaveLength(1);
+  } finally {
+    release.resolve();
+    await pending;
+  }
+  expect(settled).toBe(true);
+  expect(continued).toBe(false);
   expect(await f.db.select().from(pushSubscriptions)).toEqual([]);
 });

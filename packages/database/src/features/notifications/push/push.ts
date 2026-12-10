@@ -193,9 +193,10 @@ export async function finishPush(
   db: DatabaseExecutor,
   claimed: Pick<ClaimedPush, "kind" | "id" | "attempt">,
   retry: boolean,
+  now = new Date(),
 ) {
   const delay = retry ? pushRetryDelayMs(claimed.attempt) : null;
-  const pushDueAt = delay === null ? null : new Date(Date.now() + delay);
+  const pushDueAt = delay === null ? null : new Date(now.getTime() + delay);
   if (claimed.kind === "agent")
     await db
       .update(agentPushes)
