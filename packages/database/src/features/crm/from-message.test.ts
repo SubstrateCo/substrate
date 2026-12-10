@@ -12,12 +12,18 @@ import { messageEntityReferences } from "../context/schema";
 import { messagingParticipants } from "../messaging/schema";
 import { createCrmFromMessage, createCrmFromMessageInContext } from "./from-message";
 import { expect, test } from "bun:test";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 const f = setupDatabase();
-// The conversation fixture creates a project, which records its own activity.
+// The source's project and channel record their own creation separately.
 const crmActivity = () =>
-  f.db.select().from(entityActivity).where(ne(entityActivity.entityType, "project")).$dynamic();
+  f.db
+    .select()
+    .from(entityActivity)
+    .where(
+      inArray(entityActivity.entityType, ["contact", "company", "deal", "contact_interaction"]),
+    )
+    .$dynamic();
 const identity = () => ({ userId: "alice", organizationId: f.orgA });
 function input(messageId: string) {
   return {

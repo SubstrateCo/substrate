@@ -34,7 +34,9 @@ export function ChannelMeetingAction({
     sameMeetingScope(selected, { organizationId, conversationId: conversation.id, threadId });
   const otherMeeting = selected && !sameScope;
   const unavailable = snapshot.error || snapshot.data?.availability === "unavailable";
+  const cannotStart = conversation.archived && !snapshot.data?.call && !sameScope;
   let label = snapshot.data?.call ? "Join call" : "Start call";
+  if (cannotStart) label = "Channel archived";
   if (sameScope) label = "Return to call";
   if (unavailable) label = "Meetings are unavailable";
   if (otherMeeting) label = "Leave your current meeting before joining another";
@@ -44,13 +46,15 @@ export function ChannelMeetingAction({
         "Meetings are unavailable. Check your channel access and workspace connection."
       : null;
   tooltip ??= label;
+  if (cannotStart && !unavailable && !otherMeeting)
+    tooltip = "Restore the channel to start a new call. Existing calls can continue.";
   const trigger = (
     <span role="group" aria-label={threadHeader || threadId ? "Thread call" : "Conversation call"}>
       <Button
         variant="outline"
         size="icon-sm"
         aria-label={label}
-        disabled={!!otherMeeting || !!unavailable || snapshot.isPending}
+        disabled={!!otherMeeting || !!unavailable || snapshot.isPending || cannotStart}
         onClick={() => meetings.openMeeting(organizationId, conversation, threadId, callId)}
       >
         <Video />

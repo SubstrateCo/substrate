@@ -5,6 +5,7 @@ import type { EntityType, recordTypes } from "@substrate/contracts/records";
 import { createTable, mutateRows } from "@substrate/contracts/tables/input";
 
 import { organizationApps } from "../core/apps/schema";
+import { user } from "../core/authentication/schema";
 import type { RepositoryContext } from "../core/repository-context";
 import { storedFiles } from "../core/storage/schema";
 import { calendarRepository } from "../features/calendar/repository";
@@ -15,6 +16,7 @@ import { contextContactInteractionRepository } from "../features/context/interac
 import { crmRepository } from "../features/crm/repository";
 import { libraryRepository } from "../features/files/library/library";
 import { interfacesRepository } from "../features/interfaces/repository";
+import { createMessagingService } from "../features/messaging/service";
 import { projectRepository } from "../features/projects/repository";
 import { tablesRepository } from "../features/tables/repository";
 import { taskRepository } from "../features/tasks/repository";
@@ -93,6 +95,14 @@ async function calendar(ctx: RepositoryContext) {
  */
 export const recordFixtures: Record<CreatedType, (ctx: RepositoryContext) => Promise<MadeRecord>> =
   {
+    channel: async (ctx) => {
+      await ctx.db.update(user).set({ emailVerified: true }).where(eq(user.id, ctx.scope.userId!));
+      const row = await createMessagingService(ctx.db, {
+        userId: ctx.scope.userId!,
+        organizationId: ctx.scope.organizationId,
+      }).createConversation({ kind: "channel", name: "Launch" }, ctx.scope);
+      return { entityId: row.id, title: "Launch" };
+    },
     file_folder: async (ctx) => {
       const row = await libraryRepository(ctx).createFolder(
         createFolder.parse({ requestId: crypto.randomUUID(), name: "Meetings" }),

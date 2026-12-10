@@ -29,8 +29,8 @@ test("send and replay reuse the authenticated identity", async () => {
   expect(sent).toMatchObject({ authorName: "Alice", body: "hello", replyCount: 0, reactions: [] });
   const redundant = () => queries.filter((query) => query.startsWith('select "name" from "user"'));
   expect(redundant()).toEqual([]);
-  // A member's post reads its participation with the conversation and skips the join (was 8).
-  expect(queries).toHaveLength(7);
+  // Participation is read with the conversation; one guarded write excludes a concurrent archive.
+  expect(queries).toHaveLength(8);
   expect(
     queries.filter((query) => query.startsWith('insert into "messaging_participants"')),
   ).toEqual([]);
@@ -509,8 +509,8 @@ test("a reply relies on the thread foreign key, not a root lookup, and fails bef
   await bob.sendMessage(channel.id, "a first reply", root.id);
   queries.length = 0;
   await bob.sendMessage(channel.id, "a second reply", root.id);
-  // Bob joined with his first reply, so the second skips the join (was 8).
-  expect(queries).toHaveLength(7);
+  // The joined reader skips the join; one guarded write excludes a concurrent archive.
+  expect(queries).toHaveLength(8);
   const other = await service("alice").createConversation({ kind: "channel", name: "elsewhere" });
   for (const threadId of [reply.id, root.id, crypto.randomUUID()]) {
     const error = await rejection(bob.sendMessage(other.id, "nested", threadId));

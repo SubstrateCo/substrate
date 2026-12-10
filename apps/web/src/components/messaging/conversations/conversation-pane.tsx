@@ -277,7 +277,9 @@ export function ConversationPane({
         />
       ) : (
         <p className="px-4 py-3 text-sm text-muted-foreground">
-          Can view this discussion. Comment access is required to send messages.
+          {conversation.archived
+            ? "Archived. Existing calls and agent work can finish. New activity is disabled."
+            : "Can view this discussion. Comment access is required to send messages."}
         </p>
       )}
     </>

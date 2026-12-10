@@ -25,6 +25,9 @@ import { attachReference, detachReference } from "../../context/service";
 import { crmRepository } from "../../crm/repository";
 import { libraryRepository } from "../../files/library/library";
 import { interfacesRepository } from "../../interfaces/repository";
+import { loadConversation } from "../../messaging/access";
+import { archiveChannel } from "../../messaging/channels";
+import { requireChannelRename } from "../../messaging/conversations/channel-names";
 import { projectRepository } from "../../projects/repository";
 import { tablesRepository } from "../../tables/repository";
 import { linksOfTask } from "../../tasks/links";
@@ -81,6 +84,14 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
       // One authorized entity probe selects exactly one domain reader.
       const { entity } = await ctx.requireAccess(recordId, "view");
       const loaders = {
+        channel: async () => {
+          const channel = await loadConversation(ctx.db, identity, recordId);
+          return {
+            conversationId: channel.id,
+            private: channel.private,
+            ownerUserId: channel.createdBy,
+          };
+        },
         task: () => mcpTaskQueries(ctx, identity).getTask(recordId),
         project: () => mcpTaskQueries(ctx, identity).getProject({ projectId: recordId }),
         contact: () => mcpContactTools(ctx, identity).get({ entityId: recordId }),
@@ -192,6 +203,12 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
       if (type === "deal") await crmRepository(ctx).archive(recordId, archived);
       if (type === "contact") await contactApplicationRepository(ctx).archive(recordId, archived);
       if (type === "company") await companiesRepository(ctx).archiveCompany(recordId, archived);
+      if (type === "channel")
+        await ctx.transaction(async (tx) => {
+          await requireChannelRename(tx, identity, recordId);
+          await tx.requireStructuralAccess(recordId, "owner");
+          await archiveChannel(tx, recordId, archived);
+        });
       return { recordId, type, archived };
     },
     async delete({ recordType, recordIds }: McpInput<"delete_records">) {

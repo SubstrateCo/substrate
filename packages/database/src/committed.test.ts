@@ -106,7 +106,17 @@ test("messaging collects send, reaction, membership and removal effects", async 
     domain: "messaging" as const,
     scope: "members" as const,
   };
-  expect(channel.hints).toEqual([hint]);
+  expect(channel.hints).toEqual([
+    {
+      audience: realtimeKeys.entity(f.orgA, channel.result.id),
+      domain: "records",
+      entityType: "channel",
+      entityId: channel.result.id,
+      location: null,
+      aspects: ["detail", "activity"],
+    },
+    hint,
+  ]);
   const joined = await repositories.messaging.joinConversation(channel.result.id);
   expect(joined.hints).toEqual([]);
   const added = await repositories.messaging.addMembers(channel.result.id, ["bob@example.com"]);

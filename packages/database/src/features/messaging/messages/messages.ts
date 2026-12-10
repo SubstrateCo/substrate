@@ -22,7 +22,9 @@ import {
   ValidationError,
 } from "../../../errors";
 import { routeMessage } from "../../agent-work/admission/messages/router";
+import { agentSessions } from "../../agent-work/queue/sessions.schema";
 import { conversationSubscribed } from "../../agent-work/subscriptions/events/match";
+import { agentTurns } from "../../agent-work/turns/turns.schema";
 import { applyMessageEffects } from "../../context/message-references/message-effects";
 import { resolveAgentAttachments } from "../../files/agent-attachments";
 import { insertMessageAttachments, messageAttachmentMetadata } from "../../files/metadata";
@@ -32,6 +34,7 @@ import { messageMeeting, messageMeetingColumn, messageMeetings } from "../../mee
 import { membershipHints, messageChangeHints, reactionChangeHints } from "../../realtime/routing";
 import {
   denyDeletedConversation,
+  guardConversationWrite,
   liveParticipants,
   requireMessage,
   threadRoot,
@@ -39,6 +42,7 @@ import {
   visibleConversations,
   visibleMessage,
 } from "../access";
+import { channelArchivedAt } from "../channel-record";
 import { writeMembers } from "../conversations/members";
 import { requireDiscussionPost, hintDiscussionChange } from "../discussions";
 import { validateBody, validateEmoji } from "../policy";
@@ -242,6 +246,7 @@ export async function sendMessageAs(
   const [authored] = await tx
     .select({
       conversation: messagingConversations,
+      archivedAt: channelArchivedAt(),
       joined: sql<boolean>`exists (select 1 from ${messagingParticipants} p
         where p.conversation_id = ${messagingConversations.id}
           and p.actor_entity_id = ${actor.entityId}
@@ -257,7 +262,24 @@ export async function sendMessageAs(
     .where(and(eq(messagingConversations.id, conversationId), visibleConversations(tx, scope)));
   if (!authored) throw new AccessDeniedError();
   const { conversation } = authored;
-  await requireDiscussionPost(ctx, conversation);
+  const archived = !!authored.archivedAt;
+  let completing = false;
+  if (archived && actor.type === "agent" && originTurnId) {
+    const [turn] = await tx
+      .select({ id: agentTurns.id })
+      .from(agentTurns)
+      .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
+      .where(
+        and(
+          eq(agentTurns.id, originTurnId),
+          eq(agentTurns.agentActorEntityId, actor.entityId),
+          eq(agentTurns.ownerUserId, scope.userId),
+          inArray(agentTurns.status, ["assigned", "running", "waiting"]),
+          sql`coalesce(${agentSessions.destinationConversationId}, ${agentSessions.originConversationId}) = ${conversationId}`,
+        ),
+      );
+    completing = !!turn;
+  }
   validateBody(body, fileIds.length);
   const findRequest = async (id: string) => {
     const [existing] = await tx
@@ -307,6 +329,13 @@ export async function sendMessageAs(
     const existing = await findRequest(requestId);
     if (existing) return replay(existing);
   }
+  if (conversation.channelEntityId) {
+    // Serialize against lifecycle changes without advancing the version on ordinary posts.
+    // Concurrent sends, including retries of the same request, retain the same lifecycle version.
+    await guardConversationWrite(tx, scope, conversation);
+  }
+  if (archived && !completing) throw new ValidationError("Restore the archived channel first.");
+  await requireDiscussionPost(ctx, conversation, true);
   let joined = false;
   const self = { ...actor, organizationId: scope.organizationId };
   if (actor.type === "agent") {
@@ -364,7 +393,9 @@ export async function sendMessageAs(
     referencedAgentIds: effects.referencedAgentIds,
   });
   await hintDiscussionChange(ctx, conversation);
-  const wakeHints = await routeMessage(tx, scope, created, conversation.kind, authored.subscribed);
+  const wakeHints = archived
+    ? []
+    : await routeMessage(tx, scope, created, conversation.kind, authored.subscribed);
   for (const hint of [
     ...messageChangeHints(
       {

@@ -9,6 +9,7 @@ import type { SessionIdentity } from "../../../core/session/identity";
 import { ValidationError } from "../../../errors";
 import { searchableTypes, searchRecords, type SearchableType } from "../../context/records/search";
 import { visibleConversations } from "../../messaging/access";
+import { activeChannel, conversationName } from "../../messaging/channel-record";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
 import { tasks } from "../../tasks/tasks.schema";
 import { excerpt, iso } from "../formatting";
@@ -149,7 +150,7 @@ export function mcpSearchQueries(ctx: RepositoryContext, identity: SessionIdenti
     return db
       .select({
         id: messagingConversations.id,
-        title: sql<string>`${messagingConversations.name}`,
+        title: sql<string>`${conversationName()}`,
         kind: messagingConversations.kind,
         at: lastActivity,
       })
@@ -157,7 +158,8 @@ export function mcpSearchQueries(ctx: RepositoryContext, identity: SessionIdenti
       .where(
         and(
           visibleConversations(db, identity),
-          containsText(messagingConversations.name, query),
+          activeChannel(),
+          containsText(conversationName(), query),
           older,
         ),
       )

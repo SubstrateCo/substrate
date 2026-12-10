@@ -41,6 +41,8 @@ const conversations = Array.from({ length: 40 }, (_, index): Conversation => ({
   createdAt: "2026-12-07T09:00:00.000Z",
   subject: null,
   canPost: true,
+  archived: false,
+  canArchive: false,
   organizations: [],
   partner: false,
   members: [],

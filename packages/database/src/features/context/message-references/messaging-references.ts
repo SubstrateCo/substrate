@@ -3,6 +3,7 @@ import type { SessionIdentity } from "../../../core/session/identity";
 import { messageReferences, type Reference } from "../../../core/text/references";
 import { AccessDeniedError } from "../../../errors";
 import { visibleConversations } from "../../messaging/access";
+import { conversationName } from "../../messaging/channel-record";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
 import { and, eq, exists, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -95,8 +96,8 @@ export async function messagingReferencePage(
             id: messagingConversations.id,
             conversationId: messagingConversations.id,
             threadId: sql<string | null>`null::uuid`,
-            title: sql<string>`${messagingConversations.name}`,
-            conversationName: messagingConversations.name,
+            title: sql<string>`${conversationName()}`,
+            conversationName: conversationName(),
           })
           .from(messagingConversations)
           .where(and(inArray(messagingConversations.id, channelIds), visibleChannel(db, scope)))
@@ -108,7 +109,7 @@ export async function messagingReferencePage(
             conversationId: messagingConversations.id,
             threadId: sql<string | null>`${messagingMessages.id}`,
             title: sql<string>`CASE WHEN ${messagingMessages.deletedAt} IS NOT NULL THEN 'Message deleted' ELSE left(${messagingMessages.body}, 160) END`,
-            conversationName: messagingConversations.name,
+            conversationName: conversationName(),
           })
           .from(messagingMessages)
           .innerJoin(

@@ -1,5 +1,6 @@
 import type {
   conversationListInput,
+  archiveChannelInput,
   messageListInput,
   conversationInput,
   messageInput,
@@ -37,6 +38,20 @@ export function createMessagingService({
   publish: ReturnType<typeof createCommittedPublisher>;
 }) {
   return {
+    setChannelArchived(
+      this: void,
+      scope: WorkspaceScope,
+      input: z.output<typeof archiveChannelInput>,
+    ) {
+      return serviceResult(async () =>
+        publish(
+          await scope.repositories.messaging.setChannelArchived(
+            input.conversationId,
+            input.archived,
+          ),
+        ),
+      );
+    },
     editMessage(this: void, scope: WorkspaceScope, input: z.output<typeof editMessageInput>) {
       return serviceResult(async () =>
         publish(await scope.repositories.messaging.editMessage(input.messageId, input.body)),
@@ -77,7 +92,7 @@ export function createMessagingService({
       input: z.output<typeof conversationListInput>,
     ) {
       return serviceResult(() =>
-        scope.repositories.messaging.listConversations(input.conversationId),
+        scope.repositories.messaging.listConversations(input.conversationId, input.state),
       );
     },
     listMembers(

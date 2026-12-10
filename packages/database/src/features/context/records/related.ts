@@ -19,6 +19,7 @@ import { pageSize, type RepositoryContext } from "../../../core/repository-conte
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { visibleConversations } from "../../messaging/access";
+import { conversationName } from "../../messaging/channel-record";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
 import { messageEntityReferences } from "../schema";
 import { recordAdapter } from "./adapters";
@@ -228,7 +229,7 @@ async function messagePage(
     messageId: messagingMessages.id,
     conversationId: messagingConversations.id,
     // A record discussion has no name of its own; it is named after its record.
-    conversationName: sql<string | null>`coalesce(${messagingConversations.name},
+    conversationName: sql<string | null>`coalesce(${conversationName()},
       (SELECT discussion_subject.title FROM entities discussion_subject
         WHERE discussion_subject.organization_id = ${messagingConversations.organizationId}
           AND discussion_subject.entity_id = ${messagingConversations.subjectEntityId}))`,

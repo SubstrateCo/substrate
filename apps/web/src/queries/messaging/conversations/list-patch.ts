@@ -55,7 +55,7 @@ export async function patchListedConversation(
   // A newer read of this conversation applies its own, newer row.
   if (settled !== "write") return settled === "newer";
   // The list holds no record discussion; a selected read may return one.
-  const next = rows.find((row) => row.id === conversationId && !row.subject);
+  const next = rows.find((row) => row.id === conversationId && !row.subject && !row.archived);
   client.setQueryData<Conversation[]>(query.queryKey, (current) => {
     if (!current) return current;
     const index = current.findIndex((row) => row.id === conversationId);

@@ -7,6 +7,7 @@ import { entities } from "../../core/entities/schema";
 import { idColumn } from "../../core/ids";
 import { organization } from "../../core/organizations/schema";
 import { searchDocument, trigramKey } from "../../core/search/indexing";
+import { messagingChannels } from "./channels.schema";
 import { messagingSidebarSections } from "./sidebar/sidebar.schema";
 import { sql } from "drizzle-orm";
 import {
@@ -32,6 +33,7 @@ export const messagingConversations = pgTable(
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
     kind: text("kind").$type<ConversationKind>().notNull(),
+    channelEntityId: uuid("channel_entity_id"),
     /** The record whose discussion this is. Its readers read the discussion. */
     subjectEntityId: uuid("subject_entity_id"),
     dmKey: text("dm_key"),
@@ -47,6 +49,15 @@ export const messagingConversations = pgTable(
     unique("messaging_conversation_organization_unique").on(table.organizationId, table.id),
     unique("messaging_conversation_subject_unique").on(table.subjectEntityId),
     foreignKey({
+      name: "messaging_conversation_channel_fk",
+      columns: [table.organizationId, table.channelEntityId],
+      foreignColumns: [messagingChannels.organizationId, messagingChannels.entityId],
+    }).onDelete("cascade"),
+    check(
+      "messaging_conversation_channel_check",
+      sql`(${table.channelEntityId} IS NOT NULL) = (${table.kind} = 'channel') AND (${table.channelEntityId} IS NULL OR ${table.channelEntityId} = ${table.id})`,
+    ),
+    foreignKey({
       name: "messaging_conversation_subject_fk",
       columns: [table.organizationId, table.subjectEntityId],
       foreignColumns: [entities.organizationId, entities.entityId],
@@ -59,10 +70,7 @@ export const messagingConversations = pgTable(
       .on(table.dmKey)
       .where(sql`${table.dmKey} IS NOT NULL`),
     check("messaging_visibility_check", sql`${table.kind} = 'channel' OR ${table.private}`),
-    check(
-      "messaging_channel_name_check",
-      sql`${table.kind} <> 'channel' OR length(trim(${table.name})) > 0 AND ${table.name} IS NOT NULL`,
-    ),
+    check("messaging_channel_name_check", sql`${table.kind} <> 'channel' OR ${table.name} IS NULL`),
     index("messaging_conversations_name_trgm_idx").using(
       "gin",
       sql`${trigramKey(table.name)} gin_trgm_ops`,

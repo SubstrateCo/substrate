@@ -23,10 +23,11 @@ import {
   type DropTarget,
   type SectionTarget,
 } from "./sidebar-drag";
-import { NewConversationAction, SectionHeaderMenu } from "./sidebar-menus";
+import { MessagesSidebarMenu, NewConversationAction, SectionHeaderMenu } from "./sidebar-menus";
 import { useConversationDrag } from "./use-conversation-drag";
 import { WorkIndicator } from "@/components/agent-work/work-ui";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { badgeCount } from "@/components/feedback/badges/badge-count";
 import { CountBadge } from "@/components/feedback/badges/count-badge";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -54,10 +55,10 @@ import type { ResourceStatus } from "@/lib/resource-state";
 import { agentStatusOptions } from "@/queries/agent-work/server";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
-import { ChevronRight, Globe } from "lucide-react";
+import { ArrowLeft, ChevronRight, Globe } from "lucide-react";
 
 const sectionLabels = { channel: "Channels", partner: "Partner channels", dm: "Direct messages" };
-const emptyLabels = { channel: "No channels yet", dm: "No conversations yet" };
+const emptyLabels = { channel: "No active channels", dm: "No conversations yet" };
 const builtInSections = ["channel", "partner", "dm"] as const;
 type BuiltInSection = (typeof builtInSections)[number];
 
@@ -182,6 +183,9 @@ export function ConversationSidebar({
   onCreateChannel,
   loading = false,
   invitations,
+  archived = false,
+  onShowArchived,
+  onBackToMessages,
   onCreate,
   ...links
 }: ConversationLinks & {
@@ -192,6 +196,9 @@ export function ConversationSidebar({
   onCreateChannel: (section: SidebarSection) => void;
   loading?: boolean;
   invitations?: ReactNode;
+  archived?: boolean;
+  onShowArchived?: () => void;
+  onBackToMessages?: () => void;
   onCreate?: () => void;
 }) {
   const collapsedSections = usePreference(preferences.conversationSections);
@@ -214,14 +221,51 @@ export function ConversationSidebar({
   return (
     <PageSidebar id={sidebarId} aria-label="Conversations" aria-busy={loading}>
       <PageSidebarHeader
-        title="Messages"
+        title={archived ? "Archived channels" : "Messages"}
+        leading={
+          archived &&
+          onBackToMessages && (
+            <IconAction label="Back to messages" onClick={onBackToMessages}>
+              <ArrowLeft />
+            </IconAction>
+          )
+        }
         actions={
-          showList && (
-            <NewConversationAction onCreate={onCreate ?? (() => links.organizer.onCreate())} />
+          showList &&
+          !archived && (
+            <>
+              <NewConversationAction onCreate={onCreate ?? (() => links.organizer.onCreate())} />
+              {onShowArchived && <MessagesSidebarMenu onArchived={onShowArchived} />}
+            </>
           )
         }
       />
-      {showList && (
+      {showList && archived && (
+        <PageSidebarContent onKeyDown={moveBetweenConversations}>
+          <section aria-label="Archived channels">
+            <div className="mt-1 flex flex-col gap-0.5">
+              {loading && <ConversationSidebarLoadingRow />}
+              {conversations.map((conversation) => (
+                <ConversationSidebarItem
+                  key={conversation.id}
+                  conversation={conversation}
+                  filed={false}
+                  sectionLabel="Archived channels"
+                  {...rowLinks(links, conversation)}
+                />
+              ))}
+              {!loading && !conversations.length && (
+                <ContentNotice
+                  variant="compact"
+                  title="No archived channels"
+                  description="Channels you archive will appear here."
+                />
+              )}
+            </div>
+          </section>
+        </PageSidebarContent>
+      )}
+      {showList && !archived && (
         <SidebarDrag
           onDrop={(conversationId, target) => {
             const conversation = conversations.find((item) => item.id === conversationId);

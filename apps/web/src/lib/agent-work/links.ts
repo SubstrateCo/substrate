@@ -9,6 +9,7 @@ const opensAsRecord = (type: EntityType): type is ContextTargetType =>
 
 /** Opens a record of any type that an agent created or changed. */
 function agentRecordLink(organizationId: string, entityType: EntityType, entityId: string) {
+  if (entityType === "channel") return messageLink(organizationId, entityId);
   return opensAsRecord(entityType)
     ? recordLink(organizationId, { entityType, entityId })
     : undefined;

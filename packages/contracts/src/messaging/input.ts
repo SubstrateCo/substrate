@@ -21,7 +21,10 @@ export const isDirectConversation = (kind: ConversationKind) =>
   kind === "dm" || kind === "agent_dm";
 
 /** The Messages list, or only the named conversation, which may be a record discussion. */
-export const conversationListInput = workspaceInput.extend({ conversationId: id.optional() });
+export const conversationListInput = workspaceInput.extend({
+  conversationId: id.optional(),
+  state: z.enum(["active", "archived", "all"]).optional(),
+});
 export const messageListInput = workspaceInput.extend({
   conversationId: id,
   threadId: id.optional(),
@@ -66,6 +69,7 @@ export const membersInput = workspaceInput.extend({
   emails: emails.default([]),
 });
 export const conversationTargetInput = workspaceInput.extend({ conversationId: id });
+export const archiveChannelInput = conversationTargetInput.extend({ archived: z.boolean() });
 export const addAgentInput = conversationTargetInput.extend({ agentId: id });
 export const removeAgentInput = conversationTargetInput.extend({ actorId: id });
 export const removeMemberInput = conversationTargetInput.extend({ actorId: id });

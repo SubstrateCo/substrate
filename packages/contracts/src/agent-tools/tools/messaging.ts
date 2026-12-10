@@ -24,6 +24,12 @@ import { z } from "zod";
 
 const sidebarSectionRef = z.object({ id, name: z.string() });
 
+export const channelRecordDetail = z.object({
+  conversationId: id,
+  private: z.boolean(),
+  ownerUserId: z.string(),
+});
+
 const records = z
   .array(messageRecord)
   .describe(
@@ -104,12 +110,13 @@ export const messagingTools = {
   list_conversations: {
     title: "List conversations",
     description:
-      "List channels, group chats, DMs and record discussions you can access, most recently active first. DMs and group chats are named after their other participants; a discussion is named after its record. activeSince returns only conversations with new messages or thread replies since that time. Use this, not search, to catch up on recent activity or to find a DM by person.",
+      "List channels, group chats, DMs and record discussions you can access, most recently active first. Archived channels are excluded by default. Use state archived to find channels to restore with archive_record, archived false; state all includes both. DMs and group chats are named after their other participants; a discussion is named after its record. activeSince returns only conversations with new messages or thread replies since that time. Use this, not search, to catch up on recent activity or to find a DM by person.",
     readOnly: true,
     input: z
       .object({
         ...pageInput,
         kind: storedConversationKind.optional(),
+        state: z.enum(["active", "archived", "all"]).optional(),
         activeSince: timestamp
           .optional()
           .describe("Return only conversations with activity at or after this time (ISO 8601)."),
@@ -120,6 +127,7 @@ export const messagingTools = {
         id,
         kind: storedConversationKind,
         name: z.string(),
+        archived: z.boolean(),
         lastActivityAt: timestamp.nullable(),
         // Servers from before sidebar groups omit it.
         sidebarSection: sidebarSectionRef

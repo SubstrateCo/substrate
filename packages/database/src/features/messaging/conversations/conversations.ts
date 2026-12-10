@@ -11,11 +11,14 @@ import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { humanAdminActors } from "../../../core/organizations/roles";
 import { member, organization } from "../../../core/organizations/schema";
+import { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import type { MessagingReader, MessagingSessionResolver } from "../../../core/session/messaging";
 import { AccessDeniedError, ValidationError } from "../../../errors";
+import { recordActivity } from "../../activity/activity";
 import { messageEntityReferences } from "../../context/schema";
 import { membershipHints, withRemovalHints } from "../../realtime/routing";
+import { resourceRepository } from "../../resources/repository";
 import {
   claimConversationChange,
   loadConversation,
@@ -23,6 +26,9 @@ import {
   visibleConversations,
   type Conversation,
 } from "../access";
+import { activeChannel, conversationName } from "../channel-record";
+import { archiveChannel, deleteChannel } from "../channels";
+import { messagingChannels } from "../channels.schema";
 import { requireDiscussionPost } from "../discussions";
 import {
   canManage,
@@ -47,7 +53,19 @@ import {
   type MemberActor,
 } from "./members";
 import { ownedAgents, recipients } from "./recipients";
-import { and, asc, countDistinct, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  countDistinct,
+  eq,
+  getTableColumns,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 interface CreateConversationInput {
@@ -189,11 +207,19 @@ export function conversationOperations(
 
   return {
     /** The Messages list, or only the selected conversation, which may be a record discussion. */
-    async listConversations(selectedConversationId?: string) {
+    async listConversations(
+      selectedConversationId?: string,
+      state: "active" | "archived" | "all" = "active",
+    ) {
       return read(async (tx) => {
         const { viewer, context, actor } = await authenticate(tx);
+        const lifecycle = state === "archived" ? sql`NOT (${activeChannel()})` : activeChannel();
         const rows = await tx
-          .select()
+          .select({
+            ...getTableColumns(messagingConversations),
+            name: conversationName(),
+            archived: sql<boolean>`NOT (${activeChannel()})`,
+          })
           .from(messagingConversations)
           .where(
             and(
@@ -201,6 +227,7 @@ export function conversationOperations(
               selectedConversationId
                 ? eq(messagingConversations.id, selectedConversationId)
                 : isNull(messagingConversations.subjectEntityId),
+              selectedConversationId || state === "all" ? undefined : lifecycle,
             ),
           )
           .orderBy(asc(messagingConversations.createdAt), asc(messagingConversations.id));
@@ -300,8 +327,9 @@ export function conversationOperations(
           const placement = placements.find((item) => item.conversationId === row.id);
           return {
             ...conversationView(row),
+            archived: row.archived,
             subject: discussionSubject,
-            canPost: row.subjectEntityId ? !!discussion?.canPost : true,
+            canPost: !row.archived && (row.subjectEntityId ? !!discussion?.canPost : true),
             organizations: channelOrganizations,
             partner: channelOrganizations.some((org) => !org.own),
             name:
@@ -322,6 +350,7 @@ export function conversationOperations(
             canShare: canShare(row, viewer, connectedIds.has(scope.organizationId)),
             canManage: canManage(row, viewer),
             canDelete: canDelete(row, viewer),
+            canArchive: row.kind === "channel" && canManage(row, viewer),
           };
         });
       });
@@ -337,10 +366,13 @@ export function conversationOperations(
       });
     },
 
-    async createConversation(input: CreateConversationInput) {
+    async createConversation(
+      input: CreateConversationInput,
+      origin?: { actorEntityId: string; turnId?: string },
+    ) {
       if (scope.actorEntityId) throw new AccessDeniedError();
       return db.transaction(async (tx) => {
-        const { actor } = await authenticate(tx);
+        const { actor, context } = await authenticate(tx);
         if (
           input.kind === "agent_dm" &&
           ((input.emails?.length ?? 0) !== 0 || input.agentIds?.length !== 1)
@@ -351,6 +383,20 @@ export function conversationOperations(
         const people = await recipients(tx, scope, input.emails ?? []);
         const selected = [...people, ...(await ownedAgents(tx, scope, input.agentIds ?? []))];
         const values = validateCreate(input, selected.length);
+        const creator = origin
+          ? new RepositoryContext(tx, { ...context.scope, ...origin })
+          : context;
+        const channel =
+          input.kind === "channel"
+            ? await creator.createEntity("channel", { title: values.name! })
+            : undefined;
+        if (channel)
+          await tx.insert(messagingChannels).values({
+            organizationId: scope.organizationId,
+            entityId: channel.entityId,
+          });
+        if (channel)
+          await recordActivity(creator, { entityId: channel.entityId, action: "created" }, channel);
         const dmKey = isDirectConversation(input.kind)
           ? directMessageKey(
               scope.organizationId,
@@ -368,6 +414,9 @@ export function conversationOperations(
               kind: input.kind,
               dmKey,
               ...values,
+              id: channel?.entityId,
+              channelEntityId: channel?.entityId,
+              name: channel ? null : values.name,
             })
             .onConflictDoNothing()
             .returning();
@@ -400,7 +449,21 @@ export function conversationOperations(
           "join",
         );
         await changed(tx, conversation);
-        return conversationView(conversation);
+        return conversationView({
+          ...conversation,
+          name: channel ? channel.title : conversation.name,
+        });
+      });
+    },
+
+    async setChannelArchived(conversationId: string, archived: boolean) {
+      return db.transaction(async (tx) => {
+        const { context, viewer } = await authenticate(tx);
+        const conversation = await managedConversation(tx, viewer, conversationId);
+        if (conversation.kind !== "channel") throw new ValidationError("Choose a channel.");
+        await context.requireStructuralAccess(conversationId, "owner");
+        await archiveChannel(context, conversationId, archived);
+        return { archived };
       });
     },
 
@@ -621,11 +684,22 @@ export function conversationOperations(
 
     async deleteConversation(conversationId: string) {
       return db.transaction(async (tx) => {
-        const { viewer } = await authenticate(tx);
-        const conversation = await claimConversationChange(
-          tx,
-          await managedConversation(tx, viewer, conversationId, true),
-        );
+        const { viewer, context } = await authenticate(tx);
+        let conversation = await managedConversation(tx, viewer, conversationId, true);
+        if (conversation.kind === "channel") {
+          if (canManage(conversation, viewer)) {
+            await context.requireStructuralAccess(conversationId, "owner");
+            await deleteChannel(context, conversationId);
+          } else
+            await resourceRepository(context).manage({
+              organizationId: scope.organizationId,
+              entityId: conversationId,
+              type: "channel",
+              action: "delete",
+            });
+          return { deleted: true };
+        }
+        conversation = await claimConversationChange(tx, conversation);
         await withRemovalHints(
           tx,
           [conversation],
@@ -646,7 +720,7 @@ export function conversationOperations(
           .select({
             id: messagingConversations.id,
             kind: messagingConversations.kind,
-            name: messagingConversations.name,
+            name: conversationName(),
             private: messagingConversations.private,
             createdAt: messagingConversations.createdAt,
             ownerUserId: messagingConversations.createdBy,

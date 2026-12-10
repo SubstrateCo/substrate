@@ -30,6 +30,8 @@ export function managedResourceActions(
   resource: Pick<ManagedResource, "type" | "archived">,
 ): ResourceAction[] {
   switch (resource.type) {
+    case "channel":
+      return [resource.archived ? "restore" : "archive", "delete"];
     case "project":
       return resource.archived ? ["restore", "delete"] : ["archive"];
     case "deal":

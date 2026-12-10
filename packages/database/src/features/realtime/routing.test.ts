@@ -14,7 +14,7 @@ import { agentWorkFixture } from "../../testing/agent-work/agent-work";
 import { insertAgentActor } from "../../testing/agent-work/agents";
 import { threadTurn } from "../../testing/agent-work/turns";
 import { setupDatabase } from "../../testing/database/database";
-import { approveFixtureParticipants } from "../../testing/messaging";
+import { approveFixtureParticipants, channelFixtureValues } from "../../testing/messaging";
 import { receivesChange } from "../../testing/realtime";
 import {
   agentRefreshHints,
@@ -37,8 +37,8 @@ test("profile changes refresh shared conversation labels across workspace bounda
       organizationId: fixture.orgA,
       kind: "channel",
       private: true,
-      name: "Partner",
       createdBy: "alice",
+      ...(await channelFixtureValues(fixture.db, fixture.orgA, "Partner")),
     })
     .returning();
   if (!conversation) throw new Error("Missing conversation");
@@ -149,7 +149,7 @@ test("an access removal rechecks the participants and leaves the workspace's lis
     .values({
       organizationId: fixture.orgA,
       kind: "channel",
-      name: "Partner",
+      ...(await channelFixtureValues(fixture.db, fixture.orgA, "Partner")),
       private: false,
       createdBy: "alice",
     })

@@ -6,6 +6,7 @@ import { member, organization } from "../../../core/organizations/schema";
 import type { SessionIdentity } from "../../../core/session/identity";
 import type { ResolvedWorkspace } from "../../../core/session/workspace";
 import { AccessDeniedError } from "../../../errors";
+import { conversationName } from "../channel-record";
 import { viewerOf } from "../policy";
 import { messagingConversations, messagingParticipants } from "../schema";
 import { messagingConnections, messagingSharingEvents } from "../sharing.schema";
@@ -103,7 +104,7 @@ export function sharingQueries(
       const rows = await db
         .select({
           id: messagingConversations.id,
-          name: messagingConversations.name,
+          name: conversationName(),
           kind: messagingConversations.kind,
           hostOrganizationId: messagingConversations.organizationId,
         })

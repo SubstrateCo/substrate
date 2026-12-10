@@ -5,6 +5,7 @@ import { contactRecordAdapters } from "../../contacts/record-adapters";
 import { crmRecordAdapters } from "../../crm/record-adapters";
 import { attachedFilesEdge, fileRecordAdapters } from "../../files/record-adapters";
 import { interfaceRecordAdapters } from "../../interfaces/record-adapters";
+import { messagingRecordAdapters } from "../../messaging/record-adapters";
 import { referencingRowsEdge, tableRecordAdapters } from "../../tables/record-adapters";
 import { taskRecordAdapters } from "../../tasks/record-adapters";
 import type {
@@ -27,6 +28,7 @@ const recordAdapters = {
   ...tableRecordAdapters,
   ...interfaceRecordAdapters,
   ...fileRecordAdapters,
+  ...messagingRecordAdapters,
 } as const satisfies RecordAdapters;
 
 /** Structural edges that any record type has, such as the table rows whose cells name it. */

@@ -14,12 +14,14 @@ import {
   isForeignKeyViolation,
   ValidationError,
 } from "../../errors";
+import { channelArchivedAt, conversationName } from "./channel-record";
 import { messagingConversations, messagingMessages, messagingParticipants } from "./schema";
 import { messagingConnections } from "./sharing.schema";
 import {
   and,
   eq,
   exists,
+  getTableColumns,
   inArray,
   isNotNull,
   isNull,
@@ -532,11 +534,17 @@ export async function requireThreadRoot(
   if (!root) throw new ValidationError(threadRootError);
 }
 
-export type Conversation = typeof messagingConversations.$inferSelect;
+export type Conversation = typeof messagingConversations.$inferSelect & {
+  archivedAt?: Date | null;
+};
 /** Reads a conversation by ID. The caller authorizes. */
 async function conversationRow(db: DatabaseExecutor, id: string): Promise<Conversation> {
   const [row] = await db
-    .select()
+    .select({
+      ...getTableColumns(messagingConversations),
+      name: conversationName(),
+      archivedAt: channelArchivedAt(),
+    })
     .from(messagingConversations)
     .where(eq(messagingConversations.id, id));
   if (!row) throw new AccessDeniedError();
@@ -562,7 +570,11 @@ export async function claimConversationChange(
         eq(messagingConversations.version, conversation.version),
       ),
     )
-    .returning();
+    .returning({
+      ...getTableColumns(messagingConversations),
+      name: conversationName(),
+      archivedAt: channelArchivedAt(),
+    });
   if (claimed) return claimed;
   await conversationRow(db, conversation.id);
   throw new ConflictError("This conversation changed. Try again.");
@@ -571,6 +583,28 @@ export async function claimConversationChange(
 /** Reads a conversation by ID and claims its next version. The caller authorizes. */
 export async function claimConversation(db: DatabaseExecutor, id: string) {
   return claimConversationChange(db, await conversationRow(db, id));
+}
+
+/** Serialize new channel activity against lifecycle changes without making other posts stale. */
+export async function guardConversationWrite(
+  db: DatabaseExecutor,
+  scope: SessionIdentity,
+  conversation: Pick<Conversation, "id" | "version">,
+) {
+  const [guarded] = await db
+    .update(messagingConversations)
+    .set({ version: sql`${messagingConversations.version}` })
+    .where(
+      and(
+        eq(messagingConversations.id, conversation.id),
+        eq(messagingConversations.version, conversation.version),
+      ),
+    )
+    .returning({ id: messagingConversations.id });
+  if (!guarded) {
+    await loadConversation(db, scope, conversation.id);
+    throw new ConflictError("The channel changed. Try again.");
+  }
 }
 
 // These foreign keys fail when the conversation is deleted while a write to it is in progress.
@@ -598,7 +632,11 @@ export async function loadConversation(
   id: string,
 ): Promise<Conversation> {
   const [conversation] = await db
-    .select()
+    .select({
+      ...getTableColumns(messagingConversations),
+      name: conversationName(),
+      archivedAt: channelArchivedAt(),
+    })
     .from(messagingConversations)
     .where(and(eq(messagingConversations.id, id), visibleConversations(db, scope)));
   if (!conversation) throw new AccessDeniedError();
@@ -611,7 +649,11 @@ export async function requireMessage(
   messageId: string,
 ) {
   const [row] = await db
-    .select({ message: messagingMessages, conversation: messagingConversations })
+    .select({
+      message: messagingMessages,
+      conversation: messagingConversations,
+      archivedAt: channelArchivedAt(),
+    })
     .from(messagingMessages)
     .innerJoin(
       messagingConversations,
@@ -619,5 +661,8 @@ export async function requireMessage(
     )
     .where(and(eq(messagingMessages.id, messageId), visibleConversations(db, scope)));
   if (!row) throw new AccessDeniedError();
-  return row;
+  return {
+    message: row.message,
+    conversation: { ...row.conversation, archivedAt: row.archivedAt },
+  };
 }

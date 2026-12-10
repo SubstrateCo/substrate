@@ -23,6 +23,7 @@ import { admitResponsibleChanges, responsibleColumns } from "../agent-work/admis
 import { matchActivities, subscriptionColumns } from "../agent-work/subscriptions/events/match";
 import { crmActorView, joinCrmActorPerson } from "../crm/activity/actor-views";
 import { visibleConversations } from "../messaging/access";
+import { conversationName } from "../messaging/channel-record";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
 import { workChangeHints, workHint } from "../realtime/routing";
 import { notifyAssignment } from "./events";
@@ -369,7 +370,7 @@ export async function listActivity(
         string | null
       >`case when ${actors.type} = 'human' and ${member.id} is not null then ${user.image} end`,
       threadId: messagingMessages.threadId,
-      conversationName: messagingConversations.name,
+      conversationName: conversationName(),
     })
     .from(events)
     .innerJoin(

@@ -11,7 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Ellipsis, Plus, Pencil, Trash2 } from "lucide-react";
+import { Archive, Ellipsis, Plus, Pencil, Trash2 } from "lucide-react";
 
 // Section tools stay small beside a label, but a finger needs a larger target.
 const smallAction = "pointer-coarse:size-9 [&_svg:not([class*='size-'])]:size-3.5";
@@ -67,5 +67,25 @@ export function NewConversationAction({ onCreate }: { onCreate: () => void }) {
     <IconAction label="Create channel or section" onClick={onCreate}>
       <Plus aria-hidden="true" />
     </IconAction>
+  );
+}
+
+export function MessagesSidebarMenu({ onArchived }: { onArchived: () => void }) {
+  return (
+    <DropdownMenu>
+      <ActionTooltip label="Messages options">
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon-sm" aria-label="Messages options">
+            <Ellipsis />
+          </Button>
+        </DropdownMenuTrigger>
+      </ActionTooltip>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={onArchived}>
+          <Archive />
+          Archived channels
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

@@ -3,6 +3,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { actors } from "../../core/actors/schema";
 import { effectsFor } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
+import { conversationName } from "../messaging/channel-record";
 import { messagingConversations } from "../messaging/schema";
 import { meetingCalls, meetingEndpoints } from "./schema";
 import { and, desc, eq, exists, inArray, isNull, sql, type SQL } from "drizzle-orm";
@@ -89,7 +90,7 @@ export async function liveMeetingOf(db: DatabaseExecutor, userId: string) {
       conversationId: meetingCalls.conversationId,
       threadId: meetingCalls.scopeThreadId,
       kind: messagingConversations.kind,
-      name: messagingConversations.name,
+      name: conversationName(),
       private: messagingConversations.private,
     })
     .from(meetingEndpoints)

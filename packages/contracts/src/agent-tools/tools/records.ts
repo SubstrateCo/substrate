@@ -7,6 +7,7 @@ import { companyDetail, contactDetail, dealDetail } from "./customer-results.ts"
 import { fileRefsOmittedByOlderServers } from "./files.ts";
 import { interfaceRecordDetail } from "./interfaces.ts";
 import { linkedRecordDetail } from "./links.ts";
+import { channelRecordDetail } from "./messaging.ts";
 import { actorType, id, jsonRecord, level, page, requestId, timestamp } from "./shared.ts";
 import { tableRecordDetail, tableRowDetail } from "./tables.ts";
 import { taskResult, projectResult } from "./tasks.ts";
@@ -14,6 +15,7 @@ import { z } from "zod";
 
 /** Domain detail schemas also describe the results of writes in their apps. */
 const recordDetails = {
+  channel: channelRecordDetail,
   task: taskResult,
   project: projectResult,
   contact: linkedRecordDetail.extend({ record: contactDetail }),
@@ -86,6 +88,7 @@ export const recordTools = {
     readOnly: true,
     input: z.strictObject({ recordId: id }),
     output: z.discriminatedUnion("type", [
+      record("channel", channelRecordDetail),
       record("task", recordDetails.task),
       record("project", recordDetails.project),
       record("contact", recordDetails.contact),
@@ -157,7 +160,7 @@ export const recordTools = {
   archive_record: {
     targets: [{ field: "recordId", access: "edit", type: archivableTypes }],
     title: "Archive or restore a record",
-    description: `Archive a record, or restore it with archived false. Works for ${archivableTypes.join(", ")}. An archived record keeps its history but takes no new links. An archived task, and an archived project with all its tasks, are read-only. A project needs owner access; the others need edit access.`,
+    description: `Archive a record, or restore it with archived false. Works for ${archivableTypes.join(", ")}. An archived record keeps its history but takes no new links. An archived task, and an archived project with all its tasks, are read-only. Archived channels block new messages, calls and agent turns; existing calls and agent turns can finish. Projects and channels need owner access; the others need edit access.`,
     readOnly: false,
     idempotent: true,
     destructive: true,

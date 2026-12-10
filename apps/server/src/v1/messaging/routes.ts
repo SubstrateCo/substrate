@@ -1,5 +1,6 @@
 import {
   conversationListInput,
+  archiveChannelInput,
   conversationInput,
   messageListInput,
   messageInput,
@@ -42,6 +43,13 @@ export function createMessagingRoutes(services: MessagingService, scopes: Scopes
       )
       .post("/conversations", v("json", conversationInput), scopes.workspace("json"), async (c) =>
         respond(c, await services.createConversation(c.var.scope, c.req.valid("json"))),
+      )
+      .post(
+        "/conversations/archive",
+        v("json", archiveChannelInput),
+        scopes.workspace("json"),
+        async (c) =>
+          respond(c, await services.setChannelArchived(c.var.scope, c.req.valid("json"))),
       )
       .get("/profiles", v("query", profileInput), scopes.workspace("query"), async (c) =>
         respond(c, await services.getProfile(c.var.scope, c.req.valid("query"))),

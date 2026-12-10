@@ -433,7 +433,9 @@ function typedTarget(action: TypedAction, lookups: ProposalLookups): ProposalTar
         record: labelRecord(
           lookups,
           action.input.recordId,
-          mcpTools.archive_record.targets[0].type,
+          mcpTools.archive_record.targets[0].type.map((type) =>
+            type === "channel" ? "conversation" : type,
+          ),
         ),
       };
     case "share_record":

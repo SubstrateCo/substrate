@@ -7,6 +7,7 @@ import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { loadConversation, visibleConversations } from "../../messaging/access";
+import { activeChannel } from "../../messaging/channel-record";
 import { conversationDisplayName } from "../../messaging/display-name";
 import { messagingConversations, messagingParticipants } from "../../messaging/schema";
 import {
@@ -76,6 +77,7 @@ export function mcpSidebarTools(ctx: RepositoryContext, identity: SessionIdentit
             isNull(messagingParticipants.leftAt),
             isNotNull(messagingParticipants.sidebarSectionId),
             visibleConversations(db, identity),
+            activeChannel(),
           ),
         )
         .orderBy(asc(messagingConversations.createdAt), asc(messagingConversations.id));

@@ -1,3 +1,4 @@
+import { entities } from "../../../core/entities/schema";
 import { ValidationError } from "../../../errors";
 import { mcpFixture } from "../../../testing/agent-work/mcp";
 import { dmTurn, routineTurn } from "../../../testing/agent-work/turns";
@@ -29,7 +30,19 @@ test("an agent creates a channel that its owner owns, with the people named", as
     .select()
     .from(messagingConversations)
     .where(eq(messagingConversations.id, created.conversationId));
-  expect(stored).toMatchObject({ kind: "channel", createdBy: "alice", name: "Acme launch" });
+  expect(stored).toMatchObject({
+    kind: "channel",
+    createdBy: "alice",
+    channelEntityId: created.conversationId,
+    name: null,
+  });
+  expect(
+    (await f.db.select().from(entities).where(eq(entities.entityId, created.conversationId)))[0],
+  ).toMatchObject({
+    title: "Acme launch",
+    createdByActorEntityId: x.agent.actorId,
+    originTurnId: (await x.turn(turn)).turnId,
+  });
   // A retry returns the same channel and creates no second one.
   expect(await x.call("create_channel", input, turn)).toEqual(created);
   expect(

@@ -9,6 +9,7 @@ import { userAgents } from "../../../core/actors/user-agents.schema";
 import { user } from "../../../core/authentication/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { member } from "../../../core/organizations/schema";
+import { entityGrants } from "../../../core/permissions/schema";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { ValidationError } from "../../../errors";
 import { revokeMeetingParticipation } from "../../meetings/repository";
@@ -252,7 +253,7 @@ export async function hasOtherPerson(db: DatabaseExecutor, conversationId: strin
 /** The new owner must be a current member with a verified account and live host membership. */
 export async function setOwner(db: DatabaseExecutor, conversation: Conversation, userId: string) {
   const [candidate] = await db
-    .select({ userId: user.id })
+    .select({ userId: user.id, actorEntityId: actors.entityId })
     .from(messagingParticipants)
     .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
     .innerJoin(user, and(eq(user.id, actors.userId), eq(user.emailVerified, true)))
@@ -276,4 +277,20 @@ export async function setOwner(db: DatabaseExecutor, conversation: Conversation,
     .update(messagingConversations)
     .set({ createdBy: userId })
     .where(eq(messagingConversations.id, conversation.id));
+  if (conversation.channelEntityId) {
+    await db
+      .delete(entityGrants)
+      .where(
+        and(
+          eq(entityGrants.organizationId, conversation.organizationId),
+          eq(entityGrants.entityId, conversation.channelEntityId),
+        ),
+      );
+    await db.insert(entityGrants).values({
+      organizationId: conversation.organizationId,
+      entityId: conversation.channelEntityId,
+      actorEntityId: candidate.actorEntityId,
+      level: "owner",
+    });
+  }
 }

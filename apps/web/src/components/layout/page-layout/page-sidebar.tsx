@@ -65,10 +65,12 @@ export function PageSidebarHeader({
   title,
   actions,
   className,
+  leading,
 }: {
   title: ReactNode;
   actions?: ReactNode;
   className?: string;
+  leading?: ReactNode;
 }) {
   return (
     <PageHeader
@@ -76,6 +78,7 @@ export function PageSidebarHeader({
       bordered={false}
       title={title}
       actions={actions}
+      leading={leading}
       className={className}
     />
   );

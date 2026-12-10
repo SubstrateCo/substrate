@@ -11,6 +11,8 @@ export function recordListKey(
   location?: string | null,
 ): QueryKey {
   switch (entityType) {
+    case "channel":
+      return queryKeys.conversations(organizationId);
     case "task":
       return location
         ? queryKeys.project(organizationId, location)
@@ -54,6 +56,8 @@ function recordDetailKey(
   location?: string | null,
 ): QueryKey {
   switch (entityType) {
+    case "channel":
+      return queryKeys.conversationList(organizationId, entityId);
     case "task":
       return location
         ? queryKeys.project(organizationId, location)

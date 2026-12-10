@@ -14,6 +14,7 @@ import { userAgents } from "../../../../core/actors/user-agents.schema";
 import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
+import { activeChannel } from "../../../messaging/channel-record";
 import { claimableStatuses, setItemStatus, startingSources, type ItemRow } from "../../queue/items";
 import { folderKey, setSessionStatus, type SessionRow } from "../../queue/sessions";
 import { agentSessions } from "../../queue/sessions.schema";
@@ -128,6 +129,8 @@ export function claimableItem(db: DatabaseExecutor, identity: ResolvedDeviceIden
     inArray(agentWorkItems.source, startingSources),
     lte(agentWorkItems.availableAt, now),
     ne(agentSessions.status, "closed"),
+    activeChannel(agentSessions.originConversationId),
+    activeChannel(agentSessions.destinationConversationId),
   );
 }
 

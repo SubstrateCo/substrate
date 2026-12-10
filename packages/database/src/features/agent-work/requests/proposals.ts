@@ -86,6 +86,7 @@ async function namedTargets(
   ctx: RepositoryContext,
   identity: SessionIdentity,
   ids: Set<string>,
+  recordTargetIds: ReadonlySet<string>,
 ): Promise<ProposalTargetBasis> {
   const basis: ProposalTargetBasis = { entities: {}, conversations: {} };
   let rest = [...ids];
@@ -98,7 +99,10 @@ async function namedTargets(
     })
     .from(entities)
     .where(inArray(entities.entityId, rest));
-  for (const entity of named) {
+  const records = named.filter(
+    (entity) => entity.entityType !== "channel" || recordTargetIds.has(entity.entityId),
+  );
+  for (const entity of records) {
     if (entity.organizationId !== ctx.scope.organizationId) throw new AccessDeniedError();
     if (entity.entityType === "actor") await ctx.requireActiveActor(entity.entityId);
     else
@@ -106,7 +110,7 @@ async function namedTargets(
         await readableVersion(ctx, entity.entityId)
       ).updatedAt.toISOString();
   }
-  rest = rest.filter((id) => !named.some((entity) => entity.entityId === id));
+  rest = rest.filter((id) => !records.some((entity) => entity.entityId === id));
   if (!rest.length) return basis;
   const conversations = await ctx.db
     .select({
@@ -213,7 +217,13 @@ export async function checkProposalAccess(
   if (Object.hasOwn(action.input, "requestId")) throw new ValidationError("Invalid proposal.");
   await requireAppsEnabled(ctx, toolApps(tool).filter(isOptionalApp));
   await precheck(ctx, identity, tool, action.input);
-  const basis = await namedTargets(ctx, identity, namedUuids(action.input));
+  const definition: ToolDefinition = mcpTools[tool];
+  const recordTargetIds = new Set(
+    (definition.targets ?? []).flatMap((target) =>
+      "type" in target ? fieldValues(action.input, target.field).map((id) => id.toLowerCase()) : [],
+    ),
+  );
+  const basis = await namedTargets(ctx, identity, namedUuids(action.input), recordTargetIds);
   // A move runs only while each message is still where the agent saw it.
   if (tool === "move_messages") {
     const { messageIds } = mcpTools.move_messages.input.parse({

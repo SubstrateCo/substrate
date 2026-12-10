@@ -8,6 +8,7 @@ import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError } from "../../../errors";
 import { requireMessage, visibleConversations } from "../../messaging/access";
+import { activeChannel } from "../../messaging/channel-record";
 import { conversationDisplayName } from "../../messaging/display-name";
 import { joinSettler, settlerSelection } from "../../messaging/messages/settler";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
@@ -29,6 +30,8 @@ export function mcpMessagingQueries(ctx: RepositoryContext, identity: SessionIde
   const lastReplyAt = sql<string | null>`(select max(r.created_at)::text ${replies()})`;
   return {
     async listConversations(input: McpInput<"list_conversations">) {
+      const state = input.state ?? "active";
+      const lifecycle = state === "archived" ? sql`NOT (${activeChannel()})` : activeChannel();
       const p = newestFirstPagination(scope, "list_conversations", input);
       const lastActivity = sql<Date | null>`(select max(m.created_at) from ${messagingMessages} m where m.conversation_id = ${messagingConversations.id})`;
       const activeAt = newest(sql`coalesce(${lastActivity}, ${messagingConversations.createdAt})`);
@@ -36,6 +39,7 @@ export function mcpMessagingQueries(ctx: RepositoryContext, identity: SessionIde
         .select({
           id: messagingConversations.id,
           kind: messagingConversations.kind,
+          archived: sql<boolean>`NOT (${activeChannel()})`,
           name: conversationDisplayName(db, {
             userId: identity.userId,
             excludeActorId: scope.actorEntityId,
@@ -47,6 +51,7 @@ export function mcpMessagingQueries(ctx: RepositoryContext, identity: SessionIde
         .where(
           and(
             visibleConversations(db, identity),
+            state === "all" ? undefined : lifecycle,
             input.kind ? eq(messagingConversations.kind, input.kind) : undefined,
             input.activeSince
               ? sql`${lastActivity} >= ${input.activeSince}::timestamptz`
@@ -69,6 +74,7 @@ export function mcpMessagingQueries(ctx: RepositoryContext, identity: SessionIde
         items: page.items.map((row) => ({
           id: row.id,
           kind: row.kind,
+          archived: row.archived,
           name: row.name,
           lastActivityAt: row.lastActivityAt ? iso(row.lastActivityAt) : null,
           sidebarSection: sections.get(row.id) ?? null,

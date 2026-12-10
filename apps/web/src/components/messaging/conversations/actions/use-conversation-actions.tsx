@@ -25,7 +25,7 @@ import {
 } from "@/queries/notifications/preferences";
 import { toast } from "sonner";
 
-type Dialog = "leave" | "transfer" | "delete" | "sharing";
+type Dialog = "leave" | "transfer" | "delete" | "sharing" | "archive";
 
 const settingError = () => toast.error("We couldn’t change this setting. Try again.");
 
@@ -42,8 +42,9 @@ export function hasConversationActions({
   onTransfer,
   onDelete,
   onSharing,
+  onArchive,
 }: ConversationActionItemsProps) {
-  return [notifications, onLeave, onTransfer, onDelete, onSharing].some(Boolean);
+  return [notifications, onLeave, onTransfer, onDelete, onSharing, onArchive].some(Boolean);
 }
 
 /**
@@ -61,7 +62,7 @@ export function useConversationActions(
     close,
     restoreFocus,
   } = useStateDialog<Dialog>(focusConversationSidebar);
-  const { remove, leave, transfer } = useConversationManagement(organizationId, onRemoved);
+  const { remove, leave, transfer, archive } = useConversationManagement(organizationId, onRemoved);
   const impact = useQuery({
     ...deleteImpactQueryOptions(organizationId, conversation.id),
     enabled: dialog === "delete",
@@ -170,9 +171,32 @@ export function useConversationActions(
     onLeave: canLeave(conversation) ? () => open("leave") : undefined,
     onTransfer: conversation.canManage ? () => open("transfer") : undefined,
     onDelete: conversation.canDelete ? () => open("delete") : undefined,
+    onArchive: conversation.canArchive ? () => open("archive") : undefined,
+    archived: conversation.archived,
   };
   const dialogs = (
     <>
+      {dialog === "archive" && (
+        <ConfirmDialog
+          title={`${conversation.archived ? "Restore" : "Archive"} ${name}?`}
+          description={
+            conversation.archived
+              ? "The channel becomes active again. Existing access stays unchanged."
+              : "History and access stay unchanged. Existing calls and agent work can finish. New activity is disabled."
+          }
+          confirmLabel={conversation.archived ? "Restore channel" : "Archive channel"}
+          pending={archive.isPending}
+          error={archive.error}
+          onClose={close}
+          onRestoreFocus={restoreFocus}
+          onConfirm={() =>
+            archive.mutate(
+              { conversationId: conversation.id, archived: !conversation.archived },
+              { onSuccess: close },
+            )
+          }
+        />
+      )}
       {dialog === "sharing" && (
         <SharingManager
           organizationId={organizationId}

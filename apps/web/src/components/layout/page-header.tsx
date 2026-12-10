@@ -97,7 +97,7 @@ export function PageHeader({
       className={cn(pageHeaderVariants({ variant, bordered }), className)}
     >
       {leading}
-      <div className={pageHeaderTitleBlockVariants({ variant })}>
+      <div className={cn(pageHeaderTitleBlockVariants({ variant }), leading && "flex-1")}>
         <Heading
           level={1}
           variant={page ? "page" : "title"}

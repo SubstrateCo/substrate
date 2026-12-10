@@ -1,6 +1,7 @@
 import { type ApiInput, readResult } from "@substrate/contracts/http-result";
 import type {
   addAgentInput,
+  archiveChannelInput,
   addDiscussionAgentInput,
   conversationInput,
   discussionAgentsInput,
@@ -29,6 +30,11 @@ import { api } from "../client";
 import type { z } from "zod";
 
 export type Message = Awaited<ReturnType<typeof listMessages>>[number];
+export const setChannelArchived = ({
+  data,
+  signal,
+}: ApiInput<z.input<typeof archiveChannelInput>>) =>
+  readResult(api.messaging.conversations.archive.$post({ json: data }, { init: { signal } }));
 
 export const listConversations = ({
   data,

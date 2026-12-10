@@ -55,7 +55,7 @@ async function conversationWithMessages(count: number) {
   const messages = Array.from({ length: count }, () => crypto.randomUUID());
   await f.db.$client`INSERT INTO messaging_conversations
       (id, organization_id, kind, private, created_by, name)
-    VALUES (${conversation}, ${f.orgA}, 'channel', false, 'alice', 'Deleted')`;
+    VALUES (${conversation}, ${f.orgA}, 'group', true, 'alice', 'Deleted')`;
   await f.db.$client`INSERT INTO messaging_messages (id, conversation_id, author_actor_entity_id,
       author_organization_id, body, created_at)
     SELECT id, ${conversation}, ${f.alice}, ${f.orgA}, 'bye', now() + ordinality * interval '1 ms'
@@ -69,7 +69,7 @@ test("deleting a conversation finds its calls through indexes, not a scan per me
   // is a thread call.
   await sql`WITH c AS (
       INSERT INTO messaging_conversations (id, organization_id, kind, private, created_by, name)
-      SELECT gen_random_uuid(), ${f.orgA}, 'channel', false, 'alice', 'c' || g
+      SELECT gen_random_uuid(), ${f.orgA}, 'group', true, 'alice', 'c' || g
       FROM generate_series(1, 100) g RETURNING id),
     m AS (
       INSERT INTO messaging_messages (id, conversation_id, author_actor_entity_id,
@@ -235,7 +235,7 @@ async function actorWork() {
       'expired', now() FROM e`;
   const conversation = crypto.randomUUID();
   await sql`INSERT INTO messaging_conversations (id, organization_id, kind, private, created_by, name)
-    VALUES (${conversation}, ${f.orgA}, 'channel', false, 'alice', 'Files')`;
+    VALUES (${conversation}, ${f.orgA}, 'group', true, 'alice', 'Files')`;
   await sql`WITH person AS (
       SELECT * FROM unnest(${organizations}::text[], ${actorIds}::uuid[]) AS p(organization_id, actor),
         generate_series(1, 5)),
@@ -327,7 +327,7 @@ test.each(["messaging_participants", "messaging_sharing_events"])(
     const people = await spreadActors(200, 10);
     const conversations = Array.from({ length: 5 }, () => crypto.randomUUID());
     await sql`INSERT INTO messaging_conversations (id, organization_id, kind, private, created_by, name)
-      SELECT id, ${f.orgA}, 'channel', false, 'alice', 'Shared'
+      SELECT id, ${f.orgA}, 'group', true, 'alice', 'Shared'
       FROM unnest(${conversations}::uuid[]) id`;
     // Each of the 2,000 people is in all 5 conversations; each of their organizations shared
     // each conversation with the next organization.

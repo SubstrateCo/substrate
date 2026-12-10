@@ -312,10 +312,15 @@ export const queryKeys = {
     [...queryKeys.organization(organizationId), "messaging"] as const,
   conversations: (organizationId: string) =>
     [...queryKeys.messaging(organizationId), "conversations"] as const,
-  conversationList: (organizationId: string, conversationId?: string) =>
+  conversationList: (
+    organizationId: string,
+    conversationId?: string,
+    state: "active" | "archived" = "active",
+  ) =>
     [
       ...queryKeys.conversations(organizationId),
       ...(conversationId ? ["selected", conversationId] : []),
+      ...(!conversationId && state === "archived" ? ["archived"] : []),
     ] as const,
   managedConversations: (organizationId: string) =>
     [...queryKeys.conversations(organizationId), "managed"] as const,

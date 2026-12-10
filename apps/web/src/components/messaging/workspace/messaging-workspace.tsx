@@ -68,7 +68,8 @@ export function MessagingWorkspace({
   sheet?: boolean;
 }) {
   const { organizationId, userId } = useWorkspaceScope();
-  const conversations = useQuery(conversationsQueryOptions(organizationId));
+  const [listState, setListState] = useState<"active" | "archived">("active");
+  const conversations = useQuery(conversationsQueryOptions(organizationId, undefined, listState));
   const listed =
     !conversationId || !!conversations.data?.some((item) => item.id === conversationId);
   const selection = useQuery({
@@ -124,7 +125,8 @@ export function MessagingWorkspace({
   const visibleConversations = resource.data ?? [];
   const sidebarConversations = withUnreadCounts(
     visibleConversations.filter(
-      (conversation) => conversation.joined && conversation.kind !== "discussion",
+      (conversation) =>
+        (listState === "archived" || conversation.joined) && conversation.kind !== "discussion",
     ),
     unread.error ? undefined : unread.data,
   ).filter((conversation) => shownInSidebar(conversation, conversationId));
@@ -182,6 +184,9 @@ export function MessagingWorkspace({
         }
       >
         <ConversationSidebar
+          archived={listState === "archived"}
+          onShowArchived={() => setListState("archived")}
+          onBackToMessages={() => setListState("active")}
           onCreate={() => {
             setCreatingFromHeader(true);
             create("channel");

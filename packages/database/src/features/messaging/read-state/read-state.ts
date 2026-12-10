@@ -10,6 +10,7 @@ import { AccessDeniedError } from "../../../errors";
 import { notificationWorkspacePreferences } from "../../notifications/preferences/preferences.schema";
 import { notifications } from "../../notifications/schema";
 import { denyDeletedConversation, liveApprovedParticipant, visibleConversations } from "../access";
+import { activeChannel } from "../channel-record";
 import { messagingConversations, messagingMessages, messagingParticipants } from "../schema";
 import { threadFollowed } from "../threads/following";
 import { advanceReadPosition } from "./read-position";
@@ -82,7 +83,7 @@ export function readOperations(
           db.select({ id: actors.entityId }).from(actors).where(eq(actors.userId, scope.userId)),
         ),
         isNull(messagingMessages.deletedAt),
-        conversationId ? eq(messagingConversations.id, conversationId) : undefined,
+        conversationId ? eq(messagingConversations.id, conversationId) : activeChannel(),
       );
     const membership = and(
       eq(messagingParticipants.conversationId, messagingConversations.id),

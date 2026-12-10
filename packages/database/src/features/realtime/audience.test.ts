@@ -13,7 +13,7 @@ import {
 } from "../../schema";
 import { insertAgentActor } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
-import { approveFixtureParticipants } from "../../testing/messaging";
+import { approveFixtureParticipants, channelFixtureValues } from "../../testing/messaging";
 import { recordQueries } from "../../testing/queries";
 import { receivesChange } from "../../testing/realtime";
 import { audienceRecipients, resolveReceiver, resolveReceivers } from "./audience";
@@ -37,8 +37,8 @@ test("a private shared channel needs a participant in the viewer workspace; a pu
         organizationId: fixture.orgA,
         kind: "channel",
         private: privateChannel,
-        name: "Partner",
         createdBy: "alice",
+        ...(await channelFixtureValues(fixture.db, fixture.orgA, "Partner")),
       })
       .returning();
     if (!conversation) throw new Error("Missing conversation");
@@ -84,8 +84,8 @@ test("a public shared channel's audience reaches the shared workspace in one sta
       organizationId: fixture.orgA,
       kind: "channel",
       private: false,
-      name: "Open",
       createdBy: "alice",
+      ...(await channelFixtureValues(fixture.db, fixture.orgA, "Open")),
     })
     .returning();
   if (!conversation) throw new Error("Missing conversation");
@@ -155,8 +155,8 @@ test("a partner with membership in both organizations receives private channel e
       organizationId: fixture.orgA,
       kind: "channel",
       private: true,
-      name: "Partner workspace boundary",
       createdBy: "alice",
+      ...(await channelFixtureValues(fixture.db, fixture.orgA, "Partner workspace boundary")),
     })
     .returning();
   if (!conversation) throw new Error("Missing conversation");
@@ -185,7 +185,12 @@ test("a partner with membership in both organizations receives private channel e
 test("a delivery resolves the receiver once and checks only conversation audiences in SQL", async () => {
   const [conversation] = await fixture.db
     .insert(messagingConversations)
-    .values({ organizationId: fixture.orgA, kind: "channel", name: "Counted", createdBy: "alice" })
+    .values({
+      organizationId: fixture.orgA,
+      kind: "channel",
+      createdBy: "alice",
+      ...(await channelFixtureValues(fixture.db, fixture.orgA, "Counted")),
+    })
     .returning();
   if (!conversation) throw new Error("Missing conversation");
   await fixture.db.insert(messagingParticipants).values({
@@ -463,8 +468,8 @@ test("a channel audience reads only the participant rows of its connected candid
       organizationId: fixture.orgA,
       kind: "channel",
       private: true,
-      name: "Big",
       createdBy: "alice",
+      ...(await channelFixtureValues(fixture.db, fixture.orgA, "Big")),
     })
     .returning();
   await addMembers(20);

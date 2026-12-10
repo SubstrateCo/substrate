@@ -1,17 +1,21 @@
 import { partialMatchKey, type QueryClient } from "@tanstack/react-query";
 
 import { isAccessFailure } from "@/api/access-failure";
+import { listConversations } from "@/api/messaging/requests";
 import { retainConversationDraft } from "@/lib/messaging/composer-draft-access";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { queryKeys } from "@/queries/keys";
+import { conversationsQueryOptions } from "@/queries/messaging/options";
 
 export function subscribeDraftAccess(
   client: QueryClient,
   organizationId: string,
   onRevoke: (accessible: (draftKey: string) => boolean) => void,
+  load = listConversations,
 ) {
   const listPrefix = queryKeys.conversations(organizationId);
   const discussions = new Set<string>();
+  const checking = new Set<string>();
   const rememberDiscussions = (rows: Conversation[]) => {
     for (const row of rows) if (row.kind === "discussion") discussions.add(row.id);
   };
@@ -39,7 +43,25 @@ export function subscribeDraftAccess(
     const selectedId = list && suffix[0] === "selected" ? (suffix[1] as string) : undefined;
     onRevoke((draftKey) => {
       if (unavailable && key === organizationKey) return false;
-      return retainConversationDraft(draftKey.split(":")[1]!, allowed, discussions, selectedId);
+      const conversationId = draftKey.split(":")[1]!;
+      const retained = retainConversationDraft(conversationId, allowed, discussions, selectedId);
+      // An active-only list omits archived channels without revoking access. Verify a missing
+      // draft's conversation directly; its selected success or access failure decides retention.
+      if (!retained && !selectedId && !unavailable) {
+        if (!checking.has(conversationId)) {
+          checking.add(conversationId);
+          void client
+            .query({
+              ...conversationsQueryOptions(organizationId, conversationId),
+              staleTime: 0,
+              queryFn: ({ signal }) => load({ data: { organizationId, conversationId }, signal }),
+            })
+            .catch(() => {})
+            .finally(() => checking.delete(conversationId));
+        }
+        return true;
+      }
+      return retained;
     });
   });
 }

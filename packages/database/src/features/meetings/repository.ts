@@ -15,7 +15,8 @@ import { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import type { ResolvedWorkspace } from "../../core/session/workspace";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
-import { threadRoot } from "../messaging/access";
+import { guardConversationWrite, threadRoot } from "../messaging/access";
+import { channelArchivedAt, requireActiveChannel } from "../messaging/channel-record";
 import { trackMessages } from "../messaging/messages/analytics";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
 import { messageChangeHints } from "../realtime/routing";
@@ -583,7 +584,7 @@ function meetingRepository(
   ) {
     const resolved = await resolveWorkspace(tx);
     const [channel] = await tx
-      .select()
+      .select({ ...getTableColumns(messagingConversations), archivedAt: channelArchivedAt() })
       .from(messagingConversations)
       .where(eq(messagingConversations.id, conversationId));
     const members = await meetingMembers(
@@ -705,7 +706,26 @@ function meetingRepository(
       return run(async (tx) => {
         const initial = await access(tx, conversationId, threadId);
         threadId = await sourceThread(tx, conversationId, threadId);
-        if (!expectedCallId)
+        let existing: { id: string } | undefined;
+        if (initial.channel.channelEntityId) {
+          [existing] = await tx
+            .select({ id: meetingCalls.id })
+            .from(meetingCalls)
+            .where(
+              and(
+                eq(meetingCalls.conversationId, conversationId),
+                isNull(meetingCalls.endedAt),
+                threadId
+                  ? eq(meetingCalls.scopeThreadId, threadId)
+                  : isNull(meetingCalls.scopeThreadId),
+              ),
+            );
+          if (!existing) {
+            await guardConversationWrite(tx, identity, initial.channel);
+            await requireActiveChannel(tx, initial.channel);
+          }
+        }
+        if (!expectedCallId && !existing)
           await tx
             .insert(meetingCalls)
             .values({

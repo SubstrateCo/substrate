@@ -3,6 +3,7 @@ import { actors } from "../../core/actors/schema";
 import { entities } from "../../core/entities/schema";
 import type { DatabaseExecutor } from "../../core/executor";
 import { approvedParticipant } from "./access";
+import { conversationName } from "./channel-record";
 import { messagingConversations, messagingParticipants } from "./schema";
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 
@@ -39,5 +40,5 @@ export function conversationDisplayName(
   // A record discussion is named after its record.
   return sql<string>`coalesce((select ${entities.title} from ${entities}
     where ${entities.entityId} = ${conversation.subjectEntityId} and ${entities.organizationId} = ${conversation.organizationId}),
-    ${conversation.name}, ${others}, 'Direct conversation')`;
+    ${conversationName(conversation)}, ${others}, 'Direct conversation')`;
 }

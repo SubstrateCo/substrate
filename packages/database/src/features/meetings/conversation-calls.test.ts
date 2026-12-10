@@ -53,6 +53,19 @@ test("concurrent first joins create one call and one ordinary chat root without 
   expect(rows[0]!.canModify).toBe(false);
 });
 
+test("archiving lets a live call accept joins but prevents a replacement call", async () => {
+  const channel = await conversation();
+  const started = await meetings().join(channel.id);
+  const callId = started.snapshot.call!.id;
+  await fixture.messaging("alice").setChannelArchived(channel.id, true);
+  const joined = await meetings("bob").join(channel.id);
+  expect(joined.snapshot.call!.id).toBe(callId);
+  await meetings().end({ conversationId: channel.id, callId });
+  expect(await rejection(meetings().join(channel.id))).toBeInstanceOf(ValidationError);
+  await fixture.messaging("alice").setChannelArchived(channel.id, false);
+  expect((await meetings().join(channel.id)).snapshot.call!.id).not.toBe(callId);
+});
+
 test("each existing thread has its own call, reuses its chat, and rejects foreign threads", async () => {
   const channel = await conversation();
   const root = await fixture.messaging("alice").sendMessage(channel.id, "Topic");

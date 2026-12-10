@@ -17,7 +17,11 @@ import { ZodError } from "zod";
 const f = setupDatabase();
 
 const messagesIn = (conversationId: string) =>
-  f.db.select().from(messagingMessages).where(eq(messagingMessages.conversationId, conversationId));
+  f.db
+    .select()
+    .from(messagingMessages)
+    .where(eq(messagingMessages.conversationId, conversationId))
+    .orderBy(messagingMessages.createdAt, messagingMessages.id);
 
 const message = async (id: string) =>
   (await f.db.select().from(messagingMessages).where(eq(messagingMessages.id, id)))[0]!;

@@ -44,12 +44,19 @@ export const deleteImpactQueryOptions = (organizationId: string, conversationId?
     retry: false,
   });
 
-export const conversationsQueryOptions = (organizationId: string, conversationId?: string) =>
+export const conversationsQueryOptions = (
+  organizationId: string,
+  conversationId?: string,
+  state: "active" | "archived" = "active",
+) =>
   queryOptions({
-    queryKey: queryKeys.conversationList(organizationId, conversationId),
+    queryKey: queryKeys.conversationList(organizationId, conversationId, state),
     meta: { refreshError: "Couldn’t refresh conversations" },
     queryFn: ({ signal }) =>
-      listConversations({ data: { organizationId, conversationId }, signal }),
+      listConversations({
+        data: { organizationId, conversationId, state: state === "archived" ? state : undefined },
+        signal,
+      }),
     retry: false,
   });
 
@@ -74,6 +81,8 @@ export const conversationListCache = cachedQuery<typeof conversationsQueryOption
   owns: (queryKey) =>
     startsInAnyOrganization(queryKey, conversationLists) &&
     (queryKey.length === conversationLists.length ||
+      (queryKey.length === conversationLists.length + 1 &&
+        queryKey[conversationLists.length] === "archived") ||
       (queryKey.length === conversationLists.length + 2 &&
         queryKey[conversationLists.length] === "selected")),
   shows: (conversations) => ({

@@ -65,6 +65,9 @@ export function ManagedResources({ organizationId }: { organizationId: string })
   if (action === "archive" && target?.type === "project")
     description =
       "The project and its tasks become read-only. Members keep their access. This does not give you access to its content.";
+  if (action === "archive" && target?.type === "channel")
+    description =
+      "History and access stay unchanged. Existing calls and agent work can finish. New activity is disabled. This does not give you access to its messages.";
   const actions = (row: ManagedResource) =>
     managedResourceActions(row).map((rowAction) => {
       const Icon = actionIcons[rowAction];
@@ -103,7 +106,7 @@ export function ManagedResources({ organizationId }: { organizationId: string })
               variant="compact"
               icon={Blocks}
               title="Loading resources"
-              description="Projects, CRM records, tables and interfaces appear here."
+              description="Projects, CRM records, tables, interfaces and channels appear here."
             />
           </div>
         )}
@@ -116,7 +119,7 @@ export function ManagedResources({ organizationId }: { organizationId: string })
               getRowId={(row) => row.entityId}
               empty={{
                 title: "No resources",
-                description: "Projects, CRM records, tables and interfaces appear here.",
+                description: "Projects, CRM records, tables, interfaces and channels appear here.",
                 icon: Blocks,
                 variant: "compact",
               }}

@@ -1,5 +1,6 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
+import { entities } from "../../../core/entities/schema";
 import { AccessDeniedError } from "../../../errors";
 import { mcpFixture } from "../../../testing/agent-work/mcp";
 import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
@@ -53,7 +54,10 @@ test("an agent renames its owner's channel immediately and refreshes readers", a
     .select()
     .from(messagingConversations)
     .where(eq(messagingConversations.id, channel.id));
-  expect(stored).toEqual({ ...before!, name: "Product", version: before!.version + 1 });
+  expect(stored).toEqual({ ...before!, version: before!.version + 1 });
+  expect(
+    (await f.db.select().from(entities).where(eq(entities.entityId, channel.id)))[0]?.title,
+  ).toBe("Product");
 });
 
 test("an agent can rename its owner's private channel without joining it", async () => {

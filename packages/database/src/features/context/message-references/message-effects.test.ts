@@ -58,8 +58,8 @@ test("five person mentions and five task references resolve in set-based stateme
   ].join(" ");
   const sent = await sender.sendMessage(channel.id, body);
   expect(queries).toHaveLength(single);
-  // The author is already a member, so the send skips the participation upsert (7fcf7f3b7).
-  expect(queries).toHaveLength(10);
+  // The joined author skips the participation upsert; one guarded write excludes archiving.
+  expect(queries).toHaveLength(11);
   expect(
     (
       await f.db

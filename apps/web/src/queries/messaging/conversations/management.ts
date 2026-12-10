@@ -8,10 +8,12 @@ import {
 } from "../mutations";
 import {
   deleteConversation,
+  setChannelArchived,
   joinConversation,
   leaveConversation,
   transferOwnership,
 } from "@/api/messaging/requests";
+import { queryKeys } from "@/queries/keys";
 
 export function useConversationManagement(
   organizationId: string,
@@ -26,6 +28,16 @@ export function useConversationManagement(
   };
   const refreshLists = () => invalidateConversationLists(client, organizationId);
   return {
+    archive: useMutation({
+      mutationFn: (input: { conversationId: string; archived: boolean }) =>
+        setChannelArchived({ data: { organizationId, ...input } }),
+      onSuccess: async () => {
+        await Promise.all([
+          refreshLists(),
+          client.invalidateQueries({ queryKey: queryKeys.managedResources(organizationId) }),
+        ]);
+      },
+    }),
     remove: useMutation({
       mutationFn: (conversationId: string) =>
         deleteConversation({ data: { organizationId, conversationId } }),

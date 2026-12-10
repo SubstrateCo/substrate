@@ -6,6 +6,7 @@ import { requireOpenRecord } from "../../core/entities/archive";
 import type { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError } from "../../errors";
 import { recordChangeHints } from "../realtime/routing";
+import { requireActiveChannel } from "./channel-record";
 import { joinContainerAgents } from "./discussion-agents/discussion-agents";
 import { messagingConversations } from "./schema";
 import { and, eq, sql } from "drizzle-orm";
@@ -26,8 +27,18 @@ export async function hintDiscussionChange(
  */
 export async function requireDiscussionPost(
   ctx: RepositoryContext,
-  conversation: { subjectEntityId: string | null },
+  conversation: {
+    subjectEntityId: string | null;
+    channelEntityId?: string | null;
+    archivedAt?: Date | null;
+  },
+  allowArchivedChannel = false,
 ) {
+  if (conversation.channelEntityId && !allowArchivedChannel)
+    await requireActiveChannel(ctx.db, {
+      channelEntityId: conversation.channelEntityId,
+      archivedAt: conversation.archivedAt,
+    });
   if (!conversation.subjectEntityId) return;
   await ctx.requireAccess(conversation.subjectEntityId, "comment");
   await requireOpenRecord(ctx, conversation.subjectEntityId);

@@ -22,6 +22,7 @@ export * from "../core/outbox/schema";
 export * from "../features/files/schema";
 export * from "../features/files/library/library.schema";
 export * from "../features/messaging/sidebar/sidebar.schema";
+export * from "../features/messaging/channels.schema";
 export * from "../features/messaging/schema";
 export * from "../features/messaging/sharing.schema";
 export * from "../features/messaging/discussion-agents.schema";

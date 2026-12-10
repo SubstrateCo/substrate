@@ -17,7 +17,17 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { formatDateTime } from "@/lib/format/date";
 import { levelLabels, muteLabels, type MuteChoice, type MuteState } from "@/lib/notifications/mute";
-import { Bell, BellOff, Crown, Ellipsis, Globe, LogOut, Trash2 } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  Bell,
+  BellOff,
+  Crown,
+  Ellipsis,
+  Globe,
+  LogOut,
+  Trash2,
+} from "lucide-react";
 
 const muteChoices = ["off", "1h", "8h", "24h", "forever"] as const satisfies readonly MuteChoice[];
 const defaultLevel = "default";
@@ -40,6 +50,8 @@ export type ConversationActionItemsProps = {
   onTransfer?: () => void;
   onDelete?: () => void;
   onSharing?: () => void;
+  onArchive?: () => void;
+  archived?: boolean;
 };
 
 export function ConversationActionsMenu({
@@ -85,6 +97,8 @@ function ConversationActionItems({
   onTransfer,
   onDelete,
   onSharing,
+  onArchive,
+  archived,
 }: ConversationActionItemsProps & { kit?: MenuKit }) {
   const { Item, Separator } = kit;
   return (
@@ -92,7 +106,7 @@ function ConversationActionItems({
       {notifications && (
         <>
           <NotificationItems kit={kit} {...notifications} />
-          {(onSharing || onLeave || onTransfer || onDelete) && <Separator />}
+          {(onSharing || onLeave || onTransfer || onDelete || onArchive) && <Separator />}
         </>
       )}
       {onSharing && (
@@ -111,6 +125,12 @@ function ConversationActionItems({
         <Item onSelect={onTransfer}>
           <Crown />
           Change owner
+        </Item>
+      )}
+      {onArchive && (
+        <Item onSelect={onArchive}>
+          {archived ? <ArchiveRestore /> : <Archive />}
+          {archived ? "Restore channel" : "Archive channel"}
         </Item>
       )}
       {onDelete && (
