@@ -10,7 +10,7 @@ import { localAgentWork } from "../../test-support/agents/local-agent-work";
 import { conversation, post, test, visit } from "../../test-support/fixtures";
 import { expect } from "@playwright/test";
 
-test("only the owner can open a live run's transcript or stop it from the header", async ({
+test("only the owner can open a live run's transcript or stop it from the working indicator", async ({
   actors,
   client,
 }) => {
@@ -30,7 +30,7 @@ test("only the owner can open a live run's transcript or stop it from the header
   });
   const user = await client(owner);
   await visit(user, channel.id);
-  await user.page.getByRole("button", { name: "1 agent active", exact: true }).click();
+  await user.page.getByRole("button", { name: "1 working", exact: true }).click();
   const activity = user.page.getByRole("dialog", {
     name: "Agents in this conversation",
     exact: true,
@@ -42,7 +42,7 @@ test("only the owner can open a live run's transcript or stop it from the header
 
   const member = await client(actors.member);
   await visit(member, channel.id);
-  await member.page.getByRole("button", { name: "1 agent active", exact: true }).click();
+  await member.page.getByRole("button", { name: "1 working", exact: true }).click();
   const shared = member.page.getByRole("dialog", {
     name: "Agents in this conversation",
     exact: true,
@@ -51,14 +51,12 @@ test("only the owner can open a live run's transcript or stop it from the header
   await expect(shared.getByRole("button", { name: "Stop run", exact: true })).toHaveCount(0);
   await expect(shared.getByRole("button", { name: /Open transcript/ })).toHaveCount(0);
 
-  await user.page.getByRole("button", { name: "1 agent active", exact: true }).click();
+  await user.page.getByRole("button", { name: "1 working", exact: true }).click();
   const stop = activity.getByRole("button", { name: "Stop run", exact: true });
   await stop.click();
   await expect(stop).toBeDisabled();
   await finishTurn(owner, turn, { status: "cancelled", interruption: "stop" });
-  await expect(user.page.getByRole("button", { name: "1 agent active", exact: true })).toHaveCount(
-    0,
-  );
+  await expect(user.page.getByRole("button", { name: "1 working", exact: true })).toHaveCount(0);
 });
 
 test("a queued run becomes quiet without leaving a live control in the conversation", async ({
@@ -76,18 +74,18 @@ test("a queued run becomes quiet without leaving a live control in the conversat
   });
   const user = await client(owner);
   await visit(user, channel.id);
-  const active = user.page.getByRole("button", { name: "1 agent active", exact: true });
-  await active.click();
+  const active = user.page.getByRole("button", { name: "1 working", exact: true });
+  await expect(active).toHaveCount(0);
   const activity = user.page.getByRole("dialog", {
     name: "Agents in this conversation",
     exact: true,
   });
-  await expect(activity.getByText("Queued", { exact: true })).toBeVisible();
   const turn = await claimTurn(owner, agent, {
     id: root.id,
     conversationId: channel.id,
     threadId: null,
   });
+  await active.click();
   await expect(activity.getByRole("button", { name: /Working ·/ })).toBeVisible();
   await finishTurn(owner, turn, { status: "completed", outcome: "silent" });
   await expect(active).toHaveCount(0);

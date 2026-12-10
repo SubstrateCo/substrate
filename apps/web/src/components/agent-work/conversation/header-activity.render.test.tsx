@@ -8,7 +8,7 @@ afterEach(cleanup);
 
 test("a touch leaving the activity button does not close its agent list", async () => {
   const view = render(<HeaderActivity agents={agents} />);
-  const trigger = view.getByRole("button", { name: "1 agent active" });
+  const trigger = view.getByRole("button", { name: "1 working" });
   fireEvent.click(trigger);
   fireEvent.pointerLeave(trigger, { pointerType: "touch" });
   await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
@@ -17,7 +17,7 @@ test("a touch leaving the activity button does not close its agent list", async 
 
 test("moving from the activity button into its agent list cancels hover dismissal", async () => {
   const view = render(<HeaderActivity agents={agents} />);
-  const trigger = view.getByRole("button", { name: "1 agent active" });
+  const trigger = view.getByRole("button", { name: "1 working" });
   fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
   const list = view.getByRole("dialog", { name: "Agents in this conversation" });
   fireEvent.pointerLeave(trigger, { pointerType: "mouse" });
@@ -28,7 +28,7 @@ test("moving from the activity button into its agent list cancels hover dismissa
 
 test("clicking a hover-open activity pill pins its list instead of toggling it shut", async () => {
   const view = render(<HeaderActivity agents={agents} />);
-  const trigger = view.getByRole("button", { name: "1 agent active" });
+  const trigger = view.getByRole("button", { name: "1 working" });
   fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
   fireEvent.click(trigger);
   fireEvent.pointerLeave(trigger, { pointerType: "mouse" });
@@ -49,10 +49,18 @@ test("multiple jobs keep one entry per identity without hiding work or merging a
     />,
   );
   await act(async () => {
-    fireEvent.click(view.getByRole("button", { name: "2 agents active" }));
+    fireEvent.click(view.getByRole("button", { name: "2 working" }));
   });
   expect(view.getAllByRole("listitem")).toHaveLength(2);
   expect(view.getByText("Reading files")).not.toBeNull();
   expect(view.getByText("Waiting for approval")).not.toBeNull();
   expect(view.getByText("Queued")).not.toBeNull();
+});
+
+test("a collapsed thread opens its thread instead of creating a second work popup", () => {
+  let opened = 0;
+  const view = render(<HeaderActivity agents={agents} onOpen={() => opened++} />);
+  fireEvent.click(view.getByRole("button", { name: "1 working" }));
+  expect(opened).toBe(1);
+  expect(view.queryByRole("dialog")).toBeNull();
 });
