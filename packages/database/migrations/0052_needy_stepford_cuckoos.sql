@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "agent_work_items_pending_thread_unique" ON "agent_work_items" USING btree ("session_id",("source_ref"->'thread'->>'id')) WHERE "agent_work_items"."source" = 'subscription_event' AND "agent_work_items"."status" = 'pending' AND "agent_work_items"."turn_id" IS NULL AND "agent_work_items"."source_ref"->'thread' IS NOT NULL;

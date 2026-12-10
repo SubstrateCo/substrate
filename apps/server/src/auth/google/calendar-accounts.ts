@@ -6,6 +6,7 @@ import {
 } from "@substrate/contracts/integrations/google";
 
 import type { ServerEnvironment } from "../../environment";
+import { googleTokenRefresh } from "../../integrations/google/refresh";
 import { APIError } from "better-auth/api";
 import { z } from "zod";
 
@@ -13,19 +14,18 @@ type CalendarProviderConfig = ServerEnvironment["calendarProviders"];
 
 export function calendarSocialProviders(config: CalendarProviderConfig) {
   return {
-    ...(config.google && {
-      google: {
-        clientId: config.google.clientId,
-        clientSecret: config.google.clientSecret,
-        disableDefaultScope: true,
-        scope: [...googleBaseScopes],
-        includeGrantedScopes: false,
-        accessType: "offline" as const,
-        prompt: "consent" as const,
-        disableSignUp: true,
-        disableImplicitSignUp: true,
-      },
-    }),
+    google: {
+      clientId: config.google.clientId,
+      clientSecret: config.google.clientSecret,
+      disableDefaultScope: true,
+      scope: [...googleBaseScopes],
+      includeGrantedScopes: false,
+      accessType: "offline" as const,
+      prompt: "consent" as const,
+      disableSignUp: true,
+      disableImplicitSignUp: true,
+      refreshAccessToken: googleTokenRefresh(config.google),
+    },
   };
 }
 

@@ -41,7 +41,7 @@ export function createRealtimeService({
 }: {
   db: Database;
   auth: Auth;
-  onChanges?: (changes: Change[]) => void;
+  onChanges: (changes: Change[]) => void;
 }) {
   let failures = 0;
   const store = createPresenceStore();
@@ -97,7 +97,7 @@ export function createRealtimeService({
   let stopSweeper: (() => Promise<void>) | undefined;
   const subscription = createRealtimeSubscription({
     receive: async (changes) => {
-      onChanges?.(changes);
+      onChanges(changes);
       await dispatchRealtimeChanges(hub, presence, changes);
     },
     setAvailable: (available) => {

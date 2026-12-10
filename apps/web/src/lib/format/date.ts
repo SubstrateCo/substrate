@@ -33,6 +33,11 @@ export function formatShortDate(value: DateInput, now: DateInput = Date.now()) {
   return (sameYear ? shortDate : shortDateWithYear).format(date);
 }
 
+export function formatShortDateWithYear(value: DateInput) {
+  const date = toDate(value);
+  return date ? shortDateWithYear.format(date) : "";
+}
+
 export function formatRelativeTime(value: DateInput, now: DateInput = Date.now()) {
   const date = toDate(value);
   if (!date) return "";

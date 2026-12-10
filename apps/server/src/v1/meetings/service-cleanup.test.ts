@@ -1,4 +1,4 @@
-import { meetingConnections } from "../../../../../packages/database/src/schema";
+import { meetingConnections, meetingEndpoints } from "../../../../../packages/database/src/schema";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import { meetingFixture, offer, value } from "./test-support";
 import { expect, test } from "bun:test";
@@ -6,6 +6,47 @@ import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 const fixture = (options?: Parameters<typeof meetingFixture>[1]) => meetingFixture(f, options);
+
+test("a stalled TURN revoke does not block SFU cleanup and a failed revoke stays pending", async () => {
+  const revoke = Promise.withResolvers<void>();
+  const closing = Promise.withResolvers<void>();
+  let issued = 0;
+  const state = await fixture({
+    ice: {
+      canRevoke: true,
+      issue: async () => {
+        const username = `turn-${++issued}`;
+        return { iceServers: [], username };
+      },
+      revoke: async () => revoke.promise,
+    },
+  });
+  value(await state.publish());
+  await state.alice.repositories.meetings.leave(state.a);
+  state.interceptNext("/tracks/close", async () => {
+    closing.resolve();
+    return undefined;
+  });
+  const cleanup = state.service.cleanup();
+  try {
+    const progressed = await Promise.race([
+      closing.promise.then(() => true),
+      Bun.sleep(1_000).then(() => false),
+    ]);
+    expect(progressed).toBe(true);
+  } finally {
+    revoke.reject(new Error("TURN unavailable"));
+    await cleanup;
+  }
+  const [endpoint] = await f.db
+    .select()
+    .from(meetingEndpoints)
+    .where(eq(meetingEndpoints.id, state.a.participantId));
+  expect(endpoint.turnUsername).toBe("turn-1");
+  expect([...state.sessions.values()].flat().every((track) => track.status === "inactive")).toBe(
+    true,
+  );
+});
 
 for (const action of ["leave", "end", "remove"] as const) {
   test(`${action} closes the participant's SFU media before returning`, async () => {
@@ -114,3 +155,34 @@ test("leave still succeeds during a provider outage and retains durable cleanup 
     .where(eq(meetingConnections.id, state.sender.connectionId));
   expect(finished.providerSessionId).toBeNull();
 });
+
+for (const rejoin of [false, true]) {
+  test(`${rejoin ? "rejoin" : "join after leaving"} does not retry another participant's failed media cleanup`, async () => {
+    const state = await fixture();
+    value(await state.publish());
+    value(await state.service.session(state.alice, { ...state.a, direction: "send" }, true));
+    state.failClosure(true);
+    if (!rejoin) await state.bob.repositories.meetings.leave(state.b);
+    const inspectionsBefore = state.inspections.get("session-1") ?? 0;
+    const requestsBefore = state.mediaRequests.length;
+    const joined = value(await state.service.join(state.bob, state.b));
+    expect(joined.snapshot.call?.participants.some((p) => p.id === joined.participantId)).toBe(
+      true,
+    );
+    expect(state.inspections.get("session-1") ?? 0).toBe(inspectionsBefore);
+    expect(state.mediaRequests).toHaveLength(requestsBefore);
+    const [pending] = await f.db
+      .select()
+      .from(meetingConnections)
+      .where(eq(meetingConnections.id, state.sender.connectionId));
+    expect(pending.providerSessionId).toBe("session-1");
+    state.failClosure(false);
+    await f.db.update(meetingConnections).set({ cleanupAt: new Date(0) });
+    await state.service.cleanup();
+    const [finished] = await f.db
+      .select()
+      .from(meetingConnections)
+      .where(eq(meetingConnections.id, state.sender.connectionId));
+    expect(finished.providerSessionId).toBeNull();
+  });
+}

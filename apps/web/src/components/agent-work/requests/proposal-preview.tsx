@@ -137,6 +137,36 @@ function GenericValue({ field }: { field: ProposalField }) {
 
 export function ProposalPreview({ target }: { target: ProposalTarget }) {
   switch (target.type) {
+    case "remove_message_attachments":
+      return (
+        <PreviewFields>
+          <Field label="Action">Remove {target.input.attachments.length} message attachments</Field>
+          <Field label="Attachments">
+            <div className="grid gap-2">
+              {target.input.attachments.map((item, index) => (
+                <div key={`${item.messageId}:${item.attachmentId}`} className="grid gap-1">
+                  {target.messages[index]?.access === "visible" && (
+                    <>
+                      <span className="font-medium">{item.filename}</span>
+                      <span className="text-xs text-muted-foreground">
+                        Attachment: {item.attachmentId}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        Message: {item.messageId}
+                      </span>
+                    </>
+                  )}
+                  <RecordName record={target.messages[index]!} kind="message" />
+                </div>
+              ))}
+            </div>
+          </Field>
+          <Field label="Effect">
+            Detaches only these attachments. Message text, replies, other attachments and saved
+            files stay. Shared bytes are not deleted.
+          </Field>
+        </PreviewFields>
+      );
     case "reply":
       return (
         <div className="grid gap-2">

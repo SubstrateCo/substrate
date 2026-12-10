@@ -5,6 +5,7 @@ import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { ConversationAvatar } from "../conversation-avatar";
 import { ConversationKindIcon } from "../conversation-kind-icon";
 import { conversationPresenceActor } from "../conversation-presence";
+import { AgentWorkHeader } from "@/components/agent-work/conversation/header-activity";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";
 import { PageHeader } from "@/components/layout/page-header";
@@ -22,7 +23,7 @@ import type { ConversationVisibility } from "@/lib/messaging/conversations";
 import { membersByOwner } from "@/lib/messaging/members-by-owner";
 import { matchesPerson, peopleFilterThreshold } from "@/lib/people/people-list";
 import { cn } from "cn";
-import { ChevronDown, Globe, Users } from "lucide-react";
+import { ChevronDown, Globe, UserPlus, Users } from "lucide-react";
 
 type ChannelOrganization = {
   id: string;
@@ -54,6 +55,7 @@ type MemberListProps = {
   members: HeaderMember[];
   organizations: ChannelOrganization[];
   memberRemoval?: (member: HeaderMember) => { label: string; onRemove: () => void } | undefined;
+  onInvite?: (trigger?: HTMLElement | null) => void;
 };
 
 const memberCountLabel = (count: number) => `${count} ${count === 1 ? "member" : "members"}`;
@@ -61,11 +63,15 @@ const memberCountLabel = (count: number) => `${count} ${count === 1 ? "member" :
 export function MembersButton(props: MemberListProps) {
   const { members } = props;
   const list = useRef<HTMLUListElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const inviting = useRef(false);
+  const [open, setOpen] = useState(false);
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <ActionTooltip label="Members">
         <PopoverTrigger asChild>
           <Button
+            ref={trigger}
             variant="disclosure"
             size="sm"
             aria-label={`Members, ${memberCountLabel(members.length)}`}
@@ -81,6 +87,11 @@ export function MembersButton(props: MemberListProps) {
         align="end"
         className="w-80"
         aria-label="Members"
+        onCloseAutoFocus={(event) => {
+          if (!inviting.current) return;
+          inviting.current = false;
+          event.preventDefault();
+        }}
         onOpenAutoFocus={(event) => {
           if (members.length > peopleFilterThreshold) return;
           event.preventDefault();
@@ -88,7 +99,19 @@ export function MembersButton(props: MemberListProps) {
         }}
       >
         {/* A sheet body scrolls itself; the popover limits the list's height. */}
-        <MemberList {...props} listRef={list} listClassName="max-h-80 overflow-y-auto" />
+        <MemberList
+          {...props}
+          onInvite={
+            props.onInvite &&
+            (() => {
+              inviting.current = true;
+              setOpen(false);
+              props.onInvite?.(trigger.current);
+            })
+          }
+          listRef={list}
+          listClassName="max-h-80 overflow-y-auto"
+        />
       </PopoverContent>
     </Popover>
   );
@@ -112,10 +135,10 @@ function MemberList({
   members,
   organizations,
   memberRemoval,
+  onInvite,
   listRef,
   listClassName,
 }: MemberListProps & { listRef?: RefObject<HTMLUListElement | null>; listClassName?: string }) {
-  const label = memberCountLabel(members.length);
   const [query, setQuery] = useState("");
   // Mounted only while the list is open, so presence is watched only then.
   const people = members
@@ -142,10 +165,11 @@ function MemberList({
   });
   return (
     <>
-      <div className="grid gap-2 border-b px-3 py-2">
-        <p className="text-xs font-medium text-muted-foreground">{label}</p>
-        {long && <PeopleFilter label="Filter members" value={query} onChange={setQuery} />}
-      </div>
+      {long && (
+        <div className="grid gap-2 border-b px-3 py-2">
+          <PeopleFilter label="Filter members" value={query} onChange={setQuery} />
+        </div>
+      )}
       <ul ref={listRef} tabIndex={-1} className={cn("p-1 outline-none", listClassName)}>
         {groups.flatMap(({ org, owners }) => [
           <li key={org.id} className="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground">
@@ -176,6 +200,14 @@ function MemberList({
           </li>
         )}
       </ul>
+      {onInvite && (
+        <div className="border-t p-1">
+          <Button variant="ghost" className="w-full justify-start" onClick={() => onInvite()}>
+            <UserPlus aria-hidden="true" />
+            Invite people and agents
+          </Button>
+        </div>
+      )}
     </>
   );
 }
@@ -225,28 +257,23 @@ export function OrganizationsSheet({
 
 function OrganizationList({ organizations, members }: OrganizationListProps) {
   return (
-    <>
-      <p className="px-4 pt-4 pb-1 text-xs font-medium text-muted-foreground">
-        Organizations in this channel
-      </p>
-      <ul className="max-h-80 space-y-1 overflow-y-auto p-2">
-        {ownOrganizationFirst(organizations).map((org) => {
-          const count = members.filter((member) => member.organizationId === org.id).length;
-          return (
-            <li key={org.id} className="px-2 py-2">
-              <div className="flex items-center gap-2 text-sm">
-                <span className="min-w-0 flex-1 font-medium wrap-break-word">{org.name}</span>
-                {org.host && <Tag>Host</Tag>}
-              </div>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {org.own ? "Your organization" : "Connected organization"} · {count}{" "}
-                {count === 1 ? "member" : "members"}
-              </p>
-            </li>
-          );
-        })}
-      </ul>
-    </>
+    <ul className="max-h-80 space-y-1 overflow-y-auto p-2">
+      {ownOrganizationFirst(organizations).map((org) => {
+        const count = members.filter((member) => member.organizationId === org.id).length;
+        return (
+          <li key={org.id} className="px-2 py-2">
+            <div className="flex items-center gap-2 text-sm">
+              <span className="min-w-0 flex-1 font-medium wrap-break-word">{org.name}</span>
+              {org.host && <Tag>Host</Tag>}
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {org.own ? "Your organization" : "Connected organization"} · {count}{" "}
+              {count === 1 ? "member" : "members"}
+            </p>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -257,6 +284,7 @@ export function ConversationHeader({
   members = [],
   organizations = [],
   addMembers,
+  onInvite,
   actions,
   memberRemoval,
 }: {
@@ -266,6 +294,7 @@ export function ConversationHeader({
   members?: HeaderMember[];
   organizations?: ChannelOrganization[];
   addMembers?: ReactNode;
+  onInvite?: MemberListProps["onInvite"];
   actions?: ReactNode;
   memberRemoval?: (member: HeaderMember) => { label: string; onRemove: () => void } | undefined;
 }) {
@@ -276,13 +305,7 @@ export function ConversationHeader({
   const presence = useActorPresence(actorId ? [actorId] : [], "foreground");
   const calls = useActorCalls(actorId ? [actorId] : []);
   let heading = title;
-  if (visibility?.kind === "agent_dm")
-    heading = (
-      <>
-        {title} <Tag>Agent DM</Tag>
-      </>
-    );
-  else if (actorId && calls[actorId])
+  if (actorId && calls[actorId])
     heading = (
       <>
         {title} <CallMark />
@@ -311,6 +334,7 @@ export function ConversationHeader({
       }
       actions={
         <>
+          <AgentWorkHeader threadId={null} />
           {wide && organizations.length > 1 && (
             <ConversationOrganizations organizations={organizations} members={members} />
           )}
@@ -319,9 +343,10 @@ export function ConversationHeader({
               members={members}
               organizations={organizations}
               memberRemoval={memberRemoval}
+              onInvite={onInvite}
             />
           )}
-          {wide && addMembers}
+          {wide && dm && addMembers}
           {actions}
         </>
       }

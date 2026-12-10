@@ -3,6 +3,7 @@ import { notifications } from "@substrate/database/schema";
 
 import { calls, check, said, writes, type Scenario } from "./scenario.ts";
 import { agentWorkScenarios } from "./scenarios/agent-work.ts";
+import { automaticThreadFollowScenarios } from "./scenarios/automatic-thread-follow.ts";
 import { calendarScenarios } from "./scenarios/calendar.ts";
 import { codeStockScenarios } from "./scenarios/code-stock.ts";
 import { codeScenarios } from "./scenarios/code.ts";
@@ -49,6 +50,7 @@ const certificateDay = spokenDay(6);
 const kickoffDay = spokenDay(5);
 
 export const scenarios: Scenario[] = [
+  ...automaticThreadFollowScenarios,
   ...marketplaceScenarios,
   {
     id: "no-agent-assignment",

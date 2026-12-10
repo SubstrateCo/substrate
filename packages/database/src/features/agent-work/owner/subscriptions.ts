@@ -17,6 +17,7 @@ import { visibleConversations } from "../../messaging/access";
 import { conversationDisplayName } from "../../messaging/display-name";
 import { messagingConversations } from "../../messaging/schema";
 import { createMessagingService } from "../../messaging/service";
+import { unexpiredSubscription } from "../subscriptions/automatic";
 import { subscriptionNextRuns } from "../subscriptions/next-run";
 import { subscriptionFigures } from "../subscriptions/review/figures";
 import { admitSetupReview } from "../subscriptions/review/review";
@@ -66,12 +67,7 @@ async function scopeConversations(ctx: RepositoryContext, rows: SubscriptionRow[
         })} END`,
       })
       .from(messagingConversations)
-      .where(
-        and(
-          eq(messagingConversations.organizationId, ctx.scope.organizationId),
-          inArray(messagingConversations.id, ids),
-        ),
-      );
+      .where(inArray(messagingConversations.id, ids));
     for (const conversation of conversations) found.set(conversation.id, conversation);
   }
   return found;
@@ -122,6 +118,7 @@ export async function subscriptionViews(
       scopeConversation: row.scopeConversationId
         ? (conversationOf.get(row.scopeConversationId) ?? null)
         : null,
+      scopeThreadId: row.scopeThreadId,
       entityTypes: row.entityTypes,
       groups: row.groups,
       changedFields: row.changedFields,
@@ -129,6 +126,7 @@ export async function subscriptionViews(
       status: row.status,
       pauseReason: row.pauseReason,
       createdBy: row.createdBy,
+      expiresAt: iso(row.expiresAt),
       instructions: row.instructions,
       destination: row.destinationConversationId
         ? { conversationId: row.destinationConversationId, threadId: row.destinationThreadId }
@@ -200,6 +198,7 @@ export async function listOwnerSubscriptions(
         eq(agentSubscriptions.organizationId, identity.organizationId),
         eq(agentSubscriptions.ownerUserId, identity.userId),
         eq(agentSubscriptions.userAgentId, userAgentId),
+        unexpiredSubscription(),
       ),
     )
     .orderBy(desc(agentSubscriptions.createdAt), desc(agentSubscriptions.id));
@@ -221,6 +220,7 @@ export async function ownerCreateSubscription(
       recordId: input.recordId,
       recordTypes: input.recordTypes,
       conversationId: input.conversationId,
+      threadId: input.threadId,
       groups: input.events,
       changedFields: input.changedFields,
       includeAgents: input.includeAgents,
@@ -248,6 +248,7 @@ export async function ownerUpdateSubscription(
       instructions: changes.instructions,
       paused: changes.paused,
       includeAgents: changes.includeAgents,
+      threadId: changes.threadId,
     } satisfies SubscriptionChanges,
     "owner",
   );

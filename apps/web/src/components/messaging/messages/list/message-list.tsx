@@ -5,6 +5,7 @@ import { Fragment, useEffectEvent, useLayoutEffect, useRef, useState, type React
 
 import { MessageListRow } from "./message-list-row";
 import { messageArticles, readAnchor, type ReadingAnchor } from "./reading-anchor";
+import { useMessageRows } from "./use-message-rows";
 import type { Message } from "@/api/messaging/requests";
 import { usePendingAgentReply } from "@/components/agent-work/conversation/agent-work-context";
 import { actorNames, listNames } from "@/components/messaging/messages/list/actor-names";
@@ -25,6 +26,7 @@ export function MessageList({
   messages,
   conversationId,
   onThread,
+  activeThreadId,
   header,
   footer,
   previousDate,
@@ -39,19 +41,17 @@ export function MessageList({
   onLatestVisibleChange,
   older,
   newer,
-  beginning,
   itemsLabel = "messages",
 }: {
   messages: Message[];
   conversationId: string;
   onThread?: (id: string) => void;
+  activeThreadId?: string;
   header?: ReactNode;
   footer?: ReactNode;
   /** The history edges. Each loads its next page when the reader scrolls near it. */
   older?: HistoryEdge;
   newer?: HistoryEdge;
-  /** Shown above the oldest message once no older message is left. */
-  beginning?: ReactNode;
   itemsLabel?: "messages" | "replies";
   previousDate?: Message["createdAt"];
   olderPage?: boolean;
@@ -223,12 +223,14 @@ export function MessageList({
   // A deleted message stays out of a collapsed run when it is something to reach: it has
   // thread replies, a link targets it, or the unread divider sits on it.
   const pinned = (message: Message) =>
-    message.replyCount > 0 || message.id === linkedMessageId || message.id === firstUnreadMessageId;
+    message.replyCount > 0 ||
+    message.id === linkedMessageId ||
+    message.id === activeThreadId ||
+    message.id === firstUnreadMessageId;
   // A linked settled message stays open, so the link lands on its text.
-  const settled = (message: Message) => !!message.settledAt && message.id !== linkedMessageId;
-  const previousIds = new Map(
-    messages.map((message, index) => [message.id, messages[index - 1]?.id]),
-  );
+  const settled = (message: Message) =>
+    !!message.settledAt && message.id !== linkedMessageId && message.id !== activeThreadId;
+  const messageRows = useMessageRows(messages, conversationId, positionReady && !olderPage);
   const toggleRun = (id: string, open: boolean) =>
     setOpenRuns((current) => {
       const next = new Set(current);
@@ -249,7 +251,9 @@ export function MessageList({
   const item = ({ message, grouped }: { message: Message; grouped: boolean }) => (
     <MessageListRow
       message={message}
-      grouped={grouped && !pendingAgentReply(previousIds.get(message.id) ?? "")}
+      grouped={grouped && !pendingAgentReply(messageRows.get(message.id)?.previousId ?? "")}
+      arriving={messageRows.get(message.id)?.arriving ?? false}
+      activeThread={message.id === activeThreadId}
       onThread={onThread}
       unreadReplies={unreadReplies?.get(message.id)}
       canPost={canPost}
@@ -274,9 +278,7 @@ export function MessageList({
       >
         <div ref={content}>
           {header}
-          {older && (
-            <HistoryEdgeContent edge={older} label={`older ${itemsLabel}`} end={beginning} />
-          )}
+          {older && <HistoryEdgeContent edge={older} label={`older ${itemsLabel}`} />}
           {timelineRows(messages, pinned, settled).map((entry, index) => {
             const first = entry.kind === "message" ? entry.message : entry.rows[0]!.message;
             return (

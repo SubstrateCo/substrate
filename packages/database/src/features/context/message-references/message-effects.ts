@@ -41,14 +41,16 @@ export async function applyMessageEffects(
   referenced: boolean;
   work: ReferencedRecord[];
   notified: { organizationId: string; actorId: string }[];
+  referencedAgentIds: string[];
 }> {
   const { db } = ctx;
   const { organizationId: conversationOrganizationId } = conversation;
   const work: ReferencedRecord[] = [];
-  if (message.deletedAt) return { referenced: false, work, notified: [] };
+  if (message.deletedAt) return { referenced: false, work, notified: [], referencedAgentIds: [] };
   const recipients = new Map<string, "mention" | "reply" | "message">();
   const personIds: string[] = [];
   const agentIds: string[] = [];
+  const referencedAgentIds: string[] = [];
   const recordReferences: { id: string; kind: ReferenceEntityKind }[] = [];
   const messagingReferences: { id: string; kind: "channel" | "thread" }[] = [];
   for (const reference of messageReferences(message.body)) {
@@ -62,7 +64,7 @@ export async function applyMessageEffects(
   let referenced = messagingReferences.length > 0;
   if (agentIds.length) {
     const members = await db
-      .select({ id: messagingParticipants.actorEntityId })
+      .select({ id: messagingParticipants.actorEntityId, agentId: actors.userAgentId })
       .from(messagingParticipants)
       .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
       .innerJoin(
@@ -81,6 +83,7 @@ export async function applyMessageEffects(
       );
     if (members.length !== agentIds.length)
       throw new ValidationError("Add the agent to this conversation before you mention it.");
+    for (const member of members) if (member.agentId) referencedAgentIds.push(member.agentId);
   }
   if (personIds.length) {
     const people = await db
@@ -130,7 +133,7 @@ export async function applyMessageEffects(
       .onConflictDoNothing();
     referenced = true;
   }
-  if (options.delivery === false) return { referenced, work, notified: [] };
+  if (options.delivery === false) return { referenced, work, notified: [], referencedAgentIds };
   const discussion = conversation.kind === "discussion";
   if (discussion && conversation.subjectEntityId) {
     // A record discussion notifies the record's followers. notify() keeps only the people who
@@ -210,7 +213,7 @@ export async function applyMessageEffects(
   for (const person of ordinaryRecipients)
     if (person.userId && !recipients.has(person.userId)) recipients.set(person.userId, "message");
   if (!scope.actorEntityId) recipients.delete(scope.userId);
-  if (!recipients.size) return { referenced, work, notified: [] };
+  if (!recipients.size) return { referenced, work, notified: [], referencedAgentIds };
   const notified = await notify(
     ctx,
     (["mention", "reply", "message"] as const).map((kind) => ({
@@ -227,5 +230,5 @@ export async function applyMessageEffects(
     },
     { seenBy: options.seenBy },
   );
-  return { referenced, work, notified };
+  return { referenced, work, notified, referencedAgentIds };
 }

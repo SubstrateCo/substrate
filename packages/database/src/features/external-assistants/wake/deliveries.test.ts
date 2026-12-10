@@ -12,8 +12,8 @@ import { eq, sql } from "drizzle-orm";
 const f = setupDatabase();
 
 /** A Grok assistant with a webhook and `count` waiting wakes, one per DM message. */
-async function waiting(count = 1) {
-  const assistant = await grokAssistant(f);
+async function waiting(count = 1, name = "Grok") {
+  const assistant = await grokAssistant(f, name);
   const channel = await webhookChannel(f, assistant.id);
   const dm = await assistantDm(f, assistant);
   for (let index = 0; index < count; index++)
@@ -121,7 +121,7 @@ test("410 ends the channel at once; refusals end it on the third in a row; a sen
     lastStatus: "gone",
   });
 
-  const refused = await waiting(4);
+  const refused = await waiting(4, "Refused Grok");
   const claimed = await claimWakes(f.db);
   await finishWake(f.db, claimed[0]!, "refused");
   await finishWake(f.db, claimed[1]!, "sent");

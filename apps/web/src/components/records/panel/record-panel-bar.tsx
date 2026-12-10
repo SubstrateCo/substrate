@@ -1,21 +1,25 @@
-import { useId } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import { useRecordPanel } from "./record-panel-context";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { useFocusAfterRender } from "@/components/feedback/dialogs/use-focus-after-render";
+import { usePageSheet } from "@/components/layout/sheet/page-sheet-context";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { defaultSectionState, panelNouns, panelSections } from "@/lib/records/panel-sections";
-import { RotateCcw, SlidersHorizontal } from "lucide-react";
+import { Ellipsis, Plus, RotateCcw, SlidersHorizontal } from "lucide-react";
 
 /**
  * The row under a record's properties: add actions of the sections that are empty, and the
  * control that chooses which sections the panel shows.
  */
-export function RecordPanelBar() {
+export function RecordPanelBar({ children }: { children?: ReactNode }) {
   const panel = useRecordPanel();
   if (!panel) return null;
+  if (panel.type === "task") return <TaskPanelActions>{children}</TaskPanelActions>;
   return (
     <div className="flex min-h-7 items-start gap-2">
       <div
@@ -32,7 +36,98 @@ export function RecordPanelBar() {
   );
 }
 
-function CustomizePanel() {
+function TaskPanelActions({ children }: { children?: ReactNode }) {
+  const panel = useRecordPanel()!;
+  const [open, setOpen] = useState(false);
+  const trigger = panel.menuTrigger;
+  const focusAfterRender = useFocusAfterRender();
+  const mobile = useMediaQuery("(max-width: 639px)");
+  const sheet = usePageSheet();
+  const label = mobile ? "Task actions" : "Add to task";
+  return (
+    <div className="flex items-center gap-0.5">
+      <div ref={panel.setDiscussionBar} className="contents" />
+      <Popover
+        open={open}
+        onOpenChange={(next) => {
+          if (next === open) return;
+          setOpen(next);
+          if (next)
+            focusAfterRender(() =>
+              panel.addBar?.querySelector<HTMLElement>("button:not(:disabled), a"),
+            );
+        }}
+      >
+        <ActionTooltip label={label}>
+          <PopoverTrigger asChild>
+            <Button
+              ref={trigger}
+              variant="ghost"
+              size={mobile ? "icon-sm" : "sm"}
+              aria-label={label}
+            >
+              {mobile ? <Ellipsis aria-hidden="true" /> : <Plus aria-hidden="true" />}
+              {!mobile && "Add to task"}
+            </Button>
+          </PopoverTrigger>
+        </ActionTooltip>
+        <PopoverContent
+          // File pickers and nested dialogs own state in these portaled actions.
+          forceMount
+          variant="menu"
+          align="end"
+          aria-label={label}
+          className="group/add-menu max-h-(--radix-popover-content-available-height) overflow-y-auto data-[state=closed]:hidden"
+          onOpenAutoFocus={(event) => event.preventDefault()}
+          onEscapeKeyDown={(event) => {
+            if (!open) {
+              event.preventDefault();
+              sheet?.onClose();
+            } else {
+              focusAfterRender(() => trigger.current);
+            }
+          }}
+          onClick={(event) => {
+            if (!(event.target instanceof Element)) return;
+            if (event.target.closest('[data-slot="panel-options"]')) return;
+            if (!event.target.closest("button:not(:disabled), a")) return;
+            setOpen(false);
+          }}
+        >
+          <div
+            ref={panel.setAddBar}
+            role="group"
+            aria-label="Add to task"
+            className="grid gap-1 empty:hidden [&>*]:w-full [&>*]:justify-start"
+          />
+          <p className="p-2 text-xs text-muted-foreground group-has-[a]/add-menu:hidden group-has-[button]/add-menu:hidden">
+            Add items from their section, or show more sections in Customize panel.
+          </p>
+          {mobile && (
+            <>
+              <div className="grid gap-1 border-t pt-1 [&_button]:w-full [&_button]:justify-start">
+                {children}
+              </div>
+              <div data-slot="panel-options" className="grid gap-1 border-t pt-1">
+                <div ref={panel.setToolBar} className="contents" />
+                <CustomizePanel labelled />
+              </div>
+            </>
+          )}
+        </PopoverContent>
+      </Popover>
+      {!mobile && (
+        <>
+          <div ref={panel.setToolBar} className="contents" />
+          <CustomizePanel />
+          {children}
+        </>
+      )}
+    </div>
+  );
+}
+
+function CustomizePanel({ labelled = false }: { labelled?: boolean }) {
   const panel = useRecordPanel();
   const id = useId();
   if (!panel) return null;
@@ -41,8 +136,14 @@ function CustomizePanel() {
     <Popover>
       <ActionTooltip label="Customize panel">
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon-sm" aria-label="Customize panel" className="ml-auto">
+          <Button
+            variant="ghost"
+            size={labelled ? "sm" : "icon-sm"}
+            aria-label="Customize panel"
+            className={labelled ? "w-full justify-start" : "ml-auto"}
+          >
             <SlidersHorizontal aria-hidden="true" />
+            {labelled && "Customize panel"}
           </Button>
         </PopoverTrigger>
       </ActionTooltip>

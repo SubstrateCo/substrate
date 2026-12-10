@@ -5,10 +5,10 @@ import { maxPendingWakes, parseRoutineApprovalPath } from "@substrate/contracts/
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../testing/agent-work/host";
+import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
 import { routineTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
-import { executeAgentTool } from "../execution/execution";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();

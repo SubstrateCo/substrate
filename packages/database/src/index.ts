@@ -1,7 +1,16 @@
 export type { Database, Transaction } from "./core/executor";
 export { createRepositories } from "./repositories";
+export { BillingRequiredError } from "./core/billing/access";
 export type { PermissionLevel } from "./core/repository-context";
 export type { Committed } from "./core/effects";
+export type {
+  AnalyticsEvent,
+  AnalyticsEventProperties,
+  InfrastructureAnalyticsEventProperties,
+  AnalyticsEffect,
+  MessageAnalyticsFact,
+  MessageAnalyticsProperties,
+} from "./core/analytics";
 export type {
   SessionIdentity,
   WorkspaceScope,
@@ -13,4 +22,5 @@ export {
   ConflictError,
   AppDisabledError,
   PermissionRequiredError,
+  StorageQuotaExceededError,
 } from "./errors";

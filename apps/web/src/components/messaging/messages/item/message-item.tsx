@@ -50,7 +50,6 @@ import {
 } from "@/components/messaging/people/person-card";
 import { useHasPersonCard } from "@/components/messaging/people/person-card-context";
 import type { WorkspaceReference } from "@/components/messaging/references/entity-reference";
-import { useArrivedLive } from "@/components/motion/use-arrived-live";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
@@ -72,7 +71,9 @@ type MessageDialog =
 export function MessageItem({
   message,
   grouped = false,
+  arriving = false,
   threadRoot = false,
+  activeThread = false,
   onThread,
   unreadReplies,
   context,
@@ -81,7 +82,9 @@ export function MessageItem({
 }: {
   message: Message;
   grouped?: boolean;
+  arriving?: boolean;
   threadRoot?: boolean;
+  activeThread?: boolean;
   onThread?: (id: string) => void;
   unreadReplies?: number;
   context: MessageContextState;
@@ -90,8 +93,12 @@ export function MessageItem({
   canMoveThread?: boolean;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const linked = useSearch({ strict: false, select: (search) => search.messageId === message.id });
-  const highlighted = linked && !threadRoot && !!message.threadId;
+  const linked = useSearch({
+    strict: false,
+    select: (search) =>
+      search.messageId === message.id && (search.messageView === "auto" || !!message.threadId),
+  });
+  const highlighted = linked && !threadRoot;
   const linkedTarget = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (highlighted) linkedTarget.current?.scrollIntoView({ block: "nearest" });
@@ -122,7 +129,6 @@ export function MessageItem({
     restoreFocus,
   } = useStateDialog<MessageDialog>(actionsTrigger);
   const reaction = useToggleReaction(organizationId, message.conversationId, message.id);
-  const arrivedLive = useArrivedLive(message.createdAt);
   const touch = useMediaQuery("(pointer: coarse)");
   const [sheetOpen, setSheetOpen] = useState(false);
   // The sheet's opener: the touch actions button, or nothing after a hold. Dialogs opened from
@@ -260,8 +266,8 @@ export function MessageItem({
                   ),
                 }
           }
-          highlighted={highlighted || inEditor}
-          arriving={arrivedLive && message.authorType === "agent"}
+          highlighted={highlighted || activeThread || inEditor}
+          arriving={arriving}
           onLongPress={inEditor ? undefined : onOpenActions}
           actionsOpen={sheetOpen}
           touchActions={

@@ -350,8 +350,6 @@ function PeopleSuggestions({
   const others = indexed.filter(({ option }) => !option.agent);
   const people = others.filter(({ option }) => option.person);
   const invitations = others.filter(({ option }) => !option.person);
-  // Name the groups only when both kinds are offered; one kind needs no heading.
-  const labelled = people.length > 0 && agents.length > 0;
   const renderOption = ({ option, index }: { option: PickedRecipient; index: number }) => {
     const actor = recipientActor(option);
     return (
@@ -376,26 +374,9 @@ function PeopleSuggestions({
       className="grid max-h-64 gap-0.5 overflow-y-auto overscroll-contain rounded-lg border bg-popover p-1"
       onMouseDown={(event) => event.preventDefault()}
     >
-      <SuggestionGroup label={labelled ? "People" : undefined}>
-        {people.map(renderOption)}
-      </SuggestionGroup>
-      <SuggestionGroup label={labelled ? "Agents" : undefined}>
-        {agents.map(renderOption)}
-      </SuggestionGroup>
+      {people.map(renderOption)}
+      {agents.map(renderOption)}
       {invitations.map(renderOption)}
-    </div>
-  );
-}
-
-function SuggestionGroup({ label, children }: { label?: string; children: ReactNode[] }) {
-  if (!children.length) return null;
-  if (!label) return children;
-  return (
-    <div role="group" aria-label={label} className="grid gap-0.5">
-      <div aria-hidden="true" className="px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground">
-        {label}
-      </div>
-      {children}
     </div>
   );
 }

@@ -62,15 +62,56 @@ afterEach(() => {
 });
 
 describe("updateInstallMode", () => {
-  test("installs on packaged Windows, links out on packaged macOS, and never runs unpackaged", () => {
+  test("installs on packaged Windows and macOS, and never runs unpackaged", () => {
     expect(updateInstallMode("win32", true)).toBe("automatic");
-    expect(updateInstallMode("darwin", true)).toBe("manual");
+    expect(updateInstallMode("darwin", true)).toBe("automatic");
     expect(updateInstallMode("linux", true)).toBe("unavailable");
     expect(updateInstallMode("win32", false)).toBe("unavailable");
+    expect(updateInstallMode("darwin", false)).toBe("unavailable");
   });
 });
 
 describe("Windows updates", () => {
+  test("refused draft preparation keeps the update ready and never installs", async () => {
+    const { engine, updater } = setup("automatic", async () => {
+      throw new Error("Draft preparation refused.");
+    });
+    engine.emit("update-downloaded", { version: "0.2.0" });
+    await updater.installNow();
+    expect(engine.installs).toEqual([]);
+    expect(updater.status().state).toEqual({ status: "ready", version: "0.2.0" });
+    expect(engine.autoInstallOnAppQuit).toBe(false);
+  });
+
+  test("a manual recheck replaces an insufficient downloaded release", async () => {
+    const { engine, updater } = setup("automatic");
+    engine.emit("update-downloaded", { version: "0.2.0" });
+    engine.nextCheck = async () => {
+      engine.emit("update-available", { version: "0.3.0" });
+      return null;
+    };
+    await updater.checkForUpdates();
+    expect(engine.checks).toBe(1);
+    expect(updater.status().state).toEqual({
+      status: "downloading",
+      version: "0.3.0",
+      percent: 0,
+    });
+  });
+
+  test("a recheck of the same downloaded release stays ready without another download event", async () => {
+    const { engine, updater } = setup("automatic");
+    engine.emit("update-downloaded", { version: "0.2.0" });
+    engine.nextCheck = async () => {
+      engine.emit("update-available", { version: "0.2.0" });
+      return null;
+    };
+    await updater.checkForUpdates();
+    expect(engine.checks).toBe(1);
+    expect(updater.status().state).toEqual({ status: "ready", version: "0.2.0" });
+    await updater.installNow();
+    expect(engine.installs).toEqual([[true, true]]);
+  });
   test("announces restart while shutdown is pending and ignores late update events", async () => {
     const shutdown = Promise.withResolvers<void>();
     const { engine, updater, changes } = setup("automatic", () => shutdown.promise);
@@ -123,7 +164,7 @@ describe("Windows updates", () => {
   test("download progress leads to a ready update that installs after shutdown", async () => {
     const { engine, updater, steps, attention } = setup("automatic");
     expect(engine.autoDownload).toBe(true);
-    expect(engine.autoInstallOnAppQuit).toBe(true);
+    expect(engine.autoInstallOnAppQuit).toBe(false);
     engine.emit("update-available", { version: "0.2.0" });
     engine.emit("download-progress", { percent: 42.5 });
     expect(updater.status().state).toEqual({
@@ -159,24 +200,35 @@ describe("Windows updates", () => {
 });
 
 describe("macOS updates", () => {
-  test("only reports the new version and opens its release page", async () => {
-    const { engine, updater, opened } = setup("manual");
-    expect(engine.autoDownload).toBe(false);
+  test("downloads the update and installs after draft preparation without opening a browser", async () => {
+    const { engine, updater, opened, steps, attention } = setup(updateInstallMode("darwin", true));
+    expect(engine.autoDownload).toBe(true);
     expect(engine.autoInstallOnAppQuit).toBe(false);
     engine.emit("update-available", { version: "0.3.0" });
-    expect(updater.status().state).toEqual({ status: "available", version: "0.3.0" });
+    engine.emit("download-progress", { percent: 50 });
+    expect(updater.status().state).toEqual({
+      status: "downloading",
+      version: "0.3.0",
+      percent: 50,
+    });
+    await updater.installNow();
+    expect(engine.installs).toEqual([]);
+    engine.emit("update-downloaded", { version: "0.3.0" });
+    expect(updater.status().state).toEqual({ status: "ready", version: "0.3.0" });
+    expect(attention).toEqual(["ready:0.3.0"]);
     await updater.openDownloadPage();
     await updater.installNow();
-    expect(opened).toEqual(["https://github.com/acme/releases/releases/tag/v0.3.0"]);
-    expect(engine.installs).toEqual([]);
+    expect(opened).toEqual([]);
+    expect(steps).toEqual(["shutdown", "install"]);
+    expect(engine.installs).toEqual([[true, true]]);
   });
 
   test("asks for attention once per version", () => {
-    const { engine, attention } = setup("manual");
-    engine.emit("update-available", { version: "0.3.0" });
-    engine.emit("update-available", { version: "0.3.0" });
-    engine.emit("update-available", { version: "0.3.1" });
-    expect(attention).toEqual(["available:0.3.0", "available:0.3.1"]);
+    const { engine, attention } = setup(updateInstallMode("darwin", true));
+    engine.emit("update-downloaded", { version: "0.3.0" });
+    engine.emit("update-downloaded", { version: "0.3.0" });
+    engine.emit("update-downloaded", { version: "0.3.1" });
+    expect(attention).toEqual(["ready:0.3.0", "ready:0.3.1"]);
   });
 });
 

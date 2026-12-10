@@ -18,7 +18,10 @@ import { isDirectConversation, type ConversationKind } from "@substrate/contract
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 import { recordTypes, type EntityType, type RecordType } from "@substrate/contracts/records";
 
+import { billingFactColumns, billingFacts, billingOpen } from "../../../core/billing/access";
+import { organizationBilling } from "../../../core/billing/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
+import { organization } from "../../../core/organizations/schema";
 import { homeDeviceOf } from "../device/home";
 import {
   enqueue,
@@ -30,6 +33,7 @@ import {
 } from "../queue/items";
 import { ensureSession, type AgentRef, type EnsureSessionInput } from "../queue/sessions";
 import { agentWorkItems } from "../queue/work-items.schema";
+import { ensureThreadFollow } from "../subscriptions/automatic";
 import { agentTurns } from "../turns/turns.schema";
 import { messageInputs, recordInputs, requestPlace } from "./facts";
 import { decideOwnerWork, type OwnerWorkDenial } from "./owner-work";
@@ -124,6 +128,7 @@ export type SubscriptionTrigger = {
   };
   activityIds: string[];
   messageIds: string[];
+  thread?: { id: string; root: boolean };
   /** The agent-to-agent hops that led to the events. 0: a person wrote them. */
   agentHops: number;
 };
@@ -179,7 +184,11 @@ export type MessageFacts = {
   threadTurn: ThreadTurnFacts | null;
 };
 
-export type AdmissionInput =
+/**
+ * `locked`: the agent's workspace is locked until its owner pays, so it admits no work. `admit`
+ * always sets it.
+ */
+export type AdmissionInput = { locked?: boolean } & (
   | {
       type: "reflect";
       trigger: ReflectTrigger;
@@ -197,9 +206,15 @@ export type AdmissionInput =
       trigger: RecordTrigger;
       /** The agent now responsible for the record, and its DM with its owner. */
       facts: { agent: AdmissionAgent; place: TurnPlace | null };
-    };
+    }
+);
 
-type AdmissionDenial = OwnerWorkDenial | "invalid_session" | "not_homed" | "hop_limit";
+type AdmissionDenial =
+  | OwnerWorkDenial
+  | "invalid_session"
+  | "not_homed"
+  | "hop_limit"
+  | "billing_required";
 
 export type AdmissionDecision =
   | { type: "deny"; reason: AdmissionDenial }
@@ -356,10 +371,16 @@ function decideSubscription(trigger: SubscriptionTrigger): AdmissionDecision {
     { activityIds: [], messageIds: [], more: 0 },
     { activityIds: trigger.activityIds, messageIds: trigger.messageIds },
   );
+  const sourceRef: Extract<InboxSourceRef, { source: "subscription_event" }> = {
+    source: "subscription_event",
+    subscriptionId: subscription.id,
+    ...listed,
+  };
+  if (trigger.thread) sourceRef.thread = trigger.thread;
   return {
     type: "admit",
     source: "subscription_event",
-    sourceRef: { source: "subscription_event", subscriptionId: subscription.id, ...listed },
+    sourceRef,
     session: {
       key: sessionKeys.subscription(subscription.id),
       kind: "subscription",
@@ -381,6 +402,8 @@ function existingSession(session: ExistingSession): EnsureSessionInput | null {
 }
 
 export function decideAdmission(input: AdmissionInput): AdmissionDecision {
+  // A locked workspace runs nothing: no owner message, answer, routine, wake or review.
+  if (input.locked) return { type: "deny", reason: "billing_required" };
   switch (input.type) {
     case "reflect": {
       const { trigger, facts } = input;
@@ -601,15 +624,37 @@ async function supersedeOlderTicks(db: DatabaseExecutor, item: ItemRow) {
   );
 }
 
+/** Whether a workspace is locked, read once per workspace and admission. */
+function lockedWorkspaces(db: DatabaseExecutor, now: Date) {
+  const known = new Map<string, Promise<boolean>>();
+  return (organizationId: string) => {
+    let locked = known.get(organizationId);
+    if (!locked) {
+      locked = db
+        .select({ billing: billingFactColumns, createdAt: organization.createdAt })
+        .from(organization)
+        .leftJoin(organizationBilling, eq(organizationBilling.organizationId, organization.id))
+        .where(eq(organization.id, organizationId))
+        .then(([row]) => !billingOpen(billingFacts(row?.billing ?? null, row?.createdAt), now));
+      known.set(organizationId, locked);
+    }
+    return locked;
+  };
+}
+
 export async function admit(
   db: DatabaseExecutor,
   triggers: AdmissionTrigger[],
   now = new Date(),
 ): Promise<{ items: ItemRow[]; hints: RealtimeHint[] }> {
   const items: ItemRow[] = [];
+  const locked = lockedWorkspaces(db, now);
   for (const trigger of triggers)
     for (const { agent, input } of await inputsFor(db, trigger)) {
-      const decision = decideAdmission(input);
+      const decision = decideAdmission({
+        ...input,
+        locked: await locked(agent.organizationId),
+      });
       if (decision.type !== "admit") continue;
       const session = await ensureSession(db, agent, decision.session, now);
       const item = await enqueue(
@@ -626,6 +671,21 @@ export async function admit(
         now,
       );
       if (!item) continue;
+      const channelMessage =
+        trigger.type === "message" &&
+        (trigger.conversationKind === "channel" || trigger.conversationKind === "group");
+      if (
+        channelMessage &&
+        decision.sourceRef.source === "owner_message" &&
+        decision.sourceRef.reason === "mention"
+      )
+        await ensureThreadFollow(
+          db,
+          agent,
+          trigger.message.conversationId,
+          trigger.message.threadId ?? trigger.message.id,
+          now,
+        );
       await supersedeOlderTicks(db, item);
       items.push(item);
     }

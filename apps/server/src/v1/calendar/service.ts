@@ -15,6 +15,7 @@ import {
   ProviderNotImplemented,
 } from "./errors";
 import type { CalendarProviders } from "./providers";
+import { Effect } from "effect";
 
 export interface CalendarServiceDependencies {
   providers: CalendarProviders;
@@ -46,9 +47,15 @@ export function createCalendarService(
     if (!account) throw new ServiceError("NOT_FOUND", "Calendar account not found.");
     if (!account.hasCalendarAccess) throw calendarAccessRequired();
     try {
-      const calendars = await providers
-        .adapter(account.provider)
-        .listCalendars({ userId: scope.userId, accountId: credentialAccountId });
+      const calendars = await Effect.runPromise(
+        providers
+          .adapter(account.provider)
+          .pipe(
+            Effect.flatMap((adapter) =>
+              adapter.listCalendars({ userId: scope.userId, accountId: credentialAccountId }),
+            ),
+          ),
+      );
       return { account, calendars };
     } catch (error) {
       throw error instanceof CalendarProviderError ? providerError(error) : error;

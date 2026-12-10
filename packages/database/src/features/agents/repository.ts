@@ -23,7 +23,7 @@ import { desktopDevices } from "../../core/devices/schema";
 import { effectsFor } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
 import { member, organization } from "../../core/organizations/schema";
-import { AccessDeniedError, ValidationError } from "../../errors";
+import { AccessDeniedError, mapPostgresError, ValidationError } from "../../errors";
 import { endMovedLeases } from "../agent-work/host/leases/lease";
 import { cancelAgentRequests } from "../agent-work/requests/decisions";
 import { endAgentTurns, endDeletedAgentWork } from "../agent-work/turns/stop";
@@ -80,6 +80,14 @@ const ownedBy = (owner: AgentOwner, id: string) =>
     isNull(userAgents.deletedAt),
   );
 
+function agentWriteError(error: Error): never {
+  return mapPostgresError(error, {
+    uniqueConstraint: {
+      user_agents_workspace_name_unique: "Agent name already taken in this workspace.",
+    },
+  });
+}
+
 /**
  * The one write of an owner's agent, of either kind: each kind's settings write only their own
  * fields through it. `shown` says whether members see the change: the agent's name, look or whether
@@ -100,13 +108,23 @@ export async function writeOwnAgent(
       previousName: sql<string>`old.name`,
       previousEnabled: sql<boolean>`old.enabled`,
       previousAvatar: sql<string>`old.avatar_code`,
-    });
+    })
+    .catch(agentWriteError);
   if (!updated) throw new AccessDeniedError();
   const { previousName, previousEnabled, previousAvatar, ...row } = updated;
   const shown =
     previousName !== row.name ||
     previousEnabled !== row.enabled ||
     previousAvatar !== row.avatarCode;
+  if (previousEnabled !== row.enabled && !row.deletedAt)
+    effectsFor(db).track({
+      event: row.enabled ? "agent_enabled" : "agent_disabled",
+      id: crypto.randomUUID(),
+      timestamp: new Date(),
+      userId: row.userId,
+      organizationId: row.organizationId,
+      properties: { agent_id: row.id },
+    });
   return { row, shown };
 }
 
@@ -129,13 +147,23 @@ export async function insertOwnAgent(
     .insert(userAgents)
     .values({
       ...values,
+      name: values.name.trim(),
       id,
       userId: owner.userId,
       organizationId: owner.organizationId,
       avatarCode: generateAvatarCode(id),
     })
-    .returning();
+    .returning()
+    .catch(agentWriteError);
   await createActor(tx, { organizationId: owner.organizationId, type: "agent", userAgentId: id });
+  effectsFor(tx).track({
+    event: "agent_created",
+    id,
+    timestamp: new Date(),
+    userId: owner.userId,
+    organizationId: owner.organizationId,
+    properties: { agent_id: id, enabled: row!.enabled },
+  });
   return row!;
 }
 
@@ -146,6 +174,14 @@ export async function insertOwnAgent(
  */
 export async function removeOwnAgent(tx: DatabaseExecutor, owner: AgentOwner, id: string) {
   const { row } = await writeOwnAgent(tx, owner, id, { deletedAt: new Date(), enabled: false });
+  effectsFor(tx).track({
+    event: "agent_deleted",
+    id: row.id,
+    timestamp: new Date(),
+    userId: row.userId,
+    organizationId: row.organizationId,
+    properties: { agent_id: row.id },
+  });
   await endDeletedAgentWork(tx, row.id);
   // Its owner can no longer decide what it asked: nothing would receive the result.
   await cancelAgentRequests(tx, {
@@ -297,7 +333,7 @@ export function createAgentRepository(
     /** A new harness agent of the active workspace. `updateAgent` changes it later. */
     async saveAgent(input: SaveAgentValues): Promise<AgentConfiguration> {
       const row = await createAgent({
-        name: input.name,
+        name: input.name.trim(),
         instructions: input.instructions,
         harness: input.harness,
         model: input.model ?? null,
@@ -356,7 +392,7 @@ export function createAgentRepository(
      */
     async updateAgent(input: UpdateAgentValues): Promise<AgentView> {
       const values: Partial<typeof userAgents.$inferInsert> = {};
-      if (input.name !== undefined) values.name = input.name;
+      if (input.name !== undefined) values.name = input.name.trim();
       if (input.instructions !== undefined) values.instructions = input.instructions;
       if (input.enabled !== undefined) values.enabled = input.enabled;
       if (input.disabledApps !== undefined) values.disabledApps = input.disabledApps;

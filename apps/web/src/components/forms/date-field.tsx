@@ -9,7 +9,6 @@ import { ChevronDown } from "lucide-react";
 export function DateField({
   id: providedId,
   label,
-  name,
   value,
   onChange,
   description,
@@ -18,7 +17,6 @@ export function DateField({
 }: {
   id?: string;
   label: string;
-  name?: string;
   value: string;
   onChange: (value: string) => void;
   description?: ReactNode;
@@ -58,7 +56,6 @@ export function DateField({
           />
         </Button>
       </RecordDatePicker>
-      {name && <input type="hidden" name={name} value={value} />}
       {invalid && <FieldError id={`${id}-error`} errors={errors} />}
       {hint && <FieldDescription id={`${id}-description`}>{hint}</FieldDescription>}
     </Field>

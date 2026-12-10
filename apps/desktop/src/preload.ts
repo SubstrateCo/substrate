@@ -4,6 +4,7 @@ import {
 } from "@substrate/contracts/agent-work/desktop";
 import * as agentWorkIPC from "@substrate/contracts/agent-work/ipc";
 import * as attentionIPC from "@substrate/contracts/desktop/attention-ipc";
+import * as compatibilityIPC from "@substrate/contracts/desktop/compatibility-ipc";
 import * as dictationIPC from "@substrate/contracts/desktop/dictation-ipc";
 import { exposeBridge } from "@substrate/contracts/desktop/ipc";
 import * as meetingAlertIPC from "@substrate/contracts/desktop/meeting-alert-ipc";
@@ -81,6 +82,22 @@ if (isTrustedFrame()) {
     ipcRenderer.invoke.bind(ipcRenderer),
   );
   contextBridge.exposeInMainWorld("substrateDesktopSettings", settings);
+  const compatibility: compatibilityIPC.DesktopCompatibilityAPI = {
+    ...exposeBridge(
+      compatibilityIPC.channel,
+      compatibilityIPC.methods,
+      ipcRenderer.invoke.bind(ipcRenderer),
+    ),
+    onChange: (callback) => {
+      const listener = (
+        _event: Electron.IpcRendererEvent,
+        value: compatibilityIPC.DesktopCompatibilityState,
+      ) => callback(value);
+      ipcRenderer.on(compatibilityIPC.statusChannel, listener);
+      return () => ipcRenderer.removeListener(compatibilityIPC.statusChannel, listener);
+    },
+  };
+  contextBridge.exposeInMainWorld("substrateCompatibility", compatibility);
   const updates: updatesIPC.DesktopUpdatesAPI = {
     ...exposeBridge(updatesIPC.channel, updatesIPC.methods, ipcRenderer.invoke.bind(ipcRenderer)),
     onChange: (callback) => {
@@ -88,6 +105,18 @@ if (isTrustedFrame()) {
         callback(value);
       ipcRenderer.on(updatesIPC.statusChannel, listener);
       return () => ipcRenderer.removeListener(updatesIPC.statusChannel, listener);
+    },
+    onPrepare: (callback) => {
+      const listener = (_event: Electron.IpcRendererEvent, value: { id: string }) => {
+        void Promise.resolve()
+          .then(callback)
+          .then(
+            (ready) => ipcRenderer.send(updatesIPC.prepareReplyChannel, { id: value.id, ready }),
+            () => ipcRenderer.send(updatesIPC.prepareReplyChannel, { id: value.id, ready: false }),
+          );
+      };
+      ipcRenderer.on(updatesIPC.prepareChannel, listener);
+      return () => ipcRenderer.removeListener(updatesIPC.prepareChannel, listener);
     },
   };
   contextBridge.exposeInMainWorld("substrateUpdates", updates);

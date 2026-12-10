@@ -11,6 +11,8 @@ import type { Message } from "@/api/messaging/requests";
 export const MessageListRow = memo(function MessageListRow({
   message,
   grouped,
+  arriving,
+  activeThread,
   onThread,
   unreadReplies,
   canPost,
@@ -22,6 +24,8 @@ export const MessageListRow = memo(function MessageListRow({
 }: {
   message: Message;
   grouped: boolean;
+  arriving: boolean;
+  activeThread: boolean;
   onThread: ((id: string) => void) | undefined;
   unreadReplies: number | undefined;
   canPost: boolean;
@@ -35,6 +39,8 @@ export const MessageListRow = memo(function MessageListRow({
     <MessageItem
       message={message}
       grouped={grouped}
+      arriving={arriving}
+      activeThread={activeThread}
       onThread={onThread}
       unreadReplies={unreadReplies}
       canPost={canPost}

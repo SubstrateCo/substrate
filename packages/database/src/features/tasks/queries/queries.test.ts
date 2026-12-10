@@ -94,9 +94,9 @@ test("task activity shows current person names and agents on behalf of their own
     task.entityId,
   );
   const actor = (id: string) => activity.items.find((row) => row.actorEntityId === id)?.actor;
-  expect(actor(agent.actorId)?.displayName).toBe("Agent on behalf of New human name");
+  expect(actor(agent.actorId)?.displayName).toBe("New agent name on behalf of New human name");
+  expect(actor(agent.actorId)?.avatar).toBe("100000");
   expect(actor(f.alice)?.displayName).toBe("New human name");
-  expect(JSON.stringify(activity)).not.toContain("New agent name");
   expect(queries.filter((query) => query.includes('from "entity_activity"'))).toHaveLength(1);
 });
 

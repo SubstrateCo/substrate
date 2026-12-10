@@ -3,6 +3,7 @@ import type { Scopes } from "./shared/scope/scope";
 import { createAgentWorkRoutes } from "./v1/agent-work/routes";
 import { createAgentsRoutes } from "./v1/agents/routes";
 import { createAttentionRoutes } from "./v1/attention/routes";
+import { createBillingRoutes } from "./v1/billing/routes";
 import { createCalendarRoutes } from "./v1/calendar/routes";
 import { createConnectionRoutes } from "./v1/connections/routes";
 import { createContactsExportRoutes } from "./v1/contacts/export-routes";
@@ -40,6 +41,7 @@ import { Hono } from "hono";
 export function createProductRoutes(services: Services, scopes: Scopes) {
   return new Hono()
     .route("/attention", createAttentionRoutes(services.attention, scopes))
+    .route("/billing", createBillingRoutes(services.billing, scopes))
     .route("/presence", createPresenceRoutes(services.presence, scopes))
     .route("/organizations", createOrganizationRoutes(services.organizations, scopes))
     .route(

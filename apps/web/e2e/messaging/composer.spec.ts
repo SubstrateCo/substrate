@@ -323,7 +323,9 @@ test("sign-out clears drafts before another user opens the same conversation", a
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
     await expect(page).toHaveURL(/\/login/);
   };
-  await signOut(account.name);
+  const signingOut = signOut(account.name);
+  await page.getByRole("button", { name: "Discard drafts and continue", exact: true }).click();
+  await signingOut;
   await signIn(page, actors.member.email, actors.member.password);
   await expect(page).toHaveURL(/\/messages(?:\?|$)/);
   await page

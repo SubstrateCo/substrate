@@ -269,10 +269,11 @@ test("statements per upload, completion and reply; a reply without files reads n
     body: "",
     attachments: [{ type: "uploaded_file", fileId: uploadId }],
   });
-  // Statements the driver runs, without BEGIN and COMMIT.
+  // Statements the driver runs, without BEGIN and COMMIT. Upload creation includes the workspace
+  // storage quota read, as the shared upload path does.
   expect({
     createUpload: upload.queries.length,
     completeUpload: complete.queries.length,
     replyWithFile: withFile.queries.length - plain.queries.length,
-  }).toEqual({ createUpload: 6, completeUpload: 5, replyWithFile: 4 });
+  }).toEqual({ createUpload: 7, completeUpload: 5, replyWithFile: 4 });
 });

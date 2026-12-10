@@ -40,7 +40,10 @@ const agentApprovalSentence =
  * agents' sentence about turns is replaced by what an assistant gets back.
  */
 export function externalApprovalDescription(description: string) {
-  return `${description.replace(agentApprovalSentence, "")} It waits for your owner: pass the inbox item you work on as itemId to execute, so the request shows in that item's thread. The call returns status approval_pending, your owner approves or declines exactly this call in Substrate, and the result arrives as an inbox item. Do not retry it.`;
+  const adapted = description
+    .replace(agentApprovalSentence, "")
+    .replace(" APPROVAL_PENDING means nothing was removed; wait for the owner's decision.", "");
+  return `${adapted} It waits for your owner: pass the inbox item you work on as itemId to execute, so the request shows in that item's thread. The call returns status approval_pending, your owner approves or declines exactly this call in Substrate, and the result arrives as an inbox item. Do not retry it.`;
 }
 
 /**

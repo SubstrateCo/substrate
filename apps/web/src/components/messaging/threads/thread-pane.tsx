@@ -15,6 +15,7 @@ import {
   AgentWorkNotice,
   AgentWorkSlot,
 } from "@/components/agent-work/conversation/agent-work-slot";
+import { AgentWorkHeader } from "@/components/agent-work/conversation/header-activity";
 import { ConversationTurnTranscript } from "@/components/agent-work/transcript/turn-transcript";
 import {
   pageMessageContext,
@@ -24,8 +25,6 @@ import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageAside } from "@/components/layout/page-layout";
-import { ChannelMeetingAction } from "@/components/meetings/conversation/channel-meeting-action";
-import { threadMeetingTarget } from "@/components/meetings/conversation/meeting-scope";
 import { JumpToLatest } from "@/components/messaging/messages/message-history";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
 import { Button } from "@/components/ui/button";
@@ -78,7 +77,7 @@ export function ThreadPane({
       <div className="border-b pb-2">
         <MessageItem threadRoot message={root} canPost={canPost} context={rootContext} />
       </div>
-      {/* Agents reply in the thread, so their work waits where the reply will appear. */}
+      {/* Keep owner decisions beside the message they answer. */}
       <AgentWorkSlot messageId={root.id} fromAgent={root.authorType === "agent"} />
     </>
   );
@@ -95,14 +94,10 @@ export function ThreadPane({
         />
       ) : (
         <>
-          {!resource.data || empty ? (
+          {!resource.data ? (
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-4">
               <div className="shrink-0">{rootMessage}</div>
-              {!resource.data ? (
-                <MessageLoading label="Loading replies" />
-              ) : (
-                <ContentNotice icon={MessagesSquare} title="No replies yet" />
-              )}
+              <MessageLoading label="Loading replies" />
             </div>
           ) : (
             <MessageList
@@ -113,7 +108,12 @@ export function ThreadPane({
               canPost={canPost}
               previousDate={root?.createdAt}
               onLatestVisibleChange={setLatestVisible}
-              header={rootMessage}
+              header={
+                <>
+                  {rootMessage}
+                  {empty && <ContentNotice icon={MessagesSquare} title="No replies yet" />}
+                </>
+              }
               older={history.older}
               newer={history.newer}
               itemsLabel="replies"
@@ -236,16 +236,7 @@ function ThreadAside({
         }
         actions={
           <>
-            {thread &&
-              conversation.joined &&
-              ["channel", "dm", "group"].includes(conversation.kind) && (
-                <ChannelMeetingAction
-                  organizationId={organizationId}
-                  conversation={conversation}
-                  threadHeader
-                  {...threadMeetingTarget(thread.root)}
-                />
-              )}
+            {activeThreadId && <AgentWorkHeader threadId={activeThreadId} />}
             {activeThreadId && conversation.joined && conversation.kind !== "discussion" && (
               <ThreadFollowAction
                 organizationId={organizationId}

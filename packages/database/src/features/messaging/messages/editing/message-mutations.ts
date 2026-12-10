@@ -17,6 +17,7 @@ import { requireMessage } from "../../access";
 import { requireDiscussionPost, hintDiscussionChange } from "../../discussions";
 import { validateBody } from "../../policy";
 import { messagingMessages } from "../../schema";
+import { trackMessages } from "../analytics";
 import { clearMessageMentions, releaseDeletedMessages } from "./message-release";
 import { setMessageSettled } from "./message-settlement";
 import { transferThreads } from "./thread-transfers";
@@ -28,7 +29,7 @@ const mentionedPeople = (body: string) =>
   );
 
 /** Whether the person in scope owns the agent whose actor wrote a message. */
-async function ownsAgentAuthor(
+export async function ownsAgentAuthor(
   tx: DatabaseExecutor,
   scope: Readonly<SessionIdentity>,
   authorActorEntityId: string,
@@ -108,13 +109,15 @@ export async function mutateMessageAs(
   }
   const messageIds = changed.map(({ id }) => id);
   const referenced = await clearMessageMentions(tx, messageIds);
+  let referencedAgentIds: string[] = [];
   if (deleting) {
     await releaseDeletedMessages(tx, messageIds);
   } else {
-    const { work } = await applyMessageEffects(context, scope, updated, conversation, {
+    const effects = await applyMessageEffects(context, scope, updated, conversation, {
       delivery: false,
     });
-    referenced.push(...work);
+    referenced.push(...effects.work);
+    referencedAgentIds = effects.referencedAgentIds;
     // An edit alerts only the people it newly mentions. Its own event key keeps the alert
     // when they already have one for this message.
     const before = new Set(mentionedPeople(message.body));
@@ -134,6 +137,9 @@ export async function mutateMessageAs(
       );
   }
   // A deleted root names its thread, whose replies it deleted too.
+  trackMessages(context, deleting ? "message_deleted" : "message_edited", changed, conversation, {
+    referencedAgentIds,
+  });
   context.effects.hint({
     audience: realtimeKeys.conversation(conversation.id),
     domain: "messaging",

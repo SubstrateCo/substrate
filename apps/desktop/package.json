@@ -1,6 +1,6 @@
 {
   "name": "@substrate/desktop",
-  "version": "0.1.48",
+  "version": "0.1.55",
   "private": true,
   "description": "The connected Substrate desktop workspace",
   "author": "Substrate",
@@ -86,6 +86,8 @@
     "mac": {
       "icon": "assets/icon.icns",
       "category": "public.app-category.productivity",
+      "entitlements": "assets/entitlements.mac.plist",
+      "entitlementsInherit": "assets/entitlements.mac.plist",
       "extendInfo": {
         "NSCameraUsageDescription": "Use your camera in Substrate meetings.",
         "NSMicrophoneUsageDescription": "Use your microphone in Substrate meetings."

@@ -22,11 +22,15 @@ const f = setupDatabase();
 const base = "https://api.example.test/mcp/a/";
 const clientId = "https://chatgpt.example.com/oauth/client.json";
 
-async function dots(userId = "alice", provider: "openai_dots" | "muse" = "openai_dots") {
+async function dots(
+  userId = "alice",
+  provider: "openai_dots" | "muse" = "openai_dots",
+  name: string = provider,
+) {
   await f.verifyEmails();
   const created = await assistantSettings(f.db, userId, f.orgA).create({
     provider,
-    name: "Dots",
+    name,
   });
   const identifier = `${base}${created.id}`;
   await ensureExternalOAuthResource(f.db, { assistantId: created.id, identifier });
@@ -154,7 +158,7 @@ test("only the owner's live OAuth assistant can be consented to", async () => {
 
 test("disconnect refuses tokens and ends this assistant's grants, but not another's", async () => {
   const assistant = await dots();
-  const other = await dots();
+  const other = await dots("alice", "openai_dots", "Other Dots");
   await client();
   await recordExternalOAuthConsent(f.db, {
     userId: "alice",

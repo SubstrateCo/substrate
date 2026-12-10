@@ -76,7 +76,7 @@ export function ConversationActionsMenu({
 }
 
 /** The conversation's own actions, for any menu that shows them. */
-export function ConversationActionItems({
+function ConversationActionItems({
   kit = dropdownMenuKit,
   leaveLabel = "Leave conversation",
   deleteLabel,

@@ -1,9 +1,81 @@
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
+import { ActorRepositories } from "../../repositories";
 import { setupDatabase } from "../../testing/database/database";
+import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
+
+test("project field updates with unchanged labels use one access boundary within seven queries", async () => {
+  const r = f.forActor(f.alice);
+  const project = await r.projects.create({
+    name: "Labels",
+    taskLabels: [{ name: "Bug", color: "#ef4444" }],
+  });
+  const { db, queries } = recordQueries();
+  const repos = new ActorRepositories(db, { organizationId: f.orgA, actorEntityId: f.alice });
+  const updated = await repos.transaction((tx) =>
+    tx.projects.update(project.entityId, {
+      name: "Renamed",
+      description: "New scope",
+      taskLabelChanges: { update: [{ id: project.taskLabels[0]!.id, name: "Bug" }] },
+    }),
+  );
+  expect(updated.result).toMatchObject({
+    name: "Renamed",
+    description: "New scope",
+    taskLabels: project.taskLabels,
+  });
+  expect(updated.hints.length).toBeGreaterThan(0);
+  expect(queries.length).toBeLessThanOrEqual(7);
+
+  queries.length = 0;
+  const unchanged = await repos.transaction((tx) =>
+    tx.projects.update(project.entityId, {
+      name: "Renamed",
+      description: "New scope",
+      taskLabelChanges: { update: [{ id: project.taskLabels[0]!.id, name: "Bug" }] },
+    }),
+  );
+  expect(unchanged.result).toMatchObject(updated.result);
+  expect(unchanged.hints).toEqual([]);
+  expect(queries.length).toBeLessThanOrEqual(7);
+});
+
+test("project fields, labels and task label removals roll back together", async () => {
+  const r = f.forActor(f.alice);
+  const project = await r.projects.create({
+    name: "Labels",
+    description: "Original scope",
+    taskLabels: [{ name: "Bug", color: "#ef4444" }],
+  });
+  const labelId = project.taskLabels[0]!.id;
+  const task = await r.tasks.create({
+    projectEntityId: project.entityId,
+    title: "Fix it",
+    labelIds: [labelId],
+  });
+  const abort = new Error("Abort project update");
+  expect(
+    await rejection(
+      r.transaction(async (tx) => {
+        await tx.projects.update(project.entityId, {
+          name: "Renamed",
+          description: "New scope",
+          taskLabelChanges: { remove: [labelId] },
+        });
+        throw abort;
+      }),
+    ),
+  ).toBe(abort);
+  expect(await r.projects.get(project.entityId)).toMatchObject({
+    name: project.name,
+    description: project.description,
+    taskLabels: project.taskLabels,
+  });
+  expect((await r.tasks.get(task.entityId)).labelIds).toEqual([labelId]);
+});
 
 test("project labels keep their identity through rename and are removed from archived tasks", async () => {
   const r = f.forActor(f.alice);
@@ -19,11 +91,15 @@ test("project labels keep their identity through rename and are removed from arc
   });
   await r.tasks.setArchived(task.entityId, true);
   const renamed = await r.projects.update(project.entityId, {
-    name: project.name,
-    description: "",
+    name: "Renamed",
+    description: "New scope",
     taskLabelChanges: { update: [{ id: label.id, name: "Defect" }] },
   });
-  expect(renamed.taskLabels).toEqual([{ ...label, name: "Defect" }]);
+  expect(renamed).toMatchObject({
+    name: "Renamed",
+    description: "New scope",
+    taskLabels: [{ ...label, name: "Defect" }],
+  });
   expect((await r.tasks.get(task.entityId)).labelIds).toEqual([label.id]);
   await r.projects.update(project.entityId, {
     name: project.name,

@@ -1,3 +1,4 @@
+import type { AgentAvatarCode } from "../agents/avatar.ts";
 import {
   contactActivityActions,
   contactActivityGroups,
@@ -21,16 +22,9 @@ import {
   taskFieldActivityLabels,
   taskSharedActivityLabels,
 } from "../tasks/activity.ts";
-import type { ActivityEventGroup } from "./groups.ts";
-
-export {
-  eventGroupMeanings,
-  eventGroups,
-  type ActivityEventGroup,
-  type EventGroup,
-} from "./groups.ts";
 import { utcTimestamp } from "../timestamps.ts";
 import { organizationId } from "../workspace.ts";
+import type { ActivityEventGroup } from "./groups.ts";
 import { z } from "zod";
 
 /** Actions that every record type can record. Each domain adds its own next to its records. */
@@ -262,6 +256,8 @@ export type ActivityActor = {
   displayName: string;
   /** A person's picture. Agents have none here. */
   image: string | null;
+  /** The acting agent's avatar, not their owner's picture. */
+  avatar?: AgentAvatarCode | null;
 };
 /** The message an event is about, shown only to readers of its conversation. */
 type ActivitySource = {

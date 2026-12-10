@@ -13,7 +13,11 @@ import type { RuntimeContext } from "../context.ts";
 export const reflectionIdleMs = 5 * 60_000;
 export const reflectionCheckMs = 60_000;
 const reflectionBackoffMs = 30 * 60_000;
-const reflectionUnattendedTurns = 3;
+const reflectionWorkIdleMs = 15 * 60_000;
+const reflectionBackgroundIdleMs = 30 * 60_000;
+const reflectionMaxWaitMs = 2 * 60 * 60_000;
+const reflectionWorkTurns = 3;
+const reflectionBackgroundTurns = 10;
 /** Soft limit: one complete event and its envelope always fit, even when oversized. */
 export const reflectionTranscriptChars = 60_000;
 const reflectInstruction = [
@@ -55,7 +59,7 @@ async function transcript(context: ReviewContext, agentId: string, through: stri
 }
 
 /** A published message's text beyond this is cut: the review needs its gist, not all of it. */
-export const reflectionReplyChars = 4000;
+const reflectionReplyChars = 4000;
 /** Details named per tool in a run's summary, such as the files it read. */
 const toolDetails = 3;
 
@@ -292,7 +296,7 @@ export function createReflection(
           check.readyAt = last.readyAt;
           continue;
         }
-        // Only the turn ends in the range and their attempts' opening tags decide the check.
+        // Classification reads trusted mode and structured evidence, never message or tool text.
         const ends = (
           await context.store.events.finishedForAgent(org, agent.id, { after, through })
         ).map((end) => ({ ...end, ...envelopeKinds(end.opening) }));
@@ -306,13 +310,28 @@ export function createReflection(
         const finished = ends.filter((end) => end.session !== null && end.session !== "memory");
         const newest = finished.at(-1);
         if (!newest) continue;
-        const interactive = finished.some((end) => end.kind === "interactive");
+        // Interactive mode comes from owner-authorized triggers, including answers and assignments.
+        const owner = finished.some((end) => end.kind === "interactive");
+        const work = new Set(
+          finished
+            .filter(
+              (end) =>
+                end.work ||
+                end.status !== "completed" ||
+                end.outcome === "asked" ||
+                end.outcome === "proposed",
+            )
+            .map((end) => end.turnId),
+        ).size;
         const backlog = completed && finished.some((end) => end.createdAt <= completed.reflectedAt);
-        if (!interactive && !backlog && finished.length < reflectionUnattendedTurns) continue;
-        if (now - newest.createdAt < reflectionIdleMs) {
-          check.readyAt = newest.createdAt + reflectionIdleMs;
-          continue;
-        }
+        let idleMs = Infinity;
+        if (owner || backlog) idleMs = reflectionIdleMs;
+        else if (work >= reflectionWorkTurns) idleMs = reflectionWorkIdleMs;
+        else if (new Set(finished.map((end) => end.turnId)).size >= reflectionBackgroundTurns)
+          idleMs = reflectionBackgroundIdleMs;
+        const oldest = Math.min(...finished.map((end) => end.createdAt));
+        check.readyAt = Math.min(newest.createdAt + idleMs, oldest + reflectionMaxWaitMs);
+        if (now < check.readyAt) continue;
         check.readyAt = now + reflectionBackoffMs;
         if (await context.host.submitReflect(org, { userAgentId: agent.id, through }))
           context.changed({ userAgentId: agent.id });

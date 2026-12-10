@@ -51,7 +51,7 @@ test("TURN returns only short-lived ICE values and requests the modern array end
       ],
     });
   });
-  expect(await ice.issue()).toEqual({
+  expect(await ice.issue("org-a")).toEqual({
     username: "short-user",
     iceServers: [
       {
@@ -64,20 +64,22 @@ test("TURN returns only short-lived ICE values and requests the modern array end
   expect(captured).toEqual({
     url: "https://rtc.live.cloudflare.com/v1/turn/keys/key/credentials/generate-ice-servers",
     authorization: "Bearer key-secret",
-    body: { ttl: 86_400 },
+    body: { ttl: 86_400, customIdentifier: "org:org-a" },
   });
 });
 
 test("without TURN configuration the browser gets STUN, not invented relay credentials", async () => {
   const ice = createMeetingIce();
   expect(await ice.issue()).toEqual({ iceServers: [{ urls: ["stun:stun.cloudflare.com:3478"] }] });
-  expect(ice.revoke).toBeUndefined();
+  expect(ice.canRevoke).toBe(false);
+  await rejects(ice.revoke("previously-issued"), /revocation is not configured/);
 });
 
 test("the explicit local SFU test override needs no public ICE server", async () => {
   const ice = createMeetingIce(undefined, undefined, true);
   expect(await ice.issue()).toEqual({ iceServers: [] });
-  expect(ice.revoke).toBeUndefined();
+  expect(ice.canRevoke).toBe(false);
+  await rejects(ice.revoke("previously-issued"), /revocation is not configured/);
 });
 
 for (const status of [204, 404]) {
@@ -87,7 +89,7 @@ for (const status of [204, 404]) {
       captured = { url, init };
       return new Response(null, { status });
     });
-    await ice.revoke!("user/with space");
+    await ice.revoke("user/with space");
     expect(captured?.url).toBe(
       "https://rtc.live.cloudflare.com/v1/turn/keys/key/credentials/user%2Fwith%20space/revoke",
     );
@@ -107,7 +109,7 @@ test("TURN revoke failures remain retryable and never expose provider details", 
       async () => new Response("private", { status }),
     );
     await rejects(
-      ice.revoke!("user"),
+      ice.revoke("user"),
       (error: Error) =>
         error instanceof ServiceError &&
         error.code === "CONFLICT" &&
@@ -117,5 +119,5 @@ test("TURN revoke failures remain retryable and never expose provider details", 
   const ice = createMeetingIce({ keyId: "key", apiToken: "secret" }, async () => {
     throw new TypeError("private network details");
   });
-  await rejects(ice.revoke!("user"), ServiceError);
+  await rejects(ice.revoke("user"), ServiceError);
 });

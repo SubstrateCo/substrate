@@ -16,7 +16,7 @@ import { ResourceBoundary } from "@/components/feedback/states/resource-boundary
 import { FormTextField } from "@/components/forms/form-text-field";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
 import { Property, PropertyList, RecordSection } from "@/components/layout/record-section";
-import { RecordActivity } from "@/components/records/detail/record-activity";
+import { RecordActivity } from "@/components/records/activity/record-activity";
 import {
   RecordDetailLayout,
   RecordDetailLoading,

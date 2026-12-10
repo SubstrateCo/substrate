@@ -35,6 +35,7 @@ async function started(emails = ["bob@example.com"]) {
   // Budgets here are for a call after its start rings end; pending rings widen the member scope.
   await f.db.delete(meetingRings).where(eq(meetingRings.callId, joined.snapshot.call!.id));
   return {
+    sources: { microphone: false, camera: false, screen: false },
     organizationId: f.orgA,
     conversationId: channel.id,
     callId: joined.snapshot.call!.id,

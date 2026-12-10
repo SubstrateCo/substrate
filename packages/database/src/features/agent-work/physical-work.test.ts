@@ -48,7 +48,7 @@ test("a probed reconciliation still claims, adopts, sweeps and returns leased wo
     claimed.result.turns.map(({ turn }) => turn.id),
   );
 
-  const homeless = await hostFixture(f);
+  const homeless = await hostFixture(f, "Homeless");
   await homeless.alice.sendMessage(homeless.dm.id, "Adopt me");
   await f.db
     .update(userAgents)
@@ -62,7 +62,7 @@ test("a probed reconciliation still claims, adopts, sweeps and returns leased wo
     .where(eq(userAgents.id, homeless.agent.agentId));
   expect(agent!.home).toBe(homeless.identity.deviceId);
 
-  const moved = await hostFixture(f);
+  const moved = await hostFixture(f, "Moved");
   await moved.alice.sendMessage(moved.dm.id, "Move me");
   const [lost] = await moved.claim();
   const desktop = await registerDevice(f.db, "alice", {

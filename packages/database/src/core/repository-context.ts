@@ -8,7 +8,7 @@ import { AccessDeniedError, AppDisabledError, ConflictError, ValidationError } f
 import { activeActorCondition, permissionActorEntityId } from "./actors/access";
 import { actors } from "./actors/schema";
 import { requireAppsEnabled } from "./apps/access";
-import { effectExecutor, effectsFor, type RepositoryEffects } from "./effects";
+import { collectedEffects, effectExecutor, effectsFor, type RepositoryEffects } from "./effects";
 import { accessContainerOn } from "./entities/header";
 import { rootEntityValues } from "./entities/identity";
 import { entities } from "./entities/schema";
@@ -76,9 +76,9 @@ export class RepositoryContext {
   constructor(
     readonly db: DatabaseExecutor,
     scope: ActorScope & Partial<Pick<WorkspaceScope, "userId" | "admin">>,
-    effects?: RepositoryEffects,
+    private readonly collector: RepositoryEffects | null = effectsFor(db),
   ) {
-    this.db = effects ? effectExecutor(db, effects) : db;
+    this.db = collector === null ? db : effectExecutor(db, collector);
     this.scope = Object.freeze({
       ...scope,
       organizationId: scope.organizationId,
@@ -86,9 +86,18 @@ export class RepositoryContext {
     });
   }
 
+  static forRead(db: DatabaseExecutor, scope: RepositoryContext["scope"]) {
+    return new RepositoryContext(db, scope, null);
+  }
+
+  /** Session composition selects read scope or the current committed write's collector once. */
+  static forExecutor(db: DatabaseExecutor, scope: RepositoryContext["scope"]) {
+    return new RepositoryContext(db, scope, collectedEffects(db) ?? null);
+  }
+
   /** The same context, for a tool call of one live agent turn. */
   forTurn(turnId: string, toolCall?: ActorScope["toolCall"]) {
-    return new RepositoryContext(this.db, { ...this.scope, turnId, toolCall });
+    return new RepositoryContext(this.db, { ...this.scope, turnId, toolCall }, this.collector);
   }
 
   private headerValues(header: EntityHeader) {
@@ -101,12 +110,20 @@ export class RepositoryContext {
   }
 
   get effects() {
-    return effectsFor(this.db);
+    return this.writeEffects();
+  }
+
+  private writeEffects() {
+    if (this.collector === null)
+      throw new Error("A read context cannot perform repository writes.");
+    return this.collector;
   }
 
   async transaction<T>(work: (context: RepositoryContext) => Promise<T>) {
     if (is(this.db, PgTransaction)) return work(this);
-    return this.db.transaction((tx) => work(new RepositoryContext(tx, this.scope)));
+    return this.db.transaction((tx) =>
+      work(new RepositoryContext(tx, this.scope, this.collector === null ? null : effectsFor(tx))),
+    );
   }
 
   private activeActor(actorEntityId: string) {
@@ -229,6 +246,7 @@ export class RepositoryContext {
     minimum: Minimum,
     options: AccessOptions = {},
   ): Promise<AuthorizedAccess<Minimum>[]> {
+    this.writeEffects();
     const rows = await this.readAccess(entityIds, minimum, options);
     await this.claimContainers(
       new Map(rows.map((row) => [row.entity.accessEntityId, row.accessVersion])),
@@ -243,12 +261,14 @@ export class RepositoryContext {
    * that check makes the claim fail.
    */
   async claimRoot(access: AuthorizedAccess<PermissionLevel>) {
+    this.writeEffects();
     if (access.entity.accessEntityId !== access.entity.entityId) throw new AccessDeniedError();
     await this.claimContainers(new Map([[access.entity.entityId, access.entity.accessVersion]]));
   }
 
   /** Cleanup authority is not a content grant and cannot be passed as AuthorizedAccess. */
   async requireResourceManagement(entityId: string, type: ManagedResourceType) {
+    this.writeEffects();
     await this.requireOrganizationAdmin({ human: true });
     const [entity] = await this.db
       .select()
@@ -320,6 +340,7 @@ export class RepositoryContext {
   }
 
   async createEntity(entityType: EntityType, header: EntityHeader = {}) {
+    this.writeEffects();
     await requireAppsEnabled(this, requiredAppsForEntityType(entityType));
     await this.requireActiveActor();
     const [entity] = await this.db
@@ -354,6 +375,7 @@ export class RepositoryContext {
     parent: AuthorizedAccess<"edit">,
     headers: EntityHeader[],
   ) {
+    this.writeEffects();
     const rule: RecordType = recordTypes[entityType];
     if (rule.parent !== parent.entity.entityType)
       throw new ValidationError(`A ${entityType} cannot belong to a ${parent.entity.entityType}.`);
@@ -405,6 +427,7 @@ export class RepositoryContext {
 
   /** Changes the header fields that are set and marks the entity as updated. */
   async updateHeader(entityId: string, header: EntityHeader, aspects: RecordAspect[] = ["detail"]) {
+    this.writeEffects();
     const [record] = await this.db
       .update(entities)
       // Drizzle leaves out fields that are undefined, so only the supplied ones change.

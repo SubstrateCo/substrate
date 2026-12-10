@@ -1,10 +1,9 @@
 import { success } from "@substrate/contracts/result";
 
-import { createApp as createApplication } from "./app";
-import { appFixture } from "./test-support";
+import { appFixture, createClientApp } from "./test-support";
 import { describe, expect, test } from "bun:test";
 
-const createApp = () => createApplication(appFixture());
+const createApp = () => createClientApp(appFixture());
 
 test("health check reports that the server is up without caching", async () => {
   const response = await createApp().request("/health");
@@ -114,7 +113,7 @@ describe.each(["/api/v1", "/api/mobile"])("%s product API", (prefix) => {
   test("trusted preview origins can preflight PATCH app settings", async () => {
     const dependencies = appFixture();
     dependencies.trustedOrigins.push("http://localhost:8081");
-    const response = await createApplication(dependencies).request(`${prefix}/organizations/apps`, {
+    const response = await createClientApp(dependencies).request(`${prefix}/organizations/apps`, {
       method: "OPTIONS",
       headers: {
         Origin: "http://localhost:8081",
@@ -131,13 +130,31 @@ describe.each(["/api/v1", "/api/mobile"])("%s product API", (prefix) => {
     );
   });
 
+  test.each([
+    "/notifications/push/subscription",
+    "/meetings/partytracks/sessions/session/renegotiate",
+  ])("trusted origins can preflight PUT %s", async (path) => {
+    const response = await createApp().request(`${prefix}${path}`, {
+      method: "OPTIONS",
+      headers: {
+        Origin: "http://localhost:3000",
+        "Access-Control-Request-Method": "PUT",
+        "Access-Control-Request-Headers": "content-type",
+      },
+    });
+    expect(response.status).toBe(204);
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("http://localhost:3000");
+    expect(response.headers.get("Access-Control-Allow-Credentials")).toBe("true");
+    expect(response.headers.get("Access-Control-Allow-Methods")?.split(",")).toContain("PUT");
+  });
+
   test("large results are compressed for clients that accept it, and small ones are sent as they are", async () => {
     const dependencies = appFixture();
     const person = { userId: "user", name: "A member", email: "member@example.com", image: null };
     let people = Array.from({ length: 100 }, () => person);
     dependencies.services.organizations.people = async () => success(people);
     const read = () =>
-      createApplication(dependencies).request(`${prefix}/organizations/people?organizationId=org`, {
+      createClientApp(dependencies).request(`${prefix}/organizations/people?organizationId=org`, {
         headers: { "Accept-Encoding": "gzip" },
       });
     const large = await read();
@@ -160,7 +177,7 @@ describe.each(["/api/v1", "/api/mobile"])("%s product API", (prefix) => {
 });
 
 test("sign-out tells the browser to clear its cache, other auth responses do not", async () => {
-  const app = createApplication({
+  const app = createClientApp({
     ...appFixture(),
     auth: { handler: async () => Response.json({ success: true }) },
   });

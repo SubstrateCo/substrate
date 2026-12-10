@@ -1,5 +1,4 @@
-import { createApp } from "../../app";
-import { appFixture, createTestScopes, scopeFixture } from "../../test-support";
+import { appFixture, createClientApp, createTestScopes, scopeFixture } from "../../test-support";
 import { expect, test } from "bun:test";
 
 test("attention uses the verified account without requiring an active workspace", async () => {
@@ -24,7 +23,7 @@ test("attention uses the verified account without requiring an active workspace"
       }),
     },
   });
-  const response = await createApp(deps).request("/api/v1/attention?userId=another-person");
+  const response = await createClientApp(deps).request("/api/v1/attention?userId=another-person");
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({
     success: true,
@@ -49,7 +48,7 @@ test("focus lists the requested workspace and needs one", async () => {
       },
     },
   });
-  const app = createApp(deps);
+  const app = createClientApp(deps);
   expect((await app.request("/api/v1/attention/focus")).status).toBe(400);
   expect(sessions).toEqual([]);
   const response = await app.request(
@@ -89,7 +88,7 @@ test("agent alerts use the verified account without requiring an active workspac
       }),
     },
   });
-  const response = await createApp(deps).request(
+  const response = await createClientApp(deps).request(
     "/api/v1/attention/agent-alerts?userId=another-person",
   );
   expect(response.status).toBe(200);
@@ -113,7 +112,7 @@ for (const path of ["/api/v1/attention", "/api/v1/attention/agent-alerts"])
       };
       deps.services.attention.summary = unreachable;
       deps.services.attention.agentAlerts = unreachable;
-      const response = await createApp(deps).request(path);
+      const response = await createClientApp(deps).request(path);
       expect(response.status).toBe(verified ? 401 : 403);
     });
   }

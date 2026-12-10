@@ -11,14 +11,18 @@ export function useConversationDrag(
   conversationId: string,
   sectionId: string | null,
   label: string,
+  recent = false,
 ) {
-  const { setNodeRef, listeners, isDragging } = useDraggable({ id: conversationId });
+  const { setNodeRef, listeners, isDragging } = useDraggable({
+    id: recent ? `recent:${conversationId}` : conversationId,
+    data: { conversationId },
+  });
   const data: RowData = { sectionId, label, rowId: conversationId };
-  // A conversation shows in Recent conversations or in its section, so each drop target names its
-  // list too.
+  // Recent rows are shortcuts, not places where the person can reorder a section.
   const { setNodeRef: setDropRef } = useDroppable({
     id: `row:${label}:${conversationId}`,
     data,
+    disabled: recent,
   });
   const ref = useCallback(
     (node: HTMLElement | null) => {

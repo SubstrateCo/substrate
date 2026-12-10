@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
 import { cameraQuality } from "../media/demand";
 import type { CameraQuality } from "../media/types";
+import { stageLimit, updateStageRoster, type StageRoster } from "./stage-roster";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -166,7 +167,7 @@ function MeetingParticipantTile({
 }
 
 export function MeetingStage({
-  participants,
+  participants: allParticipants,
   screenShare,
   onVisibleParticipantsChange,
 }: {
@@ -177,6 +178,22 @@ export function MeetingStage({
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const [bounds, setBounds] = useState({ width: 0, height: 0, gap: 0 });
+  const [roster, setRoster] = useState<StageRoster>({ ids: [], activity: {}, speaking: [] });
+  const limit = stageLimit(bounds.width, Boolean(screenShare));
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- Roster changes preserve tile positions across speaker and membership changes.
+    setRoster((previous) => {
+      const next = updateStageRoster(previous, allParticipants, limit, focusedId, Date.now());
+      return JSON.stringify(previous) === JSON.stringify(next) ? previous : next;
+    });
+  }, [allParticipants, limit, focusedId]);
+  const stageIds = roster.ids.length
+    ? roster.ids
+    : allParticipants.slice(0, limit).map((participant) => participant.id);
+  const participants = stageIds.flatMap((id) => {
+    const participant = allParticipants.find((item) => item.id === id);
+    return participant ? [participant] : [];
+  });
   useEffect(() => {
     if (!viewport) return;
     const observer = new ResizeObserver(([entry]) => {
@@ -258,6 +275,12 @@ export function MeetingStage({
   const filmstripTileWidth = videoWidth(Math.max(0, filmstripHeight - filmstripPadding));
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden p-3 sm:p-4">
+      {allParticipants.length > participants.length && (
+        <p role="status" className="text-xs text-muted-foreground">
+          Showing {participants.length} of {allParticipants.length} participants. Open Participants
+          to see everyone.
+        </p>
+      )}
       <div ref={setViewport} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden">
         {staged ? (
           <>

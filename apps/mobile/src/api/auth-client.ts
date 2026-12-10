@@ -2,8 +2,8 @@ import { ac, roles } from "@substrate/contracts/auth/permissions";
 
 import { Platform } from "react-native";
 
+import { mobileCompatibility } from "./compatibility";
 import { apiURL, mobileScheme, mobileOrigin } from "./config";
-import { nativeFetch } from "./native-fetch";
 import { expoClient } from "@better-auth/expo/client";
 import { organizationClient } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
@@ -22,7 +22,7 @@ export const authClient = createAuthClient({
     }),
   ],
   fetchOptions: {
-    customFetchImpl: Platform.OS === "web" ? globalThis.fetch : nativeFetch,
+    customFetchImpl: mobileCompatibility.fetch,
     redirect: "error",
     credentials: Platform.OS === "web" ? "include" : "omit",
     headers: Platform.OS === "web" ? undefined : { Origin: mobileOrigin },

@@ -40,6 +40,7 @@ async function joinedPair() {
   const bob = await meetings("bob").join(conversationId);
   const callId = alice.snapshot.call!.id;
   const aliceInput = {
+    sources: { microphone: false, camera: false, screen: false },
     organizationId: fixture.orgA,
     conversationId,
     callId,
@@ -119,7 +120,12 @@ test("multi-track publish, subscribe, and close stay bounded without per-track S
   );
   expect(pubReserve.result.allocations).toHaveLength(3);
   expect(pubReserve.statements).toBeLessThanOrEqual(15);
-  await meetings().attachSession(a.connectionId, pubReserve.result.operationId, "publisher");
+  await meetings().attachSession(
+    a.connectionId,
+    pubReserve.result.operationId,
+    "publisher",
+    "test",
+  );
   const pubFinish = await measureDatabaseWork(() =>
     meetings().finish(
       a,
@@ -137,7 +143,12 @@ test("multi-track publish, subscribe, and close stay bounded without per-track S
   expect(subReserve.result.allocations).toHaveLength(3);
   expect(subReserve.result.sources.every((source) => source.sessionId === "publisher")).toBe(true);
   expect(subReserve.statements).toBeLessThanOrEqual(15);
-  await meetings("bob").attachSession(b.connectionId, subReserve.result.operationId, "receiver");
+  await meetings("bob").attachSession(
+    b.connectionId,
+    subReserve.result.operationId,
+    "receiver",
+    "test",
+  );
   const subFinish = await measureDatabaseWork(() =>
     meetings("bob").finish(
       b,
@@ -217,12 +228,12 @@ test("quality reserves only active owned camera subscriptions and releases witho
     sessionDescription: { type: "offer", sdp: "camera" },
     tracks: [{ kind: "video", mid: "0" }],
   });
-  await meetings().attachSession(a.connectionId, published.operationId, "publisher");
+  await meetings().attachSession(a.connectionId, published.operationId, "publisher", "test");
   const cameraId = published.allocations[0]!.id;
   await meetings().finish(a, published.operationId, [{ id: cameraId, mid: "0" }], false);
   const subscribed = await meetings("bob").reserve(b, "subscribe", { ...b, trackIds: [cameraId] });
   const id = subscribed.allocations[0]!.id;
-  await meetings("bob").attachSession(b.connectionId, subscribed.operationId, "receiver");
+  await meetings("bob").attachSession(b.connectionId, subscribed.operationId, "receiver", "test");
   await meetings("bob").finish(b, subscribed.operationId, [{ id, mid: "7" }], true, "receive");
   expect(
     await rejection(meetings("bob").reserve(b, "quality", undefined, "receive", [id])),
@@ -397,10 +408,10 @@ test("demand withdrawal fences both the publication and its subscription", async
   });
   const published = await publication(a);
   const trackId = published.allocations[0]!.id;
-  await meetings().attachSession(a.connectionId, published.operationId, "publisher");
+  await meetings().attachSession(a.connectionId, published.operationId, "publisher", "test");
   await meetings().finish(a, published.operationId, [{ id: trackId, mid: "0" }], false);
   const subscription = await meetings("bob").reserve(b, "subscribe", { ...b, trackIds: [trackId] });
-  await meetings("bob").attachSession(b.connectionId, subscription.operationId, "receiver");
+  await meetings("bob").attachSession(b.connectionId, subscription.operationId, "receiver", "test");
   await meetings("bob").finish(
     b,
     subscription.operationId,
@@ -432,7 +443,12 @@ test("host end wins over in-flight allocation completion and keeps provider clea
     demands: [{ participantId: a.participantId, kind: "audio" }],
   });
   const reserved = await publication(a);
-  await meetings().attachSession(a.connectionId, reserved.operationId, "late-provider-session");
+  await meetings().attachSession(
+    a.connectionId,
+    reserved.operationId,
+    "late-provider-session",
+    "test",
+  );
   await meetings().end(a);
   expect(
     await rejection(
@@ -526,7 +542,7 @@ test("deleting a channel retains revoked provider sessions for cleanup", async (
     demands: [{ participantId: a.participantId, kind: "audio" }],
   });
   const reserved = await publication(a);
-  await meetings().attachSession(a.connectionId, reserved.operationId, "retained-session");
+  await meetings().attachSession(a.connectionId, reserved.operationId, "retained-session", "test");
   await fixture.db
     .delete(messagingConversations)
     .where(eq(messagingConversations.id, a.conversationId));
@@ -550,11 +566,16 @@ test("deleting a channel retains revoked provider sessions for cleanup", async (
 test("send and receive handles bind distinct SFU sessions and reject the wrong direction", async () => {
   const { a } = await joinedPair();
   const send = await meetings().reserve(a, "connect", undefined, "send");
-  await meetings().attachSession(send.connection.id, send.operationId, "send-session");
+  await meetings().attachSession(send.connection.id, send.operationId, "send-session", "test");
   await meetings().finish(a, send.operationId, [], false, "send");
   const receive = await meetings().reserve(a, "connect", undefined, "receive");
   expect(receive.connection.id).not.toBe(send.connection.id);
-  await meetings().attachSession(receive.connection.id, receive.operationId, "receive-session");
+  await meetings().attachSession(
+    receive.connection.id,
+    receive.operationId,
+    "receive-session",
+    "test",
+  );
   await meetings().finish(
     { ...a, connectionId: receive.connection.id },
     receive.operationId,
@@ -589,7 +610,7 @@ test("new demand cannot revive an allocation fenced while its provider request w
   };
   await meetings("bob").heartbeat(ready);
   const reserved = await publication(a);
-  await meetings().attachSession(a.connectionId, reserved.operationId, "uncertain-session");
+  await meetings().attachSession(a.connectionId, reserved.operationId, "uncertain-session", "test");
   await meetings("bob").heartbeat({ ...ready, demands: [] });
   await meetings("bob").heartbeat(ready);
   expect(
@@ -620,7 +641,12 @@ test("discard and failed allocation retire only their connection generation, not
   const { a, b } = await joinedPair();
   const receiver = await meetings().reserve(a, "connect", undefined, "receive");
   const receiveInput = { ...a, connectionId: receiver.connection.id };
-  await meetings().attachSession(receiver.connection.id, receiver.operationId, "healthy-receiver");
+  await meetings().attachSession(
+    receiver.connection.id,
+    receiver.operationId,
+    "healthy-receiver",
+    "test",
+  );
   await meetings().finish(receiveInput, receiver.operationId, [], false, "receive");
   await meetings("bob").heartbeat({
     ...b,
@@ -630,7 +656,7 @@ test("discard and failed allocation retire only their connection generation, not
     demands: [{ participantId: a.participantId, kind: "audio" }],
   });
   const failed = await publication(a);
-  await meetings().attachSession(a.connectionId, failed.operationId, "uncertain-sender");
+  await meetings().attachSession(a.connectionId, failed.operationId, "uncertain-sender", "test");
   await meetings().fail(a.connectionId, failed.operationId);
   const work = await meetingCleanupWork(fixture.db, a.connectionId);
   expect(work[0]?.connection).toMatchObject({
@@ -640,7 +666,12 @@ test("discard and failed allocation retire only their connection generation, not
   expect(work[0]?.connection.retiredAt).toBeInstanceOf(Date);
   const replacement = await meetings().reserve(a, "connect", undefined, "send");
   const newSend = { ...a, connectionId: replacement.connection.id };
-  await meetings().attachSession(newSend.connectionId, replacement.operationId, "fresh-sender");
+  await meetings().attachSession(
+    newSend.connectionId,
+    replacement.operationId,
+    "fresh-sender",
+    "test",
+  );
   await meetings().finish(newSend, replacement.operationId, [], false);
   await finishMeetingCleanup(fixture.db, a.connectionId, [], true);
   const connections = await fixture.db
@@ -676,7 +707,7 @@ test("a closing publication cannot be replaced until provider cleanup confirms c
     demands: [{ participantId: a.participantId, kind: "audio" }],
   });
   const reserved = await publication(a);
-  await meetings().attachSession(a.connectionId, reserved.operationId, "publisher");
+  await meetings().attachSession(a.connectionId, reserved.operationId, "publisher", "test");
   const trackId = reserved.allocations[0]!.id;
   await meetings().finish(a, reserved.operationId, [{ id: trackId, mid: "0" }], false);
   const close = { ...a, direction: "send" as const, trackIds: [trackId] };
@@ -732,7 +763,12 @@ test("receive replacement requires fresh readiness but reports recoverable state
   });
   const published = await publication(a);
   const trackId = published.allocations[0]!.id;
-  await meetings().attachSession(a.connectionId, published.operationId, "healthy-publisher");
+  await meetings().attachSession(
+    a.connectionId,
+    published.operationId,
+    "healthy-publisher",
+    "test",
+  );
   await meetings().finish(a, published.operationId, [{ id: trackId, mid: "0" }], false);
   await meetings("bob").discard({ ...b, direction: "receive" });
   expect(
@@ -764,6 +800,7 @@ test("receive replacement requires fresh readiness but reports recoverable state
     current.connectionId,
     subscribed.operationId,
     "replacement-receiver",
+    "test",
   );
   await meetings("bob").finish(
     current,
@@ -792,6 +829,7 @@ test("snapshot revisions grow with every call change and never run ahead of the 
   expect(joined).toBeGreaterThan(alice.snapshot.call!.revision!);
   expect(joined).toBe(await version());
   const input = {
+    sources: { microphone: false, camera: false, screen: false },
     organizationId: fixture.orgA,
     conversationId,
     callId: alice.snapshot.call!.id,
@@ -858,7 +896,7 @@ test("a withheld publication is listed and pullable only after its own publisher
     true,
   );
   const trackId = reserved.allocations[0]!.id;
-  await meetings().attachSession(a.connectionId, reserved.operationId, "publisher");
+  await meetings().attachSession(a.connectionId, reserved.operationId, "publisher", "test");
   await meetings().finish(a, reserved.operationId, [{ id: trackId, mid: "0" }], false);
   const pull = [{ sessionId: "publisher", trackName: "mic" }];
   const hidden = await meetings("bob").snapshot(a.conversationId);

@@ -71,3 +71,24 @@ test("a context outside a session lists and opens nothing once its actor is disa
     AccessDeniedError,
   );
 });
+
+test("an explicit read context reads records but cannot create them, also inside a transaction", async () => {
+  const project = await f.forActor(f.alice).projects.create({ name: "Readable" });
+  const context = RepositoryContext.forRead(f.db, {
+    organizationId: f.orgA,
+    actorEntityId: f.alice,
+  });
+  expect((await context.requireAccess(project.entityId, "view")).entity.entityId).toBe(
+    project.entityId,
+  );
+  const before = await f.db.select({ id: entities.entityId }).from(entities);
+  for (const create of [
+    () => context.createEntity("project"),
+    () => context.transaction((tx) => tx.createEntity("project")),
+  ]) {
+    expect((await rejection(create())).message).toBe(
+      "A read context cannot perform repository writes.",
+    );
+  }
+  expect(await f.db.select({ id: entities.entityId }).from(entities)).toEqual(before);
+});

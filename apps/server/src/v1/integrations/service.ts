@@ -12,7 +12,10 @@ export function createIntegrationService(deps: {
 }) {
   return {
     createGoogleLinkTicket(scope: IdentityScope, product: GoogleProduct) {
-      return serviceResult(() => deps.googleLink.create(scope.session.session, product));
+      return serviceResult(() => deps.googleLink.create(scope.session.session, product, "desktop"));
+    },
+    createBrowserGoogleLinkTicket(scope: IdentityScope, product: GoogleProduct) {
+      return serviceResult(() => deps.googleLink.create(scope.session.session, product, "web"));
     },
     startGoogleLink(ticket: string) {
       return deps.googleLink.start(ticket);

@@ -12,6 +12,7 @@ import {
 } from "./inbox-model";
 import { InboxUpdateRow } from "./inbox-updates";
 import { AttentionEntryBody } from "@/components/agent-work/attention/attention-entry-body";
+import { Routines } from "@/components/agent-work/routines/routines";
 import { entityKinds } from "@/components/context/entity-kinds";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
@@ -327,20 +328,8 @@ export function FocusDetail({
   if (item.kind === "routine") {
     const routine = item.routine;
     return (
-      <InboxDetail
-        title={routine.name}
-        label="Routine approval needed"
-        context={routine.agent.name}
-        onBack={onBack}
-      >
-        <p className="text-sm text-muted-foreground">
-          {routine.agent.name} changed this routine. It runs again after you approve it.
-        </p>
-        <Button variant="outline" size="sm" className="justify-self-start" asChild>
-          <Link {...agentLink(organizationId, routine.agent.id, { section: "routines" })}>
-            Review routine <ArrowUpRight aria-hidden="true" />
-          </Link>
-        </Button>
+      <InboxDetail label="Routine approval needed" context={routine.agent.name} onBack={onBack}>
+        <Routines agentId={routine.agent.id} name={routine.agent.name} selectedId={routine.id} />
       </InboxDetail>
     );
   }
@@ -406,7 +395,7 @@ function InboxDetail({
   onBack,
   children,
 }: {
-  title: string;
+  title?: string;
   label: string;
   context?: ReactNode;
   onBack: () => void;
@@ -426,9 +415,11 @@ function InboxDetail({
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 md:px-8">
         <div className="mx-auto grid w-full max-w-2xl content-start gap-6">
           <div className="space-y-2">
-            <Heading level={2} variant="record">
-              {title}
-            </Heading>
+            {title && (
+              <Heading level={2} variant="record">
+                {title}
+              </Heading>
+            )}
             {context && <div className="text-xs text-muted-foreground">{context}</div>}
           </div>
           {children}

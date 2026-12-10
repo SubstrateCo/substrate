@@ -2,8 +2,7 @@ import type { JsonValue } from "@substrate/contracts/json";
 import { defaultPresencePreferences } from "@substrate/contracts/presence";
 import { AccessDeniedError } from "@substrate/database";
 
-import { createApp } from "../../app";
-import { appFixture, createTestScopes, scopeFixture } from "../../test-support";
+import { appFixture, createClientApp, createTestScopes, scopeFixture } from "../../test-support";
 import { expect, test } from "bun:test";
 
 const patch = (body: JsonValue, origin = "http://localhost:3000") => ({
@@ -23,7 +22,7 @@ test("presence API resolves workspace from query or body and never accepts calle
     calls.push({ organizationId: scope.organizationId, input });
     return { success: true, data: { preferences: { ...defaultPresencePreferences, ...input } } };
   };
-  const app = createApp(deps);
+  const app = createClientApp(deps);
   const read = await app.request("/api/v1/presence/preferences?organizationId=org");
   expect(read.status).toBe(200);
   expect(await read.json()).toEqual({
@@ -66,7 +65,7 @@ test("the call API takes one actor in the caller's workspace and nothing else", 
     calls.push({ organizationId: scope.organizationId, input });
     return { success: true, data: { inCall: false } };
   };
-  const app = createApp(deps);
+  const app = createClientApp(deps);
   const actorId = crypto.randomUUID();
   const read = await app.request(`/api/v1/presence/call?organizationId=org&actorId=${actorId}`);
   expect(await read.json()).toEqual({ success: true, data: { inCall: false } });
@@ -92,7 +91,7 @@ test("presence preferences require verified membership and a trusted mutation or
   };
   expect(
     (
-      await createApp(deps).request(
+      await createClientApp(deps).request(
         "/api/v1/presence/preferences",
         patch({ sharing: false }, "https://attacker.example"),
       )
@@ -104,7 +103,7 @@ test("presence preferences require verified membership and a trusted mutation or
       getActiveMemberRole: async () => ({ role: "owner" }),
     },
   });
-  expect((await createApp(deps).request("/api/v1/presence/preferences")).status).toBe(401);
+  expect((await createClientApp(deps).request("/api/v1/presence/preferences")).status).toBe(401);
   deps.scopes = createTestScopes({
     repositories: {
       forSession: async () => {
@@ -112,7 +111,7 @@ test("presence preferences require verified membership and a trusted mutation or
       },
     },
   });
-  expect((await createApp(deps).request("/api/v1/presence/preferences")).status).toBe(404);
+  expect((await createClientApp(deps).request("/api/v1/presence/preferences")).status).toBe(404);
   const unverified = scopeFixture().session;
   unverified.user.emailVerified = false;
   deps.scopes = createTestScopes({
@@ -121,6 +120,6 @@ test("presence preferences require verified membership and a trusted mutation or
       getActiveMemberRole: async () => ({ role: "owner" }),
     },
   });
-  expect((await createApp(deps).request("/api/v1/presence/preferences")).status).toBe(403);
+  expect((await createClientApp(deps).request("/api/v1/presence/preferences")).status).toBe(403);
   expect(calls).toBe(0);
 });

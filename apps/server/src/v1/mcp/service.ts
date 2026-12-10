@@ -31,7 +31,7 @@ export function createMcpService({
   images,
 }: {
   db: Database;
-  readOnlyDb?: Database;
+  readOnlyDb: Database;
   publish: CommittedPublisher;
   storage: ObjectStorage;
   images: ImageCodec;

@@ -13,6 +13,7 @@ import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { badgeCount } from "@/components/feedback/badges/badge-count";
 import { CountBadge } from "@/components/feedback/badges/count-badge";
 import { emphasisVariants } from "@/components/layout/emphasis";
+import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -50,6 +51,7 @@ export function OrganizationSwitcher({
   const organizationsQuery = useQuery({ ...organizationsQueryOptions(), enabled: open });
   const organizations = resourceState(organizationsQuery).data ?? [];
   const switchOrganization = useActivateOrganization();
+  const meetingOpen = !!useMeetingWorkspace()?.selection;
   const pending = switchOrganization.isPending;
   const mobile = useMediaQuery("(max-width: 767px)");
   const hasOtherAttention = attention.some(
@@ -119,6 +121,11 @@ export function OrganizationSwitcher({
           className="max-w-sm min-w-64"
         >
           <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
+          {meetingOpen && (
+            <DropdownMenuLabel>
+              Leave or close your meeting before switching workspaces.
+            </DropdownMenuLabel>
+          )}
           {resourceState(organizationsQuery).status === "loading" && !organizations.length && (
             <div role="status" aria-label="Loading workspaces">
               <div aria-hidden="true">
@@ -146,7 +153,7 @@ export function OrganizationSwitcher({
             return (
               <DropdownMenuItem
                 key={organization.id}
-                disabled={isCurrent}
+                disabled={isCurrent || meetingOpen}
                 aria-label={`${organization.name}${isCurrent ? " (current)" : ""}${attentionCount > 0 ? `, ${attentionCount} unread ${attentionCount === 1 ? "item" : "items"}` : ""}`}
                 variant="workspace"
                 onSelect={() =>

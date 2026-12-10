@@ -340,7 +340,11 @@ export function PersonIdentityCard({ actor }: { actor: ActorIdentity }) {
   return (
     <Header
       actor={actor}
-      secondary={<p className="text-xs text-muted-foreground">{actorKindLabel(actor)}</p>}
+      secondary={
+        <p className={actor.kind === "agent" ? "sr-only" : "text-xs text-muted-foreground"}>
+          {actorKindLabel(actor)}
+        </p>
+      }
     />
   );
 }

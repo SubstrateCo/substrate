@@ -37,7 +37,7 @@ export async function executeAgentTool<K extends ServerToolName>(
   tool: K,
   raw: WorkspaceApiRequest["input"],
   turn: TurnContext,
-  reader?: FileContentReader,
+  reader: FileContentReader,
 ) {
   const input = parseAgentToolInput(tool, raw);
   return commit(db, (tx) => executeAgentToolInTransaction(tx, caller, tool, input, turn, reader));
@@ -62,7 +62,7 @@ export async function executeUserAgentTool<K extends ServerToolName>(
   tool: K,
   raw: WorkspaceApiRequest["input"],
   turn: TurnContext,
-  reader?: FileContentReader,
+  reader: FileContentReader,
   readOnly?: DatabaseExecutor,
 ) {
   if (readOnly && autocommitTools.has(tool)) {

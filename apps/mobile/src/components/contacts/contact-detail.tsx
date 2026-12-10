@@ -8,13 +8,13 @@ import { RefreshControl, ScrollView, View } from "react-native";
 import { ContactForm } from "./contact-form";
 import { ContactMethods } from "./contact-methods";
 import { AffiliationForm, type Affiliation } from "@/components/crm/companies/affiliation-form";
-import { CrmActivityLog } from "@/components/crm/crm-activity";
 import { FollowUps } from "@/components/crm/follow-ups";
 import { RecordConnections } from "@/components/crm/records/record-connections";
 import { RecordDiscussions } from "@/components/crm/records/record-discussions";
 import { InteractionForm } from "@/components/interactions/interaction-form";
 import { InteractionRow } from "@/components/interactions/interaction-row";
 import { PublishInteractionSheet } from "@/components/interactions/publish-interaction-sheet";
+import { RecordActivity } from "@/components/records/activity/record-activity";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -248,7 +248,7 @@ export function ContactDetailView({
           canCreate={editable}
           onOpenRecord={onOpenRecord}
         />
-        {crm ? <CrmActivityLog scope={scope} entityId={contactId} /> : null}
+        {crm ? <RecordActivity scope={scope} entityId={contactId} /> : null}
         <View className="h-10" />
       </ScrollView>
 

@@ -72,6 +72,8 @@ export class PermissionRequiredError extends Error {
 }
 
 export class ValidationError extends Error {
+  readonly _tag = "ValidationError";
+
   constructor(message: string) {
     super(message);
     this.name = "ValidationError";
@@ -82,5 +84,13 @@ export class ConflictError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "ConflictError";
+  }
+}
+
+/** A new file would take the organization past its pooled storage quota. */
+export class StorageQuotaExceededError extends Error {
+  constructor(public readonly quotaBytes: number) {
+    super("The workspace is out of file storage.");
+    this.name = "StorageQuotaExceededError";
   }
 }

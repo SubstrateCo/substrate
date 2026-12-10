@@ -21,8 +21,8 @@ import { and, eq, sql } from "drizzle-orm";
 const f = setupDatabase();
 
 /** Alice's ChatGPT assistant, whose client subscribes to MCP events by itself. */
-async function dotsAssistant() {
-  const assistant = await externalAssistant(f, "alice", "Dots");
+async function dotsAssistant(name = "Dots") {
+  const assistant = await externalAssistant(f, "alice", name);
   await f.db
     .update(userAgents)
     .set({ provider: "openai_dots" })
@@ -174,7 +174,7 @@ test("turning the assistant off or disconnecting it ends its subscriptions", asy
   await assistants.update({ id: off.id, enabled: false });
   expect(await subscriptionsOf(off.id)).toMatchObject([{ endedReason: "revoked" }]);
 
-  const disconnected = await dotsAssistant();
+  const disconnected = await dotsAssistant("Disconnected Dots");
   await subscribe(disconnected.id);
   await disconnectExternalOAuth(f.db, {
     userId: "alice",

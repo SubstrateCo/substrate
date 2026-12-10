@@ -175,8 +175,8 @@ export function AssistantSettings({
       <Subscriptions
         agentId={assistant.id}
         name={assistant.name}
-        setup={false}
         title="Subscriptions"
+        kind="external"
       />
       {/* Secondary for an assistant, so it comes last before the danger zone. */}
       <SettingsSection title="Appearance">

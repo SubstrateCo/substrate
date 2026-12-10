@@ -14,7 +14,7 @@ function Slot({ agent = false, children }: { agent?: boolean; children: ReactNod
   return (
     <span
       className={cn(
-        "inline-flex bg-background ring-2 ring-background",
+        "inline-flex bg-surface ring-2 ring-surface",
         agent ? "rounded-md" : "rounded-full",
       )}
     >
@@ -24,19 +24,17 @@ function Slot({ agent = false, children }: { agent?: boolean; children: ReactNod
 }
 
 /**
- * Overlapping avatars. Past `max` actors, the last slot counts the rest.
+ * Overlapping avatars. Past four actors, the last slot counts the rest.
  * Decorative: name the actors in the text beside the stack.
  */
 export function ActorAvatarStack({
   actors,
-  max = 4,
   size = "sm",
 }: {
   actors: readonly { key: string; actor: ActorIdentity }[];
-  max?: number;
   size?: keyof typeof sizes;
 }) {
-  const shown = actors.length > max ? actors.slice(0, max - 1) : actors;
+  const shown = actors.length > 4 ? actors.slice(0, 3) : actors;
   const rest = actors.length - shown.length;
   return (
     <span aria-hidden="true" className={cn("flex shrink-0", sizes[size].stack)}>

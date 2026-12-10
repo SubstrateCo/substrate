@@ -7,6 +7,7 @@ import { agentActions } from "../agent-work/actions";
 import { responsibleRecords } from "../context/records/responsible";
 import { libraryRepository } from "../files/library/library";
 import { renameChannel } from "../messaging/conversations/channel-names";
+import { removeMessageAttachments } from "../messaging/messages/editing/attachment-removal";
 import { moveMessages } from "../messaging/messages/editing/message-moves";
 import { mcpAgentWorkTools } from "./agent-work/agent-work";
 import { mcpSubscriptionTools } from "./agent-work/subscriptions";
@@ -59,7 +60,7 @@ export function serverToolHandlers(
   identity: SessionIdentity,
   agent: Agent & { userName: string },
   run: ToolRun,
-  reader?: FileContentReader,
+  reader: FileContentReader,
 ): ToolHandlers {
   const actor = { id: agent.entityId, name: agent.name, type: agent.type };
   const files = mcpFileTools(ctx, identity, reader);
@@ -128,6 +129,18 @@ export function serverToolHandlers(
     };
   }
   return {
+    remove_message_attachments: async (value) => {
+      const result = await removeMessageAttachments(ctx, identity, value.attachments);
+      const ids = [...new Set(value.attachments.map((item) => item.messageId))];
+      const remaining = await messageFiles(ctx.db, ids);
+      return {
+        ...result,
+        messages: ids.map((messageId) => ({
+          messageId,
+          attachments: remaining.get(messageId) ?? [],
+        })),
+      };
+    },
     list_file_records: (value) => libraryRepository(ctx).list(value),
     create_folder: (value) => libraryRepository(ctx).createFolder(value),
     save_file: (value) => libraryRepository(ctx).save(value),
@@ -198,6 +211,7 @@ export function serverToolHandlers(
     attach_file: (value) => files.attach(value),
     create_task: (value) => writes.createTask(value),
     update_task: (value) => writes.updateTask(value),
+    update_tasks: (value) => writes.updateTasks(value),
     create_project: (value) => writes.createProject(value),
     update_project: (value) => writes.updateProject(value),
     assign_crm_owner: async (value) => crm().assignOwner(value),

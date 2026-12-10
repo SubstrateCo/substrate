@@ -271,6 +271,7 @@ test("presence dropped preference outbox hints cannot leave global offline or wo
       throw new Error("Only the publisher is unavailable");
     },
     () => {},
+    { record: async () => {}, finish: async () => {}, retry: () => {} },
   );
   async function loseHint(input: Parameters<typeof writePresencePreferences>[2]) {
     const committed = await writePresencePreferences(f.db, s.outsider, input);

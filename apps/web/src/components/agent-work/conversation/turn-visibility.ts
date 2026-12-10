@@ -6,7 +6,7 @@ export type TurnVisibilityChange = (turnId: string, element: Element, visible: b
  * Which elements of each turn are in view. Turn statuses report into it as they scroll; only the
  * readers that subscribe re-render, not the conversation around them.
  */
-export function createTurnVisibility() {
+function createTurnVisibility() {
   let visible: ReadonlyMap<string, ReadonlySet<Element>> = new Map<string, ReadonlySet<Element>>();
   const listeners = new Set<() => void>();
   const change: TurnVisibilityChange = (turnId, element, inView) => {
@@ -30,11 +30,16 @@ export function createTurnVisibility() {
 
 export type TurnVisibility = ReturnType<typeof createTurnVisibility>;
 
-/** The turns with a reported element, split by whether any of it is in view. */
+export function createPaneVisibility() {
+  return { turns: createTurnVisibility(), attention: createTurnVisibility() };
+}
+
+export type PaneVisibility = ReturnType<typeof createPaneVisibility>;
+
+/** A turn is visible only when at least one of its inline elements is in view. */
 export function useVisibleTurns(store: TurnVisibility) {
   const visible = useSyncExternalStore(store.subscribe, store.snapshot);
-  const offscreen = new Set<string>();
   const visibleIds = new Set<string>();
-  for (const [turnId, elements] of visible) (elements.size ? visibleIds : offscreen).add(turnId);
-  return { offscreen, visibleIds };
+  for (const [turnId, elements] of visible) if (elements.size) visibleIds.add(turnId);
+  return { visibleIds };
 }

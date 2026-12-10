@@ -1,6 +1,7 @@
+import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import { type McpOutput } from "@substrate/contracts/agent-tools/tools";
 
-import { AccessDeniedError, ConflictError } from "../../../errors";
+import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { entities, member, entityActivity, messageEntityReferences } from "../../../schema";
 import { executionFixture } from "../../../testing/agent-work/execution";
 import { detail } from "../../../testing/agent-work/mcp";
@@ -12,6 +13,150 @@ import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 const { fixture } = executionFixture(f);
+
+test("bulk task updates preserve omitted fields and replay without repeating writes", async () => {
+  const { call, createTask } = await fixture();
+  const first = await createTask({ title: "First", priority: "high" });
+  const second = await createTask({ title: "Second" });
+  const input: WorkspaceApiRequest["input"] = {
+    requestId: crypto.randomUUID(),
+    updates: [
+      { taskId: first.id, changes: { dueDate: "2026-12-11" } },
+      { taskId: second.id, changes: { status: "completed", assigneeActorId: "owner" } },
+    ],
+  };
+  const result = await call("update_tasks", input);
+  expect(result.tasks).toMatchObject([
+    { id: first.id, title: "First", priority: "high", dueDate: "2026-12-11" },
+    { id: second.id, status: "completed", assignee: { id: f.alice } },
+  ]);
+  const activity = async () => (await call("list_activity", { recordId: first.id })).items;
+  const before = await activity();
+  await call("update_task", {
+    requestId: crypto.randomUUID(),
+    taskId: second.id,
+    changes: { status: "in_progress" },
+  });
+  expect(await call("update_tasks", input)).toEqual(result);
+  expect(await activity()).toEqual(before);
+  expect(detail("task", await call("get_record", { recordId: second.id })).status).toBe(
+    "in_progress",
+  );
+  expect(
+    await rejection(
+      call("update_tasks", {
+        ...input,
+        updates: [{ taskId: first.id, changes: { status: "completed" } }],
+      }),
+    ),
+  ).toBeInstanceOf(ConflictError);
+});
+
+test("bulk task updates roll back earlier writes and activity when a later task is inaccessible", async () => {
+  const { call, createTask } = await fixture();
+  const first = await createTask({ title: "First" });
+  const hiddenProject = await f.forActor(f.bob).projects.create({ name: "Private" });
+  const hidden = await f.forActor(f.bob).tasks.create({
+    projectEntityId: hiddenProject.entityId,
+    title: "Hidden",
+  });
+  const before = await call("list_activity", { recordId: first.id });
+  expect(
+    await rejection(
+      call("update_tasks", {
+        requestId: crypto.randomUUID(),
+        updates: [
+          { taskId: first.id, changes: { status: "completed" } },
+          { taskId: hidden.entityId, changes: { status: "completed" } },
+        ],
+      }),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+  expect(detail("task", await call("get_record", { recordId: first.id })).status).toBe(
+    "not_started",
+  );
+  expect(await call("list_activity", { recordId: first.id })).toEqual(before);
+});
+
+test("bulk task updates apply subtree moves and return the final state of each task", async () => {
+  const { call, createTask } = await fixture();
+  const parent = await createTask({ title: "Parent" });
+  const child = await createTask({ title: "Child", parentTaskId: parent.id });
+  const destination = await f.forActor(f.alice).projects.create({ name: "Destination" });
+  const result = await call("update_tasks", {
+    requestId: crypto.randomUUID(),
+    updates: [
+      { taskId: child.id, changes: { status: "completed" } },
+      { taskId: parent.id, changes: { projectId: destination.entityId } },
+    ],
+  });
+  expect(result.tasks).toMatchObject([
+    {
+      id: child.id,
+      status: "completed",
+      project: { id: destination.entityId },
+      parent: { id: parent.id },
+    },
+    { id: parent.id, project: { id: destination.entityId }, parent: null },
+  ]);
+});
+
+test("bulk task updates roll back a move when a later task is archived", async () => {
+  const { call, createTask, project } = await fixture();
+  const first = await createTask({ title: "First" });
+  const archived = await createTask({ title: "Archived" });
+  await call("archive_record", {
+    requestId: crypto.randomUUID(),
+    recordId: archived.id,
+    archived: true,
+  });
+  const destination = await f.forActor(f.alice).projects.create({ name: "Destination" });
+  expect(
+    await rejection(
+      call("update_tasks", {
+        requestId: crypto.randomUUID(),
+        updates: [
+          { taskId: first.id, changes: { projectId: destination.entityId } },
+          { taskId: archived.id, changes: { status: "completed" } },
+        ],
+      }),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  expect(detail("task", await call("get_record", { recordId: first.id })).project.id).toBe(
+    project.entityId,
+  );
+  expect(detail("task", await call("get_record", { recordId: archived.id })).status).toBe(
+    "not_started",
+  );
+});
+
+test("a bulk update replay checks access to every task", async () => {
+  const { call, createTask } = await fixture();
+  const first = await createTask({ title: "Still readable" });
+  const project = await f.forActor(f.bob).projects.create({ name: "Shared" });
+  await f.forActor(f.bob).permissions.grant({
+    entityId: project.entityId,
+    actorEntityId: f.alice,
+    level: "edit",
+  });
+  const task = await f.forActor(f.bob).tasks.create({
+    projectEntityId: project.entityId,
+    title: "Shared task",
+  });
+  const input = {
+    requestId: crypto.randomUUID(),
+    updates: [
+      { taskId: first.id, changes: { status: "completed" } },
+      { taskId: task.entityId, changes: { status: "completed" } },
+    ],
+  };
+  await call("update_tasks", input);
+  await f.forActor(f.bob).permissions.revoke({
+    entityId: project.entityId,
+    actorEntityId: f.alice,
+  });
+  expect(await rejection(call("update_tasks", input))).toBeInstanceOf(AccessDeniedError);
+});
 
 test("task tools use the owner's access, attribute writes and keep the source message across retries", async () => {
   const { actor, human, call } = await fixture();

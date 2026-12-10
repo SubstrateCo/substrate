@@ -11,6 +11,7 @@
     "typecheck": "bun check",
     "test": "bun --env-file=../../.env scripts/test.ts",
     "test:integration": "playwright test",
+    "test:stripe-sandbox": "STRIPE_SANDBOX_E2E=1 bun --env-file=../../.env sandbox/run.ts",
     "email:preview": "bun scripts/preview-mail.ts"
   },
   "dependencies": {
@@ -30,6 +31,7 @@
     "better-auth": "catalog:auth",
     "csv-stringify": "^6.9.0",
     "drizzle-orm": "catalog:database",
+    "effect": "^4.2.1",
     "entities": "^4.5.0",
     "hono": "catalog:",
     "linkifyjs": "^4.3.2",
@@ -37,11 +39,13 @@
     "mdast-util-gfm": "^3.1.0",
     "micromark-extension-gfm": "^3.0.0",
     "nodemailer": "^10.3.1",
+    "posthog-node": "^6.8.4",
     "psychoscript": "0.6.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-email": "^6.11.16",
     "sharp": "^0.34.5",
+    "stripe": "23.2.0",
     "web-push": "^4.0.0",
     "zod": "catalog:"
   },

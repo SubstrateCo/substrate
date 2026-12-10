@@ -1,3 +1,8 @@
+import {
+  apiProtocol,
+  compatibilityFailure,
+  compatibilityPolicy,
+} from "@substrate/contracts/compatibility";
 import type { PresenceClientMessage } from "@substrate/contracts/presence";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import type { RealtimeMessage } from "@substrate/contracts/realtime";
@@ -10,7 +15,7 @@ import type { Change, HubDependencies } from "./hub";
 import { createRealtimeRoutes } from "./routes";
 import { testReceiver } from "./test-support";
 import type { WebSocketOptions } from "bun";
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 
 const trustedOrigin = "https://desktop.substrate.local";
 // SAFETY: Tests run on Bun, whose native constructor accepts WebSocketOptions.
@@ -55,12 +60,11 @@ function fixture(
     void server.stop(true);
   });
   function connect(query = "?organizationId=org", prefix = "/api/v1") {
-    const socket = new BunWebSocket(
-      new URL(`${prefix}/realtime${query}`, server.url).toString().replace("http:", "ws:"),
-      {
-        headers: { Origin: trustedOrigin, Cookie: "session=test" },
-      },
-    );
+    const url = new URL(`${prefix}/realtime${query}`, server.url);
+    url.searchParams.set("apiProtocol", String(apiProtocol));
+    const socket = new BunWebSocket(url.toString().replace("http:", "ws:"), {
+      headers: { Origin: trustedOrigin, Cookie: "session=test" },
+    });
     cleanup.push(() => socket.close());
     const messages: RealtimeMessage[] = [];
     const pending: ((event: RealtimeMessage) => void)[] = [];
@@ -127,11 +131,48 @@ test("presence socket validates untrusted payloads before the typed presence por
 });
 
 test.each(["/api/v1", "/api/mobile"])(
+  "%s rejects incompatible websocket connections before reserving a slot",
+  async (prefix) => {
+    const f = fixture();
+    const reserve = spyOn(f.hub, "reserve");
+    for (const query of [
+      "",
+      "?apiProtocol=",
+      "?apiProtocol=0",
+      "?apiProtocol=2",
+      "?apiProtocol=01",
+      "?apiProtocol=1.0",
+      "?apiProtocol=invalid",
+      "?apiProtocol=1&apiProtocol=1",
+    ]) {
+      const response = await fetch(new URL(`${prefix}/realtime${query}`, f.server.url), {
+        headers: { Upgrade: "websocket", Origin: trustedOrigin, Cookie: "session=test" },
+      });
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual(compatibilityFailure());
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+    }
+    expect(reserve).not.toHaveBeenCalled();
+    expect(f.hub.size).toBe(0);
+    const supported = f.connect("?organizationId=org", prefix);
+    expect(await supported.next()).toMatchObject({
+      type: "ready",
+      compatibility: compatibilityPolicy,
+    });
+    expect(reserve).toHaveBeenCalledTimes(1);
+  },
+);
+
+test.each(["/api/v1", "/api/mobile"])(
   "%s Bun transport upgrades, reconnects, and filters delivery",
   async (prefix) => {
     const f = fixture();
     const first = f.connect("?organizationId=org", prefix);
-    expect(await first.next()).toMatchObject({ version: 1, type: "ready" });
+    expect(await first.next()).toMatchObject({
+      version: 1,
+      type: "ready",
+      compatibility: compatibilityPolicy,
+    });
     const denied: Change = {
       id: crypto.randomUUID(),
       domain: "messaging",
@@ -184,7 +225,9 @@ test.each(["/api/v1", "/api/mobile"])(
     async function status(path: string, origin: string | null, cookie = "session=test") {
       const headers = new Headers({ Upgrade: "websocket", Cookie: cookie });
       if (origin) headers.set("Origin", origin);
-      return (await fetch(new URL(path, f.server.url), { headers })).status;
+      const url = new URL(path, f.server.url);
+      url.searchParams.set("apiProtocol", String(apiProtocol));
+      return (await fetch(url, { headers })).status;
     }
     expect(await status(`${prefix}/realtime`, "https://evil.example")).toBe(403);
     expect(await status(`${prefix}/realtime`, null)).toBe(403);
@@ -194,9 +237,12 @@ test.each(["/api/v1", "/api/mobile"])(
     expect(
       await status(`${prefix}/realtime?organizationId=a&organizationId=b`, trustedOrigin),
     ).toBe(400);
-    const invalid = await fetch(new URL(`${prefix}/realtime?room=private`, f.server.url), {
-      headers: { Upgrade: "websocket", Cookie: "session=test", Origin: trustedOrigin },
-    });
+    const invalid = await fetch(
+      new URL(`${prefix}/realtime?room=private&apiProtocol=${apiProtocol}`, f.server.url),
+      {
+        headers: { Upgrade: "websocket", Cookie: "session=test", Origin: trustedOrigin },
+      },
+    );
     expect(await invalid.text()).toBe("");
   },
 );
@@ -236,9 +282,12 @@ test("connection capacity rejects transiently, not as revoked access, and recove
   const f = fixture({ maxPerUser: 1 });
   const first = f.connect();
   await first.next();
-  const response = await fetch(new URL("/api/v1/realtime?organizationId=org", f.server.url), {
-    headers: { Upgrade: "websocket", Origin: trustedOrigin, Cookie: "session=test" },
-  });
+  const response = await fetch(
+    new URL(`/api/v1/realtime?organizationId=org&apiProtocol=${apiProtocol}`, f.server.url),
+    {
+      headers: { Upgrade: "websocket", Origin: trustedOrigin, Cookie: "session=test" },
+    },
+  );
   expect(response.status).toBe(503);
   first.socket.close();
   await first.closed;

@@ -6,7 +6,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 
-import { CrmActivityLog } from "../crm-activity";
 import { FollowUps } from "../follow-ups";
 import { InteractionRollup } from "../interaction-rollup";
 import { RecordOwnerProperty, RecordSharing } from "../records/record-access";
@@ -14,6 +13,7 @@ import { RecordConnections } from "../records/record-connections";
 import { RecordDiscussions } from "../records/record-discussions";
 import { DealForm } from "./deal-form";
 import { DealTransitionForm } from "./deal-transition";
+import { RecordActivity } from "@/components/records/activity/record-activity";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { formatDate, formatMoney, outcomeLabels, outcomeTones } from "@/features/records/format";
@@ -187,7 +187,7 @@ export function DealDetailView({
         {access.canManageAccess ? (
           <RecordSharing scope={scope} entityId={dealId} noun="deal" />
         ) : null}
-        <CrmActivityLog scope={scope} entityId={dealId} />
+        <RecordActivity scope={scope} entityId={dealId} />
         <View className="h-10" />
       </ScrollView>
 

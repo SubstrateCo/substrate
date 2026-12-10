@@ -14,14 +14,17 @@ import { resumeRelinkedCalendars } from "@substrate/database/calendar";
 import { ensureExternalOAuthResource } from "@substrate/database/external-assistants";
 import { clearMembershipSharing } from "@substrate/database/messaging";
 import * as schema from "@substrate/database/schema";
-import { ensureHumanActor } from "@substrate/database/trusted";
+import { ensureHumanActor, ensureOrganizationBilling } from "@substrate/database/trusted";
 import { createStorageRepository } from "@substrate/database/trusted";
+import { clearOperatorMfa, verifyOperatorMfa } from "@substrate/database/trusted";
 import type { Database } from "@substrate/database/trusted";
 
 import { environment } from "../environment";
+import type { Analytics } from "../integrations/posthog/analytics";
 import type { MailService } from "../mail/service";
 import type { CommittedPublisher } from "../shared/committed";
 import { isTrustedOrigin } from "../shared/origin/check";
+import type { OrganizationPurgeService } from "../v1/organizations/purge-service";
 import {
   apiKeyRateLimit,
   disabledAuthPaths,
@@ -39,6 +42,8 @@ import {
 } from "./google/calendar-accounts";
 import { createMetadataFetch } from "./metadata-fetch";
 import { oauthPagePaths } from "./oauth-pages";
+import { createOperatorMfaRecorder } from "./operator-mfa";
+import { operatorAccess, operatorRoles } from "./operator-permissions";
 import { createOrganizationLifecycle } from "./organizations/lifecycle";
 import {
   organizationBody,
@@ -65,13 +70,14 @@ import {
 } from "@better-auth/oauth-provider";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
-import { jwt, organization } from "better-auth/plugins";
+import { admin, jwt, organization, twoFactor } from "better-auth/plugins";
 import { z } from "zod";
 
 const accountOwner = z.object({ userId: z.string() });
 const calendarAccountRow = z.object({ id: z.string(), providerId: z.enum(calendarProviders) });
 
 export function createAuth(deps: {
+  analytics: Pick<Analytics, "identifyUser" | "identifyOrganization">;
   db: Database;
   mail: MailService;
   publish: CommittedPublisher;
@@ -79,8 +85,12 @@ export function createAuth(deps: {
   calendarSync: { trigger: () => void };
   /** How Client ID Metadata Documents are fetched. Tests serve their own documents. */
   fetchClientMetadata?: ClientMetadataResourceFetch;
+  checkEmailDomain: (email: string) => void;
+  /** Stripe provisioning runs after the billing row exists, outside the creation request. */
+  organizationPurge: Pick<OrganizationPurgeService, "purge">;
 }) {
   const { db, mail, publish: publishCommitted } = deps;
+  const recordOperatorMfa = createOperatorMfaRecorder((token) => verifyOperatorMfa(db, token));
   const {
     publishSessionChange,
     publishProfileChange,
@@ -168,10 +178,19 @@ export function createAuth(deps: {
     databaseHooks: {
       user: {
         create: {
-          before: async (user) => ({ data: protectUserPicture(normalizeUserName(user), true) }),
+          after: async (user) => {
+            deps.analytics.identifyUser(user);
+          },
+          before: async (user) => {
+            deps.checkEmailDomain(user.email);
+            return { data: protectUserPicture(normalizeUserName(user), true) };
+          },
         },
         update: {
-          before: async (user) => ({ data: protectUserPicture(normalizeUserName(user)) }),
+          before: async (user) => {
+            if (user.email !== undefined) deps.checkEmailDomain(user.email);
+            return { data: protectUserPicture(normalizeUserName(user)) };
+          },
           after: publishProfileChange,
         },
       },
@@ -217,6 +236,15 @@ export function createAuth(deps: {
           if (assistantId)
             await ensureExternalOAuthResource(db, { assistantId, identifier: resource });
         }
+        if (ctx.path === "/two-factor/enable" || ctx.path === "/two-factor/disable") {
+          const current = await getSessionFromCtx(ctx, { disableCookieCache: true });
+          if (current) await clearOperatorMfa(db, current.user.id);
+        }
+        // Better Auth resends pending invitations before beforeCreateInvitation runs.
+        if (ctx.path === "/organization/invite-member") {
+          const invitation = z.object({ email: z.string() }).safeParse(ctx.body);
+          if (invitation.success) deps.checkEmailDomain(invitation.data.email);
+        }
         const { provider } = requestedProvider.parse(ctx.body);
         if (isCalendarProviderSignIn(ctx.path, provider))
           throw new APIError("FORBIDDEN", {
@@ -239,6 +267,15 @@ export function createAuth(deps: {
         await authorizePictureMutation(mutation, session, createStorageRepository(db));
       }),
       after: createAuthMiddleware(async (ctx) => {
+        if (
+          ctx.path === "/two-factor/verify-totp" ||
+          ctx.path === "/two-factor/verify-backup-code"
+        ) {
+          await recordOperatorMfa({
+            returned: ctx.context.returned,
+            newSession: ctx.context.newSession,
+          });
+        }
         if (ctx.context.returned instanceof APIError)
           rethrowInvitationLookupError(ctx.path, ctx.context.returned);
         await handleOrganizationLifecycle({
@@ -258,6 +295,13 @@ export function createAuth(deps: {
       }),
     },
     plugins: [
+      admin({
+        ac: operatorAccess,
+        roles: operatorRoles,
+        adminRoles: ["operator"],
+        defaultRole: "user",
+      }),
+      twoFactor({ issuer: "Substrate" }),
       electron(),
       {
         ...expo({ disableOriginOverride: true }),
@@ -272,11 +316,28 @@ export function createAuth(deps: {
         allowUserToCreateOrganization: (user) => user.emailVerified,
         requireEmailVerificationOnInvitation: true,
         organizationHooks: {
+          beforeAcceptInvitation: async ({ invitation }) => {
+            deps.checkEmailDomain(invitation.email);
+          },
           beforeCreateOrganization: async ({ organization }) => {
             if (organization.logo != null)
               throw new APIError("BAD_REQUEST", {
                 message: "Upload a picture after creating your organization.",
               });
+          },
+          // Every new organization starts a 14-day trial on its billing row alone; the owner sets up
+          // billing in Stripe Checkout. If this hook fails, access still derives the same trial
+          // from the organization's creation; the billing read repairs its missing row.
+          afterCreateOrganization: async ({ organization, user }) => {
+            deps.analytics.identifyOrganization(organization, user.id);
+            try {
+              await ensureOrganizationBilling(db, organization.id);
+            } catch (error) {
+              console.error(
+                "Organization billing setup failed",
+                error instanceof Error ? error.name : "Unknown error",
+              );
+            }
           },
           beforeUpdateOrganization: async ({ organization }) => {
             if (
@@ -300,6 +361,10 @@ export function createAuth(deps: {
           },
           afterUpdateMemberRole: publishMembershipChange,
           afterUpdateOrganization: publishOrganizationChange,
+          // The purge deletes every row and object; Better Auth's own delete then finds nothing.
+          beforeDeleteOrganization: async ({ organization }) => {
+            await deps.organizationPurge.purge(organization.id);
+          },
           afterDeleteOrganization: publishOrganizationDeletion,
           afterRejectInvitation: publishInvitationChange,
           afterCancelInvitation: publishInvitationChange,

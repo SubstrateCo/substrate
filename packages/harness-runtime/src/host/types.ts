@@ -63,7 +63,7 @@ export interface RuntimeHarnessHost extends HarnessHost {
 }
 
 export type CloseReason = Extract<HarnessEventBody, { type: "session.closed" }>["reason"];
-export type SessionScope = { sessionId: string; organizationId: string };
+type SessionScope = { sessionId: string; organizationId: string };
 export type EmitHostEvent = (scope: SessionScope, body: HarnessEventBody, turn?: LiveTurn) => void;
 
 export interface LiveTurn {

@@ -12,6 +12,7 @@ import { adminRoleCondition } from "../organizations/roles";
 import { member } from "../organizations/schema";
 import { createStorageCleanup } from "./cleanup";
 import { temporaryObjectKey } from "./object-keys";
+import { chargeStorage, releaseStorage, requireStorage, storageUsage } from "./quota";
 import { fileUploads, storedFiles, storageCandidates } from "./schema";
 import {
   and,
@@ -63,9 +64,10 @@ export async function createFileUpload(
   id: string,
   expiresAt: Date,
 ) {
+  let pendingBytes = 0;
   if (input.purpose === "file") {
     const outstanding = await tx
-      .select({ id: fileUploads.id })
+      .select({ size: fileUploads.size })
       .from(fileUploads)
       .where(
         and(
@@ -84,8 +86,11 @@ export async function createFileUpload(
       .limit(20);
     if (outstanding.length >= 20)
       throw new ConflictError("Too many uploads are in progress. Finish them or try again later.");
+    pendingBytes = outstanding.reduce((sum, upload) => sum + upload.size, 0);
   }
   await requireScope(tx, scope, input.purpose);
+  if (input.purpose !== "avatar")
+    await requireStorage(tx, scope.organizationId!, input.size, pendingBytes);
   const [upload] = await tx
     .insert(fileUploads)
     .values({
@@ -171,6 +176,17 @@ export function createStorageRepository(
       if (upload.deletedAt) throw new ConflictError("File was deleted. Start a new upload.");
       return { upload, completed };
     },
+    /** The active organization's storage, for its members only. */
+    async usage(scope: StorageScope) {
+      if (!scope.organizationId) throw new AccessDeniedError();
+      const usage = await storageUsage(db, scope.organizationId, scope.userId);
+      if (!usage) throw new AccessDeniedError();
+      return usage;
+    },
+    /** Rejects a file that cannot fit before its bytes are stored. The insert checks again. */
+    requireStorage(organizationId: string, bytes: number) {
+      return requireStorage(db, organizationId, bytes);
+    },
     async addCandidate(key: string) {
       await db.insert(storageCandidates).values({ objectKey: key }).onConflictDoNothing();
     },
@@ -213,6 +229,8 @@ export function createStorageRepository(
           })
           .onConflictDoNothing()
           .returning();
+        // Only the insert that creates the file counts it; a replay finds the earlier one.
+        if (file?.organizationId) await chargeStorage(tx, file.organizationId, file.size);
         const [completed] = file ? [file] : await stored();
         const [current] = await tx
           .select({ deletedAt: fileUploads.deletedAt })
@@ -263,6 +281,7 @@ export function createStorageRepository(
           .returning({ id: storedFiles.id });
         if (!deleted.length)
           throw new ConflictError("Remove the attachment before deleting this file.");
+        await releaseStorage(tx, [file]);
         await tx.update(fileUploads).set({ deletedAt: new Date() }).where(eq(fileUploads.id, id));
         await tx
           .insert(storageCandidates)

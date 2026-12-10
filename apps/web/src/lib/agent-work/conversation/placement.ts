@@ -1,8 +1,10 @@
 import type {
   AgentRequestView,
   AgentWorkItemView,
+  AgentWorkSessionView,
   AgentWorkTurnView,
 } from "@substrate/contracts/agent-work";
+import { activityThreadId } from "@substrate/contracts/agent-work";
 
 import { isOpenRequest } from "../requests/requests";
 import { waits } from "../status";
@@ -80,6 +82,38 @@ export function turnConversation(
   const place = resumed && turnConversation(resumed, turns, visited);
   if (place) return place;
   return newest(turn.sourceMessages)?.conversationId;
+}
+
+/** Headers follow the work's actual thread, even when it answers the thread's root message. */
+export function turnWorkThread(
+  turn: AgentWorkTurnView,
+  conversationId: string,
+  session: Pick<AgentWorkSessionView, "origin" | "destination"> | undefined,
+  items: readonly AgentWorkItemView[] = [],
+) {
+  const place =
+    session?.origin?.conversationId === conversationId ? session.origin : session?.destination;
+  const output = newest(
+    turn.outputs.filter(
+      (entry) => entry.kind === "message" && entry.conversationId === conversationId,
+    ),
+  );
+  const source = newest(
+    turn.sourceMessages.filter((entry) => entry.conversationId === conversationId),
+  );
+  const input = newest(
+    items.filter(
+      (item) =>
+        turn.itemIds.includes(item.id) &&
+        item.sourceRef?.source === "owner_message" &&
+        item.sourceRef.conversationId === conversationId,
+    ),
+  );
+  return activityThreadId(
+    place?.threadId ?? null,
+    output?.kind === "message" ? output : null,
+    source ?? (input?.sourceRef?.source === "owner_message" ? input.sourceRef : null),
+  );
 }
 
 export function turnPlacements(

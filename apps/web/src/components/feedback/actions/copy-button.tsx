@@ -14,16 +14,16 @@ export function CopyButton({
   successMessage = "Copied",
   errorMessage = "Couldn’t copy",
   size = "xs",
-  className,
   grouped = false,
+  labelled = false,
 }: {
   onCopy: () => void | Promise<void>;
   label: string;
   successMessage?: string;
   errorMessage?: string;
   size?: ComponentProps<typeof Button>["size"];
-  className?: string;
   grouped?: boolean;
+  labelled?: boolean;
 }) {
   const toastId = useId();
   const [copied, setCopied] = useState(false);
@@ -46,7 +46,6 @@ export function CopyButton({
       type="button"
       size={size}
       variant="ghost"
-      className={className}
       aria-label={label}
       aria-busy={copy.isPending}
       onClick={() => {
@@ -69,6 +68,7 @@ export function CopyButton({
           )}
         />
       </span>
+      {labelled && label}
     </Button>
   );
 

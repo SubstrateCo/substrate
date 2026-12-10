@@ -46,6 +46,7 @@ export const updateFileRecord = z
     (input) => input.name !== undefined || input.parentFolderId !== undefined,
     "Set name or parentFolderId.",
   );
+export const updateFileRecordInput = updateFileRecord.safeExtend(workspaceInput.shape).strip();
 export const listLibrary = z.strictObject({
   parentFolderId: z.uuid().nullable().optional(),
   query: z.string().trim().max(200).optional(),

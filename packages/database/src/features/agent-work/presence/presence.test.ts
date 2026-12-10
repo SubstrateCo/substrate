@@ -6,10 +6,10 @@ import { commit } from "../../../core/effects";
 import { RepositoryContext } from "../../../core/repository-context";
 import { measureDatabaseWork } from "../../../measurement";
 import { createRepositories } from "../../../repositories";
-import { agentSessions, agentTurns } from "../../../schema";
+import { agentSessions, agentTurns, messagingMessages } from "../../../schema";
 import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../testing/agent-work/host";
-import { insertTurn, routineTurn, threadTurn } from "../../../testing/agent-work/turns";
+import { dmTurn, insertTurn, routineTurn, threadTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { explainAnalyze, rowsVisited } from "../../../testing/plans";
 import { recordQueries } from "../../../testing/queries";
@@ -87,8 +87,8 @@ async function presence() {
 test("a member sees another member's agent working in a channel, with its anchor and thread", async () => {
   const x = await presence();
   const turn = await insertTurn(f.db, x.agent, threadTurn(x.channel.id, x.root.id));
-  const earlier = await x.alice.sendMessage(x.channel.id, "First source");
-  const newest = await x.alice.sendMessage(x.channel.id, "Newest source");
+  const earlier = await x.alice.sendMessage(x.channel.id, "First source", x.root.id);
+  const newest = await x.alice.sendMessage(x.channel.id, "Newest source", x.root.id);
   const elsewhere = await x.alice.sendMessage(x.dm.id, "A newer source in another conversation");
   await recordTurnSources(f.db, turn, [
     { messageId: earlier.id, conversationId: x.channel.id },
@@ -154,6 +154,65 @@ test("work that posts to the conversation shows the destination thread", async (
   );
   expect((await x.bob.conversationWork(x.channel.id)).presence).toEqual([
     expect.objectContaining({ threadId: x.root.id, anchorMessageId: null }),
+  ]);
+});
+
+test("DM presence follows the thread source rather than the shared DM session", async () => {
+  const x = await presence();
+  const dm = await x.alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
+  const root = await x.alice.sendMessage(dm.id, "Investigate this");
+  const reply = await x.alice.sendMessage(dm.id, "Start here", root.id);
+  const turn = await insertTurn(f.db, x.agent, dmTurn(dm.id));
+  await recordTurnSources(f.db, turn, [{ messageId: reply.id, conversationId: dm.id }]);
+  expect((await x.bob.conversationWork(dm.id)).presence).toStrictEqual([
+    {
+      agent: { actorId: x.agent.actorId, name: "Research", avatar: "100000" },
+      anchorMessageId: reply.id,
+      threadId: root.id,
+      status: "running",
+    },
+  ]);
+});
+
+test("DM presence follows admitted input before the host records its sources", async () => {
+  const x = await presence();
+  const dm = await x.alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
+  const root = await x.alice.sendMessage(dm.id, "Investigate this");
+  const reply = await x.alice.sendMessage(dm.id, "Start here", root.id);
+  const session = await x.session({
+    key: sessionKeys.dm(dm.id),
+    kind: "dm",
+    origin: { conversationId: dm.id, threadId: null },
+  });
+  await x.item(session, {
+    source: "owner_message",
+    conversationId: dm.id,
+    messageId: reply.id,
+    threadId: root.id,
+  });
+  const [claimed] = await x.claim();
+  await x.host.start(claimed!.turn.id, { attempt: 1, droppedItemIds: [] });
+  expect((await x.bob.conversationWork(dm.id)).presence).toEqual([
+    expect.objectContaining({ threadId: root.id, anchorMessageId: null }),
+  ]);
+});
+
+test("presence follows the published reply instead of a different source thread", async () => {
+  const x = await presence();
+  const source = await x.alice.sendMessage(x.channel.id, "Start here", x.root.id);
+  const destination = await x.alice.sendMessage(x.channel.id, "Publish here");
+  const turn = await insertTurn(f.db, x.agent, threadTurn(x.channel.id, x.root.id));
+  await recordTurnSources(f.db, turn, [{ messageId: source.id, conversationId: x.channel.id }]);
+  await f.db.insert(messagingMessages).values({
+    conversationId: x.channel.id,
+    authorActorEntityId: x.agent.actorId,
+    authorOrganizationId: f.orgA,
+    body: "Progress",
+    threadId: destination.id,
+    originTurnId: turn.id,
+  });
+  expect((await x.bob.conversationWork(x.channel.id)).presence).toEqual([
+    expect.objectContaining({ threadId: destination.id }),
   ]);
 });
 

@@ -16,7 +16,6 @@ import {
 import { ensureHumanActor, measureDatabaseWork } from "@substrate/database/trusted";
 
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
-import { createApp } from "../../app";
 import { createExternalOAuthGateway } from "../../auth/external-oauth";
 import { createAuthPublisher } from "../../auth/realtime/publisher";
 import { createAuth } from "../../auth/server";
@@ -25,7 +24,7 @@ import { environment } from "../../environment";
 import { createExternalMcpService } from "../../mcp/service";
 import type { CommittedPublisher } from "../../shared/committed";
 import { createScopes } from "../../shared/scope/scope";
-import { createTestServices } from "../../test-support";
+import { createClientApp, createTestServices } from "../../test-support";
 import { createAgentService } from "../agents/service";
 import { createSharpImageCodec } from "../files/images/image";
 import { memoryStorage } from "../mcp/test-support";
@@ -61,6 +60,9 @@ function fixture() {
   };
   const fetched: string[] = [];
   const auth = createAuth({
+    analytics: { identifyUser: () => {}, identifyOrganization: () => {} },
+    checkEmailDomain: () => {},
+    organizationPurge: { purge: () => Promise.reject(new Error("Unexpected purge")) },
     db: f.db,
     mail: {
       resetPassword: noMail,
@@ -86,7 +88,7 @@ function fixture() {
     apiURL: api,
     oauth: gateway,
   });
-  const app = createApp({
+  const app = createClientApp({
     auth,
     services: {
       ...createTestServices(),

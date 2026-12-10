@@ -95,7 +95,7 @@ test("the server explains discovery briefly, and tools keep their catalog hints"
   expect(tools.describe("toString")).toBeUndefined();
 });
 
-test("object outputs are published as output schemas, except reshaped and union outputs", () => {
+test("object outputs and record variants publish schemas, except reshaped file outputs", () => {
   const { tools } = provider();
   const listed = tools.describe("list_tasks")?.output;
   expect(Object.keys(z.toJSONSchema(listed!, { io: "output" }).properties ?? {})).toEqual([
@@ -104,8 +104,39 @@ test("object outputs are published as output schemas, except reshaped and union 
   ]);
   expect(tools.describe("download_file")?.output).toBeUndefined();
   expect(tools.describe("read_file")?.output).toBeUndefined();
-  expect(tools.describe("get_record")?.output).toBeUndefined();
+  const record = z.toJSONSchema(tools.describe("get_record")!.output!, { io: "output" });
+  expect(record.type).toBe("object");
+  const variants = record.oneOf ?? record.anyOf ?? [];
+  const variantSchema = z.object({
+    properties: z.object({
+      type: z.object({ const: z.string() }),
+      detail: z.object({ properties: z.record(z.string(), z.json()).optional() }),
+    }),
+  });
+  const details = variants.map((variant) => variantSchema.parse(variant).properties);
+  expect(
+    details.find((variant) => variant.type.const === "task")?.detail.properties,
+  ).toHaveProperty("dueDate");
+  const deal = z
+    .object({
+      properties: z.object({
+        deal: z.object({ properties: z.record(z.string(), z.json()) }),
+      }),
+    })
+    .parse(details.find((variant) => variant.type.const === "deal")?.detail.properties?.record);
+  expect(deal.properties.deal.properties).toMatchObject({
+    entityId: { type: "string", format: "uuid" },
+    version: { type: "integer" },
+    stageId: { type: "string", format: "uuid" },
+  });
   expect(tools.pagingFields).toEqual(["nextCursor"]);
+});
+
+test("conflict guidance distinguishes stale records from request ID reuse", () => {
+  const hint = provider().tools.errorHint("CONFLICT");
+  expect(hint).toContain("read it again and reconcile");
+  expect(hint).toContain("requestId was reused with different input");
+  expect(hint).toContain("identical retry keeps the original");
 });
 
 test("maintenance tools preload without preloading the workspace catalog", () => {
@@ -176,6 +207,9 @@ test("unknown tools and results that fail the output schema throw", async () => 
   const { tools } = provider({ success: true, data: { unexpected: true } });
   await rejects(tools.call({ ...scope, tool: "nope", input: {} }));
   await rejects(tools.call({ ...scope, tool: "list_projects", input: {} }));
+  await rejects(
+    tools.call({ ...scope, tool: "get_record", input: { recordId: crypto.randomUUID() } }),
+  );
 });
 
 test("downloads and images leave the JSON path", async () => {
@@ -294,5 +328,7 @@ test("error hints tell the agent when to stop instead of retrying", () => {
   expect(tools.errorHint("APP_DISABLED")).toContain("Do not retry");
   expect(tools.errorHint("APPROVAL_PENDING")).toContain("Do not retry or work around it");
   expect(tools.errorHint("NO_TURN")).toContain("only while a turn is running");
+  expect(tools.errorHint("STORAGE_QUOTA_EXCEEDED")).toContain("Do not retry");
+  expect(tools.errorHint("BILLING_REQUIRED")).toContain("Do not retry");
   expect(tools.errorHint("SOMETHING_NEW")).toContain("Retry once");
 });

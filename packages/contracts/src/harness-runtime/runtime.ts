@@ -21,6 +21,7 @@ const adapterCapabilitiesSchema = z.object({
   steer: z.boolean(),
   /** The harness reports when steered input was consumed. */
   steerEvidence: z.boolean(),
+  /** The harness advertises an explicit compact command, not whether it auto-compacts. */
   compact: z.boolean(),
   usage: z.boolean(),
   /** A turn can run with every permission and question denied. */
@@ -31,9 +32,12 @@ const adapterCapabilitiesSchema = z.object({
 export type AdapterCapabilities = z.infer<typeof adapterCapabilitiesSchema>;
 
 const usageSchema = z.object({
+  totalTokens: z.number().optional(),
   inputTokens: z.number().optional(),
   outputTokens: z.number().optional(),
   cachedInputTokens: z.number().optional(),
+  cachedWriteTokens: z.number().optional(),
+  reasoningTokens: z.number().optional(),
   contextUsed: z.number().optional(),
   contextWindow: z.number().optional(),
 });
@@ -205,7 +209,13 @@ const harnessEventBodySchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("request.closed"), requestId: z.string() }),
   z.object({ type: z.literal("input.consumed"), inputId: z.string() }),
   z.object({ type: z.literal("usage.updated"), usage: usageSchema }),
-  z.object({ type: z.literal("compaction") }),
+  z.object({
+    type: z.literal("compaction"),
+    compactionId: z.string(),
+    /** ACP statuses are extensible; preserve unknown values instead of guessing. */
+    status: z.string(),
+    error: z.string().nullable().optional(),
+  }),
   z.object({ type: z.literal("error"), code: z.string(), message: z.string() }),
   /** Information the native agent shows its user, such as a model fallback. */
   z.object({

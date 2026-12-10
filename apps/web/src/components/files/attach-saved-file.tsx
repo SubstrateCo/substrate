@@ -11,7 +11,15 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { invalidateFileLibrary } from "@/queries/files/library";
 import { FolderOpen } from "lucide-react";
 
-export function AttachSavedFile({ recordId, disabled }: { recordId: string; disabled?: boolean }) {
+export function AttachSavedFile({
+  recordId,
+  disabled,
+  compact = false,
+}: {
+  recordId: string;
+  disabled?: boolean;
+  compact?: boolean;
+}) {
   const { organizationId } = useWorkspaceScope();
   const client = useQueryClient();
   const [step, setStep] = useState<"closed" | "choose" | "confirm">("closed");
@@ -27,6 +35,7 @@ export function AttachSavedFile({ recordId, disabled }: { recordId: string; disa
     <>
       <IconAction
         label="Choose from Files"
+        size={compact ? "xs" : "icon-sm"}
         disabled={disabled}
         onClick={() => {
           mutation.reset();
@@ -35,6 +44,7 @@ export function AttachSavedFile({ recordId, disabled }: { recordId: string; disa
         }}
       >
         <FolderOpen aria-hidden="true" />
+        {compact && "Choose from Files"}
       </IconAction>
       {step === "choose" && (
         <FormDialog

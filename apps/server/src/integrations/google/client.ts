@@ -9,6 +9,7 @@ import {
   GoogleScopeMissing,
   GoogleUnavailable,
 } from "./errors";
+import { Cause, Clock, Duration, Effect, Random, Schedule } from "effect";
 import { z } from "zod";
 
 export type GoogleFetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -16,9 +17,20 @@ export type GoogleFetch = (url: string, init: RequestInit) => Promise<Response>;
 type GoogleJson = string | number | boolean | null | GoogleJson[] | { [key: string]: GoogleJson };
 
 export interface GoogleClient {
-  get<T>(url: string | URL, schema: z.ZodType<T>): Promise<T>;
+  get<T>(url: string | URL, schema: z.ZodType<T>): Effect.Effect<T, GoogleError | z.ZodError>;
   /** Retries only rate limits: Google did not run a rate-limited request. */
-  post<T>(url: string | URL, body: GoogleJson, schema: z.ZodType<T>): Promise<T>;
+  post<T>(
+    url: string | URL,
+    body: GoogleJson,
+    schema: z.ZodType<T>,
+  ): Effect.Effect<T, GoogleError | z.ZodError>;
+}
+
+interface GoogleClientOptions {
+  token: string;
+  refreshToken?: () => Promise<string>;
+  product: GoogleProduct;
+  fetch?: GoogleFetch;
 }
 
 const requestTimeoutMs = 30_000;
@@ -78,13 +90,13 @@ export function retryAfterMs(header: string | null, now = Date.now()): number | 
   return Number.isNaN(date) ? null : Math.max(0, date - now);
 }
 
-function classifyGoogleFailure(product: GoogleProduct, failure: GoogleFailure) {
+function classifyGoogleFailure(product: GoogleProduct, failure: GoogleFailure, now: number) {
   const { status } = failure;
   const has = (candidates: Set<string>) => failure.reasons.some((reason) => candidates.has(reason));
   if (status === 401 || failure.code === "invalid_grant") return new GoogleReauthRequired();
   if (status === 403 && has(scopeReasons)) return new GoogleScopeMissing(product);
   if (status === 429 || (status === 403 && has(rateLimitReasons)))
-    return new GoogleRateLimited(retryAfterMs(failure.retryAfter));
+    return new GoogleRateLimited(retryAfterMs(failure.retryAfter, now));
   if (status === 403)
     return new GoogleUnavailable("provider_forbidden", "Google refused the request.", status);
   if (status === 404) return new GoogleNotFound();
@@ -98,77 +110,113 @@ function retryable(error: GoogleError, method: string) {
   return serverError && method === "GET";
 }
 
-function retryDelay(error: GoogleError, retry: number, random: () => number) {
-  const backoff = Math.min(maxDelayMs, baseDelayMs * 2 ** retry) * (0.5 + random() / 2);
+function retryDelay(error: GoogleError, retry: number, random: number) {
+  const backoff = Math.min(maxDelayMs, baseDelayMs * 2 ** retry) * (0.5 + random / 2);
   const requested = error instanceof GoogleRateLimited ? (error.retryAfterMs ?? 0) : 0;
   return Math.max(backoff, requested);
 }
 
-export function createGoogleClient(options: {
-  token: string;
-  product: GoogleProduct;
-  fetch?: GoogleFetch;
-  sleep?: (ms: number) => Promise<void>;
-  random?: () => number;
-}): GoogleClient {
-  const {
-    token,
-    product,
-    fetch: fetcher = fetch,
-    sleep = (ms) => Bun.sleep(ms),
-    random = Math.random,
-  } = options;
+export function createGoogleClient(options: GoogleClientOptions): GoogleClient {
+  const { product, fetch: fetcher = fetch, refreshToken } = options;
+  let token = options.token;
 
-  async function attempt<T>(
+  const attempt = Effect.fn("GoogleClient.attempt")(function* <T>(
     method: string,
     url: URL,
     body: GoogleJson | undefined,
     schema: z.ZodType<T>,
-  ) {
+  ): Effect.fn.Return<T, GoogleError | z.ZodError> {
     const headers = new Headers({ authorization: `Bearer ${token}`, accept: "application/json" });
     if (body !== undefined) headers.set("content-type", "application/json");
-    let response: Response;
-    try {
-      response = await fetcher(url.toString(), {
-        method,
-        headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
-        // A redirect could carry the bearer token to another host.
-        redirect: "error",
-        signal: AbortSignal.timeout(requestTimeoutMs),
-      });
-    } catch {
-      throw new GoogleUnavailable("provider_unreachable", "Google is unreachable.");
+    const { response, json } = yield* Effect.tryPromise({
+      try: async (signal) => {
+        const response = await fetcher(url.toString(), {
+          method,
+          headers,
+          body: body === undefined ? undefined : JSON.stringify(body),
+          // A redirect could carry the bearer token to another host.
+          redirect: "error",
+          signal,
+        });
+        const json = response.status === 204 ? null : await response.json().catch(() => null);
+        return { response, json };
+      },
+      catch: () => new GoogleUnavailable("provider_unreachable", "Google is unreachable."),
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: requestTimeoutMs,
+        orElse: () =>
+          Effect.fail(new GoogleUnavailable("provider_unreachable", "Google is unreachable.")),
+      }),
+    );
+    if (!response.ok) {
+      const now = yield* Clock.currentTimeMillis;
+      return yield* Effect.fail(
+        classifyGoogleFailure(
+          product,
+          {
+            status: response.status,
+            retryAfter: response.headers.get("retry-after"),
+            ...errorBody.parse(json),
+          },
+          now,
+        ),
+      );
     }
-    const json = response.status === 204 ? null : await response.json().catch(() => null);
-    if (!response.ok)
-      throw classifyGoogleFailure(product, {
-        status: response.status,
-        retryAfter: response.headers.get("retry-after"),
-        ...errorBody.parse(json),
-      });
-    return schema.parse(json);
-  }
+    const parsed = schema.safeParse(json);
+    if (!parsed.success) return yield* Effect.fail(parsed.error);
+    return parsed.data;
+  });
 
-  async function request<T>(
+  const request = Effect.fn("GoogleClient.request")(function* <T>(
     method: string,
     target: string | URL,
     body: GoogleJson | undefined,
     schema: z.ZodType<T>,
-  ) {
+  ): Effect.fn.Return<T, GoogleError | z.ZodError> {
     const url = assertGoogleApiURL(target);
-    for (let retry = 0; ; retry++) {
-      try {
-        return await attempt(method, url, body, schema);
-      } catch (error) {
-        const last = retry >= googleMaxRetries;
-        if (!(error instanceof GoogleError) || last || !retryable(error, method)) throw error;
-        const delay = retryDelay(error, retry, random);
-        if (delay > maxDelayMs) throw error;
-        await sleep(delay);
-      }
-    }
-  }
+    let refreshed = false;
+    const policy = Schedule.fromStepWithMetadata(
+      Effect.succeed(
+        Effect.fnUntraced(function* ({
+          input: error,
+          attempt: count,
+        }: Schedule.InputMetadata<GoogleError | z.ZodError>) {
+          // Refresh consumes an attempt, but is allowed once even after HTTP retries run out.
+          if (error instanceof GoogleReauthRequired && refreshToken) {
+            if (refreshed)
+              return yield* Effect.fail(
+                new GoogleUnavailable(
+                  "provider_unauthorized",
+                  "Google rejected the refreshed token.",
+                  401,
+                ),
+              );
+            refreshed = true;
+            token = yield* Effect.tryPromise({
+              try: () => refreshToken(),
+              catch: (error) => {
+                if (error instanceof GoogleError) return error;
+                throw error;
+              },
+            });
+            return [undefined, Duration.zero] satisfies [void, Duration.Duration];
+          }
+          const retry = count - 1;
+          if (
+            retry >= googleMaxRetries ||
+            !(error instanceof GoogleError) ||
+            !retryable(error, method)
+          )
+            return yield* Cause.done();
+          const delay = retryDelay(error, retry, yield* Random.next);
+          if (delay > maxDelayMs) return yield* Cause.done();
+          return [undefined, Duration.millis(delay)] satisfies [void, Duration.Duration];
+        }),
+      ),
+    );
+    return yield* attempt(method, url, body, schema).pipe(Effect.retry(policy));
+  });
 
   return {
     get: (url, schema) => request("GET", url, undefined, schema),

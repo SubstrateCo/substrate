@@ -12,6 +12,9 @@ export function testAuth(db: Database) {
     throw new Error("Unexpected email");
   };
   return createAuth({
+    analytics: { identifyUser: () => {}, identifyOrganization: () => {} },
+    checkEmailDomain: () => {},
+    organizationPurge: { purge: () => Promise.reject(new Error("Unexpected purge")) },
     db,
     mail: {
       resetPassword: noMail,

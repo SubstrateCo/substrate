@@ -15,7 +15,8 @@ export function createMeetingSweeper(
   meetings: {
     hasWork(): Promise<boolean>;
     sweep(): Promise<void>;
-    cleanup(): Promise<void>;
+    cleanupSfu(): Promise<void>;
+    cleanupTurn(): Promise<void>;
   },
   timers: Timers = systemTimers,
 ) {
@@ -34,19 +35,20 @@ export function createMeetingSweeper(
       sweeping = false;
     }
   }
-  let cleaning = false;
-  async function cleanup() {
-    if (cleaning) return;
-    cleaning = true;
+  const cleaning = new Set<"sfu" | "turn">();
+  async function cleanup(provider: "sfu" | "turn") {
+    if (cleaning.has(provider)) return;
+    cleaning.add(provider);
     try {
-      await meetings.cleanup();
+      if (provider === "sfu") await meetings.cleanupSfu();
+      else await meetings.cleanupTurn();
     } catch (error) {
       console.error(
         "Meeting media cleanup failed",
         error instanceof Error ? error.name : "Unknown error",
       );
     } finally {
-      cleaning = false;
+      cleaning.delete(provider);
     }
   }
   const loop = createWakeLoop(
@@ -62,7 +64,8 @@ export function createMeetingSweeper(
         return undefined;
       }
       void sweep();
-      void cleanup();
+      void cleanup("sfu");
+      void cleanup("turn");
       return timers.now() + meetingSweepMs;
     },
     { backstopMs: meetingBackstopMs, timers },

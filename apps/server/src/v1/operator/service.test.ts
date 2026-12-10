@@ -1,0 +1,146 @@
+import { readOrganizationBilling } from "@substrate/database/trusted";
+
+import { session, user } from "../../../../../packages/database/src/core/authentication/schema";
+import { readOperatorBillingAudit } from "../../../../../packages/database/src/core/billing/operator";
+import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
+import { scopeFixture } from "../../test-support";
+import { createOperatorService } from "./service";
+import { expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
+
+const f = setupDatabase();
+const service = () =>
+  createOperatorService({
+    db: f.db,
+    publish: async (committed) => committed.result,
+  });
+
+async function operator(mfa = true) {
+  await f.verifyEmails();
+  await f.db
+    .update(user)
+    .set({ role: "operator", twoFactorEnabled: true })
+    .where(eq(user.id, "alice"));
+  const scope = scopeFixture();
+  scope.userId = "alice";
+  scope.session.user.id = "alice";
+  scope.session.session.token = "operator-token";
+  await f.db.insert(session).values({
+    id: "operator-session",
+    userId: "alice",
+    token: "operator-token",
+    expiresAt: new Date(Date.now() + 60_000),
+    operatorMfaVerifiedAt: mfa ? new Date() : null,
+  });
+  return scope;
+}
+
+test("an enrolled operator's pre-MFA session can read identity but not workspace metadata or mutate", async () => {
+  const scope = await operator(false);
+  const api = service();
+  expect(await api.me(scope)).toMatchObject({ success: true, data: { mfaVerified: false } });
+  expect(await api.lookup(scope, f.orgA)).toMatchObject({
+    success: false,
+    error: { code: "FORBIDDEN" },
+  });
+  expect(await api.detail(scope, f.orgA)).toMatchObject({
+    success: false,
+    error: { code: "FORBIDDEN" },
+  });
+  expect(
+    await api.change(scope, f.orgA, {
+      expectedUserId: scope.userId,
+      action: "comp",
+      note: "Sponsor",
+      until: null,
+    }),
+  ).toMatchObject({ success: false, error: { code: "FORBIDDEN" } });
+  expect(await readOrganizationBilling(f.db, f.orgA)).toBeNull();
+  expect(await readOperatorBillingAudit(f.db, f.orgA)).toEqual([]);
+});
+
+test("live role revocation and session revocation stop operator access without cache invalidation", async () => {
+  const scope = await operator();
+  const api = service();
+  expect(await api.lookup(scope, f.orgA)).toMatchObject({ success: true });
+  await f.db.update(user).set({ role: "user" }).where(eq(user.id, "alice"));
+  expect(await api.lookup(scope, f.orgA)).toMatchObject({
+    success: false,
+    error: { code: "FORBIDDEN" },
+  });
+  await f.db.update(user).set({ role: "operator" }).where(eq(user.id, "alice"));
+  await f.db.delete(session).where(eq(session.id, "operator-session"));
+  expect(await api.detail(scope, f.orgA)).toMatchObject({
+    success: false,
+    error: { code: "FORBIDDEN" },
+  });
+});
+
+test.each([{ banned: true }, { emailVerified: false }, { twoFactorEnabled: false }])(
+  "current user restrictions override an existing MFA proof: %j",
+  async (change) => {
+    const scope = await operator();
+    await f.db.update(user).set(change).where(eq(user.id, "alice"));
+    expect(await service().detail(scope, f.orgA)).toMatchObject({
+      success: false,
+      error: { code: "FORBIDDEN" },
+    });
+    expect(await readOrganizationBilling(f.db, f.orgA)).toBeNull();
+  },
+);
+
+test("operator grants are audited with reason and before/after, then uncomp starts a fresh trial", async () => {
+  const scope = await operator();
+  const api = service();
+  expect(
+    await api.change(scope, f.orgA, {
+      expectedUserId: scope.userId,
+      action: "comp",
+      note: "Sponsor",
+      until: null,
+    }),
+  ).toMatchObject({ success: true, data: { billing: { state: "complimentary" } } });
+  expect(
+    await api.change(scope, f.orgA, {
+      expectedUserId: scope.userId,
+      action: "uncomp",
+      note: "Sponsorship ended",
+      until: null,
+    }),
+  ).toMatchObject({ success: true, data: { billing: { state: "trial" } } });
+  const history = await readOperatorBillingAudit(f.db, f.orgA);
+  expect(history).toHaveLength(2);
+  expect(history[0]).toMatchObject({
+    operatorUserId: "alice",
+    action: "uncomp",
+    reason: "Sponsorship ended",
+    before: { complimentary: true },
+    after: { complimentary: false },
+  });
+  expect(history[1]).toMatchObject({
+    action: "comp",
+    before: { complimentary: false },
+    after: { complimentary: true },
+  });
+  expect(await readOrganizationBilling(f.db, f.orgB)).toBeNull();
+});
+
+test.each(["comp", "uncomp"] as const)(
+  "a stale %s confirmation cannot write under another operator",
+  async (action) => {
+    const scope = await operator();
+    expect(
+      await service().change(scope, f.orgA, {
+        expectedUserId: "previous-operator",
+        action,
+        note: "Stale confirmation",
+        until: null,
+      }),
+    ).toMatchObject({
+      success: false,
+      error: { code: "FORBIDDEN", message: "The signed-in account changed." },
+    });
+    expect(await readOrganizationBilling(f.db, f.orgA)).toBeNull();
+    expect(await readOperatorBillingAudit(f.db, f.orgA)).toEqual([]);
+  },
+);

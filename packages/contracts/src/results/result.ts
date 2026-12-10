@@ -1,3 +1,5 @@
+import type { CompatibilityPolicy } from "../compatibility";
+
 export const serviceErrorCodes = [
   "INVALID_INPUT",
   "UNAUTHENTICATED",
@@ -5,9 +7,14 @@ export const serviceErrorCodes = [
   "APP_DISABLED",
   /** The request names a workspace that is no longer the session's active one. */
   "WORKSPACE_CHANGED",
+  /** The workspace is locked until its owner pays. */
+  "BILLING_REQUIRED",
   "NOT_FOUND",
   "CONFLICT",
+  "CLIENT_INCOMPATIBLE",
   "PAYLOAD_TOO_LARGE",
+  /** A new file would take the organization past its pooled storage quota. */
+  "STORAGE_QUOTA_EXCEEDED",
   "RATE_LIMITED",
   "INTERNAL_ERROR",
 ] as const;
@@ -21,9 +28,12 @@ const serviceErrorKinds = {
   FORBIDDEN: "access",
   APP_DISABLED: "access",
   WORKSPACE_CHANGED: "access",
+  BILLING_REQUIRED: "access",
   NOT_FOUND: "access",
   CONFLICT: "conflict",
+  CLIENT_INCOMPATIBLE: "conflict",
   PAYLOAD_TOO_LARGE: "validation",
+  STORAGE_QUOTA_EXCEEDED: "conflict",
   RATE_LIMITED: "server",
   INTERNAL_ERROR: "server",
 } as const satisfies Record<ServiceErrorCode, ServiceErrorKind>;
@@ -44,6 +54,7 @@ export type ServiceFailure = {
   message: string;
   userMessage?: string;
   reason?: ServiceErrorReason;
+  compatibility?: CompatibilityPolicy;
 };
 
 export function success<T>(data: T): Extract<ServiceResult<T>, { success: true }> {

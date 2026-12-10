@@ -90,7 +90,7 @@ interface ToolCallRecord {
 }
 
 /** What the agent wrote on disk, outside Substrate memory. */
-export interface AgentFiles {
+interface AgentFiles {
   /** Its instructions file without the managed block. */
   instructions: string;
   /** Skills it made itself, by path, with their text. */

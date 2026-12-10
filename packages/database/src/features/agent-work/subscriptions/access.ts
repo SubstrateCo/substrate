@@ -28,7 +28,7 @@ export async function readablePairs(
     );
   const readable = new Set<string>();
   for (const [actorEntityId, ids] of byAgent) {
-    const agent = new RepositoryContext(db, { organizationId, actorEntityId });
+    const agent = RepositoryContext.forRead(db, { organizationId, actorEntityId });
     const rows = await db
       .select({ entityId: entities.entityId })
       .from(entities)

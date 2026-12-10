@@ -19,7 +19,7 @@ test("a conversation with exactly one page of messages shows its start after scr
   await log.evaluate((node) => {
     node.scrollTop = 0;
   });
-  await expect(log.getByText(`Welcome to ${channel.name}`, { exact: true })).toBeVisible();
+  await expect(log.getByText("History message 0", { exact: true })).toBeInViewport();
   await expect(log.getByRole("article")).toHaveCount(50);
   await expect(viewer.page.getByText(/No messages yet/)).toHaveCount(0);
 });
@@ -45,7 +45,7 @@ test("scrolling up loads older pages on its own and keeps the reader's place", a
   const { page } = viewer;
   const log = page.getByRole("log", { name: "Messages", exact: true });
   const articles = log.getByRole("article");
-  const start = log.getByText(`Welcome to ${channel.name}`, { exact: true });
+  const start = log.getByText("Paged history 0.", { exact: true });
   await expect(articles.last()).toBeInViewport();
   // A page may already be loading, so read the shown count and message at the moment of the scroll.
   const scrollToTop = () =>
@@ -72,7 +72,7 @@ test("scrolling up loads older pages on its own and keeps the reader's place", a
   await log.evaluate((node) => {
     node.scrollTop = 0;
   });
-  await expect(start).toBeVisible();
+  await expect(start).toBeInViewport();
   await expect(articles).toHaveCount(130);
   await expect(page.getByRole("button", { name: "Back to latest", exact: true })).toHaveCount(0);
 });

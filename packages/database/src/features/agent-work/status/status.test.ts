@@ -140,7 +140,7 @@ test("status counts requests independently for several owned agents", async () =
 
 test("status aggregates stay independent and scoped with unrelated work", async () => {
   const { agent, owner } = await agentWorkFixture(f);
-  const other = await ownedAgent(f, "bob");
+  const other = await ownedAgent(f, "bob", "Other");
   const idle = await ownedAgent(f, "alice", "Idle");
   const target = await insertTurn(f.db, agent, routineTurn(null));
   const attention = await insertTurn(f.db, agent, routineTurn(null));

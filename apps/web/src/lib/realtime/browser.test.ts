@@ -1,17 +1,25 @@
+import { compatibilityPolicy } from "@substrate/contracts/compatibility";
 import { realtimeSilenceMs, type RealtimeUpdate } from "@substrate/contracts/realtime";
 
 import { createBrowserRealtime, type BrowserRealtimeSocket } from "./browser";
+import { createCompatibilityController } from "@/api/compatibility/controller";
 import { afterEach, expect, jest, test } from "bun:test";
 
-const ready = JSON.stringify({ version: 1, type: "ready" });
+const ready = JSON.stringify({ version: 1, type: "ready", compatibility: compatibilityPolicy });
 
 function fixture() {
+  const compatibility = createCompatibilityController(
+    Object.assign(async () => Response.json({ supportedProtocols: [1] }), {
+      preconnect: globalThis.fetch.preconnect,
+    }),
+  );
   const sockets: (BrowserRealtimeSocket & { closed: boolean })[] = [];
   const urls: string[] = [];
   const updates: RealtimeUpdate[] = [];
   const retries: { callback: () => void; delay: number }[] = [];
   let wakeCheck: (() => void) | undefined;
   const api = createBrowserRealtime({
+    compatibilityController: compatibility,
     watchWake: (check) => {
       wakeCheck = check;
       return () => {
@@ -54,6 +62,7 @@ function fixture() {
     close,
     wake: () => wakeCheck?.(),
     watchingWake: () => wakeCheck !== undefined,
+    compatibility,
   };
 }
 
@@ -61,13 +70,55 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
+test("an incompatible ready frame stops reconnects without declaring the session forbidden", async () => {
+  const f = fixture();
+  await f.compatibility.check();
+  await f.api.connect({ organizationId: "org" });
+  f.message(
+    JSON.stringify({
+      version: 1,
+      type: "ready",
+      compatibility: { supportedProtocols: [2] },
+    }),
+  );
+  expect(f.compatibility.getSnapshot().status).toBe("incompatible");
+  expect(f.sockets[0]!.closed).toBe(true);
+  expect(f.retries).toHaveLength(0);
+  expect(f.updates.some((event) => event.type === "status" && event.status === "forbidden")).toBe(
+    false,
+  );
+  await f.compatibility.check();
+  expect(f.sockets).toHaveLength(1);
+  await f.compatibility.check(true);
+  expect(f.sockets).toHaveLength(2);
+  await f.api.disconnect();
+});
+
+test("readiness without policy rechecks bootstrap without revoking auth or retrying the socket", async () => {
+  const f = fixture();
+  await f.compatibility.check();
+  await f.api.connect({ organizationId: "org" });
+  f.message(JSON.stringify({ version: 1, type: "ready" }));
+  await f.compatibility.check();
+  expect(f.compatibility.getSnapshot().status).toBe("compatible");
+  expect(f.sockets[0]!.closed).toBe(true);
+  expect(f.sockets).toHaveLength(1);
+  expect(f.retries).toHaveLength(0);
+  expect(f.updates.some((event) => event.type === "status" && event.status === "forbidden")).toBe(
+    false,
+  );
+  await f.api.disconnect();
+});
+
 test("connects to the same-origin realtime endpoint and delivers text frames", async () => {
   const f = fixture();
   await f.api.connect({ organizationId: "org" });
-  expect(f.urls).toEqual(["wss://app.example.test/api/v1/realtime?organizationId=org&presence=1"]);
+  expect(f.urls).toEqual([
+    "wss://app.example.test/api/v1/realtime?apiProtocol=1&organizationId=org&presence=1",
+  ]);
   f.message(ready);
   expect(f.updates.slice(-2)).toEqual([
-    { version: 1, type: "ready" },
+    { version: 1, type: "ready", compatibility: compatibilityPolicy },
     { type: "status", status: "connected" },
   ]);
   await f.api.disconnect();

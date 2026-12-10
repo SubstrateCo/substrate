@@ -3,8 +3,8 @@ import type { KnipConfig } from "knip";
 export default {
   workspaces: {
     ".": {
-      entry: [],
-      project: ["*.{js,ts}", ".railway/*.ts"],
+      entry: [".railway/**/*.test.ts", "deploy/**/*.test.ts"],
+      project: ["*.{js,ts}", ".railway/*.ts", "deploy/**/*.test.ts"],
       // oxlint's type-aware linting uses it; no source file imports it.
       ignoreDependencies: ["tsrs"],
     },
@@ -25,15 +25,27 @@ export default {
         "{src,scripts}/**/*.test.ts",
         "scripts/seed-calendar-e2e.ts",
         "scripts/start-integration.ts",
+        "sandbox/*.sandbox.ts",
         "playwright.work-budget.config.ts",
       ],
-      project: ["src/**/*.{ts,tsx}", "scripts/**/*.ts", "integration/**/*.ts", "*.config.ts"],
+      project: [
+        "src/**/*.{ts,tsx}",
+        "scripts/**/*.ts",
+        "integration/**/*.ts",
+        "sandbox/**/*.ts",
+        "*.config.ts",
+      ],
       bun: true,
     },
     "apps/web": {
       // Vite, TanStack Router, and Playwright discover renderer and test entries.
       entry: ["e2e/test-support/screenshots.ts"],
       project: ["src/**/*.{ts,tsx,css}", "e2e/**/*.ts", "scripts/**/*.ts", "*.config.ts"],
+    },
+    "apps/admin": {
+      project: ["src/**/*.{ts,tsx,css}", "*.config.ts"],
+      // Keep the copied shadcn catalog available as the operator UI grows.
+      ignore: ["src/components/ui/**"],
     },
     "apps/mobile": {
       // Metro picks `.web` files over their native siblings when it bundles for web.

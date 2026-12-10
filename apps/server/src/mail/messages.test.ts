@@ -5,6 +5,9 @@ import {
   resetPasswordMessage,
   sharingInvitationMessage,
   verifyEmailMessage,
+  workspaceDeletedMessage,
+  workspaceDeletionWarningMessage,
+  workspaceLockedMessage,
 } from "./messages";
 import { expect, test } from "bun:test";
 
@@ -51,6 +54,36 @@ test("a connection invitation sends the recipient through the desktop handoff on
   expect(link.origin).toBe(origins.apiURL);
   expect(link.pathname).toBe("/desktop/open");
   expect(link.searchParams.get("path")).toBe(`/accept-sharing/${id}`);
+});
+
+test("lock mails say why, name the exact deletion date, and open the billing screen through the desktop handoff", async () => {
+  const deletionAt = new Date("2026-12-09T14:05:00.000Z");
+  const locked = await workspaceLockedMessage(
+    { organizationName: "Acme", reason: "trial_ended", deletionAt },
+    origins,
+  );
+  const warning = await workspaceDeletionWarningMessage(
+    { organizationName: "Acme", reason: "subscription_ended", deletionAt },
+    origins,
+  );
+  expect(locked.subject).toBe("Acme is locked");
+  expect(locked.text).toContain("The free trial of Acme has ended.");
+  expect(warning.subject).toBe("Acme will be deleted on December 9, 2026 at 2:05 PM UTC");
+  expect(warning.text).toContain("The subscription of Acme has ended.");
+  for (const message of [locked, warning]) {
+    expect(message.text).toContain("December 9, 2026 at 2:05 PM UTC");
+    const link = linkIn(message.text);
+    expect(link.origin).toBe(origins.apiURL);
+    expect(link.pathname).toBe("/desktop/open");
+    expect(link.searchParams.get("path")).toBe("/billing-locked");
+  }
+});
+
+test("the deleted mail names the workspace and tells the owner their account remains", async () => {
+  const message = await workspaceDeletedMessage({ organizationName: "Acme" }, origins);
+  expect(message.subject).toBe("Acme has been deleted");
+  expect(message.text).toContain("Your Substrate account still exists");
+  expect(linkIn(message.text).searchParams.get("path")).toBe("/organizations");
 });
 
 test("desktop workspace invitations keep the public handoff in the rendered message", async () => {

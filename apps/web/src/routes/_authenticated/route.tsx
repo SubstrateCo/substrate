@@ -1,7 +1,8 @@
-import { createFileRoute, Outlet } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
 
 import { HarnessAuthUpdates } from "@/components/agents/sign-in/harness-auth-updates";
 import { DesktopUpdateNotice } from "@/components/desktop-updates/desktop-updates";
+import { MeetingWorkspaceProvider } from "@/components/meetings/meeting-workspace-provider";
 import { useMeetingWindowRoute } from "@/components/meetings/window/use-meeting-window-route";
 import { InstallAppNotice } from "@/components/pwa/install-app-notice";
 import { RealtimeConnection } from "@/components/realtime/realtime-connection";
@@ -24,11 +25,14 @@ export const Route = createFileRoute("/_authenticated")({
 function AuthenticatedLayout() {
   const { session } = Route.useRouteContext();
   const meetingWindow = useMeetingWindowRoute();
+  const billingLocked = useLocation({
+    select: (location) => location.pathname === "/billing-locked",
+  });
   usePushSync(session.user.id, session.session.id);
   return (
     <RealtimeConnection
       userId={session.user.id}
-      organizationId={session.session.activeOrganizationId ?? null}
+      organizationId={billingLocked ? null : (session.session.activeOrganizationId ?? null)}
       relayed={meetingWindow}
     >
       {!meetingWindow && (
@@ -41,7 +45,13 @@ function AuthenticatedLayout() {
           <InstallAppNotice />
         </>
       )}
-      <Outlet />
+      {meetingWindow ? (
+        <Outlet />
+      ) : (
+        <MeetingWorkspaceProvider key={session.user.id} userId={session.user.id}>
+          <Outlet />
+        </MeetingWorkspaceProvider>
+      )}
     </RealtimeConnection>
   );
 }

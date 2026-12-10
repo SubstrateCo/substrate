@@ -6,6 +6,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useContext, useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
+import { compatibility } from "@/api/compatibility/client";
 import { PresenceContext } from "@/components/presence/use-presence";
 import { RealtimeContainerContext } from "@/components/realtime/realtime-container-context";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -138,7 +139,7 @@ function RealtimeConnectionContent({
       if (active && connected) void cache.reconcile({ continuous }).catch(() => {});
     });
     const unsubscribe = bridge.onEvent((event) => {
-      if (!active) return;
+      if (!active || compatibility.getSnapshot().status === "incompatible") return;
       if (event.type === "status") socketStatus = event.status;
       relay?.send(event);
       presence?.receive(event);

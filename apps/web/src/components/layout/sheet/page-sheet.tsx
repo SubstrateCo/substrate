@@ -42,15 +42,13 @@ export function PageSheet({
   onOpenChange,
   label,
   children,
-  ref,
-  onFocusCapture,
+  className,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   label: string;
   children: ReactNode;
-  ref?: ComponentProps<typeof SheetContent>["ref"];
-  onFocusCapture?: ComponentProps<typeof SheetContent>["onFocusCapture"];
+  className?: string;
 }) {
   const suspended = useContext(PageSheetSuspendedContext);
   const open = requestedOpen && !suspended;
@@ -76,13 +74,14 @@ export function PageSheet({
       {container && (
         <Sheet open={open} onOpenChange={onOpenChange} modal={!wide}>
           <SheetContent
-            ref={ref}
             container={container}
             showCloseButton={false}
             aria-describedby={undefined}
             aria-modal={!wide || undefined}
-            className="@container w-full max-sm:overflow-hidden lg:w-xl lg:max-w-full"
-            onFocusCapture={onFocusCapture}
+            className={cn(
+              "@container w-full max-sm:overflow-hidden lg:w-xl lg:max-w-full",
+              className,
+            )}
             onOpenAutoFocus={(event) => {
               opener.current = document.activeElement;
               outside.current = false;

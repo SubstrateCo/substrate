@@ -12,6 +12,7 @@ export function createDraftStore() {
     notify(key);
   };
   return {
+    entries: () => [...drafts.entries()].filter(([, text]) => text.trim().length > 0),
     get: (key: string) => drafts.get(key),
     set: write,
     clear: (key: string, expected: string) => {

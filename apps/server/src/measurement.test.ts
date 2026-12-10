@@ -1,11 +1,10 @@
 import { testDatabase } from "../../../packages/database/src/testing/database/connection";
-import { createApp } from "./app";
-import { appFixture } from "./test-support";
+import { appFixture, createClientApp } from "./test-support";
 import { expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 
 test("work headers are absent unless measurement is enabled", async () => {
-  const response = await createApp(appFixture()).request("/api/auth/session");
+  const response = await createClientApp(appFixture()).request("/api/auth/session");
   expect(response.headers.has("X-Substrate-DB-Statements")).toBe(false);
   expect(response.headers.has("X-Substrate-DB-Duration-Ms")).toBe(false);
   expect(response.headers.has("X-Substrate-Server-Duration-Ms")).toBe(false);
@@ -17,7 +16,7 @@ test("enabled measurement includes auth database work in the response", async ()
     await testDatabase.execute(sql`select 1`);
     return Response.json({ ok: true });
   };
-  const response = await createApp({ ...dependencies, measureWork: true }).request(
+  const response = await createClientApp({ ...dependencies, measureWork: true }).request(
     "/api/auth/session",
   );
   expect(response.headers.get("X-Substrate-DB-Statements")).toBe("1");
@@ -27,7 +26,7 @@ test("enabled measurement includes auth database work in the response", async ()
 });
 
 test("enabled measurement includes rejected requests and no-query responses", async () => {
-  const response = await createApp({ ...appFixture(), measureWork: true }).request(
+  const response = await createClientApp({ ...appFixture(), measureWork: true }).request(
     "/api/v1/missing",
   );
   expect(response.status).toBe(404);

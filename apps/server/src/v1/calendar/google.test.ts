@@ -15,6 +15,8 @@ import {
 } from "./errors";
 import { calendarError, createGoogleCalendar, googleEvent, normalizeGoogleEvent } from "./google";
 import { describe, expect, test } from "bun:test";
+import { Effect, Fiber } from "effect";
+import { TestClock } from "effect/testing";
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 const normalize = (event: Json) => normalizeGoogleEvent(googleEvent.parse(event));
@@ -154,7 +156,9 @@ describe("Google event normalization", () => {
       end: { date: "2026-12-02" },
     }));
     const { adapter } = provider([{ body: { items, nextSyncToken: "cursor" } }]);
-    const result = await adapter.syncEvents(account, { ...window, syncCursor: null });
+    const result = await Effect.runPromise(
+      adapter.syncEvents(account, { ...window, syncCursor: null }),
+    );
     const kinds = Object.fromEntries(
       result.events.map((entry) => [entry.providerEventId, entry.kind]),
     );
@@ -231,6 +235,9 @@ function provider(pages: Page[], tokenFailure?: Error) {
       if (tokenFailure) throw tokenFailure;
       return "token";
     },
+    refreshToken: async () => {
+      throw new GoogleReauthRequired();
+    },
     fetch: async (url, init) => {
       urls.push(new URL(url));
       authorization.push(new Headers(init.headers).get("authorization"));
@@ -238,7 +245,6 @@ function provider(pages: Page[], tokenFailure?: Error) {
       if (!page) throw new Error("No more fixture pages.");
       return Response.json(page.body, { status: page.status ?? 200 });
     },
-    sleep: async () => {},
   });
   return { adapter, urls, tokens, authorization };
 }
@@ -253,9 +259,9 @@ const event = (id: string, status = "confirmed") => ({
   start: { dateTime: "2026-11-23T15:00:00Z" },
   end: { dateTime: "2026-11-23T16:00:00Z" },
 });
-async function providerError(call: Promise<unknown>) {
+async function providerError<A, E>(call: Effect.Effect<A, E>) {
   try {
-    await call;
+    await Effect.runPromise(call);
   } catch (error) {
     if (error instanceof CalendarProviderError)
       return { type: error.constructor, errorCode: error.errorCode };
@@ -267,6 +273,49 @@ const syncError = (pages: Page[], syncCursor: string | null = "cursor") =>
   providerError(provider(pages).adapter.syncEvents(account, { ...window, syncCursor }));
 
 describe("Google Calendar failures", () => {
+  test("a malformed provider page is a provider failure, not caller validation", async () => {
+    const { adapter } = provider([{ body: { items: "not an array" } }]);
+    expect(await providerError(adapter.listCalendars(account))).toEqual({
+      type: CalendarProviderFailure,
+      errorCode: "provider_invalid_response",
+    });
+  });
+
+  test("unexpected credential errors remain defects and never reach the provider", async () => {
+    const cause = new TypeError("Unexpected credential implementation error.");
+    const { adapter, urls } = provider([], cause);
+    const failure = await Effect.runPromise(Effect.result(adapter.listCalendars(account))).catch(
+      (error) => error,
+    );
+    expect(failure).toBe(cause);
+    expect(urls).toEqual([]);
+  });
+
+  test("a calendar sync recovers a rejected token for its own account without losing the cursor", async () => {
+    const recovered: (typeof account)[] = [];
+    const authorization: (string | null)[] = [];
+    const adapter = createGoogleCalendar({
+      accessToken: async () => "expired",
+      refreshToken: async (input) => {
+        recovered.push(input);
+        return "fresh";
+      },
+      fetch: async (_url, init) => {
+        authorization.push(new Headers(init.headers).get("authorization"));
+        return authorization.length === 1
+          ? Response.json({}, { status: 401 })
+          : Response.json({ items: [event("meeting")], nextSyncToken: "next-cursor" });
+      },
+    });
+    const synced = await Effect.runPromise(
+      adapter.syncEvents(account, { ...window, syncCursor: "cursor" }),
+    );
+    expect(synced.nextCursor).toBe("next-cursor");
+    expect(synced.events.map((event) => event.providerEventId)).toEqual(["meeting"]);
+    expect(recovered).toEqual([account]);
+    expect(authorization).toEqual(["Bearer expired", "Bearer fresh"]);
+  });
+
   test("an expired sync token resets, and a grant without calendar access names the calendar", async () => {
     expect(await syncError([{ status: 410, body: { error: { code: 410 } } }])).toEqual({
       type: CalendarCursorExpired,
@@ -327,15 +376,55 @@ describe("Google Calendar failures", () => {
       errorCode: "provider_no_cursor",
     });
   });
+
+  test("a sync token on an intermediate page cannot replace the final cursor", async () => {
+    expect(
+      await syncError([
+        { body: { items: [event("a")], nextPageToken: "next", nextSyncToken: "not-final" } },
+        { body: { items: [event("b")] } },
+      ]),
+    ).toMatchObject({ errorCode: "provider_no_cursor" });
+  });
+
+  test("a failure on a later page rejects the sync instead of returning partial events", async () => {
+    expect(
+      await syncError([
+        { body: { items: [event("a")], nextPageToken: "next" } },
+        { status: 410, body: {} },
+      ]),
+    ).toEqual({ type: CalendarCursorExpired, errorCode: "provider_gone" });
+  });
 });
 
 describe("Google sync paging", () => {
+  test("calendar listing follows all pages and preserves each calendar's metadata", async () => {
+    const { adapter, urls } = provider([
+      {
+        body: {
+          items: [{ id: "primary", summary: "Original", summaryOverride: "Work", primary: true }],
+          nextPageToken: "next",
+        },
+      },
+      { body: { items: [{ id: "team", backgroundColor: "#fff", timeZone: "UTC" }] } },
+    ]);
+    expect(await Effect.runPromise(adapter.listCalendars(account))).toEqual([
+      { providerCalendarId: "primary", name: "Work", color: null, timeZone: null, isPrimary: true },
+      { providerCalendarId: "team", name: "", color: "#fff", timeZone: "UTC", isPrimary: false },
+    ]);
+    expect(urls.map((url) => Object.fromEntries(url.searchParams))).toEqual([
+      { maxResults: "250" },
+      { maxResults: "250", pageToken: "next" },
+    ]);
+  });
+
   test("a full sync pages through the window and returns the final cursor", async () => {
     const { adapter, urls, tokens, authorization } = provider([
       { body: { items: [event("a")], nextPageToken: "page-2" } },
       { body: { items: [event("b"), event("gone", "cancelled")], nextSyncToken: "cursor-1" } },
     ]);
-    const result = await adapter.syncEvents(account, { ...window, syncCursor: null });
+    const result = await Effect.runPromise(
+      adapter.syncEvents(account, { ...window, syncCursor: null }),
+    );
     expect(result).toMatchObject({ fullSync: true, cancelledEventIds: [], nextCursor: "cursor-1" });
     expect(result.events.map((entry) => entry.providerEventId)).toEqual(["a", "b"]);
     expect(tokens).toEqual([account]);
@@ -372,7 +461,9 @@ describe("Google sync paging", () => {
         },
       },
     ]);
-    const result = await adapter.syncEvents(account, { ...window, syncCursor: "cursor-1" });
+    const result = await Effect.runPromise(
+      adapter.syncEvents(account, { ...window, syncCursor: "cursor-1" }),
+    );
     expect(result).toMatchObject({
       fullSync: false,
       cancelledEventIds: ["removed"],
@@ -382,5 +473,53 @@ describe("Google sync paging", () => {
     expect(urls.map((url) => Object.fromEntries(url.searchParams))).toEqual([
       { singleEvents: "true", maxResults: "2500", showDeleted: "true", syncToken: "cursor-1" },
     ]);
+  });
+
+  test("a sync that never finishes paging stops after 200 HTTP requests", async () => {
+    const { adapter, urls } = provider(
+      Array.from({ length: 201 }, () => ({ body: { items: [], nextPageToken: "again" } })),
+    );
+    expect(
+      await providerError(adapter.syncEvents(account, { ...window, syncCursor: "cursor" })),
+    ).toEqual({ type: CalendarProviderFailure, errorCode: "provider_paging" });
+    expect(urls).toHaveLength(200);
+  });
+
+  test("interruption aborts a later page without returning partial events or a cursor", async () => {
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        let requests = 0;
+        let completed = false;
+        let signal: AbortSignal | undefined;
+        const adapter = createGoogleCalendar({
+          accessToken: async () => "token",
+          refreshToken: async () => "fresh",
+          fetch: async (_url, init) => {
+            requests++;
+            if (requests === 1)
+              return Response.json({ items: [event("first")], nextPageToken: "next" });
+            signal = init.signal ?? undefined;
+            return new Promise<Response>(() => {});
+          },
+        });
+        const fiber = yield* adapter.syncEvents(account, { ...window, syncCursor: null }).pipe(
+          Effect.result,
+          Effect.tap(() =>
+            Effect.sync(() => {
+              completed = true;
+            }),
+          ),
+          Effect.forkChild,
+        );
+        yield* TestClock.adjust(0);
+        expect(requests).toBe(2);
+        expect(signal?.aborted).toBe(false);
+        yield* Fiber.interrupt(fiber);
+        yield* TestClock.adjust(60_000);
+        expect(signal?.aborted).toBe(true);
+        expect(completed).toBe(false);
+        expect(requests).toBe(2);
+      }).pipe(Effect.provide(TestClock.layer())),
+    );
   });
 });

@@ -3,7 +3,7 @@ import type { ServiceResult } from "@substrate/contracts/result";
 import { meetingConnections, meetingTracks } from "../../../../../packages/database/src/schema";
 import type { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
 import { scopeFixture } from "../../test-support";
-import type { MeetingIce } from "./ice/turn";
+import { createMeetingIce, type MeetingIce } from "./ice/turn";
 import { createMeetingService } from "./service";
 import { createCloudflareSfu } from "./sfu/sfu";
 import { eq } from "drizzle-orm";
@@ -23,7 +23,7 @@ export const offer = (mid = "0") => ({
 
 export async function meetingFixture(
   f: Fixture,
-  options: { ice?: MeetingIce; now?: () => number } = {},
+  options: { ice?: Pick<MeetingIce, "issue"> & Partial<MeetingIce>; now?: () => number } = {},
 ) {
   await f.verifyEmails();
   const channel = await f.messaging("alice").createConversation({
@@ -137,18 +137,25 @@ export async function meetingFixture(
     db: f.db,
     sfu,
     publish: async (committed) => committed.result,
-    ...options,
+    now: options.now,
+    ice: { ...createMeetingIce(), ...options.ice },
   });
   const target = { organizationId: f.orgA, conversationId: channel.id };
   value(await service.enable(alice, target));
   const joinedAlice = value(await service.join(alice, target));
   const joinedBob = value(await service.join(bob, target));
   const a = {
+    sources: { microphone: false, camera: false, screen: false },
     ...target,
     callId: joinedAlice.snapshot.call!.id,
     participantId: joinedAlice.participantId,
   };
-  const b = { ...target, callId: a.callId, participantId: joinedBob.participantId };
+  const b = {
+    ...target,
+    sources: { microphone: false, camera: false, screen: false },
+    callId: a.callId,
+    participantId: joinedBob.participantId,
+  };
   const sender = value(await service.session(alice, { ...a, direction: "send" }));
   const receiver = value(await service.session(alice, { ...a, direction: "receive" }));
   const ready = {

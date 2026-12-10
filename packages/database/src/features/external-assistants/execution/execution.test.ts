@@ -7,6 +7,7 @@ import {
 import type { ExternalToolOutput } from "@substrate/contracts/external-assistants/tools";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
+import { BillingRequiredError } from "../../../core/billing/access";
 import { AccessDeniedError, AppDisabledError, ValidationError } from "../../../errors";
 import {
   entities,
@@ -15,6 +16,7 @@ import {
   messagingMessages,
   notificationPreferences,
   organizationApps,
+  organizationBilling,
   tasks,
   userAgents,
 } from "../../../schema";
@@ -48,6 +50,27 @@ async function call<T = ExternalToolResult>(
 }
 
 const serverUrl = "https://api.example.test/";
+
+test("a locked workspace refuses external reads, writes and replayed calls", async () => {
+  const assistant = await externalAssistant(f);
+  const project = await f.forActor(f.alice).projects.create({ name: "Launch" });
+  const input = { requestId: crypto.randomUUID(), projectId: project.entityId, title: "Follow up" };
+  const created = await call<McpOutput<"create_task">>(assistant, "create_task", input);
+  await f.db.insert(organizationBilling).values({
+    organizationId: f.orgA,
+    trialEndsAt: new Date(0),
+    complimentary: false,
+    complimentaryUntil: null,
+    subscriptionStatus: null,
+  });
+  for (const [name, raw] of [
+    ["get_inbox", {}],
+    ["create_task", input],
+    ["create_task", { ...input, requestId: crypto.randomUUID() }],
+  ] as const)
+    expect(await rejection(call(assistant, name, raw))).toBeInstanceOf(BillingRequiredError);
+  expect(await f.db.select({ id: tasks.entityId }).from(tasks)).toEqual([{ id: created.id }]);
+});
 
 test("a server write runs as the assistant's actor with its owner's access, once per requestId", async () => {
   const assistant = await externalAssistant(f);

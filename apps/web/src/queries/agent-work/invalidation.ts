@@ -13,7 +13,11 @@ export function agentWorkInvalidations(
   organizationId: string,
   effect: AgentWorkEffect,
 ): QueryTarget[] {
-  const targets: QueryTarget[] = [{ queryKey: queryKeys.agentWork(userId, organizationId) }];
+  const targets: QueryTarget[] = [
+    { queryKey: queryKeys.agentWork(userId, organizationId) },
+    { queryKey: queryKeys.attention(userId), exact: true },
+    { queryKey: queryKeys.attentionFocus(userId, organizationId) },
+  ];
   if (effect.kind !== "approved") return targets;
   const action = effect.action;
   if (!action || action.tool === "reply")

@@ -1,5 +1,6 @@
 import { meetingDescription } from "@substrate/contracts/meetings";
 
+import { ServiceError } from "../../../shared/service-result";
 import { z } from "zod";
 
 export type MeetingSfuConfig = { appId: string; appSecret: string; apiURL?: string };
@@ -85,6 +86,9 @@ export function createCloudflareSfu(config: MeetingSfuConfig, request: MeetingFe
     }
   }
   return {
+    available: true,
+    requireAvailable() {},
+    appId: config.appId,
     async createSession() {
       // Create without SDP: a lost response cannot leave an untracked media publication.
       const result = await call("new", "POST");
@@ -158,3 +162,22 @@ function confirmedClosed(result: z.output<typeof response>, mids: string[]) {
   );
 }
 export type MeetingSfu = ReturnType<typeof createCloudflareSfu>;
+
+export function createDisabledMeetingSfu(): MeetingSfu {
+  const unavailable = () => {
+    throw new ServiceError("CONFLICT", "Meeting media is not configured on this server.");
+  };
+  const request = async () => unavailable();
+  return {
+    available: false,
+    requireAvailable: unavailable,
+    appId: "",
+    createSession: request,
+    tracks: request,
+    update: request,
+    renegotiate: request,
+    closeNegotiated: request,
+    inspect: request,
+    close: request,
+  };
+}

@@ -11,13 +11,18 @@
 :{$PORT} {
 	encode zstd gzip
 
+	map {host} {frontend_root} {
+		{$ADMIN_HOST:admin.substrateco.xyz} /srv/admin
+		default /srv/web
+	}
+
 	@backend path /api /api/* /desktop /desktop/*
 	handle @backend {
 		reverse_proxy {$API_UPSTREAM}
 	}
 
 	handle {
-		root * /srv
+		root * {frontend_root}
 		header {
 			X-Content-Type-Options nosniff
 			Referrer-Policy strict-origin-when-cross-origin
@@ -35,6 +40,7 @@
 		# Extensionless workspace routes use SPA history. Missing assets stay 404.
 		@route {
 			not file
+			not path /assets /assets/*
 			not path_regexp \.[A-Za-z0-9]+$
 		}
 		rewrite @route /index.html

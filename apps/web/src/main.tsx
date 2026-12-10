@@ -1,13 +1,12 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { RouterProvider } from "@tanstack/react-router";
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
-import { getRouter } from "./router";
+import { createAppQueryClient } from "./router";
+import { Application } from "@/components/compatibility/application";
 import { DesktopFrame } from "@/components/desktop/desktop-frame";
 import { ScrollbarVisibility } from "@/components/scroll/scrollbar-visibility";
-import { ShortcutsProvider } from "@/components/shortcuts/shortcuts-provider";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -25,18 +24,16 @@ if (!isDesktop()) {
   captureInstallPrompt();
 }
 
-const router = getRouter();
+const queryClient = createAppQueryClient();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ScrollbarVisibility />
-    <QueryClientProvider client={router.options.context.queryClient}>
+    <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <TooltipProvider delayDuration={350}>
           <DesktopFrame>
-            <ShortcutsProvider>
-              <RouterProvider router={router} />
-            </ShortcutsProvider>
+            <Application queryClient={queryClient} />
             <Toaster position="bottom-right" closeButton />
           </DesktopFrame>
         </TooltipProvider>

@@ -1,3 +1,5 @@
+import { createCompatibilityFetch } from "@substrate/contracts/compatibility";
+
 import { createApi } from "../client";
 import { createPictureApi } from "./pictures";
 import { organizationClient } from "better-auth/client/plugins";
@@ -23,7 +25,7 @@ export function fakePictureServer(...responders: Responder[]) {
     },
     { preconnect: globalThis.fetch.preconnect },
   );
-  const http = createApi(fetch).api.v1;
+  const http = createApi(fetch, { wrap: createCompatibilityFetch }).api.v1;
   const auth = createAuthClient({
     baseURL: "http://auth.test",
     plugins: [organizationClient()],

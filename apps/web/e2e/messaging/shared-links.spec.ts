@@ -45,7 +45,7 @@ test("a task's shared links preserve discussion context and open the exact sourc
   await expect(page).toHaveURL(new RegExp(`messageId=${source.id}`));
   await expect(
     page
-      .getByRole("complementary", { name: "Thread", exact: true })
+      .getByRole("log", { name: "Messages", exact: true })
       .getByRole("article")
       .filter({ hasText: "Reddit · www.reddit.com" }),
   ).toBeVisible();

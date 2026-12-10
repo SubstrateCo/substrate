@@ -3,7 +3,7 @@ import { projectCapabilities } from "@substrate/contracts/access/capabilities";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { descendantIds } from "../../links/task-relations";
 import type { Task } from "../../types";
@@ -14,12 +14,15 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { SelectField } from "@/components/forms/select-field";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
+import { useRecordPanel } from "@/components/records/panel/record-panel-context";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
+import { Separator } from "@/components/ui/separator";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { resourceState } from "@/lib/resource-state";
 import { isArchivedTask } from "@/lib/tasks/task-status";
@@ -32,47 +35,66 @@ export function TaskActions({
   task,
   archivePending,
   onArchive,
+  embedded = false,
 }: {
   task: Task;
   archivePending: boolean;
   /** Archives an active task, or restores an archived one. */
   onArchive: () => void;
+  embedded?: boolean;
 }) {
   const { organizationId } = useWorkspaceScope();
   const trigger = useRef<HTMLButtonElement>(null);
-  const { value: action, open, close, restoreFocus } = useStateDialog<"move" | "delete">(trigger);
+  const panel = useRecordPanel();
+  const {
+    value: action,
+    open,
+    close,
+    restoreFocus,
+  } = useStateDialog<"move" | "delete">(embedded && panel ? panel.menuTrigger : trigger);
   const remove = useTasksMutation(organizationId);
   const navigate = useNavigate();
   // An archived task offers Restore instead of Archive, and cannot move until it is restored.
   const archived = isArchivedTask(task);
+  const items = (
+    <>
+      {!archived && (
+        <TaskActionItem
+          embedded={embedded}
+          onSelect={() => open("move", embedded ? panel?.menuTrigger.current : undefined)}
+        >
+          <FolderInput aria-hidden="true" />
+          Move task
+        </TaskActionItem>
+      )}
+      <TaskActionItem embedded={embedded} disabled={archivePending} onSelect={onArchive}>
+        {archived ? <RotateCcw aria-hidden="true" /> : <Archive aria-hidden="true" />}
+        {archived ? "Restore task" : "Archive task"}
+      </TaskActionItem>
+      {embedded ? <Separator /> : <DropdownMenuSeparator />}
+      <TaskActionItem
+        embedded={embedded}
+        destructive
+        onSelect={() => {
+          remove.reset();
+          open("delete", embedded ? panel?.menuTrigger.current : undefined);
+        }}
+      >
+        <Trash2 aria-hidden="true" />
+        Delete task
+      </TaskActionItem>
+    </>
+  );
   return (
     <>
-      <DropdownMenu>
-        <MoreActionsTrigger triggerRef={trigger} />
-        <DropdownMenuContent align="end">
-          {!archived && (
-            <DropdownMenuItem onSelect={() => open("move")}>
-              <FolderInput aria-hidden="true" />
-              Move task
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem disabled={archivePending} onSelect={onArchive}>
-            {archived ? <RotateCcw aria-hidden="true" /> : <Archive aria-hidden="true" />}
-            {archived ? "Restore task" : "Archive task"}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            variant="destructive"
-            onSelect={() => {
-              remove.reset();
-              open("delete");
-            }}
-          >
-            <Trash2 aria-hidden="true" />
-            Delete task
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {embedded ? (
+        <div className="grid gap-1">{items}</div>
+      ) : (
+        <DropdownMenu>
+          <MoreActionsTrigger triggerRef={trigger} />
+          <DropdownMenuContent align="end">{items}</DropdownMenuContent>
+        </DropdownMenu>
+      )}
       {action === "move" && (
         <TaskMoveDialog task={task} onClose={close} onRestoreFocus={restoreFocus} />
       )}
@@ -109,6 +131,39 @@ export function TaskActions({
         />
       )}
     </>
+  );
+}
+
+function TaskActionItem({
+  embedded,
+  destructive = false,
+  disabled,
+  onSelect,
+  children,
+}: {
+  embedded: boolean;
+  destructive?: boolean;
+  disabled?: boolean;
+  onSelect: () => void;
+  children: ReactNode;
+}) {
+  return embedded ? (
+    <Button
+      variant={destructive ? "destructive-ghost" : "ghost"}
+      size="sm"
+      disabled={disabled}
+      onClick={onSelect}
+    >
+      {children}
+    </Button>
+  ) : (
+    <DropdownMenuItem
+      variant={destructive ? "destructive" : "default"}
+      disabled={disabled}
+      onSelect={onSelect}
+    >
+      {children}
+    </DropdownMenuItem>
   );
 }
 

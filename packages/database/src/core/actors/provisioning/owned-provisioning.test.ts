@@ -19,7 +19,7 @@ async function profiles(count: number, organizationId = input.organizationId) {
       Array.from({ length: count }, (_, i) => ({
         userId: "alice",
         organizationId,
-        name: `Assistant ${i}`,
+        name: `Assistant ${count}-${i}`,
         instructions: "Help",
         avatarCode: "100000",
         harness: "opencode" as const,

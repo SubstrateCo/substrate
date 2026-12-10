@@ -73,7 +73,6 @@ test("selecting an agent opens its existing messages and settings keep the conve
   await user.page.reload();
   await expect(thread).toBeVisible();
   await visit(user, dm.id);
-  await expect(user.page.getByText("Agent DM", { exact: true })).toBeVisible();
   await expect(
     user.page.getByRole("button", { name: "Add people and agents", exact: true }),
   ).toHaveCount(0);
@@ -171,7 +170,8 @@ test("a member adds and removes their own agent through people and members", asy
   const agent = await createAgent(user.actor);
   const channel = await conversation(actors.sender, [actors.member.email]);
   await visit(user, channel.id);
-  await user.page.getByRole("button", { name: "Add people and agents", exact: true }).click();
+  await user.page.getByRole("button", { name: /^Members, / }).click();
+  await user.page.getByRole("button", { name: "Invite people and agents", exact: true }).click();
   const dialog = user.page.getByRole("dialog");
   const picker = dialog.getByRole("combobox", { name: "People and agents", exact: true });
   await picker.fill(actors.sender.name);
@@ -183,7 +183,7 @@ test("a member adds and removes their own agent through people and members", asy
   await expect(dialog).toHaveCount(0);
   await user.page.getByRole("button", { name: "Members, 3 members", exact: true }).click();
   const row = user.page.getByRole("listitem").filter({ hasText: agent.name });
-  await expect(row.getByText("Agent", { exact: true })).toBeVisible();
+  await expect(row.getByText(agent.name, { exact: true })).toBeVisible();
   await row.getByRole("button", { name: `Remove ${agent.name}`, exact: true }).click();
   await user.page
     .getByRole("dialog", { name: `Remove ${agent.name}?`, exact: true })

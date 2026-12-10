@@ -14,7 +14,7 @@ import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { Property } from "@/components/layout/record-section";
 import { PageSheetHeader, PageSheetBody } from "@/components/layout/sheet/page-sheet";
-import { RecordActivity } from "@/components/records/detail/record-activity";
+import { RecordActivity } from "@/components/records/activity/record-activity";
 import {
   RecordDetailLayout,
   RecordDetailLoading,

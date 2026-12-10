@@ -1,3 +1,8 @@
+import {
+  createCompatibilityFetch,
+  isProductApiPath,
+  type CompatibilityPolicy,
+} from "@substrate/contracts/compatibility";
 import { desktopInstallationHeader, desktopOrigin } from "@substrate/contracts/desktop/links";
 
 function publicAuthJSON(body: string) {
@@ -25,11 +30,17 @@ export function desktopAPITransport({
   fetchUpstream = fetch,
   installationId,
   previewCache,
+  onIncompatible,
+  blocked,
+  available,
 }: {
   getCookie: () => string;
   authFetch: (path: string, options: AuthFetchOptions) => Promise<object | void>;
   fetchUpstream?: (url: string, init: RequestInit) => Promise<Response>;
   installationId?: string;
+  onIncompatible?: (policy: CompatibilityPolicy) => void;
+  blocked?: () => CompatibilityPolicy | null;
+  available?: () => boolean;
   /**
    * Node fetch has no HTTP cache, so previews go through the app session's network stack, whose
    * disk cache keeps them across restarts and which sign-out clears. `cookie` is the session token
@@ -40,8 +51,23 @@ export function desktopAPITransport({
     cookie: () => string;
   };
 }) {
+  const compatibility = { onIncompatible, blocked };
+  const upstream = createCompatibilityFetch(
+    (input, init) =>
+      fetchUpstream(input instanceof Request ? input.url : input.toString(), init ?? {}),
+    compatibility,
+  );
+  const previews =
+    previewCache &&
+    createCompatibilityFetch(
+      (input, init) =>
+        previewCache.fetch(input instanceof Request ? input.url : input.toString(), init ?? {}),
+      compatibility,
+    );
   return async (value: string, init: RequestInit) => {
     const url = new URL(value);
+    if (isProductApiPath(url.pathname) && available?.() === false && !blocked?.())
+      throw new TypeError("API compatibility has not been verified.");
     const headers = new Headers(init.headers);
     headers.delete("cookie");
     headers.delete("authorization");
@@ -85,7 +111,7 @@ export function desktopAPITransport({
     // Chromium rejects a set Origin; the server checks it only on writes.
     if (keptPreview) headers.delete("origin");
     headers.set("cookie", keptPreview ? previewCache.cookie() : getCookie());
-    const response = await (keptPreview ? previewCache.fetch : fetchUpstream)(value, {
+    const response = await (keptPreview ? previews! : upstream)(value, {
       ...init,
       headers,
     });

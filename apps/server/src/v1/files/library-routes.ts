@@ -2,7 +2,7 @@ import {
   createFolder,
   libraryQuery,
   saveFile,
-  updateFileRecord,
+  updateFileRecordInput,
 } from "@substrate/contracts/files/library";
 import { workspaceInput } from "@substrate/contracts/workspace";
 
@@ -86,15 +86,10 @@ export function createLibraryRoutes(service: LibraryService, scopes: Scopes) {
         return respond(c, await service.save(c.var.scope, input));
       },
     )
-    .post(
-      "/update",
-      v("json", workspaceInput.extend(updateFileRecord.shape)),
-      scopes.workspace("json"),
-      async (c) => {
-        const { organizationId: _, ...input } = c.req.valid("json");
-        return respond(c, await service.update(c.var.scope, input));
-      },
-    )
+    .post("/update", v("json", updateFileRecordInput), scopes.workspace("json"), async (c) => {
+      const { organizationId: _, ...input } = c.req.valid("json");
+      return respond(c, await service.update(c.var.scope, input));
+    })
     .post("/delete", v("json", recordQuery), scopes.workspace("json"), async (c) =>
       respond(c, await service.delete(c.var.scope, c.req.valid("json").recordId)),
     );

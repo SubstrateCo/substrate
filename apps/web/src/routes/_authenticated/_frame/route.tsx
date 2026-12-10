@@ -5,8 +5,16 @@ import { ComposerDraftProvider } from "@/components/messaging/composer/composer-
 import { OrganizationAppsProvider } from "@/components/workspace/apps/organization-apps";
 import { WorkspaceFrame } from "@/components/workspace/workspace-frame";
 import { organizationAppsOptions } from "@/queries/organizations/apps/apps";
+import { requireActiveOrganization } from "@/route-guards/organizations";
 
 export const Route = createFileRoute("/_authenticated/_frame")({
+  beforeLoad: async ({ context }) => {
+    const { session, user } = context.session;
+    if (session.activeOrganizationId)
+      await requireActiveOrganization(context.queryClient, session.activeOrganizationId, {
+        userId: user.id,
+      });
+  },
   loader: async ({ context }) => {
     const { session, user } = context.session;
     if (session.activeOrganizationId)

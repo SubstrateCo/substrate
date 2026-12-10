@@ -118,9 +118,11 @@ export function MeetingRoomView({
   controls,
   chat,
   people,
+  endAction,
   onRetry,
   notice,
   onStageVisibleChange,
+  retryMedia = false,
   ...stage
 }: ComponentProps<typeof MeetingStage> & {
   title: string;
@@ -129,9 +131,11 @@ export function MeetingRoomView({
   controls: MeetingControlsProps;
   chat: ReactNode;
   people: ReactNode;
+  endAction?: ReactNode;
   onRetry: () => void;
   notice?: ReactNode;
   onStageVisibleChange?: (visible: boolean) => void;
+  retryMedia?: boolean;
 }) {
   const { participants } = stage;
   const [panel, setPanel] = useState<"chat" | "people" | null>(() =>
@@ -177,7 +181,7 @@ export function MeetingRoomView({
           (connection === "error" ? "Meeting media connection lost. Reconnect to try again." : null)
         }
         action={
-          connection === "error" && (
+          (connection === "error" || retryMedia) && (
             <Button variant="outline" size="sm" onClick={onRetry}>
               Reconnect
             </Button>
@@ -208,8 +212,11 @@ export function MeetingRoomView({
           </PageAside>
         )}
       </PageLayout>
-      <div className="shrink-0 border-t bg-surface px-3 py-3">
-        <MeetingControls {...controls} />
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-surface px-3 py-3 md:grid md:grid-cols-3">
+        <div className="mx-auto md:col-start-2">
+          <MeetingControls {...controls} />
+        </div>
+        {endAction && <div className="ml-auto justify-self-end">{endAction}</div>}
       </div>
     </section>
   );

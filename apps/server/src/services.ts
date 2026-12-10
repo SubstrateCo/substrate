@@ -11,6 +11,7 @@ import {
 import type { ExternalOAuthGateway } from "./auth/external-oauth";
 import type { GoogleLinkTickets } from "./auth/google/link";
 import { createDesktopService, type DesktopConfig } from "./desktop/service";
+import type { StripeBilling } from "./integrations/stripe/types";
 import { createExternalMcpService } from "./mcp/service";
 import type { CommittedPublisher } from "./shared/committed";
 import type { SecretBox } from "./shared/secret-box";
@@ -23,6 +24,9 @@ import { createWorkService } from "./v1/agent-work/work-service";
 import { createAgentService } from "./v1/agents/service";
 import { createSkillCatalogService } from "./v1/agents/skill-catalog-service";
 import { createAttentionService } from "./v1/attention/service";
+import { createBillingAccountRelease } from "./v1/billing/purge";
+import { createBillingService } from "./v1/billing/service";
+import type { StripeBillingWorkService } from "./v1/billing/stripe-billing";
 import { createCalendarService, type CalendarServiceDependencies } from "./v1/calendar/service";
 import { createConnectionService } from "./v1/connections/service";
 import { createContactsService } from "./v1/contacts/service";
@@ -55,6 +59,8 @@ import { createSharingService } from "./v1/messaging/sharing/service";
 import { createSidebarService } from "./v1/messaging/sidebar-service";
 import { createPushService } from "./v1/notifications/push-service";
 import { createNotificationPreferencesService } from "./v1/notifications/service";
+import { createOperatorService } from "./v1/operator/service";
+import { createOrganizationPurgeService } from "./v1/organizations/purge-service";
 import { createOrganizationService } from "./v1/organizations/service";
 import { createPresenceService } from "./v1/presence/service";
 import { createTablesService } from "./v1/tables/service";
@@ -62,8 +68,7 @@ import { createTasksService } from "./v1/tasks/service";
 
 export function createServices(deps: {
   db: Database;
-  /** Read-only connections for audited read-only agent tools; without it they use `db`. */
-  readOnlyDb?: Database;
+  readOnlyDb: Database;
   storage: ObjectStorage;
   images: ImageCodec;
   publish: CommittedPublisher;
@@ -82,18 +87,23 @@ export function createServices(deps: {
   calendar: CalendarServiceDependencies;
   googleLink: GoogleLinkTickets;
   pushPublicKey?: string;
-  meetingSfu?: MeetingSfu;
-  meetingIce?: MeetingIce;
+  meetingSfu: MeetingSfu;
+  meetingIce: MeetingIce;
   skillCatalogURL: string;
   fetchLinkTitles: boolean;
+  /** Stripe billing; without it, organizations keep their local trial and nobody can pay. */
+  stripe?: { client: StripeBilling; work: StripeBillingWorkService };
 }) {
   const repository = createStorageRepository(deps.db);
   const externalAssistantOAuth = createExternalAssistantOAuthService({
     ...deps,
     gateway: deps.externalOAuth,
   });
+  const stripeWork = deps.stripe?.work;
   return {
+    operator: createOperatorService(deps),
     attention: createAttentionService(),
+    billing: createBillingService({ db: deps.db, apiURL: deps.apiURL, stripe: deps.stripe }),
     presence: createPresenceService(deps),
     tables: createTablesService(deps),
     interfaces: createInterfacesService(deps),
@@ -162,6 +172,15 @@ export function createServices(deps: {
     }),
     signals: createSignalReader(deps),
     organizations: createOrganizationService(deps),
+    organizationPurge: createOrganizationPurgeService({
+      db: deps.db,
+      publish: deps.publish,
+      storage: deps.storage,
+      candidates: repository,
+      sfu: deps.meetingSfu,
+      ice: deps.meetingIce,
+      releaseExternalAccounts: createBillingAccountRelease(deps.db, stripeWork),
+    }),
     notificationPreferences: createNotificationPreferencesService(deps),
     push: createPushService({ publish: deps.publish, publicKey: deps.pushPublicKey }),
   };

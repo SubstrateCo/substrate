@@ -1,8 +1,7 @@
 import { agentLimits } from "@substrate/contracts/agents";
 import { publicFailure } from "@substrate/contracts/result";
 
-import { createApp } from "../../app";
-import { appFixture } from "../../test-support";
+import { appFixture, createClientApp } from "../../test-support";
 import { expect, test } from "bun:test";
 
 /** What a client may send, valid or not: the route must reject the invalid ones. */
@@ -15,7 +14,7 @@ function appWithCreate() {
     calls.push({ organizationId: scope.organizationId ?? "", input });
     return publicFailure("NOT_FOUND", "Not found.");
   };
-  const app = createApp(deps);
+  const app = createClientApp(deps);
   const create = (body: CreateBody) =>
     app.request("/api/v1/agents/actors/external", {
       method: "POST",
@@ -46,7 +45,7 @@ test("an issued key is never cacheable", async () => {
     success: true,
     data: { key: "sbx_secret", keyPrefix: "secret" },
   });
-  const response = await createApp(deps).request("/api/v1/external-assistants/key", {
+  const response = await createClientApp(deps).request("/api/v1/external-assistants/key", {
     method: "POST",
     headers: { "Content-Type": "application/json", Origin: "http://localhost:3000" },
     body: JSON.stringify({ id: crypto.randomUUID() }),

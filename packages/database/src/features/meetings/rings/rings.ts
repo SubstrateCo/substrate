@@ -12,7 +12,12 @@ import { claimRequest, requestFingerprint, saveRequestResult } from "../../../co
 import type { SessionIdentity } from "../../../core/session/identity";
 import type { ResolvedWorkspace } from "../../../core/session/workspace";
 import { AccessDeniedError, ConflictError } from "../../../errors";
-import { meetingMembers, meetingSession } from "../access";
+import {
+  meetingMembers,
+  meetingSession,
+  resolvedMeetingSession,
+  type MeetingSession,
+} from "../access";
 import { claimCall, meetingHeartbeatLifetimeMs } from "../repository";
 import { meetingCalls, meetingEndpoints } from "../schema";
 import { meetingRings } from "./rings.schema";
@@ -195,12 +200,29 @@ export async function hasPendingMeetingRings(
   return Boolean(ring);
 }
 
-export function createMeetingRingRepository(
+export function createMeetingRingRepository(db: DatabaseExecutor, identity: SessionIdentity) {
+  return meetingRingRepository(db, identity, meetingSession(db, identity));
+}
+
+export function createResolvedMeetingRingRepository(
   db: DatabaseExecutor,
   identity: SessionIdentity,
-  session?: { resolved: ResolvedWorkspace; inTransaction: boolean },
+  resolved: ResolvedWorkspace,
+  inTransaction: boolean,
 ) {
-  const { run, workspace } = meetingSession(db, identity, session);
+  return meetingRingRepository(
+    db,
+    identity,
+    resolvedMeetingSession(db, identity, resolved, inTransaction),
+  );
+}
+
+function meetingRingRepository(
+  db: DatabaseExecutor,
+  identity: SessionIdentity,
+  session: MeetingSession,
+) {
+  const { run, workspace } = session;
   async function actor(tx: DatabaseExecutor) {
     return (await workspace(tx)).context.scope.actorEntityId;
   }

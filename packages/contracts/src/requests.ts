@@ -12,6 +12,7 @@ import { taskRequestOperations } from "./tasks/requests.ts";
  */
 export const requestOperations = [
   "create_folder",
+  "admit_subscription_message",
   "save_file",
   "update_file_record",
   ...contactRequestOperations,

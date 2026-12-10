@@ -88,6 +88,7 @@ test("twelve participants, snapshot observers, ringing and atomic revocation com
     }
     const callId = participants[0]!.joined.snapshot.call!.id;
     const heartbeat = (p: (typeof participants)[number]) => ({
+      sources: { microphone: false, camera: false, screen: false },
       organizationId: f.orgA,
       conversationId,
       callId,
@@ -108,6 +109,7 @@ test("twelve participants, snapshot observers, ringing and atomic revocation com
       allocation.connection.id,
       allocation.operationId,
       "cleanup-survives-contention",
+      "test",
     );
     await bob.repositories.meetings.finish(
       { ...heartbeat(bob), connectionId: allocation.connection.id },

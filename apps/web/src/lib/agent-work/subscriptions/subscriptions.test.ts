@@ -41,6 +41,9 @@ describe("subscription targets", () => {
       scopeConversation: { id: "c1", kind: "channel", title: "launch" },
     });
     expect(subscriptionTargetText(subscriptionTarget(channel))).toBe("Messages in #launch");
+    const thread = subscriptionTarget({ ...channel, scopeThreadId: "root" });
+    expect(thread).toMatchObject({ kind: "conversation", threadId: "root" });
+    expect(subscriptionTargetText(thread)).toBe("Thread in #launch");
     const group = {
       ...channel,
       scopeConversation: { id: "c2", kind: "group" as const, title: "Launch team" },

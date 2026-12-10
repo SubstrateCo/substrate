@@ -25,6 +25,7 @@ import {
 import type { JsonValue } from "@substrate/contracts/json";
 
 import { enabledApps } from "../../../core/apps/access";
+import { requireBillingAccess } from "../../../core/billing/access";
 import { commit, effectsFor, type Committed } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { RepositoryContext } from "../../../core/repository-context";
@@ -56,6 +57,9 @@ import { z } from "zod";
 export type ExternalToolArguments = WorkspaceApiRequest["input"];
 
 const jsonObject = z.record(z.string(), z.json());
+const unavailableContent = async () => {
+  throw new ValidationError("File content is unavailable. Try again when storage is connected.");
+};
 /** A tool's result, parsed with the tool's output schema, as JSON. */
 export type ExternalToolResult = z.output<typeof jsonObject>;
 
@@ -134,11 +138,12 @@ export function executeExternalTool(
 ): Promise<Committed<ExternalToolResult>> {
   return commit(db, async (tx) => {
     const { userId, organizationId, actorEntityId } = assistant;
-    const { context, actor, userName } = await workspaceContext(tx, {
+    const { context, actor, userName, billing } = await workspaceContext(tx, {
       userId,
       organizationId,
       actorEntityId,
     });
+    requireBillingAccess(billing, new Date());
     let apps: Promise<AppId[]> | undefined;
     // Read once per call, and only by a call that needs them.
     const readApps = () =>
@@ -276,7 +281,7 @@ async function runServerTool(
         run.identity,
         run.agent,
         { kind: "external", userAgentId: run.assistant.assistantId, ownerItemId },
-        run.options.reader,
+        run.options.reader ?? { bytes: unavailableContent, preview: unavailableContent },
       );
       // SAFETY: the handler for `tool` takes McpInput of `tool`.
       return (handlers[tool] as (value: typeof input) => Promise<object>)(input);

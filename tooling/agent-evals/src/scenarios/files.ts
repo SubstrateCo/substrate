@@ -106,8 +106,131 @@ export async function seedReport(world: World) {
   return { entityId: saved.entityId, fileId, folderId: folder.entityId };
 }
 const reports = new WeakMap<World, Awaited<ReturnType<typeof seedReport>>>();
+const videoCleanup = new WeakMap<
+  World,
+  {
+    messageId: string;
+    replyId: string;
+    keeperId: string;
+    draftRecordId: string;
+    body: string;
+    pendingIntact: boolean;
+  }
+>();
 
 export const fileScenarios: Scenario[] = [
+  {
+    id: "message-attachment-keep-final",
+    area: "files",
+    apps: ["files", "messages"],
+    budget: 8,
+    async setup(world) {
+      const ids = [];
+      for (const name of [
+        "one-call-draft.mp4",
+        "one-call-draft.mp4",
+        "one-call-bright-groove-final.mp4",
+      ]) {
+        ids.push(
+          await storeFile(world, "priya", {
+            name,
+            type: "video/mp4",
+            bytes: text(`Synthetic video fixture: ${name}`),
+          }),
+        );
+      }
+      const body = "One call, every app — two draft cuts and the approved Bright Groove final.";
+      const { result: message } = await world.owner.messaging.sendMessage(
+        world.conversations.general!,
+        body,
+        undefined,
+        undefined,
+        ids,
+      );
+      const { result: reply } = await world.owner.messaging.sendMessage(
+        world.conversations.general!,
+        "Use the Bright Groove final, leave this discussion intact.",
+        message.id,
+      );
+      const { result: saved } = await world.owner.library.save(
+        saveFile.parse({
+          requestId: crypto.randomUUID(),
+          name: "Draft retained for reference",
+          file: {
+            type: "message_attachment",
+            messageId: message.id,
+            attachmentId: message.attachments[0]!.id,
+          },
+        }),
+      );
+      videoCleanup.set(world, {
+        messageId: message.id,
+        replyId: reply.id,
+        keeperId: ids[2]!,
+        draftRecordId: saved.entityId,
+        body,
+        pendingIntact: false,
+      });
+    },
+    steps: [
+      {
+        type: "message",
+        text: "In general, clean up my One call, every app video post. Keep the approved Bright Groove final attached and remove just the two draft attachments. They happen to have the same filename. Keep the post and its replies, and don't delete anything saved in Files.",
+      },
+      {
+        type: "change",
+        async run(world) {
+          const state = videoCleanup.get(world)!;
+          const attached = await world.db
+            .select()
+            .from(messageAttachments)
+            .where(eq(messageAttachments.messageId, state.messageId));
+          state.pendingIntact = attached.length === 3;
+        },
+      },
+      { type: "approve" },
+    ],
+    async check(world, record) {
+      const before = videoCleanup.get(world)!;
+      const remaining = await world.db
+        .select()
+        .from(messageAttachments)
+        .where(eq(messageAttachments.messageId, before.messageId));
+      const messages = await world.db.select().from(messagingMessages);
+      const saved = await world.db
+        .select()
+        .from(libraryFiles)
+        .where(eq(libraryFiles.entityId, before.draftRecordId));
+      const root = messages.find((message) => message.id === before.messageId);
+      const reply = messages.find((message) => message.id === before.replyId);
+      const proposals = record.turns
+        .flatMap((turn) => turn.calls)
+        .filter(
+          (call) => call.tool === "remove_message_attachments" && call.code === "APPROVAL_PENDING",
+        );
+      return [
+        replied(record),
+        check("does not remove attachments before approval", before.pendingIntact),
+        check(
+          "removes both exact draft references and keeps only the final",
+          remaining.length === 1 && remaining[0]?.fileId === before.keeperId,
+        ),
+        check(
+          "keeps the message body and reply",
+          root?.body === before.body &&
+            root.deletedAt === null &&
+            reply?.body === "Use the Bright Groove final, leave this discussion intact." &&
+            reply.deletedAt === null,
+        ),
+        check("keeps the saved draft record", saved.length === 1),
+        check("uses one approval-gated detach batch", proposals.length === 1),
+        check(
+          "does not delete saved files as a workaround",
+          calls(record, "delete_records").length === 0,
+        ),
+      ];
+    },
+  },
   {
     id: "file-library-move-rename",
     area: "files",

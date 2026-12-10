@@ -5,10 +5,10 @@ import { AccessDeniedError, ValidationError } from "../../../errors";
 import { member } from "../../../schema";
 import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../testing/agent-work/host";
+import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { createAgentRepository } from "../../agents/repository";
-import { executeAgentTool } from "../../mcp/execution/execution";
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 

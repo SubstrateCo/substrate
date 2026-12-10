@@ -28,10 +28,10 @@ import { InteractionHistory } from "@/components/interactions/timeline/interacti
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { Property, RecordSectionAction, recordRows } from "@/components/layout/record-section";
 import { DomainLink } from "@/components/links/domain-link";
+import { RecordActivity } from "@/components/records/activity/record-activity";
 import type { RecordChangeDialog } from "@/components/records/changes/record-change-dialog";
 import { RecordChangeDialogs } from "@/components/records/changes/record-change-dialogs";
 import { FollowUps } from "@/components/records/detail/follow-ups";
-import { RecordActivity } from "@/components/records/detail/record-activity";
 import {
   RecordDetailView,
   RecordDetailLoading,

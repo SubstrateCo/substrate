@@ -1,4 +1,5 @@
 import type { StartableConversationKind } from "@substrate/contracts/messaging/input";
+import type { SidebarSection } from "@substrate/contracts/messaging/sidebar";
 import type { PickerAgent, PickerPerson } from "@substrate/contracts/people/picker";
 import { recordTypes } from "@substrate/contracts/records";
 
@@ -54,12 +55,14 @@ type DirectMessageTarget =
 export function MessagingWorkspace({
   conversationId,
   messageId,
+  messageView,
   turnId,
   source,
   sheet,
 }: {
   conversationId?: string;
   messageId?: string;
+  messageView?: "auto";
   turnId?: string;
   source?: MessageSource;
   sheet?: boolean;
@@ -149,11 +152,19 @@ export function MessagingWorkspace({
   const loading = conversations.isPending || selecting;
   const {
     value: creating,
-    open: create,
+    open: openCreate,
     close,
     restoreFocus,
-  } = useStateDialog<StartableConversationKind>(focusConversationSidebar);
+  } = useStateDialog<{ kind: StartableConversationKind; section?: SidebarSection }>(
+    focusConversationSidebar,
+  );
+  const create = (kind: StartableConversationKind) => openCreate({ kind });
   const state = resource.status;
+  const [creatingFromHeader, setCreatingFromHeader] = useState(false);
+  const createConversation = (kind: StartableConversationKind) => {
+    setCreatingFromHeader(false);
+    create(kind);
+  };
   const sidebar = useSidebarOrganizer(organizationId, async (removedId) => {
     // Leaving or deleting the open conversation from its row also closes it, as the header does.
     if (removedId === selected?.id)
@@ -171,6 +182,10 @@ export function MessagingWorkspace({
         }
       >
         <ConversationSidebar
+          onCreate={() => {
+            setCreatingFromHeader(true);
+            create("channel");
+          }}
           state={state}
           invitations={<SharingInbox organizationId={organizationId} />}
           loading={loading}
@@ -185,14 +200,18 @@ export function MessagingWorkspace({
           }}
           conversationLink={(id) => messageLink(organizationId, id)}
           organizer={sidebar.organizer}
+          onCreateChannel={(section) => {
+            setCreatingFromHeader(false);
+            openCreate({ kind: "channel", section });
+          }}
           renderSectionActions={(section) =>
             section === "channel" ? (
-              <ChannelCreateActions onCreate={create} />
+              <ChannelCreateActions onCreate={createConversation} />
             ) : (
               <DirectMessageCreateMenu
                 people={people}
                 agents={agents}
-                onCreate={create}
+                onCreate={createConversation}
                 onMessagePerson={(person) => messageTarget({ kind: "person", person })}
                 onMessageAgent={(agent) => messageTarget({ kind: "agent", agent })}
                 onOpenChange={setMessageMenuOpen}
@@ -221,19 +240,22 @@ export function MessagingWorkspace({
             <WorkspaceSelection
               selected={selected}
               messageId={messageId}
+              messageView={messageView}
               turnId={turnId}
               source={source}
               sheet={sheet}
               missing={!!conversationId && !selecting}
               loading={loading}
-              onCreate={create}
+              onCreate={createConversation}
             />
           )}
         </PageContent>
       </PageLayout>
       {creating && (
         <CreateConversationDialog
-          kind={creating}
+          kind={creating.kind}
+          section={creating.section}
+          allowSection={creatingFromHeader}
           onClose={close}
           onRestoreFocus={restoreFocus}
           onCreated={(id) => {
@@ -250,6 +272,7 @@ export function MessagingWorkspace({
 function WorkspaceSelection({
   selected,
   messageId,
+  messageView,
   turnId,
   source,
   sheet,
@@ -259,6 +282,7 @@ function WorkspaceSelection({
 }: {
   selected?: Conversation;
   messageId?: string;
+  messageView?: "auto";
   turnId?: string;
   source?: MessageSource;
   sheet?: boolean;
@@ -272,6 +296,7 @@ function WorkspaceSelection({
         key={selected.id}
         conversation={selected}
         messageId={messageId}
+        messageView={messageView}
         turnId={turnId}
         source={source}
         sheet={sheet}

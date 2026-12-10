@@ -77,8 +77,8 @@ async function issueKey(assistantId: string) {
 }
 
 /** Alice's ChatGPT assistant, connected by OAuth, with a key too for the key-caller paths. */
-async function dots() {
-  const assistant = await externalAssistant(f, "alice", "Dots");
+async function dots(name = "Dots") {
+  const assistant = await externalAssistant(f, "alice", name);
   await f.db
     .update(userAgents)
     .set({ provider: "openai_dots" })
@@ -440,7 +440,7 @@ test("replacing the key or disconnecting ends the subscriptions it made", async 
   await issueKey(replaced.id);
   expect(await channels(replaced.id)).toMatchObject([{ endedReason: "revoked" }]);
 
-  const disconnected = await dots();
+  const disconnected = await dots("Disconnected Dots");
   await rpc(app, "alice-token", disconnected.path, "events/subscribe", subscribeParams());
   await disconnectExternalOAuth(f.db, {
     userId: "alice",

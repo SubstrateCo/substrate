@@ -43,6 +43,8 @@ export const agentSubscriptions = pgTable(
     scopeEntityId: uuid("scope_entity_id"),
     /** The channel or group of a conversation scope. */
     scopeConversationId: uuid("scope_conversation_id"),
+    /** The watched root, not the report destination. Null: the whole conversation. */
+    scopeThreadId: uuid("scope_thread_id"),
     /** The record types of a type scope. */
     entityTypes: jsonb("entity_types").$type<EntityType[]>().notNull().default([]),
     groups: jsonb("groups").$type<EventGroup[]>().notNull(),
@@ -53,6 +55,9 @@ export const agentSubscriptions = pgTable(
     status: text("status").$type<SubscriptionStatus>().notNull(),
     pauseReason: text("pause_reason").$type<SubscriptionPauseReason>(),
     createdBy: text("created_by").$type<SubscriptionCreator>().notNull(),
+    /** A bounded slot per agent. Null for manually created and responsible subscriptions. */
+    automaticSlot: integer("automatic_slot"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
     instructions: text("instructions").notNull().default(""),
     /** Where a harness agent's subscription turns post. Null: an external agent's, which has none. */
     destinationConversationId: uuid("destination_conversation_id"),
@@ -81,9 +86,17 @@ export const agentSubscriptions = pgTable(
     }).onDelete("cascade"),
     foreignKey({
       name: "agent_subscriptions_scope_conversation_fk",
-      columns: [table.organizationId, table.scopeConversationId],
-      foreignColumns: [messagingConversations.organizationId, messagingConversations.id],
+      // Partner channel follows stay in the agent's workspace; sharing checks authorize access.
+      columns: [table.scopeConversationId],
+      foreignColumns: [messagingConversations.id],
     }).onDelete("cascade"),
+    foreignKey({
+      name: "agent_subscriptions_scope_thread_fk",
+      columns: [table.scopeConversationId, table.scopeThreadId],
+      foreignColumns: [messagingMessages.conversationId, messagingMessages.id],
+    })
+      .onDelete("cascade")
+      .onUpdate("cascade"),
     foreignKey({
       name: "agent_subscriptions_destination_conversation_fk",
       columns: [table.destinationConversationId],
@@ -103,7 +116,24 @@ export const agentSubscriptions = pgTable(
         AND (${table.scope} = 'type') = (jsonb_array_length(${table.entityTypes}) > 0)
         AND (${table.scope} = 'responsible') = (${table.createdBy} = 'system')`,
     ),
+    check(
+      "agent_subscriptions_automatic_check",
+      sql`(${table.automaticSlot} IS NULL AND ${table.expiresAt} IS NULL)
+        OR (${table.automaticSlot} IS NOT NULL AND ${table.automaticSlot} BETWEEN 1 AND 50
+          AND ${table.expiresAt} IS NOT NULL AND ${table.scope} = 'conversation'
+          AND ${table.scopeThreadId} IS NOT NULL AND ${table.createdBy} = 'owner')`,
+    ),
+    uniqueIndex("agent_subscriptions_automatic_slot_unique")
+      .on(table.userAgentId, table.automaticSlot)
+      .where(sql`${table.automaticSlot} IS NOT NULL`),
+    index("agent_subscriptions_expiry_idx")
+      .on(table.expiresAt)
+      .where(sql`${table.expiresAt} IS NOT NULL`),
     check("agent_subscriptions_groups_check", sql`jsonb_array_length(${table.groups}) > 0`),
+    check(
+      "agent_subscriptions_thread_check",
+      sql`${table.scopeThreadId} IS NULL OR ${table.scopeConversationId} IS NOT NULL`,
+    ),
     check(
       "agent_subscriptions_pause_check",
       sql`(${table.status} = 'paused') = (${table.pauseReason} IS NOT NULL)`,
@@ -132,7 +162,10 @@ export const agentSubscriptions = pgTable(
       .where(sql`${table.scopeEntityId} IS NOT NULL`),
     uniqueIndex("agent_subscriptions_conversation_unique")
       .on(table.userAgentId, table.scopeConversationId)
-      .where(sql`${table.scopeConversationId} IS NOT NULL`),
+      .where(sql`${table.scopeConversationId} IS NOT NULL AND ${table.scopeThreadId} IS NULL`),
+    uniqueIndex("agent_subscriptions_thread_unique")
+      .on(table.userAgentId, table.scopeConversationId, table.scopeThreadId)
+      .where(sql`${table.scopeThreadId} IS NOT NULL`),
     // The matcher: subscriptions on a message's conversation. It also serves the foreign key
     // when a conversation is deleted.
     index("agent_subscriptions_scope_conversation_idx")

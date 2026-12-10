@@ -1,5 +1,8 @@
 import { runTestShards } from "../../../packages/database/src/testing/database/shards";
+import { testEnvironment } from "./test-environment";
 import { availableParallelism } from "node:os";
+
+Object.assign(process.env, testEnvironment);
 
 const args = process.argv.slice(2);
 // Path filters replace the default roots; otherwise "src" would still match every file.

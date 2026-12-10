@@ -19,8 +19,8 @@ async function conversationWork(conversationId: string) {
 }
 
 /** Alice's assistant, its DM, and the item of her message asking it to clean up a task. */
-async function workingOnItem() {
-  const assistant = await externalAssistant(f);
+async function workingOnItem(name = "Muse") {
+  const assistant = await externalAssistant(f, "alice", name);
   const dm = await assistantDm(f, assistant);
   const asked = await f.messaging("alice").sendMessage(dm.id, "Clean up the FAQ task");
   const [item] = await inboxOf(f, assistant.id);
@@ -82,7 +82,7 @@ test("a call that names its item waits in that item's thread, under the owner's 
     place: { access: "none" },
   });
   // An item of another assistant anchors nothing.
-  const other = await workingOnItem();
+  const other = await workingOnItem("Other Muse");
   expect(await rejection(x.execute(x.deletion, other.item.id))).toBeInstanceOf(ValidationError);
 });
 

@@ -3,8 +3,8 @@ import type { ServerToolName } from "@substrate/contracts/agent-tools/tools";
 
 import { agentRequests, tasks } from "../../../schema";
 import { subscriptionFixture } from "../../../testing/agent-work/subscriptions";
+import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
 import { setupDatabase } from "../../../testing/database/database";
-import { executeAgentTool } from "../../mcp/execution/execution";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 

@@ -1,4 +1,4 @@
-import { crmRecordCapabilities, projectCapabilities } from "./capabilities";
+import { crmRecordCapabilities, projectCapabilities, taskCapabilities } from "./capabilities";
 import { expect, test } from "bun:test";
 
 test.each([
@@ -23,6 +23,35 @@ test.each(["view", "comment", "edit", "owner"] as const)(
       canManageAccess: false,
       canArchive: level === "owner",
     });
+  },
+);
+
+test.each([
+  [undefined, false],
+  [null, false],
+  ["view", false],
+  ["comment", false],
+  ["edit", true],
+  ["owner", true],
+] as const)(
+  "task capabilities for %s keep editing separate from lifecycle actions",
+  (level, editor) => {
+    expect(taskCapabilities({ level, archived: false, projectArchived: false })).toEqual({
+      canEdit: editor,
+      canArchive: editor,
+      canDelete: editor,
+    });
+    expect(taskCapabilities({ level, archived: true, projectArchived: false })).toEqual({
+      canEdit: false,
+      canArchive: editor,
+      canDelete: editor,
+    });
+    for (const archived of [false, true])
+      expect(taskCapabilities({ level, archived, projectArchived: true })).toEqual({
+        canEdit: false,
+        canArchive: false,
+        canDelete: false,
+      });
   },
 );
 

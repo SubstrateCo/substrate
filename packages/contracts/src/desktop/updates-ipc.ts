@@ -4,6 +4,10 @@ import { z } from "zod";
 export const channel = "substrate:desktop-updates";
 /** Main sends every status change on this channel. */
 export const statusChannel = "substrate:desktop-updates:status";
+/** Every workspace window must consent before an update replaces its renderer. */
+export const prepareChannel = "substrate:desktop-updates:prepare";
+export const prepareReplyChannel = "substrate:desktop-updates:prepare-reply";
+export const preparationReplySchema = z.object({ id: z.uuid(), ready: z.boolean() }).strict();
 
 const version = z.string().min(1);
 const updateStateSchema = z.discriminatedUnion("status", [
@@ -14,7 +18,7 @@ const updateStateSchema = z.discriminatedUnion("status", [
   /** A newer version exists. Manual installations download it from the release page. */
   z.object({ status: z.literal("available"), version }),
   z.object({ status: z.literal("downloading"), version, percent: z.number().min(0).max(100) }),
-  /** Downloaded and installs when the app restarts. */
+  /** Downloaded; installation requires renderer preparation and an explicit restart. */
   z.object({ status: z.literal("ready"), version }),
   /** Background work is stopping before the installer restarts the app. */
   z.object({ status: z.literal("installing"), version }),
@@ -46,4 +50,5 @@ export const methods = {
 
 export type DesktopUpdatesAPI = BridgeAPI<typeof methods> & {
   onChange(callback: (status: DesktopUpdateStatus) => void): () => void;
+  onPrepare?(callback: () => boolean | Promise<boolean>): () => void;
 };

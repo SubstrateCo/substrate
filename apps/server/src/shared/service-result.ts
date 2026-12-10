@@ -1,3 +1,4 @@
+import { STORAGE_BYTES_PER_MEMBER } from "@substrate/contracts/files/input";
 import {
   failure,
   publicFailure,
@@ -9,12 +10,19 @@ import {
 import {
   AccessDeniedError,
   AppDisabledError,
+  BillingRequiredError,
   ConflictError,
   PermissionRequiredError,
+  StorageQuotaExceededError,
   ValidationError,
 } from "@substrate/database";
 
 import { ZodError } from "zod";
+
+const gigabytes = (bytes: number) => Math.floor(bytes / 1024 ** 3);
+function storageQuotaMessage(quotaBytes: number) {
+  return `This file does not fit in the workspace's ${gigabytes(quotaBytes)} GB of file storage. Delete files to make room, or add members: each member adds ${gigabytes(STORAGE_BYTES_PER_MEMBER)} GB.`;
+}
 
 export class ServiceError extends Error {
   constructor(
@@ -43,12 +51,16 @@ export const createServiceResult =
         return publicFailure("INVALID_INPUT", "Invalid request input.");
       if (error instanceof AppDisabledError)
         return publicFailure("APP_DISABLED", "This app is disabled for this organization.");
+      if (error instanceof BillingRequiredError)
+        return publicFailure("BILLING_REQUIRED", error.message);
       if (error instanceof AccessDeniedError)
         return publicFailure("NOT_FOUND", "Item not found or access denied.");
       if (error instanceof PermissionRequiredError)
         return publicFailure("FORBIDDEN", error.message);
       if (error instanceof ValidationError) return publicFailure("INVALID_INPUT", error.message);
       if (error instanceof ConflictError) return publicFailure("CONFLICT", error.message);
+      if (error instanceof StorageQuotaExceededError)
+        return publicFailure("STORAGE_QUOTA_EXCEEDED", storageQuotaMessage(error.quotaBytes));
       log("Service operation failed", error instanceof Error ? error.name : "Unknown error");
       return failure("INTERNAL_ERROR", "The operation is unavailable. Please try again.");
     }

@@ -90,6 +90,7 @@ When you read messages, the same tokens appear in the text. Use the ID in a reco
 ## Editing your messages
 
 - To fix a message you posted, call \`edit_message\` with \`requestId\`, its \`messageId\` and the complete new \`body\`. Do not post a second message to correct the first.
+- To remove obsolete message attachments, read the message first, then call \`remove_message_attachments { requestId, attachments: [{ messageId, attachmentId, filename }] }\` with only the exact selected files. It waits for owner approval. Your owner must have authored the message or own its author agent and be able to post there. Do not delete a message or a saved file to remove an attachment. Text, replies, saved files and other attachments stay; shared bytes are not deleted. After approval, verify the remaining attachments in the result or read the thread again. A denied or pending approval removes nothing.
 - You can edit only your own messages. To respond to anyone else's message, use \`reply\`.
 - An edit notifies only people it newly mentions.
 

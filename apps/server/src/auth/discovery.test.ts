@@ -14,6 +14,9 @@ const unexpected = async () => {
 const db = {} as Database;
 const publish = async <T>(committed: { result: T }) => committed.result;
 const auth = createAuth({
+  analytics: { identifyUser: () => {}, identifyOrganization: () => {} },
+  checkEmailDomain: () => {},
+  organizationPurge: { purge: unexpected },
   db,
   mail: {
     resetPassword: unexpected,

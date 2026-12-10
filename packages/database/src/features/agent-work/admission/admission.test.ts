@@ -347,3 +347,23 @@ test("the owner making their agent responsible for a record gives it work in the
     decideAdmission({ type: "record", trigger: assigned(owner), facts: { agent, place: null } }),
   ).toEqual({ type: "deny", reason: "invalid_session" });
 });
+
+test("a locked workspace admits no work, not even from the owner or a routine", () => {
+  const routine = {
+    type: "routine" as const,
+    trigger: {
+      type: "routine" as const,
+      agent: { ...agent, agentActorEntityId: "a1" },
+      routine: { id: "r1", revision: 1, prompt: "Report", destination: ownerDm },
+      scheduledAt: sentAt.toISOString(),
+    },
+  };
+  const ownerMessage = { type: "message" as const, trigger: sent(owner, "dm"), facts };
+  expect(decideAdmission(routine).type).toBe("admit");
+  expect(decideAdmission(ownerMessage).type).toBe("admit");
+  for (const input of [routine, ownerMessage])
+    expect(decideAdmission({ ...input, locked: true })).toEqual({
+      type: "deny",
+      reason: "billing_required",
+    });
+});

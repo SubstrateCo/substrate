@@ -59,6 +59,13 @@ flowchart BT
 - Keep provider network calls outside database transactions. Commit imported records and their sync cursor in one repository transaction, using the current sync lease.
 - Cross-organization channels and messaging references require a dedicated sharing boundary that checks conversation and target-entity access. Never weaken organization-scoped grants, links, or foreign keys.
 
+## Organization purge
+
+- `purgeOrganization` in `src/features/organization-purge/` is the only way to delete an organization. It must remove every row and every stored object that belongs to the organization.
+- When you add a table, a column, or a stored object that holds organization data, decide in the same change how the purge removes it: a cascade from `organization` or from a purged parent, or an explicit step in the purge. A no-action or set-null foreign key that a purge must cross needs an explicit step.
+- Resources outside PostgreSQL (stored objects, provider sessions, external accounts) never cascade. Add their release to the purge, and keep object keys under the organization prefix where you can.
+- Add the new data to the purge fixture. The purge test must fail if rows or objects of a purged organization remain.
+
 ## Relationships and context
 
 Load the `database-table-design` skill before you add or change a table, relationship, entity type, or relation type. It has the decision steps and table templates. These rules always apply:
@@ -74,8 +81,10 @@ Load the `database-table-design` skill before you add or change a table, relatio
 
 ## Agent work
 
+- Load `mcp-tool-design` before changing MCP tools or handlers; follow `packages/contracts/src/agent-tools/AGENTS.md` for tool and policy rules.
 - The server owns agent control data: `agent_sessions`, `agent_work_items` (the queue), `agent_turns` (lifecycle, lease, summary) and `agent_routines`. Hosts keep native sessions, transcripts and handoffs. Status and turn outputs are derived on read; do not store them.
 - Create every work item through `admit()` in `features/agent-work/admission/admission.ts`, and put every rule in the pure `decideAdmission`, including passive `thread_context` and host-submitted items. `routeMessage` is the entry point inside the transaction that inserts the message. The activity writer admits `record_event` items when a record's creation or responsible change names an agent (`features/agent-work/admission/record-events.ts`); the type's `responsible.changed` action in the record registry marks that change. Items hold references and server-owned text only, never message bodies; the host reads bodies through the visibility-checked sources query. The trigger registry alone chooses an item's lane.
+- Only owner-authorized work wakes an agent: owner messages, answers and approvals, approved routines, and responsibility or subscription rules. Other people's thread messages are passive context unless an authorized subscription admits them; agent-written messages do not independently authorize a wake.
 - Change session, item and turn statuses only through a machine event's compare-and-set. `SKIP LOCKED` is used only to claim queued items; the live-folder unique index arbitrates concurrent claims.
 - A claim leases each turn to the claiming device. Host calls on a turn require the live turn, its attempt, and the lease of the calling device. Reach an agent's home only through `homeDeviceOf` and the homed-agent queries in `features/agent-work/device/device.ts`.
 - MCP calls load the server turn named by `TurnContext` (`features/mcp/execution/turn.ts`). Origin, destination, session key, mode and handoff come from the turn and session rows, never from the caller.

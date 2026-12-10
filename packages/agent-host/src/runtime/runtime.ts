@@ -50,6 +50,23 @@ export function createAgentWorkRuntime(
 
   const context: RuntimeContext = {
     ...base,
+    transportAvailable: () => !draining && !stopped && (base.transportAvailable?.() ?? true),
+    harness: {
+      synchronize: () =>
+        context.transportAvailable?.() === false
+          ? Promise.reject(new TypeError("Agent transport is suspended."))
+          : base.harness.synchronize(),
+      closeOrganization: (organizationId) => base.harness.closeOrganization(organizationId),
+      execute(command) {
+        if (
+          command.type !== "close" &&
+          command.type !== "interrupt" &&
+          context.transportAvailable?.() === false
+        )
+          return Promise.reject(new TypeError("Agent transport is suspended."));
+        return base.harness.execute(command);
+      },
+    },
     changed(change) {
       if (stopped) return;
       options.notify(change);
@@ -78,7 +95,7 @@ export function createAgentWorkRuntime(
   });
   const epochs = createEpochs(context);
   let cycles = 0;
-  executor = createTurnExecutor(context, { requests, epochs, cycles: () => cycles });
+  executor = createTurnExecutor(context, { requests, cycles: () => cycles });
   const receipts = createInputReceipts(context);
   const steering = createSteering(context, executor, receipts);
   const localTools = createLocalTools(context, { executor });
@@ -102,7 +119,7 @@ export function createAgentWorkRuntime(
     throw new Error("Memory entry not found on this desktop.");
   }
 
-  const active = () => !draining && !stopped;
+  const active = () => !draining && !stopped && (context.transportAvailable?.() ?? true);
 
   async function cycle() {
     await receipts.flush();
@@ -166,12 +183,13 @@ export function createAgentWorkRuntime(
   }
 
   function deliver() {
+    if (!active()) return Promise.resolve();
     deliveredAt = context.now();
     return requests.deliver().catch(() => context.log("Could not deliver agent answers."));
   }
 
   function pump() {
-    if (stopped || draining) return;
+    if (!active()) return;
     if (cycling) {
       again = true;
       return;
@@ -214,11 +232,14 @@ export function createAgentWorkRuntime(
 
   return {
     async start() {
+      if (!active()) return;
       await context.server
         .register(options.device)
         .catch(() => context.log("Could not register this desktop."));
+      if (!active()) return;
       await epochs.rotateOutdatedPolicy().catch(() => {});
       await refreshSettings();
+      if (!active()) return;
       timers.add(
         options.every(() => {
           if (answersDue()) void deliver();
@@ -242,6 +263,7 @@ export function createAgentWorkRuntime(
      */
     async shutdown() {
       draining = true;
+      executor.markStopping("retire");
       for (const clear of timers) clear();
       timers.clear();
       await cycling;
@@ -262,6 +284,7 @@ export function createAgentWorkRuntime(
     },
     /** Reconnects and session or app changes run the cycle, and deliver answers, at once. */
     async sync() {
+      if (!active()) return;
       await refreshSettings();
       pump();
       await cycling;

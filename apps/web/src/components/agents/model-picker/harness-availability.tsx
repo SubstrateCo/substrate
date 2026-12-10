@@ -14,7 +14,7 @@ import { harnessLabel, harnessSetupState } from "@/lib/agents/harness/harness-me
 import type { ModelCatalogState } from "@/lib/agents/harness/model-catalog-state";
 import { harnessBridge } from "@/lib/desktop/bridges";
 import { harnessStatusQueryOptions } from "@/queries/agents/harness/status";
-import { ArrowUpRight, CircleAlert, Download, Laptop, RefreshCw } from "lucide-react";
+import { ArrowUpRight, CircleAlert, Laptop, RefreshCw } from "lucide-react";
 
 type Described = {
   tone: string;
@@ -159,15 +159,7 @@ function PickerNote({
   );
 }
 
-function UnavailableNote({
-  label,
-  inspection,
-  onUpdate,
-}: {
-  label: string;
-  inspection?: HarnessInspection;
-  onUpdate?: () => void;
-}) {
+function UnavailableNote({ label, inspection }: { label: string; inspection?: HarnessInspection }) {
   const setup = inspection && harnessSetupState(inspection);
   if (setup?.kind === "install")
     return (
@@ -180,24 +172,7 @@ function UnavailableNote({
     );
   if (setup?.kind === "update-required")
     return (
-      <PickerNote
-        icon={<Laptop aria-hidden="true" />}
-        action={
-          onUpdate && (
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              className="w-fit"
-              disabled={setup.busy}
-              onClick={onUpdate}
-            >
-              <Download aria-hidden="true" />
-              Update {label}
-            </Button>
-          )
-        }
-      >
+      <PickerNote icon={<Laptop aria-hidden="true" />}>
         This {label} version is too old for Substrate.
       </PickerNote>
     );
@@ -227,13 +202,11 @@ export function ModelCatalogStatus({
   label,
   inspection,
   onRetry,
-  onUpdate,
 }: {
   state: ModelCatalogState;
   label: string;
   inspection?: HarnessInspection;
   onRetry: () => void;
-  onUpdate?: () => void;
 }) {
   switch (state.kind) {
     case "desktop-required":
@@ -258,7 +231,7 @@ export function ModelCatalogStatus({
         </PickerNote>
       );
     case "unavailable":
-      return <UnavailableNote label={label} inspection={inspection} onUpdate={onUpdate} />;
+      return <UnavailableNote label={label} inspection={inspection} />;
     case "loading":
       return <PickerNote icon={<Spinner aria-hidden="true" />}>Loading {label} models</PickerNote>;
     case "sign-in":

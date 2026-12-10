@@ -9,12 +9,12 @@ import { sessionKeys } from "@substrate/contracts/agent-work";
 import { registerDevice } from "../../core/devices/repository";
 import type { DatabaseExecutor } from "../../core/executor";
 import type { SessionIdentity } from "../../core/session/identity";
-import * as execution from "../../features/mcp/execution/execution";
 import { createMessagingService } from "../../features/messaging/service";
 import { actors, messagingMessages, user, userAgents } from "../../schema";
 import { discardEffects } from "../database/connection";
 import type { setupDatabase } from "../database/database";
 import { insertAgentActor } from "./agents";
+import * as execution from "./tool-execution";
 import { insertTurn, type TurnSpec } from "./turns";
 import { eq } from "drizzle-orm";
 

@@ -13,6 +13,7 @@
     "dev": "bun run --filter @substrate/desktop dev",
     "dev:server": "bun run --filter @substrate/server dev",
     "dev:web": "bun run --filter @substrate/web dev",
+    "dev:admin": "bun run --filter @substrate/admin dev",
     "dev:avatars": "bun run --filter @substrate/agent-avatars dev",
     "dev:mobile": "bun run --filter @substrate/mobile dev",
     "dev:mobile:android": "bun run --filter @substrate/mobile dev:android",
@@ -25,23 +26,31 @@
     "tokens:check": "bun tooling/design-tokens/src/cli.ts --check",
     "test:mobile-tooling": "turbo run test --filter=@substrate/design-token-tooling --filter=@substrate/mobile-lint",
     "build": "bun run --filter @substrate/desktop build",
+    "build:admin": "turbo run build --filter=@substrate/admin",
+    "build:web": "turbo run build --filter=@substrate/web --filter=@substrate/admin",
+    "test:web-routing": "bun test ./deploy/web/routing.test.ts --timeout 120000",
     "package:desktop": "bun run --filter @substrate/desktop package",
     "test:integration": "turbo run test:integration --filter=@substrate/server",
+    "test:stripe-sandbox": "bun run --filter @substrate/server test:stripe-sandbox",
     "test:e2e": "turbo run test:e2e --filter=@substrate/web",
     "test:all": "bun run test && bun run test:integration && bun run test:e2e",
     "services:up": "docker compose up -d --wait postgres mailpit s3 s3-init valkey",
     "services:test": "docker compose --profile test --profile meetings up -d --build --wait postgres-test postgres-e2e mailpit valkey s3 s3-init meeting-sfu",
     "services:meetings": "docker compose --profile meetings up -d --build --wait meeting-sfu",
-    "lint": "bun run tokens:check && oxlint --type-aware --fix",
-    "lint:files": "oxlint --type-aware --fix",
+    "lint": "bun run tokens:check && effect-tsgo oxlint --type-aware --fix",
+    "lint:check": "bun run tokens:check && effect-tsgo oxlint --type-aware",
+    "lint:files": "effect-tsgo oxlint --type-aware --fix",
     "knip": "knip",
     "dup:check": "jscpd --fail-on-new-clones --reporters ai",
     "dup:baseline": "jscpd --update-baseline --reporters silent",
     "format": "oxfmt --write .",
     "format:files": "oxfmt --write",
-    "typecheck": "turbo run typecheck",
-    "test": "bun --env-file=.env scripts/check-test-services.ts && turbo run test",
+    "typecheck": "bun run typecheck:railway && turbo run typecheck",
+    "test": "bun --env-file=.env scripts/check-test-services.ts && bun run test:railway && turbo run test",
     "test:harness": "turbo run test --filter=@substrate/harness-runtime",
+    "test:railway": "bun test ./.railway",
+    "typecheck:railway": "bun check --project .railway/tsconfig.json",
+    "analytics:meetings": "bun --env-file=.env .railway/functions/meeting-usage.ts",
     "db:generate": "bun run --filter @substrate/database db:generate",
     "db:migrate": "bun run --filter @substrate/database db:migrate",
     "db:seed": "bun --env-file=.env apps/server/scripts/seed-dev.ts",
@@ -54,6 +63,7 @@
     "evals:compare": "bun tooling/agent-evals/src/compare.ts"
   },
   "devDependencies": {
+    "@effect/tsgo": "0.76.2",
     "@shadcn/lint": "^0.2.5",
     "@tanstack/eslint-plugin-query": "^5.107.1",
     "@tanstack/eslint-plugin-router": "^1.162.0",
@@ -64,9 +74,10 @@
     "knip": "^6.44.2",
     "oxfmt": "catalog:tooling",
     "oxlint": "catalog:tooling",
-    "railway": "3.17.0",
+    "railway": "3.20.3",
     "tsrs": "7.1.0-beta.tsrs4",
-    "turbo": "^2.11.10"
+    "turbo": "^2.11.10",
+    "zod": "catalog:"
   },
   "engines": {
     "bun": ">=1.4.4"
@@ -85,7 +96,7 @@
       "@types/bun": "^1.4.4",
       "@types/node": "24.19.2",
       "oxfmt": "^0.82.0",
-      "oxlint": "^1.97.0"
+      "oxlint": "1.97.0"
     },
     "auth": {
       "@better-auth/api-key": "^1.7.30",
@@ -100,5 +111,8 @@
       "drizzle-kit": "^0.31.11",
       "drizzle-orm": "^0.45.4"
     }
+  },
+  "patchedDependencies": {
+    "partytracks@0.0.56": "patches/partytracks@0.0.56.patch"
   }
 }

@@ -1,8 +1,9 @@
+import { apiProtocol, compatibilityPolicy } from "../compatibility.ts";
 import { createRealtimeConnection, type RealtimeTransportHandlers } from "./connection.ts";
 import { realtimeSilenceMs, type RealtimeUpdate } from "./protocol.ts";
 import { afterEach, expect, jest, test } from "bun:test";
 
-const ready = JSON.stringify({ version: 1, type: "ready" });
+const ready = JSON.stringify({ version: 1, type: "ready", compatibility: compatibilityPolicy });
 const actorA = "00000000-0000-4000-8000-000000000001";
 const actorB = "00000000-0000-4000-8000-000000000002";
 
@@ -71,13 +72,87 @@ test("a new connect closes the previous socket and fences its callbacks and pend
   f.connection.connect({ organizationId: "second" });
   expect(first.closed).toBe(true);
   expect(f.sockets).toHaveLength(2);
-  expect(f.sockets[1]!.url).toBe("wss://api.example.test/api/v1/realtime?organizationId=second");
+  expect(new URL(f.sockets[1]!.url).searchParams.get("organizationId")).toBe("second");
+  expect(new URL(f.sockets[1]!.url).searchParams.get("apiProtocol")).toBe(String(apiProtocol));
   stale.callback();
   first.message(ready);
   first.end();
   expect(f.sockets).toHaveLength(2);
   expect(f.retries).toHaveLength(1);
   expect(f.updates.at(-1)).toEqual({ type: "status", status: "connecting" });
+});
+
+test("an incompatible heartbeat stops the socket without retrying or revoking identity", () => {
+  const updates: RealtimeUpdate[] = [];
+  const policies: unknown[] = [];
+  const retries: unknown[] = [];
+  let handlers: RealtimeTransportHandlers | undefined;
+  let closed = false;
+  const connection = createRealtimeConnection({
+    origin: "https://api.example.test",
+    emit: (update) => updates.push(update),
+    onIncompatible: (policy) => policies.push(policy),
+    schedule: (callback) => {
+      retries.push(callback);
+      return setTimeout(() => {}, 0);
+    },
+    open(_url, next) {
+      handlers = next;
+      return {
+        close: () => {
+          closed = true;
+        },
+      };
+    },
+  });
+  connection.connect({ organizationId: null });
+  handlers!.message(ready);
+  const policy = { supportedProtocols: [apiProtocol + 1] };
+  handlers!.message(JSON.stringify({ version: 1, type: "heartbeat", compatibility: policy }));
+  handlers!.end();
+  handlers!.message(ready);
+  expect(policies).toEqual([policy]);
+  expect(closed).toBe(true);
+  expect(retries).toHaveLength(0);
+  expect(updates.at(-1)).toEqual({ type: "status", status: "disconnected" });
+  expect(updates.some((update) => update.type === "status" && update.status === "forbidden")).toBe(
+    false,
+  );
+});
+
+test.each([
+  { version: 1, type: "ready" },
+  { version: 1, type: "heartbeat" },
+  { version: 1, type: "ready", compatibility: { supportedProtocols: [] } },
+])("readiness without a valid compatibility policy cannot start downstream work: %j", (frame) => {
+  const updates: RealtimeUpdate[] = [];
+  let unknown = 0;
+  let handlers: RealtimeTransportHandlers | undefined;
+  let closed = false;
+  const connection = createRealtimeConnection({
+    origin: "https://api.example.test",
+    emit: (update) => updates.push(update),
+    onCompatibilityUnknown: () => {
+      unknown++;
+    },
+    open(_url, next) {
+      handlers = next;
+      return {
+        close: () => {
+          closed = true;
+        },
+      };
+    },
+  });
+  connection.connect({ organizationId: null });
+  handlers!.message(JSON.stringify(frame));
+  expect(unknown).toBe(1);
+  expect(closed).toBe(true);
+  expect(handlers!.isCurrent()).toBe(false);
+  expect(updates).toEqual([
+    { type: "status", status: "connecting" },
+    { type: "status", status: "disconnected" },
+  ]);
 });
 
 test("disconnect closes the socket and a pending retry cannot reopen it", () => {
@@ -141,7 +216,7 @@ test("only valid events for the connected workspace are delivered", () => {
       domain: "tasks",
     });
   f.sockets[0]!.message("not-json");
-  f.sockets[0]!.message(JSON.stringify({ version: 2, type: "ready" }));
+  f.sockets[0]!.message(JSON.stringify({ version: 2, type: "change" }));
   f.sockets[0]!.message(change("other"));
   expect(f.updates).toEqual([{ type: "status", status: "connecting" }]);
   f.sockets[0]!.message(change("org"));
@@ -334,7 +409,11 @@ test("refresh sends one watch frame that asks for every state, even when the set
   f.connection.disconnect();
 });
 
-const heartbeat = JSON.stringify({ version: 1, type: "heartbeat" });
+const heartbeat = JSON.stringify({
+  version: 1,
+  type: "heartbeat",
+  compatibility: compatibilityPolicy,
+});
 
 test("a connected socket that hears nothing is not live and reconnects", () => {
   jest.useFakeTimers();
@@ -390,7 +469,14 @@ test("a reconnect resumes from the last cursor received, and a new connect start
   const stream = "00000000-0000-4000-8000-0000000000aa.0";
   f.connection.connect({ organizationId: "org" });
   const first = f.sockets[0]!;
-  first.message(JSON.stringify({ version: 1, type: "ready", cursor: `${stream}:3` }));
+  first.message(
+    JSON.stringify({
+      version: 1,
+      type: "ready",
+      cursor: `${stream}:3`,
+      compatibility: compatibilityPolicy,
+    }),
+  );
   first.message(
     JSON.stringify({
       version: 1,
@@ -401,7 +487,14 @@ test("a reconnect resumes from the last cursor received, and a new connect start
       cursor: `${stream}:4`,
     }),
   );
-  first.message(JSON.stringify({ version: 1, type: "heartbeat", cursor: `${stream}:7` }));
+  first.message(
+    JSON.stringify({
+      version: 1,
+      type: "heartbeat",
+      cursor: `${stream}:7`,
+      compatibility: compatibilityPolicy,
+    }),
+  );
   first.end();
   f.retries[0]!.callback();
   const resume = new URL(f.sockets[1]!.url).searchParams.get("resume");

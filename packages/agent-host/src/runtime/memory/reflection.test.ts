@@ -92,10 +92,26 @@ test("reviews drain old unattended transcript segments across restart without sk
         type: "text",
         text: `${marker}${"x".repeat(35_000)}`,
       });
+      await f.store.events.append(
+        organizationId,
+        { turnId: turn.turn.id, attempt: 1 },
+        [
+          {
+            kind: "output",
+            data: {
+              kind: "record",
+              entityType: "task",
+              id: crypto.randomUUID(),
+              createdAt: new Date(f.now()).toISOString(),
+            },
+          },
+        ],
+        f.now(),
+      );
       await f.emit(turn.turn.id, { type: "turn.completed", result: { status: "completed" } });
       cursors.push(await f.store.events.cursor(organizationId, agentId));
     }
-    await f.advance(reflectionIdleMs);
+    await f.advance(15 * 60_000);
     await f.tick();
     const first = keeper(f);
     const firstInput = f.turnCommand(first.turn.id).input.text;

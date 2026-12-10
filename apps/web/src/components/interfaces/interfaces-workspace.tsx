@@ -12,21 +12,22 @@ import {
   type InterfaceDetail,
   type InterfaceResponse,
 } from "@/api/interfaces/requests";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
+import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
 import { BackLink, PageHeader } from "@/components/layout/page-header";
 import {
+  CollectionToolbar,
   PageContent,
   PageLayout,
   PageSection,
-  PageToolbar,
-  PageToolbarActions,
 } from "@/components/layout/page-layout";
 import { ShareAccessSheet } from "@/components/records/management/share-access-sheet";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import {
   Item,
   ItemActions,
@@ -59,7 +60,7 @@ import {
   Globe,
   Info,
   LayoutDashboard,
-  RotateCw,
+  RefreshCw,
   Search,
   Trash2,
   UserPlus,
@@ -67,8 +68,15 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-export function InterfacesWorkspace({ interfaceId }: { interfaceId?: string }) {
+export function InterfacesWorkspace({
+  interfaceId,
+  query,
+}: {
+  interfaceId?: string;
+  query: string;
+}) {
   const { organizationId } = useWorkspaceScope();
+  const navigate = useNavigate({ from: "/interfaces/" });
   const list = useQuery({
     ...interfacesQueryOptions(organizationId),
     enabled: !interfaceId,
@@ -110,7 +118,20 @@ export function InterfacesWorkspace({ interfaceId }: { interfaceId?: string }) {
               name="interfaces"
               onRetry={() => void list.refetch()}
             >
-              {(data) => <InterfaceList organizationId={organizationId} interfaces={data} />}
+              {(data) => (
+                <InterfaceList
+                  organizationId={organizationId}
+                  interfaces={data}
+                  query={query}
+                  onQueryChange={(value) =>
+                    void navigate({
+                      search: (previous) => ({ ...previous, search: value || undefined }),
+                      replace: true,
+                      resetScroll: false,
+                    })
+                  }
+                />
+              )}
             </ResourceBoundary>
           )}
         </PageSection>
@@ -122,14 +143,17 @@ export function InterfacesWorkspace({ interfaceId }: { interfaceId?: string }) {
 function InterfaceList({
   organizationId,
   interfaces,
+  query,
+  onQueryChange,
 }: {
   organizationId: string;
   interfaces: { entityId: string; name: string; description: string; updatedAt: string }[];
+  query: string;
+  onQueryChange: (value: string) => void;
 }) {
-  const [search, setSearch] = useState("");
-  const query = search.trim().toLocaleLowerCase();
+  const search = query.trim().toLocaleLowerCase();
   const matches = interfaces.filter((item) =>
-    `${item.name} ${item.description}`.toLocaleLowerCase().includes(query),
+    `${item.name} ${item.description}`.toLocaleLowerCase().includes(search),
   );
 
   if (!interfaces.length) {
@@ -144,21 +168,14 @@ function InterfaceList({
 
   return (
     <PageSection>
-      <PageToolbar>
-        <Input
-          type="search"
-          aria-label="Search interfaces"
-          placeholder="Search interfaces"
-          className="w-72 max-w-full"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-        <PageToolbarActions>
-          <span className="text-xs text-muted-foreground">
-            {interfaces.length} {interfaces.length === 1 ? "interface" : "interfaces"}
-          </span>
-        </PageToolbarActions>
-      </PageToolbar>
+      <CollectionToolbar
+        search={{
+          label: "Search interfaces",
+          placeholder: "Search interfaces",
+          value: query,
+          onChange: onQueryChange,
+        }}
+      />
       {matches.length ? (
         <ul aria-label="Interfaces" className="grid gap-2">
           {matches.map((item) => (
@@ -263,10 +280,9 @@ function InterfacePane({
         description={detail.description || undefined}
         actions={
           <>
-            <Button variant="outline" size="sm" onClick={() => setReloads((count) => count + 1)}>
-              <RotateCw aria-hidden="true" />
-              Reload
-            </Button>
+            <IconAction label="Reload" onClick={() => setReloads((count) => count + 1)}>
+              <RefreshCw aria-hidden="true" />
+            </IconAction>
             <Popover>
               <PopoverTrigger asChild>
                 <Button variant="outline" size="sm">
@@ -327,17 +343,21 @@ function InterfacePane({
               {detail.level === "owner" ? "Share" : "View access"}
             </Button>
             {detail.level === "owner" && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  remove.reset();
-                  setDeleting(true);
-                }}
-              >
-                <Trash2 aria-hidden="true" />
-                Delete interface
-              </Button>
+              <DropdownMenu>
+                <MoreActionsTrigger />
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onSelect={() => {
+                      remove.reset();
+                      setDeleting(true);
+                    }}
+                  >
+                    <Trash2 aria-hidden="true" />
+                    Delete interface
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
           </>
         }

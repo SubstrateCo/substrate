@@ -120,6 +120,7 @@ test("organize files, preview, link records, and pick a file mention", async ({
   await expect(
     page.getByRole("link", { name: "Product sync — transcript.txt", exact: true }),
   ).toBeVisible();
+  await page.getByRole("button", { name: "Add to task", exact: true }).click();
   await page.getByRole("button", { name: "Choose from Files", exact: true }).click();
   const chooseFile = page.getByRole("dialog", { name: "Choose from Files", exact: true });
   await chooseFile.getByRole("combobox").click();

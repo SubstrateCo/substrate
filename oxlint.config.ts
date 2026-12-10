@@ -6,6 +6,7 @@ import database from "./packages/database/package.json" with { type: "json" };
 import { architectureConfig } from "./tooling/architecture-lint/src/config.ts";
 import { designConfig } from "./tooling/design-lint/src/config.ts";
 import { mobileConfig } from "./tooling/mobile-lint/src/config.ts";
+import { correctness } from "@effect/tsgo/oxlint-presets";
 import { configs } from "ai-deslop";
 import { defineConfig } from "oxlint";
 
@@ -15,9 +16,13 @@ const tanstackRecommendedRules = Object.fromEntries(
     .map((rule) => [rule, "error" as const]),
 );
 
+const effectCorrectnessRules = Object.fromEntries(
+  Object.keys(correctness.rules ?? {}).map((rule) => [rule, "error" as const]),
+);
+
 export default defineConfig({
   ignorePatterns: [".opencode/**", "tooling/design-lint/**", "tooling/mobile-lint/**"],
-  plugins: ["unicorn", "typescript", "oxc", "react"],
+  plugins: [...(correctness.plugins ?? []), "unicorn", "typescript", "oxc", "react"],
   jsPlugins: [
     "ai-deslop",
     "@shadcn/lint",
@@ -32,6 +37,20 @@ export default defineConfig({
   rules: {
     ...configs.recommended.rules,
     ...tanstackRecommendedRules,
+    ...effectCorrectnessRules,
+    "effecttsgo/effect-try-without-catch": "error",
+    "effecttsgo/effect-in-failure": "error",
+    "effecttsgo/effect-in-void-success": "error",
+    "effecttsgo/global-error-in-effect-catch": "error",
+    "effecttsgo/global-error-in-effect-failure": "error",
+    "effecttsgo/lazy-promise-in-effect-sync": "error",
+    "effecttsgo/multiple-effect-provide": "error",
+    "effecttsgo/return-effect-in-gen": "error",
+    "effecttsgo/run-effect-inside-effect": "error",
+    "effecttsgo/unknown-in-effect-catch": "error",
+    "effecttsgo/unnecessary-effect-gen": "warn",
+    "effecttsgo/unnecessary-fail-yieldable-error": "warn",
+    "effecttsgo/catch-all-to-map-error": "warn",
     "react/error-boundaries": "error",
     "react/globals": "error",
     "react/immutability": "error",
@@ -73,16 +92,35 @@ export default defineConfig({
   },
   overrides: [
     {
+      files: [
+        "apps/server/src/integrations/google/client.ts",
+        "apps/server/src/v1/calendar/{google,sync,sync-worker,sync-loop}.ts",
+        "packages/database/src/features/calendar/sync-repository.ts",
+        "apps/server/src/v1/notifications/push{,-client,-loop,-worker}.ts",
+        "packages/database/src/features/notifications/push/delivery-repository.ts",
+      ],
+      rules: {
+        "effecttsgo/global-date-in-effect": "error",
+        "effecttsgo/global-random": "error",
+        "effecttsgo/global-random-in-effect": "error",
+        "effecttsgo/global-timers": "error",
+        "effecttsgo/global-timers-in-effect": "error",
+        "effecttsgo/promise-all-in-effect": "error",
+        "effecttsgo/promise-race-in-effect": "error",
+        "effecttsgo/abort-controller-in-effect": "error",
+      },
+    },
+    {
       // Expo and Babel load these build-time configurations as CommonJS.
       files: ["apps/mobile/metro.config.js", "apps/mobile/babel.config.js"],
       rules: { "typescript/no-require-imports": "off" },
     },
     {
-      files: ["apps/web/**"],
+      files: ["apps/{web,admin}/**"],
       rules: designConfig.rules,
     },
     {
-      files: ["apps/web/src/**"],
+      files: ["apps/{web,admin}/src/**"],
       rules: {
         // Pedantic and style React rules that the correctness category does not turn on. They run
         // only on the renderer: Playwright fixtures and desktop services call unrelated `use` APIs.
@@ -107,6 +145,11 @@ export default defineConfig({
         "react/exhaustive-effect-dependencies": "error",
         // Files that export components export only components, so Fast Refresh keeps their state.
         "react/only-export-components": ["error", { allowConstantExport: true }],
+      },
+    },
+    {
+      files: ["apps/web/src/**"],
+      rules: {
         "no-restricted-properties": [
           "error",
           ...[
@@ -129,14 +172,14 @@ export default defineConfig({
     },
     {
       // TanStack Router's autoCodeSplitting moves route components into their own modules.
-      files: ["apps/web/src/routes/**"],
+      files: ["apps/{web,admin}/src/routes/**"],
       rules: { "react/only-export-components": "off" },
     },
     {
       files: [
-        "apps/web/src/components/ui/input.tsx",
-        "apps/web/src/components/ui/textarea.tsx",
-        "apps/web/src/components/ui/select.tsx",
+        "apps/{web,admin}/src/components/ui/input.tsx",
+        "apps/{web,admin}/src/components/ui/textarea.tsx",
+        "apps/{web,admin}/src/components/ui/select.tsx",
       ],
       rules: {
         "shadcn/no-arbitrary-values": [
@@ -146,9 +189,11 @@ export default defineConfig({
       },
     },
     {
-      files: ["apps/web/src/components/ui/**"],
+      files: ["apps/{web,admin}/src/components/ui/**"],
       rules: {
         "shadcn/no-restyle": "off",
+        // Each browser app owns a copy of the shadcn primitives and their component contracts.
+        "deslop/no-duplicate-types": "off",
         // Generated shadcn code, such as the react-day-picker component map in calendar.tsx.
         "react/no-unstable-nested-components": "off",
         // Generated shadcn code exports helpers such as buttonVariants beside components.
@@ -156,13 +201,13 @@ export default defineConfig({
       },
     },
     {
-      files: ["apps/web/src/components/ui/alert.tsx"],
+      files: ["apps/{web,admin}/src/components/ui/alert.tsx"],
       rules: {
         "shadcn/no-arbitrary-values": ["error", { allow: ["grid-cols-[auto_1fr]"] }],
       },
     },
     {
-      files: ["apps/web/src/components/ui/card.tsx"],
+      files: ["apps/{web,admin}/src/components/ui/card.tsx"],
       rules: {
         "shadcn/no-arbitrary-values": [
           "error",

@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 
 import { AttentionAgentAvatar } from "../work-ui";
 import { workEntryRow } from "./activity/work-entry-row";
+import { UpcomingRoutines } from "./upcoming-routines";
 import { useAgentsSearch } from "./use-agents-search";
 import { WorkList, type WorkListGroup } from "./work-list";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -148,7 +149,7 @@ export function RoutinesOverview({
       (activity.isPending || needsYou.isPending || schedules.some((query) => query.isPending)));
   const stats = [
     {
-      label: "Active routines",
+      label: "active",
       value: routines.filter(
         (routine) =>
           routine.enabled &&
@@ -157,16 +158,12 @@ export function RoutinesOverview({
       ).length,
     },
     {
-      label: "Running now",
+      label: "running",
       value: entries.filter(({ entry }) => entry.group === "Running").length,
     },
     {
-      label: "Waiting",
+      label: "waiting",
       value: entries.filter(({ entry }) => entry.group === "Waiting").length,
-    },
-    {
-      label: "Past runs",
-      value: entries.filter(({ entry }) => entry.group === "History").length,
     },
   ];
   const pagination: PagerProps | undefined =
@@ -258,38 +255,54 @@ export function RoutinesOverview({
     );
   }
   return (
-    <section aria-label="Routines overview" className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <section
+      aria-label="Routines overview"
+      className="@container/routine-overview flex min-h-0 min-w-0 flex-1 flex-col"
+    >
       <PageBody
-        width="reading"
-        scroll="body"
+        width="full"
+        scroll="content"
         header={
-          <div className="space-y-4">
+          <div>
             <PageHeader
               title="Routines"
               leading={<MobileBackButton label="Back to agents" />}
-              description="Scheduled work and results across your agents."
+              description={
+                !nothingYet && (
+                  <span
+                    aria-label="Routine summary"
+                    className="flex flex-wrap gap-x-4 gap-y-1 text-xs"
+                  >
+                    {stats.map((stat) => (
+                      <span key={stat.label} className="flex items-center gap-1">
+                        <span className="font-medium text-foreground tabular-nums">
+                          {loading || error ? "—" : stat.value}
+                        </span>
+                        <span>{stat.label}</span>
+                      </span>
+                    ))}
+                  </span>
+                )
+              }
               actions={nothingYet && emptyAction ? undefined : manage}
             />
+          </div>
+        }
+      >
+        <div
+          className={`grid min-h-0 min-w-0 flex-1 gap-6 ${!loading && !error && routines.length > 0 ? "grid-rows-2 @3xl/routine-overview:grid-cols-3 @3xl/routine-overview:grid-rows-1" : "grid-rows-1"}`}
+        >
+          <div className="flex min-h-0 min-w-0 flex-col gap-4 @3xl/routine-overview:col-span-2">
             {!nothingYet && (
-              <>
-                <dl aria-label="Routine summary" className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-                  {stats.map((stat) => (
-                    <div key={stat.label} className="flex items-center gap-2">
-                      <dt className="text-muted-foreground">{stat.label}</dt>
-                      <dd className="font-medium tabular-nums">
-                        {loading || error ? "—" : stat.value}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
+              <div className="shrink-0 space-y-2 border-b pb-4">
                 <PageToolbar>
                   <Input
                     type="search"
                     aria-label="Search routine history"
-                    placeholder="Search this page…"
+                    placeholder="Search runs on this page…"
                     value={search}
                     onChange={(event) => setFilters({ query: event.target.value || undefined })}
-                    className="w-72 max-w-full min-w-0 max-sm:w-full"
+                    className="w-60 max-w-full min-w-0 max-sm:w-full"
                   />
                   <FilterBar
                     aria-label="Routine filters"
@@ -340,43 +353,55 @@ export function RoutinesOverview({
                   )}
                 </PageToolbar>
                 <p className="text-xs text-muted-foreground">
-                  {dateRange === "all" && "All time. "}Date filters apply to past runs. Current work
-                  stays visible.
+                  Date filters apply to past runs only.
                 </p>
-              </>
+              </div>
+            )}
+            <section
+              aria-label="Routine runs"
+              tabIndex={0}
+              className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"
+            >
+              <WorkList
+                groups={groups}
+                loading={loading}
+                error={error}
+                onRetry={() => {
+                  onRetryCatalog();
+                  void activity.refetch();
+                  void needsYou.refetch();
+                  schedules.forEach((query) => void query.refetch());
+                }}
+                onSelect={(id) => {
+                  const selected = entries.find(({ entry }) => entry.id === id);
+                  if (selected)
+                    onSelect(
+                      selected.agentId,
+                      selected.entry.kind === "turn" ? { turnId: id } : { itemId: id },
+                    );
+                }}
+                empty={
+                  <ContentNotice
+                    icon={Repeat}
+                    title={emptyTitle}
+                    description={emptyDescription}
+                    action={emptyAction}
+                  />
+                }
+              />
+            </section>
+            {pagination && (
+              <div className="shrink-0 border-t pt-4">
+                <Pager {...pagination} />
+              </div>
             )}
           </div>
-        }
-        footer={pagination && <Pager {...pagination} />}
-      >
-        <WorkList
-          collapsible
-          groups={groups}
-          loading={loading}
-          error={error}
-          onRetry={() => {
-            onRetryCatalog();
-            void activity.refetch();
-            void needsYou.refetch();
-            schedules.forEach((query) => void query.refetch());
-          }}
-          onSelect={(id) => {
-            const selected = entries.find(({ entry }) => entry.id === id);
-            if (selected)
-              onSelect(
-                selected.agentId,
-                selected.entry.kind === "turn" ? { turnId: id } : { itemId: id },
-              );
-          }}
-          empty={
-            <ContentNotice
-              icon={Repeat}
-              title={emptyTitle}
-              description={emptyDescription}
-              action={emptyAction}
-            />
-          }
-        />
+          {!loading && !error && routines.length > 0 && (
+            <div className="flex min-h-0 min-w-0 flex-col border-t pt-4 @3xl/routine-overview:border-t-0 @3xl/routine-overview:border-l @3xl/routine-overview:pt-0 @3xl/routine-overview:pl-6">
+              <UpcomingRoutines routines={routines} agents={agents} now={now} onManage={onManage} />
+            </div>
+          )}
+        </div>
       </PageBody>
     </section>
   );

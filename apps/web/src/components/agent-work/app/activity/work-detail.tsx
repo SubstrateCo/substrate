@@ -377,7 +377,6 @@ export function WorkDetail({
                   <InboxReceipt
                     key={item.id}
                     item={item}
-                    agentId={session?.userAgentId ?? ""}
                     context={{ agentName: name, ahead: 0, busy: false, device: status?.device }}
                   />
                 ))}

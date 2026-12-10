@@ -444,6 +444,23 @@ func (r *relay) tracks(ctx context.Context, s *session, input exchange) (any, er
 		pub.subscribers[sub] = true
 		pub.mu.Unlock()
 		transceiver, err := s.pc.AddTransceiverFromTrack(forward, webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionSendonly})
+		if err == nil {
+			// This relay forwards encoded packets; it cannot send the other default codecs.
+			var codecs []webrtc.RTPCodecParameters
+			for _, codec := range transceiver.Sender().GetParameters().Codecs {
+				if strings.EqualFold(codec.MimeType, local.Codec().MimeType) && codec.SDPFmtpLine == local.Codec().SDPFmtpLine {
+					codecs = append(codecs, codec)
+				}
+			}
+			if len(codecs) == 0 {
+				err = errors.New("forwarded codec is unavailable")
+			} else {
+				err = transceiver.SetCodecPreferences(codecs)
+			}
+			if err != nil {
+				_ = s.pc.RemoveTrack(transceiver.Sender())
+			}
+		}
 		if err != nil {
 			pub.mu.Lock()
 			delete(pub.subscribers, sub)

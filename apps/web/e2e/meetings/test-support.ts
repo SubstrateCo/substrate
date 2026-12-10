@@ -47,6 +47,12 @@ export async function setMeetingTheme(page: Page, theme: MeetingTheme) {
  */
 export async function openMeetingWindow(page: Page, trigger: Locator) {
   isolateContext(page);
+  // An incoming notice may already have opened the named window.
+  const existing = page
+    .context()
+    .pages()
+    .find((item) => new URL(item.url()).pathname === "/meeting");
+  if (existing) return existing;
   const [meeting] = await Promise.all([page.waitForEvent("popup"), trigger.click()]);
   return meeting;
 }

@@ -1,0 +1,78 @@
+import {
+  apiProtocol,
+  compatibilityPath,
+  compatibilityPolicySchema,
+  supportsApiProtocol,
+  type CompatibilityPolicy,
+} from "@substrate/contracts/compatibility";
+import type { DesktopCompatibilityState } from "@substrate/contracts/desktop/compatibility-ipc";
+
+/** A mismatch is process-wide. Only a fresh policy check can release the block. */
+export function createDesktopCompatibility(options: {
+  backend: string;
+  fetch: (url: string, init: RequestInit) => Promise<Response>;
+  changed: (state: DesktopCompatibilityState) => void;
+  suspend: () => Promise<void>;
+}) {
+  let state: DesktopCompatibilityState = { status: "unknown" };
+  let generation = 0;
+  let stopping: Promise<void> | undefined;
+  let checking: Promise<DesktopCompatibilityState> | undefined;
+  function suspend() {
+    stopping ??= options.suspend();
+    void stopping.catch(console.error);
+  }
+  function block(next: CompatibilityPolicy) {
+    generation++;
+    if (state.status === "blocked") return;
+    state = { status: "blocked", policy: next };
+    options.changed(state);
+    suspend();
+  }
+  return {
+    get: () => state,
+    blocked: () => (state.status === "blocked" ? state.policy : null),
+    available: () => state.status === "compatible",
+    block,
+    invalidate() {
+      generation++;
+      if (state.status === "blocked") return;
+      state = { status: "unknown" };
+      options.changed(state);
+      suspend();
+    },
+    check() {
+      checking ??= (async () => {
+        const began = generation;
+        try {
+          const response = await options.fetch(new URL(compatibilityPath, options.backend).href, {
+            cache: "no-store",
+            signal: AbortSignal.timeout(10_000),
+          });
+          if (!response.ok) throw new Error("Compatibility check failed.");
+          const next = compatibilityPolicySchema.parse(await response.json());
+          if (!supportsApiProtocol(next, apiProtocol)) block(next);
+          else {
+            // A new mismatch observed during this check wins over its older response.
+            await stopping;
+            if (began !== generation) return state;
+            stopping = undefined;
+            state = { status: "compatible", policy: next };
+            options.changed(state);
+          }
+        } catch {
+          // Preserve a known mismatch and its policy when the recheck is unreachable.
+          if (state.status !== "blocked") {
+            state = { status: "unreachable" };
+            options.changed(state);
+            suspend();
+          }
+        }
+        return state;
+      })().finally(() => {
+        checking = undefined;
+      });
+      return checking;
+    },
+  };
+}

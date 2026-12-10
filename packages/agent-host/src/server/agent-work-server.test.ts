@@ -1,8 +1,44 @@
+import {
+  apiProtocol,
+  apiProtocolHeader,
+  compatibilityFailure,
+  type CompatibilityPolicy,
+} from "@substrate/contracts/compatibility";
+
 import { runtimeFixture } from "../runtime/test-support.ts";
 import { AgentWorkServerError, createServerCall } from "./agent-work-server.ts";
 import { expect, spyOn, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import { z } from "zod";
+
+test("host calls stamp protocol metadata and preserve mismatch without auth invalidation", async () => {
+  let blocked: CompatibilityPolicy | null = null;
+  let requests = 0;
+  let denied = false;
+  const call = createServerCall({
+    backend: "https://api.test",
+    blocked: () => blocked,
+    onIncompatible: (policy) => {
+      blocked = policy;
+    },
+    onDenied: () => {
+      denied = true;
+    },
+    fetchAPI: async (_url, init) => {
+      requests++;
+      expect(new Headers(init.headers).get(apiProtocolHeader)).toBe(String(apiProtocol));
+      return Response.json(compatibilityFailure({ supportedProtocols: [apiProtocol + 1] }), {
+        status: 409,
+      });
+    },
+  });
+  await rejects(call("/agent-work/host/reconcile", {}, z.unknown()), {
+    code: "CLIENT_INCOMPATIBLE",
+  });
+  await rejects(call("/agent-work/host/finish", {}, z.unknown()), { code: "CLIENT_INCOMPATIBLE" });
+  expect(requests).toBe(1);
+  expect(denied).toBe(false);
+});
 
 test.each([
   { success: true, data: { ready: "yes" } },

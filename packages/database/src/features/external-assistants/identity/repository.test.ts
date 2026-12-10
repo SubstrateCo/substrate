@@ -91,7 +91,7 @@ test("a user connects a limited number of assistants per workspace; removed ones
   for (let index = 0; index < externalAssistantLimits.perUser; index++)
     created.push(await owner.create({ ...muse, name: `Muse ${index}` }));
   expect(await rejection(owner.create(muse))).toBeInstanceOf(ValidationError);
-  expect((await assistants("bob").create(muse)).name).toBe("Muse");
+  expect((await assistants("bob").create({ ...muse, name: "Bob's Muse" })).name).toBe("Bob's Muse");
   await owner.remove(created[0]!.id);
   expect((await owner.create(muse)).name).toBe("Muse");
   expect(await owner.list()).toHaveLength(externalAssistantLimits.perUser);

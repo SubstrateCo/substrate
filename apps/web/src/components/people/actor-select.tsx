@@ -30,7 +30,6 @@ export function ActorSelect({
   trigger,
   children,
   searchLabel = "Search people and agents",
-  placeholder = searchLabel,
   unassigned = "Unassigned",
   disabled,
 }: {
@@ -40,7 +39,6 @@ export function ActorSelect({
   trigger: ReactElement;
   children: ReactNode;
   searchLabel?: string;
-  placeholder?: string;
   unassigned?: string | false;
   disabled?: boolean;
 }) {
@@ -77,7 +75,7 @@ export function ActorSelect({
     >
       <ComboboxTrigger render={trigger}>{children}</ComboboxTrigger>
       <ComboboxContent>
-        <ComboboxSearch aria-label={searchLabel} placeholder={placeholder} />
+        <ComboboxSearch aria-label={searchLabel} placeholder={searchLabel} />
         <ComboboxEmpty>No one matches.</ComboboxEmpty>
         <ComboboxList>
           {(group: Group) => (

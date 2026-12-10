@@ -104,6 +104,58 @@ test("readHead asks for a byte range and reports the whole object's size", async
   }
 });
 
+test("prefix removal deletes every listed page and fails when an object stays", async () => {
+  const listed: (string | null)[] = [];
+  const deleted: string[][] = [];
+  let refuse = "";
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(request) {
+      const url = new URL(request.url);
+      if (request.method === "GET") {
+        listed.push(url.searchParams.get("prefix"));
+        const second = url.searchParams.get("continuation-token") === "next";
+        const keys = second ? ["org/c"] : ["org/a", "org/b"];
+        return new Response(
+          `<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><IsTruncated>${!second}</IsTruncated>${second ? "" : "<NextContinuationToken>next</NextContinuationToken>"}${keys.map((key) => `<Contents><Key>${key}</Key></Contents>`).join("")}</ListBucketResult>`,
+          { headers: { "content-type": "application/xml" } },
+        );
+      }
+      const keys = [...(await request.text()).matchAll(/<Key>([^<]+)<\/Key>/g)].map((m) => m[1]!);
+      deleted.push(keys);
+      return new Response(
+        `<DeleteResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">${keys
+          .map((key) =>
+            key === refuse
+              ? `<Error><Key>${key}</Key><Code>AccessDenied</Code></Error>`
+              : `<Deleted><Key>${key}</Key></Deleted>`,
+          )
+          .join("")}</DeleteResult>`,
+        { headers: { "content-type": "application/xml" } },
+      );
+    },
+  });
+  try {
+    const storage = createS3Storage({
+      endpoint: server.url.href,
+      region: "us-east-1",
+      bucket: "test",
+      accessKeyId: "test",
+      secretAccessKey: "test",
+    });
+    await storage.removePrefix("org/");
+    expect(listed).toEqual(["org/", "org/"]);
+    expect(deleted).toEqual([["org/a", "org/b"], ["org/c"]]);
+    refuse = "org/b";
+    await rejects(storage.removePrefix("org/"), {
+      message: "Storage did not remove every object under the prefix.",
+    });
+  } finally {
+    await server.stop(true);
+  }
+});
+
 test("batch cleanup returns only requested keys whose deletion succeeded", async () => {
   let requests = 0;
   const server = Bun.serve({

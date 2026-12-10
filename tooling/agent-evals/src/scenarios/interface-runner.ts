@@ -13,6 +13,7 @@ import { executeInterfaceCall } from "@substrate/database/interfaces";
 import type { World } from "../world/world.ts";
 import { resolveElementProps } from "@json-render/core";
 import { Host, Runtime } from "psychoscript";
+import sharp from "sharp";
 import { z } from "zod";
 
 const binding = z.looseObject({
@@ -93,13 +94,28 @@ async function openInterface(world: World, interfaceId: string) {
             return Host.missing(`substrate.${tool} is not available to interfaces.`, []);
           return Host.fn(
             async ([input]) => {
-              const { result } = await executeInterfaceCall(world.db, identity, {
-                organizationId: world.organizationId,
-                interfaceId,
-                version: detail.version,
-                tool,
-                input: toolInput(input),
-              });
+              const { result } = await executeInterfaceCall(
+                world.db,
+                identity,
+                {
+                  organizationId: world.organizationId,
+                  interfaceId,
+                  version: detail.version,
+                  tool,
+                  input: toolInput(input),
+                },
+                {
+                  bytes: async (key) => world.files.get(key) ?? null,
+                  preview: async (key) => {
+                    const bytes = world.files.get(key);
+                    if (!bytes) return null;
+                    return sharp(bytes)
+                      .webp()
+                      .toBuffer()
+                      .catch(() => null);
+                  },
+                },
+              );
               return interfaceState.parse(result);
             },
             { type: "async" },

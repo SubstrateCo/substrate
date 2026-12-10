@@ -28,6 +28,7 @@ import {
   MeetingIdleDialog,
 } from "@/components/meetings/session/meeting-device-dialog";
 import {
+  MeetingEndAction,
   MeetingParticipants,
   MeetingThreadChat,
 } from "@/components/meetings/session/meeting-panels";
@@ -144,6 +145,16 @@ export function MeetingSession({
   const { devices, refresh: refreshDevices } = useMediaDevices();
   const preferences = useMediaDevicePreferences(userId);
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    void controller.setIntent("microphone", true).catch((failure) => {
+      setError(
+        meetingMediaError(
+          failure instanceof Error ? failure : new Error("Couldn’t enable your microphone."),
+          "microphone",
+        ),
+      );
+    });
+  }, [controller]);
   const windowVisible = useSyncExternalStore(
     subscribeVisibility,
     () => document.visibilityState === "visible",
@@ -194,7 +205,11 @@ export function MeetingSession({
   const participantIds = call?.participants.map((participant) => participant.id).join(",") ?? "";
   const activeScreenParticipantIds =
     call?.tracks
-      .filter((track) => track.kind === "screen")
+      .filter(
+        (track) =>
+          track.kind === "screen" &&
+          call.participants.find((item) => item.id === track.participantId)?.sources.screen,
+      )
       .map((track) => track.participantId)
       .join(",") ?? "";
   const localSharing = Boolean(media.local.screen.track);
@@ -341,19 +356,18 @@ export function MeetingSession({
   const participants: MeetingParticipantView[] = (call?.participants ?? []).map((participant) => {
     const member = members?.find((item) => item.actorId === participant.actorId);
     const local = participant.id === participantId;
-    const camera = local
-      ? media.local.camera.track
-      : media.remote.find(
-          (entry) =>
-            entry.publication.participantId === participant.id &&
-            entry.publication.source === "camera",
-        )?.track;
+    let camera: MediaStreamTrack | null | undefined = media.local.camera.track;
+    if (!local)
+      camera = participant.sources.camera
+        ? media.remote.find(
+            (entry) =>
+              entry.publication.participantId === participant.id &&
+              entry.publication.source === "camera",
+          )?.track
+        : null;
     let microphoneEnabled: boolean | undefined;
     if (local) microphoneEnabled = media.local.microphone.intended;
-    else if (
-      call?.tracks.some((track) => track.participantId === participant.id && track.kind === "audio")
-    )
-      microphoneEnabled = true;
+    else microphoneEnabled = participant.sources.microphone;
     return {
       id: participant.id,
       name: participant.displayName,
@@ -364,17 +378,28 @@ export function MeetingSession({
       local,
       host: participant.isHost,
       microphoneEnabled,
+      speaking: media.metrics?.tracks.some(
+        (track) =>
+          track.speaking &&
+          (local ? track.direction === "send" : track.participantId === participant.id),
+      ),
       connection: participantConnection(
         participant.id,
         participantId,
         connection,
-        call?.tracks ?? [],
-        media.remote,
+        (call?.tracks ?? []).filter(
+          (track) =>
+            track.kind !== "video" ||
+            call?.participants.find((item) => item.id === track.participantId)?.sources.camera,
+        ),
+        media.remote.filter((entry) => entry.publication.enabled !== false),
       ),
       video: camera ? <MeetingVideo track={camera} local={local} mirrored={local} /> : undefined,
     };
   });
-  const remoteScreen = media.remote.find((entry) => entry.publication.source === "screen");
+  const remoteScreen = media.remote.find(
+    (entry) => entry.publication.source === "screen" && entry.publication.enabled !== false,
+  );
   let screenShare;
   if (media.local.screen.track)
     screenShare = {
@@ -392,7 +417,10 @@ export function MeetingSession({
   const audio = useMemo(
     () =>
       media.remote
-        .filter((entry) => entry.publication.source === "microphone")
+        .filter(
+          (entry) =>
+            entry.publication.source === "microphone" && entry.publication.enabled !== false,
+        )
         .map((entry) => entry.track),
     [media.remote],
   );
@@ -445,7 +473,6 @@ export function MeetingSession({
       : undefined;
   let surface = (
     <MeetingPrejoin
-      title={title}
       preview={
         media.local.camera.track && <MeetingVideo track={media.local.camera.track} local mirrored />
       }
@@ -491,8 +518,36 @@ export function MeetingSession({
         screenShare={screenShare}
         notice={outgoing && <MeetingCallStatus sounds={sounds} {...outgoing} />}
         connection={connection}
-        error={error || media.error || controlWarning}
+        retryMedia={Boolean(media.receptionErrors?.length)}
+        error={
+          error ||
+          media.error ||
+          controlWarning ||
+          (media.metrics?.quality === "bad" || media.metrics?.quality === "unhealthy"
+            ? "Your connection is losing media packets. Call quality may be affected."
+            : null)
+        }
         controls={controls}
+        endAction={
+          participants.some((participant) => participant.local && participant.host) && (
+            <MeetingEndAction
+              pending={actions.end.isPending}
+              error={
+                actions.end.error &&
+                actionErrorMessage(actions.end.error, "Couldn’t update this meeting.")
+              }
+              onEnd={() => {
+                if (callId)
+                  actions.end.mutate(callId, {
+                    onSuccess: () => {
+                      void controller.leave();
+                      setEndReason("ended");
+                    },
+                  });
+              }}
+            />
+          )
+        }
         chat={
           call?.threadId ? (
             <MeetingThreadChat
@@ -518,15 +573,6 @@ export function MeetingSession({
             absent={outgoing && <MeetingAbsentMembers sounds={sounds} {...outgoing} />}
             onRemove={(id) => {
               if (callId) actions.remove.mutate({ callId, participantId: id });
-            }}
-            onEnd={() => {
-              if (callId)
-                actions.end.mutate(callId, {
-                  onSuccess: () => {
-                    void controller.leave();
-                    setEndReason("ended");
-                  },
-                });
             }}
           />
         }

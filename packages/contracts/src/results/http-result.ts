@@ -5,17 +5,19 @@ export type ApiInput<T> = { data: T; signal?: AbortSignal };
 export class ApiError extends Error {
   public readonly userMessage?: string;
   public readonly reason?: ServiceFailure["reason"];
+  public readonly compatibility?: ServiceFailure["compatibility"];
 
   constructor(
     public readonly code: ServiceErrorCode,
     message: string,
     public readonly status: number,
-    details: Pick<ServiceFailure, "userMessage" | "reason"> = {},
+    details: Pick<ServiceFailure, "userMessage" | "reason" | "compatibility"> = {},
   ) {
     super(message);
     this.name = "ApiError";
     this.userMessage = details.userMessage;
     this.reason = details.reason;
+    this.compatibility = details.compatibility;
   }
 }
 

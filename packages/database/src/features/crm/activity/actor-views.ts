@@ -1,4 +1,5 @@
 import type { ActivityActor } from "@substrate/contracts/activity";
+import { agentAvatarCode } from "@substrate/contracts/agents";
 
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
@@ -24,12 +25,16 @@ export function joinCrmActorPerson<T extends PgSelectQueryBuilder>(query: T) {
 export function crmActorView(
   type: ActivityActor["type"],
   personName: string | null,
-): Pick<ActivityActor, "type" | "displayName"> {
-  return {
+  agentName: string | null,
+  avatarCode: string | null,
+): Pick<ActivityActor, "type" | "displayName" | "avatar"> {
+  const actor: Pick<ActivityActor, "type" | "displayName" | "avatar"> = {
     type,
     displayName:
       type === "agent"
-        ? `Agent on behalf of ${personName ?? "a former member"}`
+        ? `${agentName ?? "Deleted agent"} on behalf of ${personName ?? "a former member"}`
         : (personName ?? "Former member"),
   };
+  if (type === "agent") actor.avatar = agentAvatarCode.safeParse(avatarCode).data ?? null;
+  return actor;
 }

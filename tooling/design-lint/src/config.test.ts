@@ -2,7 +2,7 @@ import config from "../../../oxlint.config.ts";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -10,10 +10,15 @@ import { after, test } from "node:test";
 
 const root = join(import.meta.dirname, "../../..");
 const require = createRequire(import.meta.url);
-const cli = join(dirname(require.resolve("oxlint/package.json")), "bin/oxlint");
+const cli = join(dirname(require.resolve("@effect/tsgo/package.json")), "dist/effect-tsgo.cjs");
 const temporary = join(tmpdir(), "opencode");
 mkdirSync(temporary, { recursive: true });
 const fixtureRoot = mkdtempSync(join(temporary, "design-lint-"));
+symlinkSync(
+  join(root, "node_modules"),
+  join(fixtureRoot, "node_modules"),
+  process.platform === "win32" ? "junction" : "dir",
+);
 mkdirSync(join(fixtureRoot, "apps/web/src/components"), { recursive: true });
 const fixtureConfig = join(fixtureRoot, ".oxlintrc.json");
 writeFileSync(
@@ -35,6 +40,53 @@ after(() => rmSync(fixtureRoot, { recursive: true, force: true, maxRetries: 5, r
 // run, beside one run for the repository files. Each fixture is its own file, so its
 // diagnostics are the same as in a run of its own.
 const fixtures = {
+  webPrimitiveCopy: fixture(
+    "apps/web/src/components/ui/design-lint-copy.ts",
+    `export type CopiedOption = { copiedLabel: string; copiedValue: string; copiedDisabled: boolean };\n`,
+  ),
+  adminPrimitiveCopy: fixture(
+    "apps/admin/src/components/ui/design-lint-copy.ts",
+    `export type CopiedOption = { copiedLabel: string; copiedValue: string; copiedDisabled: boolean };\n`,
+  ),
+  webFeatureCopy: fixture(
+    "apps/web/src/design-lint-copy/options.ts",
+    `export type FeatureOption = { featureLabel: string; featureValue: string; featureDisabled: boolean };\n`,
+  ),
+  adminFeatureCopy: fixture(
+    "apps/admin/src/design-lint-copy/options.ts",
+    `export type FeatureOption = { featureLabel: string; featureValue: string; featureDisabled: boolean };\n`,
+  ),
+  adminRestyledButton: fixture(
+    "apps/admin/src/design-lint-test-1/view.tsx",
+    `
+import { Button } from "@/components/ui/button";
+export const View = () => <Button className="h-12 bg-red-500">Save</Button>;
+`,
+  ),
+  adminNativeButton: fixture(
+    "apps/admin/src/design-lint-test-2/view.tsx",
+    `export const View = () => <button>Save</button>;\n`,
+  ),
+  adminWrappedLibrary: fixture(
+    "apps/admin/src/design-lint-test-3/view.tsx",
+    `import { Popover } from "radix-ui";\nexport const part = Popover;\n`,
+  ),
+  adminPrimitive: fixture(
+    "apps/admin/src/components/ui/design-lint-test-4.tsx",
+    `
+import { Slot } from "radix-ui";
+export const View = () => <button className="h-8">Save</button>;
+export const part = Slot;
+`,
+  ),
+  adminBrowserText: fixture(
+    "apps/admin/src/design-lint-test-5/view.tsx",
+    `export const View = () => <div>Plain browser text</div>;\n`,
+  ),
+  adminUselessFragment: fixture(
+    "apps/admin/src/design-lint-test-6/view.tsx",
+    `export const View = () => <><div>Content</div></>;\n`,
+  ),
   restyledSharedComponents: fixture(
     "apps/web/src/design-lint-test-1/view.tsx",
     `
@@ -157,7 +209,7 @@ export const View = ({ code }: { code: string }) => <AgentAvatarView avatar={cod
 };
 const repository = {
   appTable: join(root, "apps/web/src/components/table/app-table.tsx"),
-  pendingReply: join(root, "apps/web/src/components/agent-work/turns/pending-reply.tsx"),
+  pendingReply: join(root, "apps/web/src/components/agent-work/turns/turn-work.tsx"),
 };
 const [fixtureCodes, repositoryCodes] = await Promise.all([
   lint(Object.values(fixtures), fixtureRoot, ["--config", fixtureConfig]),
@@ -168,6 +220,31 @@ function codes(file: string): string[] {
   assert.ok(found, `${file} was not linted.`);
   return found;
 }
+
+void test("admin uses browser design contracts, not React Native rules", () => {
+  assert.ok(codes(fixtures.adminRestyledButton).includes("shadcn(no-restyle)"));
+  assert.ok(codes(fixtures.adminRestyledButton).includes("shadcn(no-raw-colors)"));
+  assert.ok(codes(fixtures.adminNativeButton).includes("design(no-native-element)"));
+  assert.ok(codes(fixtures.adminWrappedLibrary).includes("eslint(no-restricted-imports)"));
+  assert.ok(codes(fixtures.adminUselessFragment).includes("react(jsx-no-useless-fragment)"));
+  assert.deepEqual(codes(fixtures.adminBrowserText), [], "Browser text is not native raw text.");
+  assert.deepEqual(
+    codes(fixtures.adminPrimitive),
+    [],
+    "Copied primitives may wrap Radix, use native elements, and export helpers.",
+  );
+});
+
+void test("copied UI primitive types are allowed but feature types still need one owner", () => {
+  assert.deepEqual(codes(fixtures.webPrimitiveCopy), []);
+  assert.deepEqual(codes(fixtures.adminPrimitiveCopy), []);
+  const duplicates = [...codes(fixtures.webFeatureCopy), ...codes(fixtures.adminFeatureCopy)];
+  assert.equal(
+    duplicates.filter((code) => code === "deslop(no-duplicate-types)").length,
+    1,
+    "The primitive exception must not disable duplicate contract checks in application code.",
+  );
+});
 
 void test("renderer design configuration protects shared components and raw table imports", () => {
   const invalid = codes(fixtures.restyledSharedComponents);
@@ -282,7 +359,9 @@ async function lint(
   cwd: string,
   options: string[],
 ): Promise<Map<string, string[]>> {
-  const child = spawn(process.execPath, [cli, "--format", "json", ...options, ...files], { cwd });
+  const child = spawn(process.execPath, [cli, "oxlint", "--format", "json", ...options, ...files], {
+    cwd,
+  });
   let stdout = "";
   let stderr = "";
   child.stdout.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk));
@@ -290,6 +369,7 @@ async function lint(
   const [status] = (await once(child, "close")) as [number | null];
   const result = { status, stdout, stderr };
   assert.ok(result.status === 0 || result.status === 1, result.stderr || result.stdout);
+  assert.ok(result.stdout.trimStart().startsWith("{"), result.stderr || result.stdout);
   const output = JSON.parse(result.stdout) as {
     diagnostics: { code: string; filename: string }[];
     number_of_files: number;

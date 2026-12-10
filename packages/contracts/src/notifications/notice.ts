@@ -56,6 +56,7 @@ export function noticeURL(target: NoticeTarget, rendererURL: string) {
   if (target.kind === "message") {
     destination.searchParams.set("conversationId", target.conversationId);
     destination.searchParams.set("messageId", target.messageId);
+    destination.searchParams.set("messageView", "auto");
   } else if (target.kind === "record") {
     const routes = {
       task: ["/tasks", "taskId"],

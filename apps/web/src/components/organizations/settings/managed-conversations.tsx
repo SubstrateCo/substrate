@@ -11,7 +11,7 @@ import { RowActions } from "@/components/layout/actions/row-actions";
 import { SettingsSection } from "@/components/layout/settings-section";
 import { ConversationActionsMenu } from "@/components/messaging/conversations/actions/conversation-actions-menu";
 import { DeleteConversationDialog } from "@/components/messaging/conversations/actions/delete-conversation-dialog";
-import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
+import { ActorAvatar } from "@/components/people/actor-avatar";
 import { AppTable, createAppColumnHelper } from "@/components/table";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Pressable } from "@/components/ui/pressable";
@@ -197,7 +197,6 @@ function MemberSummary({
                 <li key={person.actorId} className="flex items-center gap-2 rounded-md px-2 py-1">
                   <ActorAvatar actor={actor} />
                   <span className="min-w-0 flex-1 text-sm wrap-anywhere">{person.name}</span>
-                  <ActorKindTag actor={actor} />
                 </li>
               );
             })}

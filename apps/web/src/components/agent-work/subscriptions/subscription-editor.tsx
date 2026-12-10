@@ -20,6 +20,7 @@ import {
   FieldLegend,
   FieldSet,
 } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
@@ -131,6 +132,7 @@ export function SubscriptionEditor({
               form.setFieldValue("scope", scope);
               form.setFieldValue("recordId", "");
               form.setFieldValue("conversationId", "");
+              form.setFieldValue("threadId", "");
             }}
           />
           {draft.scope === "type" && (
@@ -145,7 +147,10 @@ export function SubscriptionEditor({
             <SubscriptionConversationPicker
               value={draft.conversationId}
               disabled={pending}
-              onChange={(conversationId) => form.setFieldValue("conversationId", conversationId)}
+              onChange={(conversationId) => {
+                form.setFieldValue("conversationId", conversationId);
+                form.setFieldValue("threadId", "");
+              }}
             />
           )}
           {(draft.scope === "record" || draft.scope === "container") && (
@@ -164,6 +169,27 @@ export function SubscriptionEditor({
           {fieldError("conversation")}
           {fieldError("recordTypes")}
         </FieldSet>
+      )}
+      {draft.scope === "conversation" && (
+        <Field data-invalid={!!errors.thread}>
+          <FieldLabel htmlFor={fieldId("thread")}>Thread root message ID (optional)</FieldLabel>
+          <Input
+            id={fieldId("thread")}
+            value={draft.threadId}
+            disabled={pending}
+            aria-invalid={errors.thread ? true : undefined}
+            aria-describedby={fieldId(errors.thread ? "thread-error" : "thread-description")}
+            onChange={(event) => form.setFieldValue("threadId", event.target.value)}
+          />
+          {errors.thread ? (
+            fieldError("thread")
+          ) : (
+            <FieldDescription id={fieldId("thread-description")}>
+              Leave empty to watch the whole conversation. A root message ID limits it to that
+              message and its replies, not where it reports.
+            </FieldDescription>
+          )}
+        </Field>
       )}
       {hasEventChoice(draft.scope) && (
         <FieldSet className="min-w-0" data-invalid={!!errors.events}>

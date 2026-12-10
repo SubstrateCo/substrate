@@ -33,7 +33,9 @@ test.each([
   ["WORKSPACE_CHANGED", 403],
   ["NOT_FOUND", 404],
   ["CONFLICT", 409],
+  ["CLIENT_INCOMPATIBLE", 409],
   ["PAYLOAD_TOO_LARGE", 413],
+  ["STORAGE_QUOTA_EXCEEDED", 409],
   ["INTERNAL_ERROR", 500],
 ] as const satisfies readonly (readonly [ServiceErrorCode, number])[])(
   "%s failures answer %d with the result body",

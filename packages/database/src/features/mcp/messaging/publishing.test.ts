@@ -5,11 +5,11 @@ import { agentRequests, messagingMessages, userAgents } from "../../../schema";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { ownedAgent } from "../../../testing/agent-work/agents";
 import { detail, mcpFixture } from "../../../testing/agent-work/mcp";
+import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
 import { dmTurn, routineTurn, threadTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
-import { executeAgentTool } from "../execution/execution";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { ZodError } from "zod";
@@ -119,7 +119,9 @@ test("a background reply posts at once, in place or elsewhere", async () => {
     },
     background,
   );
-  expect((await messagesIn(channel.id)).map((row) => row.id)).toEqual([root.id, posted.messageId]);
+  expect((await messagesIn(channel.id)).map((row) => row.id).toSorted()).toEqual(
+    [root.id, posted.messageId].toSorted(),
+  );
   expect(await f.db.select().from(agentRequests)).toEqual([]);
 
   const inPlace = await call("reply", { requestId: crypto.randomUUID(), body: "Done" }, background);

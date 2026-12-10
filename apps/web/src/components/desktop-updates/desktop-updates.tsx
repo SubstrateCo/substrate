@@ -160,6 +160,28 @@ export function DesktopUpdateSettings() {
   );
 }
 
+/** Also available before sign-in and while ordinary application work is blocked. */
+export function DesktopUpdateRecovery() {
+  const bridge = updatesBridge();
+  const status = useDesktopUpdates(bridge);
+  if (!bridge || !status) return <p role="status">Reading update status…</p>;
+  if (status.install === "unavailable")
+    return (
+      <p className="text-sm text-muted-foreground">
+        Automatic updates are unavailable for this installation. Install a current Substrate
+        release, then reopen the app.
+      </p>
+    );
+  return (
+    <div className="space-y-4">
+      <p role="status" className="text-sm text-muted-foreground">
+        {updateDescription(status) ?? "Check for a current Substrate release."}
+      </p>
+      <UpdateControl bridge={bridge} status={status} />
+    </div>
+  );
+}
+
 function updateDescription({ install, state }: DesktopUpdateStatus) {
   switch (state.status) {
     case "checking":

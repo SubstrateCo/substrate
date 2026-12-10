@@ -7,6 +7,32 @@ import { updateV1 } from "./v1/events.ts";
 import { SessionUpdatesV2 } from "./v2/events.ts";
 import { expect, test } from "bun:test";
 
+test("ACP compaction lifecycle and failure details survive both protocol normalizers", () => {
+  for (const version of [1, 2]) {
+    const v2 = new SessionUpdatesV2();
+    const events: HarnessEventBody[] = [];
+    const transcript = new AcpTranscript({ emit: (body) => events.push(body) }, () => "session");
+    for (const status of ["in_progress", "failed", "cancelled", "completed"]) {
+      const raw = {
+        sessionUpdate: "compaction_update" as const,
+        compactionId: "compact-1",
+        status,
+        error: status === "failed" ? "Provider unavailable." : null,
+      };
+      const update = version === 1 ? updateV1(raw) : v2.reduce(raw);
+      if (update && update.type === "compaction") transcript.update(update);
+    }
+    expect(events).toEqual(
+      ["in_progress", "failed", "cancelled", "completed"].map((status) => ({
+        type: "compaction",
+        compactionId: "compact-1",
+        status,
+        error: status === "failed" ? "Provider unavailable." : null,
+      })),
+    );
+  }
+});
+
 test("the transcript flushes text before tools and emits each tool terminal event once", () => {
   const events: { body: HarnessEventBody; scope?: EventScope }[] = [];
   const transcript = new AcpTranscript(

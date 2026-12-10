@@ -21,6 +21,13 @@ export const approvalPendingMessage =
 
 /** What the owner sees for a proposed call: the tool's title, or what a deletion removes. */
 export function proposalSummary(action: { tool: ServerToolName; input: ProposalAction["input"] }) {
+  if (action.tool === "remove_message_attachments") {
+    const { attachments } = mcpTools.remove_message_attachments.input.parse({
+      ...action.input,
+      requestId: crypto.randomUUID(),
+    });
+    return `Remove ${attachments.length} message attachment${attachments.length === 1 ? "" : "s"}`;
+  }
   if (action.tool !== "delete_records") return mcpTools[action.tool].title;
   const { recordType, recordIds } = mcpTools.delete_records.input.parse({
     ...action.input,

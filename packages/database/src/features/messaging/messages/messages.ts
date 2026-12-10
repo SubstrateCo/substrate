@@ -50,6 +50,7 @@ import {
   messagingParticipants,
   messagingReactions,
 } from "../schema";
+import { trackMessages } from "./analytics";
 import { joinSettler, settledByName } from "./settler";
 import { and, asc, desc, eq, exists, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -359,6 +360,10 @@ export async function sendMessageAs(
   );
   const seenBy = await readForViewers(tx, created);
   const effects = await applyMessageEffects(ctx, scope, created, conversation, { seenBy });
+  trackMessages(ctx, "message_sent", [created], conversation, {
+    attachmentCount: attachments.length,
+    referencedAgentIds: effects.referencedAgentIds,
+  });
   await hintDiscussionChange(ctx, conversation);
   const wakeHints = await routeMessage(tx, scope, created, conversation.kind, authored.subscribed);
   for (const hint of [

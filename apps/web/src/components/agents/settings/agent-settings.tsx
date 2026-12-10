@@ -320,7 +320,7 @@ export function AgentSettings({
             <SidebarNav label="Settings sections" items={nav} />
           </div>
         </div>
-        <PageBody width="reading">
+        <PageBody width={page === "routines" ? "full" : "reading"}>
           <SettingsPanel title={agentSettingsPageLabels[page]} description={pageDescriptions[page]}>
             {pageBody()}
           </SettingsPanel>

@@ -24,8 +24,10 @@ import { ownerDirectMessage } from "../../admission/facts";
 import { responsibleAgent } from "../../admission/record-events";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { conversationPairKey, pairKey, readablePairs, visibleConversationPairs } from "../access";
+import { renewThreadFollows, unexpiredSubscription } from "../automatic";
 import { ensureResponsibleSubscription, type SubscriptionRow } from "../subscriptions";
 import { agentSubscriptions } from "../subscriptions.schema";
+import { claimSubscriptionMessage } from "./message-receipts";
 import { and, eq, getTableName, inArray, or, sql } from "drizzle-orm";
 
 /** The record an event is about, with what decides which subscriptions cover it. */
@@ -128,6 +130,7 @@ export function conversationSubscribed() {
   return sql<boolean>`EXISTS (
     SELECT 1 FROM ${agentSubscriptions} sub
     WHERE sub.scope_conversation_id = ${id} AND sub.status = 'active'
+      AND (sub.expires_at IS NULL OR sub.expires_at > now())
   )`;
 }
 
@@ -140,6 +143,7 @@ export function conversationCandidates(db: DatabaseExecutor, conversationId: str
       and(
         eq(agentSubscriptions.scopeConversationId, conversationId),
         eq(agentSubscriptions.status, "active"),
+        unexpiredSubscription(),
       ),
     );
 }
@@ -250,7 +254,7 @@ export async function eventAgentHops(
 }
 
 /** What a matched event is about: a record, or a channel or group conversation. */
-export type MatchedEvent = { activityId?: string; messageId?: string } & (
+type MatchedEvent = { activityId?: string; messageId?: string; threadId?: string | null } & (
   | { entityId: string; conversationId?: undefined }
   | { conversationId: string; entityId?: undefined }
 );
@@ -274,6 +278,7 @@ export async function admitSubscriptionMatches(
   matches: SubscriptionMatch[],
   now = new Date(),
   agentHops = 0,
+  options: { addressedAgents?: ReadonlySet<string>; renewAutomatic?: boolean } = {},
 ): Promise<RealtimeHint[]> {
   const pairs = matches.flatMap(({ subscription, events }) =>
     events.map((event) => ({ subscription, event })),
@@ -305,6 +310,7 @@ export async function admitSubscriptionMatches(
   const triggers: { trigger: SubscriptionTrigger; count: number }[] = [];
   const inbox: InboxSubscriptionMatch[] = [];
   const skipped: { id: string; count: number }[] = [];
+  const renew: string[] = [];
   for (const { subscription, events } of matches) {
     const actorEntityId = subscription.agentActorEntityId;
     const visible = events.filter((event) =>
@@ -315,6 +321,8 @@ export async function admitSubscriptionMatches(
         : readable.has(pairKey({ actorEntityId, entityId: event.entityId })),
     );
     if (!visible.length) continue;
+    if (options.renewAutomatic && subscription.automaticSlot !== null) renew.push(subscription.id);
+    if (options.addressedAgents?.has(subscription.userAgentId)) continue;
     // Without a destination, an external agent's: its events reach its inbox (deliversToInbox).
     if (subscription.destinationConversationId === null) {
       if (agentHops > subscriptionLimits.agentHops)
@@ -327,9 +335,24 @@ export async function admitSubscriptionMatches(
         });
       continue;
     }
-    triggers.push({
-      count: visible.length,
-      trigger: {
+    const groups = new Map<string, MatchedEvent[]>();
+    for (const event of visible) {
+      if (
+        subscription.scope === "conversation" &&
+        event.messageId &&
+        !(await claimSubscriptionMessage(db, subscription, event.messageId))
+      )
+        continue;
+      const key =
+        subscription.scope === "conversation" && event.messageId
+          ? (event.threadId ?? event.messageId)
+          : "";
+      const group = groups.get(key) ?? [];
+      group.push(event);
+      groups.set(key, group);
+    }
+    for (const [threadId, events] of groups) {
+      const trigger: SubscriptionTrigger = {
         type: "subscription",
         subscription: {
           ...subscription,
@@ -338,11 +361,17 @@ export async function admitSubscriptionMatches(
             threadId: subscription.destinationThreadId,
           },
         },
-        activityIds: visible.flatMap((event) => event.activityId ?? []),
-        messageIds: visible.flatMap((event) => event.messageId ?? []),
+        activityIds: events.flatMap((event) => event.activityId ?? []),
+        messageIds: events.flatMap((event) => event.messageId ?? []),
         agentHops,
-      },
-    });
+      };
+      if (threadId)
+        trigger.thread = {
+          id: threadId,
+          root: events.some((event) => event.messageId === threadId),
+        };
+      triggers.push({ count: events.length, trigger });
+    }
   }
   await deliverSubscriptionEventsToInbox(db, inbox);
   for (const { id, count } of skipped)
@@ -350,6 +379,7 @@ export async function admitSubscriptionMatches(
       .update(agentSubscriptions)
       .set({ eventsSkipped: sql`${agentSubscriptions.eventsSkipped} + ${count}` })
       .where(eq(agentSubscriptions.id, id));
+  await renewThreadFollows(db, renew, now);
   if (!triggers.length) return [];
   const { items, hints } = await admit(
     db,

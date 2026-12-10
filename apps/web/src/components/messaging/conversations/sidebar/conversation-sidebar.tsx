@@ -23,7 +23,7 @@ import {
   type DropTarget,
   type SectionTarget,
 } from "./sidebar-drag";
-import { NewSectionAction, SectionHeaderMenu } from "./sidebar-menus";
+import { NewConversationAction, SectionHeaderMenu } from "./sidebar-menus";
 import { useConversationDrag } from "./use-conversation-drag";
 import { WorkIndicator } from "@/components/agent-work/work-ui";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
@@ -50,7 +50,6 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { agentStatus } from "@/lib/agent-work/status";
 import { preferences, usePreference } from "@/lib/device-preferences";
 import type { Conversation } from "@/lib/messaging/conversations";
-import { recentOutOfView } from "@/lib/messaging/recent-conversations";
 import type { ResourceStatus } from "@/lib/resource-state";
 import { agentStatusOptions } from "@/queries/agent-work/server";
 import { useRealtimeLive } from "@/queries/realtime/health";
@@ -177,44 +176,36 @@ function moveBetweenConversations(event: KeyboardEvent<HTMLDivElement>) {
 
 export function ConversationSidebar({
   conversations,
-  recentConversations,
+  recentConversations: recent,
   state,
   renderSectionActions,
+  onCreateChannel,
   loading = false,
   invitations,
+  onCreate,
   ...links
 }: ConversationLinks & {
   conversations: Conversation[];
   recentConversations: Conversation[];
   state: ResourceStatus;
   renderSectionActions: ConversationSectionActions;
+  onCreateChannel: (section: SidebarSection) => void;
   loading?: boolean;
   invitations?: ReactNode;
+  onCreate?: () => void;
 }) {
   const collapsedSections = usePreference(preferences.conversationSections);
   const recentCollapsed = collapsedSections.recent === true;
   const showList = state !== "unavailable" && state !== "error";
   const groups = sidebarGroups(conversations, links.organizer.sections);
-  // Only what the sections below hide, so no row shows twice.
-  const recent = recentOutOfView(recentConversations, groups, collapsedSections, links.selectedId);
-  const customCount = links.organizer.sections.length;
-  const sectionIds = links.organizer.sections.map((section) => section.id);
-  const moveSection = (index: number, by: -1 | 1) => {
-    const next = [...sectionIds];
-    [next[index], next[index + by]] = [next[index + by]!, next[index]!];
-    links.organizer.onReorder(next);
-  };
-  const groupActions = ({ section, builtIn }: SidebarGroup, index: number) => {
+  const groupActions = ({ section, builtIn }: SidebarGroup) => {
     if (section)
       return (
         <SectionHeaderMenu
           section={section}
-          first={index === 0}
-          last={index === customCount - 1}
+          onCreateChannel={() => onCreateChannel(section)}
           onRename={() => links.organizer.onRename(section)}
           onDelete={() => links.organizer.onDelete(section)}
-          onMoveUp={() => moveSection(index, -1)}
-          onMoveDown={() => moveSection(index, 1)}
         />
       );
     if (builtIn === "channel" || builtIn === "dm") return renderSectionActions(builtIn);
@@ -224,7 +215,11 @@ export function ConversationSidebar({
     <PageSidebar id={sidebarId} aria-label="Conversations" aria-busy={loading}>
       <PageSidebarHeader
         title="Messages"
-        actions={showList && <NewSectionAction onCreate={() => links.organizer.onCreate()} />}
+        actions={
+          showList && (
+            <NewConversationAction onCreate={onCreate ?? (() => links.organizer.onCreate())} />
+          )
+        }
       />
       {showList && (
         <SidebarDrag
@@ -278,6 +273,10 @@ export function ConversationSidebar({
                         <ConversationSidebarItem
                           key={conversation.id}
                           conversation={conversation}
+                          filed={links.organizer.sections.some(
+                            (section) => section.id === conversation.sidebarSectionId,
+                          )}
+                          recent
                           sectionLabel="Recent conversations"
                           {...rowLinks(links, conversation)}
                         />
@@ -288,12 +287,12 @@ export function ConversationSidebar({
               </Collapsible>
             )}
             {invitations}
-            {groups.map((group, index) => (
+            {groups.map((group) => (
               <ConversationSection
                 key={group.key}
                 group={group}
                 loading={loading && conversations.length === 0}
-                actions={groupActions(group, index)}
+                actions={groupActions(group)}
                 {...links}
               />
             ))}
@@ -383,14 +382,12 @@ function ConversationSection({
                     <ConversationSidebarLoadingRow />
                   </div>
                 )}
-                {listed.map((conversation, index) => (
+                {listed.map((conversation) => (
                   <ConversationSidebarItem
                     key={conversation.id}
                     conversation={conversation}
                     filed={!!group.section}
                     sectionLabel={label}
-                    moveUpAfter={index ? (listed[index - 2]?.id ?? null) : undefined}
-                    moveDownAfter={listed[index + 1]?.id}
                     {...rowLinks(links, conversation)}
                   />
                 ))}
@@ -456,37 +453,28 @@ const ConversationSidebarItem = memo(function ConversationSidebarItem({
   conversationLink,
   organizer,
   filed = false,
+  recent = false,
   sectionLabel,
-  moveUpAfter,
-  moveDownAfter,
 }: Omit<ConversationLinks, "selectedId"> & {
   conversation: Conversation;
   selected: boolean;
   filed?: boolean;
+  recent?: boolean;
   /** The label of the section that shows the row, which a drag announces. */
   sectionLabel: string;
-  /** The row that Move up puts it after, or null for first. Undefined when it is first. */
-  moveUpAfter?: string | null;
-  /** The row that Move down puts it after. Undefined when it is last. */
-  moveDownAfter?: string;
 }) {
   const sectionId = filed ? (conversation.sidebarSectionId ?? null) : null;
-  const drag = useConversationDrag(conversation.id, sectionId, sectionLabel);
-  const place = (after: string | null | undefined) =>
-    after === undefined ? undefined : () => organizer.onPlace(conversation.id, sectionId, after);
+  const drag = useConversationDrag(conversation.id, sectionId, sectionLabel, recent);
   return (
     <ConversationRowActions
       conversation={conversation}
       sections={organizer.sections}
       sectionId={sectionId}
-      onMoveUp={place(moveUpAfter)}
-      onMoveDown={place(moveDownAfter)}
       onMove={(sectionId) => organizer.onMove(conversation.id, sectionId)}
       onCreate={() => organizer.onCreate(conversation)}
       onHide={
         canHideConversation(conversation.kind) ? () => organizer.onHide(conversation) : undefined
       }
-      onRemoved={() => organizer.onRemoved(conversation.id)}
       renderRow={(menuButton) => (
         <div
           ref={drag.ref}
@@ -514,17 +502,13 @@ const ConversationSidebarItem = memo(function ConversationSidebarItem({
               }}
               onClick={() => onSelect(conversation.id)}
             >
-              <ConversationItemContent
-                conversation={conversation}
-                viewerId={viewerId}
-                filed={filed}
-              />
+              <ConversationItemContent conversation={conversation} viewerId={viewerId} />
             </Link>
           </Button>
           <div className="absolute inset-y-0 right-1 flex items-center opacity-0 transition-opacity duration-150 group-focus-within/row:opacity-100 group-hover/row:opacity-100 has-aria-expanded:opacity-100 motion-reduce:transition-none max-md:static max-md:shrink-0 max-md:opacity-100 any-pointer-coarse:opacity-100">
             {menuButton}
           </div>
-          <RowDropEdge conversationId={conversation.id} />
+          {!recent && <RowDropEdge conversationId={conversation.id} />}
         </div>
       )}
     />
@@ -545,7 +529,7 @@ function ConversationDragPreview({
         "w-56 cursor-grabbing justify-start bg-popover shadow-floating ring-1 ring-foreground/10",
       )}
     >
-      <ConversationItemContent conversation={conversation} viewerId={viewerId} filed={false} />
+      <ConversationItemContent conversation={conversation} viewerId={viewerId} />
     </div>
   );
 }
@@ -553,12 +537,9 @@ function ConversationDragPreview({
 function ConversationItemContent({
   conversation,
   viewerId,
-  filed,
 }: {
   conversation: Conversation;
   viewerId: string;
-  /** In one of the person's sections, a partner channel no longer shows where it is from. */
-  filed: boolean;
 }) {
   return (
     <SidebarItemContent
@@ -567,7 +548,7 @@ function ConversationItemContent({
       unread={!!conversation.unreadCount}
     >
       <ConversationCallMark conversation={conversation} viewerId={viewerId} />
-      {conversation.partner && (conversation.kind !== "channel" || filed) && (
+      {conversation.partner && (conversation.kind !== "channel" || conversation.private) && (
         <ActionTooltip label="Includes people from another organization">
           <span
             role="img"
@@ -624,6 +605,14 @@ function ConversationSidebarIcon({
         presence={actorId ? (presence[actorId] ?? "unknown") : undefined}
         presenceCompact
       />
+    );
+  if (conversation.kind === "channel" && conversation.partner && !conversation.private)
+    return (
+      <ActionTooltip label="Channel shared with another organization">
+        <span role="img" aria-label="Partner channel" tabIndex={0} className="shrink-0">
+          <Globe aria-hidden="true" className="size-4" />
+        </span>
+      </ActionTooltip>
     );
   if (conversation.kind === "channel" && conversation.private)
     return (

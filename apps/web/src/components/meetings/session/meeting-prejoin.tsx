@@ -7,7 +7,7 @@ import { InlineNotice } from "@/components/feedback/inline-notice";
 import type { MeetingControlsProps } from "@/components/meetings/room/meeting-room-view";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
-import { Mic, MicOff, Settings, TriangleAlert, Video, VideoOff, LockKeyhole } from "lucide-react";
+import { Mic, MicOff, Settings, TriangleAlert, Video, VideoOff } from "lucide-react";
 
 export function MeetingEnded({
   removed,
@@ -42,7 +42,6 @@ export function MeetingEnded({
 }
 
 export function MeetingPrejoin({
-  title,
   preview,
   controls: { microphoneEnabled, cameraEnabled, onMicrophone, onCamera, onDevices },
   pending,
@@ -52,7 +51,6 @@ export function MeetingPrejoin({
   cameraStatus,
   joinDisabled,
 }: {
-  title: string;
   preview: ReactNode;
   controls: MeetingControlsProps;
   pending: boolean;
@@ -73,9 +71,6 @@ export function MeetingPrejoin({
           <Heading level={2} variant="record">
             Ready to join?
           </Heading>
-          <p className="text-sm text-muted-foreground">
-            Check your microphone and camera before joining {title}.
-          </p>
         </div>
         <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-xl border bg-inset [&_video]:h-full [&_video]:w-full [&_video]:object-cover">
           {preview || (
@@ -130,11 +125,7 @@ export function MeetingPrejoin({
             </InlineNotice>
           )}
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <p className="flex items-center gap-2 text-xs text-muted-foreground">
-            <LockKeyhole aria-hidden="true" className="size-3.5 shrink-0" />
-            Only people with channel access can join.
-          </p>
+        <div className="flex flex-wrap items-center justify-end gap-4">
           <div className="flex gap-2">
             <Button variant="outline" disabled={pending} onClick={onCancel}>
               Cancel

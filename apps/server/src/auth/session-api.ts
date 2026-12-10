@@ -5,7 +5,7 @@ import { APIError } from "better-auth/api";
 export interface AuthSessionAPI {
   getSession(input: {
     headers: Headers;
-    query: { disableRefresh: true };
+    query: { disableRefresh: true; disableCookieCache?: true };
   }): Promise<AuthSession | null>;
   getActiveMemberRole(input: {
     headers: Headers;

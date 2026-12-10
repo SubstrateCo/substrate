@@ -5,8 +5,8 @@ import { onlineManager } from "@tanstack/react-query";
 import { Platform } from "react-native";
 
 import { authClient } from "./auth-client";
+import { mobileCompatibility } from "./compatibility";
 import { apiURL, mobileOrigin } from "./config";
-import { nativeFetch } from "./native-fetch";
 import { createAuthenticatedFetch } from "./transport";
 import { hc } from "hono/client";
 
@@ -24,7 +24,7 @@ export const authenticatedFetch = createAuthenticatedFetch({
   origin: mobileOrigin,
   getCookie: () => authClient.getCookie(),
   isOnline: () => onlineManager.isOnline(),
-  fetch: Platform.OS === "web" ? globalThis.fetch : nativeFetch,
+  fetch: mobileCompatibility.fetch,
   onUnauthorized: () => {
     for (const callback of unauthorized) callback();
   },

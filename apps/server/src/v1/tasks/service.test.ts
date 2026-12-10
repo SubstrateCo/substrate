@@ -73,7 +73,13 @@ test("sharing checks the project type without a project read, publishes hints, a
   };
   const publish = mock(async (_hints: RealtimeHint[]) => {});
   const service = createTasksService({
-    publish: createCommittedPublisher({ publish, sharingMail: { trigger: () => {} } }),
+    publish: createCommittedPublisher({
+      publish,
+      sharingMail: { trigger: () => {} },
+      push: { trigger: () => {}, queueAgentWork: () => {} },
+      routines: { wake: () => {} },
+      analytics: { track: () => {} },
+    }),
   });
   const share = (projectEntityId: string) =>
     service.mutateTasks(scope, {

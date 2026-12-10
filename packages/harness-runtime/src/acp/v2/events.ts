@@ -72,8 +72,14 @@ export function stopResultV2(idle: IdleState): AcpPromptResult | HarnessError {
   const result: AcpPromptResult = { stopReason: idle.stopReason ?? "unknown" };
   const usage = idle.usage;
   if (usage) {
-    result.usage = { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens };
+    result.usage = {
+      totalTokens: usage.totalTokens,
+      inputTokens: usage.inputTokens,
+      outputTokens: usage.outputTokens,
+    };
     if (usage.cachedReadTokens != null) result.usage.cachedInputTokens = usage.cachedReadTokens;
+    if (usage.cachedWriteTokens != null) result.usage.cachedWriteTokens = usage.cachedWriteTokens;
+    if (usage.thoughtTokens != null) result.usage.reasoningTokens = usage.thoughtTokens;
   }
   return result;
 }
@@ -183,7 +189,12 @@ export class SessionUpdatesV2 {
     if (SessionUpdate.isUsageUpdate(update))
       return { type: "usage", used: update.used, size: update.size };
     if (SessionUpdate.isCompactionUpdate(update))
-      return { type: "compaction", status: update.status };
+      return {
+        type: "compaction",
+        compactionId: update.compactionId,
+        status: update.status,
+        error: update.error,
+      };
     if (SessionUpdate.isNotice(update)) return noticeUpdate(update);
     if (SessionUpdate.isAvailableCommandsUpdate(update))
       return { type: "commands", names: commandNamesV2(update.availableCommands) };

@@ -25,8 +25,10 @@ import {
   CalendarCursorExpired,
   CalendarProviderFailure,
   ProviderNotConfigured,
+  type CalendarProviderError,
 } from "./errors";
 import type { CalendarAccountRef, CalendarProviderAdapter } from "./providers";
+import { Effect, Stream } from "effect";
 import { z } from "zod";
 
 const api = "https://www.googleapis.com/calendar/v3";
@@ -204,48 +206,81 @@ export function calendarError(error: GoogleError) {
   return new CalendarProviderFailure(errorCode, message, { cause: error });
 }
 
-async function mapped<T>(call: () => Promise<T>) {
-  try {
-    return await call();
-  } catch (error) {
-    throw error instanceof GoogleError ? calendarError(error) : error;
-  }
+function mapped<T>(call: Effect.Effect<T, GoogleError | CalendarProviderError | z.ZodError>) {
+  return call.pipe(
+    Effect.mapError((error) => {
+      if (error instanceof GoogleError) return calendarError(error);
+      if (error instanceof z.ZodError)
+        return new CalendarProviderFailure(
+          "provider_invalid_response",
+          "Google returned an invalid response.",
+          { cause: error },
+        );
+      return error;
+    }),
+  );
 }
 
 export function createGoogleCalendar(deps: {
   accessToken: (account: CalendarAccountRef) => Promise<string>;
+  refreshToken: (account: CalendarAccountRef) => Promise<string>;
   fetch?: GoogleFetch;
-  sleep?: (ms: number) => Promise<void>;
 }): CalendarProviderAdapter {
-  async function client(account: CalendarAccountRef): Promise<GoogleClient> {
-    const token = await deps.accessToken(account);
-    return createGoogleClient({ token, product: "calendar", fetch: deps.fetch, sleep: deps.sleep });
-  }
+  const client = Effect.fn("GoogleCalendar.client")(function* (
+    account: CalendarAccountRef,
+  ): Effect.fn.Return<GoogleClient, GoogleError> {
+    const token = yield* Effect.tryPromise({
+      try: () => deps.accessToken(account),
+      catch: (error) => {
+        if (error instanceof GoogleError) return error;
+        throw error;
+      },
+    });
+    return createGoogleClient({
+      token,
+      product: "calendar",
+      refreshToken: () => deps.refreshToken(account),
+      fetch: deps.fetch,
+    });
+  });
   const url = (path: string, query: URLSearchParams) => `${api}${path}?${query}`;
 
-  const adapter: CalendarProviderAdapter = {
-    async listCalendars(account) {
-      const google = await client(account);
+  return {
+    listCalendars: Effect.fn("GoogleCalendar.listCalendars")(function* (
+      account: CalendarAccountRef,
+    ) {
+      const google = yield* client(account);
       const calendars: ProviderCalendar[] = [];
-      const pages = googlePages(async (pageToken) => {
+      const pages = googlePages((pageToken) => {
         const query = new URLSearchParams({ maxResults: "250" });
         if (pageToken) query.set("pageToken", pageToken);
         return google.get(url("/users/me/calendarList", query), calendarListPage);
       });
-      for await (const page of pages)
-        for (const item of page.items)
-          calendars.push({
-            providerCalendarId: item.id,
-            name: item.summaryOverride ?? item.summary ?? "",
-            color: item.backgroundColor ?? null,
-            timeZone: item.timeZone ?? null,
-            isPrimary: item.primary ?? false,
-          });
+      yield* Stream.runForEach(pages, (page) =>
+        Effect.sync(() => {
+          for (const item of page.items)
+            calendars.push({
+              providerCalendarId: item.id,
+              name: item.summaryOverride ?? item.summary ?? "",
+              color: item.backgroundColor ?? null,
+              timeZone: item.timeZone ?? null,
+              isPrimary: item.primary ?? false,
+            });
+        }),
+      );
       return calendars;
-    },
+    }, mapped),
 
-    async syncEvents(account, { providerCalendarId, syncCursor, syncWindowStart, now }) {
-      const google = await client(account);
+    syncEvents: Effect.fn("GoogleCalendar.syncEvents")(function* (
+      account: CalendarAccountRef,
+      {
+        providerCalendarId,
+        syncCursor,
+        syncWindowStart,
+        now,
+      }: Parameters<CalendarProviderAdapter["syncEvents"]>[1],
+    ) {
+      const google = yield* client(account);
       const fullSync = syncCursor === null;
       const result: ProviderSyncResult = {
         fullSync,
@@ -254,7 +289,7 @@ export function createGoogleCalendar(deps: {
         nextCursor: null,
       };
       const path = `/calendars/${encodeURIComponent(providerCalendarId)}/events`;
-      const pages = googlePages(async (pageToken) => {
+      const pages = googlePages((pageToken) => {
         // Incremental syncs repeat the full sync's parameters except the window. Google always
         // returns deleted events with a sync token.
         const query = new URLSearchParams({ singleEvents: "true", maxResults: "2500" });
@@ -269,25 +304,26 @@ export function createGoogleCalendar(deps: {
         if (pageToken) query.set("pageToken", pageToken);
         return google.get(url(path, query), eventPage);
       });
-      for await (const page of pages)
-        for (const item of page.items) {
-          const parsed = googleEvent.safeParse(item);
-          if (!parsed.success) continue;
-          if (parsed.data.status === "cancelled") {
-            if (!fullSync) result.cancelledEventIds.push(parsed.data.id);
-            continue;
+      yield* Stream.runForEach(pages, (page) =>
+        Effect.sync(() => {
+          for (const item of page.items) {
+            const parsed = googleEvent.safeParse(item);
+            if (!parsed.success) continue;
+            if (parsed.data.status === "cancelled") {
+              if (!fullSync) result.cancelledEventIds.push(parsed.data.id);
+              continue;
+            }
+            const event = normalizeGoogleEvent(parsed.data);
+            if (event) result.events.push(event);
           }
-          const event = normalizeGoogleEvent(parsed.data);
-          if (event) result.events.push(event);
-        }
-      if (!pages.nextSyncToken)
-        throw new CalendarProviderFailure("provider_no_cursor", "Google gave no sync cursor.");
-      result.nextCursor = pages.nextSyncToken;
+          result.nextCursor = page.nextPageToken ? null : (page.nextSyncToken ?? null);
+        }),
+      );
+      if (!result.nextCursor)
+        return yield* Effect.fail(
+          new CalendarProviderFailure("provider_no_cursor", "Google gave no sync cursor."),
+        );
       return result;
-    },
-  };
-  return {
-    listCalendars: (account) => mapped(() => adapter.listCalendars(account)),
-    syncEvents: (account, input) => mapped(() => adapter.syncEvents(account, input)),
+    }, mapped),
   };
 }

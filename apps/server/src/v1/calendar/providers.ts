@@ -6,10 +6,14 @@ import {
   type ProviderSyncResult,
 } from "@substrate/contracts/calendar";
 
-import type { ServerEnvironment } from "../../environment";
 import { googleAccessToken, type GoogleTokenSource } from "../../integrations/google";
-import { ProviderNotConfigured, ProviderNotImplemented } from "./errors";
+import {
+  ProviderNotConfigured,
+  ProviderNotImplemented,
+  type CalendarProviderError,
+} from "./errors";
 import { createGoogleCalendar } from "./google";
+import { Effect } from "effect";
 
 export interface CalendarAccountRef {
   userId: string;
@@ -17,7 +21,9 @@ export interface CalendarAccountRef {
 }
 
 export interface CalendarProviderAdapter {
-  listCalendars(account: CalendarAccountRef): Promise<ProviderCalendar[]>;
+  listCalendars(
+    account: CalendarAccountRef,
+  ): Effect.Effect<ProviderCalendar[], CalendarProviderError>;
   syncEvents(
     account: CalendarAccountRef,
     input: {
@@ -26,34 +32,33 @@ export interface CalendarProviderAdapter {
       syncWindowStart: Date;
       now: Date;
     },
-  ): Promise<ProviderSyncResult>;
+  ): Effect.Effect<ProviderSyncResult, CalendarProviderError>;
 }
 
 export interface CalendarProviders {
   configured: CalendarProvider[];
-  adapter(provider: CalendarProvider): CalendarProviderAdapter;
+  adapter(
+    provider: CalendarProvider,
+  ): Effect.Effect<CalendarProviderAdapter, ProviderNotConfigured | ProviderNotImplemented>;
 }
 
-export function createCalendarProviders(
-  config: ServerEnvironment["calendarProviders"],
-  auth: GoogleTokenSource,
-): CalendarProviders {
+export function createCalendarProviders(auth: GoogleTokenSource): CalendarProviders {
   const adapters: Record<CalendarProvider, CalendarProviderAdapter | undefined> = {
-    google:
-      config.google &&
-      createGoogleCalendar({
-        accessToken: (account) => googleAccessToken({ auth, ...account, product: "calendar" }),
-      }),
+    google: createGoogleCalendar({
+      accessToken: (account) => googleAccessToken({ auth, ...account, product: "calendar" }),
+      refreshToken: (account) =>
+        googleAccessToken({ auth, ...account, product: "calendar", forceRefresh: true }),
+    }),
     microsoft: undefined,
   };
   return {
     configured: calendarProviders.filter((provider) => adapters[provider] !== undefined),
     adapter(provider) {
       const adapter = adapters[provider];
-      if (adapter) return adapter;
+      if (adapter) return Effect.succeed(adapter);
       if (implementedCalendarProviders.some((implemented) => implemented === provider))
-        throw new ProviderNotConfigured();
-      throw new ProviderNotImplemented();
+        return Effect.fail(new ProviderNotConfigured());
+      return Effect.fail(new ProviderNotImplemented());
     },
   };
 }

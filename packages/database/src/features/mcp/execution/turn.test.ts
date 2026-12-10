@@ -6,12 +6,12 @@ import { AccessDeniedError, ConflictError } from "../../../errors";
 import { measureDatabaseWork } from "../../../measurement";
 import { agentTurns, messagingMessages, userAgents } from "../../../schema";
 import { mcpFixture } from "../../../testing/agent-work/mcp";
+import { executeAgentTool, executeUserAgentTool } from "../../../testing/agent-work/tool-execution";
 import { dmTurn, routineTurn, threadTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { testDatabaseURL } from "../../../testing/database/environment";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
-import { executeAgentTool, executeUserAgentTool } from "./execution";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 

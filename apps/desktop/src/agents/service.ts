@@ -104,6 +104,7 @@ export function createAgentWorkService(options: {
   log?: (message: string) => void;
   openStore?: (path: string, migrationsDirectory?: string) => Promise<AgentWorkStore>;
   createRuntime?: typeof createAgentWorkRuntime;
+  blocked?: () => boolean;
 }) {
   const log = options.log ?? (() => {});
   const openStore =
@@ -115,7 +116,11 @@ export function createAgentWorkService(options: {
   const sessionChanged = () => {
     authority.invalidate();
   };
-  const call = createServerCall({ ...options, onDenied: sessionChanged });
+  const call = createServerCall({
+    backend: options.backend,
+    fetchAPI: options.fetchAPI,
+    onDenied: sessionChanged,
+  });
   const server = createAgentWorkServer({
     call,
     installationId: options.installationId,
@@ -142,7 +147,7 @@ export function createAgentWorkService(options: {
     return true;
   }
 
-  const accepting = () => agentWorkServiceMachine.canFire(state, "stop");
+  const accepting = () => !options.blocked?.() && agentWorkServiceMachine.canFire(state, "stop");
   const available = (current: Active | undefined) =>
     active === current &&
     (state === "running" || (state === "verifying" && current?.generation === authority.generation))
@@ -175,6 +180,7 @@ export function createAgentWorkService(options: {
         enabledApps: async () => (await authority.appSettings(organizationId)).enabledApps,
         now: () => Date.now(),
         log,
+        transportAvailable: () => !options.blocked?.(),
       },
       {
         notify: (change) => options.notify(change),
@@ -372,6 +378,7 @@ export function createAgentWorkService(options: {
     mcpConnections,
     workspaces,
     start() {
+      if (options.blocked?.()) return;
       if (transition("start")) void ensure();
       else transition("restart");
     },

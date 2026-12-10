@@ -21,16 +21,9 @@ Substrate is an Electron workspace for email, messages, docs, tasks, agents, and
 
 ## Agent work
 
-- The server owns agent control: sessions, work items (the queue), turns and their leases, routines, requests, and agent status, which it derives on read. The owner's home desktop is the agent host (`packages/agent-host`, wired into Electron by `apps/desktop`): it claims leased turns over `/api/v1/agent-work/host/*`, runs them in native harness sessions, and reports progress and ends. The host keeps only native sessions, turn runs, transcripts, handoffs, agent memory, skills, and MCP servers locally. The host never decides what work exists. Other devices read and command agent work over HTTP.
-- Admission decides every work item, including host-submitted ones (`decideAdmission` in `packages/database/src/features/agent-work/admission/admission.ts`). Only the owner wakes their agent: owner messages, owner answers and approvals, owner-approved routines, and the owner making the agent responsible for a record. Other people's thread messages become passive context that never starts a turn, and agent-written messages never wake an agent.
-- Agents publish only through `reply`. A call to a tool with `approval: "owner"` does not run at once: the server stores it as a proposal for the owner and returns `APPROVAL_PENDING`. Assistant text outside tools is the owner-only transcript. A turn with nothing useful to say ends quietly.
-- Change agent-work statuses only through a machine event's compare-and-set (`packages/contracts/src/agent-work/machines/`): match the event's `from` states in the `WHERE` clause and write its `to` state. Add a new transition to the machine table first.
-- Every agent-work trigger needs an entry in `packages/contracts/src/agent-work/triggers/registry.ts`. The registry alone chooses an item's lane; callers never choose one.
-- The host attaches a `TurnContext` (`{ turnId, attempt }`) to every MCP call. The model never supplies it. The server loads the turn and uses it only while it is live, in that attempt, and leased by the caller's device, which is the agent's home; everything else comes from the server's turn and session rows.
-- Runtime rules for agents live in `packages/contracts/src/agent-tools/policy.ts`. Bump `POLICY_VERSION` with every change to that text, and describe the change in `policyChanges`: open sessions keep their context and read it in their next turn. Raise `POLICY_ROTATE_BELOW` only when open sessions must rotate to a fresh context.
-- Agent memory lives on the home device, in the local store (`packages/client-storage`): scoped entries for the profile, notes, each subscription and each routine. The host delivers it in the managed prefix and the turn envelope, and the agent writes it with the host tools `remember` and `forget`. A `reflect` item, which the host submits and the server admits, runs a memory review in the agent's keeper session (`memory` session kind, own folder, the agent's memory model); only that turn calls `update_memory`. The server stores no memory.
-- Load the `mcp-tool-design` skill before you add or change an MCP tool, a tool description, an agent skill, an app guide, the agent instructions or the policy. Measure the change with `bun run evals`, and with `bun run evals:evolution` when it changes what agents keep in memory or what they subscribe to.
-- Everything an agent is told about an optional app comes from its app guide (`packages/contracts/src/agent-tools/skills/`). General agent text and core tools name no optional app, so a new app adds a guide and changes nothing else.
+- The server owns agent work and admission; the home desktop executes leased turns. Do not move control into the host or renderer.
+- Keep product orchestration in `packages/agent-host` and native harness execution in the product-neutral `packages/harness-runtime`. Each package has its own instructions.
+- Agent state machines and triggers live in `packages/contracts/src/agent-work`; tools, app guides, and runtime policy live in `packages/contracts/src/agent-tools`. Follow their scoped instructions and those in `packages/database` for admission and execution.
 
 ## Code organization
 
@@ -48,10 +41,8 @@ Substrate is an Electron workspace for email, messages, docs, tasks, agents, and
 
 ## Performance
 
-- `docs/PERF.md` records each performance decision: what changed, why, the conditions, and the numbers before and after. Read it before you do performance work.
-- Record new performance work there in the same change. Give the workflow and conditions, the metric, the before and after values, and whether each value is measured by a test or derived from code. Record the trade-off accepted and any idea you rejected, with the reason.
-- Before you add a poll, a periodic server loop, a hint without a scope, a broad cache invalidation, or a list that carries every child row, use the pattern in "Patterns to follow" in `docs/PERF.md`.
-- Prove a reduction with a test that states the work budget and the behaviour and fails on the old code. Do not loosen an existing work budget without recording why in `docs/PERF.md`.
+- Put per-change results in the PR description or commit body: workflow and conditions, metric, before → after, and evidence labeled measured, derived from code, or unverified.
+- Prove a reduction with a test that states the work budget and the behaviour and fails on the old code.
 - Use the `reducing-physical-work` skill for the method.
 
 ## Scripts

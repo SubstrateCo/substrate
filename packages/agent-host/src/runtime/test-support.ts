@@ -104,6 +104,7 @@ interface FixtureHooks {
     next: () => Promise<HostResult>,
   ) => Promise<HostResult> | undefined;
   openRequest?: () => ReturnType<AgentWorkServer["openRequest"]>;
+  sources?: () => Promise<void>;
 }
 
 interface FakeNative {
@@ -617,6 +618,7 @@ export async function runtimeFixture(
     failOpen?: boolean;
     now?: number;
     agents?: CatalogAgent[];
+    transportAvailable?: () => boolean;
   } = {},
 ) {
   const path = options.path ?? ":memory:";
@@ -661,6 +663,7 @@ export async function runtimeFixture(
     heartbeat: async () => void requestPosts.push({ method: "heartbeat", body: null }),
     catalog: async () => catalog.map((agent) => ({ ...agent })),
     async sources(_organization, ids) {
+      if (hooks.sources) await hooks.sources();
       if (outage.sources) throw new TypeError("fetch failed");
       return {
         messages: ids.flatMap((id) => (messages.has(id) ? [messages.get(id)!] : [])),
@@ -811,6 +814,7 @@ export async function runtimeFixture(
         organizationId,
         store,
         server,
+        transportAvailable: options.transportAvailable,
         host: control.api,
         harness: {
           synchronize: async () => {

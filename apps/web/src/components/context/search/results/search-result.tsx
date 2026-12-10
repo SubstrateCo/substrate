@@ -122,7 +122,7 @@ function describe(item: SearchResultItem) {
     ),
     title: item.title,
     kind: noun,
-    detail: noun,
+    detail: undefined,
   };
 }
 

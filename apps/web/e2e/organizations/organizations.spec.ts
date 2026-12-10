@@ -1,9 +1,64 @@
 import { Mailpit } from "../../../server/integration/test-support/mailpit";
 import { provisionWorkspaceSession } from "../../../server/integration/test-support/organizations";
 import { conversation, conversationButton, post, test, visit } from "../test-support/fixtures";
+import { protocolRequest } from "../test-support/protocol-request";
 import { searches } from "../test-support/search";
 import { project } from "../test-support/tasks";
 import { expect } from "@playwright/test";
+
+test("an old-workspace request during a switch cannot send the selected workspace back to the picker", async ({
+  account,
+  client,
+}) => {
+  const firstId = account.organizationId;
+  const name = `Second ${crypto.randomUUID()}`;
+  const second = await provisionWorkspaceSession(
+    account.request,
+    name,
+    `second-${crypto.randomUUID()}`,
+  );
+  const activated = await account.request.post("/api/auth/organization/set-active", {
+    data: { organizationId: firstId },
+  });
+  expect(activated.ok()).toBe(true);
+  account.state = await account.request.storageState();
+  const user = await client(account);
+  await user.page.goto("/messages");
+  await expect(
+    user.page.getByRole("button", {
+      name: `Switch workspace, current: ${account.name}`,
+      exact: true,
+    }),
+  ).toBeVisible();
+  const oldCookie = (await user.page.context().cookies())
+    .map(({ name, value }) => `${name}=${value}`)
+    .join("; ");
+  let overlappingRequest = false;
+  await user.page.route("**/api/auth/organization/set-active", async (route) => {
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    // The old document can still send a request before the switch response reaches it.
+    const overlapping = await protocolRequest(user.page.request).get(
+      "/api/v1/organizations/current",
+      {
+        headers: { cookie: oldCookie },
+        params: { organizationId: firstId },
+      },
+    );
+    expect(overlapping.ok()).toBe(true);
+    overlappingRequest = true;
+    await route.fulfill({ response });
+  });
+  await user.page
+    .getByRole("button", { name: `Switch workspace, current: ${account.name}`, exact: true })
+    .click();
+  await user.page.getByRole("menuitem", { name, exact: true }).click();
+  await expect(
+    user.page.getByRole("button", { name: `Switch workspace, current: ${name}`, exact: true }),
+  ).toBeVisible();
+  expect(overlappingRequest).toBe(true);
+  await expect(user.page).toHaveURL(new RegExp(`/messages\\?workspaceId=${second.id}$`));
+});
 
 test("switching workspaces clears private messages, reconnects in the selected organization, and asks before a draft is lost", async ({
   account,
@@ -95,9 +150,9 @@ test("switching workspaces clears private messages, reconnects in the selected o
     await user.page.getByRole("menuitem", { name: firstName, exact: true }).click();
   };
   await switchBack();
-  const dialog = user.page.getByRole("dialog", { name: "Discard unsaved changes?" });
+  const dialog = user.page.getByRole("dialog", { name: "Discard unsaved drafts?" });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Keep editing" }).click();
+  await dialog.getByRole("button", { name: "Keep drafts" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(user.page.getByLabel("Full name", { exact: true })).toHaveValue(
     "Unsaved profile name",
@@ -106,7 +161,7 @@ test("switching workspaces clears private messages, reconnects in the selected o
 
   await switchBack();
   const readyBeforeReturn = user.events.length;
-  await dialog.getByRole("button", { name: "Discard changes" }).click();
+  await dialog.getByRole("button", { name: "Discard drafts and continue" }).click();
   await expect.poll(activeOrganizationId).toBe(firstId);
   // The switch loads a new document; the test ends once it has opened the first workspace.
   await expect(

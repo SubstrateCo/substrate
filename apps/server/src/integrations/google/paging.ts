@@ -1,38 +1,41 @@
 import { GoogleUnavailable } from "./errors";
+import { Effect, Option, Stream } from "effect";
 
 export interface GooglePage {
   nextPageToken?: string;
   nextSyncToken?: string;
 }
 
-export interface GooglePages<Page extends GooglePage> extends AsyncIterable<Page> {
-  readonly nextSyncToken: string | null;
+interface PageState {
+  pageToken: string | undefined;
+  count: number;
 }
 
 const defaultMaxPages = 200;
 
-export function googlePages<Page extends GooglePage>(
-  fetchPage: (pageToken: string | undefined) => Promise<Page>,
+export function googlePages<Page extends GooglePage, Error, Requirements>(
+  fetchPage: (pageToken: string | undefined) => Effect.Effect<Page, Error, Requirements>,
   options: { maxPages?: number } = {},
-): GooglePages<Page> {
+): Stream.Stream<Page, Error | GoogleUnavailable, Requirements> {
   const maxPages = options.maxPages ?? defaultMaxPages;
-  let nextSyncToken: string | null = null;
-  return {
-    get nextSyncToken() {
-      return nextSyncToken;
-    },
-    async *[Symbol.asyncIterator]() {
-      let pageToken: string | undefined;
-      for (let page = 0; page < maxPages; page++) {
-        const body = await fetchPage(pageToken);
-        yield body;
-        pageToken = body.nextPageToken;
-        if (!pageToken) {
-          nextSyncToken = body.nextSyncToken ?? null;
-          return;
-        }
-      }
-      throw new GoogleUnavailable("provider_paging", "Google returned too many pages.");
-    },
+  const initial: PageState = {
+    pageToken: undefined,
+    count: 0,
   };
+  return Stream.paginate(
+    initial,
+    Effect.fnUntraced(function* ({ pageToken, count }) {
+      if (count >= maxPages)
+        return yield* Effect.fail(
+          new GoogleUnavailable("provider_paging", "Google returned too many pages."),
+        );
+      const page = yield* fetchPage(pageToken);
+      return [
+        [page],
+        page.nextPageToken
+          ? Option.some({ pageToken: page.nextPageToken, count: count + 1 })
+          : Option.none(),
+      ] as const;
+    }),
+  );
 }

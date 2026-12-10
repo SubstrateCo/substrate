@@ -1,6 +1,7 @@
 import type { Task } from "../types";
 import {
   defaultTaskFilters,
+  clearedFilters,
   filterTasks,
   hasActiveFilters,
   taskFilterValue,
@@ -82,6 +83,7 @@ test("filter-bar changes set scope and assignee and keep search and sort", () =>
     sort: "title",
     scope: "blocked",
     assignee: "unassigned",
+    labelIds: [],
   });
   expect(taskFilterValue(blocked)).toEqual({
     scope: { operator: "is", values: ["blocked"] },
@@ -94,4 +96,38 @@ test("sorting does not count as filtering", () => {
   expect(hasActiveFilters({ ...defaultTaskFilters, sort: "title" })).toBe(false);
   expect(hasActiveFilters({ ...defaultTaskFilters, query: " " })).toBe(false);
   expect(hasActiveFilters({ ...defaultTaskFilters, scope: "active" })).toBe(true);
+});
+
+test("label filtering matches any chosen label and combines with other filters", () => {
+  const labeled = [
+    task("Login bug", { labelIds: ["bug"], assigneeActorEntityId: "a" }),
+    task("Login polish", { labelIds: ["design", "frontend"], assigneeActorEntityId: "a" }),
+    task("Other bug", { labelIds: ["bug"], assigneeActorEntityId: "b" }),
+    task("Login without labels", { assigneeActorEntityId: "a" }),
+  ];
+  expect(
+    titles(
+      filterTasks(labeled, {
+        ...defaultTaskFilters,
+        labelIds: ["bug", "design"],
+        query: "login",
+        assignee: "a",
+      }),
+    ),
+  ).toEqual(["Login bug", "Login polish"]);
+  expect(filterTasks(labeled, { ...defaultTaskFilters, labelIds: ["deleted"] })).toEqual([]);
+});
+
+test("label selections round-trip through the filter bar and clear with other filters", () => {
+  const filters = withTaskFilterValue(
+    { ...defaultTaskFilters, sort: "title" },
+    { labels: { operator: "is", values: ["bug", "design"] } },
+  );
+  expect(filters.labelIds).toEqual(["bug", "design"]);
+  expect(taskFilterValue(filters)).toEqual({
+    labels: { operator: "is", values: ["bug", "design"] },
+  });
+  expect(hasActiveFilters(filters)).toBe(true);
+  expect(clearedFilters(filters)).toEqual({ ...defaultTaskFilters, sort: "title" });
+  expect(withTaskFilterValue(filters, {}).labelIds).toEqual([]);
 });

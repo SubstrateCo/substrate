@@ -6,6 +6,7 @@ import type { SubscriptionView } from "@substrate/contracts/agent-work";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { subscriptionViews } from "../../agent-work/owner/subscriptions";
+import { unexpiredSubscription } from "../../agent-work/subscriptions/automatic";
 import {
   createSubscription,
   deleteSubscription,
@@ -37,6 +38,7 @@ function subscriptionResult(view: SubscriptionView): McpOutput<"update_subscript
       kind: view.scopeConversation.kind,
       name: view.scopeConversation.title,
     },
+    threadId: view.scopeThreadId,
     recordTypes: view.entityTypes,
     events: view.groups.filter((group) => kinds.includes(group)),
     notDelivered: kinds.flatMap((group) =>
@@ -47,7 +49,9 @@ function subscriptionResult(view: SubscriptionView): McpOutput<"update_subscript
     paused: view.status === "paused",
     pauseReason: view.pauseReason,
     createdBy: view.createdBy,
+    expiresAt: view.expiresAt ?? null,
     instructions: view.instructions,
+    destination: view.destination,
     figures: view.figures,
     lastEventAt: view.lastEventAt,
     lastFiredAt: view.lastFiredAt,
@@ -84,10 +88,11 @@ export function mcpSubscriptionTools(
           recordId: input.recordId,
           recordTypes: input.recordTypes,
           conversationId: input.conversationId,
+          threadId: input.threadId,
           groups: input.events,
           changedFields: input.changedFields,
           instructions: input.instructions,
-          destination: asked,
+          destination: input.destination ?? asked,
         },
         "agent",
       );
@@ -100,7 +105,7 @@ export function mcpSubscriptionTools(
       const changes = { ...rest, groups: events };
       if (Object.values(changes).every((value) => value === undefined))
         throw new ValidationError(
-          "Supply at least one of instructions, events, changedFields and paused.",
+          "Supply at least one of instructions, events, changedFields, threadId and paused.",
         );
       const updated = await updateSubscription(
         db,
@@ -126,6 +131,7 @@ export function mcpSubscriptionTools(
           and(
             eq(agentSubscriptions.organizationId, owner.organizationId),
             eq(agentSubscriptions.userAgentId, agent.userAgentId),
+            unexpiredSubscription(),
             olderThan(p, createdAt, agentSubscriptions.id),
           ),
         )

@@ -1,6 +1,6 @@
 import { taskStatusLabels, taskStatusValues, type TaskStatus } from "@substrate/contracts/tasks";
 
-import { memo, type ReactNode } from "react";
+import { memo, useId, type ReactNode } from "react";
 
 import { TaskStatusDrag } from "../drag/task-status-drag";
 import { CompactTaskLabels } from "../labels/compact-task-labels";
@@ -13,15 +13,19 @@ import {
 import { taskPriorityLabels } from "../task-cues/task-options";
 import { TaskPriorityIcon } from "../task-cues/task-priority-icon";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
-import type { Task } from "../types";
+import type { ProjectDetail, Task } from "../types";
+import { taskSwimlanes, type TaskSwimlane } from "./task-swimlanes";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Board, BoardCard, BoardColumn } from "@/components/layout/board";
 import { DueDate } from "@/components/time/due-date";
+import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Heading } from "@/components/ui/heading";
 import { Pressable } from "@/components/ui/pressable";
 import { hiddenTaskInline } from "@/lib/tasks/task-status";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { cn } from "cn";
-import { CornerDownRight } from "lucide-react";
+import { ChevronRight, CornerDownRight } from "lucide-react";
 
 export function TaskBoard({
   tasks,
@@ -31,6 +35,9 @@ export function TaskBoard({
   onCreate,
   onStatusChange,
   statusPending,
+  swimlane = "none",
+  labels = [],
+  actors = [],
 }: {
   tasks: Task[];
   cues: (task: Task) => Pick<TaskItemProps, "assignee" | "parentTitle" | "blocked" | "labels">;
@@ -39,6 +46,9 @@ export function TaskBoard({
   onCreate?: (status?: TaskStatus) => void;
   onStatusChange?: (id: string, status: TaskStatus) => void;
   statusPending: boolean;
+  swimlane?: TaskSwimlane;
+  labels?: ProjectDetail["project"]["taskLabels"];
+  actors?: ProjectDetail["actors"];
 }) {
   return (
     <TaskStatusDrag
@@ -46,37 +56,77 @@ export function TaskBoard({
       statusPending={statusPending}
       onStatusChange={onStatusChange}
       renderOverlay={(task) => (
-        <BoardCard overlay>
+        <BoardCard overlay size="sm">
           <span className="truncate font-medium">{task.title}</span>
         </BoardCard>
       )}
     >
-      <Board aria-label="Task board" aria-busy={statusPending} className="p-6">
-        {taskStatusValues.map((status) => {
-          const rows = tasks.filter((task) => task.status === status);
-          return (
-            <TaskBoardColumn
-              key={status}
-              status={status}
-              count={rows.length}
-              onCreate={onCreate}
-              disabled={!onStatusChange || statusPending}
+      <section
+        aria-label="Task board"
+        aria-busy={statusPending}
+        className="@container/task-board flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-auto p-6"
+      >
+        {taskSwimlanes(tasks, swimlane, labels, actors).map((lane) => (
+          <Collapsible
+            key={`${tasks[0]?.projectEntityId}:${swimlane}:${lane.id}`}
+            defaultOpen
+            asChild
+          >
+            <section
+              aria-label={lane.name}
+              className={cn(
+                "flex min-w-max flex-col gap-3 @2xl/task-board:min-w-0",
+                swimlane === "none" && "min-h-0 flex-1",
+              )}
             >
-              {rows.map((task) => (
-                <TaskBoardRow
-                  key={task.entityId}
-                  task={task}
-                  {...cues(task)}
-                  selected={selectedId === task.entityId}
-                  statusPending={statusPending}
-                  onSelect={onSelect}
-                  onStatusChange={onStatusChange}
-                />
-              ))}
-            </TaskBoardColumn>
-          );
-        })}
-      </Board>
+              {swimlane !== "none" && (
+                <Heading level={2} variant="inherit">
+                  <CollapsibleTrigger asChild>
+                    <Button variant="disclosure" size="xs" className="group">
+                      <ChevronRight
+                        aria-hidden="true"
+                        className="group-data-[state=open]:rotate-90"
+                      />
+                      {lane.name}
+                      <span className="font-normal text-muted-foreground tabular-nums">
+                        {lane.tasks.length}
+                      </span>
+                    </Button>
+                  </CollapsibleTrigger>
+                </Heading>
+              )}
+              <CollapsibleContent className="flex min-h-0 flex-1">
+                <Board aria-label={`${lane.name} by status`} className="overflow-visible">
+                  {taskStatusValues.map((status) => {
+                    const rows = lane.tasks.filter((task) => task.status === status);
+                    return (
+                      <TaskBoardColumn
+                        key={status}
+                        status={status}
+                        count={rows.length}
+                        onCreate={onCreate}
+                        disabled={!onStatusChange || statusPending}
+                      >
+                        {rows.map((task) => (
+                          <TaskBoardRow
+                            key={task.entityId}
+                            task={task}
+                            {...cues(task)}
+                            selected={selectedId === task.entityId}
+                            statusPending={statusPending}
+                            onSelect={onSelect}
+                            onStatusChange={onStatusChange}
+                          />
+                        ))}
+                      </TaskBoardColumn>
+                    );
+                  })}
+                </Board>
+              </CollapsibleContent>
+            </section>
+          </Collapsible>
+        ))}
+      </section>
     </TaskStatusDrag>
   );
 }
@@ -117,11 +167,13 @@ function TaskBoardColumn({
   disabled: boolean;
   children: ReactNode;
 }) {
-  const { setNodeRef, isOver } = useDroppable({ id: status, disabled });
+  const id = useId();
+  const { setNodeRef, isOver } = useDroppable({ id, data: { status }, disabled });
   const label = taskStatusLabels[status];
   return (
     <BoardColumn
       ref={setNodeRef}
+      className="@2xl/task-board:min-w-0"
       label={label}
       listLabel={`${label} tasks`}
       count={count}
@@ -148,19 +200,40 @@ function TaskBoardCard({
   labels = [],
 }: TaskItemProps) {
   const selectedLabels = labels.filter((label) => task.labelIds?.includes(label.id));
+  const id = useId();
   // A task drags to a new status only when its status can change and no change is pending.
   const { setNodeRef, listeners, isDragging } = useDraggable({
-    id: task.entityId,
+    id,
+    data: { taskId: task.entityId },
     disabled: !onStatusChange || statusPending,
   });
   return (
     <BoardCard
       ref={setNodeRef}
+      size="sm"
       selected={selected}
       className={cn(isDragging && "opacity-40")}
       {...listeners}
     >
-      <div className="flex min-w-0 items-start gap-2">
+      <ActionTooltip label={task.title}>
+        <Pressable
+          aria-label={`Open ${task.title}`}
+          aria-current={selected || undefined}
+          onClick={onSelect}
+          focus="stretched"
+          className="line-clamp-2 min-w-0 text-left font-medium wrap-break-word"
+        >
+          {task.title}
+        </Pressable>
+      </ActionTooltip>
+      {task.parentTaskEntityId && (
+        <p className="flex items-center gap-1 text-xs text-muted-foreground">
+          <CornerDownRight aria-hidden="true" className="size-3 shrink-0" />
+          <span className="sr-only">Subtask of </span>
+          <span className="truncate">{parentTitle ?? hiddenTaskInline}</span>
+        </p>
+      )}
+      <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
         <span className="relative z-10 shrink-0">
           <TaskStatusMenu
             status={task.status}
@@ -169,40 +242,34 @@ function TaskBoardCard({
             disabled={statusPending}
           />
         </span>
-        <ActionTooltip label={task.title}>
-          <Pressable
-            aria-label={`Open ${task.title}`}
-            aria-current={selected || undefined}
-            onClick={onSelect}
-            focus="stretched"
-            className="min-w-0 flex-1 truncate py-0.5 text-left font-medium"
-          >
-            {task.title}
-          </Pressable>
-        </ActionTooltip>
-      </div>
-      {task.parentTaskEntityId && (
-        <p className="flex items-center gap-1 text-xs text-muted-foreground">
-          <CornerDownRight aria-hidden="true" className="size-3 shrink-0" />
-          <span className="sr-only">Subtask of </span>
-          <span className="truncate">{parentTitle ?? hiddenTaskInline}</span>
-        </p>
-      )}
-      {!!selectedLabels.length && <CompactTaskLabels labels={selectedLabels} onOpen={onSelect} />}
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <ActionTooltip label={taskPriorityLabels[task.priority]}>
-          <span className="relative z-10 flex items-center">
-            <TaskPriorityIcon priority={task.priority} />
-            <span className="sr-only">{taskPriorityLabels[task.priority]}</span>
-          </span>
-        </ActionTooltip>
-        {task.dueDate && <DueDate value={task.dueDate} />}
+        {task.priority !== "none" && (
+          <ActionTooltip label={taskPriorityLabels[task.priority]}>
+            <span className="relative z-10 flex items-center">
+              <TaskPriorityIcon priority={task.priority} />
+              <span className="sr-only">{taskPriorityLabels[task.priority]}</span>
+            </span>
+          </ActionTooltip>
+        )}
         {blocked && <TaskBlockedCue />}
-        <span className="flex-1" />
-        <span className="relative z-10 flex">
-          <TaskAssigneeAvatar assignee={assignee} assigned={Boolean(task.assigneeActorEntityId)} />
+        <span className="min-w-0 flex-1">
+          {!!selectedLabels.length && (
+            <CompactTaskLabels labels={selectedLabels} onOpen={onSelect} />
+          )}
         </span>
+        {task.assigneeActorEntityId && (
+          <span className="relative z-10 flex shrink-0">
+            <TaskAssigneeAvatar
+              assignee={assignee}
+              assigned={Boolean(task.assigneeActorEntityId)}
+            />
+          </span>
+        )}
       </div>
+      {task.dueDate && (
+        <span className="text-xs text-muted-foreground">
+          <DueDate value={task.dueDate} />
+        </span>
+      )}
     </BoardCard>
   );
 }

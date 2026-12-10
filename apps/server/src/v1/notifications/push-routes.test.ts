@@ -1,5 +1,4 @@
-import { createApp } from "../../app";
-import { appFixture, createTestScopes, scopeFixture } from "../../test-support";
+import { appFixture, createClientApp, createTestScopes, scopeFixture } from "../../test-support";
 import { expect, test } from "bun:test";
 
 const keys = { p256dh: "BPublicKey", auth: "secret" };
@@ -28,7 +27,7 @@ test("a subscription is saved for the caller's own session", async () => {
     },
   });
   const endpoint = "https://fcm.googleapis.com/fcm/send/abc";
-  const response = await createApp(deps).request(
+  const response = await createClientApp(deps).request(
     "/api/v1/notifications/push/subscription",
     put({ endpoint, keys, expirationTime: null }),
   );
@@ -41,7 +40,7 @@ test("a subscription to an address outside the push services never reaches the s
   deps.services.push.subscribe = async () => {
     throw new Error("Invalid input must not reach the service.");
   };
-  const app = createApp(deps);
+  const app = createClientApp(deps);
   for (const endpoint of ["https://169.254.169.254/latest", "http://fcm.googleapis.com/fcm/send/a"])
     expect(
       (await app.request("/api/v1/notifications/push/subscription", put({ endpoint, keys })))

@@ -115,7 +115,14 @@ test("the turn ends with the idle state_update, carrying its stop reason and usa
         { text: "hel", messageId: "m1" },
         { text: "lo", messageId: "m1" },
       ],
-      promptUsage: { totalTokens: 30, inputTokens: 10, outputTokens: 20, cachedReadTokens: 5 },
+      promptUsage: {
+        totalTokens: 30,
+        inputTokens: 10,
+        outputTokens: 20,
+        cachedReadTokens: 5,
+        cachedWriteTokens: 3,
+        thoughtTokens: 2,
+      },
     },
     d.handlers,
   );
@@ -124,7 +131,14 @@ test("the turn ends with the idle state_update, carrying its stop reason and usa
   const result = await f.connection.prompt(opened.sessionId, "go");
   expect(result).toEqual({
     stopReason: "end_turn",
-    usage: { inputTokens: 10, outputTokens: 20, cachedInputTokens: 5 },
+    usage: {
+      totalTokens: 30,
+      inputTokens: 10,
+      outputTokens: 20,
+      cachedInputTokens: 5,
+      cachedWriteTokens: 3,
+      reasoningTokens: 2,
+    },
   });
   expect(textOf(d.updates)).toBe("hello");
   await f.live.close();

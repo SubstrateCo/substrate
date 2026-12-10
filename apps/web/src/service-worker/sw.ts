@@ -1,32 +1,55 @@
+import { compatibilityPath, compatibilityPolicySchema } from "@substrate/contracts/compatibility";
 /// <reference lib="webworker" />
 import { pushPayload } from "@substrate/contracts/notifications/push";
 
 import { applyAppBadge, badgeCount } from "../lib/push/app-badge";
 import { applicationServerKey } from "../lib/push/support";
+import { createWorkerCompatibility } from "./compatibility";
 import { createPushNotifications } from "./push-notifications";
-import { clientsClaim } from "workbox-core";
-import {
-  cleanupOutdatedCaches,
-  createHandlerBoundToURL,
-  precacheAndRoute,
-} from "workbox-precaching";
+import { setCacheNameDetails } from "workbox-core";
+import { createHandlerBoundToURL, precacheAndRoute } from "workbox-precaching";
 import { NavigationRoute, registerRoute } from "workbox-routing";
 import { z } from "zod";
 
 declare let self: ServiceWorkerGlobalScope;
 
-// A new version takes over at once, so old app code never calls a changed API.
-void self.skipWaiting();
-clientsClaim();
+// Keep old build assets for open tabs. Do not delete storage to recover compatibility.
+setCacheNameDetails({ prefix: "substrate", suffix: __SUBSTRATE_BUILD__ });
+const compatibility = createWorkerCompatibility(fetch, (policy) => {
+  void self.clients.matchAll({ type: "window" }).then((windows) => {
+    windows.forEach((client) => client.postMessage({ type: "CLIENT_INCOMPATIBLE", policy }));
+  });
+});
+const apiFetch = compatibility.fetch;
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "SKIP_WAITING") void self.skipWaiting();
+  if (event.data?.type === "CLIENT_INCOMPATIBLE") {
+    const policy = compatibilityPolicySchema.safeParse(event.data.policy);
+    if (policy.success) compatibility.observe(policy.data);
+  }
+  if (event.data?.type === "COMPATIBILITY_CONFIRMED") {
+    const policy = compatibilityPolicySchema.safeParse(event.data.policy);
+    if (policy.success) compatibility.confirm(policy.data);
+  }
+});
+self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
 precacheAndRoute(self.__WB_MANIFEST);
-cleanupOutdatedCaches();
+registerRoute(
+  ({ url }) => url.origin === self.location.origin && url.pathname === compatibilityPath,
+  ({ request }) => fetch(request, { cache: "no-store" }),
+);
 // App pages load from the cache. Requests to the API and the desktop routes always use the
 // network, and no API response is cached, so no workspace data stays after signing out.
 registerRoute(
   new NavigationRoute(createHandlerBoundToURL("index.html"), {
     denylist: [/^\/api\//, /^\/desktop\//],
   }),
+);
+// The active worker must still serve lazy chunks requested by an older, open renderer.
+registerRoute(
+  ({ url }) => url.origin === self.location.origin && url.pathname.startsWith("/assets/"),
+  async ({ request }) => (await caches.match(request)) ?? fetch(request),
 );
 
 /** Opens only this app's pages. Anything else opens the notification feed. */
@@ -52,7 +75,7 @@ self.addEventListener("push", (event) => {
 
 /** Reads the account's attention count so the closed app's icon badge stays current. */
 async function refreshAppBadge() {
-  const response = await fetch("/api/v1/attention", { credentials: "same-origin" }).catch(
+  const response = await apiFetch("/api/v1/attention", { credentials: "same-origin" }).catch(
     () => null,
   );
   if (!response) return;
@@ -79,7 +102,7 @@ self.addEventListener("notificationclick", (event) => {
 
 const subscriptionPath = "/api/v1/notifications/push/subscription";
 const send = (method: "PUT" | "DELETE", body: { endpoint: string } | PushSubscriptionJSON) =>
-  fetch(subscriptionPath, {
+  apiFetch(subscriptionPath, {
     method,
     credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
@@ -102,10 +125,15 @@ self.addEventListener("pushsubscriptionchange", (event: Event) => {
   change.waitUntil(
     (async () => {
       const old = change.oldSubscription;
-      if (old) await send("DELETE", { endpoint: old.endpoint }).catch(() => {});
-      const response = await fetch("/api/v1/notifications/push/config", {
+      if (compatibility.isBlocked()) return;
+      if (old) {
+        await send("DELETE", { endpoint: old.endpoint }).catch(() => {});
+        if (compatibility.isBlocked()) return;
+      }
+      const response = await apiFetch("/api/v1/notifications/push/config", {
         credentials: "same-origin",
       });
+      if (compatibility.isBlocked()) return;
       const config = pushConfig.safeParse(await response.json().catch(() => null));
       const publicKey = config.success ? config.data.data.publicKey : null;
       if (!publicKey) return;

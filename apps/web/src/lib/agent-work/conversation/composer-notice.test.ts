@@ -1,5 +1,5 @@
 import { conversationId, status, turn } from "../test-support";
-import { noticeLines, noticeThread } from "./composer-notice";
+import { noticeLines } from "./composer-notice";
 import type { ConversationAgent } from "./conversation-agents";
 import { expect, test } from "bun:test";
 
@@ -25,13 +25,6 @@ test("a live or stopped turn shows in the place where it runs, before the agent'
   expect(kinds({ turns: [turn({ status: "completed" })], statuses })).toEqual([]);
 });
 
-test("a turn under its thread's root message shows in the conversation's composer", () => {
-  expect(noticeThread("root", "root")).toBeNull();
-  expect(noticeThread("root", "reply")).toBe("root");
-  expect(noticeThread("root", undefined)).toBe("root");
-  expect(noticeThread(null, "message")).toBeNull();
-});
-
 test("a turn shows for an agent that left the conversation", () => {
   expect(kinds({ agents: [visitor], turns: [turn({ status: "running" })] })).toEqual(["turn"]);
 });
@@ -55,4 +48,25 @@ test("an agent working here without a loaded turn shows its status in that place
   expect(kinds({ statuses, agents: [visitor], threadId: "thread" })).toEqual(["status"]);
   expect(kinds({ statuses, agents: [visitor] })).toEqual([]);
   expect(kinds({ statuses })).toEqual([]);
+});
+
+test("a resolved thread turn prevents stale global status from showing work on the main DM", () => {
+  expect(
+    kinds({
+      turns: [turn()],
+      threadOf: () => "root",
+      statuses: published({ state: "working", liveConversationId: conversationId }),
+    }),
+  ).toEqual([]);
+});
+
+test("all current turns for one agent remain available in the same pane", () => {
+  const lines = noticeLines({
+    ...base,
+    turns: [turn({ id: "first" }), turn({ id: "second", status: "waiting" })],
+  });
+  expect(lines.flatMap((line) => (line.kind === "turn" ? [line.turn.id] : []))).toEqual([
+    "first",
+    "second",
+  ]);
 });

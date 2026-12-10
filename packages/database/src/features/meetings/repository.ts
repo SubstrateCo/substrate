@@ -11,13 +11,22 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { commit, committedWrite, effectsFor } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
+import { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import type { ResolvedWorkspace } from "../../core/session/workspace";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { threadRoot } from "../messaging/access";
+import { trackMessages } from "../messaging/messages/analytics";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
 import { messageChangeHints } from "../realtime/routing";
-import { liveCallId, meetingMembers, meetingSession, type MeetingMemberScope } from "./access";
+import {
+  liveCallId,
+  meetingMembers,
+  meetingSession,
+  resolvedMeetingSession,
+  type MeetingMemberScope,
+  type MeetingSession,
+} from "./access";
 import { demanded, receives } from "./demand";
 import { hintCallPresence, hintEndpointPresence } from "./presence";
 import {
@@ -33,6 +42,7 @@ import {
   meetingEndpoints,
   meetingTracks,
 } from "./schema";
+import { meetingUsageSessions } from "./usage.schema";
 import {
   and,
   eq,
@@ -505,6 +515,11 @@ async function snapshotOf(
         receiveAudio: e.receiveAudio,
         receiveVideo: e.receiveVideo,
         receiveScreen: e.receiveScreen,
+        sources: {
+          microphone: e.microphoneEnabled,
+          camera: e.cameraEnabled,
+          screen: e.screenEnabled,
+        },
         publishKinds: kinds.filter((kind) => demanded(live, demands, e.id, kind)),
       })),
       tracks: tracks
@@ -533,12 +548,29 @@ async function snapshotOf(
   };
 }
 
-export function createMeetingRepository(
+export function createMeetingRepository(db: DatabaseExecutor, identity: SessionIdentity) {
+  return meetingRepository(db, identity, meetingSession(db, identity));
+}
+
+export function createResolvedMeetingRepository(
   db: DatabaseExecutor,
   identity: SessionIdentity,
-  session?: { resolved: ResolvedWorkspace; inTransaction: boolean },
+  resolved: ResolvedWorkspace,
+  inTransaction: boolean,
 ) {
-  const { run, workspace: resolveWorkspace } = meetingSession(db, identity, session);
+  return meetingRepository(
+    db,
+    identity,
+    resolvedMeetingSession(db, identity, resolved, inTransaction),
+  );
+}
+
+function meetingRepository(
+  db: DatabaseExecutor,
+  identity: SessionIdentity,
+  session: MeetingSession,
+) {
+  const { run, workspace: resolveWorkspace } = session;
   /**
    * The conversation and the caller's membership. `members` holds the caller and, for `call`, the
    * people its checks need; "all" holds every member, which ringing a conversation needs.
@@ -714,10 +746,8 @@ export function createMeetingRepository(
           .where(eq(meetingEndpoints.callId, call.id));
         if (previous.some((e) => e.actorEntityId === member.actorId && e.removed))
           throw new AccessDeniedError();
-        for (const endpoint of previous.filter(
-          (e) => e.actorEntityId === member.actorId && !e.endedAt,
-        ))
-          await retireEndpoint(tx, endpoint, false, call);
+        const replaced = previous.filter((e) => e.actorEntityId === member.actorId && !e.endedAt);
+        for (const endpoint of replaced) await retireEndpoint(tx, endpoint, false, call);
         const [endpoint] = await tx
           .insert(meetingEndpoints)
           .values({
@@ -744,6 +774,16 @@ export function createMeetingRepository(
             })
             .returning();
           call.messageId = message!.id;
+          trackMessages(
+            new RepositoryContext(tx, {
+              organizationId: member.organizationId,
+              actorEntityId: member.actorId,
+            }),
+            "message_sent",
+            [message!],
+            channel,
+            { system: true },
+          );
           call.threadId = threadId ?? message!.id;
           await tx
             .update(meetingCalls)
@@ -765,6 +805,7 @@ export function createMeetingRepository(
         hintCall(tx, call, !started);
         if (!started) hintCallMessage(tx, call);
         return {
+          replacedParticipantIds: replaced.map((item) => item.id),
           participantId: endpoint.id,
           snapshot: await snapshotOf(tx, conversationId, state),
         };
@@ -803,7 +844,10 @@ export function createMeetingRepository(
           let changed =
             endpoint.receiveAudio !== input.receiveAudio ||
             endpoint.receiveVideo !== input.receiveVideo ||
-            endpoint.receiveScreen !== input.receiveScreen;
+            endpoint.receiveScreen !== input.receiveScreen ||
+            endpoint.microphoneEnabled !== input.sources.microphone ||
+            endpoint.cameraEnabled !== input.sources.camera ||
+            endpoint.screenEnabled !== input.sources.screen;
           if (changed) hintCall(tx, call);
           const [renewed] = await tx
             .update(meetingEndpoints)
@@ -812,6 +856,9 @@ export function createMeetingRepository(
               receiveAudio: input.receiveAudio,
               receiveVideo: input.receiveVideo,
               receiveScreen: input.receiveScreen,
+              microphoneEnabled: input.sources.microphone,
+              cameraEnabled: input.sources.camera,
+              screenEnabled: input.sources.screen,
             })
             .where(eq(meetingEndpoints.id, endpoint.id))
             .returning();
@@ -1265,22 +1312,44 @@ export function createMeetingRepository(
           ),
         );
     },
-    async attachSession(connectionId: string, operationId: string, sessionId: string) {
+    async attachSession(
+      connectionId: string,
+      operationId: string,
+      sessionId: string,
+      appId: string,
+    ) {
       // Persist even if revocation won. Cleanup must know every allocated session.
-      const [connection] = await db
-        .update(meetingConnections)
-        .set({
-          providerSessionId: sessionId,
-          cleanupAt: new Date(),
-        })
-        .where(
-          and(
-            eq(meetingConnections.id, connectionId),
-            eq(meetingConnections.operationId, operationId),
-            isNull(meetingConnections.providerSessionId),
-          ),
-        )
-        .returning();
+      const connection = await run(async (tx) => {
+        const [attached] = await tx
+          .update(meetingConnections)
+          .set({
+            providerSessionId: sessionId,
+            cleanupAt: new Date(),
+          })
+          .where(
+            and(
+              eq(meetingConnections.id, connectionId),
+              eq(meetingConnections.operationId, operationId),
+              isNull(meetingConnections.providerSessionId),
+            ),
+          )
+          .returning();
+        if (attached) {
+          const [endpoint] = await tx
+            .select({
+              organizationId: meetingEndpoints.actorOrganizationId,
+            })
+            .from(meetingEndpoints)
+            .where(eq(meetingEndpoints.id, attached.endpointId));
+          if (!endpoint) throw new ConflictError("The media connection changed.");
+          await tx.insert(meetingUsageSessions).values({
+            sessionId,
+            appId,
+            organizationId: endpoint.organizationId,
+          });
+        }
+        return attached;
+      });
       if (!connection || connection.retiredAt)
         throw new ConflictError("The media connection changed.");
     },
@@ -1708,6 +1777,20 @@ export const finishMeetingCleanup = committedWrite(
     const updates: Partial<typeof meetingConnections.$inferInsert> = {
       cleanupAt: new Date(Date.now() + 5_000),
     };
+    if (sessionGone)
+      await db
+        .update(meetingUsageSessions)
+        .set({ endedAt: new Date() })
+        .where(
+          and(
+            isNull(meetingUsageSessions.endedAt),
+            eq(
+              meetingUsageSessions.sessionId,
+              sql`(SELECT ${meetingConnections.providerSessionId}
+            FROM ${meetingConnections} WHERE ${meetingConnections.id} = ${connectionId})`,
+            ),
+          ),
+        );
     if (sessionGone)
       Object.assign(updates, {
         providerSessionId: null,

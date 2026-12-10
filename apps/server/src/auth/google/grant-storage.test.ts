@@ -15,6 +15,7 @@ test("an unsupported Google grant cannot create or overwrite a server account, e
     throw new Error("Unexpected email");
   };
   const auth = createAuth({
+    analytics: { identifyUser: () => {}, identifyOrganization: () => {} },
     db: f.db,
     mail: {
       resetPassword: noMail,
@@ -25,6 +26,8 @@ test("an unsupported Google grant cannot create or overwrite a server account, e
     publish,
     realtime: createAuthPublisher(f.db, publish),
     calendarSync: { trigger: () => {} },
+    checkEmailDomain: () => {},
+    organizationPurge: { purge: () => Promise.reject(new Error("Unexpected purge")) },
   });
   const { internalAdapter: accounts } = await auth.$context;
   const base = {

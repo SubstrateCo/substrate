@@ -39,6 +39,9 @@ const service = createMessagingService({
   publish: createCommittedPublisher({
     publish: async () => {},
     sharingMail: { trigger: () => {} },
+    push: { trigger: () => {}, queueAgentWork: () => {} },
+    routines: { wake: () => {} },
+    analytics: { track: () => {} },
   }),
 });
 const input = { organizationId: "org", conversationId: crypto.randomUUID() };

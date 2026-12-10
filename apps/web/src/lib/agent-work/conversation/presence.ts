@@ -1,14 +1,14 @@
 import type { AgentPresenceView } from "@substrate/contracts/agent-work";
 
 import type { WorkMood, WorkTone } from "../status";
-import { noticeThread } from "./composer-notice";
+import { indicatorPlacement, indicatorThread } from "./indicator-placement";
 
 /**
  * The pane that shows the work: its thread, or the top level when the work answers the thread's
  * root, which the top level lists. The owner's turns use the same rule.
  */
-export function presenceThread(entry: AgentPresenceView) {
-  return noticeThread(entry.threadId, entry.anchorMessageId ?? undefined);
+function presenceThread(entry: AgentPresenceView) {
+  return indicatorThread(entry.threadId, entry.anchorMessageId ?? undefined);
 }
 
 /**
@@ -26,7 +26,7 @@ export function presencePlacements(
   for (const entry of presence) {
     if (threadId !== undefined && presenceThread(entry) !== threadId) continue;
     const anchor = entry.anchorMessageId;
-    if (anchor === null || (messageIds && !messageIds.has(anchor))) {
+    if (indicatorPlacement(anchor, messageIds) === "notice" || anchor === null) {
       unanchored.push(entry);
       continue;
     }

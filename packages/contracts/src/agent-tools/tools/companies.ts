@@ -1,9 +1,10 @@
 import { companyWrite, contactsList, contactWrite } from "../../contacts/input.ts";
-import { byAction, id, jsonRecord, page, pageInput, recordResult, requestId } from "./shared.ts";
+import { companyRecord, contactDetail } from "./customer-results.ts";
+import { byAction, id, page, pageInput, requestId } from "./shared.ts";
 import { z } from "zod";
 
 const contactResult = z.object({
-  record: jsonRecord.describe("The full company record."),
+  record: contactDetail.describe("The full contact record after the affiliation change."),
 });
 const mutations = byAction([...companyWrite.options, ...contactWrite.options]);
 
@@ -20,7 +21,7 @@ export const companyTools = {
         cursor: pageInput.cursor,
       })
       .strict(),
-    output: page(jsonRecord),
+    output: page(companyRecord),
   },
   create_company: {
     targets: [{ field: "sourceMessageId", access: "message" }],
@@ -41,7 +42,7 @@ export const companyTools = {
           .describe("With sourceMessageId: also link the message's discussion to the company."),
       })
       .strict(),
-    output: recordResult,
+    output: z.object({ record: companyRecord }),
   },
   update_company: {
     targets: [{ field: "entityId", access: "edit", type: "company" }],
@@ -64,7 +65,7 @@ export const companyTools = {
         summary: z.string().max(20000).optional(),
       })
       .strict(),
-    output: recordResult,
+    output: z.object({ record: companyRecord }),
   },
   set_contact_affiliation: {
     targets: [

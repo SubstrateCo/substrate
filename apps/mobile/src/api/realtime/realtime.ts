@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
 
 import { authClient } from "../auth-client";
+import { mobileCompatibility } from "../compatibility";
 import { apiURL, mobileOrigin } from "../config";
 import { createAuthenticatedRealtime } from "./realtime-transport";
 
@@ -18,6 +19,9 @@ export function createMobileRealtime() {
     native: Platform.OS !== "web",
     origin: mobileOrigin,
     getCookie: () => authClient.getCookie(),
+    isCompatible: () => mobileCompatibility.getSnapshot().status === "ready",
+    onIncompatible: mobileCompatibility.incompatible,
+    recheckCompatibility: () => mobileCompatibility.check(),
     createSocket: (url, headers) =>
       Platform.OS === "web" ? new WebSocket(url) : new NativeWebSocket(url, undefined, { headers }),
   });

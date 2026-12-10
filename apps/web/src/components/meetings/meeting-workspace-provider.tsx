@@ -14,6 +14,7 @@ import {
   openMeetingWindow,
   openMeetingWindowChannel,
 } from "@/components/meetings/window/meeting-window-channel";
+import { MeetingOrganizationContext } from "@/lib/meetings/meeting-organization-context";
 import type { MessageLocation } from "@/queries/messaging/messages/new-messages";
 import { toast } from "sonner";
 
@@ -103,7 +104,9 @@ export function MeetingWorkspaceProvider({
         },
       }}
     >
-      {children}
+      <MeetingOrganizationContext value={selection?.organizationId}>
+        {children}
+      </MeetingOrganizationContext>
     </MeetingWorkspaceContext>
   );
 }

@@ -6,6 +6,10 @@ import {
   type sourcesInput,
 } from "@substrate/contracts/agent-work";
 import type { HarnessCatalog } from "@substrate/contracts/agents";
+import {
+  createCompatibilityFetch,
+  type CompatibilityPolicy,
+} from "@substrate/contracts/compatibility";
 
 import type { AgentWorkServer } from "../ports.ts";
 import { z } from "zod";
@@ -53,12 +57,19 @@ export function createServerCall(options: {
   fetchAPI: Fetch;
   /** The server denied a call: the session or the membership may have changed. */
   onDenied?: () => void;
+  onIncompatible?: (policy: CompatibilityPolicy) => void;
+  blocked?: () => CompatibilityPolicy | null;
 }): ServerCall {
+  const fetchAPI = createCompatibilityFetch(
+    (input, init) =>
+      options.fetchAPI(input instanceof Request ? input.url : input.toString(), init ?? {}),
+    options,
+  );
   return async (path, body, schema, method = "POST") => {
     const signal = AbortSignal.timeout(30_000);
     let json: unknown;
     try {
-      const response = await options.fetchAPI(new URL(`/api/v1${path}`, options.backend).href, {
+      const response = await fetchAPI(new URL(`/api/v1${path}`, options.backend).href, {
         method,
         headers: { "content-type": "application/json" },
         body: method === "GET" ? undefined : JSON.stringify(body),

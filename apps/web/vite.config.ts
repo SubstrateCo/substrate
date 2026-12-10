@@ -2,6 +2,7 @@ import { tanstackRouter } from "@tanstack/router-plugin/vite";
 
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { defineConfig, loadEnv } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
@@ -18,6 +19,7 @@ export default defineConfig(({ mode }) => {
   const port = Number(webURL.port || (webURL.protocol === "https:" ? 443 : 80));
   const apiURL = process.env.SUBSTRATE_API_URL ?? env.SUBSTRATE_API_URL ?? "http://localhost:3001";
   return {
+    define: { __SUBSTRATE_BUILD__: JSON.stringify(randomUUID()) },
     cacheDir: process.env.VITE_CACHE_DIR,
     server: {
       port,
@@ -47,7 +49,7 @@ export default defineConfig(({ mode }) => {
         filename: "sw.ts",
         // The app registers the worker itself, and only outside the desktop app.
         injectRegister: false,
-        registerType: "autoUpdate",
+        registerType: "prompt",
         injectManifest: {
           globPatterns: ["**/*.{js,css,html,png,svg,woff2}"],
           globIgnores: ["overlay.html"],
@@ -59,9 +61,10 @@ export default defineConfig(({ mode }) => {
           start_url: "/messages",
           scope: "/",
           display: "fullscreen",
-          // The light page background. The page sets theme-color to the active theme once it loads.
-          theme_color: "#f6f7f8",
-          background_color: "#f6f7f8",
+          // Match the dark --rail: some Android WebAPKs keep this navigation-bar color
+          // after page theme changes. This also makes the launch splash dark in both themes.
+          theme_color: "#0b0c0e",
+          background_color: "#0b0c0e",
           icons: [
             { src: "/pwa-192x192.png", sizes: "192x192", type: "image/png" },
             { src: "/pwa-512x512.png", sizes: "512x512", type: "image/png" },

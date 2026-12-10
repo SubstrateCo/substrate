@@ -7,48 +7,16 @@ import {
   partytracksSourceHeaders,
   partytracksTracks,
 } from "@substrate/contracts/meetings";
-import { serviceErrorCodes, type ServiceResult } from "@substrate/contracts/result";
 
-import { respond, v } from "../../shared/http";
+import { v } from "../../shared/http";
 import type { ScopeEnv, Scopes } from "../../shared/scope/scope";
+import { sdkResponse } from "./partytracks-http";
 import type { MeetingService } from "./service";
-import { Hono, type Context } from "hono";
-import { z } from "zod";
-
-const serviceFailure = z.object({
-  success: z.literal(false),
-  error: z.object({ code: z.enum(serviceErrorCodes), message: z.string().max(512) }),
-});
-
-function sdkResponse<T>(c: Context, result: ServiceResult<T>) {
-  // oxlint-disable-next-line architecture/layer-syntax -- PartyTracks requires its own wire shape, not the application result envelope.
-  return result.success ? c.json(result.data) : respond(c, result);
-}
+import { Hono } from "hono";
 
 export function createPartytracksRoutes(meetings: MeetingService, scopes: Scopes) {
   const service = meetings.partytracks;
   return new Hono<ScopeEnv>()
-    .use("*", async (c, next) => {
-      await next();
-      if (c.res.status < 400) return;
-      // The SDK reads errorCode rather than our application result envelope.
-      const status = c.res.status;
-      const failure = serviceFailure.safeParse(
-        await c.res
-          .clone()
-          .json()
-          .catch(() => null),
-      );
-      c.res = Response.json(
-        {
-          errorCode: failure.success ? failure.data.error.code : `HTTP_${status}`,
-          errorDescription: failure.success
-            ? failure.data.error.message
-            : "Meeting media is unavailable. Reconnect to try again.",
-        },
-        { status },
-      );
-    })
     .post(
       "/sessions/new",
       v("query", meetingParticipantInput),

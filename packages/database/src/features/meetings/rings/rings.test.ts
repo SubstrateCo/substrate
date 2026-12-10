@@ -79,6 +79,7 @@ test("ring creation serializes with heartbeat contention with one ring and one r
   const input = await started();
   const before = await f.db.select().from(realtimeOutbox);
   const heartbeat = {
+    sources: { microphone: false, camera: false, screen: false },
     ...input,
     receiveAudio: false,
     receiveVideo: false,
@@ -129,7 +130,14 @@ test("ring response serializes with heartbeat contention without changing a term
   const declined = await withCompetingMeetingHeartbeat(
     f.db,
     { userId: "alice", organizationId: f.orgA },
-    { ...input, receiveAudio: false, receiveVideo: false, receiveScreen: false, demands: [] },
+    {
+      ...input,
+      sources: { microphone: false, camera: false, screen: false },
+      receiveAudio: false,
+      receiveVideo: false,
+      receiveScreen: false,
+      demands: [],
+    },
     () => rings("bob").respond(response),
   );
   expect(declined).toMatchObject({ id: ring.id, state: "declined" });

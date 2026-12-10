@@ -4,11 +4,11 @@ import type { ReactNode } from "react";
 
 import type { Message } from "@/api/messaging/requests";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { CallDuration } from "@/components/meetings/conversation/call-duration";
 import { sameMeetingScope } from "@/components/meetings/conversation/meeting-scope";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { formatDuration } from "@/lib/agent-work/time";
 import { loadConversation } from "@/queries/messaging/options";
 import { Video } from "lucide-react";
 
@@ -45,11 +45,9 @@ export function CallMessage({
         <p className="flex min-w-0 flex-wrap items-center gap-x-2 text-sm">
           <Video aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
           <span className="font-medium">{call.endedAt ? "Call ended" : "Call in progress"}</span>
+          <CallDuration startedAt={call.startedAt} endedAt={call.endedAt} />
           <span className="text-muted-foreground">
-            {call.participantCount} {call.participantCount === 1 ? "participant" : "participants"}
-            {call.endedAt && (
-              <> · {formatDuration(Date.parse(call.endedAt) - Date.parse(call.startedAt))}</>
-            )}
+            · {call.participantCount} {call.participantCount === 1 ? "participant" : "participants"}
           </span>
         </p>
         {/* The meeting window has no workspace meeting context: you are already in the call. */}

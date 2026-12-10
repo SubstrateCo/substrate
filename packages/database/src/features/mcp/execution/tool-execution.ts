@@ -96,7 +96,7 @@ export async function executeAgentToolInTransaction<K extends ServerToolName>(
   tool: K,
   input: McpInput<K>,
   turn: TurnContext,
-  reader?: FileContentReader,
+  reader: FileContentReader,
 ): Promise<Extract<AgentToolExecution, { tool: K }> | PendingToolCall> {
   const definition = mcpTools[tool];
   const call =

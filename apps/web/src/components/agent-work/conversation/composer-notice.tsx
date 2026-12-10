@@ -3,7 +3,7 @@ import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { AttentionEntryBody } from "../attention/attention-entry-body";
 import { WorkIndicator } from "../work-ui";
@@ -27,15 +27,7 @@ import { useNeedsYouAgents } from "@/queries/agent-work/needs-you";
 import { agentStatusOptions, needsYouOptions } from "@/queries/agent-work/server";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
-import {
-  ArrowLeft,
-  ArrowRight,
-  ArrowUpRight,
-  Check,
-  ChevronDown,
-  ChevronUp,
-  X,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, ChevronDown, ChevronUp, X } from "lucide-react";
 
 export type ComposerNoticeLine = {
   key: string;
@@ -247,6 +239,10 @@ function ComposerAttentionPanel({
     selection?.attentionIds?.includes(entry.id),
   );
   const selected = entries.find((entry) => entry.id === selectedId) ?? entries.at(0);
+  const resolved = query.isSuccess && !query.isFetching && !selected;
+  useEffect(() => {
+    if (open && resolved) onClose();
+  }, [open, resolved, onClose]);
   const index = selected ? entries.indexOf(selected) : 0;
   const place = selected?.kind === "request" ? selected.request.place : undefined;
   const payload = selected?.kind === "request" ? selected.request.payload : undefined;
@@ -314,22 +310,6 @@ function ComposerAttentionPanel({
             </Link>
           </Button>
         )}
-      </div>
-    );
-  else
-    body = (
-      <div className="flex min-h-full items-center justify-center">
-        <ContentNotice
-          variant="compact"
-          icon={Check}
-          title="Nothing left to review"
-          description="These decisions have been resolved or are no longer available."
-          action={
-            <Button type="button" size="sm" onClick={onClose}>
-              Done
-            </Button>
-          }
-        />
       </div>
     );
   const content = (

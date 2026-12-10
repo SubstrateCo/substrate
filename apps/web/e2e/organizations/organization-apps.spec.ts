@@ -22,7 +22,7 @@ test("owner enables independent apps, confirms disable, and restores preserved p
   await visit(user, undefined, "/settings/organization/apps");
   const apps = page.getByRole("region", { name: "Workspace apps", exact: true });
   const tasksSwitch = apps.getByRole("switch", { name: "Tasks", exact: true });
-  const crmSwitch = apps.getByRole("switch", { name: "CRM", exact: true });
+  const crmSwitch = page.getByRole("switch", { name: "CRM", exact: true });
   await expect(tasksSwitch).not.toBeChecked();
   await expect(crmSwitch).not.toBeChecked();
   await expect(page.getByRole("region", { name: "Personal apps", exact: true })).toHaveCount(0);

@@ -386,6 +386,134 @@ view:target + .standalone-capture {
   gap: 7px;
   min-height: 36px;
 }
+.footer-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+
+/* Legal pages share the landing site's palette, header, footer and theme control. */
+.legal-document {
+  max-width: 760px;
+  padding-block: clamp(32px, 5vw, 64px);
+}
+.legal-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-bottom: 40px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.legal-tabs a {
+  padding-block: 8px;
+  border-bottom: 2px solid transparent;
+}
+.legal-tabs a[aria-current="page"] {
+  border-color: var(--primary);
+  color: var(--foreground);
+}
+.legal-heading h1 {
+  margin-block: 16px;
+  font-size: clamp(36px, 6vw, 56px);
+  line-height: 1.1;
+  letter-spacing: -0.055em;
+  font-weight: 570;
+  text-wrap: balance;
+}
+.legal-date {
+  color: var(--muted);
+  font-size: 14px;
+}
+.legal-contents {
+  margin-block: 32px;
+  padding-block: 16px;
+  border-block: 1px solid var(--border);
+  font-size: 14px;
+}
+.legal-contents summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+.legal-contents ul {
+  padding-left: 20px;
+  margin-block: 16px 0;
+  columns: 2 240px;
+}
+.legal-contents li {
+  margin-bottom: 8px;
+  break-inside: avoid;
+}
+.legal-copy {
+  font-size: 16px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+.legal-copy p,
+.legal-copy ul {
+  margin-block: 16px;
+}
+.legal-copy ul {
+  padding-left: 24px;
+}
+.legal-copy li + li {
+  margin-top: 8px;
+}
+.legal-copy h2 {
+  margin-block: 40px 16px;
+  font-size: 24px;
+  line-height: 1.3;
+  letter-spacing: -0.025em;
+  font-weight: 580;
+}
+.legal-copy h3 {
+  margin-block: 24px 12px;
+  font-size: 18px;
+  line-height: 1.4;
+  font-weight: 580;
+}
+.legal-copy a,
+.legal-related a,
+.legal-contents a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.legal-tabs a:hover {
+  color: var(--foreground);
+}
+.legal-related {
+  margin-top: 40px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+}
+@media print {
+  .legal-page .blue,
+  .legal-page .endnav,
+  .legal-tabs,
+  .legal-contents,
+  .legal-related {
+    display: none;
+  }
+  .legal-page {
+    color: black;
+    background: white;
+  }
+  .legal-document {
+    width: 100%;
+    max-width: none;
+    padding: 0;
+  }
+  .legal-copy {
+    font-size: 11pt;
+  }
+  .legal-copy h2,
+  .legal-copy h3 {
+    break-after: avoid;
+  }
+}
 
 @media (max-width: 760px) {
   .topbar,
@@ -456,6 +584,174 @@ view:target + .standalone-capture {
   }
   .cta:hover {
     transform: none;
+  }
+}
+
+/* Coffee Plan pricing, using the shared landing-page tokens and controls. */
+.coffee-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.85fr);
+  align-items: center;
+  gap: clamp(32px, 8vw, 125px);
+  padding-block: clamp(48px, 6vw, 88px);
+}
+.coffee-intro .micro {
+  opacity: 0.8;
+}
+.coffee-intro .edition-label::before {
+  background: var(--tour-yellow);
+}
+.coffee-intro h1 {
+  margin-block: 24px;
+  font-size: clamp(64px, 7.5vw, 112px);
+  font-weight: 530;
+  line-height: 0.99;
+  letter-spacing: -0.073em;
+}
+.coffee-intro h1 em {
+  color: var(--tour-yellow);
+  font-style: normal;
+}
+.coffee-pitch {
+  font-size: clamp(18px, 1.6vw, 23px);
+  line-height: 1.5;
+  letter-spacing: -0.025em;
+}
+.coffee-intro .text-link {
+  margin-top: 22px;
+}
+.coffee-plan {
+  padding: clamp(24px, 3vw, 44px);
+  border: 1px solid var(--control-border);
+  border-radius: 11px;
+  background: var(--card);
+  color: var(--foreground);
+  --focus: var(--primary);
+}
+.plan-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  color: var(--muted);
+}
+.coffee-cup {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  color: var(--primary);
+}
+.coffee-plan h2 {
+  margin-top: 18px;
+  font-size: clamp(28px, 2.8vw, 39px);
+  font-weight: 550;
+  letter-spacing: -0.055em;
+}
+.plan-price {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-block: 16px 24px;
+}
+.price-amount {
+  font-size: clamp(88px, 8vw, 116px);
+  font-weight: 530;
+  line-height: 1;
+  letter-spacing: -0.08em;
+}
+.price-unit {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.price-unit strong {
+  color: var(--foreground);
+  font-weight: 550;
+}
+.plan-description {
+  padding-top: 22px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1.5;
+}
+.coffee-plan .cta {
+  width: 100%;
+  margin-top: 24px;
+}
+.plan-footnote {
+  margin-top: 14px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.coffee-faq {
+  width: min(900px, calc(100% - var(--gutter) * 2));
+  padding-block: clamp(44px, 5vw, 72px);
+}
+.coffee-faq .visual-heading h2 {
+  font-size: clamp(32px, 3.3vw, 48px);
+}
+.coffee-questions details {
+  border-top: 1px solid var(--control-border);
+}
+.coffee-questions details:last-child {
+  border-bottom: 1px solid var(--control-border);
+}
+.coffee-questions summary {
+  position: relative;
+  padding: 22px 32px 22px 0;
+  cursor: pointer;
+  list-style: none;
+  font-size: 17px;
+  font-weight: 550;
+  line-height: 1.4;
+  letter-spacing: -0.025em;
+}
+.coffee-questions summary::-webkit-details-marker {
+  display: none;
+}
+.coffee-questions summary::after {
+  content: "+";
+  position: absolute;
+  right: 0;
+  top: 20px;
+  color: var(--primary);
+  font-size: 23px;
+  font-weight: 400;
+}
+.coffee-questions details[open] summary::after {
+  content: "−";
+}
+.coffee-questions details p {
+  padding: 0 28px 22px 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.6;
+}
+@media (max-width: 760px) {
+  .coffee-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+    padding-block: 36px;
+  }
+  .coffee-intro h1 {
+    font-size: clamp(62px, 13vw, 90px);
+    margin-block: 20px;
+  }
+  .coffee-intro .text-link {
+    margin-top: 12px;
+  }
+  .coffee-plan {
+    width: 100%;
+    max-width: 520px;
+    justify-self: center;
+  }
+}
+@media (max-width: 460px) {
+  .pricing-page .topnav {
+    gap: 6px;
   }
 }
 

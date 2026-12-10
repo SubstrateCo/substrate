@@ -30,8 +30,8 @@ export async function hostWork(db: DatabaseExecutor, identity: DeviceIdentity) {
   return (await createRepositories(db).forDeviceSession(identity)).host;
 }
 
-export async function agentWorkFixture(f: Fixture) {
-  const agent = await ownedAgent(f);
+export async function agentWorkFixture(f: Fixture, name = "Research") {
+  const agent = await ownedAgent(f, "alice", name);
   const alice = createMessagingService(f.db, { organizationId: f.orgA, userId: "alice" });
   const bob = createMessagingService(f.db, { organizationId: f.orgA, userId: "bob" });
   const dm = await alice.createConversation({ kind: "agent_dm", agentIds: [agent.agentId] });

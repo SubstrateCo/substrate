@@ -27,7 +27,7 @@ export function createRealtimeAuthenticator(
     if (
       !session ||
       !session.user.emailVerified ||
-      (session.session.activeOrganizationId ?? null) !== organizationId
+      (organizationId !== null && session.session.activeOrganizationId !== organizationId)
     )
       return null;
     const receiver = await resolveReceiver({ userId: session.user.id, organizationId });

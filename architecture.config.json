@@ -4,6 +4,7 @@
   "include": [
     "apps/server/src/**",
     "apps/web/src/**",
+    "apps/admin/src/**",
     "packages/database/src/**",
     "packages/contracts/src/**"
   ],
@@ -63,7 +64,8 @@
       "files": [
         "apps/server/src/shared/{http,html-page}.ts",
         "apps/server/src/shared/export/export.ts",
-        "apps/server/src/v1/files/private-response.ts"
+        "apps/server/src/v1/files/private-response.ts",
+        "apps/server/src/v1/meetings/partytracks-http.ts"
       ]
     },
     {
@@ -77,6 +79,7 @@
         "apps/server/src/mail/**",
         "apps/server/src/storage/**",
         "apps/server/src/integrations/google/**",
+        "apps/server/src/integrations/stripe/**",
         "apps/server/src/infrastructure/database.ts",
         "apps/server/src/v1/realtime/hub.ts",
         "apps/server/src/v1/realtime/fanout/{publisher,subscription}.ts",
@@ -117,25 +120,25 @@
     },
     {
       "name": "renderer-api",
-      "files": ["apps/web/src/api/**"],
+      "files": ["apps/{web,admin}/src/api/**"],
       "specifiers": ["^@/api/"],
       "mayImport": ["contracts", "renderer-desktop"]
     },
     {
       "name": "renderer-lib",
-      "files": ["apps/web/src/lib/**"],
+      "files": ["apps/{web,admin}/src/lib/**"],
       "specifiers": ["^@/lib/"],
       "mayImport": ["contracts", "renderer-desktop", "renderer-api"]
     },
     {
       "name": "renderer-queries",
-      "files": ["apps/web/src/queries/**"],
+      "files": ["apps/{web,admin}/src/queries/**"],
       "specifiers": ["^@/queries/"],
       "mayImport": ["contracts", "renderer-desktop", "renderer-api", "renderer-lib"]
     },
     {
       "name": "renderer",
-      "files": ["apps/web/src/**"],
+      "files": ["apps/{web,admin}/src/**"],
       "specifiers": ["^@/"],
       "mayImport": [
         "contracts",
@@ -228,7 +231,7 @@
       "id": "S4",
       "tag": "vendor",
       "layer": "service",
-      "forbidImports": ["/^3p:(@aws-sdk\\/|nodemailer$|sharp$|ioredis$|redis$)/"],
+      "forbidImports": ["/^3p:(@aws-sdk\\/|nodemailer$|sharp$|ioredis$|redis$|stripe$)/"],
       "message": "service imports SDK {target} directly",
       "fix": "Inject an adapter interface from services.ts"
     },
@@ -368,6 +371,11 @@
       "reason": "The upgrade handshake reads Origin and Upgrade headers; it mounts before trustedOrigin middleware, which skips GET."
     },
     {
+      "rule": "R3",
+      "files": ["apps/server/src/v1/billing/webhook-routes.ts"],
+      "reason": "Stripe signs the exact raw body, so the webhook reads it as text and the service verifies the signature before anything parses it."
+    },
+    {
       "rule": "R4",
       "files": ["apps/server/src/v1/realtime/routes.ts"],
       "reason": "Handshake rejections (400/403/426/503) have no body; WebSocket clients cannot read the result envelope."
@@ -406,6 +414,16 @@
       "rule": "D4",
       "files": ["packages/database/src/features/agent-work/routines/schedule.ts"],
       "reason": "croner only computes cron occurrences in memory, with no I/O. Routine saves and the scheduler write next_fire_at in the transaction that computes it."
+    },
+    {
+      "rule": "D4",
+      "files": ["packages/database/src/features/calendar/sync-repository.ts"],
+      "reason": "The calendar persistence pilot uses Effect for typed failures, the execution clock and write interruption boundaries. It delegates only to existing PostgreSQL operations, not provider SDKs."
+    },
+    {
+      "rule": "D4",
+      "files": ["packages/database/src/features/notifications/push/delivery-repository.ts"],
+      "reason": "The push persistence boundary uses Effect for typed failures, retry timestamps and write settlement. Provider transport and delivery orchestration stay in the server."
     }
   ]
 }

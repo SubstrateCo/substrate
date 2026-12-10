@@ -1,3 +1,4 @@
+import { compatibilityFailure, isSupportedApiProtocol } from "@substrate/contracts/compatibility";
 import { realtimeClientMessage, realtimeConnectInput } from "@substrate/contracts/realtime";
 
 import { isTrustedOrigin } from "../../shared/origin/check";
@@ -17,12 +18,18 @@ export function createRealtimeRoutes(hub: RealtimeHub, trustedOrigins: string[])
       const origin = c.req.header("origin");
       if (!isTrustedOrigin(origin, trustedOrigins)) return c.body(null, 403);
       if (c.req.header("upgrade")?.toLowerCase() !== "websocket") return c.body(null, 426);
+      const protocols = c.req.queries("apiProtocol");
+      if (protocols?.length !== 1 || !isSupportedApiProtocol(protocols[0])) {
+        c.header("Cache-Control", "no-store");
+        return c.json(compatibilityFailure(), 409);
+      }
       await next();
     },
     zValidator(
       "query",
       z
         .object({
+          apiProtocol: z.string().refine(isSupportedApiProtocol),
           organizationId: realtimeConnectInput.shape.organizationId.unwrap().optional(),
           presence: z.literal("1").optional(),
           // An unknown cursor only means a full resync, so it never rejects the connection.

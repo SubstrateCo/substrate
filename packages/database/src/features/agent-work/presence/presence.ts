@@ -1,4 +1,5 @@
 import type { AgentPresenceView, TurnStatus } from "@substrate/contracts/agent-work";
+import { activityThreadId } from "@substrate/contracts/agent-work";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
@@ -10,6 +11,7 @@ import type { SessionIdentity } from "../../../core/session/identity";
 import { messagingMessages } from "../../messaging/schema";
 import type { SessionRow } from "../queue/sessions";
 import { agentSessions } from "../queue/sessions.schema";
+import { agentWorkItems } from "../queue/work-items.schema";
 import { agentTurnSourceMessages, agentTurns } from "../turns/turns.schema";
 import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 
@@ -31,7 +33,9 @@ export async function conversationPresence(
   conversationId: string,
 ): Promise<AgentPresenceView[]> {
   const anchor = db
-    .select({ id: agentTurnSourceMessages.messageId })
+    .select({
+      message: sql`json_build_object('messageId', ${messagingMessages.id}, 'threadId', ${messagingMessages.threadId})`,
+    })
     .from(agentTurnSourceMessages)
     .innerJoin(
       messagingMessages,
@@ -49,6 +53,30 @@ export async function conversationPresence(
     )
     .orderBy(desc(messagingMessages.createdAt), desc(messagingMessages.id))
     .limit(1);
+  const output = db
+    .select({ message: sql`json_build_object('threadId', ${messagingMessages.threadId})` })
+    .from(messagingMessages)
+    .where(
+      and(
+        eq(messagingMessages.originTurnId, agentTurns.id),
+        eq(messagingMessages.conversationId, conversationId),
+        isNull(messagingMessages.deletedAt),
+      ),
+    )
+    .orderBy(desc(messagingMessages.createdAt), desc(messagingMessages.id))
+    .limit(1);
+  const input = db
+    .select({ sourceRef: agentWorkItems.sourceRef })
+    .from(agentWorkItems)
+    .where(
+      and(
+        eq(agentWorkItems.turnId, agentTurns.id),
+        eq(agentWorkItems.source, "owner_message"),
+        sql`${agentWorkItems.sourceRef}->>'conversationId' = ${conversationId}`,
+      ),
+    )
+    .orderBy(desc(agentWorkItems.createdAt), desc(agentWorkItems.id))
+    .limit(1);
   const rows = await db
     .select({
       actorId: actors.entityId,
@@ -59,7 +87,9 @@ export async function conversationPresence(
         string | null
       >`CASE WHEN ${agentSessions.originConversationId} = ${conversationId}
         THEN ${agentSessions.originThreadId} ELSE ${agentSessions.destinationThreadId} END`,
-      anchorMessageId: sql<string | null>`(${anchor})`,
+      source: sql<{ messageId: string; threadId: string | null } | null>`(${anchor})`,
+      output: sql<{ threadId: string | null } | null>`(${output})`,
+      input: sql<{ threadId: string | null } | null>`(${input})`,
     })
     .from(agentTurns)
     .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
@@ -88,9 +118,16 @@ export async function conversationPresence(
     )
     .orderBy(asc(agentTurns.createdAt), asc(agentTurns.id));
   // The query selects only these statuses; the guard narrows the type.
-  return rows.flatMap(({ actorId, name, avatar, status, threadId, anchorMessageId }) =>
+  return rows.flatMap(({ actorId, name, avatar, status, threadId, source, output, input }) =>
     isPresent(status)
-      ? [{ agent: { actorId, name, avatar }, anchorMessageId, threadId, status }]
+      ? [
+          {
+            agent: { actorId, name, avatar },
+            anchorMessageId: source?.messageId ?? null,
+            threadId: activityThreadId(threadId, output, source ?? input),
+            status,
+          },
+        ]
       : [],
   );
 }

@@ -333,28 +333,37 @@ export function projectRepository(context: RepositoryContext) {
       await setProjectArchived(ctx, entityId, archived);
     });
   }
-  /** Changes an unarchived project's fields and header, then reads it back. */
-  function editProject(
+  async function writeProject(
+    ctx: RepositoryContext,
     entityId: string,
     change: Partial<Pick<typeof projects.$inferInsert, "image" | "description">>,
     header: EntityHeader = {},
     /** Write only when this holds; otherwise the project is returned unchanged, with no hint. */
     differs?: SQL,
   ) {
+    const [project] = await ctx.db
+      .update(projects)
+      .set(change)
+      .where(and(projectWhere(entityId), differs))
+      .returning();
+    // The edit check above found the project, so no row means nothing would change.
+    if (!project && differs) return readProject(ctx, entityId);
+    if (!project) throw new AccessDeniedError();
+    await ctx.updateHeader(entityId, header);
+    ctx.effects.hint(workHint(scope.organizationId, entityId));
+    return readProject(ctx, entityId);
+  }
+  /** Changes an unarchived project's fields and header, then reads it back. */
+  function editProject(
+    entityId: string,
+    change: Partial<Pick<typeof projects.$inferInsert, "image" | "description">>,
+    header: EntityHeader = {},
+    differs?: SQL,
+  ) {
     return context.transaction(async (ctx) => {
       await ctx.requireAccess(entityId, "edit");
       await requireUnarchived(ctx, [entityId]);
-      const [project] = await ctx.db
-        .update(projects)
-        .set(change)
-        .where(and(projectWhere(entityId), differs))
-        .returning();
-      // The edit check above found the project, so no row means nothing would change.
-      if (!project && differs) return readProject(ctx, entityId);
-      if (!project) throw new AccessDeniedError();
-      await ctx.updateHeader(entityId, header);
-      ctx.effects.hint(workHint(scope.organizationId, entityId));
-      return readProject(ctx, entityId);
+      return writeProject(ctx, entityId, change, header, differs);
     });
   }
   async function listedActors(projectEntityId: string) {
@@ -565,12 +574,6 @@ export function projectRepository(context: RepositoryContext) {
       input: { name: string; description: string; taskLabelChanges?: TaskLabelChanges },
     ) {
       const name = requiredText(input.name, 200);
-      if (input.taskLabelChanges)
-        return context.transaction(async (ctx) => {
-          await changeTaskLabels(ctx, entityId, input.taskLabelChanges!);
-          await projectRepository(ctx).update(entityId, { name, description: input.description });
-          return readProject(ctx, entityId);
-        });
       // Saving the same name and description writes nothing and tells nobody.
       const differs = or(
         sql`${projects.description} IS DISTINCT FROM ${input.description}`,
@@ -587,6 +590,19 @@ export function projectRepository(context: RepositoryContext) {
             ),
         ),
       );
+      if (input.taskLabelChanges)
+        return context.transaction(async (ctx) => {
+          const project = await ctx.requireStructuralAccess(entityId, "edit", { type: "project" });
+          await requireUnarchived(ctx, [entityId]);
+          await changeTaskLabels(ctx, project, input.taskLabelChanges!);
+          return writeProject(
+            ctx,
+            entityId,
+            { description: input.description },
+            { title: name },
+            differs,
+          );
+        });
       return editProject(entityId, { description: input.description }, { title: name }, differs);
     },
   };

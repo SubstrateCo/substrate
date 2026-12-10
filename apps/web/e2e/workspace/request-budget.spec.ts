@@ -21,6 +21,7 @@ async function storeTimeZone(actor: Actor) {
 
 const shell = [
   "GET /api/auth/get-session",
+  "GET /api/compatibility",
   "GET /api/v1/agent-work/needs-you",
   "GET /api/v1/attention",
   "GET /api/v1/meetings/rings/inbox",
@@ -115,9 +116,9 @@ test("messaging stays within its request budget and reuses loaded data", async (
     ]);
   });
 
-  await test.step("returning to the window soon after a full read sends nothing", async () => {
+  await test.step("returning soon after a full read checks compatibility without business reads", async () => {
     await window.page.evaluate(() => globalThis.dispatchEvent(new Event("focus")));
-    expect(await requests.take("messaging-focus")).toEqual([]);
+    expect(await requests.take("messaging-focus")).toEqual(["GET /api/compatibility"]);
   });
 
   await test.step("a new message reads only the messages after the loaded ones", async () => {

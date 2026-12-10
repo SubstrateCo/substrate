@@ -30,7 +30,6 @@ export function MeetingParticipants({
   pending,
   error,
   onRemove,
-  onEnd,
   absent,
 }: {
   participants: MeetingParticipantView[];
@@ -38,14 +37,10 @@ export function MeetingParticipants({
   pending: boolean;
   error?: string | null;
   onRemove: (id: string) => void;
-  onEnd: () => void;
   /** Members who are not in the call, shown below the participants. */
   absent?: ReactNode;
 }) {
-  const [confirming, setConfirming] = useState<
-    { action: "remove"; participant: MeetingParticipantView } | { action: "end" } | null
-  >(null);
-  const removing = confirming?.action === "remove" ? confirming.participant : null;
+  const [removing, setRemoving] = useState<MeetingParticipantView | null>(null);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
@@ -79,7 +74,7 @@ export function MeetingParticipants({
                       label={`Remove ${participant.name}`}
                       variant="destructive-ghost"
                       disabled={pending}
-                      onClick={() => setConfirming({ action: "remove", participant })}
+                      onClick={() => setRemoving(participant)}
                     >
                       <UserMinus />
                     </IconAction>
@@ -91,17 +86,6 @@ export function MeetingParticipants({
         </ul>
         {absent}
       </div>
-      {canModerate && (
-        <div className="shrink-0 border-t p-3">
-          <Button
-            variant="destructive-ghost"
-            disabled={pending}
-            onClick={() => setConfirming({ action: "end" })}
-          >
-            End meeting for everyone
-          </Button>
-        </div>
-      )}
       {removing && participants.some((participant) => participant.id === removing.id) && (
         <ConfirmDialog
           destructive
@@ -111,10 +95,35 @@ export function MeetingParticipants({
           pending={pending}
           error={error}
           onConfirm={() => onRemove(removing.id)}
-          onClose={() => setConfirming(null)}
+          onClose={() => setRemoving(null)}
         />
       )}
-      {confirming?.action === "end" && (
+    </div>
+  );
+}
+
+export function MeetingEndAction({
+  pending,
+  error,
+  onEnd,
+}: {
+  pending: boolean;
+  error?: string | null;
+  onEnd: () => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        aria-label="End meeting for everyone"
+        disabled={pending}
+        onClick={() => setConfirming(true)}
+      >
+        End meeting
+      </Button>
+      {confirming && (
         <ConfirmDialog
           destructive
           title="End meeting for everyone?"
@@ -123,10 +132,10 @@ export function MeetingParticipants({
           pending={pending}
           error={error}
           onConfirm={onEnd}
-          onClose={() => setConfirming(null)}
+          onClose={() => setConfirming(false)}
         />
       )}
-    </div>
+    </>
   );
 }
 

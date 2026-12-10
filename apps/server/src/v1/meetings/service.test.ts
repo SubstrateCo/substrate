@@ -1,6 +1,8 @@
 import { meetingConnections, meetingTracks } from "../../../../../packages/database/src/schema";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
+import { createMeetingIce } from "./ice/turn";
 import { createMeetingService } from "./service";
+import { createDisabledMeetingSfu } from "./sfu/sfu";
 import { meetingFixture, offer, value } from "./test-support";
 import { expect, mock, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -57,7 +59,8 @@ test("media access errors precede missing calls and unavailable SFU configuratio
   const unavailable = createMeetingService({
     db: f.db,
     publish: async (committed) => committed.result,
-    ice: { issue },
+    ice: { ...createMeetingIce(), issue },
+    sfu: createDisabledMeetingSfu(),
   });
   const input = {
     ...state.a,

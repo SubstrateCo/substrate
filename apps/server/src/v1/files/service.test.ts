@@ -37,6 +37,8 @@ function fixture() {
   const repository: StorageRepository = {
     createUpload: async () => upload,
     getUpload: async () => ({ upload, completed }),
+    usage: async () => ({ usedBytes: completed?.size ?? 0, quotaBytes: 10 }),
+    requireStorage: async () => {},
     addCandidate: async () => {},
     complete: async (_scope, _id, data) =>
       (completed ??= { ...upload, ...data, uploadedByActorEntityId: null, publishedAt: null }),
@@ -85,6 +87,7 @@ function fixture() {
       for (const key of keys) objects.delete(key);
       return keys;
     },
+    removePrefix: () => Promise.reject(new Error("Not used by the file service.")),
   };
   const service = createFileService({
     repository,

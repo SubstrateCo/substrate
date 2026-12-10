@@ -57,7 +57,12 @@ test("migration preserves legacy access, deduplicates both directions, and does 
       email: `${id}@example.com`,
       emailVerified: true,
     }));
-    await db.insert(schema.user).values(people);
+    // Write only columns present before the operator-auth migration.
+    for (const person of people)
+      await db.$client`
+        INSERT INTO "user" (id, name, email, email_verified)
+        VALUES (${person.id}, ${person.name}, ${person.email}, ${person.emailVerified})
+      `;
     await db.insert(schema.member).values(
       people.map((person, index) => ({
         id: `member-${index}`,

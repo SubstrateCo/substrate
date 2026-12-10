@@ -86,6 +86,7 @@ function Sidebar({ unread, selectedId }: { unread: Record<string, number>; selec
           recentConversations={[]}
           state="ready"
           renderSectionActions={actions}
+          onCreateChannel={() => {}}
           viewerId="viewer"
           selectedId={selectedId}
           onSelect={onSelect}

@@ -1,7 +1,6 @@
 import { failure, success } from "@substrate/contracts/result";
 
-import { createApp } from "../../app";
-import { appFixture } from "../../test-support";
+import { appFixture, createClientApp } from "../../test-support";
 import { expect, test } from "bun:test";
 
 /**
@@ -20,7 +19,7 @@ function previewApp() {
   library.image = async () => (allowed ? bytes() : denied());
   library.content = async () => success({ url: "https://storage.test/signed" });
   return {
-    request: (path: string) => createApp(fixture).request(`/api/v1${path}`),
+    request: (path: string) => createClientApp(fixture).request(`/api/v1${path}`),
     revoke: () => {
       allowed = false;
     },

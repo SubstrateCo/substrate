@@ -4,7 +4,13 @@ import { createReadService } from "./read-service";
 import { expect, test } from "bun:test";
 
 const service = createReadService(
-  createCommittedPublisher({ publish: async () => {}, sharingMail: { trigger: () => {} } }),
+  createCommittedPublisher({
+    publish: async () => {},
+    sharingMail: { trigger: () => {} },
+    push: { trigger: () => {}, queueAgentWork: () => {} },
+    routines: { wake: () => {} },
+    analytics: { track: () => {} },
+  }),
 );
 
 function readScope(moved: boolean) {

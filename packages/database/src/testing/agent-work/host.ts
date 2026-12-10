@@ -21,8 +21,8 @@ type Agent = Awaited<ReturnType<typeof ownedAgent>>;
 
 export const soon = () => new Date(Date.now() + 5_000);
 
-export async function hostFixture(f: Fixture) {
-  const x = await agentWorkFixture(f);
+export async function hostFixture(f: Fixture, name = "Research") {
+  const x = await agentWorkFixture(f, name);
   const identity: ResolvedDeviceIdentity = { ...x.agent.identity, deviceId: x.agent.device.id };
   const run = async <T>(work: (tx: DatabaseExecutor) => Promise<T>) =>
     (await commit(f.db, work)).result;

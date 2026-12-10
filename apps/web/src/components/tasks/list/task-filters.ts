@@ -10,6 +10,7 @@ export type TaskSort = "default" | "priority" | "dueDate" | "title";
 export type TaskFilters = {
   query: string;
   assignee: string;
+  labelIds: readonly string[];
   scope: "all" | "active" | "blocked";
   sort: TaskSort;
 };
@@ -17,19 +18,25 @@ export type TaskFilters = {
 export const defaultTaskFilters: TaskFilters = {
   query: "",
   assignee: "any",
+  labelIds: [],
   scope: "all",
   sort: "default",
 };
 
 export function hasActiveFilters(filters: TaskFilters) {
-  return !!filters.query.trim() || filters.assignee !== "any" || filters.scope !== "all";
+  return (
+    !!filters.query.trim() ||
+    filters.assignee !== "any" ||
+    filters.scope !== "all" ||
+    !!filters.labelIds.length
+  );
 }
 
 export function clearedFilters(filters: TaskFilters): TaskFilters {
-  return { ...filters, query: "", assignee: "any", scope: "all" };
+  return { ...filters, query: "", assignee: "any", scope: "all", labelIds: [] };
 }
 
-export type TaskFilterFieldId = "scope" | "assignee";
+export type TaskFilterFieldId = "scope" | "assignee" | "labels";
 
 const scopes = ["active", "blocked"] as const;
 
@@ -37,6 +44,7 @@ export function taskFilterValue(filters: TaskFilters): FilterValue<TaskFilterFie
   const value: FilterValue<TaskFilterFieldId> = {};
   if (filters.scope !== "all") value.scope = { operator: "is", values: [filters.scope] };
   if (filters.assignee !== "any") value.assignee = { operator: "is", values: [filters.assignee] };
+  if (filters.labelIds.length) value.labels = { operator: "is", values: filters.labelIds };
   return value;
 }
 
@@ -45,7 +53,12 @@ export function withTaskFilterValue(
   value: FilterValue<TaskFilterFieldId>,
 ): TaskFilters {
   const scope = scopes.find((candidate) => candidate === value.scope?.values[0]) ?? "all";
-  return { ...filters, scope, assignee: value.assignee?.values[0] ?? "any" };
+  return {
+    ...filters,
+    scope,
+    assignee: value.assignee?.values[0] ?? "any",
+    labelIds: value.labels?.values ?? [],
+  };
 }
 
 const comparers: Record<Exclude<TaskSort, "default">, (a: Task, b: Task) => number> = {
@@ -70,6 +83,7 @@ export function filterTasks(
       (!query || task.title.toLocaleLowerCase().includes(query)) &&
       (filters.scope === "all" || !isClosedTask(task)) &&
       (filters.scope !== "blocked" || blocked.has(task.entityId)) &&
+      (!filters.labelIds.length || filters.labelIds.some((id) => task.labelIds?.includes(id))) &&
       (filters.assignee === "any" ||
         (filters.assignee === "unassigned"
           ? !task.assigneeActorEntityId

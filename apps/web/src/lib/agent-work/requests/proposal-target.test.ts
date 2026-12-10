@@ -90,6 +90,20 @@ const hidden = { access: "hidden" } as const;
 const loading = { access: "loading" } as const;
 const call = (tool: string, input: ProposalAction["input"]): ProposalAction => ({ tool, input });
 
+test("attachment removal previews keep exact selections and block approval for hidden messages", () => {
+  const attachments = [
+    { messageId: ids.question, attachmentId: id(70), filename: "draft.mp4" },
+    { messageId: ids.secretTask, attachmentId: id(71), filename: "draft.mp4" },
+  ];
+  const target = proposalTarget(call("remove_message_attachments", { attachments }), lookups);
+  expect(target).toMatchObject({
+    type: "remove_message_attachments",
+    input: { attachments },
+    messages: [{ access: "visible", label: "Can we ship Friday?" }, hidden],
+  });
+  expect(proposalTargetHidden(target)).toBe(true);
+});
+
 function expectOverlayRecord(record: ProposalRecord | null, entityId: string) {
   if (record?.access !== "visible") throw new Error("Expected a readable record");
   expect(record.link).toMatchObject({ to: ".", resetScroll: false });

@@ -18,6 +18,47 @@ import (
 	"github.com/pion/webrtc/v4"
 )
 
+func TestSubscriptionOffersOnlyTheForwardedCodec(t *testing.T) {
+	r := newRelay(webrtc.NewAPI(), "test", "secret")
+	publisher, err := r.create()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.remove(publisher)
+	viewer, err := r.create()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.remove(viewer)
+	track, err := webrtc.NewTrackLocalStaticRTP(webrtc.RTPCodecCapability{
+		MimeType: webrtc.MimeTypeVP8, ClockRate: 90000,
+	}, "screen", "publisher")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ready := make(chan struct{})
+	close(ready)
+	r.publications[publisher.id+"/screen"] = &publication{
+		name: "screen", owner: publisher, ready: ready, track: track,
+	}
+	result, err := r.tracks(context.Background(), viewer, exchange{
+		Tracks: []trackRequest{{Location: "remote", SessionID: publisher.id, TrackName: "screen"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	offer := result.(map[string]any)["sessionDescription"].(*webrtc.SessionDescription)
+	var codecs []string
+	for _, line := range strings.Split(offer.SDP, "\r\n") {
+		if strings.HasPrefix(line, "a=rtpmap:") {
+			codecs = append(codecs, strings.Fields(line)[1])
+		}
+	}
+	if len(codecs) != 1 || codecs[0] != "VP8/90000" {
+		t.Fatalf("relay can forward only VP8, offered %v", codecs)
+	}
+}
+
 func TestCandidateFreePublisherOffer(t *testing.T) {
 	settings := webrtc.SettingEngine{}
 	settings.SetLite(true)

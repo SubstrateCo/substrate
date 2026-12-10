@@ -9,6 +9,23 @@ const query = { disableRefresh: true } as const;
 const headers = (cookie = "better-auth.session_token=test-token.signature") =>
   new Headers({ cookie });
 
+test("operator session reads bypass a warmed cache and observe revocation immediately", async () => {
+  let revoked = false;
+  const getSession = mock(async () => (revoked ? null : sessionFixture()));
+  const sessions = cacheSessions(
+    { getSession, getActiveMemberRole: async () => ({ role: "owner" }) },
+    { ttlMs: 60_000 },
+  );
+  expect(await sessions.api.getSession({ headers: headers(), query })).not.toBeNull();
+  revoked = true;
+  expect(
+    await sessions.api.getSession({
+      headers: headers(),
+      query: { disableRefresh: true, disableCookieCache: true },
+    }),
+  ).toBeNull();
+});
+
 function setup(session = sessionFixture()) {
   let now = Date.parse("2026-01-01T00:00:00Z");
   // Each lookup returns a new object, so a kept session is recognised by identity.
@@ -27,6 +44,33 @@ test("a burst of requests with one session cookie reads the session once", async
   expect(await read()).toBe(first);
   expect(second).toEqual(sessionFixture());
   expect(getSession).toHaveBeenCalledTimes(1);
+});
+
+test("an old cookie snapshot cannot refill the switched workspace's session cache", async () => {
+  const token = "better-auth.session_token=test-token.signature";
+  const oldCookie = `${token}; better-auth.session_data=old-workspace`;
+  const newCookie = `${token}; better-auth.session_data=new-workspace`;
+  const getSession = mock(async ({ headers }: { headers: Headers }) => {
+    const session = sessionFixture();
+    session.session.activeOrganizationId = headers.get("cookie")?.includes("new-workspace")
+      ? "new-workspace"
+      : "old-workspace";
+    return session;
+  });
+  const sessions = cacheSessions(
+    { getSession, getActiveMemberRole: async () => ({ role: "owner" }) },
+    { ttlMs: 60_000, now: () => Date.parse("2026-01-01T00:00:00Z") },
+  );
+  const read = (cookie: string) => sessions.api.getSession({ headers: headers(cookie), query });
+  await read(oldCookie);
+  sessions.forget({ userId: "user-1" });
+  // A request from the old document arrives after the switch invalidates the session.
+  await read(oldCookie);
+  const [first, second] = await Promise.all([read(newCookie), read(newCookie)]);
+  expect(first?.session.activeOrganizationId).toBe("new-workspace");
+  expect(second).toBe(first);
+  expect(await read(newCookie)).toBe(first);
+  expect(getSession).toHaveBeenCalledTimes(3);
 });
 
 test("a cached session is read again after the cache time or the session's expiry", async () => {

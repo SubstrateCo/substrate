@@ -26,19 +26,17 @@ export function NativeValidationScope({
 export function NativeForm({
   pending,
   onSubmit,
-  className = "flex flex-col gap-4",
   children,
 }: {
   pending: boolean;
   onSubmit: (form: FormData) => void;
-  className?: string;
   children: ReactNode;
 }) {
   const validation = useNativeValidation();
   return (
     <NativeValidationScope validation={validation}>
       <form
-        className={className}
+        className="flex flex-col gap-4"
         onInvalidCapture={validation.onInvalid}
         onInput={validation.onInput}
         onSubmit={(event) => {

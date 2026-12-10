@@ -1,5 +1,6 @@
 import { attentionHint, realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
+import type { AnalyticsEffect } from "./analytics";
 import type { DatabaseExecutor } from "./executor";
 import { recordOutbox, type OutboxBatch } from "./outbox/outbox";
 
@@ -14,6 +15,7 @@ export interface Committed<T> {
   /** Set when the work queued wakes for external assistants: the wake worker runs. */
   wakes?: true;
   outbox?: OutboxBatch;
+  analytics?: AnalyticsEffect[];
 }
 
 export class RepositoryEffects {
@@ -22,6 +24,11 @@ export class RepositoryEffects {
   private pushQueued = false;
   private routinesMoved = false;
   private wakesQueued = false;
+  private readonly analyticsEvents: AnalyticsEffect[] = [];
+
+  track(event: AnalyticsEffect) {
+    this.analyticsEvents.push(event);
+  }
 
   /**
    * Records the unread notifications a write inserted. A recipient's `userId`, when known, also
@@ -68,6 +75,7 @@ export class RepositoryEffects {
     if (effects.pushQueued) this.pushQueued = true;
     if (effects.routinesMoved) this.routinesMoved = true;
     if (effects.wakesQueued) this.wakesQueued = true;
+    this.analyticsEvents.push(...effects.analyticsEvents);
   }
 
   committed<T>(result: T): Committed<T> {
@@ -79,6 +87,7 @@ export class RepositoryEffects {
     if (this.pushQueued) committed.push = true;
     if (this.routinesMoved) committed.routines = true;
     if (this.wakesQueued) committed.wakes = true;
+    if (this.analyticsEvents.length) committed.analytics = [...this.analyticsEvents];
     return committed;
   }
 }

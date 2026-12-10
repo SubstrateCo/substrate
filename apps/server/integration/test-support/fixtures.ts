@@ -1,3 +1,5 @@
+import { apiProtocol, apiProtocolHeader } from "@substrate/contracts/compatibility";
+
 import { provisionVerifiedAccount } from "./auth";
 import { appOrigin } from "./environment";
 import { image } from "./files";
@@ -67,12 +69,16 @@ export const test = base.extend<
     { scope: "worker" },
   ],
   baseURL: async ({ apiURL }, use) => use(apiURL),
+  extraHTTPHeaders: { [apiProtocolHeader]: String(apiProtocol) },
 
   workerActors: [
     async ({ playwright, apiURL }, use) => {
       const contexts: APIRequestContext[] = [];
       const account = async (name: string, ownsWorkspace: boolean): Promise<Actor> => {
-        const request = await playwright.request.newContext({ baseURL: apiURL });
+        const request = await playwright.request.newContext({
+          baseURL: apiURL,
+          extraHTTPHeaders: { [apiProtocolHeader]: String(apiProtocol) },
+        });
         contexts.push(request);
         const suffix = randomUUID();
         const email = `${name}-${suffix}@example.test`;
