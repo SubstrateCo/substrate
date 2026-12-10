@@ -21,11 +21,26 @@ const iso = (value: Date | null) => value?.toISOString() ?? null;
 /** The Needs you list shows at most this many requests, turns and uncertain items. */
 const listLimit = sql.raw("100");
 
+const sessionPlaceColumns = {
+  originConversationId: agentSessions.originConversationId,
+  originThreadId: agentSessions.originThreadId,
+  destinationConversationId: agentSessions.destinationConversationId,
+  destinationThreadId: agentSessions.destinationThreadId,
+};
+
 async function attentionTurns(db: DatabaseExecutor, identity: SessionIdentity) {
   return db
     .select({
-      turn: agentTurns,
-      session: agentSessions,
+      turn: {
+        id: agentTurns.id,
+        userAgentId: agentTurns.userAgentId,
+        sessionId: agentTurns.sessionId,
+        kind: agentTurns.kind,
+        attentionReason: agentTurns.attentionReason,
+        createdAt: agentTurns.createdAt,
+        finishedAt: agentTurns.finishedAt,
+      },
+      session: sessionPlaceColumns,
       agent: { actorId: actors.entityId, name: userAgents.name },
     })
     .from(agentTurns)
@@ -46,8 +61,14 @@ async function attentionTurns(db: DatabaseExecutor, identity: SessionIdentity) {
 async function uncertainItems(db: DatabaseExecutor, identity: SessionIdentity) {
   return db
     .select({
-      item: agentWorkItems,
-      session: agentSessions,
+      item: {
+        id: agentWorkItems.id,
+        userAgentId: agentWorkItems.userAgentId,
+        turnId: agentWorkItems.turnId,
+        source: agentWorkItems.source,
+        createdAt: agentWorkItems.createdAt,
+      },
+      session: sessionPlaceColumns,
       agent: { actorId: actors.entityId, name: userAgents.name },
     })
     .from(agentWorkItems)
