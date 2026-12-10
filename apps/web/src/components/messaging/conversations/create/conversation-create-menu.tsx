@@ -1,11 +1,9 @@
 import type { StartableConversationKind } from "@substrate/contracts/messaging/input";
 import type { PickerAgent, PickerPerson } from "@substrate/contracts/people/picker";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState } from "react";
 
-import { useWorkspaceSearch } from "@/components/context/search/workspace-search-request";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
-import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,7 +15,7 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { actorIdentity, actorLabel } from "@/lib/actors/identity";
-import { Compass, MessageCircle, Plus, Users } from "lucide-react";
+import { MessageCircle, Plus, Users } from "lucide-react";
 
 // Section tools stay small beside a label, but a finger needs a larger target.
 const sectionActionClass = "pointer-coarse:size-9 [&_svg:not([class*='size-'])]:size-3.5";
@@ -26,40 +24,6 @@ type Choice =
   | { kind: "create"; conversation: StartableConversationKind }
   | { kind: "person"; person: PickerPerson }
   | { kind: "agent"; agent: PickerAgent };
-
-function SectionAction({
-  label,
-  onClick,
-  children,
-}: {
-  label: string;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <IconAction label={label} size="icon-xs" className={sectionActionClass} onClick={onClick}>
-      {children}
-    </IconAction>
-  );
-}
-
-export function ChannelCreateActions({
-  onCreate,
-}: {
-  onCreate: (kind: StartableConversationKind) => void;
-}) {
-  const { openSearch } = useWorkspaceSearch();
-  return (
-    <span className="flex items-center gap-0.5">
-      <SectionAction label="Browse channels" onClick={() => openSearch("channel")}>
-        <Compass />
-      </SectionAction>
-      <SectionAction label="New channel" onClick={() => onCreate("channel")}>
-        <Plus />
-      </SectionAction>
-    </span>
-  );
-}
 
 export function DirectMessageCreateMenu({
   people = [],

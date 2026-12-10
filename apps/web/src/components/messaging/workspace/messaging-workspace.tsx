@@ -20,10 +20,7 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { PageContent, PageLayout, SidebarNav } from "@/components/layout/page-layout";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
-import {
-  ChannelCreateActions,
-  DirectMessageCreateMenu,
-} from "@/components/messaging/conversations/create/conversation-create-menu";
+import { DirectMessageCreateMenu } from "@/components/messaging/conversations/create/conversation-create-menu";
 import { CreateConversationDialog } from "@/components/messaging/conversations/create/create-conversation-dialog";
 import { ConversationHeader } from "@/components/messaging/conversations/header/conversation-header";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
@@ -210,9 +207,7 @@ export function MessagingWorkspace({
             openCreate({ kind: "channel", section });
           }}
           renderSectionActions={(section) =>
-            section === "channel" ? (
-              <ChannelCreateActions onCreate={createConversation} />
-            ) : (
+            section === "channel" ? null : (
               <DirectMessageCreateMenu
                 people={people}
                 agents={agents}
