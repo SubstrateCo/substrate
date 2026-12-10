@@ -1,6 +1,8 @@
 import { createRouter } from "@tanstack/react-router";
 
 import { routeTree } from "./routeTree.gen";
+import { compatibility } from "@/api/compatibility/client";
+import { createCompatibilityLoader } from "@/api/compatibility/route";
 import { PageLoading } from "@/components/feedback/states/page-loading";
 import { mobileNavigationTypes } from "@/lib/navigation/mobile-navigation";
 import { trackPanelHistory } from "@/lib/navigation/panel-history";
@@ -17,7 +19,7 @@ export function createAppQueryClient() {
 export function getRouter(queryClient = createAppQueryClient()) {
   const router = createRouter({
     routeTree,
-    context: { queryClient },
+    context: { queryClient, loadCompatibility: createCompatibilityLoader(compatibility) },
     scrollRestoration: true,
     defaultPreload: "intent",
     defaultPendingComponent: PageLoading,

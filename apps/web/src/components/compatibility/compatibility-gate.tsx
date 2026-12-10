@@ -85,11 +85,10 @@ export function CompatibilityGate({
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const update = useSyncExternalStore(browserUpdates.subscribe, browserUpdates.getSnapshot);
   const [checking, setChecking] = useState(false);
-  const blocked = state.status !== "compatible";
+  const blocked = state.status === "incompatible" || state.status === "unavailable";
   const incompatible = state.status === "incompatible";
   let title = "Couldn’t connect to Substrate";
   if (incompatible) title = "Update Substrate to continue";
-  else if (state.status === "checking") title = "Checking compatibility";
   let updateDescription = "Load the current app version to continue.";
   if (update === "unavailable")
     updateDescription =

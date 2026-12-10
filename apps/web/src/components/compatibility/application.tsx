@@ -6,7 +6,7 @@ import {
 
 import { RouterProvider } from "@tanstack/react-router";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { CompatibilityGate, DraftUpdateConsent } from "./compatibility-gate";
 import { compatibility } from "@/api/compatibility/client";
@@ -23,18 +23,7 @@ export function Application({
   queryClient: ReturnType<typeof createAppQueryClient>;
 }) {
   const state = useSyncExternalStore(compatibility.subscribe, compatibility.getSnapshot);
-  const [router, setRouter] = useState<ReturnType<typeof getRouter>>();
-  const routerRef = useRef<ReturnType<typeof getRouter> | undefined>(undefined);
-  useEffect(() => {
-    if (
-      state.status === "compatible" &&
-      !routerRef.current &&
-      compatibility.getSnapshot().status === "compatible"
-    ) {
-      routerRef.current = getRouter(queryClient);
-      setRouter(routerRef.current);
-    }
-  }, [state.status, queryClient]);
+  const [router] = useState(() => getRouter(queryClient));
   useEffect(() => {
     const check = () => {
       void compatibility.check();
@@ -54,7 +43,7 @@ export function Application({
     });
     const stopPrepare = updatesBridge()?.onPrepare?.(() => confirmDiscardDrafts());
     const worker = "serviceWorker" in navigator ? navigator.serviceWorker : undefined;
-    check();
+    if (!isDesktop()) void checkBrowserUpdate().catch(() => {});
     window.addEventListener("focus", check);
     window.addEventListener("online", check);
     document.addEventListener("visibilitychange", visible);
@@ -84,11 +73,9 @@ export function Application({
   return (
     <>
       <CompatibilityGate>
-        {router && (
-          <ShortcutsProvider>
-            <RouterProvider router={router} />
-          </ShortcutsProvider>
-        )}
+        <ShortcutsProvider>
+          <RouterProvider router={router} />
+        </ShortcutsProvider>
       </CompatibilityGate>
       <DraftUpdateConsent />
     </>
