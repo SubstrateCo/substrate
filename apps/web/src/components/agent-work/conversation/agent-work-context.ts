@@ -32,9 +32,6 @@ export const AgentWorkContext = createContext<AgentWorkStore | null>(null);
 export const AgentWorkHeaderContext = createContext<
   ((threadId: string | null) => ReactNode) | null
 >(null);
-export const AgentWorkActivityContext = createContext<
-  ((threadId: string | null, onOpen?: () => void) => ReactNode) | null
->(null);
 
 const noSubscription = () => () => {};
 

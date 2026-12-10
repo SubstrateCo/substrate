@@ -15,13 +15,11 @@ import { InboxReceipt, TurnStatus, TurnWork } from "../turns/turn-work";
 import { WorkIndicator } from "../work-ui";
 import {
   AgentWorkContext,
-  AgentWorkActivityContext,
   AgentWorkHeaderContext,
   type AgentWorkRenderer,
 } from "./agent-work-context";
 import { createAgentWorkStore } from "./agent-work-store";
 import { ComposerNotice, type ComposerNoticeLine } from "./composer-notice";
-import { HeaderActivity, type HeaderAgentActivity } from "./header-activity";
 import {
   createPaneVisibility,
   useVisibleTurns,
@@ -29,6 +27,7 @@ import {
   type TurnVisibility,
   type TurnVisibilityChange,
 } from "./turn-visibility";
+import { WorkspacePresence } from "./workspace-presence";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useVisibilityReport } from "@/hooks/use-visibility-report";
 import { attentionEntries } from "@/lib/agent-work/attention/inbox";
@@ -41,11 +40,9 @@ import {
   turnWorkThread,
   turnPlacements,
 } from "@/lib/agent-work/conversation/placement";
-import { presenceStatus } from "@/lib/agent-work/conversation/presence";
 import { isWorkingTurn } from "@/lib/agent-work/conversation/working";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
 import {
-  agentStatus,
   agentHeaderStatus,
   noDesktopLabel,
   queueAhead,
@@ -170,12 +167,10 @@ function statusIndex(statuses: readonly AgentStatusView[] | undefined) {
 export function ConversationAgentWork({
   conversation,
   onTranscript,
-  openThreadId = null,
   children,
 }: {
   conversation: Conversation;
   onTranscript: (turnId: string) => void;
-  openThreadId?: string | null;
   children: ReactNode;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
@@ -204,8 +199,6 @@ export function ConversationAgentWork({
   const turns = work.data?.turns ?? [];
   const sessions = new Map((work.data?.sessions ?? []).map((session) => [session.id, session]));
   const items = work.data?.items ?? [];
-  // Agents working here whose work is not in this reader's owner views: every reader gets them.
-  const presence = work.data?.presence ?? [];
 
   const agents = conversationAgents({
     conversationId: conversation.id,
@@ -228,91 +221,11 @@ export function ConversationAgentWork({
         turnWorkThread(turn, conversation.id, sessions.get(turn.sessionId), items),
       statuses: statusByAgent,
     });
-  const ownerOf = (member: (typeof conversation.members)[number] | undefined) => {
-    const owner = conversation.members.find(
-      (candidate) => candidate.type === "human" && candidate.userId === member?.ownerUserId,
-    );
-    return owner ? `Owned by ${owner.name}` : undefined;
-  };
-  const workingThreads = new Set([
-    ...turns
-      .filter((turn) => isWorkingTurn(turn))
-      .map((turn) => turnWorkThread(turn, conversation.id, sessions.get(turn.sessionId), items)),
-    ...presence.filter((entry) => entry.status === "running").map((entry) => entry.threadId),
-    ...(statuses ?? [])
-      .filter(
-        (status) => status.state === "working" && status.liveConversationId === conversation.id,
-      )
-      .map((status) => status.liveThreadId),
-  ]);
-  const activity = (threadId: string | null, onOpen?: () => void) => {
-    if (!workingThreads.has(threadId) || (onOpen && threadId === openThreadId)) return null;
-    const own = paneLines(threadId).flatMap((line): HeaderAgentActivity[] => {
-      if (line.kind === "no_desktop") return [];
-      const agentId = line.agent.agentId;
-      const member = conversation.members.find((entry) => entry.agentId === agentId);
-      if (line.kind === "turn") {
-        const request = (requests.data ?? []).find(
-          (entry) => entry.turnId === line.turn.id && isOpenRequest(entry),
-        );
-        if (!isWorkingTurn(line.turn, request)) return [];
-        return [
-          {
-            id: agentId,
-            name: line.agent.name,
-            avatar: avatarOf(agentId),
-            owner: ownerOf(member) ?? "Your agent",
-            activity: line.turn.placeVisible ? (line.turn.activity ?? undefined) : undefined,
-            mood: turnMood(line.turn, request),
-            status: (
-              <TurnStatus turn={line.turn} openRequest={request} onTranscript={onTranscript} />
-            ),
-          },
-        ];
-      }
-      if (
-        line.status.state !== "working" ||
-        line.status.liveConversationId !== conversation.id ||
-        (line.status.liveThreadId ?? null) !== threadId
-      )
-        return [];
-      const status = agentStatus(line.status);
-      return [
-        {
-          id: agentId,
-          name: line.agent.name,
-          avatar: avatarOf(agentId),
-          owner: ownerOf(member) ?? "Your agent",
-          activity: line.status.activity ?? undefined,
-          mood: "working",
-          status: <span className="px-1 text-xs text-muted-foreground">{status.label}</span>,
-        },
-      ];
-    });
-    const shared = presence
-      .filter((entry) => entry.threadId === threadId && entry.status === "running")
-      .map((entry): HeaderAgentActivity => {
-        const status = presenceStatus(entry);
-        return {
-          id: entry.agent.actorId,
-          name: entry.agent.name,
-          avatar: entry.agent.avatar,
-          owner: ownerOf(
-            conversation.members.find((member) => member.actorId === entry.agent.actorId),
-          ),
-          mood: status.mood,
-          status: <span className="px-1 text-xs text-primary">{status.label}</span>,
-        };
-      });
-    return (
-      <HeaderActivity agents={[...own, ...shared]} thread={threadId !== null} onOpen={onOpen} />
-    );
-  };
   const header = (threadId: string | null) => {
     const dmAgent = conversation.kind === "agent_dm" && threadId === null ? members[0] : undefined;
     const dmStatus = dmAgent && statusByAgent?.get(dmAgent.agentId);
     const dmHeader = dmStatus && agentHeaderStatus(dmStatus, conversation.id);
-    // Work here already has one indicator above the draft (or beside its collapsed thread).
+    // Working agents already appear in the workspace's top bar.
     if (dmHeader?.tone === "working" && !dmHeader.elsewhereConversationId) return null;
     return dmHeader ? <AgentHeaderStatus status={dmHeader} conversations={conversations} /> : null;
   };
@@ -526,9 +439,8 @@ export function ConversationAgentWork({
   useLayoutEffect(() => store.set(value), [store, value]);
   return (
     <AgentWorkHeaderContext.Provider value={header}>
-      <AgentWorkActivityContext.Provider value={activity}>
-        <AgentWorkContext.Provider value={store}>{children}</AgentWorkContext.Provider>
-      </AgentWorkActivityContext.Provider>
+      <WorkspacePresence presence={work.data?.presence} members={conversation.members} />
+      <AgentWorkContext.Provider value={store}>{children}</AgentWorkContext.Provider>
     </AgentWorkHeaderContext.Provider>
   );
 }

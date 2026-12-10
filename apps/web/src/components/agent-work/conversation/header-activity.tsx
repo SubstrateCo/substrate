@@ -2,13 +2,14 @@ import type { AgentAvatarCode } from "@substrate/contracts/agents";
 
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
-import { AgentWorkActivityContext, AgentWorkHeaderContext } from "./agent-work-context";
+import { AgentWorkHeaderContext } from "./agent-work-context";
 import { ActorAvatar } from "@/components/people/actor-avatar";
+import { ActorAvatarStack } from "@/components/people/actor-avatar-stack";
 import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { WorkMood } from "@/lib/agent-work/status";
-import { ChevronUp } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 
 export type HeaderAgentActivity = {
   id: string;
@@ -24,45 +25,7 @@ export function AgentWorkHeader({ threadId }: { threadId: string | null }) {
   return useContext(AgentWorkHeaderContext)?.(threadId);
 }
 
-/** One desktop status row; on phones attention stays closest to the composer. */
-export function AgentWorkFooter({
-  threadId,
-  notice,
-}: {
-  threadId: string | null;
-  notice: ReactNode;
-}) {
-  const activity = useContext(AgentWorkActivityContext);
-  return (
-    <div className="flex shrink-0 flex-col md:flex-row md:items-end">
-      <div className="flex h-9 shrink-0 items-center px-4 md:order-last [@media(pointer:coarse)]:h-11">
-        {activity?.(threadId)}
-      </div>
-      <div className="min-w-0 md:flex-1">{notice}</div>
-    </div>
-  );
-}
-
-export function ThreadWorkingSummary({
-  threadId,
-  onOpen,
-}: {
-  threadId: string;
-  onOpen: () => void;
-}) {
-  return useContext(AgentWorkActivityContext)?.(threadId, onOpen);
-}
-
-export function HeaderActivity({
-  agents: entries,
-  thread = false,
-  onOpen,
-}: {
-  agents: readonly HeaderAgentActivity[];
-  thread?: boolean;
-  /** A collapsed thread navigates to its one full indicator rather than duplicating the popup. */
-  onOpen?: () => void;
-}) {
+export function HeaderActivity({ agents: entries }: { agents: readonly HeaderAgentActivity[] }) {
   const [mode, setMode] = useState<"closed" | "hover" | "pinned">("closed");
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(closeTimer.current), []);
@@ -98,25 +61,17 @@ export function HeaderActivity({
   };
   const label = `${agents.length} working`;
   const summary = (
-    <>
-      <span aria-hidden="true" className="flex shrink-0 -space-x-1">
-        {agents.slice(0, 3).map((agent) => (
-          <ActorAvatar
-            key={agent.id}
-            actor={{ kind: "agent", name: agent.name, avatar: agent.avatar }}
-            size="xs"
-          />
-        ))}
-      </span>
+    <span className="inline-flex items-center gap-2">
+      <ActorAvatarStack
+        actors={agents.map((agent) => ({
+          key: agent.id,
+          actor: { kind: "agent", name: agent.name, avatar: agent.avatar },
+        }))}
+        size="sm"
+      />
       <span className="whitespace-nowrap tabular-nums">{label}</span>
-    </>
+    </span>
   );
-  if (onOpen)
-    return (
-      <Button type="button" variant="link" size="xs" onClick={onOpen}>
-        {summary}
-      </Button>
-    );
   return (
     <Popover open={mode !== "closed"} onOpenChange={(open) => setMode(open ? "pinned" : "closed")}>
       <PopoverTrigger asChild>
@@ -124,6 +79,7 @@ export function HeaderActivity({
           variant="ghost"
           size="sm"
           aria-label={label}
+          data-workspace-agent-activity
           // oxlint-disable-next-line shadcn/no-restyle -- Extend only the touch hit area, never the original compact button background.
           className="relative after:absolute after:inset-x-0 after:inset-y-0 [@media(pointer:coarse)]:after:-inset-y-2"
           onClick={(event) => {
@@ -139,16 +95,16 @@ export function HeaderActivity({
           }}
         >
           {summary}
-          <ChevronUp aria-hidden="true" data-icon="inline-end" />
+          <ChevronDown aria-hidden="true" data-icon="inline-end" />
         </Button>
       </PopoverTrigger>
       <PopoverContent
         variant="reference"
-        side="top"
+        side="bottom"
         align="start"
         collisionPadding={12}
         className="max-h-(--radix-popover-content-available-height) w-96"
-        aria-label={thread ? "Agents in this thread" : "Agents in this conversation"}
+        aria-label="Agents working"
         onPointerEnter={enter}
         onFocusCapture={() => setMode("pinned")}
         onPointerLeave={(event) => {

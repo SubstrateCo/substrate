@@ -2,7 +2,6 @@ import { Fragment, useRef, type ReactNode, type RefObject } from "react";
 
 import type { MessageAction } from "./message-actions";
 import type { Message as ApiMessage } from "@/api/messaging/requests";
-import { ThreadWorkingSummary } from "@/components/agent-work/conversation/header-activity";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { badgeCount } from "@/components/feedback/badges/badge-count";
@@ -43,7 +42,7 @@ export function MessageToolbar({
     <div
       role="group"
       aria-label="Message actions"
-      className="absolute -top-5 right-4 z-10 flex w-fit items-center gap-0.5 rounded-lg border bg-popover p-0.5 text-popover-foreground opacity-0 shadow-raised transition-opacity duration-100 group-[:hover]/message:opacity-100 group-has-focus-visible/message:opacity-100 has-data-[state=open]:opacity-100 motion-reduce:transition-none max-md:max-w-full max-md:flex-wrap pointer-coarse:hidden"
+      className="absolute -top-5 right-4 z-10 flex w-fit items-center gap-0.5 rounded-lg border bg-popover p-0.5 text-popover-foreground opacity-0 shadow-raised transition-opacity duration-100 group-has-focus-visible/message:opacity-100 group-[:hover]/message:opacity-100 has-data-[state=open]:opacity-100 motion-reduce:transition-none max-md:max-w-full max-md:flex-wrap pointer-coarse:hidden"
     >
       {canReact &&
         quickReactions.map(({ emoji, name }) => {
@@ -102,10 +101,7 @@ export function MessageReactions({
   onViewAll: (emoji: string, trigger: HTMLButtonElement | null) => void;
 }) {
   const replies = onThread ? message.replyCount : 0;
-  if (!message.reactions.length && !replies)
-    return onThread ? (
-      <ThreadWorkingSummary threadId={message.id} onOpen={() => onThread(message.id)} />
-    ) : null;
+  if (!message.reactions.length && !replies) return null;
   return (
     <div className="mt-1 flex flex-wrap items-center gap-1">
       {message.reactions.map((reaction) => (
@@ -136,26 +132,20 @@ export function MessageRepliesLink({
   unreadReplies?: number;
 }) {
   const replies = message.replyCount;
+  if (!replies) return null;
   const repliesLabel = `${replies} ${replies === 1 ? "reply" : "replies"}`;
   return (
-    <>
-      {replies > 0 && (
-        <Button
-          type="button"
-          size="xs"
-          variant="link"
-          aria-label={unreadReplies ? `${repliesLabel}, ${unreadReplies} new` : undefined}
-          onClick={() => onThread(message.id)}
-        >
-          <MessageSquare aria-hidden="true" />
-          <span className="tabular-nums">{repliesLabel}</span>
-          {!!unreadReplies && (
-            <CountBadge aria-hidden>{`${badgeCount(unreadReplies)} new`}</CountBadge>
-          )}
-        </Button>
-      )}
-      <ThreadWorkingSummary threadId={message.id} onOpen={() => onThread(message.id)} />
-    </>
+    <Button
+      type="button"
+      size="xs"
+      variant="link"
+      aria-label={unreadReplies ? `${repliesLabel}, ${unreadReplies} new` : undefined}
+      onClick={() => onThread(message.id)}
+    >
+      <MessageSquare aria-hidden="true" />
+      <span className="tabular-nums">{repliesLabel}</span>
+      {!!unreadReplies && <CountBadge aria-hidden>{`${badgeCount(unreadReplies)} new`}</CountBadge>}
+    </Button>
   );
 }
 
