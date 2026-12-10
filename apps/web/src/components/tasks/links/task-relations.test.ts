@@ -75,6 +75,21 @@ test("a task's descendants are its subtasks at every depth, not its siblings or 
   expect([...descendantIds(tasks, "grandchild")]).toEqual([]);
 });
 
+test("task move choices inspect parents once, even for a deeply nested task tree", () => {
+  let parentsRead = 0;
+  const tasks = Array.from({ length: 2_000 }, (_, index) => ({
+    ...task(`task-${index}`),
+    get parentTaskEntityId() {
+      parentsRead++;
+      return index ? `task-${index - 1}` : null;
+    },
+  }));
+  const descendants = descendantIds(tasks, "task-0");
+  expect(descendants).toEqual(new Set(tasks.slice(1).map((task) => task.entityId)));
+  console.log(JSON.stringify({ taskDescendants: { parentsRead } }));
+  expect(parentsRead).toBeLessThanOrEqual(tasks.length);
+});
+
 test("only open tasks with an open blocker are blocked, and the filter keeps only them", () => {
   const tasks = [task("open"), task("done", "completed"), task("free"), task("unblocked")];
   const links = [

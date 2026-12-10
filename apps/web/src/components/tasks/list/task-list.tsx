@@ -17,6 +17,7 @@ import {
   defaultTaskFilters,
   filterTasks,
   hasActiveFilters,
+  taskAssignees,
   type TaskFilters,
   type TaskView,
 } from "./task-filters";
@@ -138,9 +139,7 @@ export function TaskList({
   // Archived tasks have their own tab and read. They still name parents and block linked tasks.
   const liveTasks = detail.tasks.filter((task) => !isArchivedTask(task));
   const { archivedCount } = detail;
-  const assignees = detail.actors.filter((actor) =>
-    liveTasks.some((task) => task.assigneeActorEntityId === actor.entityId),
-  );
+  const assignees = taskAssignees(detail.actors, liveTasks);
   const filtered = hasActiveFilters(filters);
   const blocked = blockedTaskIds(detail.links, detail.tasks);
   const tasks = filterTasks(liveTasks, filters, blocked);

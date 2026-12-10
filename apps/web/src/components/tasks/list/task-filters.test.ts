@@ -4,6 +4,7 @@ import {
   clearedFilters,
   filterTasks,
   hasActiveFilters,
+  taskAssignees,
   taskFilterValue,
   withTaskFilterValue,
 } from "./task-filters";
@@ -31,6 +32,32 @@ const tasks = [
   task("Plan beta", { priority: "high", dueDate: "2026-11-10" }),
 ];
 const titles = (list: Task[]) => list.map((item) => item.title);
+
+test("task assignee choices inspect each task once rather than once per workspace actor", () => {
+  const actors = Array.from({ length: 1_000 }, (_, index) => ({ entityId: `actor-${index}` }));
+  let assignmentsRead = 0;
+  const tasks = Array.from({ length: 2_000 }, () => ({
+    get assigneeActorEntityId() {
+      assignmentsRead++;
+      return actors.at(-1)!.entityId;
+    },
+  }));
+  expect(taskAssignees(actors, tasks)).toEqual([actors.at(-1)!]);
+  console.log(JSON.stringify({ taskAssignees: { assignmentsRead } }));
+  expect(assignmentsRead).toBeLessThanOrEqual(tasks.length);
+});
+
+test("task assignee choices retain actor order and exclude unassigned and unavailable actors", () => {
+  const actors = [{ entityId: "b" }, { entityId: "unused" }, { entityId: "a" }];
+  expect(
+    taskAssignees(actors, [
+      task("A", { assigneeActorEntityId: "a" }),
+      task("B", { assigneeActorEntityId: "b" }),
+      task("Former", { assigneeActorEntityId: "former" }),
+      task("Unassigned"),
+    ]),
+  ).toEqual([actors[0]!, actors[2]!]);
+});
 
 test("text filter matches titles without regard to case", () => {
   expect(titles(filterTasks(tasks, { ...defaultTaskFilters, query: "  LAUNCH " }))).toEqual([
