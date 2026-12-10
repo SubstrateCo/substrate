@@ -3,6 +3,7 @@ import {
   type ScreenNotificationEvent,
 } from "@substrate/contracts/desktop/screen-notifications-ipc";
 
+import type { DiagnosticLog } from "../../app/diagnostic-log.ts";
 import { emitToRenderer } from "../../transport/realtime/events.ts";
 import { overlayBounds } from "./bounds.ts";
 import {
@@ -14,15 +15,19 @@ import {
 
 const overlayHideDelayMs = 250;
 const displayChangeDebounceMs = 500;
+const rendererReadyTimeoutMs = 10_000;
 
 export function createOverlayWindow(options: {
   rendererURL: string;
   partition: string;
   preload: string;
   production: boolean;
+  diagnostic: DiagnosticLog;
 }) {
   let window: BrowserWindow | undefined;
   let wanted = false;
+  let rendererReady = false;
+  let readyTimer: ReturnType<typeof setTimeout> | undefined;
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
   let recreateTimer: ReturnType<typeof setTimeout> | undefined;
   const live = () => (window && !window.isDestroyed() ? window : undefined);
@@ -34,6 +39,14 @@ export function createOverlayWindow(options: {
   function place(target: BrowserWindow) {
     const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
     target.setBounds(overlayBounds(display.workArea));
+  }
+
+  function showReady() {
+    const target = live();
+    if (!target || !wanted || !rendererReady) return;
+    if (target.isVisible()) return;
+    place(target);
+    target.showInactive();
   }
 
   function create() {
@@ -85,7 +98,53 @@ export function createOverlayWindow(options: {
     contents.on("will-redirect", (event) => event.preventDefault());
     contents.on("will-attach-webview", (event) => event.preventDefault());
     window = created;
-    void created.loadURL(`${options.rendererURL}/overlay.html`).catch(console.error);
+    rendererReady = false;
+    let loaded = false;
+    function fail(reason: string, detail?: string) {
+      if (live() !== created) return;
+      const fields = {
+        reason,
+        url: contents.getURL(),
+        loaded,
+        rendererReady,
+        detail: detail ?? null,
+      };
+      options.diagnostic("overlay-failed", fields);
+      console.error("Screen notification overlay failed", fields);
+      created.destroy();
+    }
+    function waitForReady() {
+      if (live() !== created) return;
+      rendererReady = false;
+      loaded = false;
+      if (created.isVisible()) created.hide();
+      clearTimeout(readyTimer);
+      readyTimer = setTimeout(() => fail("Renderer readiness timed out"), rendererReadyTimeoutMs);
+    }
+    created.on("closed", () => {
+      if (window !== created) return;
+      clearTimeout(readyTimer);
+      readyTimer = undefined;
+      rendererReady = false;
+      window = undefined;
+    });
+    contents.on("did-start-navigation", (_event, _url, inPlace, isMainFrame) => {
+      if (isMainFrame && !inPlace) waitForReady();
+    });
+    contents.on("did-finish-load", () => {
+      loaded = true;
+    });
+    contents.on("did-fail-load", (_event, code, description, url, isMainFrame) => {
+      if (isMainFrame) fail("Main-frame load failed", `${description} (${code}): ${url}`);
+    });
+    contents.on("render-process-gone", (_event, details) =>
+      fail("Renderer exited", `${details.reason} (${details.exitCode})`),
+    );
+    waitForReady();
+    options.diagnostic("overlay-loading", { url: `${options.rendererURL}/overlay.html` });
+    void created
+      .loadURL(`${options.rendererURL}/overlay.html`)
+      .catch((error) => fail("Load rejected", String(error)));
     return created;
   }
 
@@ -93,10 +152,8 @@ export function createOverlayWindow(options: {
     clearTimeout(hideTimer);
     hideTimer = undefined;
     wanted = true;
-    const target = live() ?? create();
-    if (target.isVisible()) return;
-    place(target);
-    target.showInactive();
+    if (!live()) create();
+    showReady();
   }
 
   // Close the overlay when it has no cards: a hidden window keeps a renderer process (about
@@ -121,11 +178,7 @@ export function createOverlayWindow(options: {
       recreateTimer = undefined;
       if (!window) return;
       live()?.destroy();
-      const created = create();
-      if (wanted) {
-        place(created);
-        created.showInactive();
-      }
+      create();
     }, displayChangeDebounceMs);
   }
 
@@ -144,6 +197,15 @@ export function createOverlayWindow(options: {
       window = undefined;
     },
     webContents: () => live()?.webContents,
+    ready() {
+      const target = live();
+      if (!target) return;
+      clearTimeout(readyTimer);
+      readyTimer = undefined;
+      rendererReady = true;
+      options.diagnostic("overlay-ready", { url: target.webContents.getURL() });
+      showReady();
+    },
     emit(event: ScreenNotificationEvent) {
       if (event.type === "remove") ignoreMouse();
       emitToRenderer(live(), eventChannel, event, options.rendererURL);
@@ -152,7 +214,7 @@ export function createOverlayWindow(options: {
     hide,
     setInteractive(value: boolean) {
       const target = live();
-      if (!target) return;
+      if (!target || !rendererReady) return;
       if (value) target.setIgnoreMouseEvents(false);
       else ignoreMouse(target);
     },

@@ -1,6 +1,7 @@
 import { handleBridge } from "@substrate/contracts/desktop/ipc";
 import { channel, methods } from "@substrate/contracts/desktop/screen-notifications-ipc";
 
+import { createDiagnosticLog } from "../app/diagnostic-log.ts";
 import { createOverlayWindow } from "../shell/overlay/window.ts";
 import { trustedSender } from "../shell/trusted-sender.ts";
 import { createReminderStore } from "./reminder-store.ts";
@@ -16,11 +17,17 @@ export function setupScreenNotifications(options: {
   userData: string;
   onWake(): void;
 }) {
-  const overlay = createOverlayWindow(options);
+  const overlay = createOverlayWindow({
+    ...options,
+    diagnostic: createDiagnosticLog(join(options.userData, "screen-notifications.log")),
+  });
   const center = createScreenNotificationCenter({ sink: overlay });
   const store = createReminderStore(join(options.userData, "screen-notifications.json"));
   const dispatch = handleBridge(channel, methods, {
-    ready: () => center.list(),
+    ready: () => {
+      overlay.ready();
+      return center.list();
+    },
     act: ({ id, action }) => center.act(id, action),
     setInteractive: (value) => overlay.setInteractive(value),
   });
