@@ -6,7 +6,7 @@ import type { SteerReport } from "../ports.ts";
 import { envelopeItems, localTime, renderEnvelope } from "../turns/envelope.ts";
 import type { LiveTurn, RuntimeContext } from "./context.ts";
 import type { InputReceipts } from "./input-receipts.ts";
-import { scopedMemory } from "./memory/memory.ts";
+import { createScopedMemory } from "./memory/memory.ts";
 import { inaccessibleItems, sourceRequest } from "./source-check.ts";
 import { errorCode, type TurnExecutor } from "./turn-executor.ts";
 
@@ -88,6 +88,7 @@ export function createSteering(
         await reportSteer(state, item.id, "inaccessible");
         continue;
       }
+      const scopedMemory = createScopedMemory(context, state.userAgentId);
       const text = renderEnvelope({
         time: new Date(context.now()).toISOString(),
         local: localTime(context.now()),
@@ -98,9 +99,7 @@ export function createSteering(
         items:
           state.session.kind === "memory"
             ? rendered
-            : await Promise.all(
-                rendered.map((entry) => scopedMemory(context, state.userAgentId, item, entry)),
-              ),
+            : await Promise.all(rendered.map((entry) => scopedMemory(item, entry))),
         resume: null,
       });
       if (await steerInput(state, item.id, text))

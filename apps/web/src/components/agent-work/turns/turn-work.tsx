@@ -12,12 +12,12 @@ import type { TurnVisibilityChange } from "../conversation/turn-visibility";
 import { useStopTurn } from "./use-stop-turn";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { toneText } from "@/components/feedback/badges/tag-styles";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { MessageCard, MessageCardBody } from "@/components/messaging/messages/message-card";
 import { Button } from "@/components/ui/button";
-import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
 import { useVisibilityReport } from "@/hooks/use-visibility-report";
@@ -31,7 +31,7 @@ import {
 } from "@/lib/agent-work/status";
 import { useDiscardItem, useResendItem, useSendNow } from "@/queries/agent-work/mutations";
 import { cn } from "cn";
-import { Check, CircleAlert, Clock, Square, TriangleAlert, X } from "lucide-react";
+import { Check, CircleAlert, Clock, ScrollText, Square, TriangleAlert, X } from "lucide-react";
 import { toast } from "sonner";
 
 type TurnProps = {
@@ -66,16 +66,19 @@ function LiveTurnStatus({ turn, openRequest, onTranscript, onVisibilityChange }:
   return (
     <span ref={ref} data-turn-status={turn.id} className="flex min-w-0 flex-1">
       <span className="flex max-w-full min-w-0 flex-1 items-center gap-1">
-        <ActionTooltip label="Open transcript">
-          <Pressable
-            onClick={() => onTranscript(turn.id)}
-            className="group/status flex max-w-full min-w-0 items-center gap-1.5 rounded-md px-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-          >
-            <ToneIcon tone={tone} />
-            <span className={cn("truncate tabular-nums", toneText[tone])}>{label}</span>
-            <span className="sr-only">Open transcript</span>
-          </Pressable>
-        </ActionTooltip>
+        <span className="flex min-w-0 items-center gap-1.5 px-1 text-xs text-muted-foreground">
+          <ToneIcon tone={tone} />
+          <span className={cn("truncate tabular-nums", toneText[tone])}>{label}</span>
+        </span>
+        <IconAction
+          label="Open transcript"
+          size="icon-xs"
+          // oxlint-disable-next-line shadcn/no-restyle -- Match the adjacent Stop action's touch target without enlarging desktop bylines.
+          className="[@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+          onClick={() => onTranscript(turn.id)}
+        >
+          <ScrollText aria-hidden="true" />
+        </IconAction>
         {(onStop || stopping) && (
           <ActionTooltip label="Stop run">
             <PendingButton

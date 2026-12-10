@@ -1,5 +1,9 @@
 import { atLeast, permissionVerbs, type PermissionLevel } from "@substrate/contracts/access/levels";
-import { fileNameFormSchema, type LibraryRecord } from "@substrate/contracts/files/library";
+import {
+  fileNameFormSchema,
+  filePreviewKind,
+  type LibraryRecord,
+} from "@substrate/contracts/files/library";
 
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -70,8 +74,12 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
   const client = useQueryClient();
   const [dialog, setDialog] = useState<"rename" | "move" | "delete" | "share" | null>(null);
   const mutations = useFileLibraryMutations(organizationId);
+  const previewKind = filePreviewKind(record.contentType);
   const preview = useQuery(
-    filePreviewOptions(organizationId, record.entityType === "file" ? record.entityId : undefined),
+    filePreviewOptions(
+      organizationId,
+      record.entityType === "file" && previewKind === "text" ? record.entityId : undefined,
+    ),
   );
   const access = useQuery({
     queryKey: [...queryKeys.fileLibrary(organizationId), "access", record.entityId],
@@ -139,7 +147,11 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
         {file ? (
           <RecordSection title="Preview">
             <ResourceBoundary
-              state={resourceState(preview)}
+              state={resourceState(
+                previewKind === "text"
+                  ? preview
+                  : { data: { text: null, truncated: false, image: previewKind === "image" } },
+              )}
               name="preview"
               onRetry={() => void preview.refetch()}
             >

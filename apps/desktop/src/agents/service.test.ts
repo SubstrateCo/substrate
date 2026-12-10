@@ -527,6 +527,32 @@ test("agent work reuses the verified session until a session, access or organiza
   expect(f.memberChecks()).toBe(5);
 });
 
+test("a reconnect refreshes agent settings once before reconciling work", async () => {
+  let reads = 0;
+  const f = await serviceFixture({
+    async openStore(path, migrationsDirectory) {
+      const store = await AgentWorkStore.open(path, migrationsDirectory);
+      const read = store.nativeSessions.openForAgent;
+      store.nativeSessions.openForAgent = (...args) => {
+        reads++;
+        return read(...args);
+      };
+      return store;
+    },
+  });
+  f.homeAgentsIn("org-1");
+  f.service.start();
+  await f.service.call("homedAgents");
+  await flush();
+  const before = reads;
+  const reconciles = f.syncedOrganizations.length;
+  f.service.onRealtime({ version: 1, type: "ready" });
+  await f.service.call("homedAgents");
+  await flush();
+  expect(f.syncedOrganizations.length).toBe(reconciles + 1);
+  expect(reads - before).toBe(1);
+});
+
 test("confirmed session denial blocks access to the previous local runtime", async () => {
   const f = await serviceFixture();
   f.service.start();

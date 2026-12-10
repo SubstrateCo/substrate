@@ -67,38 +67,51 @@ export async function memoryChanges(
   return blocks.length ? blocks.join("\n") : null;
 }
 
-export async function scopedMemory(
+/** One lazy memory snapshot for an initial envelope, or the entries of one steered item. */
+export function createScopedMemory(
   context: Pick<RuntimeContext, "organizationId" | "now"> & {
     store: Pick<RuntimeContext["store"], "memories">;
   },
   agentId: string,
+) {
+  let loaded: Promise<MemoryEntry[]> | undefined;
+  return async (source: HostItem, item: EnvelopeItem) => {
+    const ref = source.sourceRef;
+    const subscriptionId = "subscriptionId" in ref ? ref.subscriptionId : undefined;
+    const routineId = "routineId" in ref ? ref.routineId : undefined;
+    if (!subscriptionId && !routineId && ref.source !== "subscription_review") return item;
+    const entries = await (loaded ??= context.store.memories.list(
+      context.organizationId,
+      agentId,
+      undefined,
+      context.now(),
+    ));
+    const keys =
+      ref.source === "subscription_review"
+        ? [
+            ...new Set(
+              entries.flatMap((entry) =>
+                entry.scope.kind === "subscription" ? [entry.scope.id] : [],
+              ),
+            ),
+          ]
+        : [subscriptionId ?? routineId!];
+    const kind = routineId ? "routine" : "subscription";
+    const blocks = keys.map((id) => {
+      const matching = entries.filter(
+        (entry) => entry.scope.kind === kind && entry.scope.id === id,
+      );
+      return scopedMemoryBlock(kind, id, matching);
+    });
+    return { ...item, body: [item.body, ...blocks].join("\n") };
+  };
+}
+
+export function scopedMemory(
+  context: Parameters<typeof createScopedMemory>[0],
+  agentId: string,
   source: HostItem,
   item: EnvelopeItem,
 ) {
-  const ref = source.sourceRef;
-  const subscriptionId = "subscriptionId" in ref ? ref.subscriptionId : undefined;
-  const routineId = "routineId" in ref ? ref.routineId : undefined;
-  if (!subscriptionId && !routineId && ref.source !== "subscription_review") return item;
-  const entries = await context.store.memories.list(
-    context.organizationId,
-    agentId,
-    undefined,
-    context.now(),
-  );
-  const keys =
-    ref.source === "subscription_review"
-      ? [
-          ...new Set(
-            entries.flatMap((entry) =>
-              entry.scope.kind === "subscription" ? [entry.scope.id] : [],
-            ),
-          ),
-        ]
-      : [subscriptionId ?? routineId!];
-  const kind = routineId ? "routine" : "subscription";
-  const blocks = keys.map((id) => {
-    const matching = entries.filter((entry) => entry.scope.kind === kind && entry.scope.id === id);
-    return scopedMemoryBlock(kind, id, matching);
-  });
-  return { ...item, body: [item.body, ...blocks].join("\n") };
+  return createScopedMemory(context, agentId)(source, item);
 }

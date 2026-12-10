@@ -25,7 +25,7 @@ test("claimed work keeps one accessible control as a reply moves it into a threa
   const activity = user.page.getByRole("button", { name: "1 working", exact: true });
   await expect(activity).toHaveCount(0);
   const pending = user.page.getByRole("dialog", {
-    name: "Agents in this conversation",
+    name: "Agents working",
     exact: true,
   });
   const headers = { "x-substrate-installation": agent.installationId };
@@ -48,13 +48,13 @@ test("claimed work keeps one accessible control as a reply moves it into a threa
     })
     .toBe(true);
   await activity.click();
-  await expect(pending.getByRole("button", { name: /^Starting/ })).toBeVisible();
+  await expect(pending.getByText(/^Starting/)).toBeVisible();
   const started = await account.request.post(`/api/v1/agent-work/host/turns/${turn!.id}/start`, {
     headers,
     data: { ...device, attempt: turn!.attempt },
   });
   expect(started.ok()).toBe(true);
-  await expect(pending.getByRole("button", { name: /^Working ·/ })).toBeVisible();
+  await expect(pending.getByText(/^Working ·/)).toBeVisible();
   const progress = await account.request.post(
     `/api/v1/agent-work/host/turns/${turn!.id}/progress`,
     {
@@ -83,8 +83,8 @@ test("claimed work keeps one accessible control as a reply moves it into a threa
       to: { conversationId: channel.id, threadId: source.id },
     },
   );
-  // The reply is in the source's thread, so the work leaves the channel's top level.
-  await expect(pending).toHaveCount(0);
+  // Moving work into a thread must not remove or duplicate its workspace control.
+  await expect(pending.getByRole("button", { name: "Stop run", exact: true })).toBeVisible();
   await expect(activity).toHaveCount(1);
   await visit(user, channel.id, "/messages", { messageId: source.id });
   await expect(
@@ -97,7 +97,7 @@ test("claimed work keeps one accessible control as a reply moves it into a threa
   await activity.click();
   await expect(
     user.page
-      .getByRole("dialog", { name: "Agents in this thread", exact: true })
+      .getByRole("dialog", { name: "Agents working", exact: true })
       .getByRole("button", { name: "Stop run", exact: true }),
   ).toBeVisible();
 });

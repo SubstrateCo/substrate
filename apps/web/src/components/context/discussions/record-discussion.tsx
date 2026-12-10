@@ -16,7 +16,7 @@ import { messageLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { useRecordDiscussion } from "@/queries/context/link-mutations";
 import { recordDiscussionOptions } from "@/queries/context/links";
-import { messagesQueryOptions } from "@/queries/messaging/options";
+import { discussionPreviewOptions } from "@/queries/messaging/options";
 import { ArrowUpRight, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
 
@@ -43,7 +43,7 @@ export function RecordDiscussion({
   });
   const conversationId = lookup.data?.conversationId ?? null;
   const messages = useQuery({
-    ...messagesQueryOptions(organizationId, conversationId),
+    ...discussionPreviewOptions(organizationId, conversationId),
     enabled: visible,
   });
   const lookingUp = lookup.isPending;

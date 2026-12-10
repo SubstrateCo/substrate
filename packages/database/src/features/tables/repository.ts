@@ -328,7 +328,7 @@ function tableOperations(ctx: RepositoryContext) {
         requestFingerprint(input),
       );
       if (previous) return { tableId: previous };
-      const before = await repo.get(input.tableId);
+      const before = await containerGrants(tx.db, scope.organizationId, input.tableId);
       await changePermission(tx, access, {
         actorEntityId: input.actorEntityId,
         level: input.level ?? undefined,
@@ -337,7 +337,7 @@ function tableOperations(ctx: RepositoryContext) {
         input.tableId,
         input.requestId,
         input.level ? "shared" : "unshared",
-        before.members,
+        before,
         {
           actorEntityId: input.actorEntityId,
           level: input.level,

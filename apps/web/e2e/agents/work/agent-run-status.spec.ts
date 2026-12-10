@@ -10,7 +10,7 @@ import { localAgentWork } from "../../test-support/agents/local-agent-work";
 import { conversation, post, test, visit } from "../../test-support/fixtures";
 import { expect } from "@playwright/test";
 
-test("only the owner can open a live run's transcript or stop it from the working indicator", async ({
+test("the global indicator keeps owner-only transcript and stop controls across apps", async ({
   actors,
   client,
 }) => {
@@ -30,13 +30,15 @@ test("only the owner can open a live run's transcript or stop it from the workin
   });
   const user = await client(owner);
   await visit(user, channel.id);
+  await user.page.goto("/settings/user");
   await user.page.getByRole("button", { name: "1 working", exact: true }).click();
   const activity = user.page.getByRole("dialog", {
-    name: "Agents in this conversation",
+    name: "Agents working",
     exact: true,
   });
-  await activity.getByRole("button", { name: /Working ·/ }).click();
-  const transcript = user.page.getByRole("complementary", { name: "Agent transcript" });
+  await expect(activity.getByRole("button", { name: /^Working ·/ })).toHaveCount(0);
+  await activity.getByRole("button", { name: "Open transcript", exact: true }).click();
+  const transcript = user.page.getByRole("dialog", { name: "Agent transcript" });
   await expect(transcript.getByText("The transcript is on another desktop")).toBeVisible();
   await user.page.getByRole("button", { name: "Close transcript", exact: true }).click();
 
@@ -44,13 +46,14 @@ test("only the owner can open a live run's transcript or stop it from the workin
   await visit(member, channel.id);
   await member.page.getByRole("button", { name: "1 working", exact: true }).click();
   const shared = member.page.getByRole("dialog", {
-    name: "Agents in this conversation",
+    name: "Agents working",
     exact: true,
   });
   await expect(shared.getByText(agent.name, { exact: true })).toBeVisible();
   await expect(shared.getByRole("button", { name: "Stop run", exact: true })).toHaveCount(0);
   await expect(shared.getByRole("button", { name: /Open transcript/ })).toHaveCount(0);
 
+  await user.page.goto("/tasks");
   await user.page.getByRole("button", { name: "1 working", exact: true }).click();
   const stop = activity.getByRole("button", { name: "Stop run", exact: true });
   await stop.click();
@@ -77,7 +80,7 @@ test("a queued run becomes quiet without leaving a live control in the conversat
   const active = user.page.getByRole("button", { name: "1 working", exact: true });
   await expect(active).toHaveCount(0);
   const activity = user.page.getByRole("dialog", {
-    name: "Agents in this conversation",
+    name: "Agents working",
     exact: true,
   });
   const turn = await claimTurn(owner, agent, {
@@ -86,7 +89,7 @@ test("a queued run becomes quiet without leaving a live control in the conversat
     threadId: null,
   });
   await active.click();
-  await expect(activity.getByRole("button", { name: /Working ·/ })).toBeVisible();
+  await expect(activity.getByText(/Working ·/)).toBeVisible();
   await finishTurn(owner, turn, { status: "completed", outcome: "silent" });
   await expect(active).toHaveCount(0);
   await expect(user.page.getByText("Check the release notes.", { exact: false })).toBeVisible();

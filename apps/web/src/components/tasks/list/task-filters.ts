@@ -36,6 +36,15 @@ export function clearedFilters(filters: TaskFilters): TaskFilters {
   return { ...filters, query: "", assignee: "any", scope: "all", labelIds: [] };
 }
 
+/** The filter choices keep actor order, and include only people assigned to a listed task. */
+export function taskAssignees<T extends { entityId: string }>(
+  actors: readonly T[],
+  tasks: readonly Pick<Task, "assigneeActorEntityId">[],
+) {
+  const assigned = new Set(tasks.map((task) => task.assigneeActorEntityId));
+  return actors.filter((actor) => assigned.has(actor.entityId));
+}
+
 export type TaskFilterFieldId = "scope" | "assignee" | "labels";
 
 const scopes = ["active", "blocked"] as const;

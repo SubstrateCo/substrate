@@ -199,17 +199,22 @@ type ConfigurationDialog =
   | { kind: "deleteSkill"; skill: { id: string; name: string } }
   | { kind: "reset" };
 
-export function AgentConfiguration({
-  agentId,
-  harness,
-  section,
-  homeDevice,
-}: {
+type AgentConfigurationProps = {
   agentId: string;
   harness: HarnessKind;
   section: AgentSection;
   homeDevice: { name: string; current: boolean } | null;
-}) {
+};
+
+export function AgentConfiguration(props: AgentConfigurationProps) {
+  return props.section === "skills" ? (
+    <AgentSkillsConfiguration {...props} />
+  ) : (
+    <McpConnections agentId={props.agentId} homeDevice={props.homeDevice} />
+  );
+}
+
+function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigurationProps) {
   const { userId, organizationId } = useWorkspaceScope();
   const local = localAgentConfiguration(
     userId,
@@ -327,156 +332,151 @@ export function AgentConfiguration({
   }
   return (
     <div ref={container} tabIndex={-1}>
-      {section === "skills" ? (
-        <Tabs
-          value={view}
-          onValueChange={(value) => {
-            if (value === "installed" || value === "discover" || value === "updates")
-              setView(value);
-          }}
-        >
-          <div className="border-b pb-1">
-            <TabsList variant="line" aria-label="Skills views">
-              <TabsTrigger value="installed">Installed</TabsTrigger>
-              <TabsTrigger value="discover">Browse skills</TabsTrigger>
-              <TabsTrigger value="updates">Updates</TabsTrigger>
-            </TabsList>
-          </div>
-          <TabsContent value={view}>
-            <div className="grid min-w-0 gap-6 pt-6">
-              {view === "installed" && (
-                <ConfigurationStatus
-                  available={available}
-                  homeDeviceName={homeDevice?.name}
-                  section={section}
-                  pending={configuration.isPending}
-                  error={configuration.error}
-                  onRetry={() => void configuration.refetch()}
-                />
-              )}
-              <CatalogSkills
-                agentId={agentId}
-                harness={harness}
+      <Tabs
+        value={view}
+        onValueChange={(value) => {
+          if (value === "installed" || value === "discover" || value === "updates") setView(value);
+        }}
+      >
+        <div className="border-b pb-1">
+          <TabsList variant="line" aria-label="Skills views">
+            <TabsTrigger value="installed">Installed</TabsTrigger>
+            <TabsTrigger value="discover">Browse skills</TabsTrigger>
+            <TabsTrigger value="updates">Updates</TabsTrigger>
+          </TabsList>
+        </div>
+        <TabsContent value={view}>
+          <div className="grid min-w-0 gap-6 pt-6">
+            {view === "installed" && (
+              <ConfigurationStatus
                 available={available}
-                packages={packages}
-                view={view}
-                onBrowse={() => setView("discover")}
+                homeDeviceName={homeDevice?.name}
+                section="skills"
+                pending={configuration.isPending}
+                error={configuration.error}
+                onRetry={() => void configuration.refetch()}
               />
-              {view === "installed" && !!configuration.data && (
-                <SettingsSection
-                  title="Custom skills"
-                  description="Written by you, for this agent."
-                  actions={
-                    <>
-                      <IconAction
-                        label="Read the agent’s files again"
-                        type="button"
-                        disabled={!available || fetching}
-                        onClick={() => void configuration.refetch()}
-                      >
-                        <RefreshCw className={fetching ? "motion-safe:animate-spin" : ""} />
-                      </IconAction>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={!available || fetching}
-                        onClick={() => open({ kind: "editSkill" })}
-                      >
-                        <Plus /> New skill
-                      </Button>
-                    </>
-                  }
-                >
-                  {(skills.length > 5 || !!query.trim()) && (
-                    <ConfigurationSearch
-                      label="custom skills"
-                      count={skills.length}
-                      value={query}
-                      onChange={setQuery}
-                    />
-                  )}
-                  <ConfigurationList label="Custom skills">
-                    {shown.length ? (
-                      shown.map((item) => {
-                        const name = openingName(item);
-                        return (
-                          <CatalogRow
-                            key={item.id}
-                            name={name}
-                            mono
-                            detail={item.description}
-                            actions={
-                              <RowActions label={`Actions for ${name}`}>
-                                <RowAction
-                                  label={`Edit ${name}`}
-                                  disabled={remove.isPending}
-                                  onClick={() => open({ kind: "editSkill", id: item.id })}
-                                >
-                                  <Pencil />
-                                </RowAction>
-                                <RowAction
-                                  label={`Delete ${name}`}
-                                  destructive
-                                  disabled={remove.isPending}
-                                  onClick={() =>
-                                    open({ kind: "deleteSkill", skill: { id: item.id, name } })
-                                  }
-                                >
-                                  <Trash2 />
-                                </RowAction>
-                              </RowActions>
-                            }
-                          />
-                        );
-                      })
-                    ) : (
-                      <li className="px-3 py-2.5 text-center text-sm text-muted-foreground">
-                        {query.trim() ? "No skills match." : "No custom skills yet."}
-                      </li>
-                    )}
-                  </ConfigurationList>
-                </SettingsSection>
-              )}
-              {view === "installed" && (managedSkills.length > 0 || available) && (
-                <BuiltInGroup
-                  title="Substrate skills"
-                  description="Included with Substrate. Updated with the app."
-                  count={managedSkills.length}
-                  noun="skill"
-                >
-                  <div className="grid gap-4">
-                    <ConfigurationList label="Substrate skills">
-                      {managedSkills.map((skill) => (
+            )}
+            <CatalogSkills
+              agentId={agentId}
+              harness={harness}
+              available={available}
+              packages={packages}
+              view={view}
+              onBrowse={() => setView("discover")}
+            />
+            {view === "installed" && !!configuration.data && (
+              <SettingsSection
+                title="Custom skills"
+                description="Written by you, for this agent."
+                actions={
+                  <>
+                    <IconAction
+                      label="Read the agent’s files again"
+                      type="button"
+                      disabled={!available || fetching}
+                      onClick={() => void configuration.refetch()}
+                    >
+                      <RefreshCw className={fetching ? "motion-safe:animate-spin" : ""} />
+                    </IconAction>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={!available || fetching}
+                      onClick={() => open({ kind: "editSkill" })}
+                    >
+                      <Plus /> New skill
+                    </Button>
+                  </>
+                }
+              >
+                {(skills.length > 5 || !!query.trim()) && (
+                  <ConfigurationSearch
+                    label="custom skills"
+                    count={skills.length}
+                    value={query}
+                    onChange={setQuery}
+                  />
+                )}
+                <ConfigurationList label="Custom skills">
+                  {shown.length ? (
+                    shown.map((item) => {
+                      const name = openingName(item);
+                      return (
                         <CatalogRow
-                          key={skill.id}
-                          name={skill.name}
-                          detail={skill.description}
+                          key={item.id}
+                          name={name}
                           mono
+                          detail={item.description}
+                          actions={
+                            <RowActions label={`Actions for ${name}`}>
+                              <RowAction
+                                label={`Edit ${name}`}
+                                disabled={remove.isPending}
+                                onClick={() => open({ kind: "editSkill", id: item.id })}
+                              >
+                                <Pencil />
+                              </RowAction>
+                              <RowAction
+                                label={`Delete ${name}`}
+                                destructive
+                                disabled={remove.isPending}
+                                onClick={() =>
+                                  open({ kind: "deleteSkill", skill: { id: item.id, name } })
+                                }
+                              >
+                                <Trash2 />
+                              </RowAction>
+                            </RowActions>
+                          }
                         />
-                      ))}
-                    </ConfigurationList>
-                    <div className="flex justify-end">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={!available || reset.isPending}
-                        onClick={() => open({ kind: "reset" })}
-                      >
-                        <RotateCcw />
-                        Reset defaults
-                      </Button>
-                    </div>
+                      );
+                    })
+                  ) : (
+                    <li className="px-3 py-2.5 text-center text-sm text-muted-foreground">
+                      {query.trim() ? "No skills match." : "No custom skills yet."}
+                    </li>
+                  )}
+                </ConfigurationList>
+              </SettingsSection>
+            )}
+            {view === "installed" && (managedSkills.length > 0 || available) && (
+              <BuiltInGroup
+                title="Substrate skills"
+                description="Included with Substrate. Updated with the app."
+                count={managedSkills.length}
+                noun="skill"
+              >
+                <div className="grid gap-4">
+                  <ConfigurationList label="Substrate skills">
+                    {managedSkills.map((skill) => (
+                      <CatalogRow
+                        key={skill.id}
+                        name={skill.name}
+                        detail={skill.description}
+                        mono
+                      />
+                    ))}
+                  </ConfigurationList>
+                  <div className="flex justify-end">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={!available || reset.isPending}
+                      onClick={() => open({ kind: "reset" })}
+                    >
+                      <RotateCcw />
+                      Reset defaults
+                    </Button>
                   </div>
-                </BuiltInGroup>
-              )}
-            </div>
-          </TabsContent>
-        </Tabs>
-      ) : (
-        <McpConnections agentId={agentId} homeDevice={homeDevice} />
-      )}
+                </div>
+              </BuiltInGroup>
+            )}
+          </div>
+        </TabsContent>
+      </Tabs>
       {dialogs()}
     </div>
   );

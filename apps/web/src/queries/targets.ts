@@ -220,12 +220,20 @@ function historyTargets(
   if (!conversationId || threadId === undefined || (scope !== "messages" && !messageId))
     return [{ queryKey: queryKeys.conversationMessages(organizationId, conversationId) }];
   const timeline = { queryKey: queryKeys.messages(organizationId, conversationId) };
+  const preview = {
+    queryKey: queryKeys.discussionPreview(organizationId, conversationId),
+    withReactionMessage: threadId ?? undefined,
+  };
   if (threadId === null)
     return scope !== "messages" && messageId
-      ? [timeline, { queryKey: queryKeys.messages(organizationId, conversationId, messageId) }]
-      : [timeline];
+      ? [
+          timeline,
+          preview,
+          { queryKey: queryKeys.messages(organizationId, conversationId, messageId) },
+        ]
+      : [timeline, preview];
   const thread = { queryKey: queryKeys.messages(organizationId, conversationId, threadId) };
-  return scope === "messages" ? [thread, timeline] : [thread];
+  return scope === "messages" ? [thread, timeline, preview] : [thread, preview];
 }
 
 /**
@@ -244,6 +252,10 @@ function changedMessageTargets(
   const settled = scope === "settles";
   const rootId = threadId ?? messageId;
   return [
+    {
+      queryKey: queryKeys.discussionPreview(organizationId, conversationId),
+      withReactionMessage: rootId,
+    },
     {
       queryKey: queryKeys.conversationMessages(organizationId, conversationId),
       withReactionMessage: messageId,
@@ -277,6 +289,10 @@ export function reactionTargets(
   { messageId, threadId }: ChangeDetail,
 ): QueryTarget[] {
   return [
+    {
+      queryKey: queryKeys.discussionPreview(organizationId, conversationId),
+      withReactionMessage: messageId,
+    },
     {
       queryKey:
         threadId === undefined

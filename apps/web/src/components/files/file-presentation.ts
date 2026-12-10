@@ -1,4 +1,4 @@
-import type { LibraryRecord } from "@substrate/contracts/files/library";
+import { filePreviewKind, type LibraryRecord } from "@substrate/contracts/files/library";
 
 import { filesLink, recordLink } from "@/lib/navigation/record-links";
 import { File, FileText, Folder, Image } from "lucide-react";
@@ -22,9 +22,8 @@ export function fileIcon(record: LibraryRecord) {
 }
 
 /** The image types the server can render as a preview. */
-const thumbnailTypes = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 export function hasThumbnail(record: LibraryRecord) {
-  return record.entityType === "file" && thumbnailTypes.has(record.contentType ?? "");
+  return record.entityType === "file" && filePreviewKind(record.contentType) === "image";
 }
 
 const mediaLabels = {

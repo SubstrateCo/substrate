@@ -33,7 +33,7 @@ import {
   lt,
   sql,
 } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
+import { alias, type SelectedFieldsFlat } from "drizzle-orm/pg-core";
 
 interface QueryPage {
   limit?: number;
@@ -70,27 +70,40 @@ const olderThan = (before?: { at: string; id: string }) =>
     ? sql`(${entities.updatedAt}, ${entities.entityId}) < (${before.at}::timestamptz, ${before.id}::uuid)`
     : undefined;
 
-export async function queryTasks(
+export function queryTasks(ctx: RepositoryContext, input: TaskQueryInput) {
+  return queryTaskRows(ctx, input, taskColumns);
+}
+
+/** Task list fields, without the description read by the task's detail or export. */
+export function queryTaskSummaries(ctx: RepositoryContext, input: TaskQueryInput) {
+  const { description: _description, ...summary } = taskColumns;
+  return queryTaskRows(ctx, input, summary);
+}
+
+type TaskQueryInput = QueryPage & {
+  /** Omitted: tasks of every active project the reader can open. */
+  projectEntityId?: string;
+  /** Archived tasks are left out unless this asks for them. */
+  archived?: RecordArchiveFilter;
+  statuses?: TaskStatus[];
+  assigneeActorEntityId?: string;
+  parentTaskEntityId?: string | null;
+  priorities?: TaskPriority[];
+  /** Only tasks due before this day (YYYY-MM-DD). */
+  dueBefore?: string;
+  /** Only tasks due on or after this day (YYYY-MM-DD). */
+  dueFrom?: string;
+  /** Only tasks whose header changed at or after this time. */
+  updatedSince?: Date;
+  /** Only follow-up tasks created from this record. */
+  createdFromEntityId?: string;
+  afterEntityId?: string;
+};
+
+async function queryTaskRows<T extends SelectedFieldsFlat>(
   ctx: RepositoryContext,
-  input: QueryPage & {
-    /** Omitted: tasks of every active project the reader can open. */
-    projectEntityId?: string;
-    /** Archived tasks are left out unless this asks for them. */
-    archived?: RecordArchiveFilter;
-    statuses?: TaskStatus[];
-    assigneeActorEntityId?: string;
-    parentTaskEntityId?: string | null;
-    priorities?: TaskPriority[];
-    /** Only tasks due before this day (YYYY-MM-DD). */
-    dueBefore?: string;
-    /** Only tasks due on or after this day (YYYY-MM-DD). */
-    dueFrom?: string;
-    /** Only tasks whose header changed at or after this time. */
-    updatedSince?: Date;
-    /** Only follow-up tasks created from this record. */
-    createdFromEntityId?: string;
-    afterEntityId?: string;
-  },
+  input: TaskQueryInput,
+  columns: T,
 ) {
   if (input.projectEntityId)
     await ctx.requireAccess(input.projectEntityId, "view", { type: "project" });
@@ -130,7 +143,7 @@ export async function queryTasks(
   const query = joinActorAccount(
     ctx.db
       .select({
-        task: taskColumns,
+        task: columns,
         assignee: assigneeColumns,
         projectName: projectHeader.title,
         labels: appliedTaskLabels,
@@ -185,6 +198,39 @@ export async function queryTasks(
   return input.limit === undefined ? query : query.limit(input.limit);
 }
 
+function taskSourceQuery(ctx: RepositoryContext, identity: SessionIdentity, taskId: string) {
+  const { db, scope } = ctx;
+  const references = and(
+    eq(messageEntityReferences.organizationId, scope.organizationId),
+    eq(messageEntityReferences.entityId, taskId),
+    inArray(messageEntityReferences.conversationId, visibleConversationIds(db, identity)),
+  );
+  return db
+    .select({
+      message: sql<{
+        id: string;
+        conversationId: string;
+        threadId: string | null;
+      }>`json_build_object('id', ${messagingMessages.id},
+        'conversationId', ${messagingMessages.conversationId}, 'threadId', ${messagingMessages.threadId})`,
+    })
+    .from(messageEntityReferences)
+    .innerJoin(messagingMessages, eq(messagingMessages.id, messageEntityReferences.messageId))
+    .where(and(references, eq(messageEntityReferences.purpose, "source")))
+    .orderBy(asc(messageEntityReferences.createdAt))
+    .limit(1);
+}
+
+/** The first visible source of a task whose access the caller already checked. */
+export async function queryTaskSource(
+  ctx: RepositoryContext,
+  identity: SessionIdentity,
+  taskId: string,
+) {
+  const [row] = await taskSourceQuery(ctx, identity, taskId);
+  return row?.message;
+}
+
 export async function queryTaskDetail(
   ctx: RepositoryContext,
   identity: SessionIdentity,
@@ -214,21 +260,7 @@ export async function queryTaskDetail(
         eq(messagingConversations.subjectEntityId, tasks.entityId),
       ),
     );
-  const references = and(
-    eq(messageEntityReferences.organizationId, scope.organizationId),
-    eq(messageEntityReferences.entityId, taskId),
-    inArray(messageEntityReferences.conversationId, visibleConversationIds(db, identity)),
-  );
-  const source = db
-    .select({
-      message: sql`json_build_object('id', ${messagingMessages.id},
-        'conversationId', ${messagingMessages.conversationId}, 'threadId', ${messagingMessages.threadId})`,
-    })
-    .from(messageEntityReferences)
-    .innerJoin(messagingMessages, eq(messagingMessages.id, messageEntityReferences.messageId))
-    .where(and(references, eq(messageEntityReferences.purpose, "source")))
-    .orderBy(asc(messageEntityReferences.createdAt))
-    .limit(1);
+  const source = taskSourceQuery(ctx, identity, taskId);
   const [row] = await joinActorAccount(
     db
       .select({

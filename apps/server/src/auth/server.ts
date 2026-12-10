@@ -62,7 +62,6 @@ export function createAuth(deps: {
   publish: CommittedPublisher;
   realtime: ReturnType<typeof createAuthPublisher>;
   calendarSync: { trigger: () => void };
-  checkEmailDomain: (email: string) => void;
   /** Stripe provisioning runs after the billing row exists, outside the creation request. */
   organizationPurge: Pick<OrganizationPurgeService, "purge">;
   rateLimiter: RateLimiter;
@@ -161,13 +160,11 @@ export function createAuth(deps: {
             deps.analytics.identifyUser(user);
           },
           before: async (user) => {
-            deps.checkEmailDomain(user.email);
             return { data: protectUserPicture(normalizeUserName(user), true) };
           },
         },
         update: {
           before: async (user) => {
-            if (user.email !== undefined) deps.checkEmailDomain(user.email);
             return { data: protectUserPicture(normalizeUserName(user)) };
           },
           after: publishProfileChange,
@@ -211,11 +208,6 @@ export function createAuth(deps: {
         if (ctx.path === "/two-factor/enable" || ctx.path === "/two-factor/disable") {
           const current = await getSessionFromCtx(ctx, { disableCookieCache: true });
           if (current) await clearOperatorMfa(db, current.user.id);
-        }
-        // Better Auth resends pending invitations before beforeCreateInvitation runs.
-        if (ctx.path === "/organization/invite-member") {
-          const invitation = z.object({ email: z.string() }).safeParse(ctx.body);
-          if (invitation.success) deps.checkEmailDomain(invitation.data.email);
         }
         const { provider } = requestedProvider.parse(ctx.body);
         if (isCalendarProviderSignIn(ctx.path, provider))
@@ -288,9 +280,6 @@ export function createAuth(deps: {
         allowUserToCreateOrganization: (user) => user.emailVerified,
         requireEmailVerificationOnInvitation: true,
         organizationHooks: {
-          beforeAcceptInvitation: async ({ invitation }) => {
-            deps.checkEmailDomain(invitation.email);
-          },
           beforeCreateOrganization: async ({ organization }) => {
             if (organization.logo != null)
               throw new APIError("BAD_REQUEST", {

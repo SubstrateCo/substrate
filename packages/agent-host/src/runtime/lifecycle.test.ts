@@ -576,6 +576,53 @@ test("a settings check reads each agent's sessions once, however many it has", a
   expect(f.hostCalls("submitEpoch")).toEqual([]);
 });
 
+test("a reconnect sync invalidates the harness before the next turn", async () => {
+  const f = await started();
+  const sent = await f.message();
+  await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
+  const before = f.synchronizations.count;
+  await f.runtime.sync({ agentsChanged: true });
+  await f.message({ conversationId: sent.conversationId });
+  expect(f.synchronizations.count).toBe(before + 1);
+  expect(f.turns()).toHaveLength(2);
+});
+
+test("a settings change during a reconnect refresh still rotates the affected epoch", async () => {
+  const f = await started();
+  const sent = await f.message();
+  const before = await f.store.nativeSessions.get(organizationId, sent.sessionId);
+  const entered = deferred<void>();
+  const release = deferred<void>();
+  const read = f.store.nativeSessions.openForAgent;
+  let reads = 0;
+  f.store.nativeSessions.openForAgent = async (...args) => {
+    const result = await read(...args);
+    if (++reads === 1) {
+      entered.resolve();
+      await release.promise;
+    }
+    return result;
+  };
+  const reconnect = f.runtime.sync({ agentsChanged: true });
+  try {
+    await entered.promise;
+    f.apps.enabledApps = ["messages", "agents", "tasks"];
+    f.runtime.agentsChanged();
+    await f.settle();
+    expect(reads).toBe(2);
+    expect(f.hostCalls("submitEpoch")).toHaveLength(1);
+    expect(await f.store.nativeSessions.get(organizationId, sent.sessionId)).toMatchObject({
+      prefix: before?.prefix,
+      rotation: "policy",
+    });
+  } finally {
+    release.resolve();
+    await reconnect;
+    f.store.nativeSessions.openForAgent = read;
+  }
+  expect(f.hostCalls("submitEpoch")).toHaveLength(1);
+});
+
 test("a turn the server no longer gives this desktop stops here without a report", async () => {
   const f = await started();
   const sent = await f.message();

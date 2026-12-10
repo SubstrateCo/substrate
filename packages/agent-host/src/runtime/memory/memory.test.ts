@@ -1,7 +1,7 @@
 import type { MemoryScope } from "@substrate/contracts/agent-work";
 
 import { agentId, CodeError, organizationId, runtimeFixture } from "../test-support.ts";
-import { memoryChanges } from "./memory.ts";
+import { createScopedMemory, memoryChanges } from "./memory.ts";
 import { reflectionIdleMs } from "./reflection.ts";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rejects } from "node:assert/strict";
@@ -218,6 +218,151 @@ test("scoped notes accompany subscription and review items", async () => {
   await f.runtime.sync();
   await f.settle();
   expect(f.turnCommand(review.turn.id).input.text).toContain("Reviewed yesterday.");
+});
+
+test("scoped memory reads once for a multi-item initial envelope and refreshes next turn", async () => {
+  const subscriptionId = crypto.randomUUID();
+  const otherId = crypto.randomUUID();
+  await f.store.memories.apply(
+    organizationId,
+    agentId,
+    [
+      { op: "add", scope: { kind: "subscription", id: subscriptionId }, text: "Private scope." },
+      { op: "add", scope: { kind: "subscription", id: otherId }, text: "Unrelated scope." },
+      {
+        op: "add",
+        scope: { kind: "subscription", id: subscriptionId },
+        text: "Expired scope.",
+        expiresAt: new Date(f.now() + 1).toISOString(),
+      },
+    ],
+    { ...origin, private: true },
+    f.now(),
+  );
+  await f.store.memories.apply(
+    "other-org",
+    agentId,
+    [{ op: "add", scope: { kind: "subscription", id: subscriptionId }, text: "Other workspace." }],
+    origin,
+    f.now(),
+  );
+  await f.advance(2);
+  await f.runtime.start();
+  const reads = spyOn(f.store.memories, "list");
+  try {
+    const session = f.control.session("subscription", subscriptionId);
+    const item = () =>
+      f.control.item(
+        session.id,
+        { source: "subscription_event", subscriptionId, activityIds: [], messageIds: [], more: 0 },
+        "Observe.",
+      );
+    const turn = f.control.queueTurn({ session, items: Array.from({ length: 8 }, item) });
+    await f.runtime.sync();
+    await f.settle();
+    const text = f.turnCommand(turn.turn.id).input.text;
+    expect(text.match(/\(private\) Private scope\./g)).toHaveLength(8);
+    for (const hidden of ["Unrelated scope.", "Expired scope.", "Other workspace."])
+      expect(text).not.toContain(hidden);
+    expect(reads.mock.calls.filter((call) => call[2] === undefined)).toHaveLength(1);
+    await f.emit(turn.turn.id, { type: "turn.completed", result: { status: "completed" } });
+    await f.store.memories.apply(
+      organizationId,
+      agentId,
+      [{ op: "add", scope: { kind: "subscription", id: subscriptionId }, text: "New delivery." }],
+      origin,
+      f.now(),
+    );
+    reads.mockClear();
+    const next = f.control.queueTurn({ session, items: [item()] });
+    await f.runtime.sync();
+    await f.settle();
+    expect(f.turnCommand(next.turn.id).input.text).toContain("New delivery.");
+    expect(reads.mock.calls.filter((call) => call[2] === undefined)).toHaveLength(1);
+  } finally {
+    reads.mockRestore();
+  }
+});
+
+test("scoped memory performs no full-memory read for unscoped initial input", async () => {
+  await f.runtime.start();
+  const reads = spyOn(f.store.memories, "list");
+  try {
+    const turn = await f.message({ body: "Hello." });
+    expect(f.turnCommand(turn.turnId).input.text).toContain("Hello.");
+    expect(reads.mock.calls.filter((call) => call[2] === undefined)).toHaveLength(0);
+  } finally {
+    reads.mockRestore();
+  }
+});
+
+test("scoped memory shares one item's entries but the next delivery sees memory writes", async () => {
+  const subscriptionId = crypto.randomUUID();
+  const routineId = crypto.randomUUID();
+  await f.store.memories.apply(
+    organizationId,
+    agentId,
+    [
+      {
+        op: "add",
+        scope: { kind: "subscription", id: subscriptionId },
+        text: "Subscription note.",
+      },
+      { op: "add", scope: { kind: "routine", id: routineId }, text: "Routine note." },
+    ],
+    origin,
+    f.now(),
+  );
+  const session = f.control.session("subscription", subscriptionId);
+  const source = f.control.item(
+    session.id,
+    { source: "subscription_event", subscriptionId, activityIds: [], messageIds: [], more: 0 },
+    "Observe.",
+  );
+  const entry = {
+    id: source.id,
+    source: source.source,
+    author: null,
+    authorKind: "system" as const,
+    conversationId: null,
+    threadId: null,
+    messageId: null,
+    body: "Observe.",
+  };
+  const reads = spyOn(f.store.memories, "list");
+  try {
+    const snapshot = createScopedMemory({ organizationId, now: f.now, store: f.store }, agentId);
+    const entries = await Promise.all([snapshot(source, entry), snapshot(source, entry)]);
+    for (const result of entries) {
+      expect(result.body).toContain("Subscription note.");
+      expect(result.body).not.toContain("Routine note.");
+    }
+    expect(reads).toHaveBeenCalledTimes(1);
+    await f.store.memories.apply(
+      organizationId,
+      agentId,
+      [{ op: "add", scope: { kind: "subscription", id: subscriptionId }, text: "Written live." }],
+      origin,
+      f.now(),
+    );
+    const next = createScopedMemory({ organizationId, now: f.now, store: f.store }, agentId);
+    expect((await next(source, entry)).body).toContain("Written live.");
+    const routine = {
+      ...source,
+      sourceRef: {
+        source: "routine" as const,
+        routineId,
+        revision: 1,
+        scheduledAt: new Date(f.now()).toISOString(),
+      },
+    };
+    const routineEntry = await next(routine, entry);
+    expect(routineEntry.body).toContain("Routine note.");
+    expect(routineEntry.body).not.toContain("Subscription note.");
+    expect(reads).toHaveBeenCalledTimes(2);
+  } finally {
+    reads.mockRestore();
+  }
 });
 
 test("a failed review leaves the cursor and waits thirty minutes, including after restart", async () => {

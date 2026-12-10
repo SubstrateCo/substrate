@@ -1,0 +1,137 @@
+import "@/components/test-support";
+import type { LibraryRecord } from "@substrate/contracts/files/library";
+
+import type { ReactNode } from "react";
+
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { afterEach, expect, mock, test } from "bun:test";
+
+const eligibilityReads: string[] = [];
+const text = "x".repeat(100_000);
+const previews = new Map([
+  ["text", { text, truncated: true, image: false }],
+  ["image", { text: null, truncated: false, image: true }],
+]);
+const api = { ...(await import("@/api/files/library")) };
+await mock.module("@/api/files/library", () => ({
+  ...api,
+  getFilePreview: async (org: string, recordId: string) => {
+    eligibilityReads.push(`${org}:${recordId}`);
+    return previews.get(recordId) ?? { text: null, truncated: false, image: false };
+  },
+}));
+await mock.module("@/components/workspace/workspace-scope-context", () => ({
+  useWorkspaceScope: () => ({ organizationId: "org", userId: "viewer" }),
+}));
+await mock.module("@/components/records/related/related-panel", () => ({
+  RelatedPanel: () => null,
+}));
+await mock.module("@/components/records/activity/record-activity", () => ({
+  RecordActivity: () => null,
+}));
+await mock.module("@/components/records/detail/record-detail-layout", () => ({
+  RecordDetailLayout: ({
+    children,
+    properties,
+  }: {
+    children: ReactNode;
+    properties: ReactNode;
+  }) => (
+    <section>
+      {properties}
+      {children}
+    </section>
+  ),
+  RecordDetailLoading: () => <p>Loading file</p>,
+}));
+const router = { ...(await import("@tanstack/react-router")) };
+await mock.module("@tanstack/react-router", () => ({
+  ...router,
+  Link: ({ children }: { children: ReactNode }) => <a>{children}</a>,
+}));
+const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+const { TooltipProvider } = await import("@/components/ui/tooltip");
+const { fileRecordOptions } = await import("@/queries/files/library");
+const { FileDetail } = await import("./file-detail");
+
+afterEach(async () => {
+  cleanup();
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  eligibilityReads.length = 0;
+});
+
+function open(id: string, contentType: string) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  const record: LibraryRecord = {
+    entityId: id,
+    entityType: "file",
+    name: `${id}.file`,
+    parentFolderId: null,
+    accessEntityId: id,
+    level: "view",
+    archived: false,
+    contentType,
+    size: 400_000,
+    file: { type: "file_record", recordId: id },
+    createdAt: "2026-12-10T09:00:00.000Z",
+    updatedAt: "2026-12-10T09:00:00.000Z",
+  };
+  client.setQueryData(fileRecordOptions("org", id).queryKey, record);
+  const view = render(
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <FileDetail recordId={id} />
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+  return {
+    view,
+    close() {
+      view.unmount();
+      client.clear();
+    },
+  };
+}
+
+test("file-preview budget uses the authorized image URL without a JSON eligibility read", async () => {
+  const s = open("image", "image/png");
+  try {
+    await waitFor(() =>
+      expect(s.view.queryByRole("img")?.getAttribute("src")).toBe(api.fileImageUrl("org", "image")),
+    );
+    expect(eligibilityReads).toEqual([]);
+    fireEvent.error(s.view.getByRole("img"));
+    expect(s.view.getByText("Preview unavailable")).toBeTruthy();
+  } finally {
+    s.close();
+  }
+});
+
+test("file-preview budget still reads and shows a bounded text preview with its truncation notice", async () => {
+  const s = open("text", "text/plain");
+  try {
+    await waitFor(() =>
+      expect(s.view.getByText("Preview truncated. Download the full file.")).toBeTruthy(),
+    );
+    expect(eligibilityReads).toEqual(["org:text"]);
+    expect(s.view.getByText(text).textContent.length).toBe(100_000);
+    expect(s.view.queryByRole("img")).toBeNull();
+  } finally {
+    s.close();
+  }
+});
+
+test("file-preview budget rejects unsupported image metadata without an eligibility read", async () => {
+  const s = open("unsupported", "image/svg+xml");
+  try {
+    await waitFor(() => expect(s.view.getByText("Preview unavailable")).toBeTruthy());
+    expect(s.view.queryByRole("img")).toBeNull();
+    expect(eligibilityReads).toEqual([]);
+  } finally {
+    s.close();
+  }
+});

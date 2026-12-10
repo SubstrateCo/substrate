@@ -41,18 +41,21 @@ export function taskRelations(
 }
 
 export function descendantIds(tasks: readonly Task[], taskEntityId: string) {
+  const children = new Map<string, string[]>();
+  for (const task of tasks) {
+    const parent = task.parentTaskEntityId;
+    if (!parent) continue;
+    const siblings = children.get(parent);
+    if (siblings) siblings.push(task.entityId);
+    else children.set(parent, [task.entityId]);
+  }
   const descendants = new Set<string>();
   const pending = [taskEntityId];
   for (let parent = pending.pop(); parent !== undefined; parent = pending.pop()) {
-    for (const task of tasks) {
-      if (
-        task.parentTaskEntityId !== parent ||
-        task.entityId === taskEntityId ||
-        descendants.has(task.entityId)
-      )
-        continue;
-      descendants.add(task.entityId);
-      pending.push(task.entityId);
+    for (const id of children.get(parent) ?? []) {
+      if (id === taskEntityId || descendants.has(id)) continue;
+      descendants.add(id);
+      pending.push(id);
     }
   }
   return descendants;

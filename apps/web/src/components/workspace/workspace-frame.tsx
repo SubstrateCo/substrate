@@ -12,13 +12,17 @@ import { ErrorState } from "../feedback/states/error-state";
 import { notificationsApp, workspaceApps, type WorkspaceAppId } from "./apps/workspace-apps";
 import { MobileWorkspaceNav, type AppBadge } from "./mobile-workspace-nav";
 import { isAccessFailure, isBillingRequired } from "@/api/access-failure";
-import { WorkspaceBillingBanner } from "@/components/billing/workspace-billing-banner";
+import type { HeaderAgentActivity } from "@/components/agent-work/conversation/header-activity";
+import { WorkspaceActivity } from "@/components/agent-work/workspace-activity";
+import { WorkspaceActivityContext } from "@/components/agent-work/workspace-activity-context";
+import { WorkspaceBillingSetup } from "@/components/billing/workspace-billing-setup";
 import { useWorkspaceSearch } from "@/components/context/search/workspace-search-request";
 import {
   WorkspaceSearchProvider,
   WorkspaceTools,
 } from "@/components/context/search/workspace-tools";
 import { DesktopUpdateRail } from "@/components/desktop-updates/desktop-updates";
+import { DesktopTitleBarContent } from "@/components/desktop/desktop-frame";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { FloatingNotice, FloatingNoticeLayer } from "@/components/feedback/floating-notice";
 import { FloatingNoticeContext } from "@/components/feedback/floating-notice-context";
@@ -101,6 +105,7 @@ export function WorkspaceFrame({
   const showSearch = !!organizationId && !isAccessFailure(organization.error);
   const realtimeContainerRef = useContext(RealtimeContainerContext);
   const [noticeLayer, setNoticeLayer] = useState<HTMLDivElement | null>(null);
+  const [agentPresence, setAgentPresence] = useState<readonly HeaderAgentActivity[]>([]);
   const apps = useOrganizationApps();
   const desktop = useMediaQuery("(min-width: 768px)");
   const agentsNeedYou = !needsYou.error && !!needsYou.data;
@@ -143,80 +148,97 @@ export function WorkspaceFrame({
     />
   );
   return (
-    <WorkspaceSearchProvider>
-      <main
-        data-workspace-shell
-        className="group/shell flex h-(--app-height) min-h-0 flex-col-reverse overflow-hidden bg-rail md:flex-row"
-      >
-        {desktop ? (
-          <nav
-            aria-label="Apps"
-            className="z-20 flex min-h-0 w-full shrink-0 items-center gap-2 bg-rail px-2 pt-2 pb-safe-2 text-rail-foreground md:w-14 md:flex-col md:gap-3 md:overflow-x-hidden md:overflow-y-auto md:px-0 md:py-3 [&>*]:shrink-0"
-          >
-            {switcher}
-            <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto overscroll-contain md:contents">
-              {visibleApps.map(({ id, ...app }) => (
-                <WorkspaceAppButton
-                  key={id}
-                  {...app}
-                  {...badges[id]}
-                  experimental={isExperimentalApp(id)}
-                />
-              ))}
-              <div className="ml-auto flex shrink-0 items-center gap-2 md:mt-auto md:ml-0 md:flex-col md:gap-3">
-                {showSearch && <WorkspaceSearchButton />}
-                <DesktopUpdateRail />
-                <WorkspaceAppButton {...notificationsApp} {...inboxBadge} />
-              </div>
-            </div>
-            {userMenu}
-          </nav>
-        ) : (
-          <MobileWorkspaceNav
-            apps={visibleApps}
-            badges={badges}
-            inboxBadge={inboxBadge}
-            switcher={switcher}
-            userMenu={userMenu}
-            searchable={showSearch}
-          />
-        )}
-        <div
-          ref={realtimeContainerRef}
-          className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface pt-safe-0 md:rounded-tl-2xl"
+    <WorkspaceActivityContext value={setAgentPresence}>
+      <WorkspaceSearchProvider>
+        <main
+          data-workspace-shell
+          className="group/shell flex h-(--app-height) min-h-0 flex-col-reverse overflow-hidden bg-rail md:flex-row"
         >
-          <FloatingNoticeContext value={noticeLayer}>
-            {showSearch && (
-              <WorkspaceTools
-                key={organizationId}
-                organizationId={organizationId}
-                userId={userId}
-              />
-            )}
-            {organizationId && <MeetingRingInbox organizationId={organizationId} />}
-            <WorkspaceBillingBanner
-              organizationId={organizationId}
-              notice={organization.data?.billing}
-              owner={organization.data?.role === "owner"}
+          {desktop ? (
+            <nav
+              aria-label="Apps"
+              className="z-20 flex min-h-0 w-full shrink-0 items-center gap-2 bg-rail px-2 pt-2 pb-safe-2 text-rail-foreground md:w-14 md:flex-col md:gap-3 md:overflow-x-hidden md:overflow-y-auto md:px-0 md:py-3 [&>*]:shrink-0"
+            >
+              {switcher}
+              <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto overscroll-contain md:contents">
+                {visibleApps.map(({ id, ...app }) => (
+                  <WorkspaceAppButton
+                    key={id}
+                    {...app}
+                    {...badges[id]}
+                    experimental={isExperimentalApp(id)}
+                  />
+                ))}
+                <div className="ml-auto flex shrink-0 items-center gap-2 md:mt-auto md:ml-0 md:flex-col md:gap-3">
+                  {showSearch && <WorkspaceSearchButton />}
+                  <DesktopUpdateRail />
+                  <WorkspaceAppButton {...notificationsApp} {...inboxBadge} />
+                </div>
+              </div>
+              {userMenu}
+            </nav>
+          ) : (
+            <MobileWorkspaceNav
+              apps={visibleApps}
+              badges={badges}
+              inboxBadge={inboxBadge}
+              switcher={switcher}
+              userMenu={userMenu}
+              searchable={showSearch}
             />
-            {organization.error && (
-              <FloatingNotice className="p-3">
-                <ErrorState
-                  variant="compact"
-                  title="Couldn’t load workspace details"
-                  description="Some workspace controls may be unavailable. Try again to update your workspace details."
-                  onRetry={() => void organization.refetch()}
+          )}
+          <div
+            ref={realtimeContainerRef}
+            className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface pt-safe-0 md:rounded-tl-2xl"
+          >
+            <FloatingNoticeContext value={noticeLayer}>
+              {showSearch && (
+                <WorkspaceTools
+                  key={organizationId}
+                  organizationId={organizationId}
+                  userId={userId}
                 />
-              </FloatingNotice>
-            )}
-            <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-              {!isAccessFailure(organization.error) && children}
-              <FloatingNoticeLayer ref={setNoticeLayer} />
-            </div>
-          </FloatingNoticeContext>
-        </div>
-      </main>
-    </WorkspaceSearchProvider>
+              )}
+              {organizationId && <MeetingRingInbox organizationId={organizationId} />}
+              <WorkspaceBillingSetup
+                organizationId={organizationId}
+                notice={organization.data?.billing}
+                owner={organization.data?.role === "owner"}
+              />
+              <DesktopTitleBarContent>
+                <div
+                  data-workspace-status-bar
+                  className="flex h-10 min-w-0 shrink-0 items-center justify-center bg-rail px-3 text-rail-foreground empty:invisible"
+                >
+                  {organizationId && !isAccessFailure(organization.error) && (
+                    <WorkspaceActivity
+                      key={organizationId}
+                      userId={userId}
+                      organizationId={organizationId}
+                      presence={agentPresence}
+                    />
+                  )}
+                </div>
+              </DesktopTitleBarContent>
+              {organization.error && (
+                <FloatingNotice className="p-3">
+                  <ErrorState
+                    variant="compact"
+                    title="Couldn’t load workspace details"
+                    description="Some workspace controls may be unavailable. Try again to update your workspace details."
+                    onRetry={() => void organization.refetch()}
+                  />
+                </FloatingNotice>
+              )}
+              <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                {!isAccessFailure(organization.error) && children}
+                <FloatingNoticeLayer ref={setNoticeLayer} />
+              </div>
+            </FloatingNoticeContext>
+          </div>
+        </main>
+      </WorkspaceSearchProvider>
+    </WorkspaceActivityContext>
   );
 }
 

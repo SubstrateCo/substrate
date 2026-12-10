@@ -23,13 +23,14 @@ function unchangedSince(query: Query, updates: number | undefined) {
   return settled && query.state.dataUpdateCount === updates;
 }
 
-/** Whether a cached project detail is loaded and settled, so a patch can update it. */
+/** Whether an active project detail is loaded and settled, so a patch read is useful. */
 export function canPatchProject(client: QueryClient, organizationId: string, projectId: string) {
   const query = client
     .getQueryCache()
     .find({ queryKey: queryKeys.project(organizationId, projectId), exact: true });
   return (
     !!query &&
+    query.isActive() &&
     query.state.data !== undefined &&
     query.state.fetchStatus === "idle" &&
     !query.state.isInvalidated
@@ -65,7 +66,7 @@ export function createProjectPatcher({
     const updates = query?.state.dataUpdateCount;
     let applied = false;
     // More tasks than one hint may name is a bulk change: read the detail whole.
-    if (ids.length > realtimeTaskLimit) {
+    if (ids.length > realtimeTaskLimit || !canPatchProject(client, organizationId, projectId)) {
       for (const waiter of waiters) waiter.resolve(false);
       return;
     }

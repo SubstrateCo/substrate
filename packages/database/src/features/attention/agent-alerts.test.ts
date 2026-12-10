@@ -1,11 +1,17 @@
 import { hiddenConversation } from "@substrate/contracts/agent-work";
 
+import { ensureHumanActor } from "../../core/actors/provisioning/provisioning";
+import { measureDatabaseWork } from "../../measurement";
 import {
   agentRequests,
+  member,
   notificationPreferences,
   notificationWorkspacePreferences,
+  organization,
+  userAgents,
 } from "../../schema";
 import { agentWorkFixture, deviceAgentWork } from "../../testing/agent-work/agent-work";
+import { ownedAgent } from "../../testing/agent-work/agents";
 import { attentionScenario, requestRow } from "../../testing/agent-work/attention";
 import { dmTurn } from "../../testing/agent-work/turns";
 import { setupDatabase } from "../../testing/database/database";
@@ -14,6 +20,7 @@ import { queryNeedsYou } from "../agent-work/status/needs-you";
 import { agentWorkAlerts } from "./agent-alerts";
 import { accountAttentionKeys } from "./summary";
 import { expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 const agentKey = /^(request|turn|item|agent|routine):/;
@@ -130,4 +137,60 @@ test("a person without agents reads agent alerts with one statement; with an age
   const owner = await count("alice");
   expect(owner.alerts).toEqual([]);
   expect(owner.statements).toBe(10);
+});
+
+test("agent alert reads do not grow with workspaces where the owner has no agents", async () => {
+  const agent = await ownedAgent(f);
+  const [request] = await f.db
+    .insert(agentRequests)
+    .values(requestRow(agent, "review"))
+    .returning({ id: agentRequests.id });
+  const read = () => measureDatabaseWork(() => agentWorkAlerts(f.db, "alice"));
+  const before = await read();
+  for (const id of ["empty-b", "empty-c"]) {
+    await f.db.insert(organization).values({ id, name: id, slug: id });
+    await f.db.insert(member).values({
+      id: `alice-${id}`,
+      userId: "alice",
+      organizationId: id,
+      role: "member",
+    });
+    await ensureHumanActor(f.db, { userId: "alice", organizationId: id });
+    // Another person's agent does not make this workspace relevant to Alice's alerts.
+    await ownedAgent(f, "bob", "Other owner", id);
+  }
+  const after = await read();
+  expect(before.result).toMatchObject([
+    { key: `request:${request!.id}`, organizationId: f.orgA, alert: true },
+  ]);
+  expect(after.result).toEqual(before.result);
+  console.log(
+    JSON.stringify({
+      agentAlertWorkspaces: { before: before.statements, after: after.statements },
+    }),
+  );
+  expect(after.statements).toBe(before.statements);
+});
+
+test("agent alerts keep requests in a workspace with only deleted agents", async () => {
+  await ownedAgent(f);
+  await f.db.insert(member).values({
+    id: "alice-b",
+    userId: "alice",
+    organizationId: f.orgB,
+    role: "member",
+  });
+  await ensureHumanActor(f.db, { userId: "alice", organizationId: f.orgB });
+  const retired = await ownedAgent(f, "alice", "Retired in B", f.orgB);
+  const [request] = await f.db
+    .insert(agentRequests)
+    .values(requestRow(retired, "retired"))
+    .returning({ id: agentRequests.id });
+  await f.db
+    .update(userAgents)
+    .set({ deletedAt: new Date() })
+    .where(eq(userAgents.id, retired.agentId));
+  expect(await agentWorkAlerts(f.db, "alice")).toMatchObject([
+    { key: `request:${request!.id}`, organizationId: f.orgB, agentName: "Retired in B" },
+  ]);
 });

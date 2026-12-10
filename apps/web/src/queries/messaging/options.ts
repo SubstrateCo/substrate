@@ -1,5 +1,6 @@
 import { queryOptions, skipToken, type QueryClient } from "@tanstack/react-query";
 
+import { hasHistoryPatch } from "./messages/history-patches";
 import {
   getDeleteImpact,
   listConversations,
@@ -7,6 +8,7 @@ import {
   listManagedMembers,
   listMembers,
   listMessages,
+  listMessagePreview,
 } from "@/api/messaging/requests";
 import { cachedQuery, startsInAnyOrganization } from "@/queries/cached-data";
 import { queryKeys } from "@/queries/keys";
@@ -91,6 +93,36 @@ export const conversationListCache = cachedQuery<typeof conversationsQueryOption
     ),
   }),
 });
+
+/** Separate from every history window: a preview must never seed or append a 50-message page. */
+export const discussionPreviewOptions = (
+  organizationId: string,
+  conversationId: string | null | undefined,
+) =>
+  queryOptions({
+    queryKey: queryKeys.discussionPreview(organizationId, conversationId ?? ""),
+    queryFn: conversationId
+      ? ({ signal, client }) => {
+          const latest = client.getQueryCache().find<Awaited<ReturnType<typeof listMessages>>>({
+            queryKey: messagesQueryOptions(organizationId, conversationId).queryKey,
+            exact: true,
+          });
+          // A realtime invalidation keeps its bounded read: it may precede a history patch.
+          const reusable = latest?.isActive() && !latest.isStale() && !hasHistoryPatch(latest);
+          const settled = latest?.state.status === "success" && latest.state.fetchStatus === "idle";
+          const invalidated = client.getQueryState(
+            queryKeys.discussionPreview(organizationId, conversationId),
+          )?.isInvalidated;
+          if (reusable && settled && !invalidated) {
+            const rows = latest.state.data;
+            if (rows) return rows.filter((message) => !message.threadId).slice(-5);
+          }
+          return listMessagePreview({ data: { organizationId, conversationId }, signal });
+        }
+      : skipToken,
+    retry: false,
+    meta: { refreshError: "Couldn't refresh discussion" },
+  });
 
 export const messagesQueryOptions = (
   organizationId: string,

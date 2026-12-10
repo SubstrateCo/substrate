@@ -15,7 +15,6 @@ import {
   AgentWorkNotice,
   AgentWorkSlot,
 } from "@/components/agent-work/conversation/agent-work-slot";
-import { AgentWorkFooter } from "@/components/agent-work/conversation/header-activity";
 import { ConversationTurnTranscript } from "@/components/agent-work/transcript/turn-transcript";
 import {
   pageMessageContext,
@@ -121,7 +120,7 @@ export function ThreadPane({
             />
           )}
           <div className="mt-auto shrink-0">
-            <AgentWorkFooter threadId={threadId} notice={<AgentWorkNotice threadId={threadId} />} />
+            <AgentWorkNotice threadId={threadId} />
             {canPost && (
               <Composer
                 conversationId={conversationId}
@@ -168,7 +167,7 @@ export function ConversationAside({
   conversation: Conversation;
   messageId?: string;
   turnId?: string;
-  target: UseQueryResult<MessageTarget>;
+  target: Pick<UseQueryResult<MessageTarget>, "data" | "error">;
   timeline: Message[];
   onTranscriptClose: () => void;
   onThreadClose: () => void;

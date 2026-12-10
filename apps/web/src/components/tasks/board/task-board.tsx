@@ -13,6 +13,7 @@ import {
 import { taskPriorityLabels } from "../task-cues/task-options";
 import { TaskPriorityIcon } from "../task-cues/task-priority-icon";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
+import { TaskOpenLink } from "../task-open-link";
 import type { ProjectDetail, Task } from "../types";
 import { taskSwimlanes, type TaskSwimlane } from "./task-swimlanes";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
@@ -21,7 +22,6 @@ import { DueDate } from "@/components/time/due-date";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Heading } from "@/components/ui/heading";
-import { Pressable } from "@/components/ui/pressable";
 import { hiddenTaskInline } from "@/lib/tasks/task-status";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { cn } from "cn";
@@ -216,7 +216,9 @@ function TaskBoardCard({
       {...listeners}
     >
       <ActionTooltip label={task.title}>
-        <Pressable
+        <TaskOpenLink
+          task={task}
+          dragging={isDragging}
           aria-label={`Open ${task.title}`}
           aria-current={selected || undefined}
           onClick={onSelect}
@@ -224,7 +226,7 @@ function TaskBoardCard({
           className="line-clamp-2 min-w-0 text-left font-medium wrap-break-word"
         >
           {task.title}
-        </Pressable>
+        </TaskOpenLink>
       </ActionTooltip>
       {task.parentTaskEntityId && (
         <p className="flex items-center gap-1 text-xs text-muted-foreground">

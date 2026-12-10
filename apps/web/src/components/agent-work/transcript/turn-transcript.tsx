@@ -3,7 +3,7 @@ import { liveTurnStatuses } from "@substrate/contracts/agent-work";
 
 import { useQuery } from "@tanstack/react-query";
 
-import { useRef, type ReactNode } from "react";
+import { useRef, type ReactNode, type RefObject } from "react";
 
 import { RecordName } from "../requests/proposal-preview";
 import { RequestCard } from "../requests/request-card";
@@ -202,6 +202,7 @@ function TranscriptBody({
 }
 
 function TurnTranscript({
+  standalone = false,
   turn,
   turnLoading,
   turnError,
@@ -212,6 +213,7 @@ function TurnTranscript({
   unavailable,
   onClose,
 }: {
+  standalone?: boolean;
   turn?: AgentWorkTurnView;
   turnLoading: boolean;
   turnError: Error | null;
@@ -233,14 +235,18 @@ function TurnTranscript({
   const { onStop, stopping } = useStopTurn(userId, organizationId, turn);
   const now = useNow(live);
   const close = useRef<HTMLButtonElement>(null);
-  useFocusWhenCovered(close);
   const canOpenConversation = (conversationId: string) =>
     conversations.data?.some((conversation) => conversation.id === conversationId) ?? false;
   const request = (id: string) => requests.find((entry) => entry.id === id);
   const { tone, label, startedAt, session, wakeReason, usage, diagnostic, sources, outputs } =
     transcriptDetails(turn, now, requests, organizationId, canOpenConversation);
+  const Frame = standalone ? "section" : PageAside;
   return (
-    <PageAside aria-label="Agent transcript">
+    <Frame
+      aria-label="Agent transcript"
+      className={standalone ? "flex min-h-0 flex-1 flex-col" : undefined}
+    >
+      {!standalone && <TranscriptFocus target={close} />}
       <PageHeader
         variant="pane"
         icon={<Bot aria-hidden="true" />}
@@ -340,17 +346,24 @@ function TurnTranscript({
           )
         }
       />
-    </PageAside>
+    </Frame>
   );
 }
 
+function TranscriptFocus({ target }: { target: RefObject<HTMLElement | null> }) {
+  useFocusWhenCovered(target);
+  return null;
+}
+
 export function ActivityTurnTranscript({
+  standalone,
   agentId,
   agentName,
   device,
   turnId,
   onClose,
 }: {
+  standalone?: boolean;
   agentId: string;
   agentName: string;
   device?: string;
@@ -364,6 +377,7 @@ export function ActivityTurnTranscript({
   const gone = (found.isSuccess && !turn) || isAccessFailure(found.error);
   return (
     <TurnTranscript
+      standalone={standalone}
       turn={turn}
       turnLoading={found.isPending}
       turnError={found.error}

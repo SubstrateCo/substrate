@@ -1,5 +1,15 @@
 import { taskStatusValues } from "@substrate/contracts/tasks";
 
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterContextProvider,
+} from "@tanstack/react-router";
+
+import { useState, type ReactNode } from "react";
+
 import type { Task } from "../types";
 import { isCompiled, renderCounter } from "@/components/test-support";
 import { act, fireEvent, render } from "@testing-library/react";
@@ -18,6 +28,25 @@ await mock.module("@dnd-kit/core", () => ({
 }));
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { TaskBoard } = await import("./task-board");
+const { WorkspaceScopeContext } = await import("@/components/workspace/workspace-scope-context");
+
+function BoardProviders({ children }: { children: ReactNode }) {
+  const [router] = useState(() => {
+    const root = createRootRoute();
+    const tasksRoute = createRoute({ getParentRoute: () => root, path: "/tasks" });
+    return createRouter({
+      routeTree: root.addChildren([tasksRoute]),
+      history: createMemoryHistory({ initialEntries: ["/tasks"] }),
+    });
+  });
+  return (
+    <RouterContextProvider router={router}>
+      <WorkspaceScopeContext value={{ organizationId: "org", userId: "user" }}>
+        <TooltipProvider>{children}</TooltipProvider>
+      </WorkspaceScopeContext>
+    </RouterContextProvider>
+  );
+}
 
 const day = (index: number) => `2026-12-${String(index + 1).padStart(2, "0")}`;
 const tasks: Task[] = Array.from({ length: 28 }, (_, index) => ({
@@ -35,7 +64,7 @@ const onStatusChange = () => {};
 
 function Board({ list, selectedId = null }: { list: Task[]; selectedId?: string | null }) {
   return (
-    <TooltipProvider>
+    <BoardProviders>
       <TaskBoard
         tasks={list}
         // A new cue object per task on every render, as the task list builds them.
@@ -45,7 +74,7 @@ function Board({ list, selectedId = null }: { list: Task[]; selectedId?: string 
         onStatusChange={onStatusChange}
         statusPending={false}
       />
-    </TooltipProvider>
+    </BoardProviders>
   );
 }
 
@@ -71,7 +100,7 @@ test("a patched task renders its own card, not all 28", () => {
 test("collapsing one assignee leaves the other lanes open and can be reversed", () => {
   const assigned = { ...tasks[0]!, assigneeActorEntityId: "alex" };
   const view = render(
-    <TooltipProvider>
+    <BoardProviders>
       <TaskBoard
         tasks={[assigned, tasks[1]!]}
         swimlane="assignee"
@@ -91,15 +120,15 @@ test("collapsing one assignee leaves the other lanes open and can be reversed", 
         onSelect={onSelect}
         statusPending={false}
       />
-    </TooltipProvider>,
+    </BoardProviders>,
   );
   const alex = view.getByRole("button", { name: "Alex 1" });
   expect(alex.getAttribute("aria-expanded")).toBe("true");
   fireEvent.click(alex);
   expect(alex.getAttribute("aria-expanded")).toBe("false");
-  expect(view.queryByRole("button", { name: `Open ${assigned.title}` })).toBeNull();
-  expect(view.getByRole("button", { name: `Open ${tasks[1]!.title}` })).toBeDefined();
+  expect(view.queryByRole("link", { name: `Open ${assigned.title}` })).toBeNull();
+  expect(view.getByRole("link", { name: `Open ${tasks[1]!.title}` })).toBeDefined();
   fireEvent.click(alex);
-  expect(view.getByRole("button", { name: `Open ${assigned.title}` })).toBeDefined();
+  expect(view.getByRole("link", { name: `Open ${assigned.title}` })).toBeDefined();
   view.unmount();
 });

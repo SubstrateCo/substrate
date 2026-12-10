@@ -1,0 +1,144 @@
+import "@/components/test-support";
+import type { HarnessAPI } from "@substrate/contracts/harness/ipc";
+
+import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { afterEach, expect, mock, test } from "bun:test";
+
+await mock.module("@/components/workspace/workspace-scope-context", () => ({
+  useWorkspaceScope: () => ({ organizationId: "org", userId: "user" }),
+}));
+
+const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+const { TooltipProvider } = await import("@/components/ui/tooltip");
+const { queryKeys } = await import("@/queries/keys");
+const { AgentConfiguration } = await import("./agent-configuration");
+
+type SkillChange = Parameters<Parameters<HarnessAPI["onSkillsChange"]>[0]>[0];
+
+afterEach(() => {
+  cleanup();
+  Reflect.deleteProperty(window, "substrateHarness");
+});
+
+function fixture() {
+  const listeners = new Set<(change: SkillChange) => void>();
+  const skill = {
+    id: "release-notes",
+    name: "release-notes",
+    description: "Draft release notes",
+    content: "# Release notes",
+  };
+  const bridge = {
+    synchronize: mock(async () => ({ connected: true, organizationId: "org" })),
+    scanConfiguration: mock(async () => ({
+      skills: [skill],
+      mcpServers: [],
+      workspace: null,
+    })),
+    scanSkillPackages: mock(async () => ({
+      skills: [],
+      updates: {
+        frequency: "daily",
+        lastAttemptAt: null,
+        lastSuccessAt: null,
+        error: null,
+      },
+    })),
+    onSkillsChange: mock((listener: (change: SkillChange) => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    }),
+    mcp: {
+      list: mock(async () => []),
+      catalogLogos: mock(async () => ({})),
+    },
+  };
+  Object.defineProperty(window, "substrateHarness", { configurable: true, value: bridge });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  function page(section: "skills" | "mcps", current = true) {
+    return (
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <AgentConfiguration
+            agentId="agent"
+            harness="codex"
+            section={section}
+            homeDevice={{ name: "Home desktop", current }}
+          />
+        </TooltipProvider>
+      </QueryClientProvider>
+    );
+  }
+  function changed() {
+    for (const listener of listeners) listener({ organizationId: "org", agentId: "agent" });
+  }
+  return { bridge, client, listeners, page, changed };
+}
+
+test("agent configuration MCP view reads connections with zero skill reads or subscriptions", async () => {
+  const f = fixture();
+  render(f.page("mcps"));
+  await waitFor(() => expect(f.bridge.mcp.list).toHaveBeenCalledTimes(1));
+  await waitFor(() =>
+    expect(f.client.getQueryData(queryKeys.mcpConnections("user", "org"))).toEqual([]),
+  );
+  expect(f.bridge.mcp.catalogLogos).toHaveBeenCalledTimes(1);
+  expect(f.bridge.synchronize).toHaveBeenCalledTimes(2);
+  expect({
+    configurationReads: f.bridge.scanConfiguration.mock.calls.length,
+    packageReads: f.bridge.scanSkillPackages.mock.calls.length,
+    skillSubscriptions: f.bridge.onSkillsChange.mock.calls.length,
+  }).toEqual({ configurationReads: 0, packageReads: 0, skillSubscriptions: 0 });
+  expect(f.listeners.size).toBe(0);
+});
+
+test("agent configuration navigation loads Skills and refreshes only while Skills is active", async () => {
+  const f = fixture();
+  const view = render(f.page("mcps"));
+  await waitFor(() => expect(f.bridge.mcp.list).toHaveBeenCalledTimes(1));
+  view.rerender(f.page("skills"));
+  await waitFor(() => expect(view.getByText("release-notes")).toBeDefined());
+  expect(f.bridge.scanConfiguration).toHaveBeenCalledTimes(1);
+  expect(f.bridge.scanConfiguration).toHaveBeenLastCalledWith({
+    agentId: "agent",
+    harness: "codex",
+  });
+  expect(f.bridge.scanSkillPackages).toHaveBeenCalledTimes(1);
+  expect(f.listeners.size).toBe(1);
+  await act(async () => {
+    f.changed();
+  });
+  await waitFor(() => expect(f.bridge.scanConfiguration).toHaveBeenCalledTimes(2));
+  expect(f.bridge.scanSkillPackages).toHaveBeenCalledTimes(2);
+  view.rerender(f.page("mcps"));
+  expect(f.listeners.size).toBe(0);
+  await act(async () => {
+    f.changed();
+    await f.client.invalidateQueries();
+  });
+  expect(f.bridge.scanConfiguration).toHaveBeenCalledTimes(2);
+  expect(f.bridge.scanSkillPackages).toHaveBeenCalledTimes(2);
+  view.rerender(f.page("skills"));
+  await waitFor(() => expect(f.bridge.scanConfiguration).toHaveBeenCalledTimes(3));
+  expect(f.bridge.scanSkillPackages).toHaveBeenCalledTimes(3);
+  expect(f.listeners.size).toBe(1);
+});
+
+test("agent configuration away from home does not read local skills or MCP connections", async () => {
+  const f = fixture();
+  const view = render(f.page("mcps", false));
+  await act(async () => {});
+  expect(f.bridge.mcp.list).toHaveBeenCalledTimes(0);
+  expect(f.bridge.mcp.catalogLogos).toHaveBeenCalledTimes(0);
+  expect(f.bridge.onSkillsChange).toHaveBeenCalledTimes(0);
+  expect(view.getByText("Edit on Home desktop")).toBeDefined();
+  view.rerender(f.page("skills", false));
+  await act(async () => {});
+  expect(f.bridge.scanConfiguration).toHaveBeenCalledTimes(0);
+  expect(f.bridge.scanSkillPackages).toHaveBeenCalledTimes(0);
+  expect(view.getByText("Edit on Home desktop")).toBeDefined();
+});

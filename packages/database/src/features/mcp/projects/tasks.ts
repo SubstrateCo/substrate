@@ -6,10 +6,10 @@ import { utcTimestamp } from "@substrate/contracts/timestamps";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { resolveActor } from "../../agent-work/actor-alias";
-import { queryProjects } from "../../projects/queries";
+import { queryProjectSummaries } from "../../projects/queries";
 import { projectRepository } from "../../projects/repository";
 import { linksOfTask } from "../../tasks/links";
-import { queryTasks, queryTaskDetail } from "../../tasks/queries/queries";
+import { queryTaskSummaries, queryTaskDetail } from "../../tasks/queries/queries";
 import { taskRepository } from "../../tasks/repository";
 import { messageFiles, recordFiles } from "../files";
 import { iso, messageRef } from "../formatting";
@@ -25,7 +25,11 @@ export function mcpTaskQueries(ctx: RepositoryContext, identity: SessionIdentity
   return {
     async listProjects(input: McpInput<"list_projects">) {
       const p = pagination(scope, "list_projects", input);
-      const rows = await queryProjects(ctx, { offset: p.offset, limit: p.take }, input.archived);
+      const rows = await queryProjectSummaries(
+        ctx,
+        { offset: p.offset, limit: p.take },
+        input.archived,
+      );
       return p.page(
         rows.map((row) => ({ id: row.entityId, name: row.name, archived: !!row.archivedAt })),
       );
@@ -64,7 +68,7 @@ export function mcpTaskQueries(ctx: RepositoryContext, identity: SessionIdentity
       // The position keeps the microseconds that order the page.
       const position = jsonCursor(scope, "list_tasks", input, taskCursor);
       const assignee = await resolveActor(ctx, identity, input.assigneeActorId);
-      const rows = await queryTasks(ctx, {
+      const rows = await queryTaskSummaries(ctx, {
         projectEntityId: input.projectId,
         archived: input.archived,
         statuses: input.statuses,

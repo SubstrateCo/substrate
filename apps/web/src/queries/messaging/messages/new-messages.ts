@@ -5,6 +5,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { appendedMessages } from "../../context/empty-context";
 import { queryKeys } from "../../keys";
 import { messageHistoryCache, messagesQueryOptions } from "../options";
+import { startHistoryPatch } from "./history-patches";
 import { listMessages, loadMessageSummary, type Message } from "@/api/messaging/requests";
 
 export const historyPageSize = 50;
@@ -30,6 +31,7 @@ export function canAppendNewMessages(client: QueryClient, location: MessageLocat
   const query = latestPage(client, location);
   return (
     !!query &&
+    query.isActive() &&
     query.state.status === "success" &&
     query.state.fetchStatus === "idle" &&
     !query.state.isInvalidated &&
@@ -54,6 +56,7 @@ function rootPages(
 export function replyCountUpdate(client: QueryClient, location: MessageLocation) {
   const pages = rootPages(client, location, true);
   if (!pages.length) return "none";
+  if (!pages.some((query) => query.isActive())) return "full";
   const settled = pages.every(
     (query) => query.state.fetchStatus === "idle" && !query.state.isInvalidated,
   );
@@ -69,21 +72,26 @@ export async function refreshReplyCount(
   }: { load?: typeof loadMessageSummary; shouldApply?: () => boolean } = {},
 ): Promise<boolean> {
   const { organizationId, conversationId, threadId } = location;
-  if (!threadId) return false;
-  let count: number;
+  if (!threadId || !rootPages(client, location).some((query) => query.isActive())) return false;
+  const finish = startHistoryPatch(rootPages(client, location));
   try {
-    count = (await load(organizationId, conversationId, threadId)).replyCount;
-  } catch {
-    return false;
+    let count: number;
+    try {
+      count = (await load(organizationId, conversationId, threadId)).replyCount;
+    } catch {
+      return false;
+    }
+    if (!shouldApply()) return false;
+    for (const query of rootPages(client, location))
+      client.setQueryData<Message[]>(query.queryKey, (rows) =>
+        rows?.map((row) =>
+          row.id === threadId && row.replyCount < count ? { ...row, replyCount: count } : row,
+        ),
+      );
+    return true;
+  } finally {
+    finish();
   }
-  if (!shouldApply()) return false;
-  for (const query of rootPages(client, location))
-    client.setQueryData<Message[]>(query.queryKey, (rows) =>
-      rows?.map((row) =>
-        row.id === threadId && row.replyCount < count ? { ...row, replyCount: count } : row,
-      ),
-    );
-  return true;
 }
 
 /**
@@ -136,22 +144,27 @@ export async function appendNewMessages(
     return false;
   const after = query.state.data!.at(-1)!.id;
   const read = (async () => {
-    let newer: Message[];
+    const finish = startHistoryPatch([query]);
     try {
-      newer = await load({ data: { ...location, afterMessageId: after } });
-    } catch {
-      return false;
+      let newer: Message[];
+      try {
+        newer = await load({ data: { ...location, afterMessageId: after } });
+      } catch {
+        return false;
+      }
+      if (newer.length >= historyPageSize || !shouldApply()) return false;
+      const current = query.state.data;
+      if (!current || client.getQueryCache().get(query.queryHash) !== query) return false;
+      const known = new Set(current.map((row) => row.id));
+      const added = newer.filter((row) => !known.has(row.id));
+      appendedMessages(client, added);
+      if (added.length)
+        client.setQueryData(query.queryKey, [...current, ...added].slice(-historyPageSize));
+      // A message that committed late can sort before the page's newest row; this read misses it.
+      return !messageId || has();
+    } finally {
+      finish();
     }
-    if (newer.length >= historyPageSize || !shouldApply()) return false;
-    const current = query.state.data;
-    if (!current || client.getQueryCache().get(query.queryHash) !== query) return false;
-    const known = new Set(current.map((row) => row.id));
-    const added = newer.filter((row) => !known.has(row.id));
-    appendedMessages(client, added);
-    if (added.length)
-      client.setQueryData(query.queryKey, [...current, ...added].slice(-historyPageSize));
-    // A message that committed late can sort before the page's newest row; this read misses it.
-    return !messageId || has();
   })();
   return reads.track(client, query.queryHash, read);
 }

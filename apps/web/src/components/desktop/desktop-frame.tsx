@@ -87,7 +87,7 @@ export function DesktopFrame({ children }: { children: ReactNode }) {
           style={titleBarStyle}
           aria-label="Window title bar"
         >
-          <span className="truncate group-has-data-workspace-billing/desktop-title-bar:hidden">
+          <span className="truncate group-has-data-workspace-agent-activity/desktop-title-bar:hidden">
             {desktop.name}
           </span>
           <div

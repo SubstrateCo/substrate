@@ -357,6 +357,8 @@ export const queryKeys = {
     ] as const,
   messages: (organizationId: string, conversationId: string, threadId?: string) =>
     [...queryKeys.conversationMessages(organizationId, conversationId), threadId ?? null] as const,
+  discussionPreview: (organizationId: string, conversationId: string) =>
+    [...queryKeys.conversationMessages(organizationId, conversationId), "preview"] as const,
   conversationReactions: (organizationId: string, conversationId?: string) =>
     [
       ...queryKeys.messaging(organizationId),
