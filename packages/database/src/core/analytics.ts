@@ -6,7 +6,7 @@ import type {
   TurnStatus,
 } from "@substrate/contracts/agent-work";
 import type { AppId } from "@substrate/contracts/apps";
-import type { TurnKind } from "@substrate/contracts/harness-runtime";
+import type { HarnessKind, TurnKind } from "@substrate/contracts/harness-runtime";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import type { ActorType, EntityType } from "@substrate/contracts/records";
 
@@ -44,6 +44,9 @@ export interface TurnAnalyticsProperties extends AgentProperties {
   attempt: number;
   turn_kind: TurnKind;
   is_handoff: boolean;
+  /** Agent configuration when the event was recorded, not resolved runtime defaults. */
+  harness: HarnessKind;
+  model: string | null;
 }
 
 export interface AnalyticsEventProperties {

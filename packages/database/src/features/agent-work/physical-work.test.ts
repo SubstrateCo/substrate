@@ -196,8 +196,8 @@ test("host start and progress return the turn status from their writes", async (
   };
   expect(started.result.hints).toContainEqual(presence);
   // BEGIN, the device turn with its session, the submitted items, the guarded update, the hints'
-  // outbox row and COMMIT. Baseline: 7, with a second read of the submitted items for a routine.
-  expect(started.statements).toBe(6);
+  // outbox row, the agent's analytics configuration and COMMIT.
+  expect(started.statements).toBe(7);
   const report = (input: { activity?: string; state?: "waiting" | "running" }) =>
     measureDatabaseWork(() => host.progress(turnId, { attempt: 1, consumedItemIds: [], ...input }));
   const reading = await report({ activity: "Reading" });
@@ -233,9 +233,8 @@ test("host start and progress return the turn status from their writes", async (
   expect(finished.result.result).toMatchObject({ status: "completed" });
   expect(finished.result.hints).toContainEqual(presence);
   // BEGIN, the turn with its session, its items, the turn update, the item update, the passive
-  // items, the session update, the hint's outbox row and COMMIT. Baseline: 10, with a separate
-  // session read.
-  expect(finished.statements).toBe(9);
+  // items, the session update, the agent's analytics configuration, the hint's outbox row and COMMIT.
+  expect(finished.statements).toBe(10);
 });
 
 test("activity batches current and historical turn details without reading sibling status", async () => {

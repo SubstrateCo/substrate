@@ -178,7 +178,7 @@ export async function recoverTurn(
       )
       .returning({ id: agentTurns.id });
     if (changed.length) {
-      trackTurnFinished(
+      await trackTurnFinished(
         db,
         turn,
         { status: "needs_attention", attentionReason: reason, interruption: "app" },
@@ -207,6 +207,6 @@ export async function recoverTurn(
     )
     .returning({ id: agentTurns.id });
   if (continued.length)
-    trackTurnFinished(db, turn, { status: "interrupted", interruption: "app" }, now);
+    await trackTurnFinished(db, turn, { status: "interrupted", interruption: "app" }, now);
   return { action: "continue" };
 }

@@ -1,14 +1,20 @@
+import { userAgents } from "../../core/actors/user-agents.schema";
 import { commit } from "../../core/effects";
 import { hostWork } from "../../testing/agent-work/agent-work";
 import { hostFixture } from "../../testing/agent-work/host";
 import { setupDatabase } from "../../testing/database/database";
 import { finishTurn } from "./host/lifecycle/finish";
 import { expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
 test("admitted work links source messages; starts and final usage count once per attempt", async () => {
   const x = await hostFixture(f);
+  await f.db
+    .update(userAgents)
+    .set({ harness: "codex", model: "test-model" })
+    .where(eq(userAgents.id, x.agent.agentId));
   const chat = (await f.forSession("alice")).messaging;
   const sent = await chat.sendMessage(x.dm.id, "secret request");
   const admitted = sent.analytics?.find((event) => event.event === "agent_work_admitted");
@@ -30,7 +36,13 @@ test("admitted work links source messages; starts and final usage count once per
   expect(started.analytics).toMatchObject([
     {
       event: "agent_turn_started",
-      properties: { turn_id: claimed!.turn.id, attempt: 1, trigger_types: ["owner_message"] },
+      properties: {
+        turn_id: claimed!.turn.id,
+        attempt: 1,
+        trigger_types: ["owner_message"],
+        harness: "codex",
+        model: "test-model",
+      },
     },
   ]);
   expect(
@@ -65,6 +77,10 @@ test("admitted work links source messages; starts and final usage count once per
   expect(finished.analytics?.map((event) => event.event)).toEqual([
     "agent_turn_finished",
     "agent_usage_recorded",
+  ]);
+  expect(finished.analytics).toMatchObject([
+    { event: "agent_turn_finished", properties: { harness: "codex", model: "test-model" } },
+    { event: "agent_usage_recorded", properties: { harness: "codex", model: "test-model" } },
   ]);
   expect(finished.analytics?.find((event) => event.event === "agent_usage_recorded")).toMatchObject(
     {
@@ -106,21 +122,34 @@ test("admitted work links source messages; starts and final usage count once per
 
 test("recovery ends the prior attempt with unknown usage; context size is not token consumption", async () => {
   const x = await hostFixture(f);
+  await f.db
+    .update(userAgents)
+    .set({ harness: "claude", model: null })
+    .where(eq(userAgents.id, x.agent.agentId));
   await x.alice.sendMessage(x.dm.id, "work");
   const [claimed] = await x.claim();
   const host = await hostWork(f.db, x.agent.identity);
   await host.start(claimed!.turn.id, { attempt: 1, droppedItemIds: [] });
   const recovered = await host.recover(claimed!.turn.id, { attempt: 1, unfinishedTool: false });
   expect(recovered.analytics).toMatchObject([
-    { event: "agent_turn_finished", properties: { attempt: 1, status: "interrupted" } },
+    {
+      event: "agent_turn_finished",
+      properties: { attempt: 1, status: "interrupted", harness: "claude", model: null },
+    },
     {
       event: "agent_usage_recorded",
-      properties: { input_tokens: null, output_tokens: null, usage_complete: false },
+      properties: {
+        input_tokens: null,
+        output_tokens: null,
+        usage_complete: false,
+        harness: "claude",
+        model: null,
+      },
     },
   ]);
   const restarted = await host.start(claimed!.turn.id, { attempt: 2, droppedItemIds: [] });
   expect(restarted.analytics).toMatchObject([
-    { event: "agent_turn_started", properties: { attempt: 2 } },
+    { event: "agent_turn_started", properties: { attempt: 2, harness: "claude", model: null } },
   ]);
   const finished = await host.finish(claimed!.turn.id, {
     attempt: 2,

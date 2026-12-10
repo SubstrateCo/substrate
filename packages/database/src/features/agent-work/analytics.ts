@@ -1,11 +1,13 @@
 import { triggerRegistry, type InboxSourceRef } from "@substrate/contracts/agent-work";
 import type { Usage } from "@substrate/contracts/harness-runtime";
 
+import { userAgents } from "../../core/actors/user-agents.schema";
 import type { TurnAnalyticsProperties } from "../../core/analytics";
 import { effectsFor } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
 import type { TurnRow } from "./host/held-turn";
 import type { ItemRow } from "./queue/items";
+import { and, eq } from "drizzle-orm";
 
 function sourceMessageIds(ref: InboxSourceRef): string[] {
   switch (ref.source) {
@@ -50,7 +52,18 @@ export function trackWorkAdmitted(db: DatabaseExecutor, item: ItemRow, now: Date
   });
 }
 
-export function turnAnalytics(turn: TurnRow) {
+export async function turnAnalytics(db: DatabaseExecutor, turn: TurnRow) {
+  const [agent] = await db
+    .select({ harness: userAgents.harness, model: userAgents.model })
+    .from(userAgents)
+    .where(
+      and(
+        eq(userAgents.id, turn.userAgentId),
+        eq(userAgents.organizationId, turn.organizationId),
+        eq(userAgents.userId, turn.ownerUserId),
+      ),
+    );
+  if (!agent) throw new Error("Turn agent configuration is missing.");
   const properties: TurnAnalyticsProperties = {
     agent_id: turn.userAgentId,
     session_id: turn.sessionId,
@@ -58,6 +71,8 @@ export function turnAnalytics(turn: TurnRow) {
     attempt: turn.attempt,
     turn_kind: turn.kind,
     is_handoff: turn.handoff,
+    harness: agent.harness,
+    model: agent.model,
   };
   return {
     id: `${turn.id}:${turn.attempt}`,
@@ -67,7 +82,7 @@ export function turnAnalytics(turn: TurnRow) {
   };
 }
 
-export function trackTurnFinished(
+export async function trackTurnFinished(
   db: DatabaseExecutor,
   turn: TurnRow,
   result: {
@@ -81,7 +96,7 @@ export function trackTurnFinished(
   usage: Usage | null = null,
 ) {
   if (!turn.startedAt || turn.status === "assigned") return;
-  const common = turnAnalytics(turn);
+  const common = await turnAnalytics(db, turn);
   effectsFor(db).track({
     ...common,
     event: "agent_turn_finished",

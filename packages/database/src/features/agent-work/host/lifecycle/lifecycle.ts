@@ -163,7 +163,7 @@ export async function startTurn(
   // The turn began to run in this call: its conversations show the agent at work.
   if (turn.status === "assigned" && status === "running") {
     hintPresence(db, [session]);
-    const common = turnAnalytics(turn);
+    const common = await turnAnalytics(db, turn);
     effectsFor(db).track({
       ...common,
       event: "agent_turn_started",

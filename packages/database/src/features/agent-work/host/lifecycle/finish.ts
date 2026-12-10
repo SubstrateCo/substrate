@@ -131,7 +131,7 @@ export async function finishTurn(
     .where(and(eq(agentTurns.id, turn.id), inStates(agentTurns.status, turnMachine.from(event))))
     .returning({ id: agentTurns.id });
   if (!ended.length) return undefined;
-  trackTurnFinished(
+  await trackTurnFinished(
     db,
     turn,
     {
