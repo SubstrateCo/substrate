@@ -104,6 +104,15 @@ void test("emails and the app icon use the sRGB primary", () => {
   );
 });
 
+void test("installed PWA fallback colors match the dark rail for Android system navigation", () => {
+  const config = read("apps/web/vite.config.ts");
+  const rail = hex(themes.dark.get("rail")!);
+  for (const key of ["theme_color", "background_color"]) {
+    const color = config.match(new RegExp(`${key}: "(#[\\da-f]{6})"`))?.[1];
+    assert.equal(color, rail, `PWA ${key} must match the dark rail`);
+  }
+});
+
 void test("component stylesheets add no uppercase labels, negative tracking, or gradients", () => {
   const directory = join(root, "apps/web/src");
   const sheets = readdirSync(directory, { recursive: true, encoding: "utf8" }).filter((file) =>

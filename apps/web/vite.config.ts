@@ -61,9 +61,10 @@ export default defineConfig(({ mode }) => {
           start_url: "/messages",
           scope: "/",
           display: "fullscreen",
-          // The light page background. The page sets theme-color to the active theme once it loads.
-          theme_color: "#f6f7f8",
-          background_color: "#f6f7f8",
+          // Match the dark --rail: some Android WebAPKs keep this navigation-bar color
+          // after page theme changes. This also makes the launch splash dark in both themes.
+          theme_color: "#0b0c0e",
+          background_color: "#0b0c0e",
           icons: [
             { src: "/pwa-192x192.png", sizes: "192x192", type: "image/png" },
             { src: "/pwa-512x512.png", sizes: "512x512", type: "image/png" },
