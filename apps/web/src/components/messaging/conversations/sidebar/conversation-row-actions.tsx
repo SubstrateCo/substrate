@@ -4,6 +4,7 @@ import type { SidebarSection } from "@substrate/contracts/messaging/sidebar";
 import type { ReactElement, ReactNode } from "react";
 
 import { useAfterClose } from "./use-after-close";
+import { SidebarWorkMenu } from "@/components/agent-work/conversation/sidebar-work-menu";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import {
   contextMenuKit,
@@ -17,6 +18,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { Ellipsis, EyeOff, Folder, FolderInput, FolderMinus, FolderPlus } from "lucide-react";
 
@@ -84,6 +86,7 @@ export function ConversationRowActions({
 }
 
 function RowMenuItems({
+  conversation,
   kit,
   later,
   sections,
@@ -96,6 +99,13 @@ function RowMenuItems({
   /** Runs a choice once the menu has closed, for one that opens a dialog. */
   later: (action: () => void) => void;
 }) {
+  const { userId } = useWorkspaceScope();
+  const agent =
+    conversation.kind === "agent_dm"
+      ? conversation.members.find(
+          (member) => member.type === "agent" && member.ownerUserId === userId,
+        )
+      : undefined;
   const { Item, Label, Separator, RadioGroup, RadioItem, Sub, SubTrigger, SubContent } = kit;
   const current = sections.find((section) => section.id === sectionId);
   const choices = (
@@ -141,6 +151,7 @@ function RowMenuItems({
     );
   return (
     <>
+      {agent?.agentId && <SidebarWorkMenu agentId={agent.agentId} kit={kit} />}
       {move}
       {current && (
         <Item onSelect={() => onMove(null)}>

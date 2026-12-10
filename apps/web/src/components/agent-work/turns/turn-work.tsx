@@ -31,7 +31,7 @@ import {
 } from "@/lib/agent-work/status";
 import { useDiscardItem, useResendItem, useSendNow } from "@/queries/agent-work/mutations";
 import { cn } from "cn";
-import { Check, ChevronRight, CircleAlert, Clock, Square, TriangleAlert, X } from "lucide-react";
+import { Check, CircleAlert, Clock, Square, TriangleAlert, X } from "lucide-react";
 import { toast } from "sonner";
 
 type TurnProps = {
@@ -73,10 +73,6 @@ function LiveTurnStatus({ turn, openRequest, onTranscript, onVisibilityChange }:
           >
             <ToneIcon tone={tone} />
             <span className={cn("truncate tabular-nums", toneText[tone])}>{label}</span>
-            <ChevronRight
-              aria-hidden="true"
-              className="size-3 shrink-0 opacity-0 transition-opacity group-hover/status:opacity-100 group-focus-visible/status:opacity-100"
-            />
             <span className="sr-only">Open transcript</span>
           </Pressable>
         </ActionTooltip>
@@ -87,7 +83,7 @@ function LiveTurnStatus({ turn, openRequest, onTranscript, onVisibilityChange }:
               size="icon-xs"
               variant="destructive-ghost"
               // oxlint-disable-next-line shadcn/no-restyle -- Stop an active run stays red at rest; it is not a muted delete-row action. It sits at the end of the byline.
-              className="ml-auto data-[size^=icon]:text-destructive"
+              className="data-[size^=icon]:text-destructive"
               aria-label="Stop run"
               pending={stopping}
               onClick={onStop}

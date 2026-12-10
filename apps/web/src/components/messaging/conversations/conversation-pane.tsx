@@ -38,7 +38,7 @@ import {
   AgentWorkNotice,
 } from "@/components/agent-work/conversation/agent-work-slot";
 import { ConversationAgentWork } from "@/components/agent-work/conversation/conversation-agent-work";
-import { AgentWorkHeader } from "@/components/agent-work/conversation/header-activity";
+import { AgentWorkFooter } from "@/components/agent-work/conversation/header-activity";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
@@ -269,6 +269,7 @@ export function ConversationPane({
   );
   const composer = (
     <>
+      <AgentWorkFooter threadId={null} />
       <AgentWorkNotice threadId={null} />
       {conversation.canPost ? (
         <Composer
@@ -333,6 +334,7 @@ export function ConversationPane({
   return (
     <ConversationAgentWork
       conversation={conversation}
+      openThreadId={!turnId && threadMessageId ? (target.data?.root.id ?? threadMessageId) : null}
       onTranscript={(openTurnId) => navigateConversation({ messageId, turnId: openTurnId })}
     >
       <AgentWorkMessages
@@ -377,7 +379,6 @@ export function ConversationPane({
                     icon={<DiscussionSubjectIcon subject={subject} />}
                     actions={
                       <>
-                        <AgentWorkHeader threadId={null} />
                         {agentMembers.length > 0 && (
                           <MembersButton
                             members={agentMembers}

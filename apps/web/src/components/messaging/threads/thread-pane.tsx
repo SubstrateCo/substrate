@@ -15,7 +15,7 @@ import {
   AgentWorkNotice,
   AgentWorkSlot,
 } from "@/components/agent-work/conversation/agent-work-slot";
-import { AgentWorkHeader } from "@/components/agent-work/conversation/header-activity";
+import { AgentWorkFooter } from "@/components/agent-work/conversation/header-activity";
 import { ConversationTurnTranscript } from "@/components/agent-work/transcript/turn-transcript";
 import {
   pageMessageContext,
@@ -121,6 +121,7 @@ export function ThreadPane({
             />
           )}
           <div className="mt-auto shrink-0">
+            <AgentWorkFooter threadId={threadId} />
             <AgentWorkNotice threadId={threadId} />
             {canPost && (
               <Composer
@@ -236,7 +237,6 @@ function ThreadAside({
         }
         actions={
           <>
-            {activeThreadId && <AgentWorkHeader threadId={activeThreadId} />}
             {activeThreadId && conversation.joined && conversation.kind !== "discussion" && (
               <ThreadFollowAction
                 organizationId={organizationId}
