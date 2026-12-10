@@ -5,6 +5,7 @@ import { CompactTaskLabels } from "../labels/compact-task-labels";
 import { taskPriorityLabels, taskStatusOptions } from "../task-cues/task-options";
 import { TaskPriorityIcon } from "../task-cues/task-priority-icon";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
+import { TaskOpenLink } from "../task-open-link";
 import type { ProjectDetail, Task } from "../types";
 import {
   taskRowAssigneeClassName,
@@ -27,7 +28,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
-import { Pressable } from "@/components/ui/pressable";
 import { actorIdentity } from "@/lib/actors/identity";
 import { hiddenTaskInline, isClosedTask } from "@/lib/tasks/task-status";
 import { useDraggable } from "@dnd-kit/core";
@@ -133,9 +133,10 @@ export function TaskListItem({
         onChange={onStatusChange}
         disabled={statusPending}
       />
-      <Pressable
+      <TaskOpenLink
         focus="inset"
-        data-task-intent={task.entityId}
+        task={task}
+        dragging={isDragging}
         aria-current={selected || undefined}
         onClick={onSelect}
         // oxlint-disable-next-line shadcn/require-static-classes -- A static layout string shared with the loading rows in project-layout.tsx, so the skeleton lines up with the row.
@@ -161,7 +162,7 @@ export function TaskListItem({
             </>
           )}
         </span>
-      </Pressable>
+      </TaskOpenLink>
       <span className={taskRowAssigneeClassName}>
         <TaskAssigneeAvatar assignee={assignee} assigned={Boolean(task.assigneeActorEntityId)} />
       </span>

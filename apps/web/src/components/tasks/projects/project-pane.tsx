@@ -171,7 +171,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                 detail={detail}
                 canEdit={canEdit}
                 selectedId={openTaskId}
-                onSelect={selectTask}
+                onSelect={() => setCreating(null)}
                 onShowArchived={() => selectTab("archived")}
                 onCreate={canEdit ? createTask : undefined}
               />
@@ -181,7 +181,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                 detail={detail}
                 canEdit={canEdit}
                 selectedId={openTaskId}
-                onSelect={selectTask}
+                onSelect={() => setCreating(null)}
               />
             </TabsContent>
             <TabsContent value="discussions" className="flex min-h-0 flex-col">

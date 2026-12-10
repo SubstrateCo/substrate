@@ -37,7 +37,6 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { preferences, usePreference } from "@/lib/device-preferences";
 import { isArchivedTask } from "@/lib/tasks/task-status";
 import { useTaskUpdate } from "@/queries/tasks/mutations";
-import { useTaskIntent } from "@/queries/tasks/use-task-intent";
 import { useDndContext, useDroppable } from "@dnd-kit/core";
 import { cn } from "cn";
 import { Archive, ChevronRight, Columns3, ListTodo, Plus, SearchX } from "lucide-react";
@@ -105,7 +104,6 @@ export function TaskList({
   onCreate?: (status?: TaskStatus) => void;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const intent = useTaskIntent(organizationId);
   const { view, filters, onViewChange, onFiltersChange } = useTaskListSearch();
   const swimlane = usePreference(preferences.taskSwimlane);
   const update = useTaskUpdate(organizationId, detail.project.entityId);
@@ -168,11 +166,7 @@ export function TaskList({
   );
   const select = useLatestCallback(onSelect);
   return (
-    <section
-      {...intent}
-      aria-label="Project tasks"
-      className="@container flex min-h-0 min-w-0 flex-1 flex-col"
-    >
+    <section aria-label="Project tasks" className="@container flex min-h-0 min-w-0 flex-1 flex-col">
       <PageBody
         variant="pane"
         scroll={view === "list" ? "body" : "content"}

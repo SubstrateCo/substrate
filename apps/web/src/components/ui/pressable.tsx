@@ -1,5 +1,6 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
+import { Slot } from "radix-ui";
 
 const pressableVariants = cva(
   "rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50",
@@ -25,12 +26,15 @@ function Pressable({
   className,
   focus,
   type = "button",
+  asChild = false,
   ...props
-}: React.ComponentProps<"button"> & VariantProps<typeof pressableVariants>) {
+}: React.ComponentProps<"button"> &
+  VariantProps<typeof pressableVariants> & { asChild?: boolean }) {
+  const Comp = asChild ? Slot.Root : "button";
   return (
-    <button
+    <Comp
       data-slot="pressable"
-      type={type}
+      type={asChild ? undefined : type}
       className={cn(pressableVariants({ focus }), className)}
       {...props}
     />

@@ -32,10 +32,10 @@ export const taskLocationQueryOptions = (organizationId: string, taskEntityId?: 
       : skipToken,
     retry: false,
   });
-export const taskQueryOptions = (organizationId: string, taskEntityId: string, load = getTask) =>
+export const taskQueryOptions = (organizationId: string, taskEntityId: string) =>
   queryOptions({
     queryKey: queryKeys.task(organizationId, taskEntityId),
-    queryFn: ({ signal }) => load({ data: { organizationId, taskEntityId }, signal }),
+    queryFn: ({ signal }) => getTask({ data: { organizationId, taskEntityId }, signal }),
     retry: false,
   });
 /** The project's archived tasks, a page at a time, for the Archived tab. */
