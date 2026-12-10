@@ -31,7 +31,7 @@ import {
 } from "@/lib/agent-work/status";
 import { useDiscardItem, useResendItem, useSendNow } from "@/queries/agent-work/mutations";
 import { cn } from "cn";
-import { Check, ChevronRight, CircleAlert, Clock, Square, TriangleAlert, X } from "lucide-react";
+import { Check, CircleAlert, Clock, Square, TriangleAlert, X } from "lucide-react";
 import { toast } from "sonner";
 
 type TurnProps = {
@@ -69,14 +69,10 @@ function LiveTurnStatus({ turn, openRequest, onTranscript, onVisibilityChange }:
         <ActionTooltip label="Open transcript">
           <Pressable
             onClick={() => onTranscript(turn.id)}
-            className="group/status flex max-w-full min-w-0 items-center gap-1.5 rounded-md px-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="group/status flex max-w-full min-w-0 items-center gap-1.5 rounded-md px-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
           >
             <ToneIcon tone={tone} />
             <span className={cn("truncate tabular-nums", toneText[tone])}>{label}</span>
-            <ChevronRight
-              aria-hidden="true"
-              className="size-3 shrink-0 opacity-0 transition-opacity group-hover/status:opacity-100 group-focus-visible/status:opacity-100"
-            />
             <span className="sr-only">Open transcript</span>
           </Pressable>
         </ActionTooltip>
@@ -86,8 +82,8 @@ function LiveTurnStatus({ turn, openRequest, onTranscript, onVisibilityChange }:
               type="button"
               size="icon-xs"
               variant="destructive-ghost"
-              // oxlint-disable-next-line shadcn/no-restyle -- Stop an active run stays red at rest; it is not a muted delete-row action. It sits at the end of the byline.
-              className="ml-auto data-[size^=icon]:text-destructive"
+              // oxlint-disable-next-line shadcn/no-restyle -- Preserve the red Stop action and provide a full touch target without enlarging desktop bylines.
+              className="data-[size^=icon]:text-destructive [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
               aria-label="Stop run"
               pending={stopping}
               onClick={onStop}
