@@ -25,7 +25,7 @@ import { recordActivity } from "../../activity/activity";
 import { recordSource } from "../../context/source";
 import { resolveAgentAttachments } from "../agent-attachments";
 import { publishFiles } from "../publication";
-import { folderSubtreeIds, requireFolder } from "./folder-tree";
+import { folderHasChildren, folderSubtreeIds, requireFolder } from "./folder-tree";
 import { fileFolders, libraryFiles } from "./library.schema";
 import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
@@ -404,10 +404,7 @@ export function libraryRepository(ctx: RepositoryContext) {
   async function remove(recordId: string) {
     return ctx.transaction(async (tx) => {
       const access = await tx.requireStructuralAccess(recordId, "owner", { type: types });
-      if (
-        access.entity.entityType === "file_folder" &&
-        (await folderSubtreeIds(tx, recordId)).length > 1
-      )
+      if (access.entity.entityType === "file_folder" && (await folderHasChildren(tx, recordId)))
         throw new ValidationError("Move or delete this folder's contents first.");
       const table = access.entity.entityType === "file_folder" ? fileFolders : libraryFiles;
       await tx.db.delete(table).where(on(table, recordId));
