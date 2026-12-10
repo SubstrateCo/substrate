@@ -72,6 +72,8 @@ export class PermissionRequiredError extends Error {
 }
 
 export class ValidationError extends Error {
+  readonly _tag = "ValidationError";
+
   constructor(message: string) {
     super(message);
     this.name = "ValidationError";

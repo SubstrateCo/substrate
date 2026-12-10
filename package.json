@@ -33,8 +33,9 @@
     "services:up": "docker compose up -d --wait postgres mailpit s3 s3-init valkey",
     "services:test": "docker compose --profile test --profile meetings up -d --build --wait postgres-test postgres-e2e mailpit valkey s3 s3-init meeting-sfu",
     "services:meetings": "docker compose --profile meetings up -d --build --wait meeting-sfu",
-    "lint": "bun run tokens:check && oxlint --type-aware --fix",
-    "lint:files": "oxlint --type-aware --fix",
+    "lint": "bun run tokens:check && effect-tsgo oxlint --type-aware --fix",
+    "lint:check": "bun run tokens:check && effect-tsgo oxlint --type-aware",
+    "lint:files": "effect-tsgo oxlint --type-aware --fix",
     "knip": "knip",
     "dup:check": "jscpd --fail-on-new-clones --reporters ai",
     "dup:baseline": "jscpd --update-baseline --reporters silent",
@@ -59,6 +60,7 @@
     "evals:compare": "bun tooling/agent-evals/src/compare.ts"
   },
   "devDependencies": {
+    "@effect/tsgo": "0.76.2",
     "@shadcn/lint": "^0.2.5",
     "@tanstack/eslint-plugin-query": "^5.107.1",
     "@tanstack/eslint-plugin-router": "^1.162.0",
@@ -91,7 +93,7 @@
       "@types/bun": "^1.4.4",
       "@types/node": "24.19.2",
       "oxfmt": "^0.82.0",
-      "oxlint": "^1.97.0"
+      "oxlint": "1.97.0"
     },
     "auth": {
       "@better-auth/expo": "1.7.18",

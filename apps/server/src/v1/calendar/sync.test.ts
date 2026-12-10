@@ -1,5 +1,5 @@
 import type { Committed } from "@substrate/database";
-import { calendarEvents, calendars } from "@substrate/database/schema";
+import { calendarEvents, calendars, realtimeOutbox } from "@substrate/database/schema";
 
 import { connectCalendar } from "../../../../../packages/database/src/testing/calendar";
 import {
@@ -11,7 +11,7 @@ import { setupDatabase } from "../../../../../packages/database/src/testing/data
 import { recordQueries } from "../../../../../packages/database/src/testing/queries";
 import type { CalendarProviders } from "./providers";
 import { createCalendarSync } from "./sync";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { eq, isNull } from "drizzle-orm";
 import { Clock, Effect, Exit, Fiber, Scope } from "effect";
 import { TestClock } from "effect/testing";
@@ -25,8 +25,9 @@ function runTest(program: Effect.Effect<void, never, Scope.Scope>) {
 
 const setup = Effect.fnUntraced(function* ({
   failRecording = false,
+  failPublishing = false,
   providers,
-}: { failRecording?: boolean; providers?: CalendarProviders } = {}) {
+}: { failRecording?: boolean; failPublishing?: boolean; providers?: CalendarProviders } = {}) {
   const start = Date.now();
   yield* TestClock.setTime(start);
   const clock = yield* Clock.Clock;
@@ -43,7 +44,10 @@ const setup = Effect.fnUntraced(function* ({
   const scope = yield* Scope.fork(yield* Effect.scope);
   const calendarSync = yield* createCalendarSync({
     db,
-    publish: async <T>(committed: Committed<T>) => committed.result,
+    publish: async <T>(committed: Committed<T>) => {
+      if (failPublishing && committed.outbox) throw new Error("Publication failed: token=secret");
+      return committed.result;
+    },
     providers: providers ?? {
       configured: ["google"],
       adapter: () =>
@@ -230,4 +234,51 @@ test("shutdown drains the active sync, cancels pending wakes, and starts no more
       expect(s.runs).toEqual([0]);
     }),
   );
+});
+
+test("a publication outage keeps the saved cursor and durable hints without marking sync as failed", async () => {
+  const { calendar } = await connectCalendar(f.db, { userId: "alice", organizationId: f.orgA });
+  const before = await f.db.select({ id: realtimeOutbox.id }).from(realtimeOutbox);
+  const warnings: string[] = [];
+  const warn = spyOn(console, "warn").mockImplementation((message) => {
+    warnings.push(String(message));
+  });
+  try {
+    await runTest(
+      Effect.gen(function* () {
+        const s = yield* setup({ failPublishing: true });
+        yield* s.calendarSync.idle;
+        const [saved] = yield* Effect.promise(() =>
+          f.db
+            .select({
+              cursor: calendars.syncCursor,
+              status: calendars.syncStatus,
+              error: calendars.syncErrorCode,
+              generation: calendars.syncGeneration,
+              lease: calendars.syncLeaseToken,
+            })
+            .from(calendars)
+            .where(eq(calendars.entityId, calendar.entityId)),
+        );
+        expect(saved).toEqual({
+          cursor: "cursor",
+          status: "active",
+          error: null,
+          generation: 1,
+          lease: null,
+        });
+        const stored = yield* Effect.promise(() => f.db.select().from(realtimeOutbox));
+        const retained = stored.filter((batch) => !before.some((row) => row.id === batch.id));
+        expect(retained).toHaveLength(1);
+        expect(retained[0]!.changes).toContainEqual(
+          expect.objectContaining({ entityId: calendar.entityId }),
+        );
+        expect(warnings).toEqual([
+          "Calendar sync was saved but changes could not be published; delivery will be retried.",
+        ]);
+      }),
+    );
+  } finally {
+    warn.mockRestore();
+  }
 });

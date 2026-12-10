@@ -208,7 +208,16 @@ export function calendarError(error: GoogleError) {
 
 function mapped<T>(call: Effect.Effect<T, GoogleError | CalendarProviderError | z.ZodError>) {
   return call.pipe(
-    Effect.mapError((error) => (error instanceof GoogleError ? calendarError(error) : error)),
+    Effect.mapError((error) => {
+      if (error instanceof GoogleError) return calendarError(error);
+      if (error instanceof z.ZodError)
+        return new CalendarProviderFailure(
+          "provider_invalid_response",
+          "Google returned an invalid response.",
+          { cause: error },
+        );
+      return error;
+    }),
   );
 }
 
@@ -216,25 +225,22 @@ export function createGoogleCalendar(deps: {
   accessToken: (account: CalendarAccountRef) => Promise<string>;
   refreshToken: (account: CalendarAccountRef) => Promise<string>;
   fetch?: GoogleFetch;
-  sleep?: (ms: number) => Promise<void>;
 }): CalendarProviderAdapter {
   const client = Effect.fn("GoogleCalendar.client")(function* (
     account: CalendarAccountRef,
   ): Effect.fn.Return<GoogleClient, GoogleError> {
     const token = yield* Effect.tryPromise({
       try: () => deps.accessToken(account),
-      catch: (error) => error,
-    }).pipe(
-      Effect.catch((error) =>
-        error instanceof GoogleError ? Effect.fail(error) : Effect.die(error),
-      ),
-    );
+      catch: (error) => {
+        if (error instanceof GoogleError) return error;
+        throw error;
+      },
+    });
     return createGoogleClient({
       token,
       product: "calendar",
       refreshToken: () => deps.refreshToken(account),
       fetch: deps.fetch,
-      sleep: deps.sleep,
     });
   });
   const url = (path: string, query: URLSearchParams) => `${api}${path}?${query}`;

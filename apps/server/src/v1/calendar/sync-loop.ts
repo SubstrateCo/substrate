@@ -3,14 +3,22 @@ import { Clock, Effect, Latch, Option, Queue } from "effect";
 /** Recovers work left behind by a lost wake or a gate change. */
 const calendarBackstopMs = 5 * 60_000;
 
-export const startCalendarSyncLoop = Effect.fn("startCalendarSyncLoop")(function* (
-  run: Effect.Effect<number | undefined, unknown>,
+export const startCalendarSyncLoop = Effect.fn("startCalendarSyncLoop")(function* <E>(
+  run: Effect.Effect<number | undefined, E>,
 ) {
   const wakes = yield* Queue.sliding<void>(1);
   const idle = yield* Latch.make();
   const work = run.pipe(
-    Effect.catch(() => Effect.succeed(undefined)),
-    Effect.catchDefect(() => Effect.succeed(undefined)),
+    Effect.catch(() =>
+      Effect.logWarning("Calendar sync scheduling failed; it will be retried.").pipe(
+        Effect.as(undefined),
+      ),
+    ),
+    Effect.catchDefect(() =>
+      Effect.logError("Calendar sync stopped on an unexpected defect; it will be retried.").pipe(
+        Effect.as(undefined),
+      ),
+    ),
     Effect.uninterruptible,
   );
   yield* Effect.gen(function* () {

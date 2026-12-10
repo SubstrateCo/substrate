@@ -1,29 +1,38 @@
 import type { ProviderSyncResult } from "@substrate/contracts/calendar";
+import type { ValidationError } from "@substrate/database";
+import type { CalendarSyncPersistenceError } from "@substrate/database/calendar";
 
-import { CalendarAccessRequired, CalendarCursorExpired, CalendarProviderError } from "./errors";
+import {
+  CalendarAccessRequired,
+  CalendarCursorExpired,
+  type CalendarProviderError,
+  type CalendarSyncPublicationError,
+} from "./errors";
 import { Effect, Result } from "effect";
-import type { z } from "zod";
 
 export interface SyncFailure {
   outcome: "retry" | "reauth_required" | "reset";
   errorCode: string;
 }
 
-export function syncFailure(error: CalendarProviderError | undefined): SyncFailure {
+export function syncFailure(error: CalendarProviderError): SyncFailure {
   if (error instanceof CalendarCursorExpired)
     return { outcome: "reset", errorCode: error.errorCode };
   if (error instanceof CalendarAccessRequired)
     return { outcome: "reauth_required", errorCode: error.errorCode };
-  return { outcome: "retry", errorCode: error?.errorCode ?? "sync_failed" };
+  return { outcome: "retry", errorCode: error.errorCode };
 }
 
+type PersistenceFailure = CalendarSyncPersistenceError | ValidationError;
+type WriteFailure = PersistenceFailure | CalendarSyncPublicationError;
+
 export interface CalendarSyncDependencies<Claim, Meeting> {
-  claim(): Effect.Effect<Claim | null, unknown>;
-  fetch(claim: Claim): Effect.Effect<ProviderSyncResult, CalendarProviderError | z.ZodError>;
-  commit(claim: Claim, result: ProviderSyncResult): Effect.Effect<void, unknown>;
-  fail(claim: Claim, failure: SyncFailure): Effect.Effect<void, unknown>;
-  claimEndedMeetings(): Effect.Effect<Meeting[], unknown>;
-  recordMeeting(meeting: Meeting): Effect.Effect<void, unknown>;
+  claim(): Effect.Effect<Claim | null, WriteFailure>;
+  fetch(claim: Claim): Effect.Effect<ProviderSyncResult, CalendarProviderError>;
+  commit(claim: Claim, result: ProviderSyncResult): Effect.Effect<void, WriteFailure>;
+  fail(claim: Claim, failure: SyncFailure): Effect.Effect<void, WriteFailure>;
+  claimEndedMeetings(): Effect.Effect<Meeting[], PersistenceFailure>;
+  recordMeeting(meeting: Meeting): Effect.Effect<void, WriteFailure>;
   reportFailure(message: string): void;
 }
 
@@ -39,25 +48,29 @@ export function createCalendarSyncWorker<Claim, Meeting>(
       const claim = yield* dependencies.claim();
       if (!claim) return;
       const result = yield* Effect.result(
-        Effect.suspend(() => dependencies.fetch(claim)).pipe(
-          Effect.mapError((error) =>
-            syncFailure(error instanceof CalendarProviderError ? error : undefined),
-          ),
-          Effect.catchDefect(() => Effect.fail(syncFailure(undefined))),
-        ),
+        dependencies.fetch(claim).pipe(Effect.mapError(syncFailure)),
       );
       if (Result.isFailure(result)) {
         yield* reportFailure(`Calendar sync failed: ${result.failure.errorCode}.`);
-        yield* dependencies.fail(claim, result.failure);
+        yield* dependencies
+          .fail(claim, result.failure)
+          .pipe(
+            Effect.catchTag("CalendarSyncPublicationError", () =>
+              reportFailure(
+                "Calendar sync failure was saved but changes could not be published; delivery will be retried.",
+              ),
+            ),
+          );
         continue;
       }
-      yield* dependencies
-        .commit(claim, result.success)
-        .pipe(
-          Effect.catch(() =>
-            reportFailure("Calendar sync could not be saved; it will be retried."),
+      yield* dependencies.commit(claim, result.success).pipe(
+        Effect.catchTag("CalendarSyncPublicationError", () =>
+          reportFailure(
+            "Calendar sync was saved but changes could not be published; delivery will be retried.",
           ),
-        );
+        ),
+        Effect.catch(() => reportFailure("Calendar sync could not be saved; it will be retried.")),
+      );
     }
   });
 
@@ -66,11 +79,14 @@ export function createCalendarSyncWorker<Claim, Meeting>(
     yield* Effect.forEach(
       meetings,
       (meeting) =>
-        dependencies
-          .recordMeeting(meeting)
-          .pipe(
-            Effect.catch(() => reportFailure("A meeting interaction failed; it will be retried.")),
+        dependencies.recordMeeting(meeting).pipe(
+          Effect.catchTag("CalendarSyncPublicationError", () =>
+            reportFailure(
+              "Meeting interactions were saved but changes could not be published; delivery will be retried.",
+            ),
           ),
+          Effect.catch(() => reportFailure("A meeting interaction failed; it will be retried.")),
+        ),
       { concurrency: 1, discard: true },
     );
   });

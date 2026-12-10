@@ -12,6 +12,7 @@ import {
   ProviderNotConfigured,
   ProviderNotImplemented,
 } from "./errors";
+import { createGoogleCalendar } from "./google";
 import type { CalendarProviderAdapter, CalendarProviders } from "./providers";
 import { createCalendarService } from "./service";
 import { expect, test } from "bun:test";
@@ -185,6 +186,18 @@ test("any other provider failure stays unexpected", async () => {
     success: false,
     error: { code: "INTERNAL_ERROR" },
   });
+});
+
+test("a malformed Google response is a service failure, not invalid user input", async () => {
+  const adapter = createGoogleCalendar({
+    accessToken: async () => "token",
+    refreshToken: async () => "fresh",
+    fetch: async () => Response.json({ items: "token=secret" }),
+  });
+  const f = fixture({ listCalendars: (account) => adapter.listCalendars(account) });
+  const result = await f.service.providerCalendars(f.scope, "account-1");
+  expect(result).toMatchObject({ success: false, error: { code: "INTERNAL_ERROR" } });
+  expect(JSON.stringify(result)).not.toContain("secret");
 });
 
 test("connect uses the provider's calendars, ignores unknown IDs, and starts a sync", async () => {

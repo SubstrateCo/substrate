@@ -245,7 +245,6 @@ function provider(pages: Page[], tokenFailure?: Error) {
       if (!page) throw new Error("No more fixture pages.");
       return Response.json(page.body, { status: page.status ?? 200 });
     },
-    sleep: async () => {},
   });
   return { adapter, urls, tokens, authorization };
 }
@@ -260,7 +259,7 @@ const event = (id: string, status = "confirmed") => ({
   start: { dateTime: "2026-11-23T15:00:00Z" },
   end: { dateTime: "2026-11-23T16:00:00Z" },
 });
-async function providerError(call: Effect.Effect<unknown, unknown>) {
+async function providerError<A, E>(call: Effect.Effect<A, E>) {
   try {
     await Effect.runPromise(call);
   } catch (error) {
@@ -274,6 +273,24 @@ const syncError = (pages: Page[], syncCursor: string | null = "cursor") =>
   providerError(provider(pages).adapter.syncEvents(account, { ...window, syncCursor }));
 
 describe("Google Calendar failures", () => {
+  test("a malformed provider page is a provider failure, not caller validation", async () => {
+    const { adapter } = provider([{ body: { items: "not an array" } }]);
+    expect(await providerError(adapter.listCalendars(account))).toEqual({
+      type: CalendarProviderFailure,
+      errorCode: "provider_invalid_response",
+    });
+  });
+
+  test("unexpected credential errors remain defects and never reach the provider", async () => {
+    const cause = new TypeError("Unexpected credential implementation error.");
+    const { adapter, urls } = provider([], cause);
+    const failure = await Effect.runPromise(Effect.result(adapter.listCalendars(account))).catch(
+      (error) => error,
+    );
+    expect(failure).toBe(cause);
+    expect(urls).toEqual([]);
+  });
+
   test("a calendar sync recovers a rejected token for its own account without losing the cursor", async () => {
     const recovered: (typeof account)[] = [];
     const authorization: (string | null)[] = [];

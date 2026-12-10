@@ -7,35 +7,37 @@ import {
   failCalendarSync,
   nextCalendarWorkAt,
 } from "./sync";
-import { Clock, Effect, Schema } from "effect";
+import { DateTime, Effect, Schema } from "effect";
 
-export class CalendarSyncPersistenceError extends Schema.TaggedError<CalendarSyncPersistenceError>()(
-  "CalendarSyncPersistenceError",
-  {
-    operation: Schema.Literals([
-      "claim",
-      "commit",
-      "fail",
-      "claimEndedMeetings",
-      "recordMeeting",
-      "nextWorkAt",
-    ]),
-    cause: Schema.Defect(),
-  },
-) {}
+export class CalendarSyncPersistenceError extends Schema.TaggedError<
+  CalendarSyncPersistenceError,
+  { readonly brand: unique symbol }
+>()("CalendarSyncPersistenceError", {
+  operation: Schema.Literals([
+    "claim",
+    "commit",
+    "fail",
+    "claimEndedMeetings",
+    "recordMeeting",
+    "nextWorkAt",
+  ]),
+  cause: Schema.Defect(),
+}) {}
 
 export function createCalendarSyncRepository(db: DatabaseExecutor) {
   const execute = Effect.fnUntraced(function* <T>(
     operation: CalendarSyncPersistenceError["operation"],
     work: (now: Date) => Promise<T>,
   ) {
-    const now = new Date(yield* Clock.currentTimeMillis);
+    const now = yield* DateTime.nowAsDate;
     return yield* Effect.tryPromise({
       try: () => work(now),
-      catch: (cause) =>
-        cause instanceof ValidationError
+      catch: (cause) => {
+        if (cause instanceof TypeError || cause instanceof ReferenceError) throw cause;
+        return cause instanceof ValidationError
           ? cause
-          : new CalendarSyncPersistenceError({ operation, cause }),
+          : new CalendarSyncPersistenceError({ operation, cause });
+      },
     });
   });
 

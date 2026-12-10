@@ -9,7 +9,7 @@ import {
   GoogleScopeMissing,
   GoogleUnavailable,
 } from "./errors";
-import { Cause, Clock, Duration, Effect, Schedule } from "effect";
+import { Cause, Clock, Duration, Effect, Random, Schedule } from "effect";
 import { z } from "zod";
 
 export type GoogleFetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -31,8 +31,6 @@ interface GoogleClientOptions {
   refreshToken?: () => Promise<string>;
   product: GoogleProduct;
   fetch?: GoogleFetch;
-  sleep?: (ms: number) => Promise<void>;
-  random?: () => number;
 }
 
 const requestTimeoutMs = 30_000;
@@ -112,14 +110,14 @@ function retryable(error: GoogleError, method: string) {
   return serverError && method === "GET";
 }
 
-function retryDelay(error: GoogleError, retry: number, random: () => number) {
-  const backoff = Math.min(maxDelayMs, baseDelayMs * 2 ** retry) * (0.5 + random() / 2);
+function retryDelay(error: GoogleError, retry: number, random: number) {
+  const backoff = Math.min(maxDelayMs, baseDelayMs * 2 ** retry) * (0.5 + random / 2);
   const requested = error instanceof GoogleRateLimited ? (error.retryAfterMs ?? 0) : 0;
   return Math.max(backoff, requested);
 }
 
 export function createGoogleClient(options: GoogleClientOptions): GoogleClient {
-  const { product, fetch: fetcher = fetch, refreshToken, sleep, random = Math.random } = options;
+  const { product, fetch: fetcher = fetch, refreshToken } = options;
   let token = options.token;
 
   const attempt = Effect.fn("GoogleClient.attempt")(function* <T>(
@@ -197,12 +195,11 @@ export function createGoogleClient(options: GoogleClientOptions): GoogleClient {
             refreshed = true;
             token = yield* Effect.tryPromise({
               try: () => refreshToken(),
-              catch: (error) => error,
-            }).pipe(
-              Effect.catch((error) =>
-                error instanceof GoogleError ? Effect.fail(error) : Effect.die(error),
-              ),
-            );
+              catch: (error) => {
+                if (error instanceof GoogleError) return error;
+                throw error;
+              },
+            });
             return [undefined, Duration.zero] satisfies [void, Duration.Duration];
           }
           const retry = count - 1;
@@ -212,12 +209,8 @@ export function createGoogleClient(options: GoogleClientOptions): GoogleClient {
             !retryable(error, method)
           )
             return yield* Cause.done();
-          const delay = retryDelay(error, retry, random);
+          const delay = retryDelay(error, retry, yield* Random.next);
           if (delay > maxDelayMs) return yield* Cause.done();
-          if (sleep) {
-            yield* Effect.promise(() => sleep(delay));
-            return [undefined, Duration.zero] satisfies [void, Duration.Duration];
-          }
           return [undefined, Duration.millis(delay)] satisfies [void, Duration.Duration];
         }),
       ),

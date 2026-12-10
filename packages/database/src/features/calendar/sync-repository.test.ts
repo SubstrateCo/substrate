@@ -110,6 +110,31 @@ test("a transaction failure is typed and rolls back records, cursor, and outbox 
   expect(await outboxRows()).toEqual(outboxBefore);
 });
 
+test.each([TypeError, ReferenceError])(
+  "%s stays a defect instead of a persistence failure",
+  async (ErrorConstructor) => {
+    const { calendar } = await connectCalendar(f.db, { userId: "alice", organizationId: f.orgA });
+    const claim = await leaseCalendar(f.db, calendar.entityId);
+    const before = await calendarState(calendar.entityId);
+    const outboxBefore = await outboxRows();
+    const cause = new ErrorConstructor("Unexpected implementation error.");
+    const gate = beforeCommit(cause);
+    gate.release();
+    const failure = await Effect.runPromise(
+      Effect.result(
+        createCalendarSyncRepository(gate.db).commit({
+          claim,
+          result: imported,
+        }),
+      ),
+    ).catch((error) => error);
+    expect(failure).toBe(cause);
+    expect(await calendarState(calendar.entityId)).toEqual(before);
+    expect(await eventRows()).toEqual([]);
+    expect(await outboxRows()).toEqual(outboxBefore);
+  },
+);
+
 test("invalid input stays a validation failure rather than a persistence failure", async () => {
   const { calendar } = await connectCalendar(f.db, { userId: "alice", organizationId: f.orgA });
   const outboxBefore = await outboxRows();

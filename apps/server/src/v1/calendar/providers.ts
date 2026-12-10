@@ -15,7 +15,6 @@ import {
 } from "./errors";
 import { createGoogleCalendar } from "./google";
 import { Effect } from "effect";
-import type { z } from "zod";
 
 export interface CalendarAccountRef {
   userId: string;
@@ -25,7 +24,7 @@ export interface CalendarAccountRef {
 export interface CalendarProviderAdapter {
   listCalendars(
     account: CalendarAccountRef,
-  ): Effect.Effect<ProviderCalendar[], CalendarProviderError | z.ZodError>;
+  ): Effect.Effect<ProviderCalendar[], CalendarProviderError>;
   syncEvents(
     account: CalendarAccountRef,
     input: {
@@ -34,7 +33,7 @@ export interface CalendarProviderAdapter {
       syncWindowStart: Date;
       now: Date;
     },
-  ): Effect.Effect<ProviderSyncResult, CalendarProviderError | z.ZodError>;
+  ): Effect.Effect<ProviderSyncResult, CalendarProviderError>;
 }
 
 export interface CalendarProviders {

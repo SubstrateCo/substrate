@@ -122,7 +122,6 @@ test("Retry-After HTTP dates use the Effect clock and do not retry early", async
       const google = createGoogleClient({
         token: "secret-token",
         product: "calendar",
-        random: () => 0.5,
         fetch: async () => {
           requests++;
           return requests === 1

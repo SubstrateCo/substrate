@@ -1,9 +1,11 @@
 import type { ProviderSyncResult } from "@substrate/contracts/calendar";
+import { CalendarSyncPersistenceError } from "@substrate/database/calendar";
 
 import {
   CalendarAccessRequired,
   CalendarCursorExpired,
   CalendarProviderFailure,
+  CalendarSyncPublicationError,
   ProviderNotConfigured,
   ProviderNotImplemented,
 } from "./errors";
@@ -22,6 +24,9 @@ const synced: ProviderSyncResult = {
   cancelledEventIds: [],
   nextCursor: "cursor",
 };
+
+const persistenceFailure = (operation: CalendarSyncPersistenceError["operation"]) =>
+  new CalendarSyncPersistenceError({ operation, cause: new Error("Database unavailable") });
 
 interface Log {
   committed: string[];
@@ -79,21 +84,20 @@ test("provider errors map to the calendar's failure outcome", () => {
     new CalendarProviderFailure("provider_http_503", "Down"),
   ])
     expect(syncFailure(error)).toEqual({ outcome: "retry", errorCode: error.errorCode });
-  expect(syncFailure(undefined)).toEqual({
-    outcome: "retry",
-    errorCode: "sync_failed",
-  });
 });
 
 test("a failing calendar is recorded and the rest of the batch still syncs", async () => {
   const { run, log } = fixture({
-    queue: ["expired", "revoked", "crashed", "healthy"],
+    queue: ["expired", "revoked", "invalid", "healthy"],
     fetch: (claim) => {
       if (claim === "expired")
         return Effect.fail(new CalendarCursorExpired("provider_gone", "Expired."));
       if (claim === "revoked")
         return Effect.fail(new CalendarAccessRequired("reauth_required", "Revoked."));
-      if (claim === "crashed") return Effect.die(new Error("token=secret"));
+      if (claim === "invalid")
+        return Effect.fail(
+          new CalendarProviderFailure("provider_invalid_response", "Invalid response."),
+        );
       return Effect.succeed(synced);
     },
   });
@@ -101,7 +105,7 @@ test("a failing calendar is recorded and the rest of the batch still syncs", asy
   expect(log.failed).toEqual([
     { claim: "expired", outcome: "reset", errorCode: "provider_gone" },
     { claim: "revoked", outcome: "reauth_required", errorCode: "reauth_required" },
-    { claim: "crashed", outcome: "retry", errorCode: "sync_failed" },
+    { claim: "invalid", outcome: "retry", errorCode: "provider_invalid_response" },
   ]);
   expect(log.failures.join(" ")).not.toContain("secret");
   expect(log.committed).toEqual(["healthy"]);
@@ -111,7 +115,7 @@ test("a failed commit does not record a provider failure or stop the batch", asy
   const { run, log } = fixture({
     queue: ["lost", "next"],
     commit: (claim) => {
-      if (claim === "lost") return Effect.fail(new Error("Database unavailable"));
+      if (claim === "lost") return Effect.fail(persistenceFailure("commit"));
       return Effect.sync(() => {
         log.committed.push(claim);
       });
@@ -137,7 +141,7 @@ test("ended meetings are recorded after syncing, and one failure does not stop t
         return ["broken", "ended"];
       }),
     recordMeeting: (meeting) => {
-      if (meeting === "broken") return Effect.fail(new Error("Constraint failed"));
+      if (meeting === "broken") return Effect.fail(persistenceFailure("recordMeeting"));
       return Effect.sync(() => {
         log.recorded.push(meeting);
       });
@@ -152,7 +156,7 @@ test("ended meetings are recorded after syncing, and one failure does not stop t
 test("a failed claim still runs the meeting step and does not block later runs", async () => {
   let fail = true;
   const { run, log } = fixture({
-    claim: () => (fail ? Effect.fail(new Error("Database unavailable")) : Effect.succeed(null)),
+    claim: () => (fail ? Effect.fail(persistenceFailure("claim")) : Effect.succeed(null)),
     claimEndedMeetings: () => Effect.succeed(["ended"]),
   });
   await run();
@@ -178,7 +182,7 @@ test("a failure to save a provider failure ends the sync batch but still records
   const { run, log, queue } = fixture({
     queue: ["broken", "next"],
     fetch: () => Effect.fail(new CalendarAccessRequired("reauth_required", "Revoked.")),
-    fail: () => Effect.fail(new Error("Database unavailable")),
+    fail: () => Effect.fail(persistenceFailure("fail")),
     claimEndedMeetings: () => Effect.succeed(["ended"]),
   });
   await run();
@@ -211,4 +215,43 @@ test("interrupting a provider read neither commits nor records a provider failur
   expect(log.failed).toEqual([]);
   expect(log.recorded).toEqual([]);
   expect(queue).toEqual(["next"]);
+});
+
+test("a provider defect is not misclassified as a recoverable provider failure", async () => {
+  const cause = new Error("unexpected bug: token=secret");
+  const { run, log, queue } = fixture({
+    queue: ["broken", "next"],
+    fetch: () => Effect.die(cause),
+  });
+  const failure = await run().then(
+    () => undefined,
+    (error) => error,
+  );
+  expect(failure).toBe(cause);
+  expect(log.failed).toEqual([]);
+  expect(log.committed).toEqual([]);
+  expect(queue).toEqual(["next"]);
+});
+
+test("publication failure is distinguished from a failed save and does not repeat the write", async () => {
+  const saved: string[] = [];
+  const { run, log } = fixture({
+    queue: ["saved", "next"],
+    commit: (claim) =>
+      Effect.sync(() => {
+        saved.push(claim);
+      }).pipe(
+        Effect.andThen(
+          claim === "saved"
+            ? Effect.fail(new CalendarSyncPublicationError({ cause: new Error("token=secret") }))
+            : Effect.void,
+        ),
+      ),
+  });
+  await run();
+  expect(saved).toEqual(["saved", "next"]);
+  expect(log.failed).toEqual([]);
+  expect(log.failures).toEqual([
+    "Calendar sync was saved but changes could not be published; delivery will be retried.",
+  ]);
 });

@@ -1,3 +1,10 @@
+import { Schema } from "effect";
+
+export class CalendarSyncPublicationError extends Schema.TaggedError<
+  CalendarSyncPublicationError,
+  { readonly brand: unique symbol }
+>()("CalendarSyncPublicationError", { cause: Schema.Defect() }) {}
+
 export class CalendarProviderError extends Error {
   constructor(
     public readonly errorCode: string,

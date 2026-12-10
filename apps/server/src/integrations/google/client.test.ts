@@ -9,7 +9,8 @@ import {
   GoogleUnavailable,
 } from "./errors";
 import { describe, expect, test } from "bun:test";
-import { Effect } from "effect";
+import { Clock, Effect, Fiber, Random } from "effect";
+import { TestClock } from "effect/testing";
 import { z } from "zod";
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
@@ -23,9 +24,14 @@ function client(
   options: { random?: () => number; refreshToken?: () => Promise<string> } = {},
 ) {
   const requests: { url: string; init: RequestInit }[] = [];
-  const sleeps: number[] = [];
+  const delays: number[] = [];
+  let previous: number | undefined;
+  let now = () => 0;
   const fetch: GoogleFetch = async (target, init) => {
     requests.push({ url: target, init });
+    const time = now();
+    if (previous !== undefined && time > previous) delays.push(time - previous);
+    previous = time;
     const reply = replies.shift();
     if (!reply) throw new Error("No more fixture replies.");
     if (reply === "network") throw new TypeError("fetch failed");
@@ -38,16 +44,34 @@ function client(
     token: "secret-token",
     product: "calendar",
     fetch,
-    sleep: async (ms) => {
-      sleeps.push(ms);
-    },
-    random: options.random ?? (() => 0.5),
     refreshToken: options.refreshToken,
   });
-  return { google, requests, sleeps };
+  const timed = <A, E>(work: Effect.Effect<A, E>) =>
+    Effect.gen(function* () {
+      const clock = yield* Clock.Clock;
+      now = () => clock.currentTimeMillisUnsafe();
+      const fiber = yield* Effect.forkChild(work);
+      yield* TestClock.adjust(150_000);
+      return yield* Fiber.join(fiber);
+    }).pipe(
+      Effect.provide(TestClock.layer()),
+      Effect.provideService(Random.Random, {
+        nextDoubleUnsafe: options.random ?? (() => 0.5),
+        nextIntUnsafe: () => 0,
+      }),
+    );
+  return {
+    google: {
+      get: <T>(target: string | URL, schema: z.ZodType<T>) => timed(google.get(target, schema)),
+      post: <T>(target: string | URL, body: Json, schema: z.ZodType<T>) =>
+        timed(google.post(target, body, schema)),
+    },
+    requests,
+    delays,
+  };
 }
 
-async function failure(effect: Effect.Effect<unknown, unknown>) {
+async function failure<A, E>(effect: Effect.Effect<A, E>) {
   try {
     await Effect.runPromise(effect);
   } catch (error) {
@@ -126,6 +150,27 @@ test("a 401 recovery preserves the difference between a refresh outage and a rev
   }
 });
 
+test("unexpected refresh errors remain defects and do not trigger another HTTP attempt", async () => {
+  const cause = new TypeError("Unexpected refresh implementation error.");
+  let requests = 0;
+  const google = createGoogleClient({
+    token: "expired",
+    product: "calendar",
+    refreshToken: async () => {
+      throw cause;
+    },
+    fetch: async () => {
+      requests++;
+      return Response.json({}, { status: 401 });
+    },
+  });
+  const failure = await Effect.runPromise(Effect.result(google.get(url, json))).catch(
+    (error) => error,
+  );
+  expect(failure).toBe(cause);
+  expect(requests).toBe(1);
+});
+
 describe("Google failures", () => {
   const classify = async (reply: Exclude<Reply, "network">) => {
     const error = await failure(
@@ -202,11 +247,11 @@ describe("Google requests", () => {
   });
 
   test("a response that does not match the caller's schema is rejected", async () => {
-    const { google, requests, sleeps } = client([{ body: { items: "not a list" } }]);
+    const { google, requests, delays } = client([{ body: { items: "not a list" } }]);
     const page = z.object({ items: z.array(z.string()) });
     expect(await failure(google.get(url, page))).toBeInstanceOf(z.ZodError);
     expect(requests).toHaveLength(1);
-    expect(sleeps).toEqual([]);
+    expect(delays).toEqual([]);
   });
 
   test("post a JSON body", async () => {
@@ -243,7 +288,7 @@ describe("Google requests", () => {
 
 describe("Google retries", () => {
   test("rate limits and server errors back off exponentially with jitter, then succeed", async () => {
-    const { google, requests, sleeps } = client([
+    const { google, requests, delays } = client([
       { status: 429 },
       { status: 503 },
       { status: 403, body: reasons("userRateLimitExceeded") },
@@ -251,7 +296,7 @@ describe("Google retries", () => {
     ]);
     expect(await Effect.runPromise(google.get(url, json))).toEqual({ ok: true });
     expect(requests).toHaveLength(4);
-    expect(sleeps).toEqual([375, 750, 1500]);
+    expect(delays).toEqual([375, 750, 1500]);
   });
 
   test("jitter stays between half and all of the step", async () => {
@@ -259,19 +304,19 @@ describe("Google retries", () => {
     const high = client([{ status: 500 }, { body: {} }], { random: () => 1 });
     await Effect.runPromise(low.google.get(url, json));
     await Effect.runPromise(high.google.get(url, json));
-    expect([...low.sleeps, ...high.sleeps]).toEqual([250, 500]);
+    expect([...low.delays, ...high.delays]).toEqual([250, 500]);
   });
 
   test("give up after the bounded retries with the last error", async () => {
-    const { google, requests, sleeps } = client(Array(googleMaxRetries + 1).fill({ status: 500 }));
+    const { google, requests, delays } = client(Array(googleMaxRetries + 1).fill({ status: 500 }));
     expect(await failure(google.get(url, json))).toMatchObject({ errorCode: "provider_http_500" });
     expect(requests).toHaveLength(googleMaxRetries + 1);
-    expect(sleeps).toHaveLength(googleMaxRetries);
+    expect(delays).toHaveLength(googleMaxRetries);
   });
 
   test("token refresh consumes an attempt without resetting the backoff or retry budget", async () => {
     let refreshes = 0;
-    const { google, requests, sleeps } = client(
+    const { google, requests, delays } = client(
       [{ status: 503 }, { status: 401 }, { status: 429 }, { status: 500 }, { body: {} }],
       {
         refreshToken: async () => {
@@ -282,19 +327,19 @@ describe("Google retries", () => {
     );
     expect(await failure(google.get(url, json))).toMatchObject({ errorCode: "provider_http_500" });
     expect(requests).toHaveLength(4);
-    expect(sleeps).toEqual([375, 1500]);
+    expect(delays).toEqual([375, 1500]);
     expect(refreshes).toBe(1);
     expect(new Headers(requests[2]?.init.headers).get("authorization")).toBe("Bearer fresh");
   });
 
   test("a first 401 on the last attempt can still refresh once", async () => {
-    const { google, requests, sleeps } = client(
+    const { google, requests, delays } = client(
       [{ status: 503 }, { status: 503 }, { status: 503 }, { status: 401 }, { body: {} }],
       { refreshToken: async () => "fresh" },
     );
     expect(await Effect.runPromise(google.get(url, json))).toEqual({});
     expect(requests).toHaveLength(5);
-    expect(sleeps).toEqual([375, 750, 1500]);
+    expect(delays).toEqual([375, 750, 1500]);
     expect(new Headers(requests[4]?.init.headers).get("authorization")).toBe("Bearer fresh");
   });
 
@@ -319,17 +364,17 @@ describe("Google retries", () => {
   test("Retry-After sets a longer wait, and a wait too long for one request is returned", async () => {
     const honoured = client([{ status: 429, headers: { "retry-after": "7" } }, { body: {} }]);
     await Effect.runPromise(honoured.google.get(url, json));
-    expect(honoured.sleeps).toEqual([7000]);
+    expect(honoured.delays).toEqual([7000]);
 
     const shorter = client([{ status: 429, headers: { "retry-after": "0" } }, { body: {} }]);
     await Effect.runPromise(shorter.google.get(url, json));
-    expect(shorter.sleeps).toEqual([375]);
+    expect(shorter.delays).toEqual([375]);
 
     const long = client([{ status: 429, headers: { "retry-after": "3600" } }, { body: {} }]);
     const error = await failure(long.google.get(url, json));
     expect(error).toBeInstanceOf(GoogleRateLimited);
     expect(error).toMatchObject({ retryAfterMs: 3_600_000 });
-    expect(long.sleeps).toEqual([]);
+    expect(long.delays).toEqual([]);
     expect(long.requests).toHaveLength(1);
   });
 

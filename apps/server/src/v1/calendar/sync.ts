@@ -3,10 +3,11 @@ import { createCalendarSyncRepository, type CalendarSyncClaim } from "@substrate
 import type { Database } from "@substrate/database/trusted";
 
 import type { CommittedPublisher } from "../../shared/committed";
+import { CalendarSyncPublicationError } from "./errors";
 import type { CalendarProviders } from "./providers";
 import { startCalendarSyncLoop } from "./sync-loop";
 import { createCalendarSyncWorker } from "./sync-worker";
-import { Clock, Effect } from "effect";
+import { Clock, DateTime, Effect } from "effect";
 
 const leaseMs = 5 * 60_000;
 const endedMeetingBatch = 50;
@@ -19,7 +20,10 @@ export const createCalendarSync = Effect.fn("createCalendarSync")(function* (dep
   const { db, publish, providers } = deps;
   const repository = createCalendarSyncRepository(db);
   const publishCommitted = <T>(committed: Committed<T>) =>
-    Effect.tryPromise(() => publish(committed));
+    Effect.tryPromise({
+      try: () => publish(committed),
+      catch: (cause) => new CalendarSyncPublicationError({ cause }),
+    });
   // A full batch of ended meetings may hide more. The same full batch again made no progress, so
   // it waits for the backstop instead of running again at once.
   let endedBatch = "";
@@ -36,14 +40,14 @@ export const createCalendarSync = Effect.fn("createCalendarSync")(function* (dep
     claim: () => repository.claim({ leaseMs }).pipe(Effect.flatMap(publishCommitted)),
     fetch: Effect.fn("CalendarSync.fetch")(function* (claim: CalendarSyncClaim) {
       const adapter = yield* providers.adapter(claim.provider);
-      const now = yield* Clock.currentTimeMillis;
+      const now = yield* DateTime.nowAsDate;
       return yield* adapter.syncEvents(
         { userId: claim.ownerUserId, accountId: claim.credentialAccountId },
         {
           providerCalendarId: claim.providerCalendarId,
           syncCursor: claim.syncCursor,
           syncWindowStart: claim.syncWindowStart,
-          now: new Date(now),
+          now,
         },
       );
     }),

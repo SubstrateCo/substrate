@@ -6,6 +6,7 @@ import database from "./packages/database/package.json" with { type: "json" };
 import { architectureConfig } from "./tooling/architecture-lint/src/config.ts";
 import { designConfig } from "./tooling/design-lint/src/config.ts";
 import { mobileConfig } from "./tooling/mobile-lint/src/config.ts";
+import { correctness } from "@effect/tsgo/oxlint-presets";
 import { configs } from "ai-deslop";
 import { defineConfig } from "oxlint";
 
@@ -15,9 +16,13 @@ const tanstackRecommendedRules = Object.fromEntries(
     .map((rule) => [rule, "error" as const]),
 );
 
+const effectCorrectnessRules = Object.fromEntries(
+  Object.keys(correctness.rules ?? {}).map((rule) => [rule, "error" as const]),
+);
+
 export default defineConfig({
   ignorePatterns: [".opencode/**", "tooling/design-lint/**", "tooling/mobile-lint/**"],
-  plugins: ["unicorn", "typescript", "oxc", "react"],
+  plugins: [...(correctness.plugins ?? []), "unicorn", "typescript", "oxc", "react"],
   jsPlugins: [
     "ai-deslop",
     "@shadcn/lint",
@@ -32,6 +37,20 @@ export default defineConfig({
   rules: {
     ...configs.recommended.rules,
     ...tanstackRecommendedRules,
+    ...effectCorrectnessRules,
+    "effecttsgo/effect-try-without-catch": "error",
+    "effecttsgo/effect-in-failure": "error",
+    "effecttsgo/effect-in-void-success": "error",
+    "effecttsgo/global-error-in-effect-catch": "error",
+    "effecttsgo/global-error-in-effect-failure": "error",
+    "effecttsgo/lazy-promise-in-effect-sync": "error",
+    "effecttsgo/multiple-effect-provide": "error",
+    "effecttsgo/return-effect-in-gen": "error",
+    "effecttsgo/run-effect-inside-effect": "error",
+    "effecttsgo/unknown-in-effect-catch": "error",
+    "effecttsgo/unnecessary-effect-gen": "warn",
+    "effecttsgo/unnecessary-fail-yieldable-error": "warn",
+    "effecttsgo/catch-all-to-map-error": "warn",
     "react/error-boundaries": "error",
     "react/globals": "error",
     "react/immutability": "error",
@@ -72,6 +91,23 @@ export default defineConfig({
     ...architectureConfig.rules,
   },
   overrides: [
+    {
+      files: [
+        "apps/server/src/integrations/google/client.ts",
+        "apps/server/src/v1/calendar/{google,sync,sync-worker,sync-loop}.ts",
+        "packages/database/src/features/calendar/sync-repository.ts",
+      ],
+      rules: {
+        "effecttsgo/global-date-in-effect": "error",
+        "effecttsgo/global-random": "error",
+        "effecttsgo/global-random-in-effect": "error",
+        "effecttsgo/global-timers": "error",
+        "effecttsgo/global-timers-in-effect": "error",
+        "effecttsgo/promise-all-in-effect": "error",
+        "effecttsgo/promise-race-in-effect": "error",
+        "effecttsgo/abort-controller-in-effect": "error",
+      },
+    },
     {
       // Expo and Babel load these build-time configurations as CommonJS.
       files: ["apps/mobile/metro.config.js", "apps/mobile/babel.config.js"],
