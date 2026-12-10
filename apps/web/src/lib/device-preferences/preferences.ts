@@ -95,6 +95,10 @@ export const preferences = {
     fallback: undefined,
     format: "text",
   }),
+  pushPromptDismissed: defineScopedPreference(
+    (userId: string) => `substrate:${userId}:push-prompt-dismissed`,
+    { schema: z.boolean(), fallback: false },
+  ),
   contactsSection: definePreference<"people" | "companies">("substrate:contacts:section", {
     schema: z.enum(["people", "companies"]),
     fallback: "people",
