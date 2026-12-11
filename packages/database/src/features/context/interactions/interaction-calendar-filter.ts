@@ -1,4 +1,4 @@
-import type { InteractionPeriod } from "@substrate/contracts/context/interactions";
+import type { InteractionCalendarFilter } from "@substrate/contracts/context/interactions";
 
 import { contactInteractions } from "../../../core/contacts/interactions/interactions.schema";
 import { createdFromLink } from "../../../core/links/repository";
@@ -8,16 +8,14 @@ import type { RepositoryContext } from "../../../core/repository-context";
 import { calendarEvents } from "../../calendar/schema";
 import { and, eq, exists, inArray, not } from "drizzle-orm";
 
-type CalendarFilter = Pick<
-  InteractionPeriod,
-  "sourceCalendarEntityIds" | "excludedSourceCalendarEntityIds"
->;
-
 /**
  * Included calendars keep only interactions recorded from them. Excluded calendars drop the
  * interactions recorded from them and keep every other interaction, manual ones included.
  */
-export function interactionCalendarFilter(context: RepositoryContext, filter: CalendarFilter) {
+export function interactionCalendarFilter(
+  context: RepositoryContext,
+  filter: InteractionCalendarFilter,
+) {
   const included = filter.sourceCalendarEntityIds;
   const excluded = filter.excludedSourceCalendarEntityIds;
   return and(

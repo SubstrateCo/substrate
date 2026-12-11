@@ -6,6 +6,7 @@ import {
   interactionTimeline,
   type InteractionKind,
   type InteractionDirectory,
+  type InteractionCalendarFilter,
   type InteractionPeriod,
   type InteractionTimeline,
 } from "@substrate/contracts/context/interactions";
@@ -32,12 +33,6 @@ export type InteractionFilterId =
   | "sourceCalendar"
   | "count";
 
-/** Included calendars ("is any of") or excluded calendars ("is none of"). */
-export type SourceCalendarFilter = Pick<
-  InteractionPeriod,
-  "sourceCalendarEntityIds" | "excludedSourceCalendarEntityIds"
->;
-
 export type InteractionFilters = {
   days: InteractionDays;
   loggedBy?: InteractionLoggedBy;
@@ -45,7 +40,7 @@ export type InteractionFilters = {
   origin?: InteractionOrigin;
   repeat?: boolean;
   scope?: InteractionScope;
-  sourceCalendars?: SourceCalendarFilter;
+  sourceCalendars?: InteractionCalendarFilter;
   countOperator?: InteractionDirectory["countOperator"];
   count?: number;
   countUntil?: number;
@@ -109,7 +104,7 @@ export function interactionFiltersFrom(
   };
 }
 
-function sourceCalendarClause(filter: SourceCalendarFilter = {}): FilterClause | undefined {
+function sourceCalendarClause(filter: InteractionCalendarFilter = {}): FilterClause | undefined {
   if (filter.excludedSourceCalendarEntityIds?.length)
     return { operator: "is not", values: filter.excludedSourceCalendarEntityIds };
   if (filter.sourceCalendarEntityIds?.length)
@@ -118,7 +113,7 @@ function sourceCalendarClause(filter: SourceCalendarFilter = {}): FilterClause |
 }
 
 /** Sets both keys, so a navigation that spreads the result clears the other operator. */
-function sourceCalendarsFrom(clause: FilterClause | undefined): SourceCalendarFilter {
+function sourceCalendarsFrom(clause: FilterClause | undefined): InteractionCalendarFilter {
   const values = clause?.values.length ? [...clause.values] : undefined;
   const excluded = clause?.operator === "is not";
   return {
@@ -127,11 +122,11 @@ function sourceCalendarsFrom(clause: FilterClause | undefined): SourceCalendarFi
   };
 }
 
-export function sameSourceCalendars(a?: SourceCalendarFilter, b?: SourceCalendarFilter) {
+export function sameSourceCalendars(a?: InteractionCalendarFilter, b?: InteractionCalendarFilter) {
   return JSON.stringify(sourceCalendarClause(a)) === JSON.stringify(sourceCalendarClause(b));
 }
 
-export const sourceCalendarsOf = (period: SourceCalendarFilter): SourceCalendarFilter => ({
+export const sourceCalendarsOf = (period: InteractionCalendarFilter): InteractionCalendarFilter => ({
   sourceCalendarEntityIds: period.sourceCalendarEntityIds,
   excludedSourceCalendarEntityIds: period.excludedSourceCalendarEntityIds,
 });

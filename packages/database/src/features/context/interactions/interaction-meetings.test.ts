@@ -1,4 +1,7 @@
-import type { InteractionPeriod } from "@substrate/contracts/context/interactions";
+import type {
+  InteractionCalendarFilter,
+  InteractionPeriod,
+} from "@substrate/contracts/context/interactions";
 
 import { organizationApps } from "../../../core/apps/schema";
 import { RepositoryContext } from "../../../core/repository-context";
@@ -15,10 +18,6 @@ import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 
 const f = setupDatabase();
-type CalendarFilter = Pick<
-  InteractionPeriod,
-  "sourceCalendarEntityIds" | "excludedSourceCalendarEntityIds"
->;
 
 async function recordedMeeting(title?: string) {
   await enableCalendar(f);
@@ -164,7 +163,7 @@ test("several source calendars can be included, and an excluded calendar keeps o
     until: "2026-12-01T00:00:00.000Z",
     timeZone: "UTC",
   };
-  const timeline = async (filter: CalendarFilter) =>
+  const timeline = async (filter: InteractionCalendarFilter) =>
     (await owner.contactInteractions.workspaceTimeline({ ...period, ...filter })).items
       .map((row) => row.entityId)
       .toSorted();

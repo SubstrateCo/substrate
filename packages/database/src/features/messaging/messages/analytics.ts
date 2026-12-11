@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 
 export function trackMessages(
   ctx: RepositoryContext,
-  event: "message_sent" | "message_edited" | "message_deleted",
+  event: MessageAnalyticsFact["event"],
   messages: (typeof messagingMessages.$inferSelect)[],
   conversation: Pick<
     typeof messagingConversations.$inferSelect,
@@ -43,3 +43,4 @@ export function trackMessages(
     });
   }
 }
+import type { MessageAnalyticsFact } from "../../../core/analytics";

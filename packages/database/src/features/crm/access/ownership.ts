@@ -1,4 +1,4 @@
-import type { CrmWrite } from "@substrate/contracts/crm/input";
+import { ownerAccessDecision, type CrmWrite } from "@substrate/contracts/crm/input";
 
 import { parseInput } from "../../../core/contacts/inputs";
 import { requireUnarchived } from "../../../core/entities/archive";
@@ -8,7 +8,6 @@ import { recordActivity } from "../../activity/activity";
 import { notifyRecordUpdate, readAssignmentAlerts } from "../../notifications/effects";
 import { crmDeals } from "../schema";
 import { and, eq } from "drizzle-orm";
-import { z } from "zod";
 
 type Input = Omit<
   Extract<CrmWrite, { action: "assignOwner" }>,
@@ -34,7 +33,7 @@ export async function assignOwner(context: RepositoryContext, id: string, input:
     if (deal.version !== input.expectedVersion)
       throw new ConflictError("The deal changed. Supply its current version.");
     const previousVersion = deal.version;
-    parseInput(z.enum(["keep_restricted", "require_existing_access"]), input.accessDecision);
+    parseInput(ownerAccessDecision, input.accessDecision);
     if (
       input.accessDecision === "require_existing_access" &&
       !(await ctx.actorCanAccess(responsible.entityId, id, "view"))

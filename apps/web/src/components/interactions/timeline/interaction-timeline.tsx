@@ -1,4 +1,5 @@
 import type {
+  InteractionCalendarFilter,
   InteractionKind,
   InteractionTimelineCursor,
   InteractionTimeline as TimelineInput,
@@ -23,7 +24,6 @@ import {
   type InteractionOrigin,
   type InteractionScope,
   sameSourceCalendars,
-  type SourceCalendarFilter,
   sourceCalendarsOf,
   useInteractionSearch,
 } from "../filters/interaction-filters";
@@ -61,7 +61,7 @@ export function InteractionTimeline({
   onScopeChange?: (scope: InteractionScope) => void;
   loggedBy?: InteractionLoggedBy;
   onLoggedByChange?: (loggedBy: InteractionLoggedBy) => void;
-  onSourceCalendarChange?: (value: SourceCalendarFilter) => void;
+  onSourceCalendarChange?: (value: InteractionCalendarFilter) => void;
 }) {
   const apps = useOrganizationApps();
   const calendarFields = useSourceCalendarField();

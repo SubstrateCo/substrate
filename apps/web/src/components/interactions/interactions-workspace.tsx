@@ -19,7 +19,6 @@ import {
   type InteractionDays,
   type InteractionLoggedBy,
   sameSourceCalendars,
-  type SourceCalendarFilter,
 } from "./filters/interaction-filters";
 import { InteractionDetail } from "./interaction-detail";
 import { ContactProfileLink } from "./interaction-link";
@@ -83,7 +82,7 @@ export function InteractionsWorkspace({
   section: InteractionSection;
   days: InteractionDays;
   loggedBy: InteractionLoggedBy;
-  sourceCalendars: SourceCalendarFilter;
+  sourceCalendars: InteractionCalendarFilter;
   profileId?: string;
   recordId?: string;
   tab?: InteractionProfileTab;
@@ -103,7 +102,7 @@ export function InteractionsWorkspace({
     </Button>
   );
   const setSearch = (
-    value: SourceCalendarFilter | { days: InteractionDays } | { loggedBy: InteractionLoggedBy },
+    value: InteractionCalendarFilter | { days: InteractionDays } | { loggedBy: InteractionLoggedBy },
   ) =>
     void navigate({
       to: "/interactions",
@@ -306,3 +305,4 @@ function PersonInteraction({ contactId, onClose }: { contactId: string; onClose:
     />
   );
 }
+import type { InteractionCalendarFilter } from "@substrate/contracts/context/interactions";

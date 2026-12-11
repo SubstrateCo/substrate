@@ -1,4 +1,5 @@
 import type {
+  InteractionCalendarFilter,
   InteractionProfileType,
   InteractionTimeline as TimelineInput,
 } from "@substrate/contracts/context/interactions";
@@ -12,7 +13,6 @@ import {
   useInteractionSearch,
   type InteractionDays,
   type InteractionScope,
-  type SourceCalendarFilter,
 } from "../filters/interaction-filters";
 import { RecordOverlayLink } from "../interaction-link";
 import type { InteractionProfileTab } from "../interaction-types";
@@ -72,7 +72,7 @@ export function InteractionProfile({
   days: InteractionDays;
   onDaysChange: (days: InteractionDays) => void;
   createAction?: ReactNode;
-  onSourceCalendarChange: (value: SourceCalendarFilter) => void;
+  onSourceCalendarChange: (value: InteractionCalendarFilter) => void;
 }) {
   const { organizationId } = useWorkspaceScope();
   const profile = useQuery(interactionProfileOptions(organizationId, entityId, type));

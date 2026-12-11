@@ -101,6 +101,10 @@ export const interactionTimeline = interactionPeriod
     "Both cursor fields are required.",
   );
 export type InteractionPeriod = z.output<typeof interactionPeriod>;
+export type InteractionCalendarFilter = Pick<
+  InteractionPeriod,
+  "sourceCalendarEntityIds" | "excludedSourceCalendarEntityIds"
+>;
 export type InteractionTimeline = z.output<typeof interactionTimeline>;
 export type InteractionTimelineCursor = Pick<
   InteractionTimeline,

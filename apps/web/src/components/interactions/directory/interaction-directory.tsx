@@ -1,4 +1,5 @@
 import type {
+  InteractionCalendarFilter,
   InteractionDirectory as DirectoryInput,
   InteractionTimeline,
 } from "@substrate/contracts/context/interactions";
@@ -19,7 +20,6 @@ import {
   type InteractionDays,
   type InteractionFilters,
   sameSourceCalendars,
-  type SourceCalendarFilter,
   sourceCalendarsOf,
   useInteractionSearch,
 } from "../filters/interaction-filters";
@@ -104,7 +104,7 @@ export function InteractionDirectory({
   days: InteractionDays;
   onDaysChange: (days: InteractionDays) => void;
   type: DirectoryInput["type"];
-  onSourceCalendarChange: (value: SourceCalendarFilter) => void;
+  onSourceCalendarChange: (value: InteractionCalendarFilter) => void;
 }) {
   const [params, setParams] = useInteractionSearch();
   const search = params.search ?? "";

@@ -8,6 +8,7 @@ import { z } from "zod";
 
 export const crmRecordKinds = ["company", "contact", "deal"] as const;
 export type CrmRecordKind = (typeof crmRecordKinds)[number];
+export const ownerAccessDecision = z.enum(["require_existing_access", "keep_restricted"]);
 
 export const crmList = workspaceInput.extend(recordListFields);
 /** The pipeline board reads only open deals, so closed ones do not fill its pages. */
@@ -65,7 +66,7 @@ export const crmWrite = z.discriminatedUnion("action", [
     ownerActorEntityId: z.uuid(),
     expectedOwnerActorEntityId: z.uuid(),
     expectedVersion: z.number().int().min(1).optional(),
-    accessDecision: z.enum(["require_existing_access", "keep_restricted"]),
+    accessDecision: ownerAccessDecision,
   }),
   crmRecord.extend({
     action: z.literal("updateDeal"),
