@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#195daa" />
+    <meta name="theme-color" content="#f8fafc" />
     <meta
       name="description"
       content="Create agents, build apps from your tables, and schedule routines in the same workspace as your messages, tasks, and customers."
@@ -23,15 +23,20 @@
     <link rel="stylesheet" href="/styles.css" />
     <script src="/theme.js"></script>
   </head>
-  <body>
+  <body class="landing">
     <a class="skip" href="#main">Skip to content</a>
-    <div class="blue">
+    <div class="skyline">
       <header class="topbar wrap">
         <a class="wordmark" href="/" aria-label="Substrate home"
           ><svg class="mark" aria-hidden="true"><use href="media/landing.svg#brand" /></svg
           >Substrate</a
         >
         <nav class="topnav" aria-label="Main navigation">
+          <a href="#connected">Our story</a>
+          <a href="#build-your-agent">Agents</a>
+          <a href="/pricing/">Pricing</a>
+        </nav>
+        <div class="app-actions">
           <button
             class="theme-control"
             type="button"
@@ -41,29 +46,26 @@
           >
             <svg class="icon" aria-hidden="true"><use href="media/landing.svg#sun" /></svg>
           </button>
-          <a href="/pricing/">Pricing</a
-          ><a class="top-app" href="https://app.substrateco.xyz"
-            >Get started <span aria-hidden="true">↗</span></a
+          <a class="top-app" href="https://app.substrateco.xyz"
+            >Open app <span aria-hidden="true">↗</span></a
           >
-        </nav>
+        </div>
       </header>
     </div>
     <main id="main">
-      <section class="blue mast" aria-labelledby="hero-title">
-        <div class="mast-grid wrap">
-          <div class="mast-copy">
-            <p class="micro edition-label">Substrate / Connected workspace</p>
-            <h1 id="hero-title">A workspace for<br /><em>you &amp; your agents</em>.</h1>
-          </div>
-          <div class="pitch">
-            <p>
-              Create agents that turn a team conversation into an assigned task, a working app, or a
-              morning check. The thread stays attached.
-            </p>
-            <div class="pitch-actions">
-              <a class="text-link" href="#desk">See the workspace ↓</a>
-            </div>
-          </div>
+      <section class="mast" aria-labelledby="hero-title">
+        <div class="announcement">Introducing Substrate</div>
+        <h1 id="hero-title">A workspace for<br />you &amp; <em>your agents.</em></h1>
+        <p>
+          We built Substrate so your team and your AI agents can work from the same messages,
+          docs, and tasks.
+        </p>
+        <div class="pitch-actions">
+          <a class="cta" href="https://app.substrateco.xyz">
+            Get started
+            <svg class="icon" aria-hidden="true"><use href="media/landing.svg#arrow" /></svg>
+          </a>
+          <a class="tour-link" href="#desk">Take a tour <span aria-hidden="true">↓</span></a>
         </div>
       </section>
       <section id="desk" aria-labelledby="desk-heading">
@@ -493,7 +495,7 @@
                     </div>
                     <div class="scene-story">
                       <p class="micro edition-label">Interfaces</p>
-                      <h3>Catch the note between calls.</h3>
+                      <h3>A note between calls.</h3>
                       <p>
                         <span class="agent-name">Intake Bot</span> built a one-field form. Each
                         customer request goes straight into the feedback queue.
@@ -703,7 +705,7 @@
                     </div>
                     <div class="scene-story">
                       <p class="micro edition-label">Direct messages</p>
-                      <h3>“Build me a pilot capacity desk.”</h3>
+                      <h3>“Build me a capacity desk.”</h3>
                       <p>
                         Alice sends the seat counts.
                         <span class="agent-name">App Builder</span> replies with a dashboard and its
@@ -763,11 +765,20 @@
       </section>
       <section class="work-trail wrap" id="connected" aria-labelledby="trail-heading">
         <header class="visual-heading">
-          <p class="micro edition-label">One connected workspace</p>
-          <h2 id="trail-heading">The thread becomes the work.</h2>
+          <p class="micro edition-label">Why we built Substrate</p>
+          <h2 id="trail-heading">The work starts in a conversation.</h2>
           <p>
-            Bob reports a broken invite. Alice asks <span class="agent-name">Task Bot</span> to
-            split the work. It replies in the thread with a fix for Bob and a test for Carol.
+            Someone spots a bug. A teammate offers a fix. By the time you open your task tracker,
+            you’re already writing a summary of a conversation you just had.
+          </p>
+          <p>
+            We wanted to bring an agent into that conversation without having to brief it in
+            another tab. So we put messages, tasks, and agents in one workspace. When an agent
+            creates a task, the person who picks it up can go straight back to the original thread.
+          </p>
+          <p>
+            Here’s what that looks like when Bob reports a broken invite and Alice asks
+            <span class="agent-name">Task Bot</span> to split the work.
           </p>
         </header>
         <div class="trail-sequence" id="thread-exchange">
@@ -869,8 +880,8 @@
       >
         <div class="wrap">
           <header class="visual-heading">
-            <p class="micro edition-label">Tools for your team</p>
-            <h2 id="agent-showcase-heading">Make the workspace yours.</h2>
+            <p class="micro edition-label">Your agents</p>
+            <h2 id="agent-showcase-heading">You decide what to hand off.</h2>
           </header>
           <div class="feature-reel">
             <div class="feature-list">
