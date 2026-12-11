@@ -1,3 +1,4 @@
+import type { FilePurpose } from "@substrate/contracts/files/input";
 import { pictureObjectKey } from "@substrate/contracts/files/pictures";
 import { entityTypes } from "@substrate/contracts/records";
 
@@ -25,7 +26,7 @@ type Fixture = ReturnType<typeof setupDatabase>;
 async function storedFile(
   f: Fixture,
   owner: { organizationId: string; actorEntityId: string } | { userId: string },
-  purpose: "file" | "organization-logo" | "avatar" = "file",
+  purpose: FilePurpose = "file",
 ) {
   const id = crypto.randomUUID();
   const organizationId = "organizationId" in owner ? owner.organizationId : null;

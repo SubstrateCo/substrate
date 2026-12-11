@@ -115,7 +115,7 @@ export function SeparatorView() {
   return <Separator />;
 }
 
-type Tone = "neutral" | "info" | "success" | "warning" | "danger";
+type Tone = NonNullable<InterfaceComponentProps<"Badge">["tone"]>;
 
 const headingVariants = { 1: "page", 2: "section", 3: "title" } as const;
 const textTones = {

@@ -1,5 +1,6 @@
 import {
   attendeeResponseStatuses,
+  attendeeRoles,
   calendarEventKinds,
   calendarEventStatuses,
   calendarEventVisibilities,
@@ -83,7 +84,7 @@ const eventDetail = eventSummary.extend({
       responseStatus: z.enum(attendeeResponseStatuses),
       isOrganizer: z.boolean(),
       isOptional: z.boolean(),
-      role: z.enum(["self", "contact", "new_contact", "member", "resource", "declined"]),
+      role: z.enum(attendeeRoles),
       contact: z
         .object({ entityId: id, displayName: z.string() })
         .nullable()

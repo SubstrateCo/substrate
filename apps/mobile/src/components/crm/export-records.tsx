@@ -1,4 +1,5 @@
 import type { CrmExport } from "@substrate/contracts/crm/input";
+import type { ExportFormat } from "@substrate/contracts/workspace";
 
 import { useMutation } from "@tanstack/react-query";
 
@@ -22,7 +23,7 @@ export function ExportRecords({
 }) {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<CrmExport["archived"]>(archived ? "archived" : "active");
-  const [format, setFormat] = useState<"csv" | "json">("csv");
+  const [format, setFormat] = useState<ExportFormat>("csv");
   const [consent, setConsent] = useState(false);
   const write = useMutation({
     mutationFn: () =>

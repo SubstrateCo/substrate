@@ -1,4 +1,9 @@
-import type { HarnessPlan, ToolProgress, Usage } from "../../harness-runtime/runtime.ts";
+import type {
+  HarnessEventBody,
+  HarnessPlan,
+  ToolProgress,
+  Usage,
+} from "../../harness-runtime/runtime.ts";
 import type { EntityType } from "../../records/registry.ts";
 import type { HostItem } from "../control/items.ts";
 import type { turnSourceMessageSchema } from "../control/turns.ts";
@@ -124,7 +129,7 @@ export interface TurnEventData {
   activity: { text: string };
   /** hostTool: the call is one Substrate tool call, which the server can replay. */
   tool_started: { itemType: string; title: string; hostTool?: boolean };
-  tool_completed: { status: "completed" | "failed" | "cancelled" };
+  tool_completed: { status: Extract<HarnessEventBody, { type: "item.completed" }>["status"] };
   tool_updated: {
     title: string;
     itemType: string;

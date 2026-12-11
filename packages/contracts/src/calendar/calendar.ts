@@ -203,7 +203,15 @@ export interface CalendarEventSummary {
   icalUid: string | null;
 }
 
-export type AttendeeRole = "self" | "contact" | "new_contact" | "member" | "resource" | "declined";
+export const attendeeRoles = [
+  "self",
+  "contact",
+  "new_contact",
+  "member",
+  "resource",
+  "declined",
+] as const;
+export type AttendeeRole = (typeof attendeeRoles)[number];
 
 export interface CalendarAttendeeView extends Pick<
   ProviderCalendarAttendee,

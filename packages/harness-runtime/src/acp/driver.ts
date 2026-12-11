@@ -1,5 +1,6 @@
 import type {
   HarnessPlan,
+  HarnessEventBody,
   McpTransport,
   NativeRequestKind,
   ToolProgress,
@@ -89,7 +90,11 @@ export type AcpUpdate =
   | { type: "plan"; plan: HarnessPlan }
   | { type: "usage"; used: number; size: number }
   | { type: "compaction"; compactionId: string; status: string; error?: string | null }
-  | { type: "notice"; severity: "info" | "warning" | "error"; message: string }
+  | {
+      type: "notice";
+      severity: Extract<HarnessEventBody, { type: "notice" }>["severity"];
+      message: string;
+    }
   | { type: "commands"; names: string[] }
   | { type: "config"; options: AcpConfigOption[] };
 
