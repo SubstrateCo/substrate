@@ -123,7 +123,6 @@ export function composeDesktop(options: {
       ),
   });
   let notificationOrganization: string | null = null;
-  // Message and agent alerts read the same settings at the same moments: one read serves both.
   const alertPreferences = sharedRead(() => readAlertPreferences(options));
   const alerts = {
     readPreferences: () => alertPreferences.read(),
@@ -156,14 +155,12 @@ export function composeDesktop(options: {
     onIncompatible: options.onRealtimeIncompatible,
     onHandshakeIncompatible: options.onRealtimeHandshakeIncompatible,
     emit: (event) => {
-      // A read that began before this socket or this settings change may not show it.
       const settingsChanged =
         event.type === "change" && event.domain === "notification-preferences";
       if (event.type === "ready" || settingsChanged) alertPreferences.restart();
       options.emit(realtimeEventChannel, event);
       agentWork.onRealtime(event);
       void meetingReminders?.receive(event);
-      // A ready socket may have missed agent-work hints; the first read only seeds.
       if (event.type === "ready") void agentNotifications.reconcile();
       else void agentNotifications.receive(event);
       if (event.type === "ready") void notifications.connect(notificationOrganization);

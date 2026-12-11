@@ -54,8 +54,6 @@ export function createDesktopAuthClient(
       },
     },
   });
-  // Cache-cookie updates do not change the signed-in identity. Keep those out of the
-  // shutdown/reload path while the official plugin still persists every cookie update.
   const sessionToken = () => sessionTokenCookie(authClient.getCookie());
   let previousToken: string | undefined;
   authClient.$store.atoms.$sessionSignal.listen(() => {

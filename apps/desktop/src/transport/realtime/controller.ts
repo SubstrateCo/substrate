@@ -64,7 +64,6 @@ export function createRealtimeController({
           return;
         }
         if (response.statusCode === 409) {
-          // No body parsing: only an authoritative policy recheck can unblock this client.
           onHandshakeIncompatible?.();
           if (isCurrent()) connection.disconnect();
           socket.terminate();

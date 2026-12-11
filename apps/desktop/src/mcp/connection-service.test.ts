@@ -161,18 +161,15 @@ test("a connection moved to another origin never sends the old origin's secrets"
   await mcp.save({ connection, secrets: { Authorization: "Bearer old" } });
   const sentHeaders = () => probes.map((probe) => probe.transport !== "stdio" && probe.headers);
 
-  // The same origin keeps the secret.
   probes.length = 0;
   await mcp.save({ connection: { ...connection, url: "https://mcp.example.com/v2/mcp" } });
   expect(sentHeaders()).toEqual([{ Authorization: "Bearer old" }]);
 
-  // Another port is another origin. The save contacts it at once, without the old secret.
   probes.length = 0;
   await mcp.save({ connection: { ...connection, url: "https://mcp.example.com:8443/mcp" } });
   expect(sentHeaders()).toEqual([{}]);
   expect(await store.mcpConnections.secrets("org-1", "docs")).toEqual({});
 
-  // A secret sent again with the move is kept.
   probes.length = 0;
   await mcp.save({
     connection: { ...connection, url: "https://other.example/mcp" },
@@ -205,7 +202,10 @@ test("changing an OAuth connection's server or client ends its sign-in", async (
     auth: { type: "oauth", clientId: "app" },
   } as const;
   await mcp.save({ connection, secrets: { [oauthClientSecretKey]: "client-secret" } });
-  const signedIn = { tokens: { access_token: "token", token_type: "Bearer", obtainedAt: 5_000 } };
+  const signedIn = {
+    client: { client_id: "registered-app" },
+    tokens: { access_token: "token", token_type: "Bearer", obtainedAt: 5_000 },
+  };
   await store.mcpConnections.setOAuthState(
     "org-1",
     "linear",
@@ -216,7 +216,6 @@ test("changing an OAuth connection's server or client ends its sign-in", async (
   expect(await mcp.credentials({ organizationId: "org-1", connectionId: "linear" })).toMatchObject({
     headers: { Authorization: "Bearer token" },
   });
-  // Renaming keeps the sign-in; a new URL does not.
   await mcp.save({ connection: { ...connection, name: "Linear (work)" } });
   expect((await mcp.list())[0]?.signIn).toBe("signed-in");
   await mcp.save({ connection: { ...connection, url: "https://mcp.linear.app/mcp/readonly" } });
@@ -239,6 +238,40 @@ test("changing an OAuth connection's server or client ends its sign-in", async (
   expect(Object.keys(await store.mcpConnections.secrets("org-1", "linear"))).toContain(
     oauthStateKey,
   );
+  const secrets = await store.mcpConnections.secrets("org-1", "linear");
+  expect(JSON.parse(cipher.decrypt(secrets[oauthStateKey]!))).toEqual({
+    client: signedIn.client,
+  });
+});
+
+test("changing only the OAuth client ends the old client's sign-in", async () => {
+  const mcp = service();
+  const connection = {
+    id: "docs",
+    name: "Docs",
+    transport: "http",
+    url: "https://docs.example/mcp",
+    auth: { type: "oauth", clientId: "old-client" },
+  } as const;
+  await mcp.save({ connection });
+  await store.mcpConnections.setOAuthState(
+    "org-1",
+    "docs",
+    cipher.encrypt(
+      JSON.stringify({
+        tokens: { access_token: "token", token_type: "Bearer", obtainedAt: 5_000 },
+      }),
+    ),
+    1,
+  );
+  expect((await mcp.list())[0]?.signIn).toBe("signed-in");
+  await mcp.save({
+    connection: { ...connection, auth: { type: "oauth", clientId: "new-client" } },
+  });
+  expect((await mcp.list())[0]?.signIn).toBe("signed-out");
+  expect(await mcp.credentials({ organizationId: "org-1", connectionId: "docs" })).toEqual({
+    status: "sign-in-required",
+  });
 });
 
 test("a connection test sends the plain and secret settings together", async () => {
@@ -284,7 +317,6 @@ test("a free-tier connection that hits its rate limit says how to get higher lim
     status: "failed",
     message: expect.stringContaining("free tier's rate limit"),
   });
-  // A server that isn't a catalog free tier keeps the server's own error.
   expect(await mcp.test({ id: "custom" })).toEqual(limited.test);
   expect(
     probes.every((probe) => probe.transport !== "stdio" && !Object.keys(probe.headers).length),
@@ -301,7 +333,6 @@ test("a server's own light icon is kept after a test, and a local command is not
   expect((await mcp.list())[0]?.icon).toBeNull();
   await mcp.test({ id: "files" });
   expect((await mcp.list())[0]?.icon).toBe(pngIcon);
-  // A new command is another server: its icon is unknown until it answers.
   await mcp.save({
     connection: { id: "files", name: "Files", transport: "stdio", command: "other" },
   });

@@ -96,3 +96,18 @@ test("only a valid supported policy releases a block after native shutdown", asy
   await checking;
   expect(compatibility.blocked()).toBeNull();
 });
+
+test("a mismatch arriving during a policy check wins over its older compatible response", async () => {
+  const response = Promise.withResolvers<Response>();
+  const compatibility = createDesktopCompatibility({
+    backend: "https://api.test",
+    fetch: () => response.promise,
+    changed: () => {},
+    suspend: async () => {},
+  });
+  const checking = compatibility.check();
+  compatibility.block(incompatiblePolicy);
+  response.resolve(Response.json(compatibilityPolicy));
+  expect(await checking).toEqual({ status: "blocked", policy: incompatiblePolicy });
+  expect(compatibility.available()).toBe(false);
+});

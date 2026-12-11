@@ -37,9 +37,7 @@ async function executable() {
     try {
       await access(candidate);
       return candidate;
-    } catch {
-      // Try the next installation location.
-    }
+    } catch {}
   }
   return undefined;
 }

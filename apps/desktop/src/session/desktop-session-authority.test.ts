@@ -21,7 +21,6 @@ test("local authority rechecks after five minutes even without a realtime hint",
     },
   });
   await authority.verify();
-  // Five session reads in five minutes before; one now.
   for (let minute = 1; minute < 5; minute++) {
     jest.advanceTimersByTime(60_000);
     await authority.verify();
@@ -32,7 +31,6 @@ test("local authority rechecks after five minutes even without a realtime hint",
   jest.advanceTimersByTime(1);
   await authority.verify();
   expect(checks).toBe(2);
-  // A cleared cache reads again at once.
   authority.invalidate();
   await authority.verify();
   expect(checks).toBe(3);
@@ -100,8 +98,27 @@ test("app settings come from the server and refresh after a workspace hint", asy
   enabledApps = ["messages", "agents"];
   authority.invalidate();
   expect((await authority.appSettings("org")).enabledApps).not.toContain("tasks");
-  // A newer server can add apps; this build keeps the ones it knows.
   enabledApps = ["messages", "agents", "future-app", "tasks"];
   authority.invalidate();
   expect((await authority.appSettings("org")).enabledApps).toEqual(["messages", "agents", "tasks"]);
+});
+
+test("confirm permits an active-workspace change but rejects another account", async () => {
+  let userId = "user";
+  let organizationId = "org";
+  const authority = new DesktopSessionAuthority({
+    backend: "https://api.example.com",
+    fetchAPI: async (url) =>
+      new URL(url).pathname === "/api/auth/get-session"
+        ? Response.json({
+            user: { id: userId, emailVerified: true },
+            session: { activeOrganizationId: organizationId },
+          })
+        : Response.json({ role: "member" }),
+  });
+  const auth = await authority.verify();
+  organizationId = "other-org";
+  await authority.confirm(auth);
+  userId = "another-user";
+  await rejects(authority.confirm(auth), /Account changed\./);
 });

@@ -32,8 +32,6 @@ export function createMessageNotifications(
   function disconnect() {
     generation++;
     later.cancel();
-    // The feed holds only unread rows, so `newest` is empty when none were unread: every unread
-    // row read on return then arrived while away.
     if (organizationId && initialized) resume.set(resumeKey(), newest);
     organizationId = null;
     seen.clear();
@@ -90,7 +88,6 @@ export function createMessageNotifications(
       return refreshPreferences(generation);
     if (event.type !== "change" || event.domain !== "notifications") return Promise.resolve();
     if (!organizationId || event.organizationId !== organizationId) return Promise.resolve();
-    // A read brings nothing new; it matters only to retract an alert that is open.
     if (event.scope === "read" && !groups.size) return Promise.resolve();
     return later.schedule();
   }

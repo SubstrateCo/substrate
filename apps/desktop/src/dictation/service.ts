@@ -42,7 +42,6 @@ export function createDictationService(options: {
     update({ phase: "idle", operation: null });
     if (current.client && current.recording)
       await current.client.cancel(current.recording).catch(() => {});
-    // A pending start checks ownership and cancels its eventual recording itself.
   }
   return {
     get,

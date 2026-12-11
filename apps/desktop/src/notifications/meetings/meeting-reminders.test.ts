@@ -221,7 +221,6 @@ test("while realtime is ready, calendar hints replace the five-minute feed read"
   const { clock, reminders, state, cards } = setup([event({ startsAt: at(60), endsAt: at(90) })]);
   const settle = () => Bun.sleep(0);
   await reminders.connect("org");
-  // Without a ready socket the feed is read each sync interval.
   clock.advance(5 * minute);
   await settle();
   expect(state.reads).toBe(2);
@@ -232,7 +231,6 @@ test("while realtime is ready, calendar hints replace the five-minute feed read"
   await settle();
   expect(state.reads).toBe(3);
 
-  // A sync moved the meeting: its calendar hint reads the feed once.
   state.rows = [event({ startsAt: at(320), endsAt: at(350) })];
   const hint = { version: 1, type: "change", id: entity, organizationId: "org" } as const;
   await reminders.receive({ ...hint, domain: "records", entityType: "calendar", entityId: entity });
@@ -243,7 +241,6 @@ test("while realtime is ready, calendar hints replace the five-minute feed read"
   clock.set(start + 319 * minute);
   expect(cards()).toEqual([[id(at(320)), "upcoming"]]);
 
-  // The 12 h window is read again six hours after the last read.
   const reads = state.reads;
   clock.set(start + 305 * minute + 6 * 60 * minute);
   await settle();
@@ -252,7 +249,6 @@ test("while realtime is ready, calendar hints replace the five-minute feed read"
   await settle();
   expect(state.reads).toBe(reads + 1);
 
-  // A lost socket returns to the sync interval.
   await reminders.receive({ type: "status", status: "disconnected" });
   clock.advance(5 * minute);
   await settle();

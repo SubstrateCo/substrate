@@ -114,7 +114,6 @@ export function createAgentNotifications(
       const epoch = generation;
       return alerts.refreshPreferences(() => current(epoch));
     }
-    // Activity hints report turn progress, which never changes what needs the owner.
     if (event.type !== "change" || event.domain !== "agent-work" || event.scope === "activity")
       return Promise.resolve();
     return later.schedule();

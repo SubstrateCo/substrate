@@ -95,7 +95,6 @@ export function createMeetingReminders(options: {
   let pulse: CancelTimer | undefined;
   let poll: CancelTimer | undefined;
   let hint: CancelTimer | undefined;
-  // Whether the socket is ready, so calendar hints reach this feed.
   let live = false;
 
   const current = (epoch: number) => generation === epoch && options.sessionKey() === sessionKey;
@@ -279,7 +278,6 @@ export function createMeetingReminders(options: {
       const wasLive = live;
       if (event.status !== "connected") live = false;
       if (event.status === "forbidden") disconnect();
-      // Hints stop with the socket: read each sync interval until it is ready again.
       else if (wasLive && !live && organizationId) schedulePoll();
       return Promise.resolve();
     }

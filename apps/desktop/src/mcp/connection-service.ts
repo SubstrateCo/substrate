@@ -322,7 +322,6 @@ export function createMcpConnectionService(options: {
       const changes: Record<string, string | null> = {};
       for (const [name, value] of Object.entries(input.secrets ?? {}))
         changes[name] = value === null ? null : options.cipher.encrypt(value);
-      // A sign-in belongs to one server and one client. Changing either needs a new sign-in.
       const oauth = remoteOAuth(connection);
       const previous = before && remoteOAuth(before);
       if (
@@ -331,12 +330,9 @@ export function createMcpConnectionService(options: {
         (oauth.url !== previous.url || oauth.auth.clientId !== previous.auth.clientId)
       )
         changes[oauthStateKey] = null;
-      // A secret never follows a connection to another origin: the owner enters it again.
       const moved = !!before && mcpSecretScope(before) !== mcpSecretScope(connection);
       await store.save(organizationId, connection, now(), changes, moved);
       if (input.agentId) await store.setAgent(organizationId, input.agentId, id, true, now());
-      // A remote server can be asked for its icon at once. A local command runs only when the
-      // owner tests it or a session starts it.
       if (before && target(before) !== target(connection))
         await store.setIcon(organizationId, id, null);
       if (connection.transport !== "stdio") await refreshIcon(store, organizationId, id);
@@ -384,7 +380,6 @@ export function createMcpConnectionService(options: {
       } finally {
         if (signIns.get(key) === controller) signIns.delete(key);
       }
-      // Now the server answers, so it can name its icon.
       await refreshIcon(store, organizationId, id);
     },
     async cancelSignIn({ id }: Input<"cancelSignIn">) {
@@ -396,7 +391,6 @@ export function createMcpConnectionService(options: {
       await locked(`${organizationId}/${id}`, async () => {
         const connection = await required(store, organizationId, id);
         const oauth = await oauthConnection(store, organizationId, connection);
-        // Keep the client registration; only the tokens end.
         await saveOAuthState(store, organizationId, id, { ...oauth.state, tokens: undefined });
       });
     },

@@ -16,7 +16,6 @@ const appSettingsSchema = z.object({
   success: z.literal(true),
   data: z.object({
     organizationId: z.string(),
-    // A newer server may report apps this build does not know; they are skipped, not an error.
     enabledApps: z.array(z.string()).transform((apps) => apps.filter(isAppId)),
   }),
 });
@@ -144,7 +143,6 @@ export class DesktopSessionAuthority {
       signal,
     );
     signal.throwIfAborted();
-    // Agents run in every organization they are homed for, so only an account change matters.
     if (latest.user.id !== auth.userId) throw new HarnessAccessDenied("Account changed.");
   }
 

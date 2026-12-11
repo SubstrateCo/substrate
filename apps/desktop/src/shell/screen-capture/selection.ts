@@ -25,7 +25,6 @@ export function createScreenCaptureSelection<Frame, Source extends { id: string 
       current: () => boolean,
       complete: (source: Source | undefined, failure?: ScreenCaptureFailure) => void,
     ) {
-      // A second request cannot silently replace the user's open source picker.
       if (pending) return undefined;
       const requestId = randomUUID();
       pending = { requestId, frame, sources, current, complete };

@@ -157,7 +157,6 @@ test("a response with another state or issuer is refused", async () => {
     }),
     { name: "SignInFailed" },
   );
-  // The server says it sends iss, so a response without one is refused too.
   await rejects(
     signIn(connection(), {
       openBrowser: browser((authorization) => ({
@@ -185,6 +184,7 @@ test("an expired token is refreshed, and a rejected token is refreshed on reques
   expect(await accessToken(target)).toBe("access-1");
   expect(fake.tokenRequests).toHaveLength(1);
   clock += 3600 * 1000;
+  expect(signInState(target.state, clock)).toBe("signed-in");
   expect(await accessToken(target)).toBe("access-2");
   expect(fake.tokenRequests.at(-1)?.get("grant_type")).toBe("refresh_token");
   expect(fake.tokenRequests.at(-1)?.get("resource")).toBe(`${fake.base}/mcp`);

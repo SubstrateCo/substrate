@@ -98,11 +98,9 @@ test("a read hint reads the feed only to retract an open alert", async () => {
       jest.advanceTimersByTime(1_000);
       await received;
     };
-    // No alert is open: opening a record or reading a notification costs no feed read.
     const before = state.reads;
     await read();
     expect(state.reads).toBe(before);
-    // An alert is open: the read retracts it.
     state.rows = [notice("new")];
     await receiveBatched(notifications);
     expect(open()).toHaveLength(1);
@@ -119,7 +117,6 @@ test("with nothing unread at disconnect, every unread notification on return was
   const { state, notifications } = harness([]);
   await notifications.connect("org");
   notifications.disconnect();
-  // The feed holds only unread notifications; one arrived while the socket was away.
   state.rows = [notice("away")];
   await notifications.connect("org");
   expect(state.shown.map((entry) => entry.alert.title)).toEqual(["1 new notification"]);

@@ -156,7 +156,6 @@ export function configureScreenCapture(
           );
           return;
         }
-        // Keep the source objects in main. Renderer IDs can only choose from this request.
         available.push(...sources);
         const payload: mediaIPC.ScreenCaptureRequest = {
           requestId,

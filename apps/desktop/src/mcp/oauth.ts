@@ -89,7 +89,6 @@ function tokenValid(tokens: OAuthState["tokens"], now: number) {
 export function signInState(state: OAuthState | undefined, now: number): McpSignInState {
   const tokens = state?.tokens;
   if (!tokens) return "signed-out";
-  // An expired token with a refresh token renews on its next use.
   return tokenValid(tokens, now) || tokens.refresh_token ? "signed-in" : "expired";
 }
 
@@ -171,7 +170,6 @@ export async function accessToken(connection: OAuthConnection, refresh = false) 
     throw new SignInRequired();
   });
   if (refresh) {
-    // A rejected token: drop it so the SDK refreshes instead of reusing it.
     state.tokens = { ...state.tokens, access_token: "", expires_in: 1, obtainedAt: 0 };
   }
   const result = await auth(provider, {

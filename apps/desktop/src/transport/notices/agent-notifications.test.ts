@@ -64,7 +64,6 @@ test("the first read only seeds, and a new item alerts once per session", async 
   expect(state.shown.map((entry) => entry.alert)).toEqual([
     { title: "Research has a question", body: "Which week?", silent: false, flash: "idle" },
   ]);
-  // An item that leaves Needs you and comes back does not alert again.
   state.rows = [];
   await notifications.reconcile();
   state.rows = [item("request:new")];
@@ -134,7 +133,6 @@ test("a hidden preview shows neither the agent nor the text", async () => {
 test("a workspace switch keeps the session; sign-out and another account clear it", async () => {
   const { state, notifications, open } = harness([]);
   await notifications.reconcile();
-  // The renderer disconnects for a workspace switch; the same account keeps its alerts.
   notifications.disconnect();
   state.rows = [item("request:a")];
   await notifications.reconcile();
@@ -147,7 +145,6 @@ test("a workspace switch keeps the session; sign-out and another account clear i
   await click();
   expect(state.opened).toEqual([]);
 
-  // Another account's first read seeds again, so its waiting work does not alert.
   state.cookie = "another";
   state.rows = [item("request:a"), item("request:other")];
   await notifications.reconcile();
@@ -173,7 +170,6 @@ test("agent-work hints share one debounced read; other hints do not read", async
     expect(state.reads).toBe(2);
     expect(state.shown).toHaveLength(1);
 
-    // Turn progress and other domains never read.
     const ignored = [
       notifications.receive({ ...hint, scope: "activity" }),
       notifications.receive({ ...hint, domain: "notifications" }),

@@ -32,7 +32,6 @@ test("reads only unread notifications, a page at a time, up to 100", async () =>
         requests.push(searchParams);
         const start = requests.length * 20 - 20;
         const items = Array.from({ length: 20 }, (_, index) => row(start + index));
-        // The server always has another page.
         return Response.json({ success: true, data: { items, nextCursor: items.at(-1)!.id } });
       },
     },
@@ -82,7 +81,6 @@ test("message and agent alerts share one settings read at ready and one per sett
   };
   const messages = createMessageNotifications({ ...common, read: async () => [] });
   const agents = createAgentNotifications({ ...common, read: async () => [] });
-  // As composition.ts delivers a socket's `ready` to both.
   preferences.restart();
   await Promise.all([agents.reconcile(), messages.connect("org")]);
   expect(reads).toBe(1);
@@ -97,8 +95,24 @@ test("message and agent alerts share one settings read at ready and one per sett
   preferences.restart();
   await Promise.all([agents.receive(changed), messages.receive(changed)]);
   expect(reads).toBe(2);
-  // A later read never reuses one that began before a change.
   preferences.restart();
   await preferences.read();
   expect(reads).toBe(3);
+});
+
+test("an old settings read settling cannot replace or clear the read started after a change", async () => {
+  const old = Promise.withResolvers<string>();
+  const current = Promise.withResolvers<string>();
+  let reads = 0;
+  const preferences = sharedRead(() => (++reads === 1 ? old.promise : current.promise));
+  const before = preferences.read();
+  preferences.restart();
+  const after = preferences.read();
+  old.resolve("old");
+  expect(await before).toBe("old");
+  const joined = preferences.read();
+  expect(reads).toBe(2);
+  current.resolve("current");
+  expect(await after).toBe("current");
+  expect(await joined).toBe("current");
 });
