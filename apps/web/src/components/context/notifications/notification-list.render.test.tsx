@@ -248,10 +248,19 @@ test("a selected Focus detail disappears when the refreshed access-filtered list
   try {
     fireEvent.click(view.getByRole("button", { name: "Select Private assigned work" }));
     expect(view.getByText("Detail: Private assigned work")).toBeTruthy();
-    focusResponse = { ...focus, work: [] };
+    focusResponse = {
+      ...focus,
+      work: [{ ...work, entityId: "other-task", title: "Other assigned work" }],
+    };
     await client.refetchQueries({ queryKey: focusQuery.queryKey, exact: true });
-    await waitFor(() => expect(view.queryByText("Detail: Private assigned work")).toBeNull());
-    expect(view.queryByRole("button", { name: "Select Private assigned work" })).toBeNull();
+    // A failing DOM-node assertion traverses attached React state on every retry.
+    await waitFor(() =>
+      expect(view.queryByText("Detail: Private assigned work") === null).toBe(true),
+    );
+    expect(view.queryByRole("button", { name: "Select Private assigned work" }) === null).toBe(
+      true,
+    );
+    expect(view.getByRole("button", { name: "Select Other assigned work" })).toBeTruthy();
   } finally {
     view.unmount();
     client.clear();
