@@ -1,4 +1,4 @@
-import { defineMachine } from "../state-machine.ts";
+import { defineMachine } from "@substrate/contracts/state-machine";
 
 export const realtimeConnectionMachine = defineMachine({
   states: ["disconnected", "connecting", "connected", "forbidden"],

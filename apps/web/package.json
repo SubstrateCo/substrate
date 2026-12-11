@@ -17,6 +17,7 @@
     "@json-render/react": "0.23.2",
     "@substrate/agent-avatars": "workspace:*",
     "@substrate/contracts": "workspace:*",
+    "@substrate/realtime-client": "workspace:*",
     "@substrate/server": "workspace:*",
     "@tanstack/charts": "^1.5.0",
     "@tanstack/react-form": "^1.33.5",

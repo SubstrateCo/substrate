@@ -17,7 +17,9 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.env",
         "$TURBO_ROOT$/packages/contracts/src/**",
-        "$TURBO_ROOT$/packages/contracts/package.json"
+        "$TURBO_ROOT$/packages/contracts/package.json",
+        "$TURBO_ROOT$/packages/realtime-client/src/**",
+        "$TURBO_ROOT$/packages/realtime-client/package.json"
       ],
       "env": ["VITE_*"],
       "outputs": ["dist/**"],

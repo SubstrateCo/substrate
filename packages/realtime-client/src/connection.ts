@@ -1,25 +1,34 @@
-import { apiProtocol, supportsApiProtocol, type CompatibilityPolicy } from "../compatibility.ts";
 import {
-  realtimeConnectionMachine,
-  type RealtimeConnectionEvent,
-  type RealtimeConnectionState,
-} from "./connection-machine.ts";
+  apiProtocol,
+  supportsApiProtocol,
+  type CompatibilityPolicy,
+} from "@substrate/contracts/compatibility";
 import {
   presenceActivityInput,
   presenceWatchInput,
   realtimeConnectInput,
   viewingInput,
-} from "./ipc.ts";
-import {
   realtimeMessage,
   realtimeSilenceMs,
   type RealtimeClientMessage,
   type RealtimeUpdate,
   type RealtimeView,
-} from "./protocol.ts";
+} from "@substrate/contracts/realtime";
+
+import {
+  realtimeConnectionMachine,
+  type RealtimeConnectionEvent,
+  type RealtimeConnectionState,
+} from "./connection-machine.ts";
+import { Clock, Duration, Effect, Exit, Fiber, Schedule, Scope } from "effect";
 import { z } from "zod";
 
 const compatibilityFrame = z.object({ type: z.enum(["ready", "heartbeat"]) });
+const reconnectBackoff = Schedule.exponential(500).pipe(
+  Schedule.modifyDelay(({ duration }) =>
+    Effect.succeed(Math.min(30_000, Duration.toMillis(duration))),
+  ),
+);
 
 /** Callbacks a transport reports through. Calls from a replaced or ended socket are ignored. */
 export interface RealtimeTransportHandlers {
@@ -38,10 +47,10 @@ interface RealtimeTransport {
 
 /**
  * Owns the realtime connection lifecycle independent of the socket implementation:
- * state transitions, connect epochs, stale-socket fencing, bounded retry with jitter,
+ * state transitions, scoped socket attempts, stale-socket fencing, bounded retry with jitter,
  * event validation, and ending a connected socket that stays silent for `realtimeSilenceMs`.
  */
-export function createRealtimeConnection({
+export const makeRealtimeConnection = Effect.fnUntraced(function* ({
   origin,
   emit,
   open: openTransport,
@@ -50,7 +59,7 @@ export function createRealtimeConnection({
   onIncompatible,
   onCompatibilityUnknown,
   random = Math.random,
-  schedule = (callback, delay) => setTimeout(callback, delay),
+  schedule,
 }: {
   origin: string;
   emit: (event: RealtimeUpdate) => void;
@@ -64,13 +73,27 @@ export function createRealtimeConnection({
   random?: () => number;
   schedule?: (callback: () => void, delay: number) => ReturnType<typeof setTimeout>;
 }) {
-  let epoch = 0;
-  let attempt = 0;
+  const services = yield* Effect.context<never>();
+  const runSync = Effect.runSyncWith(services);
+  const runFork = Effect.runForkWith(services);
+  function close(scope: Scope.Closeable | undefined) {
+    // A deadline can close its own scope. Do not synchronously wait for that fiber to exit.
+    if (scope) runFork(Scope.close(scope, Exit.void));
+  }
+  function later(scope: Scope.Scope, wait: Effect.Effect<void>, callback: () => void) {
+    return runSync(
+      wait.pipe(
+        Effect.andThen(Effect.sync(callback)),
+        Effect.forkIn(scope, { startImmediately: true }),
+      ),
+    );
+  }
+  let lifetime: Scope.Closeable | undefined;
   let state: RealtimeConnectionState = "disconnected";
   let socket: RealtimeTransport | undefined;
-  let retry: ReturnType<typeof setTimeout> | undefined;
-  let timeout: ReturnType<typeof setTimeout> | undefined;
-  let silence: ReturnType<typeof setTimeout> | undefined;
+  let attemptScope: Scope.Closeable | undefined;
+  let timeout: Fiber.Fiber<void> | undefined;
+  let silence: Fiber.Fiber<void> | undefined;
   let heardAt = 0;
   let failTransport: (() => void) | undefined;
   let activity: "active" | "away" | undefined;
@@ -108,32 +131,30 @@ efresh asks the server to resend every watched state; otherwise it sends what ch
     return true;
   }
   function stop(clearWatch = true) {
-    epoch++;
     if (clearWatch) {
       actorIds = [];
       views = [];
     }
     transition("disconnect");
-    clearTimeout(retry);
-    clearTimeout(timeout);
-    clearTimeout(silence);
-    silence = undefined;
-    retry = undefined;
-    const previous = socket;
+    const previous = lifetime;
+    lifetime = undefined;
     socket = undefined;
     failTransport = undefined;
-    previous?.close();
+    close(previous);
+    attemptScope = undefined;
+    timeout = undefined;
+    silence = undefined;
   }
   /** Ends the socket as lost when nothing arrived for `realtimeSilenceMs`; the retry resyncs. */
   function watchSilence() {
     if (state !== "connected") return;
-    const left = heardAt + realtimeSilenceMs - Date.now();
+    const left = heardAt + realtimeSilenceMs - runSync(Clock.currentTimeMillis);
     if (left <= 0) failTransport?.();
-    else
-      silence ??= setTimeout(() => {
+    else if (attemptScope)
+      silence ??= later(attemptScope, Effect.sleep(left), () => {
         silence = undefined;
         watchSilence();
-      }, left);
+      });
   }
   return {
     /**
@@ -174,14 +195,18 @@ efresh asks the server to resend every watched state; otherwise it sends what ch
       const { organizationId } = realtimeConnectInput.strict().parse(value);
       stop(hasConnected);
       hasConnected = true;
-      const generation = epoch;
-      let attempts = 0;
+      const session = Scope.makeUnsafe();
+      lifetime = session;
+      const currentSession = () => lifetime === session && session.state._tag !== "Closed";
+      let backoff = runSync(Schedule.toStep(reconnectBackoff));
       let cursor: string | undefined;
       function open() {
-        if (generation !== epoch || !transition("connect")) return;
-        const currentAttempt = ++attempt;
-        const live = () => generation === epoch && currentAttempt === attempt;
+        if (!currentSession() || !transition("connect")) return;
+        const scope = runSync(Scope.fork(session));
+        attemptScope = scope;
+        const live = () => currentSession() && scope.state._tag !== "Closed";
         emit({ type: "status", status: "connecting" });
+        if (!live()) return;
         const url = new URL("/api/v1/realtime", origin);
         url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
         url.searchParams.set("apiProtocol", String(apiProtocol));
@@ -191,14 +216,22 @@ efresh asks the server to resend every watched state; otherwise it sends what ch
         function end(forbidden = false) {
           if (!live()) return;
           if (!transition(forbidden ? "forbidden" : "lost")) return;
-          clearTimeout(timeout);
-          clearTimeout(silence);
+          socket = undefined;
+          failTransport = undefined;
+          close(scope);
+          timeout = undefined;
           silence = undefined;
           emit({ type: "status", status: forbidden ? "forbidden" : "disconnected" });
-          if (!forbidden) {
-            const delay =
-              Math.min(30_000, 500 * 2 ** Math.min(attempts++, 6)) * (0.5 + random() * 0.5);
-            retry = schedule(open, delay);
+          if (!forbidden && currentSession()) {
+            const [, duration] = runSync(backoff(runSync(Clock.currentTimeMillis), undefined));
+            const delay = Duration.toMillis(duration) * (0.5 + random() * 0.5);
+            const wait = schedule
+              ? Effect.callback<void>((resume) => {
+                  const timer = schedule(() => resume(Effect.void), delay);
+                  return Effect.sync(() => clearTimeout(timer));
+                })
+              : Effect.sleep(delay);
+            later(session, wait, open);
           }
         }
         function message(text: string) {
@@ -231,7 +264,7 @@ efresh asks the server to resend every watched state; otherwise it sends what ch
               onIncompatible?.(event.compatibility);
               return;
             }
-            heardAt = Date.now();
+            heardAt = runSync(Clock.currentTimeMillis);
             if (event.type === "heartbeat") {
               if (event.cursor) cursor = event.cursor;
               watchSilence();
@@ -249,8 +282,9 @@ efresh asks the server to resend every watched state; otherwise it sends what ch
             if (event.type === "ready") {
               const wasConnected = state === "connected";
               if (!transition("ready")) return;
-              clearTimeout(timeout);
-              attempts = 0;
+              if (timeout) runSync(Fiber.interrupt(timeout));
+              timeout = undefined;
+              backoff = runSync(Schedule.toStep(reconnectBackoff));
               if (!wasConnected) {
                 sendActivity();
                 if (actorIds.length > 0) sendWatch();
@@ -266,29 +300,28 @@ efresh asks the server to resend every watched state; otherwise it sends what ch
         }
         let current: RealtimeTransport;
         try {
-          current = openTransport(url, { message, end, isCurrent: live });
+          current = runSync(
+            Effect.acquireRelease(
+              Effect.sync(() => openTransport(url, { message, end, isCurrent: live })),
+              (transport) =>
+                Effect.sync(() => transport.close()).pipe(Effect.catchDefect(() => Effect.void)),
+            ).pipe(Scope.provide(scope)),
+          );
+          if (!live()) return;
           socket = current;
-          failTransport = () => {
-            if (!live()) return;
-            socket = undefined;
-            end();
-            try {
-              current.close();
-            } catch {
-              /* Retry is already scheduled, even if closing the failed transport also fails. */
-            }
-          };
+          failTransport = () => end();
         } catch {
           end();
           return;
         }
-        if (handshakeTimeout !== undefined)
-          timeout = setTimeout(() => {
-            end();
-            current.close();
-          }, handshakeTimeout);
+        if (handshakeTimeout !== undefined && state === "connecting")
+          timeout = later(scope, Effect.sleep(handshakeTimeout), () => end());
       }
       open();
     },
   };
+});
+
+export function createRealtimeConnection(options: Parameters<typeof makeRealtimeConnection>[0]) {
+  return Effect.runSync(makeRealtimeConnection(options));
 }

@@ -1,9 +1,6 @@
 import type { CompatibilityPolicy } from "@substrate/contracts/compatibility";
-import {
-  createRealtimeConnection,
-  type RealtimeAPI,
-  type RealtimeUpdate,
-} from "@substrate/contracts/realtime";
+import type { RealtimeAPI, RealtimeUpdate } from "@substrate/contracts/realtime";
+import { createRealtimeConnection } from "@substrate/realtime-client";
 
 import { z } from "zod";
 

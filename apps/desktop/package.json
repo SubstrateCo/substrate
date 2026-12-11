@@ -24,6 +24,7 @@
     "@substrate/client-storage": "workspace:*",
     "@substrate/contracts": "workspace:*",
     "@substrate/harness-runtime": "workspace:*",
+    "@substrate/realtime-client": "workspace:*",
     "better-auth": "catalog:auth",
     "conf": "^16.0.0",
     "electron-updater": "^6.8.11",

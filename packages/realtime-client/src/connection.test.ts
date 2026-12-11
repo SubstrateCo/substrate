@@ -1,6 +1,7 @@
-import { apiProtocol, compatibilityPolicy } from "../compatibility.ts";
+import { apiProtocol, compatibilityPolicy } from "@substrate/contracts/compatibility";
+import { realtimeSilenceMs, type RealtimeUpdate } from "@substrate/contracts/realtime";
+
 import { createRealtimeConnection, type RealtimeTransportHandlers } from "./connection.ts";
-import { realtimeSilenceMs, type RealtimeUpdate } from "./protocol.ts";
 import { afterEach, expect, jest, test } from "bun:test";
 
 const ready = JSON.stringify({ version: 1, type: "ready", compatibility: compatibilityPolicy });
@@ -165,6 +166,32 @@ test("disconnect closes the socket and a pending retry cannot reopen it", () => 
   expect(f.sockets).toHaveLength(1);
   expect(f.retries).toHaveLength(1);
   expect(f.updates.at(-1)).toEqual({ type: "status", status: "disconnected" });
+});
+
+test("an ended attempt closes its transport and rejects late callbacks before retry", () => {
+  const f = fixture();
+  f.connection.connect({ organizationId: "org" });
+  const first = f.sockets[0]!;
+  first.message(ready);
+  first.end();
+  expect(first.closed).toBe(true);
+  expect(first.isCurrent()).toBe(false);
+  const updates = f.updates.length;
+  first.message(ready);
+  first.end(true);
+  expect(f.updates).toHaveLength(updates);
+  expect(f.retries).toHaveLength(1);
+  f.connection.disconnect();
+});
+
+test("forbidden endings release the transport even when the adapter does not close it", () => {
+  const f = fixture();
+  f.connection.connect({ organizationId: "org" });
+  f.sockets[0]!.end(true);
+  expect(f.sockets[0]!.closed).toBe(true);
+  expect(f.sockets[0]!.isCurrent()).toBe(false);
+  expect(f.retries).toHaveLength(0);
+  f.connection.disconnect();
 });
 
 test("backoff doubles up to its bound and ready resets it", () => {

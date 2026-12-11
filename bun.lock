@@ -71,6 +71,7 @@
         "@substrate/client-storage": "workspace:*",
         "@substrate/contracts": "workspace:*",
         "@substrate/harness-runtime": "workspace:*",
+        "@substrate/realtime-client": "workspace:*",
         "better-auth": "catalog:auth",
         "conf": "^16.0.0",
         "electron-updater": "^6.8.11",
@@ -101,6 +102,7 @@
         "@substrate/agent-avatars": "workspace:*",
         "@substrate/contracts": "workspace:*",
         "@substrate/design-tokens": "workspace:*",
+        "@substrate/realtime-client": "workspace:*",
         "@substrate/server": "workspace:*",
         "@tanstack/react-query": "^5.106.1",
         "@tiptap/core": "3.33.0",
@@ -212,6 +214,7 @@
         "@json-render/react": "0.23.2",
         "@substrate/agent-avatars": "workspace:*",
         "@substrate/contracts": "workspace:*",
+        "@substrate/realtime-client": "workspace:*",
         "@substrate/server": "workspace:*",
         "@tanstack/charts": "^1.5.0",
         "@tanstack/react-form": "^1.33.5",
@@ -363,6 +366,14 @@
       },
       "devDependencies": {
         "@types/node": "catalog:tooling",
+      },
+    },
+    "packages/realtime-client": {
+      "name": "@substrate/realtime-client",
+      "dependencies": {
+        "@substrate/contracts": "workspace:*",
+        "effect": "^4.2.1",
+        "zod": "catalog:",
       },
     },
     "tooling/agent-evals": {
@@ -1661,6 +1672,8 @@
     "@substrate/mobile": ["@substrate/mobile@workspace:apps/mobile"],
 
     "@substrate/mobile-lint": ["@substrate/mobile-lint@workspace:tooling/mobile-lint"],
+
+    "@substrate/realtime-client": ["@substrate/realtime-client@workspace:packages/realtime-client"],
 
     "@substrate/server": ["@substrate/server@workspace:apps/server"],
 

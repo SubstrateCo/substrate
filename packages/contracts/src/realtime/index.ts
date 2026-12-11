@@ -16,8 +16,14 @@ export {
   attentionHint,
   recordAspects,
 } from "./protocol.ts";
-export { realtimeConnectInput, realtimeChannel, realtimeMethods } from "./ipc.ts";
-export { createRealtimeConnection } from "./connection.ts";
+export {
+  realtimeConnectInput,
+  realtimeChannel,
+  realtimeMethods,
+  presenceActivityInput,
+  presenceWatchInput,
+  viewingInput,
+} from "./ipc.ts";
 export type {
   RealtimeAudience,
   RealtimeDomain,

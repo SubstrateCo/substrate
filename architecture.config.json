@@ -6,7 +6,8 @@
     "apps/web/src/**",
     "apps/admin/src/**",
     "packages/database/src/**",
-    "packages/contracts/src/**"
+    "packages/contracts/src/**",
+    "packages/realtime-client/src/**"
   ],
   "ignore": [
     "**/*.test.ts",
@@ -117,6 +118,12 @@
       "mayImport": []
     },
     {
+      "name": "realtime-client",
+      "files": ["packages/realtime-client/src/**"],
+      "specifiers": ["^@substrate/realtime-client$"],
+      "mayImport": ["contracts"]
+    },
+    {
       "name": "renderer-desktop",
       "files": ["apps/web/src/lib/desktop/**"],
       "specifiers": ["^@/lib/desktop/"],
@@ -132,7 +139,7 @@
       "name": "renderer-lib",
       "files": ["apps/{web,admin}/src/lib/**"],
       "specifiers": ["^@/lib/"],
-      "mayImport": ["contracts", "renderer-desktop", "renderer-api"]
+      "mayImport": ["contracts", "realtime-client", "renderer-desktop", "renderer-api"]
     },
     {
       "name": "renderer-queries",

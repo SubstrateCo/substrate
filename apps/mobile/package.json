@@ -26,6 +26,7 @@
     "@substrate/agent-avatars": "workspace:*",
     "@substrate/contracts": "workspace:*",
     "@substrate/design-tokens": "workspace:*",
+    "@substrate/realtime-client": "workspace:*",
     "@substrate/server": "workspace:*",
     "@tanstack/react-query": "^5.106.1",
     "@tiptap/core": "3.33.0",
