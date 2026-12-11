@@ -4,6 +4,7 @@ export const runtimeLimits = {
     sessionKeepAliveMs: 3 * 60_000,
     interruptGraceMs: 15_000,
     nativeCloseWaitMs: 2_000,
+    disconnectTimeoutMs: 30_000,
     minReapIntervalMs: 10,
     maxReapIntervalMs: 30_000,
     reapChecksPerKeepAlive: 6,

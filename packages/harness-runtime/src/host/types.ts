@@ -72,7 +72,7 @@ export interface LiveTurn {
   generation: number;
   settled: Promise<void>;
   force(result: TurnResult): void;
-  cancelInterrupt?: () => void;
+  escalateInterrupt?: () => void;
 }
 
 export interface SessionLifecycle {

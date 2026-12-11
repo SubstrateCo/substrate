@@ -15,6 +15,7 @@ import { prefixFileMinAgeMs, prefixFilePath } from "./agent-folder/prefix-files.
 import { HarnessError } from "./errors.ts";
 import { createHarnessHost } from "./host.ts";
 import type { ConnectNative, HarnessHostOptions, HostClock } from "./host/types.ts";
+import { runtimeLimits } from "./limits.ts";
 import { startFakeAgent } from "./testing/fake-agent.ts";
 import { testToolProvider, type TestBinding } from "./testing/tool-provider.ts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -1308,6 +1309,7 @@ function manualClock() {
   };
   return {
     clock,
+    pending: () => timers.size,
     advance(milliseconds: number) {
       now += milliseconds;
       for (const [callback, due] of timers) {
@@ -1318,6 +1320,267 @@ function manualClock() {
     },
   };
 }
+
+for (const action of ["close", "organization", "dispose"] as const) {
+  test(`${action} bounds a stuck disconnect and ignores its late completion`, async () => {
+    const native = fakeNative();
+    const clock = manualClock();
+    const disconnecting = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    let disconnects = 0;
+    const f = await host({
+      clock: clock.clock,
+      connect: async (...args) => {
+        const adapter = await native.connect(...args);
+        return {
+          ...adapter,
+          disconnect: async () => {
+            disconnects++;
+            disconnecting.resolve();
+            await release.promise;
+            await adapter.disconnect();
+          },
+        };
+      },
+    });
+    try {
+      await f.host.execute(open);
+      await f.host.execute(turn);
+      const lease = native.state.context!.lease!;
+      let closing: Promise<void>;
+      if (action === "close") closing = f.host.execute({ ...open, type: "close" });
+      else if (action === "organization") closing = f.host.closeOrganization("org-a");
+      else closing = f.host.dispose();
+      let finished = false;
+      const outcome = closing
+        .catch((error: Error) => error)
+        .then((result) => {
+          finished = true;
+          return result;
+        });
+      await disconnecting.promise;
+      clock.advance(runtimeLimits.host.disconnectTimeoutMs - 1);
+      await flushMicrotasks();
+      expect(finished).toBe(false);
+      clock.advance(1);
+      await flushMicrotasks();
+      expect(finished).toBe(true);
+      expect(await outcome).toMatchObject({ code: "request-timeout" });
+      expect(f.events.map((event) => event.type)).toEqual([
+        "turn.started",
+        "turn.completed",
+        "session.closed",
+      ]);
+      expect(f.events[1]).toMatchObject({ turnId, result: { status: "failed" } });
+      if (action !== "dispose") {
+        const response = await fetch(lease.url, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${lease.token}` },
+          body: "{}",
+        });
+        expect(response.status).toBe(401);
+        await f.host.execute(open);
+      }
+      release.resolve();
+      await flushMicrotasks();
+      expect(disconnects).toBe(1);
+      expect(f.events.filter((event) => event.type === "turn.completed")).toHaveLength(1);
+      expect(closedEvents(f.events)).toEqual([["session-a", "closed"]]);
+      if (action !== "dispose") {
+        await f.host.execute(turn);
+        const completed = nextEvent(f, (event) => event.type === "turn.completed");
+        native.state.finish!({ status: "completed" });
+        await completed;
+        expect(f.events.at(-1)).toMatchObject({
+          type: "turn.completed",
+          result: { status: "completed" },
+        });
+      }
+    } finally {
+      release.resolve();
+      await f.host.dispose().catch(() => {});
+    }
+    expect(clock.pending()).toBe(0);
+  });
+}
+
+test("a turn that completes during interrupt grace cancels escalation", async () => {
+  const clock = manualClock();
+  const f = await host({ interruptGraceMs: 20, clock: clock.clock });
+  try {
+    await f.host.execute(open);
+    await f.host.execute(turn);
+    await f.host.execute({ ...turn, type: "interrupt" });
+    const completed = nextEvent(f, (event) => event.type === "turn.completed");
+    f.native.state.finish!({ status: "completed" });
+    await completed;
+    expect(clock.pending()).toBe(1); // Only the idle-session reaper remains.
+    clock.advance(20);
+    await flushMicrotasks();
+    expect(f.events.filter((event) => event.type === "turn.completed")).toHaveLength(1);
+    expect(closedEvents(f.events)).toEqual([]);
+    await f.host.execute({
+      ...turn,
+      turnId: "next-turn",
+      context: { ...context, turnId: "next-turn" },
+    });
+    expect(f.events.at(-1)).toMatchObject({ type: "turn.started", turnId: "next-turn" });
+  } finally {
+    await f.host.dispose();
+  }
+  expect(clock.pending()).toBe(0);
+});
+
+test("an interrupt command finishes when grace expires even if its native receipt hangs", async () => {
+  const clock = manualClock();
+  const native = fakeNative();
+  const receipt = Promise.withResolvers<Awaited<ReturnType<NativeAdapter["interrupt"]>>>();
+  const f = await host({
+    interruptGraceMs: 20,
+    clock: clock.clock,
+    connect: async (...args) => ({
+      ...(await native.connect(...args)),
+      interrupt: () => receipt.promise,
+    }),
+  });
+  try {
+    await f.host.execute(open);
+    await f.host.execute(turn);
+    let finished = false;
+    const interrupted = f.host.execute({ ...turn, type: "interrupt" }).then((result) => {
+      finished = true;
+      return result;
+    });
+    clock.advance(19);
+    await flushMicrotasks();
+    expect(finished).toBe(false);
+    clock.advance(1);
+    await flushMicrotasks();
+    expect(finished).toBe(true);
+    expect(await interrupted).toEqual({});
+    expect(f.events.filter((event) => event.type === "turn.completed")).toHaveLength(1);
+    expect(f.events.find((event) => event.type === "turn.completed")).toMatchObject({
+      result: { status: "interrupted" },
+    });
+    receipt.reject(new Error("late receipt failure"));
+    await flushMicrotasks();
+    expect(closedEvents(f.events)).toEqual([["session-a", "closed"]]);
+  } finally {
+    receipt.resolve({});
+    await f.host.dispose();
+  }
+  expect(clock.pending()).toBe(0);
+});
+
+test("disconnect allows native cleanup to finish beyond the short interrupt wait", async () => {
+  const clock = manualClock();
+  const native = fakeNative();
+  const disconnecting = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const f = await host({
+    clock: clock.clock,
+    connect: async (...args) => ({
+      ...(await native.connect(...args)),
+      disconnect: async () => {
+        disconnecting.resolve();
+        await release.promise;
+      },
+    }),
+  });
+  try {
+    await f.host.execute(open);
+    let finished = false;
+    const closed = f.host.execute({ ...open, type: "close" }).then(() => {
+      finished = true;
+    });
+    await disconnecting.promise;
+    clock.advance(runtimeLimits.acp.closeTimeoutMs + 1);
+    await flushMicrotasks();
+    expect(finished).toBe(false);
+    release.resolve();
+    await closed;
+    expect(closedEvents(f.events)).toEqual([["session-a", "closed"]]);
+    expect(clock.pending()).toBe(1);
+  } finally {
+    release.resolve();
+    await f.host.dispose();
+  }
+  expect(clock.pending()).toBe(0);
+});
+
+for (const failure of ["throw", "hang"] as const) {
+  test(`organization shutdown disconnects even when interrupt ${failure === "throw" ? "throws" : "hangs"}`, async () => {
+    const clock = manualClock();
+    const native = fakeNative();
+    const receipt = Promise.withResolvers<Awaited<ReturnType<NativeAdapter["interrupt"]>>>();
+    const interrupting = Promise.withResolvers<void>();
+    const f = await host({
+      clock: clock.clock,
+      connect: async (...args) => ({
+        ...(await native.connect(...args)),
+        interrupt: () => {
+          interrupting.resolve();
+          if (failure === "throw") throw new Error("interrupt failed");
+          return receipt.promise;
+        },
+      }),
+    });
+    try {
+      await f.host.execute(open);
+      await f.host.execute(turn);
+      const closed = f.host.closeOrganization("org-a");
+      await interrupting.promise;
+      if (failure === "hang") {
+        clock.advance(runtimeLimits.host.nativeCloseWaitMs - 1);
+        await flushMicrotasks();
+        expect(closedEvents(f.events)).toEqual([]);
+        clock.advance(1);
+      }
+      await closed;
+      expect(f.events.map((event) => event.type)).toEqual([
+        "turn.started",
+        "turn.completed",
+        "session.closed",
+      ]);
+      await rejects(f.host.execute(turn), { code: "not-connected" });
+    } finally {
+      receipt.resolve({});
+      await f.host.dispose();
+    }
+    expect(clock.pending()).toBe(0);
+  });
+}
+
+test("late native completion cannot end a turn twice after interrupt escalation", async () => {
+  const clock = manualClock();
+  const native = fakeNative();
+  const f = await host({
+    interruptGraceMs: 20,
+    clock: clock.clock,
+    connect: async (...args) => ({
+      ...(await native.connect(...args)),
+      disconnect: async () => {},
+    }),
+  });
+  try {
+    await f.host.execute(open);
+    await f.host.execute(turn);
+    const finish = native.state.finish!;
+    await f.host.execute({ ...turn, type: "interrupt" });
+    const closed = nextEvent(f, (event) => event.type === "session.closed");
+    clock.advance(20);
+    await closed;
+    finish({ status: "completed" });
+    await flushMicrotasks();
+    const completed = f.events.filter((event) => event.type === "turn.completed");
+    expect(completed).toHaveLength(1);
+    expect(completed[0]).toMatchObject({ turnId, result: { status: "interrupted" } });
+    expect(closedEvents(f.events)).toEqual([["session-a", "closed"]]);
+  } finally {
+    await f.host.dispose();
+  }
+  expect(clock.pending()).toBe(0);
+});
 
 for (const action of ["close", "organization", "dispose"] as const) {
   test(`${action} bounds a stuck pending open and cleans up its late adapter`, async () => {

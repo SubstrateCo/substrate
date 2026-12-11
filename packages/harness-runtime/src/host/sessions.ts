@@ -16,6 +16,7 @@ import { runtimeLimits } from "../limits.ts";
 import { createStartupMcp } from "../mcp/mcp.ts";
 import { createSessionServers } from "../mcp/session-servers.ts";
 import { connectHarness } from "../registry.ts";
+import { hostDelay, NativeLifecycleError, runLifecycle } from "./lifecycle.ts";
 import { folderKind, openNativeSession, releaseSessionResources } from "./open-session.ts";
 import { nativeSessionMachine, transitionSession } from "./session-machine.ts";
 import { createTurnController } from "./turns.ts";
@@ -29,6 +30,7 @@ import type {
   OpeningSession,
   SessionLifecycle,
 } from "./types.ts";
+import { Effect } from "effect";
 
 interface SessionControllerOptions<Binding> extends Pick<
   HarnessHostOptions<Binding>,
@@ -99,27 +101,52 @@ export async function createHostSessions<Binding>(options: SessionControllerOpti
     if (sessions.get(live.ref.id) !== live) return;
     if (live.state !== "closing") transitionSession(live, "close");
     live.reason ??= reason;
-    live.closed = (async () => {
-      live.log("harness.session.closing", { level: "info", reason: live.reason! });
-      releaseSessionResources(live);
-      try {
-        await live.adapter.disconnect();
-      } catch (error) {
-        live.log("harness.session.close-failed", { level: "error", ...diagnosticError(error) });
-        throw error;
-      } finally {
-        live.turn?.force({ status: "failed", error: "The native session closed." });
-        await live.turn?.settled;
-        transitionSession(live, "disconnected");
-        sessions.delete(live.ref.id);
-        void prunePrefixes(live.folder);
-        emit(
-          { sessionId: live.ref.id, organizationId: live.ref.organizationId },
-          { type: "session.closed", reason: live.reason! },
+    live.closed = runLifecycle(
+      Effect.gen(function* () {
+        yield* Effect.addFinalizer(() =>
+          Effect.gen(function* () {
+            const turn = live.turn;
+            turn?.force({ status: "failed", error: "The native session closed." });
+            if (turn) yield* Effect.promise(() => turn.settled);
+            transitionSession(live, "disconnected");
+            sessions.delete(live.ref.id);
+            void prunePrefixes(live.folder);
+            emit(
+              { sessionId: live.ref.id, organizationId: live.ref.organizationId },
+              { type: "session.closed", reason: live.reason! },
+            );
+            live.log("harness.session.closed", { level: "info", reason: live.reason! });
+          }),
         );
-        live.log("harness.session.closed", { level: "info", reason: live.reason! });
-      }
-    })();
+        live.log("harness.session.closing", { level: "info", reason: live.reason! });
+        releaseSessionResources(live);
+        yield* Effect.tryPromise({
+          try: () => live.adapter.disconnect(),
+          catch: (cause) => new NativeLifecycleError({ cause }),
+        }).pipe(
+          Effect.raceFirst(
+            hostDelay(clock, runtimeLimits.host.disconnectTimeoutMs).pipe(
+              Effect.andThen(
+                Effect.fail(
+                  new HarnessError(
+                    "request-timeout",
+                    "The native session did not disconnect in time.",
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Effect.tapError((error) =>
+            Effect.sync(() =>
+              live.log("harness.session.close-failed", {
+                level: "error",
+                ...diagnosticError(error instanceof NativeLifecycleError ? error.cause : error),
+              }),
+            ),
+          ),
+        );
+      }).pipe(Effect.scoped),
+    );
     return live.closed;
   }
 
@@ -259,24 +286,29 @@ export async function createHostSessions<Binding>(options: SessionControllerOpti
   }
 
   async function waitForOpeningClose(pending: OpeningSession) {
-    const timeout = Promise.withResolvers<never>();
-    const cancel = clock.later(() => {
-      timeout.reject(
-        new HarnessError(
-          "request-timeout",
-          "The native session did not finish opening and closing in time.",
+    await runLifecycle(
+      Effect.tryPromise({
+        try: async () => {
+          // Do not cancel the open itself: a late adapter must still be disconnected.
+          await pending.promise.catch(() => {});
+          await pending.lifecycle.closed;
+        },
+        catch: (cause) => new NativeLifecycleError({ cause }),
+      }).pipe(
+        Effect.raceFirst(
+          hostDelay(clock, nativeCloseWaitMs).pipe(
+            Effect.andThen(
+              Effect.fail(
+                new HarnessError(
+                  "request-timeout",
+                  "The native session did not finish opening and closing in time.",
+                ),
+              ),
+            ),
+          ),
         ),
-      );
-    }, nativeCloseWaitMs);
-    const cleanup = async () => {
-      await pending.promise.catch(() => {});
-      await pending.lifecycle.closed;
-    };
-    try {
-      await Promise.race([cleanup(), timeout.promise]);
-    } finally {
-      cancel();
-    }
+      ),
+    );
   }
 
   const reapEveryMs = Math.min(
@@ -425,12 +457,15 @@ export async function createHostSessions<Binding>(options: SessionControllerOpti
         ...closing.map(async (live) => {
           const idle = closeWhenIdle(live, "closed");
           if (idle) return idle;
-          let cancel = () => {};
-          const waited = new Promise<void>((resolve) => {
-            cancel = clock.later(resolve, nativeCloseWaitMs);
-          });
-          await Promise.race([live.adapter.interrupt().catch(() => {}), waited]);
-          cancel();
+          await Effect.runPromise(
+            Effect.tryPromise({
+              try: () => live.adapter.interrupt(),
+              catch: (cause) => new NativeLifecycleError({ cause }),
+            }).pipe(
+              Effect.catch(() => Effect.void),
+              Effect.raceFirst(hostDelay(clock, nativeCloseWaitMs)),
+            ),
+          );
           await closeSession(live, "closed");
         }),
       ]);
