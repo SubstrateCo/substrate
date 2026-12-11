@@ -25,6 +25,7 @@ export interface MemberActor {
   /** The member's own organization. */
   organizationId: string;
 }
+type MemberChange = "join" | "leave" | "author" | "consent";
 
 /**
  * - join: adds or restores members, and returns only the rows that changed. A person from another
@@ -41,7 +42,7 @@ export async function writeMembers(
   db: DatabaseExecutor,
   conversationId: string,
   members: MemberActor[],
-  change: "join" | "leave" | "author" | "consent",
+  change: MemberChange,
 ) {
   if (!members.length) return [];
   try {
@@ -60,7 +61,7 @@ async function upsertMembers(
   db: DatabaseExecutor,
   conversationId: string,
   members: MemberActor[],
-  change: "join" | "leave" | "author" | "consent",
+  change: MemberChange,
 ) {
   const now = new Date();
   const partnerConsent = (actor: MemberActor) =>

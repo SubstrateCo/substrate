@@ -4,7 +4,14 @@ import { recordTypes } from "@substrate/contracts/records";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 
 import "@xyflow/react/base.css";
 import { InteractionRecordLink } from "../interaction-link";
@@ -289,7 +296,7 @@ function balance<T extends [unknown, unknown[]]>(groups: T[]) {
 }
 
 /** A handle that only anchors edges; nothing connects by hand. */
-function Anchor({ type, position }: { type: "source" | "target"; position: Position }) {
+function Anchor({ type, position }: Pick<ComponentProps<typeof Handle>, "type" | "position">) {
   return (
     <Handle
       type={type}

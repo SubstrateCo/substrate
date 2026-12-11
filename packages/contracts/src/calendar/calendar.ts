@@ -158,6 +158,8 @@ export interface CalendarView extends ProviderCalendar {
   syncWindowStart: string;
 }
 
+export type CalendarConnectionState = Pick<CalendarView, "credentialAccountId" | "syncStatus">;
+
 /** A linked provider account and the calendars connected from it in this organization. */
 export interface CalendarAccountView {
   credentialAccountId: string;

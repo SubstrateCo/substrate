@@ -110,7 +110,9 @@
     "./testing/timers": "./src/testing/timers.ts",
     "./state-machine": "./src/state-machine.ts",
     "./timestamps": "./src/timestamps.ts",
-    "./workspace": "./src/workspace.ts"
+    "./workspace": "./src/workspace.ts",
+    "./filters": "./src/filters.ts",
+    "./formatting": "./src/formatting.ts"
   },
   "scripts": {
     "typecheck": "bun check",

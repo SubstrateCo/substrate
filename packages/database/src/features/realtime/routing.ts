@@ -122,13 +122,15 @@ export async function readerHints(
   return readers.map((reader) => hint(realtimeKeys.actor(organizationId, reader.entity_id)));
 }
 
+type WorkHintDomain = "tasks" | "context";
+
 export function workHint(
   organizationId: string,
   projectId: string,
   taskIds: string[] = [],
-  domain: "tasks" | "context" = "tasks",
+  domain: WorkHintDomain = "tasks",
 ): RealtimeHint {
-  const hint: Extract<RealtimeHint, { domain: "tasks" | "context" }> = {
+  const hint: Extract<RealtimeHint, { domain: WorkHintDomain }> = {
     audience: realtimeKeys.entity(organizationId, projectId),
     domain,
     projectId,
@@ -164,7 +166,7 @@ interface ContextRecord {
 function projectHints(
   organizationId: string,
   records: WorkRecord[],
-  domain: "tasks" | "context",
+  domain: WorkHintDomain,
 ): RealtimeHint[] {
   const projects = new Map<string, string[] | null>();
   for (const { entityId, projectEntityId } of records) {

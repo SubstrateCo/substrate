@@ -1,4 +1,4 @@
-import type { CrmTimelineMode } from "@substrate/contracts/crm/input";
+import type { CrmInteractionRollupKind, CrmTimelineMode } from "@substrate/contracts/crm/input";
 
 import { useInfiniteQuery } from "@tanstack/react-query";
 
@@ -21,7 +21,7 @@ export function InteractionRollup({
 }: {
   scope: QueryScope;
   entityId: string;
-  kind: "company" | "deal";
+  kind: CrmInteractionRollupKind;
   onOpenRecord: OnOpenRecord;
 }) {
   const [mode, setMode] = useState<CrmTimelineMode>(kind === "deal" ? "linked" : "participants");

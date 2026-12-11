@@ -1,10 +1,11 @@
+import type { NumberFilterOperator } from "@substrate/contracts/filters";
+
 import type { ReactNode } from "react";
 
 import type { LucideIcon } from "lucide-react";
 
 type OptionFilterOperator = "is" | "is not";
 type DateFilterOperator = "is" | "is before" | "is after";
-type NumberFilterOperator = "less than" | "equal to" | "greater than" | "between";
 type TextFilterOperator = "contains" | "is" | "is not";
 export type FilterOperator =
   | OptionFilterOperator

@@ -1,4 +1,5 @@
 import { permissionLevels } from "../access/levels.ts";
+import { numberValueFormats } from "../formatting.ts";
 import { recordTypesWith, type EntityType } from "../records/registry.ts";
 import { organizationId, workspaceInput } from "../workspace.ts";
 import { z } from "zod";
@@ -56,7 +57,7 @@ export const columnDefinition = z.discriminatedUnion("type", [
     .strictObject({
       ...base,
       type: z.literal("number"),
-      format: z.enum(["number", "currency", "percent"]).default("number"),
+      format: z.enum(numberValueFormats).default("number"),
       currency: z
         .string()
         .refine((value) => currencies.has(value), "Choose a supported currency code.")

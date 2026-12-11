@@ -8,6 +8,7 @@ import { z } from "zod";
 
 export const crmRecordKinds = ["company", "contact", "deal"] as const;
 export type CrmRecordKind = (typeof crmRecordKinds)[number];
+export type CrmInteractionRollupKind = Exclude<CrmRecordKind, "contact">;
 export const ownerAccessDecision = z.enum(["require_existing_access", "keep_restricted"]);
 
 export const crmList = workspaceInput.extend(recordListFields);

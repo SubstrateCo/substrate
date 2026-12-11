@@ -1,3 +1,4 @@
+import { numberFilterOperators } from "../filters.ts";
 import { utcTimestamp } from "../timestamps.ts";
 import { workspaceInput } from "../workspace.ts";
 import { z } from "zod";
@@ -117,7 +118,7 @@ export const interactionDirectory = interactionPeriod
     type: z.enum(["people", "companies"]),
     search: z.string().trim().max(200).optional(),
     repeat: z.literal("true").optional(),
-    countOperator: z.enum(["less than", "equal to", "greater than", "between"]).optional(),
+    countOperator: z.enum(numberFilterOperators).optional(),
     count: z.coerce.number().int().min(0).max(1_000_000).optional(),
     countUntil: z.coerce.number().int().min(0).max(1_000_000).optional(),
     allTime: z.literal("true").optional(),
