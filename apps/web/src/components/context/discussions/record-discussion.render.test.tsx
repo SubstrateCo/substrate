@@ -65,6 +65,7 @@ const { RecordDiscussion } = await import("./record-discussion");
 const { WorkDiscussions } = await import("./work-discussions");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { relatedContextOptions } = await import("@/queries/context/links");
+const { conversationsQueryOptions } = await import("@/queries/messaging/options");
 const { messageLink } = await import("@/lib/navigation/record-links");
 
 afterEach(() => {
@@ -75,6 +76,56 @@ afterEach(() => {
   navigate.mockClear();
   create.mockClear();
   listConversations.mockClear();
+});
+
+const discussion = {
+  messageId: "message",
+  conversationId: "group",
+  conversationName: null,
+  purpose: "mention",
+  createdAt: "2026-01-01T00:00:00Z",
+  deletedAt: "2026-01-02T00:00:00Z",
+  authorName: "Alex",
+};
+
+test("discussion labels scan the directory at most once across parent renders", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  let reads = 0;
+  const directory = Array.from({ length: 100 }, (_, i) => ({
+    get id() {
+      reads++;
+      return String(i);
+    },
+    kind: "group",
+  }));
+  const key = conversationsQueryOptions("org").queryKey;
+  client.setQueryData<unknown>(key, directory);
+  client.setQueryData<unknown>(
+    relatedContextOptions("org", "record").queryKey,
+    Array.from({ length: 10 }, (_, i) => ({
+      ...discussion,
+      messageId: String(i),
+      conversationId: String(90 + i),
+    })),
+  );
+  const panel = (label: string) => (
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <WorkDiscussions entityId="record" variant="page" label={label} />
+      </TooltipProvider>
+    </QueryClientProvider>
+  );
+  const view = render(panel("Related"));
+  try {
+    view.rerender(panel("Discussions"));
+    expect(view.getAllByText("Group message")).toHaveLength(10);
+    expect(reads).toBeLessThanOrEqual(directory.length);
+    client.setQueryData<unknown>(key, [{ id: "99", kind: "group" }]);
+    await waitFor(() => expect(view.getAllByText("Group message")).toHaveLength(1));
+  } finally {
+    view.unmount();
+    client.clear();
+  }
 });
 
 test("empty related discussions skip the conversation list until there is a row to label", async () => {
@@ -90,17 +141,7 @@ test("empty related discussions skip the conversation list until there is a row 
     await waitFor(() => expect(view.getByText("No discussions yet")).toBeTruthy());
     expect(listConversations).not.toHaveBeenCalled();
     const { queryKey } = relatedContextOptions("org", "record");
-    client.setQueryData<unknown>(queryKey, [
-      {
-        messageId: "message",
-        conversationId: "group",
-        conversationName: null,
-        purpose: "mention",
-        createdAt: "2026-01-01T00:00:00Z",
-        deletedAt: "2026-01-02T00:00:00Z",
-        authorName: "Alex",
-      },
-    ]);
+    client.setQueryData<unknown>(queryKey, [discussion]);
     await waitFor(() => expect(view.getByText("Group message")).toBeTruthy());
     expect(listConversations).toHaveBeenCalledTimes(1);
   } finally {

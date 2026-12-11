@@ -6,7 +6,7 @@ import { recordTypes, type ActorType, type EntityType } from "@substrate/contrac
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { useId, useState, type ReactNode } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 
 import { ReferencedMessageBody } from "../references/referenced-message-body";
 import { pageMessageContext, type MessageContextState } from "../references/use-message-references";
@@ -98,8 +98,13 @@ export function WorkDiscussions({
     ...conversationsQueryOptions(organizationId),
     enabled: visible && shownRows.length > 0,
   });
+  const directory = shownRows.length ? conversations.data : undefined;
+  const byId = useMemo(
+    () => directory && new Map(directory.map((entry) => [entry.id, entry])),
+    [directory],
+  );
   const items: Discussion[] = shownRows.map((item) => {
-    const conversation = conversations.data?.find((entry) => entry.id === item.conversationId);
+    const conversation = byId?.get(item.conversationId);
     return {
       ...item,
       conversationKind: conversation?.kind,
