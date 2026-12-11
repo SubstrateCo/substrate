@@ -1,5 +1,5 @@
 import type { Message } from "@/api/messaging/requests";
-import { afterEach, expect, mock, test } from "bun:test";
+import { afterEach, expect, mock, spyOn, test } from "bun:test";
 
 const stored: Message[] = Array.from({ length: 60 }, (_, index) => ({
   id: `root-${index}`,
@@ -48,7 +48,8 @@ await mock.module("@/api/context/links", () => ({
 }));
 const { QueryClient, QueryObserver } = await import("@tanstack/react-query");
 const { discussionPreviewOptions, messagesQueryOptions } = await import("./options");
-const { appendNewMessages, refreshReplyCount } = await import("./messages/new-messages");
+const { appendNewMessages, appendSentMessage, refreshReplyCount } =
+  await import("./messages/new-messages");
 const { patchMessageReactions } = await import("./messages/reactions");
 
 afterEach(() => {
@@ -58,6 +59,64 @@ afterEach(() => {
   threadRows = undefined;
   threadReads.length = 0;
   getMessageTargets.mockClear();
+});
+
+test("appending a sent message and previewing it require no full cache scans", async () => {
+  const client = new QueryClient();
+  for (let i = 0; i < 100; i++) client.setQueryData(["unrelated", i], i);
+  const options = messagesQueryOptions("org", "conversation");
+  client.setQueryData(options.queryKey, stored.slice(0, 5));
+  const observer = new QueryObserver(client, { ...options, staleTime: Infinity });
+  const stop = observer.subscribe(() => {});
+  const scans = spyOn(client.getQueryCache(), "getAll");
+  try {
+    const sent = { ...stored[5]!, previousMessageId: stored[4]!.id };
+    expect(
+      appendSentMessage(client, { organizationId: "org", conversationId: "conversation" }, sent),
+    ).toBe(true);
+    expect(await client.query(discussionPreviewOptions("org", "conversation"))).toEqual(
+      stored.slice(1, 6),
+    );
+    expect(reads.preview).toBe(0);
+    expect(scans).not.toHaveBeenCalled();
+  } finally {
+    scans.mockRestore();
+    stop();
+    client.clear();
+  }
+});
+
+test("a duplicate reply count performs no cache writes and at most two history scans", async () => {
+  const client = new QueryClient();
+  const options = messagesQueryOptions("org", "conversation");
+  const root = { ...stored[0]!, replyCount: 4 };
+  client.setQueryData(options.queryKey, [root]);
+  const observer = new QueryObserver(client, { ...options, staleTime: Infinity });
+  const stop = observer.subscribe(() => {});
+  const scans = spyOn(client.getQueryCache(), "findAll");
+  const writes = spyOn(client, "setQueryData");
+  try {
+    const refresh = (replyCount: number) =>
+      refreshReplyCount(
+        client,
+        {
+          organizationId: "org",
+          conversationId: "conversation",
+          threadId: root.id,
+        },
+        { load: async () => ({ replyCount, reactions: [] }) },
+      );
+    expect(await refresh(4)).toBe(true);
+    expect(scans.mock.calls.length).toBeLessThanOrEqual(2);
+    expect(writes).not.toHaveBeenCalled();
+    expect(await refresh(5)).toBe(true);
+    expect(client.getQueryData(options.queryKey)?.[0]?.replyCount).toBe(5);
+  } finally {
+    scans.mockRestore();
+    writes.mockRestore();
+    stop();
+    client.clear();
+  }
 });
 
 test("a fixed-thread preview reads only that root and its replies, not the channel timeline", async () => {

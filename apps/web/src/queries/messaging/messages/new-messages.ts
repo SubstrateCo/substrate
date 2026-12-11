@@ -4,7 +4,7 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import { appendedMessages } from "../../context/empty-context";
 import { queryKeys } from "../../keys";
-import { messageHistoryCache, messagesQueryOptions } from "../options";
+import { latestMessagePage, messageHistoryCache } from "../options";
 import { startHistoryPatch } from "./history-patches";
 import { listMessages, loadMessageSummary, type Message } from "@/api/messaging/requests";
 
@@ -19,12 +19,12 @@ export interface MessageLocation {
 const reads = inFlightReads<QueryClient, boolean>();
 
 function latestPage(client: QueryClient, location: MessageLocation) {
-  const { queryKey } = messagesQueryOptions(
+  return latestMessagePage(
+    client,
     location.organizationId,
     location.conversationId,
     location.threadId,
   );
-  return client.getQueryCache().find<Message[]>({ queryKey, exact: true });
 }
 
 export function canAppendNewMessages(client: QueryClient, location: MessageLocation) {
@@ -42,19 +42,21 @@ export function canAppendNewMessages(client: QueryClient, location: MessageLocat
 function rootPages(
   client: QueryClient,
   { organizationId, conversationId, threadId }: MessageLocation,
-  unloaded = false,
+  { unloaded = false, below }: { unloaded?: boolean; below?: number } = {},
 ) {
   return client
     .getQueryCache()
     .findAll({ queryKey: queryKeys.messages(organizationId, conversationId) })
     .filter((query) => {
       const rows = messageHistoryCache.read(query);
-      return rows ? rows.some((row) => row.id === threadId) : unloaded;
+      return rows
+        ? rows.some((row) => row.id === threadId && (below === undefined || row.replyCount < below))
+        : unloaded;
     });
 }
 
 export function replyCountUpdate(client: QueryClient, location: MessageLocation) {
-  const pages = rootPages(client, location, true);
+  const pages = rootPages(client, location, { unloaded: true });
   if (!pages.length) return "none";
   if (!pages.some((query) => query.isActive())) return "full";
   const settled = pages.every(
@@ -72,8 +74,10 @@ export async function refreshReplyCount(
   }: { load?: typeof loadMessageSummary; shouldApply?: () => boolean } = {},
 ): Promise<boolean> {
   const { organizationId, conversationId, threadId } = location;
-  if (!threadId || !rootPages(client, location).some((query) => query.isActive())) return false;
-  const finish = startHistoryPatch(rootPages(client, location));
+  if (!threadId) return false;
+  const pages = rootPages(client, location);
+  if (!pages.some((query) => query.isActive())) return false;
+  const finish = startHistoryPatch(pages);
   try {
     let count: number;
     try {
@@ -82,7 +86,7 @@ export async function refreshReplyCount(
       return false;
     }
     if (!shouldApply()) return false;
-    for (const query of rootPages(client, location))
+    for (const query of rootPages(client, location, { below: count }))
       client.setQueryData<Message[]>(query.queryKey, (rows) =>
         rows?.map((row) =>
           row.id === threadId && row.replyCount < count ? { ...row, replyCount: count } : row,

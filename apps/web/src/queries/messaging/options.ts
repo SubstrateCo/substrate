@@ -12,6 +12,7 @@ import {
   listMembers,
   listMessages,
   listMessagePreview,
+  type Message,
 } from "@/api/messaging/requests";
 import { cachedQuery, startsInAnyOrganization } from "@/queries/cached-data";
 import { queryKeys } from "@/queries/keys";
@@ -109,11 +110,12 @@ export const discussionPreviewOptions = (
       : queryKeys.discussionPreview(organizationId, conversationId ?? ""),
     queryFn: conversationId
       ? async ({ signal, client, queryKey }) => {
-          const latest = client.getQueryCache().find<Awaited<ReturnType<typeof listMessages>>>({
-            queryKey: messagesQueryOptions(organizationId, conversationId, threadId ?? undefined)
-              .queryKey,
-            exact: true,
-          });
+          const latest = latestMessagePage(
+            client,
+            organizationId,
+            conversationId,
+            threadId ?? undefined,
+          );
           const reusable = latest?.isActive() && !latest.isStale() && !hasHistoryPatch(latest);
           const settled = latest?.state.status === "success" && latest.state.fetchStatus === "idle";
           const rows =
@@ -160,6 +162,17 @@ export const messagesQueryOptions = (
       : skipToken,
     retry: false,
   });
+
+export function latestMessagePage(
+  client: QueryClient,
+  organizationId: string,
+  conversationId: string,
+  threadId?: string,
+) {
+  const options = messagesQueryOptions(organizationId, conversationId, threadId);
+  const { queryHash } = client.defaultQueryOptions(options);
+  return client.getQueryCache().get<Message[]>(queryHash);
+}
 
 /** Every history page of a conversation, its timeline and threads. */
 export const messageHistoryCache = cachedQuery<typeof messagesQueryOptions>({
