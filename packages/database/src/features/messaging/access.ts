@@ -559,7 +559,7 @@ async function conversationRow(db: DatabaseExecutor, id: string): Promise<Conver
  */
 export async function claimConversationChange(
   db: DatabaseExecutor,
-  conversation: Pick<Conversation, "id" | "version">,
+  conversation: ConversationVersion,
 ): Promise<Conversation> {
   const [claimed] = await db
     .update(messagingConversations)
@@ -580,6 +580,8 @@ export async function claimConversationChange(
   throw new ConflictError("This conversation changed. Try again.");
 }
 
+type ConversationVersion = Pick<Conversation, "id" | "version">;
+
 /** Reads a conversation by ID and claims its next version. The caller authorizes. */
 export async function claimConversation(db: DatabaseExecutor, id: string) {
   return claimConversationChange(db, await conversationRow(db, id));
@@ -589,7 +591,7 @@ export async function claimConversation(db: DatabaseExecutor, id: string) {
 export async function guardConversationWrite(
   db: DatabaseExecutor,
   scope: SessionIdentity,
-  conversation: Pick<Conversation, "id" | "version">,
+  conversation: ConversationVersion,
 ) {
   const [guarded] = await db
     .update(messagingConversations)

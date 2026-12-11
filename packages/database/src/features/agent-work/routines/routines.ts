@@ -14,6 +14,7 @@ import { AccessDeniedError, ConflictError, ValidationError } from "../../../erro
 import { createMessagingService } from "../../messaging/service";
 import { requirePlace } from "../place";
 import { dropPendingSessionItems } from "../queue/items";
+import type { AgentOwner } from "../queue/sessions";
 import { agentSessions } from "../queue/sessions.schema";
 import { limitedNextFire } from "./limits";
 import { agentRoutines } from "./routines.schema";
@@ -85,7 +86,7 @@ async function destinationOf(
   return { conversationId: direct.id, threadId: null };
 }
 
-function changed(db: DatabaseExecutor, row: Pick<RoutineRow, "ownerUserId" | "organizationId">) {
+function changed(db: DatabaseExecutor, row: AgentOwner) {
   effectsFor(db).hint({
     audience: realtimeKeys.user(row.ownerUserId),
     domain: "agent-work",

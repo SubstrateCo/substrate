@@ -14,7 +14,7 @@ import { turnAnalytics } from "../../analytics";
 import { inStates } from "../../machine-sql";
 import { hintPresence, hintTurnPresence, isPresent } from "../../presence/presence";
 import { setItemStatus, type ItemRow } from "../../queue/items";
-import { setSessionStatus } from "../../queue/sessions";
+import { setSessionStatus, type AgentOwner } from "../../queue/sessions";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { reserveRoutineRun } from "../../routines/limits";
 import { recordTurnSources } from "../../turns/turn-sources";
@@ -40,7 +40,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
  */
 function changed(
   db: DatabaseExecutor,
-  turn: Pick<TurnRow, "ownerUserId" | "organizationId">,
+  turn: AgentOwner,
   scope: "host" | "host-attention" = "host",
 ) {
   effectsFor(db).hint({

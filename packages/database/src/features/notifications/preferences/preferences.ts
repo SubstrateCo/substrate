@@ -95,7 +95,7 @@ export function localToday(userId: string) {
 /** Reads selected workspace columns. A missing row means the defaults. */
 export function toWorkspace(
   row:
-    | Omit<typeof notificationWorkspacePreferences.$inferSelect, "organizationId" | "userId">
+    | Pick<typeof notificationWorkspacePreferences.$inferSelect, keyof typeof workspaceColumns>
     | null
     | undefined,
 ) {

@@ -21,7 +21,7 @@ import { createMessagingService } from "../../messaging/service";
 import { inStates } from "../machine-sql";
 import { requirePlace } from "../place";
 import { dropPendingSessionItems } from "../queue/items";
-import type { AgentRef } from "../queue/sessions";
+import type { AgentOwner, AgentRef } from "../queue/sessions";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { pairKey, readablePairs } from "./access";
@@ -73,7 +73,7 @@ export interface SubscriptionChanges {
   destination?: TurnPlace | null;
 }
 
-const ownerOf = (agent: Pick<AgentRef, "organizationId" | "ownerUserId">): WorkspaceIdentity => ({
+const ownerOf = (agent: AgentOwner): WorkspaceIdentity => ({
   organizationId: agent.organizationId,
   userId: agent.ownerUserId,
 });
@@ -81,10 +81,7 @@ const ownerOf = (agent: Pick<AgentRef, "organizationId" | "ownerUserId">): Works
 const sameSet = (left: readonly string[], right: readonly string[]) =>
   left.length === right.length && left.every((value) => right.includes(value));
 
-function changed(
-  db: DatabaseExecutor,
-  row: Pick<SubscriptionRow, "ownerUserId" | "organizationId">,
-) {
+function changed(db: DatabaseExecutor, row: AgentOwner) {
   effectsFor(db).hint({
     audience: realtimeKeys.user(row.ownerUserId),
     domain: "agent-work",

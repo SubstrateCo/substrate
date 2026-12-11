@@ -75,7 +75,7 @@ export class RepositoryContext {
 
   constructor(
     readonly db: DatabaseExecutor,
-    scope: ActorScope & Partial<Pick<WorkspaceScope, "userId" | "admin">>,
+    scope: RepositoryContext["scope"],
     private readonly collector: RepositoryEffects | null = effectsFor(db),
   ) {
     this.db = collector === null ? db : effectExecutor(db, collector);

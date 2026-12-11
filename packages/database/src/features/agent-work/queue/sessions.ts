@@ -14,6 +14,7 @@ export interface AgentRef {
   agentActorEntityId: string;
   ownerUserId: string;
 }
+export type AgentOwner = Pick<AgentRef, "organizationId" | "ownerUserId">;
 
 export interface EnsureSessionInput {
   key: string;
