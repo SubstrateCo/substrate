@@ -1,10 +1,44 @@
 import "@/components/test-support";
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { afterEach, expect, test } from "bun:test";
 
 const { HeaderActivity } = await import("./header-activity");
 const agents = [{ id: "chief", name: "chief", avatar: null, mood: null, status: "Working" }];
 afterEach(cleanup);
+
+test("working agents stay under their owner even when owners share a name", async () => {
+  const view = render(
+    <HeaderActivity
+      agents={[
+        { ...agents[0]!, owner: { userId: "owner-1", name: "Alex" }, status: "Reading files" },
+        {
+          ...agents[0]!,
+          id: "second",
+          owner: { userId: "owner-1", name: "Alex" },
+          status: "Running code",
+        },
+        {
+          ...agents[0]!,
+          id: "third",
+          name: "Other agent",
+          owner: { userId: "owner-2", name: "Alex" },
+          status: "Waiting",
+        },
+        { ...agents[0]!, id: "unknown", name: "Unknown owner", status: "Working elsewhere" },
+      ]}
+    />,
+  );
+  await act(async () => {
+    fireEvent.click(view.getByRole("button", { name: "4 working" }));
+  });
+  const groups = view.getAllByRole("list", { name: "Agents of Alex" });
+  expect(groups).toHaveLength(2);
+  expect(within(groups[0]!).getByText("Reading files")).not.toBeNull();
+  expect(within(groups[0]!).getByText("Running code")).not.toBeNull();
+  expect(within(groups[0]!).queryByText("Waiting")).toBeNull();
+  expect(within(groups[1]!).getByText("Other agent")).not.toBeNull();
+  expect(view.getByText("Unknown owner")).not.toBeNull();
+});
 
 test("a touch leaving the activity button does not close its agent list", async () => {
   const view = render(<HeaderActivity agents={agents} />);

@@ -210,6 +210,7 @@ export function WorkspaceFrame({
                     userId={userId}
                     organizationId={organizationId}
                     presence={agentPresence}
+                    owner={{ userId, name, image }}
                   />
                 )}
                 {organization.error && (

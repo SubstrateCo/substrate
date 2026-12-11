@@ -11,6 +11,7 @@ import { Tag } from "@/components/feedback/badges/tag";
 import { PageHeader } from "@/components/layout/page-header";
 import { MobileBackButton } from "@/components/layout/page-layout";
 import { PageSheet, PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
+import { OwnedAgentsList } from "@/components/people/owned-agents-list";
 import { PeopleFilter } from "@/components/people/people-list";
 import { PersonRow } from "@/components/people/person-row";
 import { CallMark } from "@/components/presence/call-mark";
@@ -185,14 +186,9 @@ function MemberList({
             ...(agents.length
               ? [
                   <li key={`${member.actorId}:agents`}>
-                    {/* Each agent hangs off an elbow from its owner's avatar; the line continues
-                          past every agent but the last. */}
-                    <ul
-                      aria-label={`Agents of ${member.name}`}
-                      className="ml-7 [&>li]:relative [&>li]:before:absolute [&>li]:before:-top-2 [&>li]:before:-left-1.5 [&>li]:before:h-6.5 [&>li]:before:w-3 [&>li]:before:rounded-bl-md [&>li]:before:border-b [&>li]:before:border-l [&>li]:before:border-border [&>li:not(:last-child)]:after:absolute [&>li:not(:last-child)]:after:inset-y-0 [&>li:not(:last-child)]:after:-left-1.5 [&>li:not(:last-child)]:after:border-l [&>li:not(:last-child)]:after:border-border"
-                    >
+                    <OwnedAgentsList ownerName={member.name}>
                       {agents.map((agent) => row(agent))}
-                    </ul>
+                    </OwnedAgentsList>
                   </li>,
                 ]
               : []),

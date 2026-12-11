@@ -3,10 +3,10 @@ import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { AgentWorkHeaderContext } from "./agent-work-context";
-import { ActorAvatar } from "@/components/people/actor-avatar";
 import { ActorAvatarStack } from "@/components/people/actor-avatar-stack";
+import { OwnedAgentsList } from "@/components/people/owned-agents-list";
+import { PersonRow } from "@/components/people/person-row";
 import { Button } from "@/components/ui/button";
-import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { WorkMood } from "@/lib/agent-work/status";
 import { ChevronDown } from "lucide-react";
@@ -15,10 +15,10 @@ export type HeaderAgentActivity = {
   id: string;
   name: string;
   avatar: AgentAvatarCode | null;
-  owner?: string;
-  activity?: string;
+  owner?: { userId: string; name: string; image?: string | null };
   mood: WorkMood | null;
   status: ReactNode;
+  row?: ReactNode;
 };
 
 export function AgentWorkHeader({ threadId }: { threadId: string | null }) {
@@ -48,6 +48,16 @@ export function HeaderActivity({ agents: entries }: { agents: readonly HeaderAge
     );
   }
   const agents = [...byAgent.values()];
+  const groups = new Map<
+    string,
+    { owner: HeaderAgentActivity["owner"]; agents: HeaderAgentActivity[] }
+  >();
+  for (const agent of agents) {
+    const key = agent.owner ? `owner:${agent.owner.userId}` : `agent:${agent.id}`;
+    const group = groups.get(key);
+    if (group) group.agents.push(agent);
+    else groups.set(key, { owner: agent.owner, agents: [agent] });
+  }
   if (!agents.length) return null;
   const enter = () => {
     clearTimeout(closeTimer.current);
@@ -60,6 +70,15 @@ export function HeaderActivity({ agents: entries }: { agents: readonly HeaderAge
     }, 150);
   };
   const label = `${agents.length} working`;
+  const row = (agent: HeaderAgentActivity) =>
+    agent.row ?? (
+      <PersonRow
+        key={agent.id}
+        actor={{ kind: "agent", name: agent.name, avatar: agent.avatar }}
+        mood={agent.mood ?? undefined}
+        status={agent.status}
+      />
+    );
   const summary = (
     <span className="inline-flex items-center gap-2">
       <ActorAvatarStack
@@ -104,7 +123,7 @@ export function HeaderActivity({ agents: entries }: { agents: readonly HeaderAge
         side="bottom"
         align="start"
         collisionPadding={12}
-        className="max-h-(--radix-popover-content-available-height) w-96"
+        className="max-h-(--radix-popover-content-available-height) w-80"
         aria-label="Agents working"
         onPointerEnter={enter}
         onFocusCapture={() => setMode("pinned")}
@@ -120,37 +139,20 @@ export function HeaderActivity({ agents: entries }: { agents: readonly HeaderAge
           if (mode === "hover") event.preventDefault();
         }}
       >
-        <ul className="max-h-80 min-h-0 overflow-y-auto overscroll-contain p-1">
-          {agents.map((agent) => (
-            <Item key={agent.id} asChild size="xs">
-              <li>
-                <ItemMedia className="self-start">
-                  <ActorAvatar
-                    actor={{ kind: "agent", name: agent.name, avatar: agent.avatar }}
-                    mood={agent.mood ?? undefined}
-                  />
-                </ItemMedia>
-                <ItemContent className="@container min-w-0">
-                  <div className="flex min-w-0 flex-wrap items-start gap-x-2 gap-y-1 @max-xs:flex-col">
-                    <ItemTitle className="min-w-24 flex-1">
-                      <span className="wrap-anywhere">{agent.name}</span>
-                    </ItemTitle>
-                    <ItemActions className="max-w-full min-w-0 shrink-0">
-                      {agent.status}
-                    </ItemActions>
-                  </div>
-                  {agent.owner && (
-                    <p title={agent.owner} className="truncate text-xs text-muted-foreground">
-                      {agent.owner}
-                    </p>
-                  )}
-                  {agent.activity && (
-                    <p className="text-xs wrap-anywhere text-muted-foreground">{agent.activity}</p>
-                  )}
-                </ItemContent>
-              </li>
-            </Item>
-          ))}
+        <ul className="max-h-80 min-h-0 overflow-y-auto overscroll-contain p-1 [&_[data-slot=item]]:py-1.5">
+          {[...groups].flatMap(([key, { owner, agents: owned }]) =>
+            owner
+              ? [
+                  <PersonRow
+                    key={key}
+                    actor={{ kind: "person", name: owner.name, image: owner.image ?? null }}
+                  />,
+                  <li key={`${key}:agents`}>
+                    <OwnedAgentsList ownerName={owner.name}>{owned.map(row)}</OwnedAgentsList>
+                  </li>,
+                ]
+              : owned.map(row),
+          )}
         </ul>
       </PopoverContent>
     </Popover>

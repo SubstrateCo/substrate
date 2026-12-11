@@ -30,7 +30,9 @@ export function WorkspacePresence({
             id: entry.agent.actorId,
             name: entry.agent.name,
             avatar: entry.agent.avatar,
-            owner: owner ? `Owned by ${owner.name}` : undefined,
+            owner: owner?.userId
+              ? { userId: owner.userId, name: owner.name, image: owner.image }
+              : undefined,
             mood: status.mood,
             status: <span className="text-xs text-primary">{status.label}</span>,
           };

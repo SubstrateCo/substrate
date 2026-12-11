@@ -1,3 +1,4 @@
+import type { Mood } from "@substrate/agent-avatars/config";
 import type { PresenceState } from "@substrate/contracts/presence";
 
 import type { ReactNode } from "react";
@@ -28,6 +29,9 @@ export function PersonRow({
   level,
   remove,
   disabled = false,
+  status,
+  mood,
+  actions,
 }: {
   actor: ActorIdentity;
   meta?: ReactNode;
@@ -36,13 +40,16 @@ export function PersonRow({
   level?: ReactNode;
   remove?: { label: string; icon?: ReactNode; onRemove: () => void };
   disabled?: boolean;
+  status?: ReactNode;
+  mood?: Mood;
+  actions?: ReactNode;
 }) {
   const { name } = actor;
   return (
     <Item asChild size="xs" className="group/row min-w-0 flex-nowrap">
       <li>
         <ItemMedia>
-          <ActorAvatar actor={actor} presence={presence} />
+          <ActorAvatar actor={actor} presence={presence} mood={mood} />
         </ItemMedia>
         <ItemContent className="min-w-0">
           <ItemTitle className="max-w-full min-w-0">
@@ -56,9 +63,11 @@ export function PersonRow({
               <span className="block truncate">{meta}</span>
             </ItemDescription>
           )}
+          {status && <div className="flex min-w-0 items-center">{status}</div>}
         </ItemContent>
-        {(level !== undefined || remove) && (
+        {(level !== undefined || remove || actions) && (
           <ItemActions>
+            {actions}
             {level !== undefined && <div className="w-30 shrink-0">{level}</div>}
             {remove ? (
               <RowActions label={`Actions for ${name}`}>
@@ -71,9 +80,8 @@ export function PersonRow({
                   {remove.icon ?? <UserMinus aria-hidden="true" />}
                 </RowAction>
               </RowActions>
-            ) : (
-              <span aria-hidden="true" className="w-7 shrink-0" />
-            )}
+            ) : null}
+            {!remove && level !== undefined && <span aria-hidden="true" className="w-7 shrink-0" />}
           </ItemActions>
         )}
       </li>
