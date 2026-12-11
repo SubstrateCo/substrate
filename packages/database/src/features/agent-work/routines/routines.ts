@@ -4,6 +4,7 @@ import {
   type AgentRoutineView,
   type RoutineChanges,
   type RoutineApprovalState,
+  type AgentWorkCaller,
 } from "@substrate/contracts/agent-work";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import type { WorkspaceIdentity } from "@substrate/contracts/workspace";
@@ -23,8 +24,6 @@ import { nextOccurrence, validCron } from "./schedule";
 import { and, desc, eq } from "drizzle-orm";
 
 export type RoutineRow = typeof agentRoutines.$inferSelect;
-
-export type RoutineAuthor = "owner" | "agent";
 
 const revisedFields = [
   "name",
@@ -163,7 +162,7 @@ export async function createRoutine(
   owner: WorkspaceIdentity,
   userAgentId: string,
   input: NewRoutine,
-  author: RoutineAuthor,
+  author: AgentWorkCaller,
   now = new Date(),
 ) {
   checkSchedule(input.cron, input.timezone);
@@ -204,7 +203,7 @@ export async function updateRoutine(
   db: DatabaseExecutor,
   routine: RoutineRow,
   changes: RoutineChanges,
-  author: RoutineAuthor,
+  author: AgentWorkCaller,
   now = new Date(),
 ) {
   const { destination: place, expiresAt, ...rest } = changes;

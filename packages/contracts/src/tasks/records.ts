@@ -33,3 +33,4 @@ export const taskRecordTypes = {
     responsible: { label: "Assignee", changed: "assignee_changed" },
   },
 } as const satisfies RecordTypes<"project" | "task">;
+export type TaskRecordType = keyof typeof taskRecordTypes;

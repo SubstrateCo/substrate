@@ -1,10 +1,10 @@
-import { sessionKeys } from "@substrate/contracts/agent-work";
+import { sessionKeys, type AgentWorkCaller } from "@substrate/contracts/agent-work";
 
 import { measureDatabaseWork } from "../../../measurement";
 import { agentRoutines, agentSessions, userAgents } from "../../../schema";
 import { hostFixture } from "../../../testing/agent-work/host";
 import { setupDatabase } from "../../../testing/database/database";
-import { createRoutine, type NewRoutine, type RoutineAuthor } from "./routines";
+import { createRoutine, type NewRoutine } from "./routines";
 import { fireDueRoutines, fireRoutines } from "./scheduler";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -13,7 +13,7 @@ const f = setupDatabase();
 
 const at = (value: string) => new Date(value);
 
-async function scheduled(input: Partial<NewRoutine> = {}, author: RoutineAuthor = "owner") {
+async function scheduled(input: Partial<NewRoutine> = {}, author: AgentWorkCaller = "owner") {
   const x = await hostFixture(f);
   const routine = await x.run((tx) =>
     createRoutine(

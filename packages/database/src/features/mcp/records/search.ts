@@ -1,4 +1,5 @@
 import type { McpInput, McpOutput } from "@substrate/contracts/agent-tools/tools";
+import type { TaskRecordType } from "@substrate/contracts/tasks/records";
 
 import { joinActorAccount } from "../../../core/actors/joined-profile";
 import { actors } from "../../../core/actors/schema";
@@ -22,7 +23,7 @@ type Timestamp = Date | string;
 type Task = typeof tasks.$inferSelect;
 type WorkRow =
   | {
-      type: Exclude<SearchableType, "task" | "project">;
+      type: Exclude<SearchableType, TaskRecordType>;
       id: string;
       title: string;
       archived: boolean;

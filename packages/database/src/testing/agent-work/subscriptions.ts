@@ -1,10 +1,9 @@
-import { sessionKeys } from "@substrate/contracts/agent-work";
+import { sessionKeys, type AgentWorkCaller } from "@substrate/contracts/agent-work";
 
 import type { AgentRef } from "../../features/agent-work/queue/sessions";
 import {
   createSubscription,
   type NewSubscription,
-  type SubscriptionCaller,
   type SubscriptionRow,
 } from "../../features/agent-work/subscriptions/subscriptions";
 import { agentSubscriptions, agentWorkItems } from "../../schema";
@@ -29,7 +28,7 @@ export async function subscriptionFixture(f: Fixture) {
   };
   const subscribe = async (
     input: NewSubscription,
-    caller: SubscriptionCaller = "owner",
+    caller: AgentWorkCaller = "owner",
     agent: AgentRef = agentRef,
   ) => (await x.run((tx) => createSubscription(tx, agent, input, caller))).subscription;
   const items = () =>
@@ -66,7 +65,7 @@ export async function conversationSubscriptionFixture(f: Fixture) {
   const subscribeTo = (
     conversationId: string = channel.id,
     options: Partial<NewSubscription> = {},
-    caller: SubscriptionCaller = "owner",
+    caller: AgentWorkCaller = "owner",
   ) =>
     x.subscribe(
       { scope: "conversation", conversationId, instructions: "Follow the channel.", ...options },

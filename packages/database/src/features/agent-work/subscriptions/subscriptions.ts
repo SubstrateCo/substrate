@@ -6,6 +6,7 @@ import {
   subscriptionMachine,
   type CreatedSubscriptionScope,
   type RecordSubscriptionScope,
+  type AgentWorkCaller,
 } from "@substrate/contracts/agent-work";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import type { EntityType } from "@substrate/contracts/records";
@@ -29,9 +30,6 @@ import { agentSubscriptions } from "./subscriptions.schema";
 import { and, count, eq, isNull, ne } from "drizzle-orm";
 
 export type SubscriptionRow = typeof agentSubscriptions.$inferSelect;
-
-/** Who asks for a change. Only the owner includes other agents' changes. */
-export type SubscriptionCaller = "agent" | "owner";
 
 export const includeAgentsRefused =
   "Only your owner can include changes made by other agents. Ask them in a reply if you need it.";
@@ -107,7 +105,7 @@ function checkFilter(input: { groups?: EventGroup[]; entityTypes?: EntityType[] 
 }
 
 function checkAuthority(
-  caller: SubscriptionCaller,
+  caller: AgentWorkCaller,
   input: { includeAgents?: boolean },
   current: Pick<SubscriptionRow, "includeAgents"> | null,
 ) {
@@ -250,7 +248,7 @@ export async function createSubscription(
   db: DatabaseExecutor,
   agent: AgentRef,
   input: NewSubscription,
-  caller: SubscriptionCaller,
+  caller: AgentWorkCaller,
   now = new Date(),
 ): Promise<{ subscription: SubscriptionRow; created: boolean }> {
   checkText(input);
@@ -413,7 +411,7 @@ export async function updateSubscription(
   db: DatabaseExecutor,
   row: SubscriptionRow,
   changes: SubscriptionChanges,
-  caller: SubscriptionCaller,
+  caller: AgentWorkCaller,
   now = new Date(),
 ) {
   checkText(changes);
