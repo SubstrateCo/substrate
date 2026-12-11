@@ -17,6 +17,7 @@ import {
   type CalendarFilterFieldId,
 } from "./calendar-filter-value";
 import { CalendarMonth } from "./calendar-month";
+import type { CalendarSection } from "./calendar-sections";
 import { CalendarWeek } from "./calendar-week";
 import { isCalendarAccessRequired } from "@/api/calendar/access";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
@@ -68,8 +69,6 @@ import {
   Settings,
   TriangleAlert,
 } from "lucide-react";
-
-type CalendarSection = "calendar" | "settings";
 
 const sections = [
   { value: "calendar", label: "Calendar", icon: CalendarDays },

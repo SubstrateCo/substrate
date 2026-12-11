@@ -2,6 +2,7 @@ import { googleLinkOutcomes } from "@substrate/contracts/integrations/google-lin
 
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
+import { calendarSections } from "@/components/calendar/workspace/calendar-sections";
 import { CalendarWorkspace } from "@/components/calendar/workspace/calendar-workspace";
 import { AppAvailability } from "@/components/workspace/apps/app-availability";
 import { calendarViewModes } from "@/lib/calendar/events/days";
@@ -11,7 +12,7 @@ import { z } from "zod";
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/calendar/")({
   component: CalendarRoute,
   validateSearch: z.object({
-    section: z.enum(["calendar", "settings"]).optional().catch(undefined),
+    section: z.enum(calendarSections).optional().catch(undefined),
     view: z.enum(calendarViewModes).optional(),
     date: z
       .string()

@@ -3,6 +3,7 @@ import {
   taskLinkRelations,
   type TaskLinkEnd,
   type TaskLinkRelation,
+  type TaskLinkSide,
   TaskLinkView,
 } from "@substrate/contracts/tasks/links";
 
@@ -21,7 +22,7 @@ export function taskRelations(
   taskEntityId: string,
 ): TaskRelation[] {
   const relations = links.flatMap((link): TaskRelation[] => {
-    let side: "source" | "target";
+    let side: TaskLinkSide;
     if (link.source?.entityId === taskEntityId) side = "source";
     else if (link.target?.entityId === taskEntityId) side = "target";
     else return [];

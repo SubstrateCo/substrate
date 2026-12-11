@@ -6,6 +6,7 @@ import type { TaskStatus } from "./status.ts";
  */
 export const taskLinkKinds = ["blocks", "related_to", "duplicates"] as const;
 export type TaskLinkKind = (typeof taskLinkKinds)[number];
+export type TaskLinkSide = "source" | "target";
 
 export interface TaskLinkEnd {
   entityId: string;
@@ -27,9 +28,9 @@ export interface TaskLinkView {
 }
 
 /** A link end in a project's read: an end in that project leaves out the project. */
-type ProjectLinkEnd = Omit<TaskLinkEnd, "projectEntityId" | "projectName"> &
-  Partial<Pick<TaskLinkEnd, "projectEntityId" | "projectName">>;
-interface ProjectLinkView extends Omit<TaskLinkView, "source" | "target"> {
+type LinkEndProject = Pick<TaskLinkEnd, "projectEntityId" | "projectName">;
+type ProjectLinkEnd = Omit<TaskLinkEnd, keyof LinkEndProject> & Partial<LinkEndProject>;
+interface ProjectLinkView extends Omit<TaskLinkView, TaskLinkSide> {
   source: ProjectLinkEnd | null;
   target: ProjectLinkEnd | null;
 }
@@ -86,7 +87,7 @@ export const inverseTaskLinkRelation: Record<TaskLinkRelation, TaskLinkRelation>
 };
 
 /** The relation a task has through a link, given the side it is on. */
-export function taskLinkRelation(kind: TaskLinkKind, side: "source" | "target"): TaskLinkRelation {
+export function taskLinkRelation(kind: TaskLinkKind, side: TaskLinkSide): TaskLinkRelation {
   if (kind === "related_to") return "related_to";
   if (kind === "blocks") return side === "source" ? "blocks" : "blocked_by";
   return side === "source" ? "duplicates" : "duplicated_by";

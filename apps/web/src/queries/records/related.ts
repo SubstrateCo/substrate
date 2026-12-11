@@ -1,12 +1,16 @@
+import type { RelatedGroup } from "@substrate/contracts/context/input";
+
 import { infiniteQueryOptions } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
 import { getRelatedContext } from "@/api/context/links";
 
+export type RelatedRecordGroup = Exclude<RelatedGroup, "messages">;
+
 export const relatedRecordsOptions = (
   organizationId: string,
   entityId: string,
-  group: "structure" | "links",
+  group: RelatedRecordGroup,
 ) =>
   infiniteQueryOptions({
     queryKey: [...queryKeys.related(organizationId, entityId), group],

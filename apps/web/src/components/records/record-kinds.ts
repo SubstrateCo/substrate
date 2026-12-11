@@ -2,7 +2,8 @@ import type { CrmExport, DealOutcome } from "@substrate/contracts/crm/input";
 
 import { numberFormat } from "@/components/table/columns/number-format";
 
-export type CrmSection = "deals" | "settings";
+export const crmSections = ["deals", "settings"] as const;
+export type CrmSection = (typeof crmSections)[number];
 /** The record lists: people and companies in Contacts, deals in CRM. */
 export type CrmKind = CrmExport["kind"];
 

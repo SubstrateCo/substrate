@@ -20,7 +20,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { resourceState } from "@/lib/resource-state";
 import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
 import { useRecordLinkMutation } from "@/queries/records/links";
-import { relatedRecordsOptions } from "@/queries/records/related";
+import { relatedRecordsOptions, type RelatedRecordGroup } from "@/queries/records/related";
 import { Link2, Plus, Unlink } from "lucide-react";
 
 export function RelatedPanel({
@@ -51,7 +51,7 @@ export function RelatedPanel({
   structureAdd?: ReactNode;
   renderStructureDescription?: (record: RecordRelation) => ReactNode;
   /** Panels list structure near the top and linked records with the other context. */
-  show?: "both" | "structure" | "links";
+  show?: "both" | RelatedRecordGroup;
 }) {
   return (
     <>
@@ -93,7 +93,7 @@ function RelatedGroup({
   renderDescription,
 }: {
   entityId: string;
-  group: "structure" | "links";
+  group: RelatedRecordGroup;
   title: string;
   canEdit?: boolean;
   exclude: (record: RecordRelation) => boolean;
