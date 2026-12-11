@@ -163,7 +163,7 @@ test("a renamed row reads the pages that list it, not every rows page of its tab
     cursor,
   });
   const page = (rows: string[]) => ({
-    rows: rows.map((entityId) => ({ entityId, tableEntityId: "table" })),
+    rows: rows.map((entityId) => ({ entityId, tableEntityId: "table", values: {} })),
   });
   const views: [QueryKey, unknown][] = [
     [tableRowsQueryOptions("org", input()).queryKey, page(["renamed", "a"])],
