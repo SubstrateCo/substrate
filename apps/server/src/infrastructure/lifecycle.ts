@@ -7,9 +7,10 @@ interface ServerScopes {
   clients: Scope.Scope;
 }
 
+type ShutdownSignal = "SIGINT" | "SIGTERM";
 interface ShutdownSignals {
-  on(signal: "SIGINT" | "SIGTERM", listener: () => void): void;
-  removeListener(signal: "SIGINT" | "SIGTERM", listener: () => void): void;
+  on(signal: ShutdownSignal, listener: () => void): void;
+  removeListener(signal: ShutdownSignal, listener: () => void): void;
 }
 
 export const runServer = Effect.fn("runServer")(function* <E>(

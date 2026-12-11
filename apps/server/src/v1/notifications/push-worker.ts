@@ -1,5 +1,6 @@
 import type { ClaimedPush, PushDelivery, PushPersistenceError } from "@substrate/database/trusted";
 
+import type { BatchRunResult } from "../../shared/batch-run";
 import type { PushTransportError } from "./push-errors";
 import { Effect, Result } from "effect";
 
@@ -22,11 +23,6 @@ interface Dependencies {
 
 type Outcome = "sent" | "gone" | "retry" | "rejected";
 
-export interface PushRunResult {
-  retryAt?: number;
-  backlog: boolean;
-}
-
 function outcomeOf(status: number): Outcome {
   if (status >= 200 && status < 300) return "sent";
   if (status === 404 || status === 410) return "gone";
@@ -38,7 +34,7 @@ function outcomeOf(status: number): Outcome {
  * A retry sends to every live subscription again, so a device that already received the alert can
  * receive it twice. Returns the earliest retry and whether the batch cap may hide more work.
  */
-export function createPushWorker(dependencies: Dependencies): Effect.Effect<PushRunResult> {
+export function createPushWorker(dependencies: Dependencies): Effect.Effect<BatchRunResult> {
   const unavailable = Effect.sync(() =>
     dependencies.reportFailure("Web Push is unavailable; pending alerts will be retried."),
   );

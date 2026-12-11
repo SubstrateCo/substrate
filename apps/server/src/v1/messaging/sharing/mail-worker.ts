@@ -1,6 +1,7 @@
 import { mailRetryDelayMs } from "@substrate/database/messaging";
 
 import type { MailDeliveryError } from "../../../mail/errors";
+import type { BatchRunResult } from "../../../shared/batch-run";
 import type { SharingMailPersistenceError } from "./mail-errors";
 import { Clock, Effect, Result } from "effect";
 
@@ -23,14 +24,9 @@ interface Dependencies {
 /** The most invitations one run attempts. */
 export const sharingMailBatch = 30;
 
-export interface SharingMailRunResult {
-  retryAt?: number;
-  backlog: boolean;
-}
-
 export const createSharingMailWorker = (
   dependencies: Dependencies,
-): Effect.Effect<SharingMailRunResult> =>
+): Effect.Effect<BatchRunResult> =>
   Effect.gen(function* () {
     let retryAt: number | undefined;
     const flush = Effect.gen(function* () {

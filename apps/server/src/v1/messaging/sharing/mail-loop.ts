@@ -1,11 +1,11 @@
-import type { SharingMailRunResult } from "./mail-worker";
+import type { BatchRunResult } from "../../../shared/batch-run";
 import { Clock, Effect, Latch, Option, Queue } from "effect";
 
 /** Finds invitations whose wake a crash lost, and attempts a crash left claimed. */
 const sharingMailBackstopMs = 5 * 60_000;
 
 export const startSharingMailLoop = Effect.fn("startSharingMailLoop")(function* (
-  run: Effect.Effect<SharingMailRunResult>,
+  run: Effect.Effect<BatchRunResult>,
 ) {
   const wakes = yield* Queue.sliding<void>(1);
   const idle = yield* Latch.make();
@@ -22,7 +22,7 @@ export const startSharingMailLoop = Effect.fn("startSharingMailLoop")(function* 
     yield* Latch.close(idle);
     const started = yield* Clock.currentTimeMillis;
     if (retryAt !== undefined && retryAt <= started) retryAt = undefined;
-    const result: SharingMailRunResult = yield* work;
+    const result: BatchRunResult = yield* work;
     if (result.retryAt !== undefined) retryAt = Math.min(retryAt ?? Infinity, result.retryAt);
     if (Option.isSome(yield* Queue.poll(wakes))) return;
     const now = yield* Clock.currentTimeMillis;

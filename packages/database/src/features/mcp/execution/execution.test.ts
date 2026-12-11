@@ -1,4 +1,5 @@
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
+import type { OptionalAppId } from "@substrate/contracts/apps";
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { organizationApps } from "../../../core/apps/schema";
@@ -57,7 +58,7 @@ test("a follow-up task checks the tasks and CRM apps before cached receipts", as
   // because the task follows up a record. Baseline: a separate apps read.
   expect(guards.filter((query) => query.includes('"organization_apps"'))).toHaveLength(1);
   expect(guards.filter((query) => query.startsWith('select "app_id"'))).toEqual([]);
-  const setApp = (app: "tasks" | "crm", enabled: boolean) =>
+  const setApp = (app: OptionalAppId, enabled: boolean) =>
     f.db
       .update(organizationApps)
       .set({ enabled })

@@ -1,3 +1,5 @@
+import type { AttendeeResponseStatus } from "@substrate/contracts/calendar";
+
 import { RepositoryContext } from "../../core/repository-context";
 import {
   calendarEvents,
@@ -420,7 +422,7 @@ test("summaries report the owner's own response, or null when the owner is not l
   const { calendar } = await connectAlice();
   const contact = await contactWithEmail("Jane", "jane@customer.com");
   const jane = providerAttendee("jane@customer.com");
-  const self = (responseStatus: "accepted" | "declined") =>
+  const self = (responseStatus: AttendeeResponseStatus) =>
     providerAttendee("alice@example.com", { isSelf: true, responseStatus });
   await syncCalendarEvents(f.db, calendar.entityId, [
     providerEvent({

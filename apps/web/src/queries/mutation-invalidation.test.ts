@@ -1188,7 +1188,7 @@ test("removing a conversation restarts only feed loads that started before the r
   const client = new QueryClient();
   const pending = (): PromiseWithResolvers<string[]>[] => [];
   const reads = { before: pending(), after: pending() };
-  const load = (name: "before" | "after") =>
+  const load = (name: keyof typeof reads) =>
     new QueryObserver(client, {
       queryKey: queryKeys.related("org", name),
       staleTime: Infinity,

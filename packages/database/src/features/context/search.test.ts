@@ -1,3 +1,4 @@
+import type { ContextSearchBatchKind } from "@substrate/contracts/context/input";
 import type { ChannelMembership } from "@substrate/contracts/messaging/input";
 
 import { user } from "../../core/authentication/schema";
@@ -301,7 +302,7 @@ test("searching several kinds returns each kind's first page in the requested or
   });
   const { db, queries } = recordQueries();
   const context = createContextService(db, { userId: "alice", organizationId: f.orgA });
-  const page = (kind: "person" | "task" | "project") =>
+  const page = (kind: ContextSearchBatchKind) =>
     context.search({ query: "", kind, conversationId: channel.id, limit: 2 });
   const expected = [...(await page("person")), ...(await page("task")), ...(await page("project"))];
   expect(expected.map((row) => row.kind)).toEqual(["person", "person", "task", "task", "project"]);

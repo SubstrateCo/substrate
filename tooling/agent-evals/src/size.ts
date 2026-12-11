@@ -25,7 +25,7 @@ const agent = {
 const configured = harnessConfiguration({ organizationId, agents: [agent], enabledApps: appIds })
   .agents[0]!;
 const provider = agentToolProvider();
-const schema = (value: z.ZodType | undefined, io: "input" | "output") =>
+const schema = (value: z.ZodType | undefined, io: NonNullable<z.core.ToJSONSchemaParams["io"]>) =>
   value ? JSON.stringify(z.toJSONSchema(value, { io, unrepresentable: "any" })).length : 0;
 
 const tools = (configured.tools?.main ?? []).flatMap((name) => {

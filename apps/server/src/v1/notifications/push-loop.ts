@@ -1,11 +1,11 @@
-import type { PushRunResult } from "./push-worker";
+import type { BatchRunResult } from "../../shared/batch-run";
 import { Clock, Effect, Latch, Option, Queue } from "effect";
 
 /** Finds pushes whose wake a crash lost, and attempts a crash left claimed. */
 const pushBackstopMs = 5 * 60_000;
 
 export const startPushLoop = Effect.fn("startPushLoop")(function* <E>(
-  run: Effect.Effect<PushRunResult, E>,
+  run: Effect.Effect<BatchRunResult, E>,
 ) {
   const wakes = yield* Queue.sliding<void>(1);
   const idle = yield* Latch.make();
@@ -27,7 +27,7 @@ export const startPushLoop = Effect.fn("startPushLoop")(function* <E>(
     yield* Latch.close(idle);
     const started = yield* Clock.currentTimeMillis;
     if (retryAt !== undefined && retryAt <= started) retryAt = undefined;
-    const result: PushRunResult = yield* work;
+    const result: BatchRunResult = yield* work;
     if (result.retryAt !== undefined) retryAt = Math.min(retryAt ?? Infinity, result.retryAt);
     if (Option.isSome(yield* Queue.poll(wakes))) return;
     const now = yield* Clock.currentTimeMillis;
