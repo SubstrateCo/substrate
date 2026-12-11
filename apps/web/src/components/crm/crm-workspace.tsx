@@ -81,6 +81,7 @@ export function CrmWorkspace({
 function DealPipeline({ stages, board, onCreate }: RecordPipelineProps) {
   const { organizationId } = useWorkspaceScope();
   const deals = board?.deals ?? [];
+  const byStage = Map.groupBy(deals, (deal) => deal.stageId);
   return (
     <>
       {deals.length === 0 ? (
@@ -100,7 +101,7 @@ function DealPipeline({ stages, board, onCreate }: RecordPipelineProps) {
         <Board aria-label="Deals pipeline">
           {stages.map((stage) => {
             // The board reads open deals only.
-            const rows = deals.filter((deal) => deal.stageId === stage.id);
+            const rows = byStage.get(stage.id) ?? [];
             return (
               <BoardColumn
                 key={stage.id}
