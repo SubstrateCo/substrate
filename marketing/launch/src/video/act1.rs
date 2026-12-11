@@ -62,7 +62,7 @@ fn story() -> Vec<(cast::Person, String)> {
 /// Number of Slack messages in [`story`].
 const MESSAGES: usize = 14;
 
-/// A notification that is not a Slack message: mail or a calendar reminder.
+/// A scheduled email or burst of chat notifications.
 #[derive(Debug, Clone)]
 struct Notice {
     at: f32,
@@ -75,7 +75,7 @@ struct Notice {
     hold: f32,
 }
 
-/// Seconds from the lost deal to the flood: the evening, and the missed dinner.
+/// Seconds from the lost deal to the flood of messages.
 const EVENING: f32 = 2.2;
 /// Heartbeats per second when the deal is lost.
 const HEART_RATE: f32 = 1.1;
@@ -85,10 +85,9 @@ const HEART_RACE: f32 = 0.75 / (EVENING + FLOOD);
 const HEART_BEATS: (f32, f32) = (0.07, 0.33);
 /// Seconds the flood of pings lasts, while the red spreads over the whole screen.
 const FLOOD: f32 = 1.7;
-/// Seconds the screen stays white after the flashbang.
-const WHITE: f32 = 1.0;
-/// Seconds the picture takes to throb back through the white.
-const RECOVER: f32 = 3.6;
+/// Hold the missed deadline, then return to the desktop.
+const MISSED: f32 = 1.9;
+const RECOVER: f32 = 1.5;
 /// Heartbeats per second while it comes back.
 const PULSE: f32 = 1.5;
 
@@ -225,6 +224,7 @@ fn write_script() -> Act1 {
     };
     w.opened[SLACK] = -10.0;
     w.entered[SLACK] = -10.0;
+    w.b.wait(1.2);
 
     // ---- 9:02. Request 1: the checkout bug. Slack -> Linear -> terminal -> Linear -> Slack.
     w.clock(9, 2);
@@ -394,18 +394,13 @@ fn write_script() -> Act1 {
     w.b.look(page((560.0, 330.0)), 1.3, 0.4);
     w.b.move_to(page(GMAIL_REPLY), CursorKind::Hand);
     w.clock(17, 1);
-    // The evening goes by before the breaking point. These three stay up until it.
+    // The lost deal stays visible until the flood of messages.
     let bang = w.b.t + EVENING + FLOOD;
     w.notice(0.0, ToastKind::MailBad, "Dale Whitfield", "We've decided to go with another vendor.", EVENING + FLOOD);
     w.b.sound(Sound::Ping);
     w.stress(0.9);
     w.b.cue("peak");
-    w.b.wait(0.75);
-    w.clock(18, 0);
-    w.notice(0.0, ToastKind::Reminder, "Dinner, 6:30", "Starts in 30 minutes", bang - w.b.t);
-    w.b.wait(0.75);
-    w.clock(18, 31);
-    w.notice(0.0, ToastKind::Reminder, "Dinner, 6:30", "You missed it", bang - w.b.t);
+    w.b.wait(1.5);
     w.stress(0.94);
     w.b.wait(EVENING - 1.5);
 
@@ -438,14 +433,14 @@ fn write_script() -> Act1 {
     w.clock(19, 10);
     w.stress(1.0);
 
-    // ---- Flashbang: white and ringing. Then it throbs back.
+    // ---- The ringing cuts through the flood.
     w.b.cue("bang");
     w.b.sound(Sound::Ring);
     w.b.hurry = 1.0;
     w.b.sloppy = 0.0;
     w.b.cue("stop");
     w.b.look(WIDE.0, 1.0, 0.1);
-    w.b.wait(WHITE + RECOVER);
+    w.b.wait(MISSED + RECOVER);
     w.clock(19, 12);
     w.stress(0.35);
 
@@ -799,7 +794,7 @@ impl Act1 {
             shown.push((at, Toast { kind: ToastKind::Chat, who: Some(who), title: who.name.to_owned(), text, show: visible(at, HOLD), slot: 0.0 }));
         }
         for notice in &self.notices {
-            // Mail and reminders stay up longer than chat: they are the story.
+            // Keep the lost deal visible as the chat notifications arrive.
             if t < notice.at || t > notice.at + notice.hold + 0.4 {
                 continue;
             }
@@ -832,7 +827,6 @@ impl Act1 {
     /// The desktop at `t`: wallpaper, windows, cursor and the app switcher.
     pub fn still<'a>(&self, ctx: &FFramesContext<'a, '_>, t: f32) -> Svgr<'a> {
         let s = &self.script;
-        let stress = self.stress(t);
         let terminal_front = self.terminal_front(t);
 
         let browser = desktop::place("browser", desktop::BROWSER, if terminal_front { 1.0 } else { 0.0 }, self.browser(ctx, t));
@@ -859,15 +853,10 @@ impl Act1 {
             }
         };
 
-        // The hand shakes and the view tightens as stress builds. In the flood it lurches.
-        let flood = s.ramp("flood", t, 0.0, FLOOD) * if s.after("bang", t) { 0.0 } else { 1.0 };
-        let power = stress * stress * 5.0 + flood * flood * 16.0;
-        let shake = (((t * 31.0).sin() + (t * 47.0).sin() * 0.6) * power, ((t * 37.0).cos() + (t * 53.0).sin() * 0.6) * power * 0.8);
         let (cx, cy, zoom) = s.camera(t);
-        let zoom = zoom + stress * 0.06;
         let (x, y, kind, press) = s.cursor(t);
         fframes::svgr!(<g>
-            <g transform={desktop::camera((cx, cy), zoom, shake)}>
+            <g transform={desktop::camera((cx, cy), zoom)}>
                 {desktop::wallpaper()}
                 {windows}
                 {desktop::cursor(x, y, kind, press)}
@@ -879,7 +868,7 @@ impl Act1 {
     /// How strong the heartbeat is at `t`, 0.0 to 1.0, while the picture comes back after
     /// the flashbang: a beat that fades.
     fn throb(&self, t: f32) -> f32 {
-        let since = t - self.script.at("bang") - WHITE;
+        let since = t - self.script.at("bang") - MISSED;
         if !(0.0..RECOVER + 0.6).contains(&since) {
             return 0.0;
         }
@@ -904,36 +893,28 @@ impl Act1 {
         (kit::smooth(since, 0.0, 0.5), bump(HEART_BEATS.0, 0.11).max(bump(HEART_BEATS.1, 0.13) * 0.7))
     }
 
-    /// The flood and the flashbang over the picture: the red spreads until the screen is
-    /// all red, then white, then the white clears in beats.
+    /// Cut from the flood to the missed customer deadline on the ringing sound.
     fn flashbang<'a>(&self, t: f32) -> Svgr<'a> {
         let s = &self.script;
         let since = t - s.at("bang");
         // The red wash beats with the heart.
         let wash = if since < 0.0 { s.ramp("flood", t, 0.0, FLOOD).powi(2) * (0.66 + 0.2 * self.heartbeat(t).1) } else { 0.0 };
-        // The white holds, then clears slowly, from the edges first: a white core is the
-        // last to go. Both swell again a little on each beat.
-        let p = kit::span(since, WHITE, WHITE + RECOVER);
-        let swell = 1.0 + 0.25 * self.throb(t);
-        let (edge, core) = if since < 0.0 {
-            (0.0, 0.0)
-        } else {
-            (((1.0 - kit::smooth(p, 0.0, 0.6)) * swell).min(1.0), ((1.0 - kit::smooth(p, 0.2, 1.0)) * swell).min(1.0))
-        };
-        if wash <= 0.001 && core <= 0.001 {
+        if since < 0.0 {
+            return fframes::svgr!(<rect width="1920" height="1080" fill="#b91e32" opacity={wash} />);
+        }
+        let fade = kit::smooth(since, MISSED, MISSED + RECOVER);
+        if fade >= 1.0 {
             return Svgr::empty();
         }
-        fframes::svgr!(<g>
-            <defs>
-                <radialGradient id="flash-core" cx="0.5" cy="0.5" r={0.62 - 0.2 * p}>
-                    <stop offset="0" stop-color="#ffffff" stop-opacity="1" />
-                    <stop offset="0.4" stop-color="#ffffff" stop-opacity="0.85" />
-                    <stop offset="1" stop-color="#ffffff" stop-opacity="0" />
-                </radialGradient>
-            </defs>
-            <rect x="0" y="0" width="1920" height="1080" fill="#d50b1f" opacity={wash} />
-            <rect x="0" y="0" width="1920" height="1080" fill="url(#flash-core)" opacity={core} />
-            <rect x="0" y="0" width="1920" height="1080" fill="#ffffff" opacity={edge} />
+        let minutes = self.minutes(t);
+        let enter = kit::ease_out(since, 0.15, 0.65);
+        fframes::svgr!(<g opacity={1.0 - fade}>
+            {super::clock::stage(minutes, since * 0.28)}
+            <rect width="1920" height="1080" fill="#711329" opacity="0.42" />
+            <g font-family={kit::SANS} font-weight={kit::SEMIBOLD} letter-spacing="-5">
+                <text x="168" y="526" font-size="150" fill="#ffffff">{desktop::clock_label(minutes)}</text>
+                <text x="168" y={657.0 + (1.0 - enter) * 30.0} opacity={enter} font-size="92" fill="#ffa69b">"Still catching up."</text>
+            </g>
         </g>)
     }
 
@@ -973,9 +954,12 @@ impl Scene for Act1 {
 
     fn render_frame<'a>(&'a self, frame: Frame, ctx: &FFramesContext<'a, '_>) -> Svgr<'a> {
         let t = frame.seconds();
+        let since = t - self.script.at("bang");
+        let hud = if since < 0.0 { 1.0 } else { kit::smooth(since, MISSED, MISSED + RECOVER) };
         fframes::svgr!(<g>
             {self.frame_at(ctx, t)}
-            {desktop::hud(ctx, self.minutes(t), Mode::OldWay, 1.0, desktop::hud_label(t))}
+            {desktop::hud(ctx, self.minutes(t), Mode::OldWay, hud, desktop::hud_label(t))}
+            {super::clock::opening(t, self.minutes(0.0))}
         </g>)
     }
 }

@@ -11,7 +11,7 @@ const REWIND: f32 = 2.6;
 /// Seconds the old screen takes to dissolve into Substrate.
 const HANDOFF: f32 = 0.8;
 /// The moment of the old day the rewind lands on: the first request, just arrived.
-const LAND: f32 = 1.7;
+const LAND: f32 = 2.9;
 
 #[derive(Debug, Default)]
 pub struct Rewind {
@@ -45,8 +45,9 @@ impl Scene for Rewind {
         let handoff = kit::smooth(t, REWIND, REWIND + HANDOFF);
         let rewinding = p < 1.0;
 
-        let mode = if handoff > 0.5 { Mode::Substrate } else { Mode::Rewind };
-        let minutes = if handoff > 0.5 { self.after.minutes(0.0) } else { self.before.minutes(moment) };
+        let mode = if handoff > 0.0 { Mode::Substrate } else { Mode::Rewind };
+        let old_time = self.before.minutes(moment);
+        let minutes = old_time + (self.after.minutes(0.0) - old_time) * kit::smooth(p, 0.86, 1.0);
         // The pill opens to say "rewind", and stays open as the new telling begins.
         let label = kit::smooth(t, 0.0, 0.3);
 
@@ -54,7 +55,8 @@ impl Scene for Rewind {
             {(handoff < 1.0).then(|| self.before.frame_at(ctx, moment))}
             {desktop::rewind_streaks(if rewinding { kit::span(t, 0.0, 0.2) * (1.0 - kit::span(t, REWIND - 0.25, REWIND)) } else { 0.0 }, t * 3.0)}
             {(handoff > 0.0).then(|| fframes::svgr!(<g opacity={handoff}>{self.after.still(ctx, 0.0)}</g>))}
-            {desktop::hud(ctx, minutes, mode, 1.0, label)}
+            {desktop::hud(ctx, minutes, mode, 1.0 - kit::smooth(t, 0.0, 0.25) + handoff, label)}
+            {super::clock::replay(minutes, t, handoff)}
         </g>)
     }
 }

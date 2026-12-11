@@ -181,6 +181,8 @@ pub struct View {
     pub typing_show: f32,
     pub unread: Vec<(String, u32)>,
     pub sheet_w: f32,
+    /// Messages shown alongside a record keep their line breaks as it slides.
+    pub beside_sheet: usize,
 }
 
 impl Default for View {
@@ -217,6 +219,7 @@ impl View {
             typing_show: 0.0,
             unread: vec![("engineering".to_owned(), 3), (cast::SALES.name.to_owned(), 1)],
             sheet_w: 0.0,
+            beside_sheet: 0,
         }
     }
 }
@@ -310,12 +313,12 @@ pub fn story_messages() -> Vec<Message> {
 // ---------------------------------------------------------------------------------------
 
 /// Top padding of a full row.
-const PAD_T: f32 = 10.0;
+const PAD_T: f32 = 8.0;
 /// Bottom padding of a full row.
-const PAD_B: f32 = 6.0;
+const PAD_B: f32 = 2.0;
 /// Top / bottom padding of a compact row.
 const PAD_T_COMPACT: f32 = 2.0;
-const PAD_B_COMPACT: f32 = 4.0;
+const PAD_B_COMPACT: f32 = 2.0;
 /// Byline height.
 const BYLINE_H: f32 = 20.0;
 /// Body line height (room for chips on consecutive lines).
@@ -333,12 +336,12 @@ pub const COMPOSER_H: f32 = 84.0;
 /// Space reserved above the composer for the typing line.
 const TYPING_H: f32 = 20.0;
 /// Max proposal card width.
-const CARD_MAX_W: f32 = 560.0;
+const CARD_MAX_W: f32 = 720.0;
 const CARD_HEAD_H: f32 = 40.0;
 const CARD_PAD: f32 = 12.0;
 const FIELD_H: f32 = 20.0;
 const FIELD_GAP: f32 = 6.0;
-const CARD_MT: f32 = 8.0;
+const CARD_MT: f32 = 10.0;
 const RESOLVED_H: f32 = 22.0;
 /// Mention picker size.
 const PICKER_W: f32 = 280.0;
@@ -446,7 +449,7 @@ fn lerp(a: f32, b: f32, t: f32) -> f32 {
 /// Row entrance: (height factor, content opacity, content rise px, content scale).
 fn enter_phases(enter: f32) -> (f32, f32, f32, f32) {
     let e = clamp01(enter);
-    let grow = smooth01(e / 0.45);
+    let grow = smooth01(e / 0.85);
     let c = clamp01((e - 0.3) / 0.7);
     let opacity = out_cubic(c);
     let rise = 5.0 * (1.0 - out_cubic(c));
@@ -672,30 +675,43 @@ fn rows(ctx: &FFramesContext<'_, '_>, view: &View, g: &Geo) -> Vec<RowGeo> {
         .iter()
         .enumerate()
         .map(|(index, m)| {
+            let wrap_w = if index < view.beside_sheet {
+                g.cw - (shell::SHEET_W - view.sheet_w)
+            } else {
+                g.cw
+            };
             let (inline, shown, full_h) = match &m.kind {
                 MessageKind::Person { body, .. } => {
-                    let inl = layout_inline(ctx, body, g.cw);
+                    let inl = layout_inline(ctx, body, wrap_w);
                     let (hd, tl) = head_tail(m.compact);
                     let n = inl.toks.len() as f32;
                     let h = hd + body_height(&inl, n) + tl;
                     (Some(inl), n, h)
                 }
                 MessageKind::Agent { body, reveal, .. } => {
-                    let inl = layout_inline(ctx, body, g.cw);
+                    let inl = layout_inline(ctx, body, wrap_w);
                     let (hd, tl) = head_tail(m.compact);
                     let n = inl.toks.len() as f32;
                     let shown = clamp01(*reveal) * n;
-                    let h = hd + body_height(&inl, shown) + tl;
+                    let h = hd + lerp(LINE_H, body_height(&inl, n), smooth01(*reveal * 2.0)) + tl;
                     (Some(inl), shown, h)
                 }
                 MessageKind::AgentPending { .. } => (None, 0.0, PAD_T + BYLINE_H + LINE_H + PAD_B),
                 MessageKind::Proposal { fields, fold, .. } => (None, 0.0, PAD_T + BYLINE_H + proposal_area(fields.len(), *fold) + PAD_B),
             };
             let (grow, ..) = enter_phases(m.enter);
-            RowGeo { index, full_h, h: full_h * grow, top: 0.0, inline, shown }
+            let h = if matches!(m.kind, MessageKind::Proposal { .. }) && index < view.beside_sheet {
+                lerp(PAD_T + BYLINE_H + LINE_H + PAD_B, full_h, grow)
+            } else {
+                full_h * grow
+            };
+            RowGeo { index, full_h, h, top: 0.0, inline, shown }
         })
         .collect();
-    let mut bottom = g.list_bottom;
+    // Start at the top like the desktop log. Scroll only once the rows
+    // and the day separator fill the viewport.
+    let height = out.iter().map(|row| row.h).sum::<f32>();
+    let mut bottom = (g.list_top + 48.0 + height).min(g.list_bottom);
     for r in out.iter_mut().rev() {
         r.top = bottom - r.h;
         bottom = r.top;
@@ -1174,6 +1190,16 @@ fn draw_typing<'a>(view: &View, g: &Geo) -> Svgr<'a> {
 pub fn page<'a>(ctx: &FFramesContext<'a, '_>, view: &View) -> Svgr<'a> {
     let g = geo(view);
     let rs = rows(ctx, view, &g);
+    let day = rs.first().filter(|row| row.top > g.list_top).map(|row| {
+        let mid = g.mx + g.mw / 2.0;
+        let y = row.top - 13.0;
+        let gap = kit::tw(ctx, "Today", 12.0, MEDIUM) / 2.0 + 12.0;
+        fframes::svgr!(<g>
+            {shell::hairline(g.mx + ROW_PAD_X, y, mid - gap, y)}
+            <text x={mid} y={y + 4.0} text-anchor="middle" font-size="12" font-weight={MEDIUM} fill={shell::MUTED_FG}>"Today"</text>
+            {shell::hairline(mid + gap, y, g.mx + g.mw - ROW_PAD_X, y)}
+        </g>)
+    });
     let row_svgs: Vec<Svgr> = rs
         .iter()
         .filter(|r| r.top + r.h > g.list_top && r.top < g.list_bottom + 1.0)
@@ -1189,8 +1215,8 @@ pub fn page<'a>(ctx: &FFramesContext<'a, '_>, view: &View) -> Svgr<'a> {
             </linearGradient>
         </defs>
         {draw_sidebar(ctx, view)}
-        <g clip-path="url(#substrate-messages-list)">{row_svgs}</g>
-        <rect x={g.mx} y={g.list_top} width={g.mw} height="36" fill="url(#substrate-messages-fade)" />
+        <g clip-path="url(#substrate-messages-list)">{day}{row_svgs}</g>
+        <rect x={g.mx} y={g.list_top} width={g.mw} height="16" fill="url(#substrate-messages-fade)" />
         {draw_header(ctx, &g)}
         {draw_typing(view, &g)}
         {draw_composer(ctx, view, &g)}

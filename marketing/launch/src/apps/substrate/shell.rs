@@ -7,7 +7,7 @@
 //! otherwise.
 //!
 //! Layout:
-//! - Title bar `0..TITLE_H` (40), search field centred.
+//! - Title bar `0..TITLE_H` (40), workspace activity centred.
 //! - Rail `0..RAIL_W` (56) below the title bar. [`rail_item_center`] aims at an app.
 //! - Content area [`content_rect`] (56, 40, 1144, 635), rounded top-left corner.
 //! - Page sidebar [`sidebar`] `SIDEBAR_W` (216) wide at the content's left.
@@ -1040,7 +1040,7 @@ pub struct Shell {
     pub dots: Vec<(App, Dot)>,
     /// Dot on the Inbox button.
     pub inbox_dot: Option<Dot>,
-    /// Text typed in the title bar search (already cut by the caller); empty shows the placeholder.
+    /// Text typed in the gallery's search demonstration.
     pub search: String,
     /// Soft primary glow on rail items, 0..1 each (the agent touching an app).
     pub highlight: Vec<(App, f32)>,
@@ -1059,20 +1059,32 @@ impl Default for Shell {
     }
 }
 
-/// The window: background, title bar (traffic lights, search), rail and the content
+/// The window: background, title bar, rail and the content
 /// area background. Draw the page on top of it. Sets `font-family` on its own root.
 pub fn frame<'a>(ctx: &FFramesContext<'a, '_>, shell: &Shell) -> Svgr<'a> {
+    frame_with_activity(ctx, shell, None)
+}
+
+pub fn frame_with_activity<'a>(ctx: &FFramesContext<'a, '_>, shell: &Shell, agent: Option<cast::Agent>) -> Svgr<'a> {
+    let title = if !shell.search.is_empty() {
+        search_field(ctx, &shell.search)
+    } else if let Some(agent) = agent {
+        let _acting = act_as(agent);
+        fframes::svgr!(<g>
+            {agent_avatar(552.0, 10.0, 20.0, None)}
+            <text x="580" y="24.5" font-size="13" font-weight={MEDIUM} fill={RAIL_FG}>"1 active"</text>
+            {icon(Icon::ChevronDown, 636.0, 13.0, 14.0, RAIL_FG, 1.0)}
+        </g>)
+    } else {
+        fframes::svgr!(<text x="600" y="24" text-anchor="middle" font-size="12" font-weight={MEDIUM} fill={RAIL_FG}>"Substrate"</text>)
+    };
+    draw_window(ctx, shell, title)
+}
+
+fn search_field<'a>(ctx: &FFramesContext<'a, '_>, search: &str) -> Svgr<'a> {
     let (sx, sy, sw, sh) = search_rect();
     let (tx, tb) = search_text_origin();
-    let search_text = if shell.search.is_empty() {
-        fframes::svgr!(<text x={tx} y={tb} font-size="12" font-weight={REGULAR} fill={MUTED_FG}>"Search workspace"</text>)
-    } else {
-        let caret_x = tx + kit::tw(ctx, &shell.search, 12.0, REGULAR) + 1.0;
-        fframes::svgr!(<g>
-            <text x={tx} y={tb} font-size="12" font-weight={REGULAR} fill={FOREGROUND}>{shell.search.clone()}</text>
-            <rect x={caret_x} y={sy + 7.0} width="1.2" height="14" fill={PRIMARY} />
-        </g>)
-    };
+    let caret_x = tx + kit::tw(ctx, search, 12.0, REGULAR) + 1.0;
     let kbd_w = 18.0;
     let kbd_x = |i: f32| sx + sw - 5.0 - (2.0 - i) * (kbd_w + 3.0) + 3.0;
     let kbd_bg = |i: f32| {
@@ -1086,6 +1098,20 @@ pub fn frame<'a>(ctx: &FFramesContext<'a, '_>, shell: &Shell) -> Svgr<'a> {
     </g>);
     let k = fframes::svgr!(<text x={kbd_x(1.0) + kbd_w / 2.0} y={baseline(sy + 14.0, 11.0)} text-anchor="middle" font-size="11" font-weight={MEDIUM} fill={MUTED_FG}>"K"</text>);
 
+    fframes::svgr!(<g>
+        <rect x={sx + 0.5} y={sy + 0.5} width={sw - 1.0} height={sh - 1.0} rx={R_ROW} fill={POPOVER}
+            stroke={RAIL_FG} stroke-opacity="0.12" stroke-width="1" />
+        {icon(Icon::Search, sx + 9.0, sy + 7.0, 14.0, MUTED_FG, 1.0)}
+        <text x={tx} y={tb} font-size="12" font-weight={REGULAR} fill={FOREGROUND}>{search.to_owned()}</text>
+        <rect x={caret_x} y={sy + 7.0} width="1.2" height="14" fill={PRIMARY} />
+        {kbd_bg(0.0)}
+        {kbd_bg(1.0)}
+        {cmd}
+        {k}
+    </g>)
+}
+
+fn draw_window<'a>(ctx: &FFramesContext<'a, '_>, shell: &Shell, title: Svgr<'a>) -> Svgr<'a> {
     let initials: String = cast::COMPANY.split(' ').filter_map(|w| w.chars().next()).take(2).collect::<String>().to_uppercase();
     let rail_items: Vec<Svgr> = App::ALL
         .iter()
@@ -1105,20 +1131,14 @@ pub fn frame<'a>(ctx: &FFramesContext<'a, '_>, shell: &Shell) -> Svgr<'a> {
         <circle cx="20" cy="20" r="6" fill="#ff5f57" />
         <circle cx="40" cy="20" r="6" fill="#febc2e" />
         <circle cx="60" cy="20" r="6" fill="#28c840" />
-        <rect x={sx + 0.5} y={sy + 0.5} width={sw - 1.0} height={sh - 1.0} rx={R_ROW} fill={POPOVER}
-            stroke={RAIL_FG} stroke-opacity="0.12" stroke-width="1" />
-        {icon(Icon::Search, sx + 9.0, sy + 7.0, 14.0, MUTED_FG, 1.0)}
-        {search_text}
-        {kbd_bg(0.0)}
-        {kbd_bg(1.0)}
-        {cmd}
-        {k}
+        {title}
         // Rail
         <g>
             <rect x={RAIL_ITEM_X + 6.0} y={RAIL_SWITCHER_Y + 6.0} width="24" height="24" rx={R_ROW} fill={LOGO_COBALT} />
             <text x={RAIL_W / 2.0} y={baseline(RAIL_SWITCHER_Y + 18.0, 12.0)} text-anchor="middle" font-size="12" font-weight={SEMIBOLD} fill="#fafafa">{initials}</text>
         </g>
         {rail_items}
+        {rail_button(Icon::Search, RAIL_INBOX_Y - RAIL_STEP, false, None, 0.0)}
         {inbox}
         {kit::avatar(ctx, &cast::YOU, RAIL_ITEM_X + avatar_off, RAIL_AVATAR_Y + avatar_off, avatar_size, avatar_size / 2.0)}
         // Content area
@@ -1150,7 +1170,7 @@ fn rail_button<'a>(ic: Icon, y: f32, active: bool, dot: Option<Dot>, glow: f32) 
     fframes::svgr!(<g>
         {glow_svg}
         {bg}
-        {icon(ic, x + 8.0, y + 8.0, 20.0, color, opacity)}
+        {icon(ic, x + 10.0, y + 10.0, 16.0, color, opacity)}
         {dot_svg}
     </g>)
 }
@@ -1264,18 +1284,24 @@ pub fn sidebar<'a>(ctx: &FFramesContext<'a, '_>, title: &str, groups: &[SidebarG
         if let Some(t) = group.title {
             let ty = sidebar_row_y(groups, gi, 0) - SB_GROUP_TITLE_H;
             parts.push(fframes::svgr!(<text x={rx + 8.0} y={baseline(ty + 14.0, 12.0)} font-size="12" font-weight={MEDIUM} fill={MUTED_FG}>{t.to_owned()}</text>));
+            if title == "Messages" {
+                parts.push(icon(Icon::ChevronDown, rx + 14.0 + kit::tw(ctx, t, 12.0, MEDIUM), ty + 7.0, 14.0, MUTED_FG, 1.0));
+            }
         }
         for (ri, r) in group.rows.iter().enumerate() {
             let ry = sidebar_row_y(groups, gi, ri);
             parts.push(sidebar_row(ctx, r, rx, ry, rw));
         }
     }
-    let (plus, _) = button(ctx, "", x + w - 8.0 - BUTTON_H, y + 10.0, ButtonKind::Ghost, Some(Icon::Plus));
+    let last = x + w - 8.0 - BUTTON_H;
+    let menu = (title == "Messages").then(|| button(ctx, "", last, y + 10.0, ButtonKind::Ghost, Some(Icon::MoreHorizontal)).0);
+    let (plus, _) = button(ctx, "", if menu.is_some() { last - BUTTON_H } else { last }, y + 10.0, ButtonKind::Ghost, Some(Icon::Plus));
     fframes::svgr!(<g>
         {rect_round_tl(x, y, w, h, R_TOP, SIDEBAR)}
         {hairline(x + w - 0.5, y, x + w - 0.5, y + h)}
         <text x={x + 16.0} y={baseline(y + PANE_HEADER_H / 2.0, 14.0)} font-size="14" font-weight={MEDIUM} fill={FOREGROUND}>{title.to_owned()}</text>
         {plus}
+        {menu}
         {parts}
     </g>)
 }
@@ -1366,7 +1392,8 @@ pub fn sheet<'a>(ctx: &FFramesContext<'a, '_>, title: &str, slide: f32, body: Sv
     let y = CONTENT_Y;
     let h = SUB_H - CONTENT_Y;
     let shadow_o = slide.clamp(0.0, 1.0);
-    let header = pane_header(ctx, x, y, SHEET_W, None, title, &[Icon::Link, Icon::MoreHorizontal, Icon::X]);
+    let left = sheet_x(1.0);
+    let header = pane_header(ctx, left, y, SHEET_W, None, title, &[Icon::Link, Icon::MoreHorizontal, Icon::X]);
     fframes::svgr!(<g>
         <defs>
             <linearGradient id="substrate-sheet-shadow" x1="0" y1="0" x2="1" y2="0">
@@ -1378,9 +1405,9 @@ pub fn sheet<'a>(ctx: &FFramesContext<'a, '_>, title: &str, slide: f32, body: Sv
         <rect x={x - 28.0} y={y} width="28" height={h} fill="url(#substrate-sheet-shadow)" opacity={shadow_o} />
         <rect x={x} y={y} width={SHEET_W} height={h} fill={SURFACE} />
         {hairline(x + 0.5, y, x + 0.5, y + h)}
-        {header}
-        <g clip-path="url(#substrate-sheet-clip)">
-            <g transform={format!("translate({} {})", x + SHEET_PAD_X, y + PANE_HEADER_H + SHEET_PAD_Y)}>{body}</g>
+        <g clip-path="url(#substrate-sheet-clip)" opacity={kit::smooth(slide, 0.7, 1.0)}>
+            {header}
+            <g transform={format!("translate({} {})", left + SHEET_PAD_X, y + PANE_HEADER_H + SHEET_PAD_Y)}>{body}</g>
         </g>
     </g>)
 }
