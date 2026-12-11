@@ -35,7 +35,6 @@ describe("contact interaction constraints", () => {
       occurredAt: new Date(),
       summary: "Note",
     });
-    // The repeated contact counts once.
     expect(entry.participants.map((row) => row.contactEntityId)).toEqual([contact.entityId]);
     const participant = {
       organizationId: f.orgA,

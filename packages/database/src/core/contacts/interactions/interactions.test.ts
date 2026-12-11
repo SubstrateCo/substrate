@@ -29,7 +29,6 @@ describe("contact interactions", () => {
     await rejection(f.forActor(f.outsider, f.orgB).contactInteractions.get(interaction.entityId));
     await rejection(repo.entities.softDelete(contact.entityId));
     await admin.entities.softDelete(contact.entityId);
-    // The interaction is its own record: it stays, but the deleted contact's history is gone.
     expect((await repo.contactInteractions.get(interaction.entityId)).summary).toBe("Edited");
     await rejection(repo.contactInteractions.listForContact(contact.entityId));
   });
@@ -53,20 +52,24 @@ describe("contact interactions", () => {
       summary: "Follow-up",
     });
     expect(meeting.participants.map((row) => row.name)).toEqual(["Ada", "Bo"]);
-    // Newest first, each interaction once.
     expect(
       (await repo.contactInteractions.listForContact(ada.entityId)).map((row) => row.entityId),
     ).toEqual([call.entityId, meeting.entityId]);
     expect(
       (await repo.contactInteractions.listForContact(bo.entityId)).map((row) => row.entityId),
     ).toEqual([meeting.entityId]);
-    // Moving the meeting moves it in every participant's timeline.
     await repo.contactInteractions.updateInteraction(meeting.entityId, {
       occurredAt: new Date("2026-11-12T10:00:00Z"),
     });
     expect(
       (await repo.contactInteractions.listForContact(ada.entityId)).map((row) => row.entityId),
     ).toEqual([meeting.entityId, call.entityId]);
+    expect(
+      (await repo.contactInteractions.listForContact(bo.entityId)).map((row) => [
+        row.entityId,
+        row.occurredAt,
+      ]),
+    ).toEqual([[meeting.entityId, new Date("2026-11-12T10:00:00Z")]]);
   });
 
   test("a contact of another organization cannot take part", async () => {

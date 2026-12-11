@@ -313,24 +313,34 @@ test("an overwrite replaces the content of the file with the same name and keeps
     await upload("weekly.txt"),
   ];
   const original = await save(first);
-  // Nothing has that name at the root, so an overwrite there saves a new file.
+  await permissionRepository(ctx()).grant({
+    entityId: root.entityId,
+    actorEntityId: f.bob,
+    level: "view",
+  });
+  await linkRepository(ctx()).create({
+    entityId: original.entityId,
+    otherEntityId: root.entityId,
+  });
+  const linksBefore = await linkRepository(ctx()).list(original.entityId);
+  expect(linksBefore).toHaveLength(1);
   const elsewhere = await save(await upload("weekly.txt"), {
     overwrite: true,
     parentFolderId: undefined,
   });
   expect(elsewhere.entityId).not.toBe(original.entityId);
   expect(elsewhere.parentFolderId).toBeNull();
-  // The name matches without case: the record stays, and its content is the new upload.
   const replaced = await save(second, { overwrite: true });
   expect(replaced.entityId).toBe(original.entityId);
+  expect(replaced.accessEntityId).toBe(original.accessEntityId);
   expect(await stored(original.entityId)).toBe(second);
+  expect(await linkRepository(ctx()).list(original.entityId)).toEqual(linksBefore);
+  expect((await libraryRepository(ctx(f.bob)).content(original.entityId)).id).toBe(second);
   expect(
     (await repo().list(listLibrary.parse({ parentFolderId: root.entityId }))).items,
   ).toHaveLength(1);
-  // Without overwrite, the same name makes another file.
   const copy = await save(third);
   expect(copy.entityId).not.toBe(original.entityId);
-  // Two files now share the name, so an overwrite cannot choose one.
   const error = await rejection(save(await upload("weekly.txt"), { overwrite: true }));
   expect(error).toBeInstanceOf(ValidationError);
   expect(error.message).toContain("Several files");

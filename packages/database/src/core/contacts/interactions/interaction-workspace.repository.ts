@@ -74,8 +74,6 @@ export function interactionWorkspaceRepository(context: RepositoryContext) {
     async workspaceActivity(input: InteractionPeriod, extraCondition?: SQL) {
       const value = parseInput(interactionPeriod, input);
       const condition = and(readableInteractionPeriod(context, value), extraCondition);
-      // One statement: the readable interactions of the period, then the summary, the distinct
-      // contacts and the activity by local day over that one set.
       const period = db.$with("period_interactions").as(
         db
           .select({

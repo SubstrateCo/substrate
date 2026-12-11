@@ -273,7 +273,6 @@ export function libraryRepository(ctx: RepositoryContext) {
         ? await editableFileNamed(tx, title, input.parentFolderId)
         : undefined;
       if (existing) {
-        // The record keeps its ID, links and access; only its content changes.
         const access = await tx.requireAccess(existing, "edit", { type: "file" });
         if (publish) await publishFiles(tx, access, [fileId]);
         await tx.db

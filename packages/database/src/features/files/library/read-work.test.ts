@@ -49,12 +49,10 @@ test("a library page checks each record once and does not read unrelated records
       });
     }
   }
-  // Bob's shared view lists the first of the folders that Alice shared with him.
   expect(pages.shared![0]!.ids).toEqual(shared.toSorted().slice(0, 8));
   for (const [first, second] of Object.values(pages)) {
     expect(second!.ids).toEqual(first!.ids);
     expect(first!.ids).toHaveLength(8);
-    // 3,000 more tasks in Alice's project add no rows to a page of folders.
     expect(second!.rows).toBe(first!.rows);
   }
 });
