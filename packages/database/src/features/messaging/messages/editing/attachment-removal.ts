@@ -77,7 +77,6 @@ export async function removeMessageAttachments(
   attachments: Selection,
 ): Promise<{ results: RemovalResult[] }> {
   const { messages, metadata } = await checkAttachmentRemoval(ctx, identity, attachments);
-  // Bind the current message placement and author before changing any attachment references.
   for (const { message } of messages) {
     if (
       !attachments.some(

@@ -93,7 +93,6 @@ export async function describeSharedConversations(
     );
     const status: SharedConversationStatus | null = connected ? "connected" : null;
     const people = accessible(row) ? (members.get(row.id) ?? []) : undefined;
-    // A channel the viewer cannot open shows only that it exists: no name, people or count.
     const name = people ? row.name : null;
     return {
       ...row,

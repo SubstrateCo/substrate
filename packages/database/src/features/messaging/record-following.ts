@@ -148,7 +148,6 @@ export async function setRecordFollowing(
     const actorEntityId = ctx.scope.actorEntityId;
     const existing = await discussionOf(ctx, entityId);
     if (existing) {
-      // The person's own choice is already this: nothing to write and nobody to tell.
       const [choice] = await recordChoice(ctx.db, existing, actorEntityId);
       if (choice?.following === following) return { following, explicit: true };
     }
@@ -168,7 +167,6 @@ export async function setRecordFollowing(
           eq(messagingParticipants.actorEntityId, actorEntityId),
         ),
       );
-    // The person's discussion settings and their own view of the record's discussion change.
     ctx.effects.hint({
       audience: realtimeKeys.user(scope.userId),
       domain: "notification-preferences",

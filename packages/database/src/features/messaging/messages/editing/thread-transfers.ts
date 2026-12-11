@@ -230,7 +230,6 @@ export async function transferThreads(
     identity,
     move,
   );
-  // A sharing or membership change of the destination that commits meanwhile fails this move.
   await claimConversationChange(db, destination);
   await writeMembers(db, destination.id, people, "author");
   try {
@@ -248,7 +247,6 @@ export async function transferThreads(
       .returning({ id: messagingMessages.id });
     if (moved.length !== roots.length) throw new ConflictError(changed);
   } catch (error) {
-    // Someone new replied or reacted in a thread after the check above.
     if (error instanceof Error && isForeignKeyViolation(error)) throw new ConflictError(changed);
     throw error;
   }
@@ -271,7 +269,6 @@ export async function transferThreads(
     .where(inArray(messageEntityReferences.messageId, messageIds));
   for (const hint of [
     ...messageChangeHints({ conversationId: source.id, organizationId: source.organizationId }),
-    // New former members change the destination's people, so it refreshes in full.
     { audience: realtimeKeys.conversation(destination.id), domain: "messaging" as const },
     ...referenceChangeHints(destination.organizationId, referenced),
   ])

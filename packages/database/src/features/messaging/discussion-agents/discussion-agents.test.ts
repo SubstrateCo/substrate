@@ -1,5 +1,9 @@
+import { realtimeKeys } from "@substrate/contracts/realtime";
+
+import { commit } from "../../../core/effects";
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError } from "../../../errors";
+import { ActorRepositories } from "../../../repositories";
 import { entityGrants, messagingParticipants } from "../../../schema";
 import { ownedAgent } from "../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../testing/database/database";
@@ -43,8 +47,18 @@ test("a project agent joins its open task discussions and each one opened later"
   expect(await activeMembers(existing)).toContain(agent.actorId);
   expect(await activeMembers(archivedDiscussion)).not.toContain(agent.actorId);
   const later = await alice.tasks.create({ projectEntityId: project.entityId, title: "Later" });
-  const opened = await alice.tasks.ensureDiscussion(later.entityId);
+  const { result: opened, hints } = await commit(f.db, (tx) =>
+    new ActorRepositories(tx, {
+      organizationId: f.orgA,
+      actorEntityId: f.alice,
+    }).tasks.ensureDiscussion(later.entityId),
+  );
   expect(await activeMembers(opened)).toContain(agent.actorId);
+  expect(hints).toContainEqual({
+    audience: realtimeKeys.conversation(opened),
+    domain: "messaging",
+    scope: "members",
+  });
   expect(await f.messaging("alice").listDiscussionAgents(project.entityId)).toEqual([
     expect.objectContaining({ actorId: agent.actorId, name: "Research", agentId: agent.agentId }),
   ]);

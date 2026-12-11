@@ -1,13 +1,17 @@
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { commit } from "../../../../core/effects";
+import { RepositoryContext } from "../../../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../../../errors";
 import { ownedAgent } from "../../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../../testing/database/database";
 import { createAcceptedMessagingService } from "../../../../testing/messaging";
 import { rejection } from "../../../../testing/rejection";
+import { messagingParticipants } from "../../schema";
 import { createMessagingService } from "../../service";
+import { setMessageSettled } from "./message-settlement";
 import { expect, test } from "bun:test";
+import { and, eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -41,6 +45,7 @@ test("any member who can post settles a root, replies keep it settled, and reope
   const other = await alice.sendMessage(channel.id, "Unrelated");
 
   await bob.settleMessage(root.id);
+  expect((await alice.listMembers(channel.id)).map((member) => member.actorId)).toContain(f.bob);
   await bob.sendMessage(channel.id, "Thanks!", root.id);
 
   const settled = await alice.listMessages(channel.id);
@@ -70,6 +75,36 @@ test("settling a settled root keeps the first settler", async () => {
   expect((await f.messaging("alice").listMessages(channel.id))[0]).toMatchObject({
     settledByName: "Bob",
   });
+});
+
+test("an agent that settles a root is recorded as a former author rather than joining as a live member", async () => {
+  await f.verifyEmails();
+  const alice = f.messaging("alice");
+  const channel = await alice.createConversation({ kind: "channel", name: "agent-settler" });
+  const root = await alice.sendMessage(channel.id, "Done?");
+  const agent = await ownedAgent(f);
+  await f.db.transaction((tx) =>
+    setMessageSettled(
+      new RepositoryContext(tx, { organizationId: f.orgA, actorEntityId: agent.actorId }),
+      { userId: "alice", organizationId: f.orgA, actorEntityId: agent.actorId },
+      { entityId: agent.actorId, type: "agent" },
+      { messageId: root.id, settled: true, replies: "reject" },
+    ),
+  );
+  const [participation] = await f.db
+    .select({ leftAt: messagingParticipants.leftAt })
+    .from(messagingParticipants)
+    .where(
+      and(
+        eq(messagingParticipants.conversationId, channel.id),
+        eq(messagingParticipants.actorEntityId, agent.actorId),
+      ),
+    );
+  expect(participation?.leftAt).toBeInstanceOf(Date);
+  expect((await alice.listMembers(channel.id)).map((member) => member.actorId)).not.toContain(
+    agent.actorId,
+  );
+  expect((await alice.listMessages(channel.id))[0]?.settledByName).toBe("Research");
 });
 
 test("thread replies and deleted roots cannot be settled", async () => {

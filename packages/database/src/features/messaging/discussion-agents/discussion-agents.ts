@@ -63,7 +63,6 @@ export async function joinContainerAgents(
     "join",
   );
   if (added.length)
-    // Agents joined: readers see it in the discussion's row and members, as for any membership.
     ctx.effects.hint({
       audience: realtimeKeys.conversation(conversationId),
       domain: "messaging",

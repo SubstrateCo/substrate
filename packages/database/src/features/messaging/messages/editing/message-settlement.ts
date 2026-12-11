@@ -38,7 +38,6 @@ export async function setMessageSettled(
     throw change.replies === "root"
       ? new ValidationError("This thread's root message was deleted, so it cannot be settled.")
       : new AccessDeniedError();
-  // An agent becomes an author, as when it replies; a person joins a public channel.
   const joined =
     (
       await writeMembers(

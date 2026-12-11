@@ -273,8 +273,6 @@ export function conversationOperations(
                 ),
               )
           : [];
-        // The viewer's own sidebar sections. Nobody else's placement is read. A hidden
-        // conversation shows again once a message arrives after it was hidden.
         const placements = ids.length
           ? await tx
               .select({
@@ -338,7 +336,6 @@ export function conversationOperations(
                 row.name,
                 members.filter((participant) => participant.userId !== scope.userId),
               ),
-            // A channel lists only its agents; `listMembers` reads its people.
             members: members.map(memberView),
             memberCount: counts.get(row.id)?.count ?? members.length,
             joined:
@@ -426,7 +423,6 @@ export function conversationOperations(
             .from(messagingConversations)
             .where(eq(messagingConversations.dmKey, dmKey!));
           if (existing) {
-            // Starting a DM the person hid brings it back to their sidebar.
             const shown = await tx
               .update(messagingParticipants)
               .set({ sidebarHiddenAt: null })
@@ -742,7 +738,6 @@ export function conversationOperations(
           rows.map((row) => row.id),
           scope.userId,
         );
-        // Only a conversation without a name is named after its members.
         const unnamed = await activeMembers(
           tx,
           rows.flatMap((row) => (row.name ? [] : [row.id])),

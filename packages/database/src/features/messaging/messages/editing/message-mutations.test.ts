@@ -18,7 +18,6 @@ import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
-// Tests compare the notifications before and after a write, so both reads use one order.
 const notificationRows = () => f.db.select().from(notifications).orderBy(notifications.id);
 
 for (const kind of ["channel", "dm"] as const)
@@ -361,6 +360,20 @@ test("an edit notifies only the people it newly mentions, never the editor", asy
   expect((await mentions()).map((row) => row.recipientActorEntityId)).toEqual([f.bob]);
 });
 
+test("a mention added by editing a DM keeps the original message alert and adds its own alert", async () => {
+  await f.verifyEmails();
+  const alice = f.messaging("alice");
+  const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
+  const sent = await alice.sendMessage(dm.id, "Hello");
+  const before = (await notificationRows()).filter((row) => row.messageId === sent.id);
+  expect(before).toMatchObject([{ recipientActorEntityId: f.bob, kind: "message" }]);
+  await alice.editMessage(sent.id, `Hello @[person:${f.bob}]`);
+  const after = (await notificationRows()).filter((row) => row.messageId === sent.id);
+  expect(after.find((row) => row.id === before[0]!.id)).toEqual(before[0]!);
+  expect(after.map((row) => row.kind).sort()).toEqual(["mention", "message"]);
+  expect(after.every((row) => row.recipientActorEntityId === f.bob)).toBe(true);
+});
+
 test("deleted roots and replies erase content, retain thread links and task provenance, and remove alerts", async () => {
   await f.verifyEmails();
   const project = await f.forActor(f.alice).projects.create({ name: "Plan" });
@@ -563,7 +576,6 @@ test("an edit that drops a mention clears it and hints its record in four querie
   const { hints } = await commit(recorded.db, (tx) =>
     createMessagingRepository(tx, scope, workspace).editMessage(sent.id, "plain"),
   );
-  // The message with its conversation, the call guard, the update, and the mention cleanup.
   expect(recorded.queries).toHaveLength(4);
   expect(
     await f.db

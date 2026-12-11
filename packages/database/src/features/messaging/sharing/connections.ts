@@ -49,8 +49,6 @@ export function connectionOperations(db: DatabaseExecutor, scope: SessionIdentit
         await recordSharingEvents(tx, scope, conversationId, "disconnected", [
           { targetOrganizationId: partnerOrganizationId },
         ]);
-        // The host keeps its access. Every partner member loses a public channel; a private one
-        // leaves only its partner participants, hinted above, and the partner admins' lists.
         await hintPartnerReaders(tx, conversation, partnerOrganizationId);
         return {
           disconnected: true,

@@ -36,9 +36,6 @@ export async function renameChannel(
       .update(entities)
       .set({ title: name, updatedAt: new Date() })
       .where(eq(entities.entityId, current.id));
-    // A name shows in lists, search, other conversations' mention chips, notifications and agent
-    // work, so readers refresh everything about the channel. A public channel's readers are its
-    // workspace; of a private one, only the admins' managed list shows it besides its readers.
     tx.effects.hint({ audience: realtimeKeys.conversation(current.id), domain: "messaging" });
     if (current.private)
       for (const admin of await humanAdminActors(tx.db, [current.organizationId]))

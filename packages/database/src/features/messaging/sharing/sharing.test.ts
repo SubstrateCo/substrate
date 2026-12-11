@@ -78,13 +78,11 @@ test("sharing hints the organizations whose access changed and the partner admin
     domain: "messaging" as const,
     scope: "members" as const,
   });
-  // Every member of B can now read a public channel; A's access is unchanged.
   const open = await channel(false, "Open");
   expect(await share(open.id)).toEqual([
     members(open.id),
     { audience: realtimeKeys.organization(f.orgB), domain: "access" },
   ]);
-  // No one in B can read a private channel yet; only B's admins see it in their sharing list.
   const closed = await channel(true, "Closed");
   expect(await share(closed.id)).toEqual([
     members(closed.id),
@@ -104,7 +102,6 @@ test("removing partners hints the people who leave and the channel's readers, no
     scope: "members" as const,
   });
   const leaves = { audience: realtimeKeys.user("outsider"), domain: "access" as const };
-  // Alice, the host participant, keeps her access and gets no access hint.
   const removed = await sharedChannel();
   expect(
     await committed((tx) =>
@@ -423,7 +420,6 @@ test("a partner admin who cannot open a private shared channel does not see its 
   await connectOrganizations(f.db, f.orgA, f.orgB);
   await sharing().shareWithOrganization(c.id, f.orgB);
   await host().addMembers(c.id, ["bob@example.com"]);
-  // Organization roles open no private resource: the row says only that the channel exists.
   const [hidden] = await sharing("outsider", f.orgB).listConversations();
   expect(hidden).toMatchObject({
     id: c.id,
@@ -436,13 +432,11 @@ test("a partner admin who cannot open a private shared channel does not see its 
     status: "connected",
   });
   expect(JSON.stringify(hidden)).not.toMatch(/Acquisition|Alice|Bob/);
-  // Once a member, they see it like any channel they read.
   await host().addMembers(c.id, ["outside@example.com"]);
   expect((await sharing("outsider", f.orgB).listConversations())[0]).toMatchObject({
     accessible: true,
     displayName: "Acquisition plan",
   });
-  // The host's admin manages the channel's metadata without reading it, as for resources.
   expect((await sharing().listConversations())[0]).toMatchObject({
     displayName: "Acquisition plan",
   });

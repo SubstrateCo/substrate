@@ -240,9 +240,6 @@ export async function sendMessageAs(
   const fileIds = resolved?.fileIds ?? message.attachmentFileIds ?? [];
   if (originTurnId && actor.type !== "agent")
     throw new ValidationError("Only agent replies record a turn.");
-  // The conversation the author can see, and whether a join would change their participation:
-  // a live member, from the conversation's organization or with consent, is already joined, and
-  // any row at all already records an agent's authorship.
   const [authored] = await tx
     .select({
       conversation: messagingConversations,
@@ -330,8 +327,6 @@ export async function sendMessageAs(
     if (existing) return replay(existing);
   }
   if (conversation.channelEntityId) {
-    // Serialize against lifecycle changes without advancing the version on ordinary posts.
-    // Concurrent sends, including retries of the same request, retain the same lifecycle version.
     await guardConversationWrite(tx, scope, conversation);
   }
   if (archived && !completing) throw new ValidationError("Restore the archived channel first.");
@@ -357,12 +352,9 @@ export async function sendMessageAs(
       target: [messagingMessages.authorActorEntityId, messagingMessages.requestId],
     })
     .returning()
-    // The thread foreign key accepts only a root message of this conversation, also when the thread
-    // moved to another channel. Its failure rolls back the join above with the transaction.
     .catch((error: Error) => {
       if (isForeignKeyViolation(error, "messaging_thread_root_fk"))
         throw new ValidationError(threadRootError);
-      // A member's post skips the join, so this insert meets a deletion in progress first.
       return denyDeletedConversation(error);
     });
   if (!created) {
@@ -520,7 +512,6 @@ export function messageOperations(
             boundary,
           ),
         )
-        // A start-after page takes the oldest newer messages; every other page takes the newest.
         .orderBy(
           ...(options.startAfterMessageId
             ? [asc(messagingMessages.createdAt), asc(messagingMessages.id)]
@@ -750,8 +741,7 @@ export function messageOperations(
           eq(messagingReactions.actorEntityId, actor.entityId),
           eq(messagingReactions.emoji, emoji),
         );
-        // Each write also returns the message's reactions as a history page shows them. The
-        // statement reads the reactions before its own write, so it applies that write itself.
+        // The statement reads the reactions before its own write, so it applies that write itself.
         const summarized = async (write: SQL, change: "removed" | "added") => {
           const [row] = await tx.execute<{
             changed: boolean;
@@ -783,7 +773,6 @@ export function messageOperations(
         const remove = () =>
           summarized(tx.delete(messagingReactions).where(key).returning().getSQL(), "removed");
         const removed = await remove();
-        // The actor lets the toggling client match its echo (reactionChangeHints).
         const actorId = actor.entityId;
         if (removed.changed) return { active: false, reactions: removed.reactions, actorId };
         const added = await summarized(

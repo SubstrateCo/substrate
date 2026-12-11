@@ -607,7 +607,6 @@ export async function guardConversationWrite(
   }
 }
 
-// These foreign keys fail when the conversation is deleted while a write to it is in progress.
 // PostgreSQL keeps the first 63 bytes of a constraint name.
 const conversationForeignKeys = [
   "messaging_participants_conversation_id_messaging_conversations_id_fk",

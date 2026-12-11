@@ -67,7 +67,6 @@ export async function mutateMessageAs(
   const { message, conversation } = await requireMessage(tx, scope, messageId);
   await requireDiscussionPost(context, conversation);
   if (message.deletedAt) throw new AccessDeniedError();
-  // Only a person acts as an owner. An agent shares its owner's user but changes only its own.
   if (
     message.authorActorEntityId !== actor.entityId &&
     (actor.type !== "human" || !(await ownsAgentAuthor(tx, scope, message.authorActorEntityId)))
@@ -76,7 +75,6 @@ export async function mutateMessageAs(
   await requireMutableMeetingMessages(tx, [messageId]);
   const deleting = body === undefined;
   if (!deleting) {
-    // Attachments decide only whether an empty body is allowed.
     validateBody(body, body.trim() ? 0 : (await messageAttachmentMetadata(tx, [messageId])).length);
     if (body === message.body) return message;
   }
@@ -118,8 +116,6 @@ export async function mutateMessageAs(
     });
     referenced.push(...effects.work);
     referencedAgentIds = effects.referencedAgentIds;
-    // An edit alerts only the people it newly mentions. Its own event key keeps the alert
-    // when they already have one for this message.
     const before = new Set(mentionedPeople(message.body));
     const added = mentionedPeople(updated.body).filter(
       (id) => !before.has(id) && id !== actor.entityId,
@@ -136,7 +132,6 @@ export async function mutateMessageAs(
         },
       );
   }
-  // A deleted root names its thread, whose replies it deleted too.
   trackMessages(context, deleting ? "message_deleted" : "message_edited", changed, conversation, {
     referencedAgentIds,
   });

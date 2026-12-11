@@ -10,7 +10,12 @@ import { setupDatabase } from "../../../testing/database/database";
 import { backendOf, untilBlockedBy } from "../../../testing/locks";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
-import { messagingMessages, messagingParticipants, messagingReactions } from "../schema";
+import {
+  messagingConversations,
+  messagingMessages,
+  messagingParticipants,
+  messagingReactions,
+} from "../schema";
 import { createMessagingRepository, createMessagingService } from "../service";
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
@@ -29,7 +34,6 @@ test("send and replay reuse the authenticated identity", async () => {
   expect(sent).toMatchObject({ authorName: "Alice", body: "hello", replyCount: 0, reactions: [] });
   const redundant = () => queries.filter((query) => query.startsWith('select "name" from "user"'));
   expect(redundant()).toEqual([]);
-  // Participation is read with the conversation; one guarded write excludes a concurrent archive.
   expect(queries).toHaveLength(8);
   expect(
     queries.filter((query) => query.startsWith('insert into "messaging_participants"')),
@@ -105,7 +109,6 @@ test("a message summary reads a page row's reactions and reply count in one stat
     reactions: [{ emoji: "🎉", count: 1, reacted: false }],
     replyCount: 0,
   });
-  // A message is read only through its own conversation, by someone who can see it.
   const other = await service("alice").createConversation({ kind: "channel", name: "other" });
   expect(await rejection(alice.messageSummary(other.id, root.id))).toBeInstanceOf(
     AccessDeniedError,
@@ -122,6 +125,14 @@ test("a message summary reads a page row's reactions and reply count in one stat
 test("concurrent sends with one request create one message and both return it", async () => {
   await verified();
   const channel = await service("alice").createConversation({ kind: "channel", name: "retry" });
+  const version = async () =>
+    (
+      await fixture.db
+        .select({ version: messagingConversations.version })
+        .from(messagingConversations)
+        .where(eq(messagingConversations.id, channel.id))
+    )[0]!.version;
+  const before = await version();
   const requestId = crypto.randomUUID();
   const held = Promise.withResolvers<number>();
   const release = Promise.withResolvers<void>();
@@ -149,6 +160,7 @@ test("concurrent sends with one request create one message and both return it", 
     .from(messagingMessages)
     .where(eq(messagingMessages.requestId, requestId));
   expect(rows).toEqual([{ id: first.id }]);
+  expect(await version()).toBe(before);
 });
 
 test("message views omit request IDs and internal columns, which no reader uses", async () => {
@@ -209,7 +221,6 @@ test("send hints come from the write itself and describe only what the message c
       threadId: plain.result.id,
     },
   ]);
-  // Joining by posting: the new message, the membership, and the joiner's own unread row.
   const joining = await send("bob", "joining");
   expect(joining.hints).toEqual([
     content(joining),
@@ -227,7 +238,6 @@ test("send hints come from the write itself and describe only what the message c
     expect.arrayContaining([
       content(mention),
       { audience: realtimeKeys.actor(fixture.orgA, fixture.bob), domain: "notifications" as const },
-      // The notification moves Bob's Focus count in every workspace he has open (D10).
       attentionHint("bob", fixture.orgA),
     ]),
   );
@@ -268,7 +278,6 @@ test("edits and deletions name the changed message and its thread, once per chan
   expect((await alice((chat) => chat.editMessage(reply.id, "edited"))).hints).toEqual([
     changed(reply.id, root.id),
   ]);
-  // Deleting a root deletes its replies; one change names the root and so its thread.
   expect((await alice((chat) => chat.deleteMessage(root.id))).hints).toEqual([
     changed(root.id, null),
   ]);
@@ -509,7 +518,6 @@ test("a reply relies on the thread foreign key, not a root lookup, and fails bef
   await bob.sendMessage(channel.id, "a first reply", root.id);
   queries.length = 0;
   await bob.sendMessage(channel.id, "a second reply", root.id);
-  // The joined reader skips the join; one guarded write excludes a concurrent archive.
   expect(queries).toHaveLength(8);
   const other = await service("alice").createConversation({ kind: "channel", name: "elsewhere" });
   for (const threadId of [reply.id, root.id, crypto.randomUUID()]) {
@@ -593,7 +601,6 @@ test("a reaction to a reply names the reply's thread, so only that thread refres
       scope: "reactions",
       messageId: reply.id,
       threadId: root.id,
-      // Who toggled which emoji, so the toggling client can skip its echo.
       actorId: fixture.alice,
       emoji: "\u{1F44D}",
     },
@@ -626,7 +633,6 @@ test("reactions aggregate per emoji, toggle per user and reject inaccessible mes
     result: { active: true },
     hints: contentOnly(fixture.alice),
   });
-  // Joining by reacting: the reaction, the membership, and the joiner's own unread row.
   expect((await toggle("bob")).hints).toEqual([
     ...contentOnly(fixture.bob),
     { audience: realtimeKeys.conversation(channel.id), domain: "messaging", scope: "members" },

@@ -37,7 +37,6 @@ export function conversationDisplayName(
       viewer.excludeActorId ? ne(actors.entityId, viewer.excludeActorId) : undefined,
     ),
   );
-  // A record discussion is named after its record.
   return sql<string>`coalesce((select ${entities.title} from ${entities}
     where ${entities.entityId} = ${conversation.subjectEntityId} and ${entities.organizationId} = ${conversation.organizationId}),
     ${conversationName(conversation)}, ${others}, 'Direct conversation')`;

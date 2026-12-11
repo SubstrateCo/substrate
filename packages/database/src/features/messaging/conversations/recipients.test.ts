@@ -166,11 +166,19 @@ test("recipient normalization deduplicates emails and users, and a partner joins
     added: 0,
   });
   await connectOrganizations(fixture.db, fixture.orgA, fixture.orgB);
+  await fixture.db
+    .insert(member)
+    .values({ id: "bob-b", userId: "bob", organizationId: fixture.orgB });
   await createSharingService(fixture.db, {
     userId: "alice",
     organizationId: fixture.orgA,
   }).shareWithOrganization(channel.id, fixture.orgB);
+  expect(await chat.addMembers(channel.id, ["bob@example.com"])).toEqual({ added: 0 });
   expect(await chat.addMembers(channel.id, [" OUTSIDE@example.com "])).toEqual({ added: 1 });
+  expect((await participants()).find((row) => row.userId === "bob")).toEqual({
+    userId: "bob",
+    organizationId: fixture.orgA,
+  });
   expect((await participants()).at(-1)).toEqual({
     userId: "outsider",
     organizationId: fixture.orgB,

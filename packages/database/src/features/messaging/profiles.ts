@@ -193,7 +193,6 @@ export async function messagingProfile(
   const base = { id: actor.entityId, type: actor.type, name };
   const self = actor.entityId === viewerActorEntityId;
   if (actor.type === "human") {
-    // People from other workspaces show their picture while they share this conversation.
     const visible = !!person || (await isLiveParticipant(tx, conversationId, actor.entityId));
     const image = managedPicture.safeParse(visible ? found.image : null);
     return {

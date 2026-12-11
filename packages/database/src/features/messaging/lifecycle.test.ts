@@ -163,7 +163,6 @@ test("owners and admins of the owning organization manage conversations without 
   await chat("bob").sendMessage(secret.id, "private words");
   expect(await listed("alice")).toEqual([]);
   expect(await rejection(chat("alice").listMessages(secret.id))).toBeInstanceOf(AccessDeniedError);
-  // The list carries a member count; the members load on demand, for admins only.
   expect(await chat("alice").listManagedConversations()).toEqual([
     expect.objectContaining({
       id: secret.id,
@@ -249,7 +248,6 @@ test("deleting a conversation keeps task history and removes links, references a
 
   const { hints } = await (await f.forSession("alice")).messaging.deleteConversation(channel.id);
 
-  // The deletion names the conversation: readers drop only what they show of it.
   const removed = {
     domain: "messaging" as const,
     scope: "removed" as const,
