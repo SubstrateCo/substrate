@@ -3,7 +3,7 @@ import { z } from "zod";
 
 export const presenceWatchLimit = 100;
 const presenceActivity = z.enum(["active", "away"]);
-const presenceState = z.enum(["active", "away", "offline"]);
+export const presenceState = z.enum(["active", "away", "offline"]);
 const presenceMode = z.enum(["automatic", "away", "offline"]);
 const presencePreferences = z
   .object({

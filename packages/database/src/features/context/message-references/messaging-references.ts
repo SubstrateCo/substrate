@@ -8,7 +8,7 @@ import { messagingConversations, messagingMessages } from "../../messaging/schem
 import { and, eq, exists, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
-type MessagingReference = Reference & { kind: "channel" | "thread" };
+export type MessagingReference = Reference & { kind: "channel" | "thread" };
 
 const visibleChannel = (db: DatabaseExecutor, scope: SessionIdentity) =>
   and(

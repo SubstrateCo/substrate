@@ -607,7 +607,7 @@ export function createTurnExecutor(
       steered: new Set(),
       consumed: new Set(),
       stillQueued: [],
-      approvals: new Map<string, "waiting" | "received">(),
+      approvals: new Map<string, Parameters<LiveTurn["approvals"]["set"]>[1]>(),
       stopping: null,
       released: false,
       wrappedUp: !turn.autoContinue,

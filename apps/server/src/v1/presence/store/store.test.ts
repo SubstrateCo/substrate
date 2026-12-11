@@ -34,7 +34,7 @@ async function fixture() {
     client.close();
   });
   const mutate = (
-    operation: "open" | "renew" | "close" | "read",
+    operation: Parameters<typeof store.mutate>[1],
     id = "",
     sequence = 0,
     activity: PresenceActivity = "away",

@@ -164,7 +164,7 @@ efresh asks the server to resend every watched state; otherwise it sends what ch
     checkLiveness() {
       watchSilence();
     },
-    setPresenceActivity(value: { activity: "active" | "away" }) {
+    setPresenceActivity(value: z.input<typeof presenceActivityInput>) {
       const next = presenceActivityInput.strict().parse(value).activity;
       if (activity === next) return;
       activity = next;

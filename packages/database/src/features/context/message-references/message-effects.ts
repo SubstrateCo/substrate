@@ -23,7 +23,7 @@ import { notify } from "../../notifications/effects";
 import { notificationWorkspacePreferences } from "../../notifications/preferences/preferences.schema";
 import { messageEntityReferences } from "../schema";
 import { contextTargetsOf } from "../target-page";
-import { checkMessagingReferences } from "./messaging-references";
+import { checkMessagingReferences, type MessagingReference } from "./messaging-references";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 type ReferencedRecord = { entityId: string; entityType: ContextTargetType; accessEntityId: string };
@@ -52,7 +52,7 @@ export async function applyMessageEffects(
   const agentIds: string[] = [];
   const referencedAgentIds: string[] = [];
   const recordReferences: { id: string; kind: ReferenceEntityKind }[] = [];
-  const messagingReferences: { id: string; kind: "channel" | "thread" }[] = [];
+  const messagingReferences: MessagingReference[] = [];
   for (const reference of messageReferences(message.body)) {
     if (reference.kind === "channel" || reference.kind === "thread")
       messagingReferences.push({ id: reference.id, kind: reference.kind });

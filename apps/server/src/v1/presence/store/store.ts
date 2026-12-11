@@ -1,4 +1,8 @@
-import type { PresenceActivity, PresenceState } from "@substrate/contracts/presence";
+import {
+  presenceState,
+  type PresenceActivity,
+  type PresenceState,
+} from "@substrate/contracts/presence";
 import type { PresencePerson, StoredPresencePreferences } from "@substrate/database/trusted";
 
 import { environment } from "../../../environment";
@@ -11,7 +15,7 @@ export const presencePublication = z.union([
     .object({
       type: z.literal("state"),
       userId: z.string(),
-      state: z.enum(["active", "away", "offline"]),
+      state: presenceState,
     })
     .strict(),
   z
@@ -65,7 +69,7 @@ export function createPresenceStore(options: { url?: string; topic?: string } = 
       topic,
     ]);
     const [state, accepted] = z
-      .tuple([z.enum(["active", "away", "offline"]), z.boolean()])
+      .tuple([presenceState, z.boolean()])
       .parse(JSON.parse(String(result)));
     if (!accepted && (operation === "open" || operation === "renew"))
       throw new Error("Presence connection lease expired");
