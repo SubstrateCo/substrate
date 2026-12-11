@@ -170,7 +170,6 @@ export function TablesWorkspace({
         },
       }),
     onSuccess: async (result) => {
-      // A new table changes only the list; other tables' rows and details stay as they are.
       await client.invalidateQueries({ queryKey: tablesQueryOptions(organizationId).queryKey });
       if ("entityId" in result) {
         setCreating(false);

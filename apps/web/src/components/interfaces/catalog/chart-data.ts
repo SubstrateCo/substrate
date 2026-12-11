@@ -15,7 +15,6 @@ export interface ChartPoint {
   value: number;
 }
 
-// Rows come from script state, which may still be loading or hold something else.
 const rowList = z.array(z.record(z.string(), z.json())).catch([]);
 const category = z.union([z.string().min(1), z.number()]);
 const amount = z.number();

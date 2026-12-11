@@ -104,7 +104,6 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
   });
   const outcomeId = useId();
   const guestsId = useId();
-  // Lost access redacts the cached event, so its link and provider link go with it.
   const state = resourceState(query);
   const event = state.data;
   if (!event) {
@@ -158,7 +157,6 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
           </ActionTooltip>
         ),
       }}
-      // A failed refresh keeps the event and reports through the query's refresh toast.
       archived={false}
       name={
         cancelled ? (

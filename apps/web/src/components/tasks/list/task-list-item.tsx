@@ -110,7 +110,6 @@ export function TaskListItem({
   labels = [],
 }: TaskItemProps) {
   const selectedLabels = labels.filter((label) => task.labelIds?.includes(label.id));
-  // A task drags to a new status only when its status can change and no change is pending.
   const { setNodeRef, listeners, isDragging } = useDraggable({
     id: task.entityId,
     disabled: !onStatusChange || statusPending,

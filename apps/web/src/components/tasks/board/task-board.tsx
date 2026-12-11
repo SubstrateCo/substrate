@@ -201,7 +201,6 @@ function TaskBoardCard({
 }: TaskItemProps) {
   const selectedLabels = labels.filter((label) => task.labelIds?.includes(label.id));
   const id = useId();
-  // A task drags to a new status only when its status can change and no change is pending.
   const { setNodeRef, listeners, isDragging } = useDraggable({
     id,
     data: { taskId: task.entityId },

@@ -129,7 +129,6 @@ function CalendarSettingsContent({
   };
   const close = () => setDialog(null);
   const accounts = query.data?.accounts ?? [];
-  // An account with lost access reports the reconnect in its own notice.
   const accountShowsAccess = accounts.some((account) => accountAccess(account) !== "ok");
   // Action errors are toasts: a banner here would push the accounts down.
   const showError = (error: Error) => {
@@ -371,7 +370,6 @@ function reconnectStatus(
   if (awaitingBrowser) return "browser";
   if (!outcome) return null;
   const result = reconnectResult(outcome, accounts);
-  // The account itself explains access that is still lost.
   return result === "still_lost" ? null : result;
 }
 

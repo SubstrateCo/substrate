@@ -51,7 +51,6 @@ export function TaskRecordContent({ projectEntityId, taskEntityId }: TaskRecord)
       </TaskRecordState>
     );
   }
-  // An archived task is not in the project's open list; it opens through its own read.
   if (opened.state.status !== "ready")
     return (
       <OpenedTaskState state={opened.state} description={unavailable} onRetry={opened.refetch} />

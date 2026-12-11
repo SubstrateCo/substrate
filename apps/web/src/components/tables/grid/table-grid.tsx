@@ -229,8 +229,6 @@ function EditableCell({
     onSuccess: () => setDraft(null),
   });
   const text = cellText(column, value, actors);
-  // An empty cell reads as empty in a grid; only its accessible name says "Not set". Typed text
-  // that happens to read "Not set" still shows.
   const empty =
     column.type === "text" || column.type === "url"
       ? writtenCellValue(value) === undefined

@@ -43,6 +43,5 @@ test("a saved view counts as changed when the view itself changes under the show
   expect(
     viewChanged(columns, query, { ...view, sort: { fieldId: budget.id, direction: "asc" } }),
   ).toBe(true);
-  // A rename alone leaves nothing to save or reload.
   expect(viewChanged(columns, query, { ...view, name: "Large budgets" })).toBe(false);
 });

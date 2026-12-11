@@ -66,7 +66,6 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
   const newTaskButton = useRef<HTMLButtonElement>(null);
   const creationFocus = useFocusReturn(newTaskButton);
   const openTaskId = taskId ?? null;
-  // The open list has open tasks only; an archived task opens through its own read.
   const opened = useProjectTask(organizationId, projectEntityId, detail, openTaskId);
   if (!detail)
     return <ProjectPaneState state={resource.status} onRetry={() => void project.refetch()} />;
@@ -94,7 +93,6 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
         workspaceId: organizationId,
         projectId: projectEntityId,
         taskId: id,
-        // An archived task opens over the Archived tab, so closing it returns there.
         tab: tab === "archived" ? tab : undefined,
       }),
       resetScroll: false,

@@ -39,10 +39,8 @@ export function ArchivedTaskList({
 }) {
   const { organizationId } = useWorkspaceScope();
   const archive = useTaskArchive(organizationId);
-  // The project detail lists open tasks; archived ones load here, newest first, a page at a time.
   const archivedOptions = projectArchivedOptions(organizationId, detail.project.entityId);
   const archived = useInfiniteQuery(archivedOptions);
-  // Task hints refresh this list, and a refresh reads each loaded page again.
   useFirstPageOnLeave(archivedOptions.queryKey);
   const tasks: Task[] = archived.data?.pages.flatMap((page) => page.items) ?? [];
   const actorsById = new Map(detail.actors.map((actor) => [actor.entityId, actor] as const));

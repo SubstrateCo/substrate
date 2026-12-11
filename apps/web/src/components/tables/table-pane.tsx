@@ -97,7 +97,6 @@ export function TablePane({
   /** The schema version the selected view was read at; saving the view expects it. */
   const viewBaseVersion = useRef(table.schemaVersion);
   const dialog = useStateDialog<PaneDialog>();
-  // The detail reads people only for a table with an actor column; sharing needs them for any table.
   const people = useQuery({
     ...tablePeopleQueryOptions(organizationId, table.entityId),
     enabled: dialog.value?.kind === "share",
@@ -131,10 +130,7 @@ export function TablePane({
     mutationFn: (data: TablesWrite) => mutateTables({ data }),
     onSuccess: () => pages.reset(),
     onSettled: async (data, error, input) => {
-      // A deleted table has nothing left to read; `onDeleted` clears what was cached.
       if (!error && input.action === "deleteTable") return;
-      // A row write that succeeded changed only rows; anything else, or a failure, reads the
-      // table again. New rows have no names or history cached yet.
       if (!error && input.action === "mutateRows")
         return invalidateRowWrite(client, organizationId, table.entityId, {
           rowIds: input.mutations.flatMap((mutation) =>
@@ -203,7 +199,6 @@ export function TablePane({
     mutation.variables.mutations.every((mutation) => mutation.action === "update");
   const showWriteError = mutation.error && !dialogActive && !cellWrite;
   const canDelete = table.level === "owner" && !!onDeleted;
-  // Save view shows only with unsaved changes, so renaming an unchanged view moves to the menu.
   const renamable = editable ? view : undefined;
   const shareLabel = table.level === "owner" ? "Share" : "View access";
   const ShareIcon = table.level === "owner" ? UserPlus : Users;
@@ -575,9 +570,7 @@ export function TablePane({
               selectView(saved.id);
               viewBaseVersion.current = baseVersion + 1;
               dialog.close();
-            } catch {
-              /* Keep the view draft and show the mutation error. */
-            }
+            } catch {}
           }}
         />
       )}
@@ -594,7 +587,6 @@ export function TablePane({
           onClose={dialog.close}
           onSave={async (name) => {
             const renamed = { ...renaming, name };
-            // The view comes from the table as read now, so it expects this schema version.
             const baseVersion = table.schemaVersion;
             try {
               const result = await write({
@@ -610,9 +602,7 @@ export function TablePane({
               if (viewBaseVersion.current === baseVersion && "schemaVersion" in result)
                 viewBaseVersion.current = result.schemaVersion;
               dialog.close();
-            } catch {
-              /* Keep the name draft and show the mutation error. */
-            }
+            } catch {}
           }}
         />
       )}

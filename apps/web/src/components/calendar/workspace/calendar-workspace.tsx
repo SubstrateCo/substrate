@@ -260,7 +260,6 @@ function CalendarEvents({
   const navigate = useNavigate({ from: "/calendar/" });
   const dismiss = usePanelReturn();
   const mobile = useMediaQuery("(max-width: 767px)");
-  // The route fills `view` from the saved preference before it renders.
   const view = requestedView ?? preferences.calendarView.read();
   const hidden: ReadonlySet<string> = new Set(hiddenIds);
   const setHidden = (next: ReadonlySet<string>) =>
@@ -282,7 +281,6 @@ function CalendarEvents({
   });
   const calendarGroups = settings.data ? groupCalendarsByAccount(settings.data) : [];
   const accessRequired = isCalendarAccessRequired(events.error);
-  // Collapse after the calendar filter, so hiding one copy's calendar still shows the meeting.
   const visible = collapseSharedMeetings(
     (events.data ?? []).filter((event) => !hidden.has(event.calendarEntityId)),
     new Set(
@@ -319,7 +317,6 @@ function CalendarEvents({
   const titleDate = view === "week" ? days[3]! : anchor;
   const unit = view === "agenda" ? "two weeks" : view;
   const health = calendarHealth(settings.data, accessRequired);
-  // With no calendar there is nothing to page through or lay out. Unknown until settings load.
   const noCalendars = !!settings.data && calendarGroups.length === 0;
   let title = "Calendar";
   if (!noCalendars)
@@ -327,7 +324,6 @@ function CalendarEvents({
       view !== "agenda" ? formatMonthYear(titleDate) : formatDateRange(days[0]!, days.at(-1)!, now);
   const grid = { days, events: visible, now, selectedEventId: eventId, eventLink };
   let body: ReactNode;
-  // A failed settings refresh keeps the calendar; the query's refresh toast reports it.
   if ((settings.error && !settings.data) || (events.error && !accessRequired))
     body = (
       <ErrorState

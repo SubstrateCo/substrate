@@ -55,7 +55,6 @@ export function ColumnForm({
 }) {
   const apps = useOrganizationApps();
   const savedTypes: readonly ReferenceableType[] = column?.type === "record" ? column.types : [];
-  // A type whose app is off stays listed while the column already allows it.
   const typeChoices = referenceableTypes.filter(
     (type) => apps.entityEnabled(type) || savedTypes.includes(type),
   );
@@ -70,9 +69,7 @@ export function ColumnForm({
       try {
         await onSave(columnDefinition.parse(toColumnInput(value, savedOptions)));
         onClose();
-      } catch {
-        /* Keep the draft and show the save error. */
-      }
+      } catch {}
     },
   });
   return (

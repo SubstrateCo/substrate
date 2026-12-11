@@ -54,7 +54,6 @@ export function TaskActions({
   } = useStateDialog<"move" | "delete">(embedded && panel ? panel.menuTrigger : trigger);
   const remove = useTasksMutation(organizationId);
   const navigate = useNavigate();
-  // An archived task offers Restore instead of Archive, and cannot move until it is restored.
   const archived = isArchivedTask(task);
   const items = (
     <>

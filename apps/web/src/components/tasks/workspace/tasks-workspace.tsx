@@ -51,7 +51,6 @@ export function TasksWorkspace({
   const lastProjectId = usePreference(preferences.lastProject({ userId, organizationId }));
   const projects = useQuery(projectsQueryOptions(organizationId));
   const navigate = useNavigate({ from: "/tasks/" });
-  // Observe the pane's existing project without starting another project read.
   const project = useQuery({
     ...projectQueryOptions(organizationId, projectId),
     enabled: false,
@@ -84,7 +83,6 @@ export function TasksWorkspace({
     setLastSelection({ organizationId, projectId: selectedProjectId });
   const defaultSelection = !projectId && !taskId && projects.isSuccess;
   useRestoreSelection("/tasks", defaultSelection ? selectedProjectId : undefined);
-  // Only an active project the person can see is reopened, so only that kind is remembered.
   const visibleProject = projectId && projectIds.includes(projectId) ? projectId : undefined;
   useEffect(() => {
     if (visibleProject) preferences.lastProject({ userId, organizationId }).write(visibleProject);

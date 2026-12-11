@@ -70,7 +70,6 @@ function sheet(
 }
 
 test("an archived task that is not in the open list opens through its own read", () => {
-  // Before the fix: "Task unavailable", without a read of the task.
   const { view } = sheet("archived", task("archived", "2026-12-01T00:00:00.000Z"));
   expect(view.getByText("Details of archived")).toBeDefined();
   expect(view.queryByText("Task unavailable")).toBeNull();
@@ -97,6 +96,40 @@ test("a task that is gone from the project stays unavailable", () => {
   const { view } = sheet("gone", null);
   expect(view.getByText("Task unavailable")).toBeDefined();
   view.unmount();
+});
+
+test("a late archived-task read cannot replace the newly selected task", async () => {
+  const { view, client } = sheet("first");
+  try {
+    view.rerender(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <TaskRecordContent projectEntityId={projectEntityId} taskEntityId="second" />
+        </TooltipProvider>
+      </QueryClientProvider>,
+    );
+    await act(async () => {
+      client.setQueryData(
+        queryKeys.projectTask("org", projectEntityId, "first"),
+        task("first", "2026-12-01T00:00:00.000Z"),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(view.queryByText("Details of first")).toBeNull();
+    expect(view.getByRole("status", { name: "Loading task" })).toBeDefined();
+    await act(async () => {
+      client.setQueryData(
+        queryKeys.projectTask("org", projectEntityId, "second"),
+        task("second", "2026-12-01T00:00:00.000Z"),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(view.getByText("Details of second")).toBeDefined();
+    expect(view.queryByText("Details of first")).toBeNull();
+  } finally {
+    view.unmount();
+    client.clear();
+  }
 });
 
 test("an open task opens from the open list", () => {

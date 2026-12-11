@@ -134,7 +134,6 @@ export function TaskList({
   const parentTitles = new Map(
     [...detail.archivedParents, ...detail.tasks].map((task) => [task.entityId, task.title]),
   );
-  // Archived tasks have their own tab and read. They still name parents and block linked tasks.
   const liveTasks = detail.tasks.filter((task) => !isArchivedTask(task));
   const { archivedCount } = detail;
   const assignees = taskAssignees(detail.actors, liveTasks);
@@ -160,7 +159,6 @@ export function TaskList({
           );
       }
     : undefined;
-  // Stable handlers, so a task change re-renders only that task's memoised row or card.
   const changeStatus = useLatestCallback((taskId: string, status: TaskStatus) =>
     onStatusChange?.(taskId, status),
   );
@@ -375,7 +373,6 @@ function TaskStatusGroupRows({
   onToggle,
 }: TaskStatusGroupsProps) {
   const listId = useId();
-  // While a task is dragged, show every status so it can move into an empty one.
   const dnd = useDndContext();
   const dragging = Boolean(dnd.active);
   const dragged = tasks.find((task) => task.entityId === dnd.active?.id);

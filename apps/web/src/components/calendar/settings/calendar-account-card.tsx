@@ -90,7 +90,6 @@ const neutralIcons: Partial<Record<CalendarSyncStatus, LucideIcon>> = {
   pending: Clock,
   paused: Pause,
   disconnected: Unlink,
-  // The account's notice carries the warning and the fix; each row only says it stopped.
   reauth_required: CirclePause,
 };
 

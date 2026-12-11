@@ -99,13 +99,11 @@ export function TaskDetail({
   const archive = useTaskArchive(organizationId);
   const detail = resource.data;
   const listed = detail?.tasks.find((candidate) => candidate.entityId === taskId);
-  // The project lists open tasks; an archived task opens through its own read.
   const unlisted = useQuery({
     ...projectTaskOptions(organizationId, projectEntityId, taskId),
     enabled: visible && !!detail && !listed,
   });
   const task = listed ?? unlisted.data ?? undefined;
-  // An archived parent with no open subtask is neither listed nor a parent label: read it too.
   const parentId = task?.parentTaskEntityId ?? null;
   const parentKnown =
     !!parentId &&
@@ -126,7 +124,6 @@ export function TaskDetail({
     },
   );
   useReadRecordNotifications(organizationId, taskId, visible && !!task);
-  // The project lists tasks without descriptions; this task's own read has its description.
   const taskRead = useQuery({
     ...taskQueryOptions(organizationId, taskId),
     enabled: visible && !!task,
@@ -140,14 +137,11 @@ export function TaskDetail({
   const [editing, setEditing] = useState(false);
   const editButtonId = useId();
   const focusAfterRender = useFocusAfterRender();
-  // The editor closes while the task is hidden or loading, as the details unmount.
   if (editing && (!task || sectionsPending)) setEditing(false);
-  // An archived task opened by a link shows its loading state while its own read runs.
   const unlistedLoading = !!detail && !listed && unlisted.isPending;
   if (visible && unlistedLoading) return <RecordDetailLoading label="task" />;
   if (!detail || !task) return null;
   if (sectionsPending || descriptionPending) return <RecordDetailLoading label="task" />;
-  // An archived task is read-only like a task in an archived project, until an editor restores it.
   const archived = isArchivedTask(task);
   const { canEdit, canArchive } = taskCapabilities({
     level: detail.level,

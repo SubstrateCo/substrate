@@ -195,14 +195,12 @@ const trends = {
   down: { icon: TrendingDown, tone: "danger" },
   flat: { icon: Minus, tone: "neutral" },
 } as const;
-// A change is not live work, so "info" must not show the working dot.
 const deltaTones: Record<Tone, TagTone> = { ...tagTones, info: "default" };
 
 export function MetricView({ element }: CatalogProps<"Metric">) {
   const { label, value, format = "number", currency, decimals, hint } = element.props;
   const { delta, trend, tone, sparkline, color } = element.props;
   const TrendIcon = trend && trends[trend].icon;
-  // A whole amount of money shows no cents unless the spec asks for them.
   const wholeAmount = format === "currency" && Number.isInteger(value) ? 0 : undefined;
   return (
     <div className="flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-card p-4">

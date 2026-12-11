@@ -84,7 +84,6 @@ function seriesChart(props: ChartProps, points: ChartPoint[]) {
   const labels = seriesLabels(props.series);
   const categories = [...new Set(points.map((point) => point.x))];
   const shares = mode === "percent" && type !== "line";
-  // Counts take whole ticks: half a deal is not a value.
   const whole =
     !shares && format !== "percent" && points.every((point) => Number.isInteger(point.value));
   const stacked = stack({ order: labels, offset: shares ? "normalize" : "diverging" });

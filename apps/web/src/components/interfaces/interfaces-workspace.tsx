@@ -225,7 +225,6 @@ function InterfacePane({
   const [sharing, setSharing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const navigate = useNavigate();
-  // Read only while the share sheet is open: no other view shows the workspace's people.
   const people = useQuery({
     ...interfacePeopleQueryOptions(organizationId, detail.entityId),
     enabled: sharing,
@@ -242,7 +241,6 @@ function InterfacePane({
           level: input.level,
         },
       }),
-    // Sharing changes only this interface's members.
     onSettled: () =>
       client.invalidateQueries({
         queryKey: interfaceQueryOptions(organizationId, detail.entityId).queryKey,
@@ -253,8 +251,6 @@ function InterfacePane({
       mutateInterfaces({
         data: { action: "deleteInterface", organizationId, interfaceId: detail.entityId },
       }),
-    // Leaves the deleted interface for the list, and drops what was cached of it without reading
-    // it again.
     onSuccess: async () => {
       const list = interfacesQueryOptions(organizationId).queryKey;
       client.setQueryData(list, (interfaces) =>
